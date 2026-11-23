@@ -4,7 +4,7 @@ use anyhow::anyhow;
 use crate::internal::event::target::format;
 use crate::internal::event::target::format::{EventFormat, json_bytes};
 use crate::internal::event::target::mqtt::STORE_PREFIX;
-use crate::internal::event::target::mysql::{
+use crate::internal::event::target::mysql::part_01_sql_stmt::{
     MYSQL_CREATE_ACCESS_TABLE, MYSQL_CREATE_NAMESPACE_TABLE, MYSQL_DELETE_ROW, MYSQL_INSERT_ROW,
     MYSQL_TABLE_EXISTS, MYSQL_UPDATE_ROW, MySQLArgs, MySQLTarget, mysql_fmt, mysql_parse_dsn,
 };

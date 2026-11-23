@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::logger::target::loggertypes as types;
 use crate::internal::logger::target::stored::existing_only;
 use crate::internal::store;
-use crate::internal::logger::target::http::http::{
+use crate::internal::logger::target::http::http::part_01_log_chan::{
     LOG_CH_BUFFERS, LOG_CH_LOCK, LogChan, Payload, STATUS_CLOSED, Target, block_on,
 };
 use super::queue_worker::QueueWorker;

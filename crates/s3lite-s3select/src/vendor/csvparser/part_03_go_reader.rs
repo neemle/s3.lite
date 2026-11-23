@@ -2,7 +2,7 @@
 // bytes and runes the way the Go one does, so the quote / escape / comment / line ending rules, the errors (text, line and
 // column) and the empty-input behaviour are the same as the real library's. DOS-83.
 use anyhow::{anyhow, Result};
-use crate::vendor::csvparser::{Reader, io_eof};
+use crate::vendor::csvparser::part_01_err_bare_quote::{Reader, io_eof};
 use base64::Engine as _;
 
 /// utf8.DecodeRune of the first rune of `b`: (RuneError, 0) for an empty slice, (RuneError, 1) for an invalid sequence.

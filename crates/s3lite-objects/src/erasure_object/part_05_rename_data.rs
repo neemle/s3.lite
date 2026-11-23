@@ -4,7 +4,7 @@ use s3lite_time::Timestamp;
 use anyhow::{Result, anyhow};
 use crate::erasure;
 use crate::erasure::ErasureObjects;
-use crate::erasure_object::g14_ignored_targets;
+use crate::erasure_object::part_03_pick_latest_quorum_files_info::g14_ignored_targets;
 use s3lite_erasure::cmd::{
     EncodeSink, Erasure, ShardWriter, close_bitrot_writers, eval_disks,
     new_streaming_bitrot_writer_buffer, reduce_common_data_dir, reduce_common_versions,

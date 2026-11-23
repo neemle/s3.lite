@@ -7,7 +7,7 @@ use crate::iam_revision::{
     IamCommittedCleanupError, IamGroupRevocation, IamRevisionError, IamRevisionTarget,
     with_iam_replication_time,
 };
-use crate::iam_store::{GroupMemberRemoval, IAMStoreSys, IamWriteGuard};
+use crate::iam_store::part_03_impl_iam_store_sys::{GroupMemberRemoval, IAMStoreSys, IamWriteGuard};
 use s3lite_batch::ExpiryOp;
 use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;

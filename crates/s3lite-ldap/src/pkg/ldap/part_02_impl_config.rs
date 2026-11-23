@@ -5,7 +5,7 @@ use crate::prelude::Result;
 use std::sync::LazyLock;
 use std::time::Duration;
 use super::super::go_ldap as goldap;
-use crate::pkg::ldap::{
+use crate::pkg::ldap::part_01_dn_search_result::{
     ATTR_DELIMITER, BaseDNInfo, CONFIG_OK, CONNECTION_PARAM_MISCONFIGURED, CONNECTIVITY_ERROR,
     Config, DNSearchResult, DN_DELIMITER, GROUP_MEMBERSHIPS_LOOKUP_ERROR,
     GROUP_SEARCH_PARAMS_MISCONFIGURED, LOOKUP_BIND_ERROR, ResultKind, TlsConfig,

@@ -2,9 +2,10 @@
 use s3lite_time::Timestamp;
 use anyhow::{Result, anyhow};
 use crate::erasure::ErasureObjects;
-use crate::erasure_object::{
-    DanglingEvidence, all_drives_answered, delete_marker_error, file_info_from_raw,
-    g14_ignored_targets, holds_inline_data, missing_version_error, pick_latest_quorum_files_info,
+use crate::erasure_object::part_01_io_writer::{delete_marker_error, holds_inline_data, missing_version_error};
+use crate::erasure_object::part_02_impl_erasure_objects::{DanglingEvidence, file_info_from_raw};
+use crate::erasure_object::part_03_pick_latest_quorum_files_info::{
+    all_drives_answered, g14_ignored_targets, pick_latest_quorum_files_info,
 };
 use s3lite_erasure::cmd::{
     TIME_SENTINEL, count_errs, disk_count, filter_online_disks_inplace, list_online_disks,

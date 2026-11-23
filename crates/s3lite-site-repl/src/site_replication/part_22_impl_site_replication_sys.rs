@@ -2,7 +2,7 @@
 #[cfg(test)]
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
-use crate::site_replication::SiteReplicationSys;
+use crate::site_replication::part_01_macro_sentinel::SiteReplicationSys;
 use crate::sr_deps_ports::SrDepsPorts;
 use s3lite_iam::AuthPorts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;

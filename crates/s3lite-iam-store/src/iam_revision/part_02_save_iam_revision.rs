@@ -4,11 +4,12 @@ use anyhow::{Result, anyhow};
 use crate::iam_etcd_store::IAMEtcdStore;
 use crate::iam_group_revision::merge_iam_group_mutation;
 use crate::iam_object_store::IAMObjectStore;
-use crate::iam_revision::{
+use crate::iam_revision::part_01_err_iam_stale_update::{
     IamExpireIdentity, IamGroupRevocation, IamIdentityCreate, IamIdentityEdit, IamRevisionError,
-    IamRevisionTarget, IamUserRevocation, check_iam_parent_revision, expire_iamsts_config,
-    load_iam_revision, with_iam_replication_time,
+    IamRevisionTarget, IamUserRevocation, check_iam_parent_revision, load_iam_revision,
+    with_iam_replication_time,
 };
+use crate::iam_revision::part_03_iam_deletion_item::expire_iamsts_config;
 use s3lite_batch::{DataUsageCacheIO, ExpiryOp};
 use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
 use s3lite_erasure::cmd::TIME_SENTINEL;

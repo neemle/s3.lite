@@ -10,10 +10,11 @@ use s3lite_logger::internal::store::Store as _;
 use tokio::sync::mpsc;
 use s3lite_admin_types as admin_types;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
-use crate::reloc::usage_cache::{
-    DATA_USAGE_BUCKET_LEN, DATA_USAGE_BUCKET_LEN_V1, DATA_USAGE_VERSION_LEN, DataUsageHashMap,
-    ReplicationConfig, SizeSummary,
+use crate::reloc::usage_cache::part_00_vocabulary::{
+    DATA_USAGE_BUCKET_LEN, DATA_USAGE_BUCKET_LEN_V1, DATA_USAGE_VERSION_LEN, ReplicationConfig,
+    SizeSummary,
 };
+use crate::reloc::usage_cache::part_04_impl_data_usage_cache::DataUsageHashMap;
 
  // Go stdlib errors: Is / Join
  // Go path: Clean

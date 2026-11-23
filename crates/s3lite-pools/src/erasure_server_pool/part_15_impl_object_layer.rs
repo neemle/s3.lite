@@ -3,7 +3,7 @@ use s3lite_ports::ports::locking::RWLocker;
 // implemented by forwarding to the inherent erasureServerPools methods (inherent
 // methods win method resolution, so `self.X(..)` below is the inherent one).
 use anyhow::Result;
-use crate::erasure_server_pool::ErasureServerPools;
+use crate::erasure_server_pool::part_01_macro_method_value::ErasureServerPools;
 use s3lite_heal::heal_bucket;
 use s3lite_ilm::transition_object;
 use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;

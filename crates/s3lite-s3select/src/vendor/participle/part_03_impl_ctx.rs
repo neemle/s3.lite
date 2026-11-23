@@ -3,7 +3,7 @@ use crate::internal::s3select::sql::{
     Aggregate, ArithOp, CastFunc, CastType, DateAddFunc, DateDiffFunc, Expression, ExtractFunc, ExtractPart, FuncExpr,
     LitValue, MultOp, Operand, PrimaryTerm, SimpleFunc, SubstringFunc, TimePart, TrimFunc, TrimWhere, UnaryTerm,
 };
-use crate::vendor::participle::Ctx;
+use crate::vendor::participle::part_01_lexer::Ctx;
 use base64::Engine as _;
 
 impl<'a> Ctx<'a> {

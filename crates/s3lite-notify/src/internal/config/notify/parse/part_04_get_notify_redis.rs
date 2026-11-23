@@ -11,7 +11,8 @@ use crate::internal::config;
 use crate::internal::config::KVS;
 use crate::internal::event::target;
 use crate::pkg::net as xnet;
-use crate::internal::config::notify::parse::{DEFAULT_REDIS_KVS, FORMAT_NAMESPACE, TargetEnv, collect_targets, k_vp};
+use crate::internal::config::notify::parse::part_01_k_vp::{FORMAT_NAMESPACE, TargetEnv, collect_targets, k_vp};
+use crate::internal::config::notify::parse::part_03_get_notify_nats::DEFAULT_REDIS_KVS;
 
 // GetNotifyRedis - returns a map of registered notification 'redis' targets
 pub(crate) fn get_notify_redis(redis_kvs: &HashMap<String, KVS>) -> Result<HashMap<String, target::RedisArgs>> {

@@ -4,7 +4,7 @@ use crate::cmd::RestoreConvergence::RestoreConverged;
 use crate::cmd::RestoreConvergence::RestoreCommitted;
 use crate::cmd::RestoreConvergence::RestoreStopped;
 use anyhow::{Result, anyhow};
-use crate::restore_stage::{
+use crate::restore_stage::part_01_restore_owner_prefix::{
     RESTORE_INLINE_KEY, RestorePublication, RestoreStage, file_info_revision, restore_same_content,
 };
 use s3lite_bucket_rules::internal::bucket::object::lock;

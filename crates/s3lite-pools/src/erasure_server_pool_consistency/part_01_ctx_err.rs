@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use anyhow::{Result, anyhow};
 use crate::erasure_server_pool::ErasureServerPools;
-use crate::erasure_server_pool_consistency::replica_copies_info;
+use crate::erasure_server_pool_consistency::part_02_impl_erasure_server_pools::replica_copies_info;
 use crate::erasure_server_pool_migration::migration_version_key;
 use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};

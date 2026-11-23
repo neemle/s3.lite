@@ -2,10 +2,12 @@
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use async_trait::async_trait;
-use crate::cmd::storage_rest_client::{
-    MsgpReader, RestReq, STORAGE_RENAME_FILE_RPC, StorageRESTClient, context_with_timeout,
-    msgp_decode, msgp_new_reader, to_storage_err, wait_for_http_response,
+use crate::cmd::storage_rest_client::part_00_handlers::STORAGE_RENAME_FILE_RPC;
+use crate::cmd::storage_rest_client::part_01_storage_resp_body::{
+    StorageRESTClient, context_with_timeout, to_storage_err, wait_for_http_response,
 };
+use crate::cmd::storage_rest_client::part_02_impl_storage_rest_client::RestReq;
+use crate::cmd::storage_rest_client::part_03_impl_storage_rest_client::{MsgpReader, msgp_decode, msgp_new_reader};
 use crate::env::RpcClientHost;
 use s3lite_errkit::WireCode;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;

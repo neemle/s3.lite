@@ -1,6 +1,6 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::Result;
-use crate::erasure::ErasureObjects;
+use crate::erasure::part_01_bucket_op_ignored_errs::ErasureObjects;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{NSScannerOpts, StorageAPI};
 use s3lite_s3client::pkg::set;

@@ -4,12 +4,12 @@ use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_utils::hash_deterministic_bytes;
 use crate::cmd::xl_storage_format_v1::is_xl_meta_erasure_info_valid;
-use crate::cmd::xl_storage_format_v2::{
+use crate::cmd::xl_storage_format_v2::part_01_xl_header::{
     DELETE_TYPE, LEGACY_TYPE, OBJECT_TYPE, XL_FLAG_FREE_VERSION, XL_FLAG_INLINE_DATA,
     XL_FLAG_USES_DATA_DIR, XlFlags, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version,
-    XlMetaV2VersionHeader, meta_data_pool_get, meta_data_pool_put, sys_get, sys_has, sys_string,
-    time_unix_nano, uuid_string,
+    XlMetaV2VersionHeader, sys_get, sys_has, sys_string, time_unix_nano, uuid_string,
 };
+use crate::cmd::xl_storage_format_v2::part_03_impl_xl_meta_v2_object::{meta_data_pool_get, meta_data_pool_put};
 use crate::prelude::Result;
 use crate::reloc::ilm::{
     TRANSITIONED_OBJECT_NAME, TRANSITIONED_VERSION_ID, TRANSITION_STATUS, TRANSITION_TIER,

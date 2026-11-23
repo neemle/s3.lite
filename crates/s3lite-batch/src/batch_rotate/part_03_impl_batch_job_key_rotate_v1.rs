@@ -9,9 +9,10 @@ use crate::batch_retry::{
     BatchActor, BatchRun, batch_listing_error, batch_unavailable, is_batch_job_stopped,
     is_batch_job_unavailable,
 };
-use crate::batch_rotate::{
+use crate::batch_rotate::part_01_batch_key_rotation_type::BatchJobKeyRotateV1;
+use crate::batch_rotate::part_02_impl_batch_job_key_rotate_v1::{
     BATCH_KEY_ROTATE_API_VERSION, BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES,
-    BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY, BatchJobKeyRotateV1, ERR_BATCH_ROTATE_MOVING,
+    BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY, ERR_BATCH_ROTATE_MOVING,
 };
 use s3lite_config::internal::config;
 use s3lite_config::internal::config::api;

@@ -7,7 +7,8 @@ use crate::internal::grid::msg::{
     FLAG_CR_CXXH3, FLAG_EOF, FLAG_SUBROUTE, Flags, HandlerID, Message, OP_CONNECT_MUX,
     OP_DISCONNECT_SERVER_MUX, OP_PING, OP_REQUEST, OP_UNBLOCK_SRV_MUX, Sender, encoded,
 };
-use crate::internal::grid::muxclient::{ChanTx, MuxClient, MuxClientResp, Response, StreamError, tick_opt};
+use crate::internal::grid::muxclient::part_01_chan_tx::{ChanTx, MuxClient, MuxClientResp, Response, tick_opt};
+use crate::internal::grid::muxclient::part_03_impl_mux_client::StreamError;
 use crate::internal::grid::stream::Stream;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;

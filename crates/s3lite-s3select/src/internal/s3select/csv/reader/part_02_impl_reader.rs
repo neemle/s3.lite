@@ -5,7 +5,7 @@ use crate::internal::s3select::csv::errors::{
     err_csv_parsing_error, err_invalid_text_encoding_error, err_line_too_long,
     err_over_max_record_size,
 };
-use crate::internal::s3select::csv::reader::{
+use crate::internal::s3select::csv::reader::part_01_io_eof::{
     BufioErr, BufioReader, QueueItem, Reader, SharedRC, bufio_new_reader_size, io_eof, is_eof,
 };
 use crate::internal::s3select::csv::record::Record;

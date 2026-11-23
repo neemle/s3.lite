@@ -37,12 +37,14 @@ pub use part_09_impl_conc_err::*;
 pub use part_10_impl_site_replication_sys::*;
 pub use part_11_sr_policy_mapping::*;
 pub use part_13_is_replicated::*;
-use crate::site_replication::{
+use crate::site_replication::part_06_impl_site_replication_sys::{
     CORS_REPLICATION_BASELINE, CORS_REPLICATION_LIVE, CORS_REPLICATION_TOMBSTONE,
-    compare_cors_replication_states, equal_cors_replication_states, is_bkt_policy_replicated,
-    is_bkt_quota_cfg_replicated, is_bkt_repl_cfg_replicated, is_group_desc_replicated,
-    is_iam_policy_replicated, is_ilm_exp_rule_replicated, is_policy_mapping_replicated,
-    is_replicated, is_user_info_replicated, new_cors_replication_state,
+    compare_cors_replication_states, equal_cors_replication_states, new_cors_replication_state,
+};
+use crate::site_replication::part_13_is_replicated::{
+    is_bkt_policy_replicated, is_bkt_quota_cfg_replicated, is_bkt_repl_cfg_replicated,
+    is_group_desc_replicated, is_iam_policy_replicated, is_ilm_exp_rule_replicated,
+    is_policy_mapping_replicated, is_replicated, is_user_info_replicated,
 };
 use crate::site_replication::part_14_impl_site_replication_sys::parse_expiry_rule;
 use s3lite_config::internal::config;

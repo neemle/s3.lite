@@ -2,7 +2,9 @@
 use anyhow::anyhow;
 use crate::cmd::{endpoint, setup_type};
 use crate::cmd::endpoint::{EndpointCtx, EndpointServerPools, PoolEndpoints, create_pool_endpoints};
-use crate::cmd::endpoint_ellipses::{EndpointsList, EndpointsListExt, PoolArgs, fmt_slice_s, get_all_sets};
+use crate::cmd::endpoint_ellipses::part_01_fmt_slice_s::{
+    EndpointsList, EndpointsListExt, PoolArgs, fmt_slice_s, get_all_sets,
+};
 use crate::cmd::setup_type::SetupType;
 use crate::domain::types::hasher;
 use crate::domain::types::typed_errors::RequestError;

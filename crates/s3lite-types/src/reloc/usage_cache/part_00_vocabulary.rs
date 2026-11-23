@@ -1,7 +1,8 @@
 //! Vocabulary the data-usage cache is built from: the histogram intervals, the per-object scanner summary and the
 //! replication config the scanner caches per bucket.
 #![warn(unused_must_use)]
-use crate::reloc::usage_cache::{TierStats, admin_types};
+use crate::reloc::usage_cache::admin_types;
+use crate::reloc::usage_cache::part_01_data_usage_hash::TierStats;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_kernel::domain::kernel::units;
 use std::collections::HashMap;

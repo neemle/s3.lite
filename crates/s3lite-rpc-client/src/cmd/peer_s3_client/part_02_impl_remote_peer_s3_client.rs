@@ -3,7 +3,7 @@ use anyhow::anyhow;
 use crate::cmd::peer_rest_client::{
     DELETE_BUCKET_RPC, HEAD_BUCKET_RPC, HEAL_BUCKET_RPC, LIST_BUCKETS_RPC, MAKE_BUCKET_RPC,
 };
-use crate::cmd::peer_s3_client::RemotePeerS3Client;
+use crate::cmd::peer_s3_client::part_01_clone_err::RemotePeerS3Client;
 use crate::cmd::storage_rest_client::to_storage_err;
 use crate::env::RpcClientHost;
 use crate::logging::bug_log_if;

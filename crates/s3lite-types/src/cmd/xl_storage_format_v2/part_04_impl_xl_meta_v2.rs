@@ -5,12 +5,16 @@ use crate::cmd::storage_errors::StorageError;
 use crate::cmd::subsys_log::storage_log_if;
 use crate::cmd::xl_storage_format_utils::corrupt_guard;
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
-use crate::cmd::xl_storage_format_v2::{
-    DELETE_TYPE, OBJECT_TYPE, XL_HEADER, XL_HEADER_VERSION, XL_META_VERSION, XL_VERSION_CURRENT,
-    XlMetaBuf, XlMetaV2, XlMetaV2Object, XlMetaV2ShallowVersion, XlMetaV2Version, check_xl2_v1,
-    decode_versions, decode_xl_headers, is_indexed_meta_v2, is_xl2_v1_format, meta_data_pool_get,
-    meta_data_pool_put, time_unix_nano,
+use crate::cmd::xl_storage_format_v2::part_01_xl_header::{
+    DELETE_TYPE, OBJECT_TYPE, XL_HEADER, XL_VERSION_CURRENT, XlMetaV2Object, XlMetaV2Version,
+    check_xl2_v1, is_xl2_v1_format, time_unix_nano,
 };
+use crate::cmd::xl_storage_format_v2::part_02_impl_xl_meta_v2_version_header::{XL_HEADER_VERSION, XL_META_VERSION};
+use crate::cmd::xl_storage_format_v2::part_03_impl_xl_meta_v2_object::{
+    XlMetaV2, XlMetaV2ShallowVersion, decode_versions, decode_xl_headers, is_indexed_meta_v2,
+    meta_data_pool_get, meta_data_pool_put,
+};
+use crate::cmd::xl_storage_format_v2::part_07_merge_xlv2_versions::XlMetaBuf;
 use crate::cmd::xl_storage_meta_inline::XlMetaInlineData;
 use crate::prelude::Result;
 use crate::reloc::replication::{REPLICATION_TIMESTAMP, REPLICA_TIMESTAMP};

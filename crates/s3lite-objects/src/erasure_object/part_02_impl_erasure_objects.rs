@@ -7,7 +7,8 @@ use crate::erasure;
 use crate::erasure::ErasureObjects;
 use crate::erasure_audit::audit_object_erasure_set;
 use crate::erasure_healing::is_object_dangling;
-use crate::erasure_object::{missing_version_error, should_check_for_dangling};
+use crate::erasure_object::part_01_io_writer::missing_version_error;
+use crate::erasure_object::part_03_pick_latest_quorum_files_info::should_check_for_dangling;
 use s3lite_erasure::cmd::{
     DecodeRange, DecodeRequest, Erasure, ReadAt, ReadPlan, ReaderAtShared, ShardReadSpec,
     new_bitrot_reader, new_erasure, shuffle_disks_and_parts_metadata_by_index,

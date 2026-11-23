@@ -3,7 +3,7 @@
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use crate::iam_revision_peer::peer_iam_revisions_of;
-use crate::iam_sys::IamStoreSlots;
+use crate::iam_sys::part_10_impl_iam_sys::IamStoreSlots;
 use s3lite_batch::{DataUsageCacheIO, ExpiryOp};
 use s3lite_batch::batch_policy_port::{BatchPolicySnapshotHandle, IamBatchPolicies};
 use s3lite_batch::batch_principal::BatchJobPrincipal;

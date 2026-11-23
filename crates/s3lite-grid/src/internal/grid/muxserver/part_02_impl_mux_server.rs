@@ -5,7 +5,7 @@ use crate::internal::grid::msg;
 use crate::internal::grid::connection::grid_log_if;
 use crate::internal::grid::handlers::{RemoteErr, StreamHandler};
 use crate::internal::grid::msg::{FLAG_EOF, FLAG_PAYLOAD_IS_ERR, Message, OP_MUX_SERVER_MSG, PongMsg};
-use crate::internal::grid::muxserver::MuxServer;
+use crate::internal::grid::muxserver::part_01_mux_server::MuxServer;
 use crate::internal::grid::panics::panic_text;
 use std::sync::Arc;
 use std::time::Duration;

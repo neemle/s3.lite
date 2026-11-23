@@ -6,7 +6,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use s3lite_tlskit::TlsCertificate;
 use std::sync::atomic::Ordering;
-use crate::pkg::certs::{Manager, new_certificate, spawn_reloader};
+use crate::pkg::certs::part_01_cert_pool::{Manager, new_certificate, spawn_reloader};
 use s3lite_tlskit::config::{ClientHelloInfo, GetCertificateFunc};
 use rustls::pki_types::pem::PemObject as _;
 

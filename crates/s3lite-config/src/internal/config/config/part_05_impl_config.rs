@@ -4,10 +4,13 @@ use std::collections::HashMap;
 use base64::Engine as _;
 use crate::pkg::env;
 use crate::internal::config::config;
-use crate::internal::config::config::{
-    COMMENT, Config, DEFAULT, DEFAULT_KVS, ENABLE, ENABLE_ON, ENV_SEPARATOR, HELP_SUB_SYS_MAP, KV,
-    KVS, KVSrc, KV_COMMENT, KV_NEWLINE, KV_SPACE_SEPARATOR, RESOLVABLE_SUBSYSTEMS,
-    SUB_SYSTEM_SEPARATOR, VALUE_SOURCE_DEF, errorf, get_env_var_name,
+use crate::internal::config::config::part_01_error_config::{
+    COMMENT, DEFAULT, DEFAULT_KVS, ENABLE, ENABLE_ON, ENV_SEPARATOR, HELP_SUB_SYS_MAP, KV, KVS,
+    KV_COMMENT, KV_NEWLINE, KV_SPACE_SEPARATOR, SUB_SYSTEM_SEPARATOR, errorf,
+};
+use crate::internal::config::config::part_02_impl_kvs::Config;
+use crate::internal::config::config::part_04_impl_config::{
+    KVSrc, RESOLVABLE_SUBSYSTEMS, VALUE_SOURCE_DEF, get_env_var_name,
 };
 use crate::internal::config::errors_utils::Err;
 use rustls::pki_types::pem::PemObject as _;

@@ -4,7 +4,7 @@ use super::*;
 use crate::cmd::app_state::AppState;
 use crate::cmd::auth_types::ReqHead;
 use crate::cmd::hub_ports::SiteReplicationDiagnostics;
-use crate::cmd::utils::{
+use crate::cmd::utils::part_03_new_http_transport::{
     DEFAULT_DIAL_TIMEOUT, get_srv_mode, iam_policy_claim_name_sa, lcp, lcp_suffix,
     likely_unescape_generic, new_context, new_http_transport_with_timeout,
     new_remote_target_http_transport, total_node_count, trim_leading_slash, unescape_generic,

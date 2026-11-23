@@ -2,8 +2,9 @@
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use crate::cmd::endpoint;
-use crate::cmd::endpoint::{Endpoint, EndpointType, Endpoints, host_resolve_to_localhost, new_endpoint};
 use crate::cmd::endpoint::env::EndpointCtx;
+use crate::cmd::endpoint::part_01_endpoint_type::{Endpoint, EndpointType, new_endpoint};
+use crate::cmd::endpoint::part_02_impl_endpoint_server_pools::{Endpoints, host_resolve_to_localhost};
 use crate::cmd::httprange::HTTPRangeSpecMethods;
 use crate::cmd::subsys_log::boot_log_once_if;
 use crate::prelude::{Error, Result};

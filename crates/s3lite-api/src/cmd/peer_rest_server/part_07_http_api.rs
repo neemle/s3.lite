@@ -4,7 +4,7 @@
 use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_bytes, gob_reply, keepalive_response, named, receiver_body};
 use anyhow::anyhow;
 use crate::cmd::copy_n_end;
-use crate::cmd::peer_rest_server::PeerRESTServer;
+use crate::cmd::peer_rest_server::part_01_peer_block_on::PeerRESTServer;
 use crate::cmd::storage_rest_server::storage_request_validate;
 use s3lite_ports::hubs::iam::CredentialLookup;
 use s3lite_ports::ports::object::ObjectLayer;

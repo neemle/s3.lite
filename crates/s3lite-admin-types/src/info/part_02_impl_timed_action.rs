@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use base64::Engine as _;
 use std::time::Duration as StdDuration;
-use crate::info::{Buckets, DeleteMarkers, ErasureBackend, Objects, Services, TimedAction, Usage, Versions};
+use crate::info::part_01_macro_static_str_newtype::{
+    Buckets, DeleteMarkers, ErasureBackend, Objects, Services, TimedAction, Usage, Versions,
+};
 
 impl TimedAction {
     /// Avg returns the average time spent on the action.

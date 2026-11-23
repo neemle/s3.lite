@@ -3,7 +3,7 @@ use anyhow::{Result, anyhow};
 use crate::delete_all_errors::err_delete_all_unsupported;
 use crate::erasure::ErasureObjects;
 use crate::erasure_audit::audit_object_erasure_set;
-use crate::erasure_object::count_online_disks;
+use crate::erasure_object::part_01_io_writer::count_online_disks;
 use crate::expiry_lock_check::checked_expiry_refused;
 use crate::restore_generation::VersionRef;
 use s3lite_ilm::restored_copy_expires;

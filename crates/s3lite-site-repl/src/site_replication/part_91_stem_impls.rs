@@ -1,6 +1,6 @@
 //! `impl SiteReplicationSys` blocks that sat inside the IAM revision and site-peer stems of the Go port; the type and its impl blocks live in one crate now.
 #![warn(unused_must_use)]
-use crate::site_replication::SiteReplicationSys;
+use crate::site_replication::part_01_macro_sentinel::SiteReplicationSys;
 use s3lite_erasure::cmd::TIME_SENTINEL;
 use s3lite_iam::{AuthPorts, IamStoreSlots, deletion_replication_items, iam_replication_marker};
 use s3lite_iam::iam_replication_protocol::{

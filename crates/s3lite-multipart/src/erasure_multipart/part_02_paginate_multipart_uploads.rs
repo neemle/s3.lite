@@ -1,4 +1,4 @@
-use crate::erasure_multipart::MultipartListEntry;
+use crate::erasure_multipart::part_01_io_writer::MultipartListEntry;
 use s3lite_types::cmd::{ListMultipartsInfo, MultipartInfo};
 use s3lite_types::reloc::erasure::multipart_marker_time;
 use s3lite_types::reloc::misc::MAX_UPLOADS_LIST;

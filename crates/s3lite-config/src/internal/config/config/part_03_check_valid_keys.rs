@@ -5,11 +5,12 @@ use std::collections::HashMap;
 use base64::Engine as _;
 use std::sync::LazyLock;
 use crate::internal::config::config;
-use crate::internal::config::config::{
-    API_SUB_SYS, COMMENT, CRAWLER_SUB_SYS, Config, DEFAULT, DEFAULT_KVS, ErrConfigNotFound, KVS,
+use crate::internal::config::config::part_01_error_config::{
+    API_SUB_SYS, COMMENT, CRAWLER_SUB_SYS, DEFAULT, DEFAULT_KVS, ErrConfigNotFound, KVS,
     KV_SEPARATOR, KV_SPACE_SEPARATOR, SCANNER_SUB_SYS, SUB_SYSTEMS, SUB_SYSTEMS_SINGLE_TARGETS,
-    SUB_SYSTEM_SEPARATOR, error, errorf, invalid_key_names, merge,
+    SUB_SYSTEM_SEPARATOR, error, errorf,
 };
+use crate::internal::config::config::part_02_impl_kvs::{Config, invalid_key_names, merge};
 use crate::internal::config::errors_utils::Err;
 use rustls::pki_types::pem::PemObject as _;
 

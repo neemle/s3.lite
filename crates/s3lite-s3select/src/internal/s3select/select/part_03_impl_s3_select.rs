@@ -3,9 +3,10 @@ use crate::internal::s3select::message;
 use crate::internal::s3select::comperr::CompErr;
 use crate::internal::s3select::errors::{GoPanic, as_select_error};
 use crate::internal::s3select::message::{MessageWriter, ProgressSource, new_message_writer};
-use crate::internal::s3select::select::{
-    BUF_POOL, CompressionType, MAX_RECORD_SIZE, RecordReader, S3Select, SelectRequest,
+use crate::internal::s3select::select::part_01_record_reader::{
+    BUF_POOL, CompressionType, MAX_RECORD_SIZE, RecordReader,
 };
+use crate::internal::s3select::select::part_02_scan_range_nilable::{S3Select, SelectRequest};
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use base64::Engine as _;

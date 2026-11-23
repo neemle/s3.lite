@@ -4,10 +4,12 @@ use crate::internal::s3select::sql::value;
 use crate::internal::s3select::sql::errors::err_invalid_data_type;
 use crate::internal::s3select::sql::evaluate::FLOAT_CMP_TOLERANCE;
 use crate::internal::s3select::sql::timestamp_text::parse_sql_timestamp;
-use crate::internal::s3select::sql::value::{
-    CmpOp, Value, ValueData, err_arith_mismatched_types, err_cmp_invalid_bool_operator,
-    err_cmp_mismatched_types, float_arith_op, int_arith_op,
+use crate::internal::s3select::sql::value::part_01_err_arith_mismatched_types::{
+    Value, ValueData, err_arith_mismatched_types, err_cmp_invalid_bool_operator,
+    err_cmp_mismatched_types,
 };
+use crate::internal::s3select::sql::value::part_02_impl_value::CmpOp;
+use crate::internal::s3select::sql::value::part_04_int_arith_op::{float_arith_op, int_arith_op};
 use crate::prelude::{Error, Result};
 use base64::Engine as _;
 

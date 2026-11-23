@@ -3,7 +3,9 @@ use s3lite_ctx::Ctx;
 use anyhow::anyhow;
 use crate::internal::event::target::format::log_message;
 use crate::internal::event::target::mqtt::STORE_PREFIX;
-use crate::internal::event::target::nats::{NATSArgs, NATSTarget, NatsConn, is_nats_err_no_servers, nats_block};
+use crate::internal::event::target::nats::part_01_nats_block::{
+    NATSArgs, NATSTarget, NatsConn, is_nats_err_no_servers, nats_block,
+};
 use crate::internal::event::target::outcome::deliver_stored;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

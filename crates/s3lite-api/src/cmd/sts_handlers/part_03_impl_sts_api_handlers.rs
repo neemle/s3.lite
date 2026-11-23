@@ -6,7 +6,7 @@ use crate::cmd::sts_errors::{
     ERR_STSIAM_NOT_INITIALIZED, ERR_STS_INTERNAL_ERROR, ERR_STS_INVALID_PARAMETER_VALUE,
     ERR_STS_MISSING_PARAMETER,
 };
-use crate::cmd::sts_handlers::{
+use crate::cmd::sts_handlers::part_01_macro_sts_err::{
     ASSUME_ROLE, STS_ACTION, STS_API_VERSION, STS_DURATION_SECONDS, STS_VERSION, StsAPIHandlers,
     StsClaims, api_to_sts_error,
 };

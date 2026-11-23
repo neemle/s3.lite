@@ -6,9 +6,12 @@ use crate::cmd::sts_errors::{
     ERR_STSIAM_NOT_INITIALIZED, ERR_STS_INTERNAL_ERROR, ERR_STS_INVALID_PARAMETER_VALUE,
     ERR_STS_MISSING_PARAMETER, ERR_STS_UPSTREAM_ERROR,
 };
-use crate::cmd::sts_handlers::{
+use crate::cmd::sts_handlers::part_01_macro_sts_err::{
     LDAP_IDENTITY, STS_ACTION, STS_DURATION_SECONDS, STS_LDAP_PASSWORD, STS_LDAP_USERNAME,
-    StsAPIHandlers, StsClaims, ldap_bind_error_to_sts, ldap_off_runtime, reserve_stsldap_login,
+    StsAPIHandlers, StsClaims,
+};
+use crate::cmd::sts_handlers::part_02_new_stsldap_login_key_limiter_set::{
+    ldap_bind_error_to_sts, ldap_off_runtime, reserve_stsldap_login,
 };
 use crate::cmd::sts_handlers::part_03_impl_sts_api_handlers::{check_sts_action, check_sts_version};
 use s3lite_config::internal::config;

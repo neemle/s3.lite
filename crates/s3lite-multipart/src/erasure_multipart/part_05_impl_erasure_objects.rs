@@ -1,6 +1,7 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::{Result, anyhow};
-use crate::erasure_multipart::{ErasureObjectsErasureMultipart2, ErasureObjectsErasureMultipart5};
+use crate::erasure_multipart::part_01_io_writer::ErasureObjectsErasureMultipart2;
+use crate::erasure_multipart::part_04_impl_erasure_objects::ErasureObjectsErasureMultipart5;
 use s3lite_erasure::cmd::{OBJECT_OP_IGNORED_ERRS, object_part_index_nums, reduce_read_quorum_errs};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;

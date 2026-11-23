@@ -7,7 +7,7 @@ use crate::cmd::hub_ports::{
     SiteReplicationDiagnostics,
 };
 use crate::cmd::lowered::get_host_name;
-use crate::cmd::utils::conn_settings_of;
+use crate::cmd::utils::part_02_profiler_wrapper::conn_settings_of;
 use s3lite_bucket_types::bucket_meta_ports::{
     BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
     BucketQuotaQueries, BucketVersioningQueries,

@@ -2,9 +2,11 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use base64::Engine as _;
-use crate::info::{
-    IOCountersStat, MemoryInfoStat, MemoryMapsStat, NodeCommon, NumCtxSwitchesStat, PageFaultsStat,
-    ProcTimesStat, get_cpu_freq_stats,
+use crate::info::part_02_impl_timed_action::NodeCommon;
+use crate::info::part_05_collectors::get_cpu_freq_stats;
+use crate::info::part_06_proc_info::{
+    IOCountersStat, MemoryInfoStat, MemoryMapsStat, NumCtxSwitchesStat, PageFaultsStat,
+    ProcTimesStat,
 };
 use super::sysroot::sys_path;
 

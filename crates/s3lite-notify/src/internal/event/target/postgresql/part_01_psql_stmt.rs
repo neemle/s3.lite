@@ -15,7 +15,7 @@ use crate::internal::store;
 use crate::pkg::net as xnet;
 use std::path::Path;
 use crate::internal::event::target::format;
-use crate::internal::event::target::postgresql::validate_psql_table_name;
+use crate::internal::event::target::postgresql::part_02_quote_conn_param::validate_psql_table_name;
 
  // xnet "pkg/net"
 

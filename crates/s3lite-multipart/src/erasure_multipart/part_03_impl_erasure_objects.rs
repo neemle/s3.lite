@@ -1,7 +1,7 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::locking::RWLocker;
 use anyhow::{Result, anyhow};
-use crate::erasure_multipart::{
+use crate::erasure_multipart::part_01_io_writer::{
     ErasureObjectsErasureMultipart2, MULTIPART_META_BUCKET, MULTIPART_META_OBJECT,
     multipart_upload_info,
 };

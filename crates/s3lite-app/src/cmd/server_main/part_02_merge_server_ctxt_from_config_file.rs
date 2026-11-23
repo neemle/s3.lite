@@ -3,7 +3,8 @@ use anyhow::anyhow;
 use crate::cmd::App;
 use crate::cmd::boot_error::{BootError, BootResult, OrBootError};
 use crate::cmd::common_main::{get_tls_config, handle_common_args};
-use crate::cmd::server_main::{config_common_to_srv_ctx, set_global_internode_interface};
+use crate::cmd::server_main::part_01_server_flags::config_common_to_srv_ctx;
+use crate::cmd::server_main::part_03_set_global_internode_interface::set_global_internode_interface;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::hubs::iam::IamLifecycle;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -23,6 +24,7 @@ use s3lite_types::cmd::{
     create_server_endpoints, merge_disks_layout_from_args, setup_type,
 };
 use s3lite_types::cmd::endpoint::{get_local_peer, get_proxy_endpoints};
+use s3lite_types::cmd::setup_type::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::prelude::{Error, Result};
 use s3lite_types::reloc::hostnet::check_local_server_addr;

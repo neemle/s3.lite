@@ -179,6 +179,11 @@ class Tool:
                 scope = ent.mod.parent or ent.mod
             if scope is not None and not x.descends_from(scope):
                 return []  # the glob could not bring this name into x: not a use of it
+        if ent.kind == "variant":
+            d = ent.mod
+            if accessible_mod(self.ix, x, d) and vis_ok(x, d, ent.vis) and self.dep_ok(x, d):
+                out.append(path_of(x, d) + [ent.name, ent.ext[0]])
+            return out
         if ent.kind == "def":
             d = ent.mod
             if ent.dkind == "macro":
@@ -186,14 +191,12 @@ class Tool:
                     out.append(["crate" if x.crate is d.crate else d.crate.ident, name])
             else:
                 ok = accessible_mod(self.ix, x, d) and vis_ok(x, d, ent.vis) and self.dep_ok(x, d)
-                if ok and not sliced(d):
+                if ok:
                     out.append(path_of(x, d) + [name])
-                elif ok:
-                    late.append(path_of(x, d) + [name])
         elif ent.kind == "mod":
             d = ent.mod
             if d.path and accessible_mod(self.ix, x, d) and self.dep_ok(x, d):
-                (late if sliced(d) else out).append(path_of(x, d))
+                out.append(path_of(x, d))
         elif ent.kind == "ext":
             out.append(list(ent.ext))
         if ent.kind in ("def", "mod"):

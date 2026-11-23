@@ -3,6 +3,9 @@
 use anyhow::Result;
 use crate::cmd::cmd;
 use crate::cmd::hub_ports::ServiceControlBroadcast;
+use crate::cmd::service::ServiceSignal::{
+    ServiceFreeze, ServiceReloadDynamic, ServiceRestart, ServiceStop, ServiceUnFreeze,
+};
 use s3lite_xl_storage::cmd::rename;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

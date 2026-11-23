@@ -16,7 +16,9 @@ use crate::internal::s3select::sql::value::{
 };
 use crate::prelude::{Error, Result};
 use base64::Engine as _;
-use crate::internal::s3select::sql::funceval::{bool_cast, float_cast, int_cast, string_cast, timestamp_cast};
+use crate::internal::s3select::sql::funceval::part_02_int_cast::{
+    bool_cast, float_cast, int_cast, string_cast, timestamp_cast,
+};
 
 pub(crate) fn err_unimplemented_cast() -> Error { anyhow!("This cast not yet implemented") }
 pub(crate) fn err_non_string_trim_arg() -> Error { anyhow!("TRIM() received a non-string argument") }

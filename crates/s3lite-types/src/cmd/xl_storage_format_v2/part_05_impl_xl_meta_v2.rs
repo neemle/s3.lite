@@ -2,11 +2,15 @@
 use anyhow::anyhow;
 use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::storage_errors::StorageError;
-use crate::cmd::xl_storage_format_v2::{
-    DELETE_TYPE, EMPTY_UUID, LEGACY_TYPE, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS,
-    META_TIER_VERSION_ID, OBJECT_TYPE, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Version,
-    rfc3339_nano, sys_string, uuid_string,
+use crate::cmd::xl_storage_format_v2::part_01_xl_header::{
+    DELETE_TYPE, LEGACY_TYPE, OBJECT_TYPE, XlMetaV2DeleteMarker, XlMetaV2Version, rfc3339_nano,
+    sys_string, uuid_string,
 };
+use crate::cmd::xl_storage_format_v2::part_02_impl_xl_meta_v2_version_header::{
+    META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID,
+};
+use crate::cmd::xl_storage_format_v2::part_03_impl_xl_meta_v2_object::XlMetaV2;
+use crate::cmd::xl_storage_format_v2::part_04_impl_xl_meta_v2::EMPTY_UUID;
 use crate::prelude::Result;
 use crate::reloc::erasure::VERSION_PURGE_STATUS_KEY;
 use crate::reloc::replication::{REPLICATION_STATUS, REPLICATION_TIMESTAMP, REPLICA_STATUS, REPLICA_TIMESTAMP};

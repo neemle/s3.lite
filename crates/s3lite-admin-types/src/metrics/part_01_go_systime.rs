@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use base64::Engine as _;
 use crate::info::TimedAction;
-use crate::metrics::{BatchJobMetrics, CPUMetrics, MemMetrics, NetMetrics, OSMetrics, RPCMetrics, SiteResyncMetrics};
+use crate::metrics::part_02_impl_disk_metric::{
+    BatchJobMetrics, CPUMetrics, MemMetrics, NetMetrics, OSMetrics, SiteResyncMetrics,
+};
+use crate::metrics::part_03_rpc_metrics::RPCMetrics;
 
 // serde helper: SystemTime <-> RFC3339 string (Go time.Time JSON).
 pub mod go_systime {

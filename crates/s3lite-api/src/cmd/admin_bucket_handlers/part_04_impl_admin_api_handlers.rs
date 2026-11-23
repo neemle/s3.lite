@@ -1,7 +1,7 @@
 //! The import of bucket metadata (`PUT /api/v1/bucket-metadata`) from the zip of the export.
 use super::super::rest_kit::{AdminCall, AdminResult};
 use anyhow::anyhow;
-use crate::cmd::admin_bucket_handlers::{
+use crate::cmd::admin_bucket_handlers::part_02_impl_admin_api_handlers::{
     ImportMetaReport, ImportMetadataFields, ImportedConfig, REPLICATED_IMPORTS,
     apply_imported_bucket_metadata,
 };

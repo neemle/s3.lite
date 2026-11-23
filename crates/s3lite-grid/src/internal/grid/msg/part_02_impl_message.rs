@@ -2,7 +2,7 @@
 use anyhow::anyhow;
 use crate::internal::grid::handlers::{RoundTripper, SubHandlerID};
 use crate::internal::grid::manager::AuthFn;
-use crate::internal::grid::msg::{
+use crate::internal::grid::msg::part_01_macro_impl_receiver_sender::{
     FLAG_CR_CXXH3, FLAG_PAYLOAD_IS_ZERO, FLAG_SUBROUTE, Flags, Message, OP_CONNECT,
     OP_CONNECT_RESPONSE, OP_MUX_CONNECT_ERROR, OP_PING, OP_PONG, Op,
 };

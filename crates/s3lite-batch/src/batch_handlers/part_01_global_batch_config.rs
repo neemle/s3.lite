@@ -5,7 +5,7 @@ use anyhow::{Result, anyhow};
 use bytes::Bytes;
 use crate::batch_authz::{BatchAuthzRequest, BatchJobSubmitter, BatchJobSubmitterPtr};
 use crate::batch_expire::BatchJobExpire;
-use crate::batch_handlers::batch_job_info_json;
+use crate::batch_handlers::part_05_batch_job_info::batch_job_info_json;
 use crate::batch_job_info::BatchJobInfo;
 use crate::batch_principal::BatchJobPrincipal;
 use crate::batch_replicate::BatchJobReplicateV1;

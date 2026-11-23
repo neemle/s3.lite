@@ -7,7 +7,9 @@ use crate::cmd::sts_errors::{
     ERR_STS_INVALID_PARAMETER_VALUE, ERR_STS_MISSING_PARAMETER, ERR_STS_NOT_INITIALIZED,
     ERR_STS_TOO_MANY_INTERMEDIATE_C_AS,
 };
-use crate::cmd::sts_handlers::{AUD_CLAIM, ISS_CLAIM, STS_DURATION_SECONDS, StsAPIHandlers, StsClaims};
+use crate::cmd::sts_handlers::part_01_macro_sts_err::{
+    AUD_CLAIM, ISS_CLAIM, STS_DURATION_SECONDS, StsAPIHandlers, StsClaims,
+};
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_kernel::domain::kernel::pathjoin::get_key_separator;
 use s3lite_ports::hubs::iam::{IamLifecycle, IdentityProviderSettings, tls};

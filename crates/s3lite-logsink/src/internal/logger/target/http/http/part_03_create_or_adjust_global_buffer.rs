@@ -11,7 +11,7 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use serde_json::Value;
 use crate::internal::once;
 use tokio_util::task::TaskTracker;
-use crate::internal::logger::target::http::http::{
+use crate::internal::logger::target::http::http::part_01_log_chan::{
     Config, LOG_CH_BUFFERS, LOG_CH_LOCK, LogChan, MAX_WORKERS, MAX_WORKERS_WITH_BATCH_EVENTS,
     STATUS_OFFLINE, Target,
 };

@@ -8,7 +8,7 @@ use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use crate::internal::event;
 use crate::internal::store;
-use crate::internal::event::target::elasticsearch::{Ctx, ElasticsearchArgs, EsClientV7, es_block};
+use crate::internal::event::target::elasticsearch::part_01_ctx::{Ctx, ElasticsearchArgs, EsClientV7, es_block};
 use crate::internal::event::target::json_bytes;
 
 pub(crate) fn new_client_v7(args: &ElasticsearchArgs) -> EsClientV7 {

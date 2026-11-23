@@ -4,7 +4,7 @@ use anyhow::anyhow;
 use crate::internal::logger::{console, message, target};
 use crate::internal::logger::console::{error, fatal};
 use crate::internal::logger::hooks::deployment_id;
-use crate::internal::logger::logger::{
+use crate::internal::logger::logger::part_01_magic_highway_hash256_key::{
     ANON_FLAG, DISABLE_LOG, EVENT_KIND, err_to_entry, hash_string, log_if_option, log_to_entry,
 };
 use crate::internal::logger::reqinfo::{ReqInfo, request_info};

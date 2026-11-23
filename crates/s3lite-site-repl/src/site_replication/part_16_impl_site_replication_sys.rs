@@ -2,10 +2,11 @@
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use anyhow::anyhow;
-use crate::site_replication::{
-    SITE_REPLICATION_EDIT, SiteReplicationSys, SrBucketMetaInfo, SrGroupDesc, SrPolicy,
-    SrPolicyMapping, SrUserInfo, ilm_expiry_replication_enabled,
-};
+use crate::site_replication::part_01_macro_sentinel::SiteReplicationSys;
+use crate::site_replication::part_03_impl_site_replication_sys::SITE_REPLICATION_EDIT;
+use crate::site_replication::part_10_impl_site_replication_sys::{SrBucketMetaInfo, SrPolicy};
+use crate::site_replication::part_11_sr_policy_mapping::{SrGroupDesc, SrPolicyMapping, SrUserInfo};
+use crate::site_replication::part_22_impl_site_replication_sys::ilm_expiry_replication_enabled;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_iam::{current_httpio, wait_for_low_io};
 use s3lite_ports::ports::cluster::PeerS3Client;

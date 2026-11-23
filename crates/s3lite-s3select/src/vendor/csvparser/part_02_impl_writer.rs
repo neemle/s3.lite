@@ -2,7 +2,7 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use base64::Engine as _;
-use crate::vendor::csvparser::Writer;
+use crate::vendor::csvparser::part_01_err_bare_quote::Writer;
 
 impl<'a> Writer<'a> {
     pub(super) fn put(&mut self, character: char) {

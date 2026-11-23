@@ -4,7 +4,7 @@ use crate::prelude::{Error, Result};
 use base64::Engine as _;
 use crate::internal::config;
 use crate::pkg::env;
-use crate::internal::config::storageclass::storage_class::{
+use crate::internal::config::storageclass::storage_class::part_01_ki_byte::{
     CLASS_RRS, CLASS_STANDARD, Config, DEFAULT_KVS, DEFAULT_RRS_PARITY, INLINE_BLOCK,
     INLINE_BLOCK_ENV, KI_BYTE, OPTIMIZE, OPTIMIZE_ENV, RRS_ENV, STANDARD_ENV,
     default_parity_blocks, parse_storage_class, validate_both_parities,

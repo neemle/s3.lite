@@ -2,7 +2,7 @@
 use anyhow::anyhow;
 use crate::cmd::{host, runtime, settings};
 use crate::cmd::lowered::{global_root_cert_store, internal_log_if};
-use crate::cmd::utils::DEFAULT_DIAL_TIMEOUT;
+use crate::cmd::utils::part_03_new_http_transport::DEFAULT_DIAL_TIMEOUT;
 use s3lite_host_ports::access::ServerOptions;
 use s3lite_host_ports::host::HostPorts;
 use s3lite_kernel::domain::kernel::hostaddr::GLOBAL_DNS_CACHE;

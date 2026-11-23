@@ -4,7 +4,9 @@ use crate::internal::s3select::sql::timestamp_text::{Time, parse_sql_timestamp};
 use crate::internal::s3select::sql::value::{Value, ValueData, format_float_g};
 use crate::prelude::Result;
 use base64::Engine as _;
-use crate::internal::s3select::sql::funceval::{CAST_FLOAT, CAST_INT, err_cast_failure, err_unsupported_cast};
+use crate::internal::s3select::sql::funceval::part_01_func_name::{
+    CAST_FLOAT, CAST_INT, err_cast_failure, err_unsupported_cast,
+};
 
 pub(crate) fn int_cast(value: &Value) -> Result<i64> {
     // This conversion truncates floating point numbers to

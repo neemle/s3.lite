@@ -5,7 +5,9 @@ use crate::iam_revision::{
     IamCommittedCleanupError, IamRevisionError, IamRevisionTarget, IamUserRevocation,
     iam_child_deletion_context, iam_credential_survives_revocation, with_iam_replication_time,
 };
-use crate::iam_store::{GroupMemberRemoval, IAMStoreSys, IamWriteGuard, StoredIdentityKey, filter_policies};
+use crate::iam_store::part_03_impl_iam_store_sys::{GroupMemberRemoval, IAMStoreSys, IamWriteGuard};
+use crate::iam_store::part_06_filter_policies::filter_policies;
+use crate::iam_store::part_10_updated_service_account_credentials::StoredIdentityKey;
 use s3lite_etcd::cmd::Options;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::cmd::iam_cache::{IamCache, IamMappingLoader};

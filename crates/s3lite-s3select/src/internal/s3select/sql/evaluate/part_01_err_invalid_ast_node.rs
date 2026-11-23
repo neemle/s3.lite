@@ -3,7 +3,7 @@ use anyhow::anyhow;
 use crate::internal::s3select::sql::{record, value};
 use crate::internal::s3select::sql::analysis::err_invalid_keypath;
 use crate::internal::s3select::sql::errors::err_like_invalid_inputs;
-use crate::internal::s3select::sql::evaluate::json_to_value;
+use crate::internal::s3select::sql::evaluate::part_02_json_to_value::json_to_value;
 use crate::internal::s3select::sql::jsonpath::{PathNode, jsonpath_eval};
 use crate::internal::s3select::sql::parser::{
     AliasedExpression, AndCondition, Between, Condition, ConditionOperand, ConditionRHS,

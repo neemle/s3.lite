@@ -6,7 +6,7 @@ use crate::cmd::sts_errors::{
     ERR_STSIAM_NOT_INITIALIZED, ERR_STS_INVALID_PARAMETER_VALUE, ERR_STS_NOT_INITIALIZED,
     ERR_STS_UPSTREAM_ERROR,
 };
-use crate::cmd::sts_handlers::{
+use crate::cmd::sts_handlers::part_01_macro_sts_err::{
     CUSTOM_TOKEN_IDENTITY, STS_ACTION, STS_DURATION_SECONDS, STS_ROLE_ARN, STS_TOKEN,
     StsAPIHandlers, StsClaims,
 };

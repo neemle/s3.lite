@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use crate::cmd::os_instrumented::lstat;
 use crate::cmd::os_reliable::make_all_directories;
-use crate::cmd::xl_storage::{new_xl_storage_disk_info_cache, new_xl_storage_inner};
+use crate::cmd::xl_storage::part_02_new_xl_storage_inner::{new_xl_storage_disk_info_cache, new_xl_storage_inner};
 use crate::host::XlStorageHost;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;

@@ -4,9 +4,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 use base64::Engine as _;
-use crate::site_replication::{
-    PeerInfo, SRBucketStatsSummary, SRGroupStatsSummary, SRILMExpiryStatsSummary,
-    SRPolicyStatsSummary, SRUserStatsSummary,
+use crate::site_replication::part_01_site_repl_api_version::PeerInfo;
+use crate::site_replication::part_02_sr_policy_mapping::{
+    SRBucketStatsSummary, SRGroupStatsSummary, SRILMExpiryStatsSummary, SRPolicyStatsSummary,
+    SRUserStatsSummary,
 };
 use crate::gomap::GoMap;
 

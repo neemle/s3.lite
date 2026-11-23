@@ -6,7 +6,7 @@ use s3lite_logger::internal::store::Store as _;
 use crate::internal::config;
 use crate::internal::config::KVS;
 use crate::internal::event::target;
-use crate::internal::config::notify::legacy::{go_duration_string, kv};
+use crate::internal::config::notify::legacy::part_01_kv::{go_duration_string, kv};
 
 // SetNotifyMQTT - helper for config migration from older config.
 pub fn set_notify_mqtt(config: &mut config::Config, mqtt_name: &str, cfg: target::MQTTArgs) -> Result<()> {

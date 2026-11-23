@@ -3,7 +3,7 @@ use anyhow::anyhow;
 use crate::cmd::App;
 use crate::cmd::boot_error::{BootError, BootResult, OrBootError};
 use crate::cmd::cli::StartArgs;
-use crate::cmd::common_main::new_config_dir;
+use crate::cmd::common_main::part_01_server_debug_log::new_config_dir;
 use crate::cmd::server_main::{merge_server_ctxt_from_config_file, server_cmd_args};
 use s3lite_config::internal::config::drive;
 use s3lite_http::internal::rest;

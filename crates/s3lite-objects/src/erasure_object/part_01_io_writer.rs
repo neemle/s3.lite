@@ -5,7 +5,8 @@ use s3lite_ctx::Ctx;
 use anyhow::{Result, anyhow};
 use crate::erasure::ErasureObjects;
 use crate::erasure_audit::audit_object_erasure_set;
-use crate::erasure_object::{DanglingEvidence, ObjectSnapshot, ReadWindow, read_all_xl};
+use crate::erasure_object::part_02_impl_erasure_objects::{DanglingEvidence, ObjectSnapshot, ReadWindow};
+use crate::erasure_object::part_03_pick_latest_quorum_files_info::read_all_xl;
 use crate::object_tag_revision::reconcile_stored_object_tags;
 use crate::replica_content::StagedReplica;
 use s3lite_erasure::cmd::{

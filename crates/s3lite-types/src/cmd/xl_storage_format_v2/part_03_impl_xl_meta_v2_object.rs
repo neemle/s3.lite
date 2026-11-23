@@ -5,11 +5,15 @@ use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_utils::{hash_deterministic_bytes, hash_deterministic_string};
 use crate::cmd::xl_storage_format_v1::ObjectPartInfo;
-use crate::cmd::xl_storage_format_v2::{
-    META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, XL_HEADER_VERSION,
-    XL_META_VERSION, XlMetaBuf, XlMetaV2Object, XlMetaV2VersionHeader, check_xl2_v1,
-    has_reserved_prefix_longer_equal_fold, sys_get, time_unix_nano, uuid_string,
+use crate::cmd::xl_storage_format_v2::part_01_xl_header::{
+    XlMetaV2Object, XlMetaV2VersionHeader, check_xl2_v1, has_reserved_prefix_longer_equal_fold,
+    sys_get, time_unix_nano, uuid_string,
 };
+use crate::cmd::xl_storage_format_v2::part_02_impl_xl_meta_v2_version_header::{
+    META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, XL_HEADER_VERSION,
+    XL_META_VERSION,
+};
+use crate::cmd::xl_storage_format_v2::part_07_merge_xlv2_versions::XlMetaBuf;
 use crate::cmd::xl_storage_meta_inline::XlMetaInlineData;
 use crate::cmd::xl_storage_meta_prefix::XlMetaSettings;
 use crate::prelude::Result;

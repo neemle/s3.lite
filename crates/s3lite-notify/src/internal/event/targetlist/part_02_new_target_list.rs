@@ -7,7 +7,7 @@ use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use std::sync::atomic::AtomicI64;
 use parking_lot::RwLock as PlRwLock;
-use crate::internal::event::targetlist::{AsyncEvent, MAX_CONCURRENT_ASYNC_SEND, TargetList};
+use crate::internal::event::targetlist::part_01_log_subsys::{AsyncEvent, MAX_CONCURRENT_ASYNC_SEND, TargetList};
 
 // NewTargetList - creates TargetList.
 pub fn new_target_list(ctx: &Ctx) -> Arc<TargetList> {

@@ -3,9 +3,9 @@ use anyhow::anyhow;
 use crate::{impl_round_tripper_inherent, impl_round_tripper_serde};
 use crate::internal::grid::handlers::RoundTripper;
 use crate::internal::grid::msg::{Receiver, Sender};
-use crate::internal::grid::types::{
-    Array, JSON, MSS, NoPayload, Recycler, URLValues, msgp_read_map_header_bytes, new_array_of,
-    new_json_pool,
+use crate::internal::grid::types::part_01_macro_impl_round_tripper_inherent::{MSS, Recycler, URLValues};
+use crate::internal::grid::types::part_02_new_json_pool::{
+    Array, JSON, NoPayload, msgp_read_map_header_bytes, new_array_of, new_json_pool,
 };
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

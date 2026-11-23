@@ -5,7 +5,8 @@ use crate::bucket_replication::{
     DeleteCheck, ReplicationConfigResync, check_replicate_delete, get_must_replicate_options,
     must_replicate,
 };
-use crate::bucket_replication_utils::{BucketReplicationResyncStatus, ReplicatedInfos};
+use crate::bucket_replication_utils::part_01_t_is_zero::ReplicatedInfos;
+use crate::bucket_replication_utils::part_03_impl_resync_status_type::BucketReplicationResyncStatus;
 use s3lite_config::internal::config;
 use s3lite_kernel::domain::kernel::arn;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;

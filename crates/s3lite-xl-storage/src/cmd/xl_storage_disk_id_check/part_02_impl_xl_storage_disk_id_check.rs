@@ -1,5 +1,5 @@
 use anyhow::anyhow;
-use crate::cmd::xl_storage_disk_id_check::{DoneFunc, XlStorageDiskIDCheck, ctx_err, now_nano};
+use crate::cmd::xl_storage_disk_id_check::part_01_storage_metric::{DoneFunc, XlStorageDiskIDCheck, ctx_err, now_nano};
 use crate::host::XlStorageHost;
 use crate::support::context_canceled;
 use s3lite_ports::ports::object::ObjectLayer;

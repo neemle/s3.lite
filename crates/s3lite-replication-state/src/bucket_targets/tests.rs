@@ -1,7 +1,8 @@
 //! The liveness of the endpoints of the remote targets, the matching of a peer site to its target and the reading of the stored
 //! target configuration.
 use super::*;
-use crate::bucket_targets::{BucketTargetSys, DEFAULT_HEALTH_CHECK_DURATION, generate_arn, new_bucket_target_sys};
+use crate::bucket_targets::part_01_default_health_check_duration::{BucketTargetSys, DEFAULT_HEALTH_CHECK_DURATION};
+use crate::bucket_targets::part_03_impl_bucket_target_sys::{generate_arn, new_bucket_target_sys};
 use crate::replication_state_slots::ReplicationStateSlots;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;

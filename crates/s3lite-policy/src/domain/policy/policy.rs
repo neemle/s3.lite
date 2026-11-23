@@ -4,6 +4,7 @@ use crate::domain::policy::{policy, resource, statement};
 use crate::domain::policy::constants_gen::default_policies;
 use crate::domain::policy::decode::{DocumentDecoder, policy_from_json, policy_from_node};
 use crate::domain::policy::gojson::{Dec, Node, decode_first, unmarshal_node};
+use crate::domain::policy::policy::Decision::{AllowDecision, DenyDecision, NoDecision};
 use crate::domain::policy::statement::Statement;
 use crate::domain::policy::types::{ALLOW, DENY, ID};
 use crate::prelude::Result;

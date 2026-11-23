@@ -4,7 +4,7 @@ use crate::prelude::Result;
 use base64::Engine as _;
 use std::io::{Read, Write};
 use s3lite_sysio::disk;
-use crate::internal::ioutil::ioutil::{
+use crate::internal::ioutil::ioutil::part_01_io_closer::{
     O_DIRECT_POOL_MEDIUM, O_DIRECT_POOL_SMALL, SMALL_BLOCK, io_copy_buffer, io_read_full,
 };
 

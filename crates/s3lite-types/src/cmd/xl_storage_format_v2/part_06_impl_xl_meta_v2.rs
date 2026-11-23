@@ -5,12 +5,16 @@ use crate::cmd::storage_errors::StorageError;
 use crate::cmd::subsys_log::storage_log_if;
 use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
-use crate::cmd::xl_storage_format_v2::{
-    DELETE_TYPE, HIGHWAY_HASH, LEGACY_TYPE, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS,
-    META_TIER_VERSION_ID, OBJECT_TYPE, REED_SOLOMON, XlMetaDataDirDecoder, XlMetaV2,
-    XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2ShallowVersion, XlMetaV2Version,
-    has_reserved_prefix_longer_equal_fold, time_unix_nano, uuid_string,
+use crate::cmd::xl_storage_format_v2::part_01_xl_header::{
+    DELETE_TYPE, HIGHWAY_HASH, LEGACY_TYPE, OBJECT_TYPE, REED_SOLOMON, XlMetaV2DeleteMarker,
+    XlMetaV2Object, XlMetaV2Version, has_reserved_prefix_longer_equal_fold, time_unix_nano,
+    uuid_string,
 };
+use crate::cmd::xl_storage_format_v2::part_02_impl_xl_meta_v2_version_header::{
+    META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID,
+};
+use crate::cmd::xl_storage_format_v2::part_03_impl_xl_meta_v2_object::{XlMetaV2, XlMetaV2ShallowVersion};
+use crate::cmd::xl_storage_format_v2::part_05_impl_xl_meta_v2::XlMetaDataDirDecoder;
 use crate::domain::types::typed_errors::RequestError;
 use crate::prelude::Result;
 use crate::reloc::erasure::{TIER_FVID, TIER_FV_MARKER, X_SRV_DATA_MOV, X_SRV_HEALING};

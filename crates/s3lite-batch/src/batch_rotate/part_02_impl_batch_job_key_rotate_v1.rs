@@ -2,7 +2,9 @@
 use anyhow::Result;
 use crate::batch_authz::{BatchAuthzRequest, BatchJobSubmitter, BatchJobSubmitterPtr};
 use crate::batch_retry::BatchActor;
-use crate::batch_rotate::{BatchJobKeyRotateV1, SSEKMS, SSES3, batch_authoritative_version};
+use crate::batch_rotate::part_01_batch_key_rotation_type::{
+    BatchJobKeyRotateV1, SSEKMS, SSES3, batch_authoritative_version,
+};
 use s3lite_bucket_rules::domain::bucket_rules::versioning;
 use s3lite_bucket_rules::internal::bucket::object::lock;
 use s3lite_config::internal::config::api;

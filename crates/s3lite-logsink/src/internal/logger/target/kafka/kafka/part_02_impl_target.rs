@@ -18,7 +18,7 @@ use crate::internal::once;
 use crate::internal::logger::target::stored::existing_only;
 use crate::internal::store;
 use crate::pkg::net as xnet;
-use crate::internal::logger::target::kafka::kafka::{
+use crate::internal::logger::target::kafka::kafka::part_01_log_chan::{
     Config, KAFKA_LOGGER_EXTENSION, STATUS_OFFLINE, STATUS_ONLINE, Target,
 };
 

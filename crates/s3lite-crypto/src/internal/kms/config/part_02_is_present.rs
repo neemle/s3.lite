@@ -6,7 +6,7 @@ use crate::internal::crypto::Type as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::internal::pkg::ellipses;
 use s3lite_kernel::pkg::envname;
-use crate::internal::kms::config::{
+use crate::internal::kms::config::part_01_tls::{
     ENV_KESAPI_KEY, ENV_KES_CLIENT_CERT, ENV_KES_CLIENT_KEY, ENV_KES_CLIENT_PASSWORD,
     ENV_KES_DEFAULT_KEY, ENV_KES_ENDPOINT, ENV_KES_SERVER_CA, ENV_KMSAPI_KEY, ENV_KMS_DEFAULT_KEY,
     ENV_KMS_ENCLAVE, ENV_KMS_ENDPOINT, ENV_KMS_SECRET_KEY, ENV_KMS_SECRET_KEY_FILE,

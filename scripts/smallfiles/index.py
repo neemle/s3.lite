@@ -83,6 +83,28 @@ class Mod:
         return "<Mod %s::%s>" % (self.crate.ident, "::".join(self.path))
 
 
+def enum_variants(item):
+    """names of the variants of an enum item"""
+    from rsx import scan as _scan, match_close as _mc
+    toks = [t for t in _scan(item.text, keep_comments=False)]
+    start = next((i for i, t in enumerate(toks) if t.t == "{"), None)
+    if start is None:
+        return []
+    out = []
+    depth = 0
+    for i in range(start, len(toks)):
+        t = toks[i]
+        if t.k == "p" and t.t in "([{":
+            depth += 1
+        elif t.k == "p" and t.t in ")]}":
+            depth -= 1
+            if depth == 0:
+                break
+        elif depth == 1 and t.k == "id" and toks[i - 1].t in ("{", ",", "]"):
+            out.append(t.t)
+    return out
+
+
 class Ent:
     """What a name stands for: kind mod | def | ext | sub; chain = re-export hops [(Mod, vis)] from the definition outward."""
     __slots__ = ("kind", "mod", "name", "dkind", "vis", "ext", "chain")
@@ -274,6 +296,10 @@ class Index:
                 for n, v in self.exports(ent.mod).items():
                     if n not in ex:
                         ex[n] = v.via(mod, u.vis) if v.kind != "sub" else v
+            elif ent is not None and ent.kind == "def" and ent.dkind == "enum":
+                for v in enum_variants(ent.mod.defs[ent.name][2]):
+                    if v not in ex:
+                        ex[v] = Ent("variant", mod=ent.mod, name=ent.name, vis=ent.vis, ext=(v,))
         self._busy.discard(key)
         self._cur[key] = ex
         return ex

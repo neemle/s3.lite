@@ -5,6 +5,7 @@ use crate::internal::http::{front, listener};
 use crate::internal::http::dial_dnscache::Conn;
 use crate::internal::http::front::{FrontBody, FrontService};
 use crate::internal::http::listener::{AcceptedConn, HttpListener, IdleHandle, TCPOptions, new_http_listener};
+use crate::internal::http::server::ConnState::{StateActive, StateClosed, StateHijacked, StateIdle, StateNew};
 use crate::internal::http::tlsconf::{ServerTls, connection_state};
 use crate::internal::http::tlsverify::accept_tls;
 use crate::prelude::{Error, Result};

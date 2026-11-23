@@ -2,7 +2,7 @@
 use anyhow::anyhow;
 use crate::cmd::{App, sys};
 use crate::cmd::boot_error::{BootError, BootResult, OrBootError};
-use crate::cmd::common_main::srv_environ_from_file;
+use crate::cmd::common_main::part_02_build_server_ctxt::srv_environ_from_file;
 use s3lite_erasure::env::EngineHost;
 use s3lite_erasure::support::is_err_ignored;
 use s3lite_kernel::domain::kernel::hostaddr::{GLOBAL_DNS_CACHE, is_domain_name};

@@ -2,9 +2,9 @@
 use anyhow::{Result, anyhow};
 use crate::erasure_server_pool::ErasureServerPools;
 use crate::erasure_server_pool_consistency::merged_pool_object_info;
-use crate::erasure_server_pool_lifecycle::{
-    DriveMetas, ErasureObjectsErasureServerPoolLifecycle1, lock_revisions_ordered,
-    replication_states_agree,
+use crate::erasure_server_pool_lifecycle::part_01_ctx_err::{DriveMetas, ErasureObjectsErasureServerPoolLifecycle1};
+use crate::erasure_server_pool_lifecycle::part_03_lock_revisions_ordered::{
+    lock_revisions_ordered, replication_states_agree,
 };
 use s3lite_bucket_rules::domain::bucket_rules::versioning;
 use s3lite_ilm::ilm_ports::IlmSlots;
@@ -57,7 +57,7 @@ use s3lite_xl_storage::prelude::Type as _;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
-use crate::erasure_server_pool_lifecycle::context_error;
+use crate::erasure_server_pool_lifecycle::part_01_ctx_err::context_error;
 
 // One revision of a version and the drives that hold it.
 struct Revision {

@@ -1,10 +1,11 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::locking::RWLocker;
 use anyhow::{Result, anyhow};
-use crate::erasure_multipart::{
-    ErasureObjectsErasureMultipart2, ErasureObjectsErasureMultipart4, MULTIPART_META_BUCKET,
-    MULTIPART_META_OBJECT, obj_part_to_part_err, read_parts,
+use crate::erasure_multipart::part_01_io_writer::{
+    ErasureObjectsErasureMultipart2, MULTIPART_META_BUCKET, MULTIPART_META_OBJECT,
 };
+use crate::erasure_multipart::part_03_impl_erasure_objects::ErasureObjectsErasureMultipart4;
+use crate::erasure_multipart::part_05_impl_erasure_objects::{obj_part_to_part_err, read_parts};
 use s3lite_erasure::cmd::{object_part_index, shuffle_disks_and_parts_metadata_by_index};
 use s3lite_heal::mrf::MrfQueue;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;

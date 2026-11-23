@@ -5,7 +5,7 @@ use crate::internal::s3select::errors::{
     err_malformed_xml, err_object_serialization_conflict,
 };
 use crate::internal::s3select::message::BytesBuffer;
-use crate::internal::s3select::select::ReadSeekCloser;
+use crate::internal::s3select::select::part_03_impl_s3_select::ReadSeekCloser;
 use crate::prelude::Result;
 use s3lite_rt::io::IoCloser;
 use serde::Deserialize;

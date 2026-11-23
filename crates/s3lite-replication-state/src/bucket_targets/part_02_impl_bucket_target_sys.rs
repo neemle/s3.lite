@@ -3,7 +3,10 @@ use s3lite_time::Timestamp;
 use anyhow::{Result, anyhow};
 use crate::bucket_targets;
 use crate::bucket_replication_metrics::ActiveWorkerStatUpdate;
-use crate::bucket_targets::{ArnTarget, BucketTargetSys, DEFAULT_HEALTH_CHECK_DURATION, TargetHealth, url_host};
+use crate::bucket_targets::part_01_default_health_check_duration::{
+    ArnTarget, BucketTargetSys, DEFAULT_HEALTH_CHECK_DURATION, url_host,
+};
+use crate::bucket_targets::part_05_health_probe::TargetHealth;
 use crate::replication_state_slots::ReplicationStateSlots;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_kernel::domain::kernel::arn;

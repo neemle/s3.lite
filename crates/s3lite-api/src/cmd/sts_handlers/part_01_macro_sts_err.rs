@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use axum::http::header;
 use crate::cmd::sts_errors::{ERR_STS_ACCESS_DENIED, ERR_STS_INTERNAL_ERROR, ERR_STS_NOT_INITIALIZED, STSErrorCode};
-use crate::cmd::sts_handlers::new_stsldap_login_key_limiter_set;
+use crate::cmd::sts_handlers::part_02_new_stsldap_login_key_limiter_set::new_stsldap_login_key_limiter_set;
 use s3lite_auth::auth;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{

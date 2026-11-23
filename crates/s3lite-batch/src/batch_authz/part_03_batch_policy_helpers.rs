@@ -1,4 +1,5 @@
-use crate::batch_authz::{BatchAuthzRequest, BatchJobAuthzError, batch_key_supplied};
+use crate::batch_authz::part_01_batch_job_submitter::{BatchAuthzRequest, BatchJobAuthzError};
+use crate::batch_authz::part_02_batch_server_condition_keys::batch_key_supplied;
 use crate::batch_handlers::BatchJobRequest;
 use crate::batch_progress::batch_canonical_prefixes;
 use s3lite_crypto::internal::crypto::Type;

@@ -4,7 +4,9 @@ use crate::internal::hash::checksum::{
     CHECKSUM_NONE, Checksum, ChecksumType, get_content_checksum, new_checksum_with_type,
 };
 use crate::internal::hash::errors::{BadDigest, ChecksumMismatch, SHA256Mismatch, SizeTooLarge, SizeTooSmall};
-use crate::internal::hash::reader::{AnyReader, ERR_INVALID_CHECKSUM, PlainReader, Reader, ReaderState};
+use crate::internal::hash::reader::part_01_any_reader::{
+    AnyReader, ERR_INVALID_CHECKSUM, PlainReader, Reader, ReaderState,
+};
 use crate::prelude::{Error, Result};
 use std::collections::HashMap;
 use std::sync::Arc;

@@ -3,7 +3,7 @@ use anyhow::anyhow;
 use crate::cmd::format_erasure;
 use crate::cmd::bitrot::ReadAt;
 use crate::cmd::erasure_metadata_utils::reduce_write_quorum_errs;
-use crate::cmd::format_erasure::{
+use crate::cmd::format_erasure::part_01_format_backend_erasure::{
     FORMAT_BACKEND_ERASURE, FORMAT_BACKEND_ERASURE_SINGLE, FORMAT_ERASURE_VERSION_V3,
     FormatErasureV3, new_format_erasure_v3, write_format_erasure,
 };

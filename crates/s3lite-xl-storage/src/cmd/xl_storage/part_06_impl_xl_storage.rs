@@ -4,9 +4,9 @@ use anyhow::anyhow;
 use crate::cmd::os_instrumented::{check_access, rename};
 use crate::cmd::os_reliable::rename_all;
 use crate::cmd::os_unix::global_sync;
-use crate::cmd::xl_storage::{
-    WriteSpec, XL_STORAGE_FORMAT_FILE_BACKUP, XlStorage, check_path_length, convert_access_error,
-};
+use crate::cmd::xl_storage::part_01_null_version_id::{XL_STORAGE_FORMAT_FILE_BACKUP, XlStorage, check_path_length};
+use crate::cmd::xl_storage::part_08_impl_read_send_file_reader::WriteSpec;
+use crate::cmd::xl_storage::part_12_impl_xl_storage::convert_access_error;
 use crate::host::XlStorageHost;
 use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, has_suffix};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;

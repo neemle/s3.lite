@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use base64::Engine as _;
 use super::super::users::{ser_go_time, admin_rawjson, UserInfo, GroupDesc, AddOrUpdateUserReq, GroupAddRemove};
-use crate::site_replication::{SRBucketInfo, SRStateInfo};
+use crate::site_replication::part_01_site_repl_api_version::{SRBucketInfo, SRStateInfo};
 use crate::gomap::GoMap;
 
 // ---------------------------------------------------------------------------------------------

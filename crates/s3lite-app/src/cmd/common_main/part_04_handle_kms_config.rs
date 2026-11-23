@@ -2,7 +2,7 @@
 use anyhow::anyhow;
 use crate::cmd::App;
 use crate::cmd::boot_error::{BootError, BootResult, OrBootError};
-use crate::cmd::common_main::auto_generate_root_credentials;
+use crate::cmd::common_main::part_03_read_from_secret::auto_generate_root_credentials;
 use s3lite_erasure::support::boot_log_if;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::tier::WarmBackend;

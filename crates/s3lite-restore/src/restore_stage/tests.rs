@@ -1,9 +1,9 @@
 //! The pure decisions of a native restore: when a staged copy may be published, what the published and the taken-back entries
 //! of a drive look like.
-use crate::restore_stage::{
-    KnownEntry, check_stageable, distribution_covers, restore_owner_resource, restore_published,
-    restore_same_content, restore_unrestored,
+use crate::restore_stage::part_01_restore_owner_prefix::{
+    check_stageable, distribution_covers, restore_owner_resource, restore_same_content,
 };
+use crate::restore_stage::part_02_restore_published::{KnownEntry, restore_published, restore_unrestored};
 use s3lite_objects::restore_generation_key::RESTORE_FIELD_KEYS;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::Type;

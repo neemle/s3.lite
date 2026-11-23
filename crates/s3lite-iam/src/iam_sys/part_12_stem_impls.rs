@@ -2,7 +2,8 @@
 #![warn(unused_must_use)]
 use anyhow::Result;
 use crate::auth_handler_unread_tags::{UnreadTagMappings, session_policy_of};
-use crate::iam_sys::{IAMSys, IamStoreSlots};
+use crate::iam_sys::part_01_users_sys_type::IAMSys;
+use crate::iam_sys::part_10_impl_iam_sys::IamStoreSlots;
 use s3lite_batch::batch_principal::{BATCH_SUBMITTER_ROOT, BatchJobPrincipal, batch_session_policy};
 use s3lite_iam_store::auth_ports::AuthPorts;
 use s3lite_iam_store::batch_policy_reads::batch_policies_named;

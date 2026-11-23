@@ -1,6 +1,9 @@
 // The queue worker of one http target: it collects log entries into a batch and sends it, retrying failed sends.
 use anyhow::anyhow;
-use crate::internal::logger::target::http::http::{LOG_CH_BUFFERS, LOG_CH_LOCK, LogChan, Payload, Target, block_on, new};
+use crate::internal::logger::target::http::http::part_01_log_chan::{
+    LOG_CH_BUFFERS, LOG_CH_LOCK, LogChan, Payload, Target, block_on,
+};
+use crate::internal::logger::target::http::http::part_03_create_or_adjust_global_buffer::new;
 use crate::prelude::Result;
 use std::sync::Arc;
 use std::time::Duration;

@@ -1,8 +1,8 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::{Result, anyhow};
-use crate::erasure_multipart::{
-    ErasureObjectsErasureMultipart2, ErasureObjectsErasureMultipart4, PartRename, part_info_of,
-};
+use crate::erasure_multipart::part_01_io_writer::ErasureObjectsErasureMultipart2;
+use crate::erasure_multipart::part_03_impl_erasure_objects::{ErasureObjectsErasureMultipart4, PartRename};
+use crate::erasure_multipart::part_05_impl_erasure_objects::part_info_of;
 use s3lite_erasure::cmd::{
     EncodeSink, Erasure, OBJECT_OP_IGNORED_ERRS, ShardFileSpec, ShardWriter, close_bitrot_writers,
     new_bitrot_writer, new_erasure, reduce_read_quorum_errs, reduce_write_quorum_errs,

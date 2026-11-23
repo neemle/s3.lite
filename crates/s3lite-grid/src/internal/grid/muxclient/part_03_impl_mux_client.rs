@@ -4,7 +4,7 @@ use crate::internal::grid::connection::{IntoErr, grid_log_if, unix_nano_now};
 use crate::internal::grid::errors::MuxProtoError;
 use crate::internal::grid::handlers::RemoteErr;
 use crate::internal::grid::msg::PongMsg;
-use crate::internal::grid::muxclient::{MuxClient, MuxClientResp, Response};
+use crate::internal::grid::muxclient::part_01_chan_tx::{MuxClient, MuxClientResp, Response};
 use crate::prelude::Error;
 use s3lite_types::cmd::byte_pool::put_byte_buffer;
 use base64::Engine as _;

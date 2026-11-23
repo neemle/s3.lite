@@ -4,7 +4,9 @@ use crate::prelude::Result;
 use std::collections::HashMap;
 use base64::Engine as _;
 use super::super::pkg::encrypt::ServerSide;
-use crate::types::{ClientOptions, IntoOptions, LegalHoldStatus, Options, ReplicationStatus, RetentionMode};
+use crate::types::part_01_header::{
+    ClientOptions, IntoOptions, LegalHoldStatus, Options, ReplicationStatus, RetentionMode,
+};
 use crate::transport::{IntoClientTransport, TransportHandle};
 
 impl<T: IntoClientTransport> IntoOptions for Options<T> {

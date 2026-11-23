@@ -9,13 +9,13 @@ use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use std::io::Read;
 use chrono::Utc;
 use crate::internal::amztime;
-use crate::internal::bucket::object::lock::lock::{
+use crate::internal::bucket::object::lock::lock::ntp_clock::utc_now_ntp;
+use crate::internal::bucket::object::lock::lock::part_01_log_subsys::{
     AMZ_OBJECT_LOCK_BYPASS_RET_GOVERNANCE, AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE,
     AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, LegalHoldStatus, MAX_OBJECT_LOCK_CONFIG_SIZE,
     ObjectLockError, RetMode, RetentionDate, err_of, lock_log_if, parse_legal_hold_status,
     parse_ret_mode,
 };
-use crate::internal::bucket::object::lock::lock::ntp_clock::utc_now_ntp;
 
 impl<'de> Deserialize<'de> for RetentionDate {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {

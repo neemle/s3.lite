@@ -37,9 +37,10 @@ pub use part_16_queue_replication_heal::*;
 pub use part_18_ilm_expiry_replication::*;
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
-use crate::bucket_replication::{
-    REPLICATE_ALL, REPLICATE_METADATA, REPLICATE_NONE, ReplicaComparison,
-    retention_removed_at_source, target_retention_confirmed_absent,
+use crate::bucket_replication::part_03_replicate_delete_to_target::REPLICATE_METADATA;
+use crate::bucket_replication::part_04_replicate_none::{
+    REPLICATE_ALL, REPLICATE_NONE, ReplicaComparison, retention_removed_at_source,
+    target_retention_confirmed_absent,
 };
 use s3lite_service_core::cmd::cfg;
 use s3lite_service_core::cmd::replication_types::{ObjectRetentionGetter, ReplicationAction};

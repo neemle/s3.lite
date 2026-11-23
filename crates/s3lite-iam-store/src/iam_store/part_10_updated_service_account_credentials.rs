@@ -2,7 +2,8 @@
 use s3lite_time::Timestamp;
 use anyhow::{Result, anyhow};
 use crate::iam_revision::{IamIdentityEdit, IamRevisionError, IamRevisionTarget};
-use crate::iam_store::{IAMStoreSys, IamWriteGuard, validate_svc_expiration_in_utc};
+use crate::iam_store::part_03_impl_iam_store_sys::{IAMStoreSys, IamWriteGuard};
+use crate::iam_store::part_11_impl_iam_store_sys::validate_svc_expiration_in_utc;
 use s3lite_ports::cmd::iam_cache::IamCache;
 use s3lite_ports::hubs::iam::{CredentialLookup, groups};
 use s3lite_ports::ports::storage::StorageAPI;

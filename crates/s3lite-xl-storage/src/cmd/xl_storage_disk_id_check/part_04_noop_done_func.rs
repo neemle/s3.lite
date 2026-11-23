@@ -1,8 +1,9 @@
 use s3lite_time::Timestamp;
 use async_trait::async_trait;
 use crate::cmd::xl_storage::{ByteRange, DeleteVersionReq, MetaTarget, SyncFileSource, VolumePath};
-use crate::cmd::xl_storage_disk_id_check::{
-    AsyncReadToRead, ReadToAsyncRead, RenameMovePaths, XlStorageDiskIDCheck, ctx_err, no_size,
+use crate::cmd::xl_storage_disk_id_check::part_01_storage_metric::{XlStorageDiskIDCheck, ctx_err};
+use crate::cmd::xl_storage_disk_id_check::part_02_impl_xl_storage_disk_id_check::{
+    AsyncReadToRead, ReadToAsyncRead, RenameMovePaths, no_size,
 };
 use crate::host::{NsScanRequest, XlStorageHost};
 use crate::support::{context_canceled, erase_writer_lifetime};

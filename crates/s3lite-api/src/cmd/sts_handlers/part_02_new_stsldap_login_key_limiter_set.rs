@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use crate::cmd::sts_errors::{ERR_STS_INVALID_PARAMETER_VALUE, ERR_STS_UPSTREAM_ERROR, STSErrorCode};
-use crate::cmd::sts_handlers::{
+use crate::cmd::sts_handlers::part_01_macro_sts_err::{
     StsLDAPLoginKeyLimiter, StsLDAPLoginKeyLimiterSet, StsLDAPLoginKeyLimiterSetInner,
     StsLDAPLoginKeyReservation, StsLDAPLoginRateLimiter, StsLDAPLoginReservation, StsLdapError,
 };

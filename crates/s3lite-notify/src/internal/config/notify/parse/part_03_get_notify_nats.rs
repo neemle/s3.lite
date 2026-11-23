@@ -9,10 +9,10 @@ use crate::internal::config;
 use crate::internal::config::KVS;
 use crate::internal::event::target;
 use crate::pkg::net as xnet;
-use crate::internal::config::notify::parse::{
-    DEFAULT_NATSKVS, FORMAT_NAMESPACE, LEGACY_NATS_USER_CREDENTIALS_KEY, TargetEnv,
-    collect_targets, k_vp,
+use crate::internal::config::notify::parse::part_01_k_vp::{
+    FORMAT_NAMESPACE, LEGACY_NATS_USER_CREDENTIALS_KEY, TargetEnv, collect_targets, k_vp,
 };
+use crate::internal::config::notify::parse::part_02_get_notify_kafka::DEFAULT_NATSKVS;
 
 // GetNotifyNATS - returns a map of registered notification 'nats' targets
 pub(crate) fn get_notify_nats(nats_kvs: &HashMap<String, KVS>, root_c_as: Option<Vec<u8>>) -> Result<HashMap<String, target::NATSArgs>> {

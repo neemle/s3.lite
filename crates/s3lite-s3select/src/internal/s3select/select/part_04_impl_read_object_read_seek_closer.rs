@@ -3,7 +3,8 @@ use crate::prelude::Result;
 use base64::Engine as _;
 use std::io::Read;
 use crate::internal::ioutil::IoCloser;
-use crate::internal::s3select::select::{ObjectReadSeekCloser, RecordReader};
+use crate::internal::s3select::select::part_01_record_reader::RecordReader;
+use crate::internal::s3select::select::part_03_impl_s3_select::ObjectReadSeekCloser;
 use serde::de::Error as _;
 
 /// Read call to implement io.Reader

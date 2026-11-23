@@ -4,7 +4,7 @@ use anyhow::{Result, anyhow};
 use crate::delete_all_errors::err_delete_all_unsupported;
 use crate::erasure::ErasureObjects;
 use crate::erasure_audit::audit_object_erasure_set;
-use crate::erasure_object::g14_ignored_targets;
+use crate::erasure_object::part_03_pick_latest_quorum_files_info::g14_ignored_targets;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_erasure::cmd::reduce_write_quorum_errs;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;

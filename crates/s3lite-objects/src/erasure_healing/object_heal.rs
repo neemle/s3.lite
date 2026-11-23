@@ -3,9 +3,10 @@ use s3lite_ports::ports::locking::RWLocker;
 use anyhow::{Result, anyhow};
 use crate::erasure;
 use crate::erasure::ErasureObjects;
-use crate::erasure_healing::{
-    HEALING_METRIC_OBJECT, is_all_not_found, object_err_to_drive_state, should_heal_object_on_disk,
+use crate::erasure_healing::part_01_healing_metric::{
+    HEALING_METRIC_OBJECT, object_err_to_drive_state, should_heal_object_on_disk,
 };
+use crate::erasure_healing::part_03_impl_erasure_objects::is_all_not_found;
 use crate::erasure_object::DanglingEvidence;
 use crate::object_layer_deps::ObjectLayerDeps;
 use crate::restore_generation_key::restore_heal_meta;

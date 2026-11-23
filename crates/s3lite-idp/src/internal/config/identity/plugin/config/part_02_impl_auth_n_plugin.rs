@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use crate::internal::arn;
-use crate::internal::config::identity::plugin::config::{
+use crate::internal::config::identity::plugin::config::part_01_auth_n_log_if::{
     AuthNErrorResponse, AuthNPlugin, AuthNResponse, AuthNSuccessResponse,
     MAX_VALIDITY_DURATION_SECONDS, MIN_VALIDITY_DURATION_SECONDS,
 };

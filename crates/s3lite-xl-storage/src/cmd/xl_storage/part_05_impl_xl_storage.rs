@@ -3,10 +3,8 @@ use anyhow::anyhow;
 use crate::cmd::os_instrumented::{check_access, lstat, mod_time, remove_entries, rename};
 use crate::cmd::os_reliable::{remove_directory_tree, rename_all};
 use crate::cmd::os_unix::list_entries;
-use crate::cmd::xl_storage::{
-    ALMOST_FILLED_PERCENT, SendPtr, XlStorage, check_path_length, convert_access_error,
-    map_os_error,
-};
+use crate::cmd::xl_storage::part_01_null_version_id::{ALMOST_FILLED_PERCENT, XlStorage, check_path_length};
+use crate::cmd::xl_storage::part_12_impl_xl_storage::{SendPtr, convert_access_error, map_os_error};
 use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
 use crate::host::XlStorageHost;
 use crate::support::context_canceled;

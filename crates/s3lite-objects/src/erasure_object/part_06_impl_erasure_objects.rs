@@ -6,7 +6,8 @@ use anyhow::{Result, anyhow};
 use crate::erasure;
 use crate::erasure::ErasureObjects;
 use crate::erasure_audit::audit_object_erasure_set;
-use crate::erasure_object::{g14_ignored_targets, rename_data};
+use crate::erasure_object::part_03_pick_latest_quorum_files_info::g14_ignored_targets;
+use crate::erasure_object::part_05_rename_data::rename_data;
 use crate::object_tag_revision::reconcile_stored_object_tags;
 use crate::replica_content::StagedReplica;
 use s3lite_erasure::cmd::{

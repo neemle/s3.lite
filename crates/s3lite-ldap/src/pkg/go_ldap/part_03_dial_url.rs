@@ -6,14 +6,18 @@ use std::time::Duration;
 use std::fmt;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use crate::pkg::go_ldap::{
-    Conn, Control, ControlString, DialOpt, ERROR_EMPTY_PASSWORD, ERROR_NETWORK,
-    ERROR_UNEXPECTED_RESPONSE, Elem, Entry, EntryAttribute, LDAP_RESULT_CONNECT_ERROR,
+use crate::pkg::go_ldap::part_01_scope_base_object::{
+    ERROR_EMPTY_PASSWORD, ERROR_NETWORK, ERROR_UNEXPECTED_RESPONSE, LDAP_RESULT_CONNECT_ERROR,
     LDAP_RESULT_INVALID_CREDENTIALS, LDAP_RESULT_REFERRAL, LDAP_RESULT_SUCCESS,
-    LDAP_RESULT_TIMEOUT, SCOPE_WHOLE_SUBTREE, SearchRequest, SearchResult, TAG_BOOLEAN,
-    TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE, TAG_SET, compile_filter, concat,
-    decode_elem, enc_bool, enc_int, enc_octets, get_ldap_error, is_error_with_code,
-    ldap_result_code_map, new_error, tlv,
+    LDAP_RESULT_TIMEOUT, SCOPE_WHOLE_SUBTREE, get_ldap_error, is_error_with_code,
+    ldap_result_code_map, new_error,
+};
+use crate::pkg::go_ldap::part_02_encode_string::{
+    Conn, Control, ControlString, DialOpt, Entry, EntryAttribute, SearchRequest, SearchResult,
+};
+use crate::pkg::go_ldap::part_04_ber::{
+    Elem, TAG_BOOLEAN, TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE, TAG_SET,
+    compile_filter, concat, decode_elem, enc_bool, enc_int, enc_octets, tlv,
 };
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};

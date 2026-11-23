@@ -3,7 +3,7 @@ use s3lite_ctx::Ctx;
 use anyhow::anyhow;
 use crate::internal::event::target::outcome;
 use crate::internal::event::target::format::log_message;
-use crate::internal::event::target::kafka::{KafkaArgs, kafka_block, parse_kafka_version};
+use crate::internal::event::target::kafka::part_01_kafka_block::{KafkaArgs, kafka_block, parse_kafka_version};
 use crate::internal::event::target::mqtt::STORE_PREFIX;
 use crate::internal::event::target::outcome::existing_only;
 use crate::prelude::{Error, Result};

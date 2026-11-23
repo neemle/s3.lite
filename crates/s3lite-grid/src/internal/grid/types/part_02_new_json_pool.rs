@@ -2,7 +2,7 @@
 use anyhow::{anyhow, bail};
 use crate::internal::grid::handlers::RoundTripper;
 use crate::internal::grid::msg::{Receiver, Sender};
-use crate::internal::grid::types::{JSONPool, Recycler};
+use crate::internal::grid::types::part_01_macro_impl_round_tripper_inherent::{JSONPool, Recycler};
 use crate::prelude::{Error, Result};
 use s3lite_types::cmd::byte_pool::{get_byte_buffer, put_byte_buffer};
 use serde::{Deserialize, Serialize};

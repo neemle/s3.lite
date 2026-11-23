@@ -5,7 +5,7 @@ use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use base64::Engine as _;
-use crate::users::{InfoServiceAccountResp, OpenIDSpecificAccessKeyInfo, ServiceAccountInfo};
+use crate::users::part_01_macro_str_newtype::{InfoServiceAccountResp, OpenIDSpecificAccessKeyInfo, ServiceAccountInfo};
 
 /// LDAPSpecificAccessKeyInfo contains LDAP-specific information about an access key.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

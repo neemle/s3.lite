@@ -6,7 +6,7 @@ use crate::iam_etcd_store::IAMEtcdStore;
 use crate::iam_group_revision::IamGroupMutation;
 use crate::iam_object_store::IAMObjectStore;
 use crate::iam_revision::{iam_credential_survives_revocation, with_iam_expiration_cleanup};
-use crate::iam_store::{remove_policy_from_cache, set_default_canned_policies};
+use crate::iam_store::part_02_impl_iam_cache::{remove_policy_from_cache, set_default_canned_policies};
 use s3lite_batch::ExpiryOp;
 use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;

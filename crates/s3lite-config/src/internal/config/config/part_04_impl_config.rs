@@ -6,11 +6,14 @@ use std::sync::LazyLock;
 use crate::consts;
 use s3lite_s3client::set;
 use crate::pkg::env;
-use crate::internal::config::config::{
-    COMMENT, Config, DEFAULT, DEFAULT_KVS, ENABLE, ENABLE_ON, ENV_PREFIX, HELP_SUB_SYS_MAP,
+use crate::internal::config::config::part_01_error_config::{
+    COMMENT, DEFAULT, DEFAULT_KVS, ENABLE, ENABLE_ON, ENV_PREFIX, HELP_SUB_SYS_MAP,
     IDENTITY_LDAP_SUB_SYS, IDENTITY_OPEN_ID_SUB_SYS, KVS, KV_SEPARATOR, POLICY_PLUGIN_SUB_SYS,
-    SUB_SYSTEMS_DYNAMIC, SUB_SYSTEMS_SINGLE_TARGETS, check_valid_keys, error, errorf,
-    fill_defaults, get_sub_sys, invalid_key_names, kv_fields,
+    SUB_SYSTEMS_DYNAMIC, SUB_SYSTEMS_SINGLE_TARGETS, error, errorf,
+};
+use crate::internal::config::config::part_02_impl_kvs::{Config, invalid_key_names};
+use crate::internal::config::config::part_03_check_valid_keys::{
+    check_valid_keys, fill_defaults, get_sub_sys, kv_fields,
 };
 use crate::internal::config::errors_utils::Err;
 use rustls::pki_types::pem::PemObject as _;

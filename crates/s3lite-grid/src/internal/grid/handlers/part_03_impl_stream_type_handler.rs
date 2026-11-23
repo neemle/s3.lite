@@ -2,7 +2,8 @@
 use crate::internal::grid::{manager, stream};
 use crate::internal::grid::connection::grid_log_once_if;
 use crate::internal::grid::grid::ERR_DISCONNECTED;
-use crate::internal::grid::handlers::{RemoteErr, RoundTripper, StreamHandler, StreamTypeHandler, new_stream};
+use crate::internal::grid::handlers::part_01_context_canceled::{RemoteErr, StreamHandler};
+use crate::internal::grid::handlers::part_02_handlers::{RoundTripper, StreamTypeHandler, new_stream};
 use crate::internal::grid::manager::Manager;
 use crate::internal::grid::msg::{HandlerID, Receiver, Sender};
 use crate::internal::grid::stream::Stream;

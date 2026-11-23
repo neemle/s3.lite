@@ -7,10 +7,12 @@ use crate::internal::s3select::errors::{
 };
 use crate::internal::s3select::message::{BytesBuffer, ProgressSource};
 use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, new_progress_reader};
-use crate::internal::s3select::select::{
+use crate::internal::s3select::select::part_01_record_reader::{
     CompressionType, InputFormat, InputSerialization, OutputFormat, OutputSerialization,
-    PARQUET_SUPPORT, ReadSeekCloser, RecordReader, RequestProgress, ScanRangeArgs,
-    SharedReadSeekCloser, errors_is_compressor_err, new_limited_read_closer, new_parquet_reader,
+    PARQUET_SUPPORT, RecordReader, RequestProgress, ScanRangeArgs, new_parquet_reader,
+};
+use crate::internal::s3select::select::part_03_impl_s3_select::{
+    ReadSeekCloser, SharedReadSeekCloser, errors_is_compressor_err, new_limited_read_closer,
     scan_start,
 };
 use crate::prelude::{Error, Result};

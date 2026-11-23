@@ -1,7 +1,7 @@
 //! The list quorum a client asks for and the choice of the drives whose counters of writes and deletes agree with most of the
 //! set, which a listing trusts.
 
-use crate::metacache_set::{
+use crate::metacache_set::part_03_impl_erasure_objects::{
     calc_common_counter, calc_common_writes_deletes, get_list_quorum, get_quorum_disk_infos,
     get_quorum_disks,
 };

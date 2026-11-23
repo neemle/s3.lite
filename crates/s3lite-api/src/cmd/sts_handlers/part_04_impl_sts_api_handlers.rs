@@ -10,7 +10,7 @@ use crate::cmd::sts_errors::{
     ERR_STS_INTERNAL_ERROR, ERR_STS_INVALID_PARAMETER_VALUE, ERR_STS_WEB_IDENTITY_EXPIRED_TOKEN,
     STSErrorCode,
 };
-use crate::cmd::sts_handlers::{
+use crate::cmd::sts_handlers::part_01_macro_sts_err::{
     CLIENT_GRANTS, ISS_CLAIM, LDAP_IDENTITY, STS_ACTION, STS_DURATION_SECONDS, STS_ROLE_ARN,
     STS_TOKEN, STS_WEB_IDENTITY_ACCESS_TOKEN, STS_WEB_IDENTITY_TOKEN, StsAPIHandlers, StsClaims,
     WEB_IDENTITY,

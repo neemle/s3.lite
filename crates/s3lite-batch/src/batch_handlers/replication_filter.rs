@@ -1,5 +1,5 @@
 use s3lite_time::Timestamp;
-use crate::batch_handlers::batch_time_since;
+use crate::batch_handlers::part_01_global_batch_config::batch_time_since;
 use crate::batch_replicate::BatchReplicateFilter;
 use s3lite_service_core::cmd::{older_than, strings_has_prefix_fold};
 use s3lite_service_core::cmd::replication_types::is_standard_header;

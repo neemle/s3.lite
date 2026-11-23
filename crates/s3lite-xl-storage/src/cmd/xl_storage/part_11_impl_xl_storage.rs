@@ -2,7 +2,8 @@
 use anyhow::anyhow;
 use crate::cmd::os_instrumented::{check_access, lstat, mod_time, open_file, remove_entries};
 use crate::cmd::os_reliable::rename_all;
-use crate::cmd::xl_storage::{XlStorage, check_path_length, convert_access_error, map_os_error};
+use crate::cmd::xl_storage::part_01_null_version_id::{XlStorage, check_path_length};
+use crate::cmd::xl_storage::part_12_impl_xl_storage::{convert_access_error, map_os_error};
 use crate::cmd::xl_storage_disk_id_check::{disk_health_check_ok, disk_health_reader};
 use crate::cmd::xl_storage_noatime_supported::READ_MODE;
 use crate::support::{context_canceled, storage_log_once_if};

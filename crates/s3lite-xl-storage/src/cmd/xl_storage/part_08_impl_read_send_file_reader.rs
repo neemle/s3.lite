@@ -2,7 +2,8 @@
 use anyhow::anyhow;
 use crate::cmd::os_instrumented::{check_access, fdatasync, lstat, open_file, remove_entries};
 use crate::cmd::os_reliable::{open_file_all, remove_directory_tree, rename_all};
-use crate::cmd::xl_storage::{XlStorage, check_path_length, common_open_error};
+use crate::cmd::xl_storage::part_01_null_version_id::{XlStorage, check_path_length};
+use crate::cmd::xl_storage::part_07_impl_xl_storage::common_open_error;
 use crate::cmd::xl_storage_disk_id_check::disk_health_writer;
 use crate::cmd::xl_storage_noatime_supported::READ_MODE;
 use crate::host::XlStorageHost;
