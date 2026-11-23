@@ -34,7 +34,7 @@ use crate::cmd::SRV_UA_NAME;
 use s3lite_types::cmd::StorageError;
 use crate::cmd::VERSION;
 use s3lite_erasure::cmd::count_errs;
-use crate::cmd::get_key_separator;
+use s3lite_kernel::domain::kernel::pathjoin::get_key_separator;
 use crate::cmd::internal_log_if;
 use s3lite_types::cmd::is_err_bucket_not_found;
 use s3lite_types::cmd::is_err_object_not_found;

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use anyhow::Result;
 use crate::cmd::lock_failure;
 use s3lite_types::reloc::misc::must_get_uuid;
-use crate::cmd::paths_join_prefix;
+use s3lite_kernel::domain::kernel::pathjoin::paths_join_prefix;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_dsync;
 use s3lite_kernel::domain::kernel::lsync;

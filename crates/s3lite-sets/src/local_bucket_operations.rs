@@ -4,7 +4,7 @@ use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use crate::cmd::BUCKET_OP_IGNORED_ERRS;
 use s3lite_types::cmd::BucketInfo;
 use s3lite_types::cmd::BucketOptions;
-use crate::cmd::DELETED_BUCKETS_PREFIX;
+use s3lite_kernel::domain::kernel::objnames::DELETED_BUCKETS_PREFIX;
 use s3lite_ports::cmd::DeleteBucketOptions;
 use anyhow::Error;
 use s3lite_ports::cmd::LocalDrives;

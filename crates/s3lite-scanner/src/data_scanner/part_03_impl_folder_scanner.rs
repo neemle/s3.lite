@@ -43,7 +43,7 @@ use crate::cmd::audit_log_internal;
 use s3lite_types::reloc::usage_cache::hash_path;
 use s3lite_types::cmd::is_err_object_not_found;
 use s3lite_types::cmd::is_err_version_not_found;
-use crate::cmd::is_reserved_or_invalid_bucket;
+use s3lite_kernel::domain::kernel::bucketname::is_reserved_or_invalid_bucket;
 use s3lite_metacache::cmd::list_path_raw;
 use s3lite_kernel::domain::kernel::objnames::path2_bucket_object;
 use s3lite_kernel::domain::kernel::objnames::path2_bucket_object_with_base_path;

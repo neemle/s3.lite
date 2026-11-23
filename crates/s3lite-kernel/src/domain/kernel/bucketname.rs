@@ -10,6 +10,8 @@
 //! Go-spelled wrappers ([`CheckValidBucketName`] and friends) keep the ported call sites unchanged.
 #![warn(unused_must_use)]
 
+use super::objnames::{SLASH_SEPARATOR, SYS_RESERVED_BUCKET};
+use super::sysdirs::SysDirs;
 use regex::Regex;
 use std::fmt;
 use std::sync::LazyLock;
@@ -109,4 +111,33 @@ pub fn is_valid_bucket_name(bucket_name: &str) -> bool {
 /// Go spelling of [`is_valid_strict`] (`s3utils.IsValidBucketNameStrict`).
 pub fn is_valid_bucket_name_strict(bucket_name: &str) -> bool {
     is_valid_strict(bucket_name)
+}
+
+// Ignores all reserved bucket names or invalid bucket names.
+pub fn is_reserved_or_invalid_bucket(bucket_entry: &str, strict: bool, sys_dirs: &SysDirs) -> bool {
+    if bucket_entry.is_empty() {
+        return true;
+    }
+
+    let bucket_entry = bucket_entry.strip_suffix(SLASH_SEPARATOR).unwrap_or(bucket_entry);
+    if strict {
+        if validate_strict(bucket_entry).is_err() {
+            return true;
+        }
+    } else if validate(bucket_entry).is_err() {
+        return true;
+    }
+    // Both are asked (no short circuit): the meta bucket starts with a dot, no valid bucket name, so the checks above
+    // have refused it already and only the reserved bucket is left to tell.
+    is_sys_meta_bucket(sys_dirs, bucket_entry) | is_sys_reserved_bucket(bucket_entry)
+}
+
+// Returns true if input bucket is the system directory of this deployment (the reserved meta bucket).
+pub fn is_sys_meta_bucket(sys_dirs: &SysDirs, bucket_name: &str) -> bool {
+    bucket_name == sys_dirs.meta()
+}
+
+// Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.
+pub fn is_sys_reserved_bucket(bucket_name: &str) -> bool {
+    bucket_name == SYS_RESERVED_BUCKET
 }

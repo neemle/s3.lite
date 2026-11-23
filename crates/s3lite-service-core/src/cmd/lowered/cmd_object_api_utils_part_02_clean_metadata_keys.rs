@@ -3,12 +3,8 @@
 use s3lite_types::cmd::HTTPRangeSpec;
 use s3lite_types::cmd::ObjectInfo;
 use anyhow::Result;
-use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
-use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
-use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_types::reloc::api_errors::TamperError;
 use s3lite_crypto::internal::crypto;
-use s3lite_kernel::domain::kernel::bucketname;
 use s3lite_sio as sio;
 
 // HasPrefix - Prefix matcher, a case sensitive match.
@@ -19,35 +15,6 @@ pub fn has_prefix(text: &str, prefix: &str) -> bool {
 // Validates if two strings are equal.
 pub fn is_string_equal(s1: &str, s2: &str) -> bool {
     s1 == s2
-}
-
-// Ignores all reserved bucket names or invalid bucket names.
-pub fn is_reserved_or_invalid_bucket(bucket_entry: &str, strict: bool, sys_dirs: &SysDirs) -> bool {
-    if bucket_entry.is_empty() {
-        return true;
-    }
-
-    let bucket_entry = bucket_entry.strip_suffix(SLASH_SEPARATOR).unwrap_or(bucket_entry);
-    if strict {
-        if bucketname::validate_strict(bucket_entry).is_err() {
-            return true;
-        }
-    } else if bucketname::validate(bucket_entry).is_err() {
-        return true;
-    }
-    // Both are asked (no short circuit): the meta bucket starts with a dot, no valid bucket name, so the checks above
-    // have refused it already and only the reserved bucket is left to tell.
-    is_sys_meta_bucket(sys_dirs, bucket_entry) | is_sys_reserved_bucket(bucket_entry)
-}
-
-// Returns true if input bucket is the system directory of this deployment (the reserved meta bucket).
-pub fn is_sys_meta_bucket(sys_dirs: &SysDirs, bucket_name: &str) -> bool {
-    bucket_name == sys_dirs.meta()
-}
-
-// Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.
-pub fn is_sys_reserved_bucket(bucket_name: &str) -> bool {
-    bucket_name == SYS_RESERVED_BUCKET
 }
 
 pub fn part_number_to_range_spec(oi: &ObjectInfo, part_number: i32) -> Result<Option<HTTPRangeSpec>> {

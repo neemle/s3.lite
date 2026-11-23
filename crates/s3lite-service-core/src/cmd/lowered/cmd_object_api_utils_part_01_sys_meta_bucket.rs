@@ -17,7 +17,6 @@ pub use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, SLASH_SEPARAT
 pub use s3lite_kernel::domain::kernel::objnames::{has_suffix, is_valid_object_name, is_valid_object_prefix};
 // retainSlash - retains slash from a path (moved down into the kernel `objnames`).
 pub use s3lite_kernel::domain::kernel::objnames::retain_slash;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 // DNS separator (period), used for bucket name validation.
 pub const DNS_DELIMITER: &str = ".";
@@ -30,12 +29,6 @@ pub const COMP_READ_AHEAD_BUFFERS: usize = 5;
 
 // Size of each buffer.
 pub const COMP_READ_AHEAD_BUF_SIZE: usize = 1 << 20;
-
-// getkeyeparator - returns the separator to be used for
-// persisting on drive.
-pub fn get_key_separator() -> String {
-    ":".to_string()
-}
 
 // IsValidBucketOrSysName is IsValidBucketName with the special case of the system directory of the deployment.
 pub fn is_valid_bucket_or_sys_name(sys_dirs: &SysDirs, bucket: &str) -> bool {
@@ -105,12 +98,6 @@ pub fn check_object_name_for_length_and_slash(bucket: &str, object: &str) -> Res
         .into());
     }
     Ok(())
-}
-
-// pathsJoinPrefix - like pathJoin retains trailing SlashSeparator
-// for all elements, prepends them with 'prefix' respectively.
-pub fn paths_join_prefix(prefix: &str, element: &[&str]) -> Vec<String> {
-    element.iter().map(|part| path_join(&[prefix, part])).collect()
 }
 
 // Create an s3 compatible MD5sum for complete multipart transaction.

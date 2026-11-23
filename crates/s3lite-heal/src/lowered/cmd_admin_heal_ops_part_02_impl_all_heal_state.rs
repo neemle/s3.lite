@@ -28,7 +28,7 @@ use crate::cmd::HealSequenceStatus;
 use crate::cmd::KEEP_HEAL_SEQ_STATE_DURATION;
 use crate::cmd::NO_ERROR;
 use crate::cmd::bug_log_if;
-use crate::cmd::get_key_separator;
+use s3lite_kernel::domain::kernel::pathjoin::get_key_separator;
 use s3lite_types::cmd::get_proxy_endpoint_local_index;
 use crate::cmd::has_prefix;
 use crate::cmd::to_admin_api_err;

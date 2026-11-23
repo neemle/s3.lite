@@ -17,3 +17,15 @@ pub fn path_join(element: &[&str]) -> String {
 pub fn has_suffix_byte(text: &str, suffix: u8) -> bool {
     text.as_bytes().last() == Some(&suffix)
 }
+
+// getkeyeparator - returns the separator to be used for
+// persisting on drive.
+pub fn get_key_separator() -> String {
+    ":".to_string()
+}
+
+// pathsJoinPrefix - like pathJoin retains trailing SlashSeparator
+// for all elements, prepends them with 'prefix' respectively.
+pub fn paths_join_prefix(prefix: &str, element: &[&str]) -> Vec<String> {
+    element.iter().map(|part| path_join(&[prefix, part])).collect()
+}

@@ -3,6 +3,7 @@
 //! is the crate `s3lite-pools`.
 #![warn(unused_must_use)]
 #![allow(unused_imports, reason = "a pull-back target: it keeps the broad name environment of the stems its items were cut from")]
+use s3lite_kernel::domain::kernel::bucketname::is_reserved_or_invalid_bucket;
 use super::*;
 use crate::prelude::*;
 use crate::admin_types;

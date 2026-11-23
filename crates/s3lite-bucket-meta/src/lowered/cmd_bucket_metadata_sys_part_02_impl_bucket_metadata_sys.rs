@@ -19,7 +19,7 @@ use crate::cmd::BucketMetadataSys;
 use s3lite_etcd::cmd::ConfigError;
 use anyhow::Result;
 use crate::cmd::bg_context;
-use crate::cmd::is_reserved_or_invalid_bucket;
+use s3lite_kernel::domain::kernel::bucketname::is_reserved_or_invalid_bucket;
 use crate::cmd::lock_bucket_metadata;
 use crate::cmd::merge_expiry_with_lc_config;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;

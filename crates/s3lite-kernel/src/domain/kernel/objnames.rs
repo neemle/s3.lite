@@ -234,3 +234,6 @@ pub fn path_clean(path: &str) -> String {
     }
     cp
 }
+
+// Deleted Buckets prefix.
+pub const DELETED_BUCKETS_PREFIX: &str = ".deleted";

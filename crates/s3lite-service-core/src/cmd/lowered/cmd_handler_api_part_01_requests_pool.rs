@@ -4,7 +4,7 @@ use crate::cmd::{ApiConfigFields, HostPorts, ReplicationPoolOpts, RequestsPool};
 use s3lite_ports::hubs::runtime::{ConfigView, SettingCell};
 use crate::cmd::AppState;
 use std::sync::Arc;
-use crate::cmd::BLOCK_SIZE_V1;
+use s3lite_types::reloc::misc::BLOCK_SIZE_V1;
 use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 use std::time::Duration;
 use crate::cmd::total_node_count;

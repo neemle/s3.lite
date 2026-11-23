@@ -148,3 +148,10 @@ pub const MPART_META_PREFIX: &str = "multipart";
 pub const SYS_CONFIG_PREFIX: &str = "config";
 // Disk ID of a drive that has no format yet.
 pub const EMPTY_DISK_ID: &str = "";
+
+// TLDR..
+// Not used anymore xl.meta captures the right blockSize
+// so blockSizeV2 should be used for all future purposes.
+// this value is kept here to calculate the max API
+// requests based on RAM size for existing content.
+pub const BLOCK_SIZE_V1: i64 = 10 * units::MIB;
