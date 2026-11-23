@@ -331,3 +331,18 @@ paths = []
 wave = "W5"
 status = "extracted"
 paths = []
+
+[crates.s3lite-host-ports]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-bucket-types]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-metrics-types]
+wave = "W5"
+status = "extracted"
+paths = []
