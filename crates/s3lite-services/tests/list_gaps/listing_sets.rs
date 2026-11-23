@@ -56,7 +56,7 @@ async fn wide_set(tag: &str, count: usize) -> Wide {
     let sys_dirs = SysDirs::new(".minio.sys").unwrap();
     // the host of the drives of a node: it walks the directories of a drive for a listing
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    app.rt.is_cicd.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.cells.rt.is_cicd.store(true, std::sync::atomic::Ordering::SeqCst);
     let (mut directories, mut drives): (Vec<PathBuf>, Vec<Option<Arc<dyn StorageAPI>>>) = (Vec::new(), Vec::new());
     for index in 0..count {
         let directory = std::env::temp_dir().join(format!("s3lite-wide-{tag}-{}-{nanos}-{index}", std::process::id()));

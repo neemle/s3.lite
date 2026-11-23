@@ -60,7 +60,7 @@ fn deletes_need_the_dns_store_and_copies_into_other_deployments_are_refused() {
         assert_eq!(Req::put(&name).send(&gw).await.status, StatusCode::OK);
         assert_eq!(Req::put(&format!("{name}/obj")).body("data").send(&gw).await.status, StatusCode::OK);
         let store = Arc::new(Store { mode: AtomicU8::new(KNOWS) });
-        gw.state.cfg.dns_config.svc_set(Some(store.clone()));
+        gw.state.cells.cfg.dns_config.svc_set(Some(store.clone()));
         let deleted = Req::delete(&format!("{name}/obj")).send(&gw).await;
         assert_eq!(deleted.status, StatusCode::NO_CONTENT, "{}", deleted.shown());
         store.mode.store(IS_DOWN, Ordering::SeqCst);
@@ -70,7 +70,7 @@ fn deletes_need_the_dns_store_and_copies_into_other_deployments_are_refused() {
         let unsupported = Req::delete(&format!("{name}/obj")).send(&gw).await;
         assert_eq!(unsupported.status, StatusCode::NO_CONTENT, "a store that cannot look a bucket up is no obstacle: {}", unsupported.shown());
         // with federation on, a copy goes only to a bucket of this server
-        gw.state.cfg.bucket_federation.store(true, Ordering::SeqCst);
+        gw.state.cells.cfg.bucket_federation.store(true, Ordering::SeqCst);
         assert_eq!(Req::put(&format!("{name}/source")).body("copied").send(&gw).await.status, StatusCode::OK);
         let elsewhere = Req::put("a-bucket-of-another-deployment/copy").header("x-amz-copy-source", &format!("/{name}/source")).send(&gw).await;
         assert_eq!(elsewhere.error_code(), "NotImplemented", "{}", elsewhere.shown());

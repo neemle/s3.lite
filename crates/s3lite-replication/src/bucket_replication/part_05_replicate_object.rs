@@ -39,7 +39,7 @@ impl ObjectReplication {
         // replication status is empty means replication was not attempted for some
         // reason, notify the state of the object on disk.
         let status = if self.status.empty() { &self.info.replication_status } else { &self.status };
-        audit_log_internal(&self.app.rt, &self.ctx, AuditLogOptions {
+        audit_log_internal(&self.app.cells.rt, &self.ctx, AuditLogOptions {
             event: self.info.event_type.clone(),
             api_name: REPLICATE_OBJECT_API.to_string(),
             bucket: self.info.bucket.clone(),

@@ -63,7 +63,7 @@ async fn the_lifecycle_of_a_bucket_is_read_back_and_traces_its_operations_to_sub
     let (sender, mut receiver) = tokio::sync::mpsc::channel(4);
     let stop = tokio_util::sync::CancellationToken::new();
     server.app.tele.trace.subscribe(s3lite_services::admin_types::TRACE_ILM, sender, stop.clone(), None).unwrap();
-    *server.app.rt.local_node_name.write() = "node-1".to_string();
+    *server.app.cells.rt.local_node_name.write() = "node-1".to_string();
     let failure = anyhow!("tier unreachable");
     trace("ilm:transition", Some(HashMap::from([("tier".to_string(), "WARM".to_string())])), Some(&failure));
     let published = receiver.recv().await.unwrap();

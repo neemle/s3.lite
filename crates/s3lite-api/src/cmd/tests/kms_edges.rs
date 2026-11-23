@@ -73,7 +73,7 @@ async fn server_with_kms(tag: &str, probe: Probe) -> TestServer {
     let server = TestServer::start(tag).await;
     let mut kms = *kms::new_builtin("alpha", &[7u8; 32]).expect("the built-in KMS");
     kms.conn = Box::new(Kes { probe });
-    *server.app.cfg.kms.write() = Some(Arc::new(kms));
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(kms));
     server
 }
 

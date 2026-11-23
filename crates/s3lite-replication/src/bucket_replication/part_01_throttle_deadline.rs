@@ -35,7 +35,7 @@ pub fn send_replication_event(app: &AppState, bucket: &str, object: ObjectInfo, 
         bucket_name: bucket.to_string(),
         object,
         user_agent: "Internal: [Replication]".to_string(),
-        host: app.rt.local_node_name.read().clone(),
+        host: app.cells.rt.local_node_name.read().clone(),
         ..Default::default()
     });
 }

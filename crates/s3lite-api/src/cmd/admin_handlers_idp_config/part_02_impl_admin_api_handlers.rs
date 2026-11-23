@@ -62,7 +62,7 @@ impl AdminAPIHandlers {
         let cfg_key = if cfg_name == admin_types::DEFAULT { sub_sys.to_string() } else { format!("{sub_sys}:{cfg_name}") };
         call.or_fail(config.del_kvs(&cfg_key))?;
         self.validate_idp_config(&call, &config, sub_sys).await?;
-        call.or_fail(save_server_config_with(&self.app.cfg, &call.ctx, &*object_api, &config).await)?;
+        call.or_fail(save_server_config_with(&self.app.cells.cfg, &call.ctx, &*object_api, &config).await)?;
         call.ok_json(&serde_json::json!({ "restart": true }))
     }
 }

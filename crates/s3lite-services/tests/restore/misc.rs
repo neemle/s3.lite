@@ -172,7 +172,7 @@ async fn a_direct_restore_of_a_version_that_cannot_be_read_fails_with_the_reason
 #[tokio::test(flavor = "multi_thread")]
 async fn a_version_that_a_drive_lost_is_restored_on_the_other_drives() {
     let (node, data) = node_with_object("misc-lost-on-a-drive").await;
-    let paths = node.server.app.rt.endpoints.read().local_disks_paths();
+    let paths = node.server.app.cells.rt.endpoints.read().local_disks_paths();
     std::fs::remove_dir_all(std::path::Path::new(&paths[1]).join(BUCKET).join("o")).expect("the object is gone from one drive");
     node.restore("o", 1).await.expect("restore on the three drives that hold the version");
     assert_eq!(node.read_all("o").await, data);

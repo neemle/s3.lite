@@ -37,7 +37,7 @@ async fn a_quota_or_a_target_beyond_the_size_limit_is_refused() {
 async fn a_target_that_points_at_the_server_itself_must_name_another_bucket() {
     let server = TestServer::start("target-itself").await;
     versioned_bucket(&server, "docs").await;
-    *server.app.rt.srv_port.write() = "9000".to_string();
+    *server.app.cells.rt.srv_port.write() = "9000".to_string();
     let same = server.put("/api/v1/buckets/docs/replication-targets", target_json("127.0.0.1:9000", "docs")).await;
     assert_eq!(same.status, 400, "{}", same.text());
     assert!(same.text().contains("identical"), "{}", same.text());

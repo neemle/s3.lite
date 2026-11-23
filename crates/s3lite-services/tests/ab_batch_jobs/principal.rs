@@ -67,9 +67,9 @@ async fn a_changed_root_secret_or_a_closed_root_access_ends_the_job() {
     let server = TestServer::start("principal-root-changed").await;
     let submitter = submitter_of(&server, &root_credentials());
 
-    server.app.cfg.api_config.mu.write().root_access = false;
+    server.app.cells.cfg.api_config.mu.write().root_access = false;
     assert!(reason_of(&principal_of(&server, &submitter).await.failure()).contains("no longer valid"));
-    server.app.cfg.api_config.mu.write().root_access = true;
+    server.app.cells.cfg.api_config.mu.write().root_access = true;
     principal_of(&server, &submitter).await.unwrap();
 
     let original = server.app.iam.active_cred.read().clone();
@@ -130,10 +130,10 @@ async fn a_service_account_of_the_root_user_is_an_owner_unless_it_has_a_session_
     assert!(!principal.owner, "a session policy takes the ownership away");
     assert!(principal.claims.contains_key(s3lite_services::pkg::policy::SESSION_POLICY_NAME));
 
-    server.app.cfg.api_config.mu.write().root_access = false;
+    server.app.cells.cfg.api_config.mu.write().root_access = false;
     let error = principal_of(&server, &submitter_of(&server, &inherited)).await.failure();
     assert!(reason_of(&error).contains("no longer valid"), "a derived credential of the root needs the root access");
-    server.app.cfg.api_config.mu.write().root_access = true;
+    server.app.cells.cfg.api_config.mu.write().root_access = true;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

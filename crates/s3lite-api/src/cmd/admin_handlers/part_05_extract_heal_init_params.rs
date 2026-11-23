@@ -158,7 +158,7 @@ impl AdminAPIHandlers {
         let (app, heal_path) = (self.app, path_join(&[&hip.bucket, &hip.obj_prefix]));
         if hip.force_stop {
             tokio::spawn(async move {
-                let (resp_bytes, api_err) = app.heal.all_heal_state().stop_heal_sequence(&app.rt, &heal_path).await;
+                let (resp_bytes, api_err) = app.heal.all_heal_state().stop_heal_sequence(&app.cells.rt, &heal_path).await;
                 let _ = resp_tx.send(HealResp { resp_bytes, api_err, ..Default::default() }).await;
             });
         } else {
@@ -166,7 +166,7 @@ impl AdminAPIHandlers {
             let source = call.head.source_ip();
             let nh = new_heal_sequence(app, GLOBAL_CONTEXT.clone(), HealSequenceRequest { bucket: &hip.bucket, obj_prefix: &hip.obj_prefix, client_addr: &source, heal_options: hip.hs.clone(), force_start: hip.force_start });
             tokio::spawn(async move {
-                let (resp_bytes, api_err, err_body) = app.heal.all_heal_state().launch_new_heal_sequence(&app.rt, nh, object_api).await;
+                let (resp_bytes, api_err, err_body) = app.heal.all_heal_state().launch_new_heal_sequence(&app.cells.rt, nh, object_api).await;
                 let _ = resp_tx.send(HealResp { resp_bytes, api_err, err_body }).await;
             });
         }
@@ -182,7 +182,7 @@ impl AdminAPIHandlers {
             () = call.ctx.cancelled() => Err(call.fail(ERR_CLIENT_DISCONNECTED)),
             _ = ticker.tick() => {
                 // Start writing response to client: 200 OK, as an event stream
-                let state = HealStream { rx: receiver, ticker, ctx: call.ctx.clone(), path: call.request.uri.path().to_string(), deployment_id: call.app.rt.deployment_id(), first: true, done: false };
+                let state = HealStream { rx: receiver, ticker, ctx: call.ctx.clone(), path: call.request.uri.path().to_string(), deployment_id: call.app.cells.rt.deployment_id(), first: true, done: false };
                 let stream = futures::stream::unfold(state, HealStream::next);
                 let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
                 for (name, value) in [("content-type", "text/event-stream"), ("cache-control", "no-cache"), ("x-accel-buffering", "no")] {

@@ -273,7 +273,7 @@ async fn a_version_one_configuration_object_loads() {
 fn install_kms(bed: &TierBed) {
     let key = [7u8; 32];
     let kms = s3lite_services::internal::kms::new_builtin("tier-test-key", &key).expect("kms");
-    *bed.server.app.cfg.kms.write() = Some(std::sync::Arc::from(kms));
+    *bed.server.app.cells.cfg.kms.write() = Some(std::sync::Arc::from(kms));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -314,7 +314,7 @@ async fn the_refresh_loop_reloads_until_it_is_stopped() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_distributed_node_refreshes_its_tiers_in_the_background() {
     let bed = TierBed::start("tiers-initialize").await;
-    bed.server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    bed.server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let ctx = bed.ctx();
     let manager = std::sync::Arc::new(new_tier_config_mgr(bed.server.app));
     manager.initialize(&ctx, bed.server.objects()).await.unwrap();

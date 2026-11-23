@@ -133,7 +133,7 @@ async fn every_operation_of_a_target_update_changes_its_own_field() {
 async fn a_target_on_this_very_server_and_bucket_is_refused() {
     let server = TestServer::start("repl-identical").await;
     server.make_bucket("docs").await;
-    *server.app.rt.srv_port.write() = "9000".to_string();
+    *server.app.cells.rt.srv_port.write() = "9000".to_string();
     let reply = server.put("/api/v1/buckets/docs/replication-targets", target_json("127.0.0.1:9000", "docs", "docs")).await;
     assert_eq!(reply.status, 400, "{}", reply.text());
 }

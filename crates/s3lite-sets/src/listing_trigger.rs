@@ -7,13 +7,13 @@ use s3lite_ctx::Ctx;
 // It returns true if the listing is non-versioned and the given object is expired.
 pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
     let versioned = options.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&entry.name));
-    let Some(skip) = latest_is_expired(&app.cfg, ctx, options, entry, versioned) else { return false };
+    let Some(skip) = latest_is_expired(&app.cells.cfg, ctx, options, entry, versioned) else { return false };
 
     let Ok(file_versions) = entry.file_info_versions(&options.bucket) else { return skip };
 
     // Expire all versions if needed, if not attempt to queue for replication.
     for version in file_versions.versions.iter() {
-        let object_info = version.to_object_info(&app.cfg, &options.bucket, &entry.name, versioned);
+        let object_info = version.to_object_info(&app.cells.cfg, &options.bucket, &entry.name, versioned);
 
         if queue_expiry(&app.ilm, ctx, options, &object_info) {
             continue;

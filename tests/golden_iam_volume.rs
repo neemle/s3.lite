@@ -504,18 +504,18 @@ fn assert_kms_bucket_targets(bm: &BucketMetadata) {
     // and Rust can decrypt them with the same static key (DARE v2.0 payload, sealed key bound to the bucket)
     let k = s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
     let state = own_state();
-    *state.cfg.kms.write() = Some(std::sync::Arc::from(k));
+    *state.cells.cfg.kms.write() = Some(std::sync::Arc::from(k));
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let dec = rt.block_on(decrypt_bucket_metadata(&state.cfg, &bm.bucket_targets_config_json, "data1", &metadata, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
+    let dec = rt.block_on(decrypt_bucket_metadata(&state.cells.cfg, &bm.bucket_targets_config_json, "data1", &metadata, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
     eprintln!("decrypted targets: {}", String::from_utf8_lossy(&dec));
     let targets = rt
-        .block_on(parse_bucket_target_config(&state.cfg, "data1", &bm.bucket_targets_config_json, &bm.bucket_targets_config_meta_json))
+        .block_on(parse_bucket_target_config(&state.cells.cfg, "data1", &bm.bucket_targets_config_json, &bm.bucket_targets_config_meta_json))
         .unwrap_or_else(|error| panic!("decrypt bucket targets: {error:#}"))
         .expect("targets");
     assert_eq!(targets.targets.len(), 1);
     assert_eq!(targets.targets[0].target_bucket, "repl-dst");
     assert_eq!(targets.targets[0].credentials.access_key, "rootuser");
-    *state.cfg.kms.write() = None;
+    *state.cells.cfg.kms.write() = None;
 }
 
 fn assert_kms_encryption_configs(vol: &Vol) {

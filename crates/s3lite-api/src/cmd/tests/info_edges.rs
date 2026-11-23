@@ -80,21 +80,21 @@ fn the_names_of_a_deployment_stand_for_every_spelling_of_an_endpoint() {
 #[test]
 fn a_deployment_names_its_servers_by_pool_and_number() {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    state.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    state.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let mut pools = EndpointServerPools::default();
     for (first_node, second_node) in [("a", "b"), ("c", "d")] {
         let endpoints = vec![endpoint(&format!("http://{first_node}:9000/d1")), endpoint(&format!("http://{first_node}:9000/d2")), endpoint(&format!("http://{second_node}:9000/d1"))];
         pools.add_entry(PoolEndpoints { endpoints: Endpoints(endpoints), ..Default::default() }).expect("a pool");
     }
-    *state.rt.endpoints.write() = pools;
+    *state.cells.rt.endpoints.write() = pools;
     let hosts = HostAnonymizer::of_deployment(state);
     let known: Vec<Option<&str>> = ["a:9000", "b:9000", "c:9000", "d:9000"].iter().map(|host| hosts.get(host).map(String::as_str)).collect();
     assert_eq!(known, [Some("pool1.server1:9000"), Some("pool1.server2:9000"), Some("pool2.server3:9000"), Some("pool2.server4:9000")]);
     let single: &'static AppState = Box::leak(Box::new(AppState::new()));
-    *single.rt.local_node_name.write() = "10.0.0.1:9000".to_string();
-    *single.rt.srv_endpoint.write() = "http://10.0.0.1:9000".to_string();
+    *single.cells.rt.local_node_name.write() = "10.0.0.1:9000".to_string();
+    *single.cells.rt.srv_endpoint.write() = "http://10.0.0.1:9000".to_string();
     assert_eq!(HostAnonymizer::of_deployment(single).get("10.0.0.1:9000").map(String::as_str), Some("server1"));
-    *single.rt.srv_endpoint.write() = "not a url".to_string();
+    *single.cells.rt.srv_endpoint.write() = "not a url".to_string();
     assert_eq!(HostAnonymizer::of_deployment(single).get("10.0.0.1:9000").map(String::as_str), Some("server1"), "an address that is no URL is left out");
 }
 
@@ -136,7 +136,7 @@ async fn the_health_report_leaves_out_what_the_query_does_not_ask_for() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_health_report_has_a_section_for_every_kind_of_data_asked() {
     let server = TestServer::start("health-report-all").await;
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let kinds = "syscpu=true&sysdrivehw=true&sysnet=true&sysosinfo=true&sysmem=true&sysprocess=true&minioconfig=true&syserrors=true&sysservices=true&sysconfig=true&minioinfo=true&anonymize=strict";
     let last = reports(&server, kinds, None).await.pop().expect("a report");
     assert_eq!((last.sys.cpu_info.len(), last.sys.os_info.len(), last.sys.proc_info.len(), last.sys.sys_errs.len()), (1, 1, 1, 1));
@@ -162,10 +162,10 @@ async fn the_health_report_of_a_pod_says_what_kubernetes_it_runs_on() {
 #[test]
 fn the_certificates_of_a_tls_server_are_summed_up_and_unreadable_ones_left_out() {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    assert!(get_tls_info(&state.rt).certs.is_empty());
-    state.rt.is_tls.store(true, std::sync::atomic::Ordering::SeqCst);
-    *state.rt.public_certs.write() = vec![vec![1, 2, 3], der_of(CA_PEM)];
-    let tls = get_tls_info(&state.rt);
+    assert!(get_tls_info(&state.cells.rt).certs.is_empty());
+    state.cells.rt.is_tls.store(true, std::sync::atomic::Ordering::SeqCst);
+    *state.cells.rt.public_certs.write() = vec![vec![1, 2, 3], der_of(CA_PEM)];
+    let tls = get_tls_info(&state.cells.rt);
     assert!(tls.tls_enabled);
     assert_eq!(tls.certs.len(), 1, "the certificate that cannot be read is left out");
     assert!(!tls.certs[0].checksum.is_empty() && !tls.certs[0].signature_algo.is_empty());
@@ -180,7 +180,7 @@ async fn the_info_names_the_status_of_the_ldap_provider_and_of_the_kms() {
     };
     let directory = LdapServer::dir_limited(standard_directory::standard(), 12);
     let server = TestServer::start_configured("info-ldap-online", &[line(&directory.addr())]).await;
-    *server.app.cfg.kms.write() = Some(Arc::new(*kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(*kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
     let info = server.get("/api/v1/info").await.json();
     assert_eq!(info["services"]["ldap"]["status"], "online", "{info}");
     assert_eq!(info["services"]["kmsStatus"][0]["status"], "online", "{info}");
@@ -348,12 +348,12 @@ fn the_health_stream_sends_a_space_while_it_has_nothing_to_say() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_kms_that_does_not_say_its_status_is_left_out_of_the_info() {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    assert!(fetch_kms_status(&state.cfg, &Ctx::background()).await.is_empty(), "no KMS");
+    assert!(fetch_kms_status(&state.cells.cfg, &Ctx::background()).await.is_empty(), "no KMS");
     let server = TestServer::start("info-kms-down").await;
     let mut broken = kms::new_builtin("alpha", &[7u8; 32]).expect("the built-in KMS");
     broken.conn = Box::new(DownKms);
-    *server.app.cfg.kms.write() = Some(Arc::new(*broken));
-    assert!(fetch_kms_status(&server.app.cfg, &Ctx::background()).await.is_empty());
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(*broken));
+    assert!(fetch_kms_status(&server.app.cells.cfg, &Ctx::background()).await.is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

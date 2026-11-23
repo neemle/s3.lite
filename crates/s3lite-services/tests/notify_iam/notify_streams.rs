@@ -81,7 +81,7 @@ async fn a_caller_that_gives_up_stops_the_merge_of_the_metric_streams() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_netperf_of_every_peer_and_the_node_is_returned_with_the_endpoint_that_measured_it() {
     let cluster = Cluster::start("s-netperf", 2).await;
-    *cluster.server.app.rt.local_node_name.write() = "node-a:9000".to_string();
+    *cluster.server.app.cells.rt.local_node_name.write() = "node-a:9000".to_string();
     let reported = admin_types::NetperfNodeResult { tx: 1000, rx: 2000, ..Default::default() };
     let mut body = Vec::new();
     s3lite_rpc_client::gob::new_encoder(&mut body).encode_value(&reported).expect("the result of a peer");
@@ -102,14 +102,14 @@ async fn the_netperf_of_every_peer_and_the_node_is_returned_with_the_endpoint_th
 #[tokio::test(flavor = "multi_thread")]
 async fn the_object_speed_test_of_every_peer_and_the_node_is_returned_and_a_failed_test_carries_its_error() {
     let cluster = Cluster::start("s-speed", 2).await;
-    *cluster.server.app.rt.local_node_name.write() = "node-a:9000".to_string();
+    *cluster.server.app.cells.rt.local_node_name.write() = "node-a:9000".to_string();
     let mut body = vec![0u8];
     s3lite_rpc_client::gob::new_encoder(&mut body).encode_value(&SpeedTestResult { uploads: 7, downloads: 9, ..Default::default() }).expect("the result of a peer");
     cluster.rest_answer(0, PEER_REST_METHOD_SPEED_TEST, 200, body);
     cluster.rest_answer(1, PEER_REST_METHOD_SPEED_TEST, 200, b"\x01the bucket is missing".to_vec());
     let closed_port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let client_options = s3c::Options { creds: credentials::new_static_v4("speed-access", "speed-secret-key", ""), transport: cluster.server.app.repl.remote_target_transport.read().clone(), region: "us-east-1".to_string(), max_retries: s3c::NO_RETRIES, ..Default::default() };
-    *cluster.server.app.rt.srv_client.write() = Some(Arc::new(s3c::new(&format!("127.0.0.1:{closed_port}"), &client_options).expect("a client")));
+    *cluster.server.app.cells.rt.srv_client.write() = Some(Arc::new(s3c::new(&format!("127.0.0.1:{closed_port}"), &client_options).expect("a client")));
     let options = SpeedTestOpts { object_size: 1024, concurrency: 1, concurrency_start: 1, duration: Duration::from_millis(200), bucket_name: "speed".to_string(), ..Default::default() };
 
     let results = cluster.sys().speed_test(&ctx(), options).await;
@@ -125,7 +125,7 @@ async fn the_object_speed_test_of_every_peer_and_the_node_is_returned_and_a_fail
     assert_eq!(asked.query(PEER_REST_BUCKET).as_deref(), Some("speed"));
     assert_eq!(asked.query(PEER_REST_SIZE).as_deref(), Some("1024"));
 
-    cluster.server.app.rt.is_tls.store(true, std::sync::atomic::Ordering::SeqCst);
+    cluster.server.app.cells.rt.is_tls.store(true, std::sync::atomic::Ordering::SeqCst);
     let secure = cluster.sys().speed_test(&ctx(), SpeedTestOpts { duration: Duration::from_millis(100), concurrency: 1, concurrency_start: 1, object_size: 1024, bucket_name: "speed".to_string(), ..Default::default() }).await;
     assert_eq!(secure.iter().map(|result| result.endpoint.clone()).collect::<Vec<_>>(), vec![format!("https://{}", addresses[0]), format!("https://{}", addresses[1]), "https://node-a:9000".to_string()], "a cluster that speaks TLS names its nodes with https")
 }

@@ -10,7 +10,7 @@ use s3lite_crypto::internal::crypto;
 use s3lite_types::cmd::ObjectPartInfo;
 
 fn config() -> &'static ConfigState {
-    &Box::leak(Box::new(AppState::new())).cfg
+    &Box::leak(Box::new(AppState::new())).cells.cfg
 }
 
 fn part(size: i64, actual_size: i64, index: Vec<u8>) -> ObjectPartInfo {

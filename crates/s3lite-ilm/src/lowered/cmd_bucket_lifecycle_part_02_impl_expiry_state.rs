@@ -167,7 +167,7 @@ impl ExpiryState {
             version_id: object.transitioned_object.version_id.clone(),
         };
         match pools.delete_tier_tuple(&self.ctx, &object.bucket, &object.name, remote).await {
-            Ok(_) => audit_log_lifecycle(&self.app.rt, &self.ctx, object.clone(), (ILM_FREE_VERSION_DELETE, HashMap::new()), Arc::from(trace)),
+            Ok(_) => audit_log_lifecycle(&self.app.cells.rt, &self.ctx, object.clone(), (ILM_FREE_VERSION_DELETE, HashMap::new()), Arc::from(trace)),
             // An object that is gone already needs no deletion.
             Err(error) if is_err_version_not_found(&error) || is_err_object_not_found(&error) => {}
             Err(error) => {

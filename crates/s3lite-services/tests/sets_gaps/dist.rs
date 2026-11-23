@@ -37,13 +37,13 @@ struct DistNode {
 
 fn new_state(paths: &[String], distributed: bool) -> (&'static AppState, EndpointServerPools) {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    app.rt.is_cicd.store(true, Ordering::SeqCst);
-    app.rt.is_erasure.store(true, Ordering::SeqCst);
-    app.rt.is_dist_erasure.store(distributed, Ordering::SeqCst);
+    app.cells.rt.is_cicd.store(true, Ordering::SeqCst);
+    app.cells.rt.is_erasure.store(true, Ordering::SeqCst);
+    app.cells.rt.is_dist_erasure.store(distributed, Ordering::SeqCst);
     let layout: Vec<Vec<String>> = paths.chunks(SET_DRIVES).map(<[String]>::to_vec).collect();
     let layouts = vec![PoolDisksLayout { cmdline: paths.join(" "), layout }];
     let (pools, _) = create_server_endpoints("127.0.0.1:9000", &layouts, false, &EndpointCtx::default()).expect("endpoints");
-    *app.rt.endpoints.write() = pools.clone();
+    *app.cells.rt.endpoints.write() = pools.clone();
     *app.iam.active_cred.write() = auth::Credentials { access_key: "rootaccesskey".into(), secret_key: "rootsecretkey1234".into(), ..Default::default() };
     wire(app);
     (app, pools)
@@ -78,7 +78,7 @@ impl DistNode {
         let (app, pools) = new_state(&paths, true);
         let deps = ObjectLayerDeps::from_state(app);
         app.infra.drives.reset(&[(SETS, SET_DRIVES)]);
-        let meta = app.rt.sys_dirs().meta().to_string();
+        let meta = app.cells.rt.sys_dirs().meta().to_string();
         for endpoint in pools[0].endpoints.iter() {
             let disk = deps.engine.new_storage_api(endpoint.clone(), StorageOpts { clean_up: true, health_check: true }).expect("a local drive");
             disk.set_disk_id(&id_of_drive(&endpoint.url.path, &meta));
@@ -111,21 +111,21 @@ impl DistNode {
 /// The service shells of the boot (`wire`): created empty, filled by [`initialize`].
 fn wire(app: &'static AppState) {
     let ctx = Ctx::background();
-    init_help(&app.rt);
+    init_help(&app.cells.rt);
     metacache_of(app);
-    *app.notify.notification_sys.write() = Some(new_notification_handle(app.rt.endpoints.read().clone(), app));
+    *app.notify.notification_sys.write() = Some(new_notification_handle(app.cells.rt.endpoints.read().clone(), app));
     *app.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&ctx, app)));
     *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(app)));
     *app.repl.bucket_monitor.write() = Some(s3lite_services::internal::bucket::bandwidth::new_monitor(ctx.to_token(), 1));
-    *app.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
+    *app.cells.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
     *app.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(app)));
     *app.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&app.buckets.bucket_metadata_sys)));
-    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
+    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.cells.rt)));
     *app.buckets.bucket_sse_config_sys.write() = Some(Arc::new(*new_bucket_sse_config_sys(&app.buckets.bucket_metadata_sys)));
     install_request_auth(&app.iam);
     *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(new_bucket_object_lock_sys_over(&app.buckets.bucket_metadata_sys)));
     *app.buckets.bucket_quota_sys.write() = Some(Arc::new(new_bucket_quota_sys_over(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone(), &app.infra)));
-    *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, &app.rt)));
+    *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, &app.cells.rt)));
     init_metrics_resource(app);
     init_metrics_v2(app);
     *app.tele.console_sys.write() = Some(new_console_logger(&ctx, Box::new(std::io::sink())));
@@ -138,7 +138,7 @@ fn wire(app: &'static AppState) {
 
 /// The stages of the boot after the object layer exists: configuration, IAM, bucket metadata, tiers, site replication.
 async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>) {
-    let config_sys = app.cfg.config_sys.read().clone().unwrap();
+    let config_sys = app.cells.cfg.config_sys.read().clone().unwrap();
     config_sys.initialize(&*objects).await.expect("config");
     let iam_sys = app.iam.iam_sys.read().clone().unwrap();
     iam_sys.initialize(ctx, objects.clone(), None, Duration::from_secs(3600)).await;

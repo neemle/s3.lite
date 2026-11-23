@@ -25,7 +25,7 @@ async fn a_new_endpoint_with_a_sync_mode_and_a_bandwidth_limit_reaches_the_targe
     make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
     let peer = PeerInfo {
         name: "site-b".to_string(),
-        deployment_id: second.server.app.rt.deployment_id(),
+        deployment_id: second.server.app.cells.rt.deployment_id(),
         endpoint: moved(&second),
         sync_state: admin_types::SYNC_ENABLED,
         default_bandwidth: BucketBandwidth { limit: 1 << 20, is_set: true, ..Default::default() },
@@ -43,7 +43,7 @@ async fn a_new_endpoint_with_a_sync_mode_and_a_bandwidth_limit_reaches_the_targe
 async fn a_site_that_changed_its_own_endpoint_gets_the_targets_of_the_others_repaired_by_the_healing() {
     let Linked { first, second, .. } = linked("targets-heal").await;
     make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
-    let own = PeerInfo { name: "site-a".to_string(), deployment_id: first.server.app.rt.deployment_id(), endpoint: moved(&first), ..Default::default() };
+    let own = PeerInfo { name: "site-a".to_string(), deployment_id: first.server.app.cells.rt.deployment_id(), endpoint: moved(&first), ..Default::default() };
     let status = system(&first).edit_peer_cluster(&first.server.app.repl, own, SREditOptions::default()).await.unwrap();
     assert!(status.success, "{status:?}");
     let expected = host_of(&moved(&first));

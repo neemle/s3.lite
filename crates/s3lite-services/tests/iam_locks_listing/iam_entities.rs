@@ -116,7 +116,7 @@ async fn information_about_a_user_is_refused_for_accounts_that_are_no_users() {
 async fn a_policy_a_peer_stored_is_loaded_when_it_is_asked_for() {
     let server = mapped_server("entities-merge").await;
     let iam = server.iam();
-    let meta = server.app.rt.sys_dirs().meta().to_string();
+    let meta = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta, "config/iam/policies/from-peer/policy.json", br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::data"]}]}"#).await;
     assert!(iam.info_policy("from-peer").is_err(), "the cache has not seen it");
     assert_eq!(iam.current_policies("read-data,from-peer,nowhere").await.unwrap(), "read-data,from-peer");

@@ -139,7 +139,7 @@ impl LifecycleScheduler {
     async fn schedule(&self, bucket: &str, object: &str, file_info: &FileInfo) {
         let Some(lifecycle) = &self.rules.lifecycle else { return };
         let versioned = self.rules.versioning.as_ref().is_some_and(|versioning| versioning.versioned(object));
-        let object_info = file_info.to_object_info(&self.deps.app.cfg, bucket, object, versioned);
+        let object_info = file_info.to_object_info(&self.deps.app.cells.cfg, bucket, object, versioned);
 
         let event = eval_action_from_lifecycle(&self.ctx, (**lifecycle).clone(), self.rules.retention.clone(), self.rules.replication.as_deref(), object_info.clone()).await;
         if event.action.delete_restored() { // if restored copy has expired,delete it synchronously

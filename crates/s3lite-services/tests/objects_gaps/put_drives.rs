@@ -11,7 +11,7 @@ const BUCKET: &str = "bkt";
 
 /// The storage class of the server gives the objects fewer parity drives than half of the drives.
 fn standard_parity(set: &DriveSet, parity: i32) {
-    let storage_class = &set.server.app.cfg.storage_class;
+    let storage_class = &set.server.app.cells.cfg.storage_class;
     let mut config = storage_class.read().clone();
     config.standard.parity = parity;
     storage_class.write().update(config);
@@ -68,14 +68,14 @@ async fn a_put_with_drives_offline_raises_the_parity_and_queues_the_heal_and_fai
     assert_eq!(set.read(BUCKET, "degraded").await.expect("read"), pattern(5000));
 
     // a storage class that optimizes for capacity keeps its parity whatever the drives do
-    let mut capacity = set.server.app.cfg.storage_class.read().clone();
+    let mut capacity = set.server.app.cells.cfg.storage_class.read().clone();
     capacity.optimize = "capacity".to_string();
-    set.server.app.cfg.storage_class.write().update(capacity);
+    set.server.app.cells.cfg.storage_class.write().update(capacity);
     let kept = low.put_object(BUCKET, "kept", &mut reader_of(&pattern(5000)), ObjectOptions::default()).await.expect("put");
     assert_eq!(kept.parity_blocks, 1, "the parity of the storage class, with a drive offline");
-    let mut availability = set.server.app.cfg.storage_class.read().clone();
+    let mut availability = set.server.app.cells.cfg.storage_class.read().clone();
     availability.optimize = "availability".to_string();
-    set.server.app.cfg.storage_class.write().update(availability);
+    set.server.app.cells.cfg.storage_class.write().update(availability);
 
     set.drives[1].go_offline();
     let refused = low.put_object(BUCKET, "refused", &mut reader_of(&pattern(5000)), ObjectOptions::default()).await.expect_err("half of the drives are offline");

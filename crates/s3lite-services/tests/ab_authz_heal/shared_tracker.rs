@@ -8,7 +8,7 @@ use std::sync::Arc;
 async fn drive_tracker(server: &TestServer, heal_id: &str) -> (HealingTracker, Arc<dyn StorageAPI>) {
     let objects = server.objects();
     let pools = objects.as_any().downcast_ref::<ErasureServerPools>().expect("pools");
-    let endpoint = server.app.rt.endpoints.read()[0].endpoints[0].clone();
+    let endpoint = server.app.cells.rt.endpoints.read()[0].endpoints[0].clone();
     let disk = get_storage_via_endpoint(&pools.deps.drives, &endpoint).expect("drive");
     (init_healing_tracker(disk.clone(), heal_id, pools.sys()), disk)
 }

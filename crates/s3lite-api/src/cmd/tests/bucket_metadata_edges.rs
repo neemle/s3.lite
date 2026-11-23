@@ -140,7 +140,7 @@ async fn a_lifecycle_and_an_encryption_config_need_the_tier_and_the_key_they_nam
     let invalid = import(&server, &[("tiers/lifecycle.xml", no_days)]).await;
     assert!(!refused(&invalid, "tiers", "lifecycle").is_empty());
 
-    *server.app.cfg.kms.write() = Some(std::sync::Arc::new(*crate::internal::kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
+    *server.app.cells.cfg.kms.write() = Some(std::sync::Arc::new(*crate::internal::kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
     let known = import(&server, &[("keys/bucket-encryption.xml", key_named("default-key"))]).await;
     accepted(&known, "keys", "sse");
     let unknown = import(&server, &[("keys/bucket-encryption.xml", key_named("nosuchkey"))]).await;

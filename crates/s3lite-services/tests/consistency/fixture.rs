@@ -50,7 +50,7 @@ impl Cluster {
     }
 
     pub fn drive_paths(&self) -> Vec<String> {
-        self.server.app.rt.endpoints.read().local_disks_paths()
+        self.server.app.cells.rt.endpoints.read().local_disks_paths()
     }
 
     /// Whether a drive of the pool keeps an entry of the object.

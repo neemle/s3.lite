@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 fn config() -> &'static ConfigState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    &app.cfg
+    &app.cells.cfg
 }
 
 fn version_with(user_defined: &[(&str, &str)]) -> ObjectInfo {

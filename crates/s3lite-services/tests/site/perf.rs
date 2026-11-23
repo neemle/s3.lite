@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 fn drives(site: &SiteNode) -> Vec<PathBuf> {
-    site.server.app.rt.endpoints.read().local_disks_paths().iter().map(PathBuf::from).collect()
+    site.server.app.cells.rt.endpoints.read().local_disks_paths().iter().map(PathBuf::from).collect()
 }
 
 fn small_files() -> DriveSpeedTestOpts {
@@ -40,9 +40,9 @@ async fn the_default_sizes_are_used_when_none_are_given() {
 async fn a_drive_that_is_not_formatted_is_reported_as_faulty_and_a_broken_one_with_its_error() {
     let site = SiteNode::start("perf-faulty").await;
     let paths = drives(&site);
-    let meta = site.server.app.rt.sys_dirs().meta().to_string();
+    let meta = site.server.app.cells.rt.sys_dirs().meta().to_string();
     std::fs::remove_file(paths[0].join(&meta).join(FORMAT_CONFIG_FILE)).unwrap();
-    let tmp = site.server.app.rt.sys_dirs().tmp().to_string();
+    let tmp = site.server.app.cells.rt.sys_dirs().tmp().to_string();
     std::fs::remove_dir_all(paths[1].join(&tmp)).unwrap();
     let result = drive_speed_test(site.server.app, &Ctx::background(), small_files()).await;
     let by_path = |path: &PathBuf| result.drive_perf.iter().find(|drive| drive.path == path.to_str().unwrap()).unwrap();

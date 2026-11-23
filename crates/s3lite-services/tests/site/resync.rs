@@ -6,7 +6,7 @@ use s3lite_testkit::site_pair::SiteNode;
 
 /// The peer as the setup of `from` knows it (with its endpoint), or the bare deployment id of a site that is not part of it.
 async fn peer(from: &SiteNode, to: &SiteNode) -> PeerInfo {
-    let deployment_id = to.server.app.rt.deployment_id();
+    let deployment_id = to.server.app.cells.rt.deployment_id();
     let known = system(from).get_cluster_info().await.unwrap().sites.into_iter().find(|site| site.deployment_id == deployment_id);
     known.unwrap_or(PeerInfo { deployment_id, name: "stranger".to_string(), ..Default::default() })
 }
@@ -28,7 +28,7 @@ async fn a_resync_starts_for_every_bucket_and_reports_its_id() {
     let status = start(&first, &second).await.unwrap();
     assert_eq!((status.op_type.as_str(), status.status.as_str()), ("start", "Ongoing"));
     assert!(!status.resync_id.is_empty() && status.buckets.is_empty(), "{status:?}");
-    let report = first.server.app.repl.site_resync_metrics.report(&second.server.app.rt.deployment_id()).expect("a report of the resync");
+    let report = first.server.app.repl.site_resync_metrics.report(&second.server.app.cells.rt.deployment_id()).expect("a report of the resync");
     assert_eq!(report.resync_id, status.resync_id);
 }
 

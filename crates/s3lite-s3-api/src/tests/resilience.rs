@@ -14,7 +14,7 @@ fn a_request_over_the_limit_waits_and_then_gets_too_many_requests() {
         assert_eq!(Req::put(&name).send(&site).await.status, StatusCode::OK);
         let pool = Arc::new(RequestsPool::new(1));
         let held = pool.sem.clone().acquire_owned().await.expect("a slot");
-        site.state.cfg.api_config.mu.write().requests_pool = Some(pool.clone());
+        site.state.cells.cfg.api_config.mu.write().requests_pool = Some(pool.clone());
         let started = std::time::Instant::now();
         let refused = Req::head(&name).send(&site).await;
         assert_eq!(refused.error_code(), "TooManyRequests", "{}", refused.shown());

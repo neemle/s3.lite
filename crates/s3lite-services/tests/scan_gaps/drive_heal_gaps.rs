@@ -101,7 +101,7 @@ async fn a_bucket_whose_configuration_cannot_be_read_is_left_for_the_next_try_of
     std::fs::remove_dir_all(drives[0].join(BUCKET).join("obj")).unwrap();
     // the configuration of the bucket is not in memory and damaged on every drive
     metadata_of(&server).remove_entries(&[BUCKET.to_string()]);
-    let meta = server.app.rt.sys_dirs().meta().to_string();
+    let meta = server.app.cells.rt.sys_dirs().meta().to_string();
     for drive in &drives {
         std::fs::write(drive.join(&meta).join("buckets").join(BUCKET).join(".metadata.bin").join("xl.meta"), b"not a configuration").unwrap();
     }

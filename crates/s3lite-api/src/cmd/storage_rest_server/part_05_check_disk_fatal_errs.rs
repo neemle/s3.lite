@@ -330,13 +330,13 @@ impl DriveStarter {
 pub(crate) fn register_storage_rest_handlers(app: &'static AppState, endpoint_server_pools: EndpointServerPools, manager: &grid::Manager) -> axum::Router {
     let drives: &Arc<LocalDrives> = &app.infra.drives;
     let host = RootXlStorageHost::of(app);
-    let sys_dirs = app.rt.sys_dirs();
+    let sys_dirs = app.cells.rt.sys_dirs();
     let mut servers = HashMap::new();
 
     drives.reset(&endpoint_server_pools.iter().map(|pool| (pool.set_count, pool.drives_per_set)).collect::<Vec<_>>());
     let local_endpoints = endpoint_server_pools.iter().flat_map(|pool| pool.endpoints.iter()).filter(|endpoint| endpoint.is_local);
     for endpoint in local_endpoints {
-        let server = Arc::new(StorageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.rt.meta_prefix(), app });
+        let server = Arc::new(StorageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.cells.rt.meta_prefix(), app });
         servers.insert(path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]), server.clone());
         GridRegistration { manager, server }.register_all();
         DriveStarter { endpoint: endpoint.clone(), drives: drives.clone(), host, sys_dirs: sys_dirs.clone() }.start_with_retries();

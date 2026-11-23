@@ -89,7 +89,7 @@ async fn a_client_certificate_of_a_trusted_ca_logs_in_as_its_common_name() {
     let policy = server.put("/api/v1/policies/client-user", super::identity_world::ADMIN_POLICY).await;
     assert_eq!(policy.status, 200, "{}", policy.text());
     enable_certificate_logins(&server, false);
-    *server.app.rt.root_c_as.write() = Some(std::sync::Arc::new(vec![tls::client_certificate("ca")]));
+    *server.app.cells.rt.root_c_as.write() = Some(std::sync::Arc::new(vec![tls::client_certificate("ca")]));
     let reply = with_certificates(&server, &format!("{}&DurationSeconds=900", certificate_form()), vec![tls::client_certificate("client"), tls::client_certificate("ca")]).await;
     assert_eq!(reply.status, 200, "{}", reply.text());
     let body = reply.text();

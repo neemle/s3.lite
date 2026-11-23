@@ -8,7 +8,7 @@ const KEY: &str = "default-key";
 async fn server_with_kms(tag: &str) -> TestServer {
     let server = TestServer::start(tag).await;
     let builtin = kms::new_builtin(KEY, &[7u8; 32]).expect("the built-in KMS");
-    *server.app.cfg.kms.write() = Some(Arc::new(*builtin));
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(*builtin));
     server
 }
 

@@ -46,15 +46,15 @@ impl KvBackend for Silent {
 
 fn state_with_domains() -> AppState {
     let state = AppState::new();
-    *state.rt.domain_names.write() = vec!["example.com".to_string()];
+    *state.cells.rt.domain_names.write() = vec!["example.com".to_string()];
     let mut addresses = set::new_string_set();
     addresses.add_entry("127.0.0.1".to_string());
-    *state.rt.domain_i_ps.write() = addresses;
+    *state.cells.rt.domain_i_ps.write() = addresses;
     state
 }
 
 fn with_etcd(state: &AppState) {
-    *state.cfg.etcd_client.write() = Some(Arc::new(EtcdClient::with_backend(Arc::new(Silent), "")));
+    *state.cells.cfg.etcd_client.write() = Some(Arc::new(EtcdClient::with_backend(Arc::new(Silent), "")));
 }
 
 #[tokio::test]
@@ -62,16 +62,16 @@ async fn the_core_dns_is_not_looked_up_without_domains_addresses_or_an_etcd_clie
     let (ctx, etcd_cfg) = (Ctx::background(), etcd::Config::default());
     let bare = AppState::new();
     ConfigApplier::new(&bare).lookup_core_dns(&ctx, &etcd_cfg).await;
-    assert!(bare.cfg.dns_config.read().is_none());
+    assert!(bare.cells.cfg.dns_config.read().is_none());
 
     let without_etcd = state_with_domains();
     ConfigApplier::new(&without_etcd).lookup_core_dns(&ctx, &etcd_cfg).await;
-    assert!(without_etcd.cfg.dns_config.read().is_none());
+    assert!(without_etcd.cells.cfg.dns_config.read().is_none());
 
     let without_domains = AppState::new();
     with_etcd(&without_domains);
     ConfigApplier::new(&without_domains).lookup_core_dns(&ctx, &etcd_cfg).await;
-    assert!(without_domains.cfg.dns_config.read().is_none());
+    assert!(without_domains.cells.cfg.dns_config.read().is_none());
 }
 
 #[tokio::test]
@@ -80,9 +80,9 @@ async fn a_dns_store_that_is_there_is_not_replaced_by_the_core_dns() {
     let state = state_with_domains();
     with_etcd(&state);
     let operator = dns::new_operator_dns("http://127.0.0.1:1/dns", Vec::new()).expect("a store of the webhook");
-    *state.cfg.dns_config.write() = Some(operator);
+    *state.cells.cfg.dns_config.write() = Some(operator);
     ConfigApplier::new(&state).lookup_core_dns(&ctx, &etcd_cfg).await;
-    assert!(state.cfg.dns_config.read().is_some(), "the store stays");
+    assert!(state.cells.cfg.dns_config.read().is_some(), "the store stays");
 }
 
 #[tokio::test]
@@ -91,5 +91,5 @@ async fn a_core_dns_that_cannot_connect_leaves_no_dns_store() {
     let state = state_with_domains();
     with_etcd(&state);
     ConfigApplier::new(&state).lookup_core_dns(&ctx, &etcd_cfg).await;
-    assert!(state.cfg.dns_config.read().is_none(), "an etcd that is not reachable gives no store");
+    assert!(state.cells.cfg.dns_config.read().is_none(), "an etcd that is not reachable gives no store");
 }

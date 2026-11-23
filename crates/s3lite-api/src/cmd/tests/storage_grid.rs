@@ -21,7 +21,7 @@ async fn drive(tag: &str) -> Drive {
     node.make_bucket(BUCKET).await;
     node.put_object(BUCKET, OBJECT, b"object data").await;
     let storage = node.app.infra.drives.snapshot().into_iter().flatten().next().expect("the node has a drive");
-    let server = StorageRESTServer { endpoint: storage.endpoint(), drives: node.app.infra.drives.clone(), meta: node.app.rt.meta_prefix(), app: node.app };
+    let server = StorageRESTServer { endpoint: storage.endpoint(), drives: node.app.infra.drives.clone(), meta: node.app.cells.rt.meta_prefix(), app: node.app };
     Drive { disk_id: storage.get_disk_id().unwrap_or_default(), server, _node: node }
 }
 

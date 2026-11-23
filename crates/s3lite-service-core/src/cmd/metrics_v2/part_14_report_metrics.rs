@@ -38,7 +38,7 @@ pub fn report_metrics(app: &'static AppState, ctx: &Ctx, metrics_groups: Vec<Arc
     let (channel, receiver) = mpsc::channel::<MetricV2>(1);
     tokio::spawn(async move {
         // defer xioutil.SafeClose(ch) -- ch is dropped when this task ends
-        populate_and_publish(&metrics_groups, |metric: MetricV2| publish_metric(&app.rt, channel.clone(), ctx.clone(), metric)).await;
+        populate_and_publish(&metrics_groups, |metric: MetricV2| publish_metric(&app.cells.rt, channel.clone(), ctx.clone(), metric)).await;
     });
     receiver
 }

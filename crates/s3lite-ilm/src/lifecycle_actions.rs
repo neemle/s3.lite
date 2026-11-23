@@ -200,7 +200,7 @@ impl<'a> NonTransitionedExpiry<'a> {
             tags.insert(ILM_VERSIONS_REMOVED.to_string(), self.purge.lock().removed.to_string());
         }
         // Send audit for the lifecycle delete operation
-        audit_log_lifecycle(&self.app.rt, self.ctx, deleted.clone(), (ILM_EXPIRY, tags), self.trace_fn.clone());
+        audit_log_lifecycle(&self.app.cells.rt, self.ctx, deleted.clone(), (ILM_EXPIRY, tags), self.trace_fn.clone());
 
         let event_name = match self.event.action {
             lifecycle::DELETE_ALL_VERSIONS_ACTION => event::OBJECT_REMOVED_DELETE_ALL_VERSIONS,
@@ -255,7 +255,7 @@ impl<'a> NonTransitionedExpiry<'a> {
         tags.insert(ILM_PARTIAL.to_string(), "true".to_string());
         tags.insert("ilm-incomplete-reason".to_string(), reason.clone());
         audit_log_internal(
-            &self.app.rt,
+            &self.app.cells.rt,
             self.ctx,
             AuditLogOptions {
                 event: ILM_EXPIRY.to_string(),

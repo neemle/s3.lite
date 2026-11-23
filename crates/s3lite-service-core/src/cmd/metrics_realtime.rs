@@ -113,7 +113,7 @@ impl LocalCollector<'_> {
     fn collect_state(&mut self, types: admin_types::MetricType) {
         let app = self.app;
         if types.includes(admin_types::METRICS_SCANNER) {
-            self.report.aggregated.metrics.scanner = Some(app.scanner.scanner_metrics.report(&app.rt));
+            self.report.aggregated.metrics.scanner = Some(app.scanner.scanner_metrics.report(&app.cells.rt));
         }
         if types.includes(admin_types::METRICS_OS) {
             self.report.aggregated.metrics.os = Some(app.tele.os_metrics.report());

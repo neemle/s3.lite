@@ -192,7 +192,7 @@ impl EventArgs {
         let host = HostPorts::of(app);
         let endpoint = host.node.srv_endpoint();
         if endpoint.is_empty() {
-            return get_api_endpoints(&app.rt)[0].clone();
+            return get_api_endpoints(&app.cells.rt)[0].clone();
         }
         endpoint
     }

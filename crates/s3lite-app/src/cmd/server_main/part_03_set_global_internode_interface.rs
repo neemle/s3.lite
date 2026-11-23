@@ -22,7 +22,7 @@ fn interface_of_ip(ip: &str) -> Option<String> {
 /// The IP address of the local node: its host when that is an address, else the first address the host resolves to
 /// (the loopback when the node has no host or it does not resolve).
 fn local_node_ip(app: App) -> String {
-    let (host, _) = must_split_host_port(&app.rt.local_node_name.read());
+    let (host, _) = must_split_host_port(&app.cells.rt.local_node_name.read());
     if host.is_empty() {
         return "127.0.0.1".to_string();
     }
@@ -38,11 +38,11 @@ fn local_node_ip(app: App) -> String {
 //     requests to its own local S3 API.
 //   - The returned List needs to be deduplicated as well.
 pub(crate) fn get_server_listen_addrs(app: App) -> Vec<String> {
-    let srv_addr = app.rt.srv_addr.read().clone();
+    let srv_addr = app.cells.rt.srv_addr.read().clone();
     let (host, _) = must_split_host_port(&srv_addr);
     // Unable to lookup host in 2-secs, let it fail later anyways.
     let resolved = (!host.is_empty()).then(|| s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host_within(&host, Duration::from_secs(2)))).and_then(Result::ok);
-    listen_addresses(&LOCAL_LOOPBACKS.to_slice(), &app.rt.srv_port.read(), &srv_addr, resolved.as_deref())
+    listen_addresses(&LOCAL_LOOPBACKS.to_slice(), &app.cells.rt.srv_port.read(), &srv_addr, resolved.as_deref())
 }
 
 /// The addresses to listen on, without duplicates: the port on every loopback address (the server calls its own S3 API through

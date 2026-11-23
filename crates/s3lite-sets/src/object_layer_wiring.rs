@@ -23,7 +23,7 @@ impl ObjectLayerDepsFromState for ObjectLayerDeps {
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
     fn from_state(app: &'static AppState) -> Arc<Self> {
         let host = HostPorts::of(app);
-        let byte_pool = shard_buffer_pool_for(&app.rt);
+        let byte_pool = shard_buffer_pool_for(&app.cells.rt);
         Arc::new(Self {
             drives: app.infra.drives.clone(),
             operation_timeout: app.infra.operation_timeout.clone(),
@@ -39,7 +39,7 @@ impl ObjectLayerDepsFromState for ObjectLayerDeps {
             shared_lock_timeout: app.infra.shared_lock_timeout.clone(),
             xl: Arc::new(RootXlStorageHost::of(app)),
             metacache: metacache_of(app),
-            rt: &app.rt, cfg: &app.cfg, node: &app.rt, deployment: &app.rt, storage_class: app.cfg.storage_class.view(), drive_config: app.cfg.drive_config.view(), api_config: app.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &app.tele, life: &app.life, infra: &app.infra,
+            rt: &app.cells.rt, cfg: &app.cells.cfg, node: &app.cells.rt, deployment: &app.cells.rt, storage_class: app.cells.cfg.storage_class.view(), drive_config: app.cells.cfg.drive_config.view(), api_config: app.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &app.tele, life: &app.life, infra: &app.infra,
             buckets: &app.buckets, ilm: &app.ilm, notify: &app.notify, tiers: &app.tiers, repl: &app.repl,
             sys: host.node.sys_dirs(),
             app,

@@ -25,7 +25,7 @@ const BUCKET: &str = "bucket";
 
 fn install_kms(server: &TestServer) {
     let builtin = kms::new_builtin(KEY_ID, &[7u8; 32]).expect("builtin kms");
-    server.app.cfg.kms.svc_set(Some(Arc::new(*builtin)));
+    server.app.cells.cfg.kms.svc_set(Some(Arc::new(*builtin)));
 }
 
 fn rotation(type_: BatchKeyRotationType) -> BatchJobKeyRotateV1 {
@@ -42,7 +42,7 @@ async fn sealed_metadata(server: &TestServer, object: &str, extra: &[(&'static s
     }
     let head = ReqHead::new(&::http::Method::PUT, &"/bucket/key".parse::<::http::Uri>().unwrap(), &headers, "10.0.0.1:1234", false);
     let mut metadata = HashMap::new();
-    set_encryption_metadata(&server.app.cfg, &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
+    set_encryption_metadata(&server.app.cells.cfg, &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
     metadata
 }
 
@@ -57,7 +57,7 @@ async fn put_encrypted(server: &TestServer, object: &str, plain: &[u8]) -> Objec
     let mut metadata: HashMap<String, String> = HashMap::new();
     let request = SealRequest { kind: Some(&crypto::S3), key_id: "", key: &[], bucket: BUCKET, object, crypto_ctx: kms::Context::default() };
     let content = Box::new(std::io::Cursor::new(plain.to_vec()));
-    let (mut encrypting, _) = new_encrypt_reader(&server.app.cfg, &Ctx::background().to_token(), content, request, &mut metadata).await.expect("encrypting reader");
+    let (mut encrypting, _) = new_encrypt_reader(&server.app.cells.cfg, &Ctx::background().to_token(), content, request, &mut metadata).await.expect("encrypting reader");
     let mut stored = Vec::new();
     std::io::Read::read_to_end(&mut encrypting, &mut stored).expect("encrypted bytes");
     metadata.insert(format!("{RESERVED_METADATA_PREFIX}actual-size"), plain.len().to_string());

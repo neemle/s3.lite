@@ -328,14 +328,14 @@ async fn memory_the_disk_no_longer_backs_is_dropped_and_metadata_set_by_hand_is_
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_distributed_start_runs_the_refresh_loop_until_the_context_ends() {
     let server = server_with_bucket("bms-dist").await;
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let sys = metadata_sys(&server);
     let background = ctx().child();
     BucketMetadataSys::init(&sys, &background, vec![BUCKET.to_string()]).await;
     assert!(sys.get_value(BUCKET).1.is_ok());
     background.cancel();
     sys.refresh_buckets_metadata_loop(&background).await;
-    server.app.rt.is_dist_erasure.store(false, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// Whether the refresh brought the newer tagging document of the test bucket in and dropped the bucket "gone".
@@ -394,9 +394,9 @@ async fn the_metadata_of_a_missing_volume_is_new_only_on_a_single_drive_server()
     // an erasure server builds no metadata for a bucket whose volume is missing: the load itself decides the outcome
     let erasure = sys.load_for_update(&ctx, &objects, "nosuchbucket", true).await;
     assert!(erasure.is_ok(), "a bucket without a metadata file loads as new metadata");
-    server.app.rt.is_erasure.store(false, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_erasure.store(false, std::sync::atomic::Ordering::SeqCst);
     let single = sys.load_for_update(&ctx, &objects, "nosuchbucket", true).await;
-    server.app.rt.is_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     assert!(single.is_ok());
 }
 

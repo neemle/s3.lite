@@ -59,7 +59,7 @@ pub fn init(app: App) {
 
     logger::register_error(Arc::new(|intro_msg: &str, err: &Error, json_flag: bool| config::fmt_error(intro_msg, Some(err), json_flag)));
 
-    app.rt.is_cicd.store(is_ci_cd(&env::get_value("S3LITE_CI_CD", ""), &env::get_value("CI", "")), Ordering::SeqCst);
+    app.cells.rt.is_cicd.store(is_ci_cd(&env::get_value("S3LITE_CI_CD", ""), &env::get_value("CI", "")), Ordering::SeqCst);
 
     console::set_debug_color(""); // fcolor.New() (no attributes) == empty SGR prefix
 }

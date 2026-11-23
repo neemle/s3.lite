@@ -16,10 +16,10 @@ fn four_drives(directory: &TempDir) -> Vec<String> {
 async fn the_object_layer_is_created_over_the_drives_of_the_endpoints_and_installed_in_the_state() {
     let directory = TempDir::new("object-layer");
     let app = fresh_app();
-    app.rt.is_cicd.store(true, std::sync::atomic::Ordering::SeqCst);
-    app.rt.is_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.cells.rt.is_cicd.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.cells.rt.is_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let pools = pools_of(&four_drives(&directory));
-    *app.rt.endpoints.write() = pools.clone();
+    *app.cells.rt.endpoints.write() = pools.clone();
     wire(app, Ctx::background());
     let objects = create_object_layer(app, &Ctx::background(), pools).await.unwrap();
     assert!(app.infra.object_layer().is_some());

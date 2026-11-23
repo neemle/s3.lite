@@ -19,7 +19,7 @@ fn four_node_pools(tag: &str) -> EndpointServerPools {
 async fn node_with_grid(tag: &str) -> (&'static AppState, EndpointServerPools, std::sync::Arc<grid::Manager>) {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let pools = four_node_pools(tag);
-    *app.rt.endpoints.write() = pools.clone();
+    *app.cells.rt.endpoints.write() = pools.clone();
     init_global_grid(app, &Ctx::background(), &pools).await.expect("grid");
     let manager = app.infra.grid.load_full().expect("the grid manager");
     (app, pools, manager)
@@ -40,7 +40,7 @@ async fn a_client_is_made_for_every_other_host_once() {
 async fn a_peer_that_cannot_be_reached_fails_the_verification_of_its_client() {
     let (app, pools, manager) = node_with_grid("verify").await;
     let clients = new_bootstrap_rest_clients(&pools, &manager);
-    let config = get_server_system_cfg(&pools, &app.rt.sys_dirs(), app.rt.meta_prefix());
+    let config = get_server_system_cfg(&pools, &app.cells.rt.sys_dirs(), app.cells.rt.meta_prefix());
     let ctx = Ctx::background().with_timeout(Duration::from_millis(300));
     let verified = clients[0].verify(app, &ctx, &config).await;
     assert!(verified.is_err(), "the grid is not connected to the peer");
@@ -67,7 +67,7 @@ async fn the_surfaces_of_a_node_are_the_probes_sts_and_the_management_api_and_in
     assert!(!claims(&management[0], "GET", "/bucket/object"));
     assert!(claims(&surfaces[0], "GET", "/minio/health/live"));
 
-    app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let (cluster, _) = configure_surfaces(app, pools);
     let internode = cluster.iter().find(|surface| surface.name == "internode").expect("the internode surface of a cluster");
     assert!(claims(internode, "POST", "/minio/storage/some/drive/v63/health"));

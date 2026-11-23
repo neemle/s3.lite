@@ -15,8 +15,8 @@ use tower::ServiceExt;
 /// API_ROOT state of its own, as the heal and lock routes exist only on erasure setups.
 fn fresh(erasure: bool) -> &'static AppState {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    state.rt.is_erasure.store(erasure, Ordering::SeqCst);
-    state.rt.is_dist_erasure.store(erasure, Ordering::SeqCst);
+    state.cells.rt.is_erasure.store(erasure, Ordering::SeqCst);
+    state.cells.rt.is_dist_erasure.store(erasure, Ordering::SeqCst);
     state
 }
 
@@ -116,7 +116,7 @@ async fn heal_and_lock_routes_exist_only_on_erasure_setups() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_lock_routes_need_a_distributed_setup() {
     let state = fresh(true);
-    state.rt.is_dist_erasure.store(false, Ordering::SeqCst);
+    state.cells.rt.is_dist_erasure.store(false, Ordering::SeqCst);
     // heal is served by an erasure setup alone; the locks only by the distributed one
     assert!(status(state, "POST", &format!("{API_ROOT}/heal")).await != 404);
     assert_eq!(status(state, "GET", &format!("{API_ROOT}/locks")).await, 404);

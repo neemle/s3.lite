@@ -17,7 +17,7 @@ fn sets_of(server: &TestServer, pool: usize) -> Arc<ErasureSets> {
 }
 
 fn meta_dir(server: &TestServer) -> String {
-    server.app.rt.sys_dirs().meta().to_string()
+    server.app.cells.rt.sys_dirs().meta().to_string()
 }
 
 fn format_file(server: &TestServer, drive: usize) -> PathBuf {

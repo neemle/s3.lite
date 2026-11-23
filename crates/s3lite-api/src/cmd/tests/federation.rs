@@ -65,8 +65,8 @@ impl Store for FakeStore {
 fn node(store: FakeStore) -> (&'static AppState, Arc<FakeStore>) {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let store = Arc::new(store);
-    *app.cfg.dns_config.write() = Some(store.clone() as Arc<dyn Store>);
-    *app.rt.domain_i_ps.write() = set::create_string_set(get_hosts_slice(&[record("10.0.0.1")]));
+    *app.cells.cfg.dns_config.write() = Some(store.clone() as Arc<dyn Store>);
+    *app.cells.rt.domain_i_ps.write() = set::create_string_set(get_hosts_slice(&[record("10.0.0.1")]));
     (app, store)
 }
 
@@ -117,7 +117,7 @@ async fn a_domain_that_changed_rewrites_the_entries_that_match_and_a_failed_dele
     assert_eq!(*store.puts.lock(), ["kept"], "without the list of the store every local bucket is written");
 
     let (app, store) = node(FakeStore { fail_deletes: true, ..Default::default() });
-    *app.rt.domain_i_ps.write() = set::create_string_set(get_hosts_slice(&[record("10.0.0.1"), record("10.0.0.2")]));
+    *app.cells.rt.domain_i_ps.write() = set::create_string_set(get_hosts_slice(&[record("10.0.0.1"), record("10.0.0.2")]));
     store.records.lock().insert("kept".to_string(), vec![record("10.0.0.1")]);
     store.records.lock().insert("gone".to_string(), vec![record("10.0.0.1")]);
     register(app, &["kept"]).await;

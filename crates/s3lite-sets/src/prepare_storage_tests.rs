@@ -97,12 +97,12 @@ struct Node {
 impl Node {
     fn over(dirs: &Dirs) -> Node {
         let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-        app.rt.is_cicd.store(true, Ordering::SeqCst);
-        app.rt.is_erasure.store(true, Ordering::SeqCst);
+        app.cells.rt.is_cicd.store(true, Ordering::SeqCst);
+        app.cells.rt.is_erasure.store(true, Ordering::SeqCst);
         let paths = dirs.strings();
         let layouts = vec![PoolDisksLayout { cmdline: paths.join(" "), layout: vec![paths.clone()] }];
         let (pools, _) = create_server_endpoints("127.0.0.1:9000", &layouts, false, &EndpointCtx::default()).expect("endpoints");
-        *app.rt.endpoints.write() = pools.clone();
+        *app.cells.rt.endpoints.write() = pools.clone();
         Node { deps: ObjectLayerDeps::from_state(app), pools }
     }
 
@@ -125,7 +125,7 @@ fn read_all(paths: &[PathBuf]) -> Vec<Vec<u8>> {
 // ----------------------------------------------------------------------------- what is reported about an endpoint
 
 fn counts(app: &AppState, endpoint: &Endpoint) -> HashMap<String, i64> {
-    app.rt.print_endpoint_error_state.lock().get(&endpoint.string()).cloned().unwrap_or_default()
+    app.cells.rt.print_endpoint_error_state.lock().get(&endpoint.string()).cloned().unwrap_or_default()
 }
 
 #[tokio::test]
@@ -135,7 +135,7 @@ async fn an_error_of_an_endpoint_is_printed_once_when_asked_once_and_again_after
     let (app, endpoint) = (node.deps.app, node.pools[0].endpoints[0].clone());
     let other = node.pools[0].endpoints[1].clone();
     let error = anyhow!("the drive does not answer");
-    let call = |endpoint: &Endpoint, once: bool| print_endpoint_error(&app.rt, endpoint, &error, once);
+    let call = |endpoint: &Endpoint, once: bool| print_endpoint_error(&app.cells.rt, endpoint, &error, once);
     let count = || counts(app, &endpoint).get("the drive does not answer").copied();
 
     call(&endpoint, true);
@@ -154,7 +154,7 @@ async fn an_error_of_an_endpoint_is_printed_once_when_asked_once_and_again_after
     // an endpoint that was not reported before starts to count at one, and another error of an endpoint is counted apart
     call(&other, false);
     assert_eq!(counts(app, &other).get("the drive does not answer"), Some(&1));
-    print_endpoint_error(&app.rt, &endpoint, &anyhow!("another error"), false);
+    print_endpoint_error(&app.cells.rt, &endpoint, &anyhow!("another error"), false);
     assert_eq!(counts(app, &endpoint).get("another error"), Some(&1));
     assert_eq!(counts(app, &endpoint).get("the drive does not answer"), Some(&3));
 }

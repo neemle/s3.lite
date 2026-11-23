@@ -94,10 +94,10 @@ pub async fn init_global_grid(app: &'static AppState, ctx: &Ctx, eps: &EndpointS
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
         dialer: Some(grid::connect_ws(
-            Some(grid_context_dialer(&app.rt)),
+            Some(grid_context_dialer(&app.cells.rt)),
             auth_fn.clone(),
             // TODO(port): &tls.Config{RootCAs: globalRootCAs, CipherSuites: crypto.TLSCiphers()}
-            grid_tls_config(&app.rt))),
+            grid_tls_config(&app.cells.rt))),
         local: local,
         hosts: hosts,
         auth_token: Some(Arc::new(move |token: &str| validate_storage_request_token(&app.iam, token))),
@@ -123,9 +123,9 @@ pub async fn init_global_lock_grid(app: &'static AppState, ctx: &Ctx, eps: &Endp
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
         dialer: Some(grid::connect_ws_with_route_path(
-            Some(grid_context_dialer(&app.rt)),
+            Some(grid_context_dialer(&app.cells.rt)),
             auth_fn.clone(),
-            grid_tls_config(&app.rt),
+            grid_tls_config(&app.cells.rt),
             grid::ROUTE_LOCK_PATH)),
         local: local,
         hosts: hosts,

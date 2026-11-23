@@ -119,7 +119,7 @@ impl ObjectLayerDeps {
         // A state of its own (leaked: a test layer lives as long as the process); the hosts, timeouts and pool are the
         // library defaults instead of the ones of a running node.
         let a: &'static AppState = Box::leak(Box::new(AppState::new()));
-        let _ = a.rt.set_sys_dirs(sys_dirs.clone());
+        let _ = a.cells.rt.set_sys_dirs(sys_dirs.clone());
         Arc::new(Self {
             drives: Arc::new(LocalDrives::new()),
             operation_timeout: new_operation_timeout(),
@@ -135,7 +135,7 @@ impl ObjectLayerDeps {
             shared_lock_timeout: new_shared_lock_timeout(),
             xl: Arc::new(DefaultXlStorageHost::new()),
             metacache: MetacacheManager::new(Arc::new(DefaultMetacacheHost)),
-            rt: &a.rt, cfg: &a.cfg, node: &a.rt, deployment: &a.rt, storage_class: a.cfg.storage_class.view(), drive_config: a.cfg.drive_config.view(), api_config: a.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &a.tele, life: &a.life, infra: &a.infra,
+            rt: &a.cells.rt, cfg: &a.cells.cfg, node: &a.cells.rt, deployment: &a.cells.rt, storage_class: a.cells.cfg.storage_class.view(), drive_config: a.cells.cfg.drive_config.view(), api_config: a.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &a.tele, life: &a.life, infra: &a.infra,
             buckets: &a.buckets, ilm: &a.ilm, notify: &a.notify, tiers: &a.tiers, repl: &a.repl,
             sys: sys_dirs,
             app: a,

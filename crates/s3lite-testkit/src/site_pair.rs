@@ -292,10 +292,10 @@ impl SiteNode {
     pub fn aim_local_s3_client_here(&self) {
         let app = self.server.app;
         let host_port = self.address.to_string();
-        *app.rt.local_node_name.write() = host_port.clone();
+        *app.cells.rt.local_node_name.write() = host_port.clone();
         let creds = s3lite_s3client::pkg::credentials::new_static_v4(ROOT_ACCESS_KEY, ROOT_SECRET_KEY, "");
         let client = s3lite_s3client::new(&host_port, s3lite_s3client::Options::<()> { creds, ..Default::default() }).expect("s3 client");
-        *app.rt.srv_client.write() = Some(Arc::new(client));
+        *app.cells.rt.srv_client.write() = Some(Arc::new(client));
     }
 
     /// The listener goes away with all its connections: the site is down for its peers.

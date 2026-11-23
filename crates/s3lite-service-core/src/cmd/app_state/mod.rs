@@ -8,6 +8,7 @@
 
 pub(crate) mod rt;
 pub(crate) mod cfg;
+pub(crate) mod host_cells;
 pub mod iam;
 pub(crate) mod iam_hub;
 pub mod buckets;
@@ -24,6 +25,7 @@ pub(crate) mod life;
 
 pub use rt::*;
 pub use cfg::*;
+pub use host_cells::*;
 pub use iam::*;
 pub use iam_hub::*;
 pub use buckets::*;
@@ -39,8 +41,9 @@ pub use tele::*;
 pub use life::*;
 
 pub struct AppState {
-    pub rt: RuntimeState,
-    pub cfg: ConfigState,
+    /// The owner cells of the process facts and of the reloadable configuration (DOS-106): the composition root, the boot code,
+    /// the config applier and the test beds write them; every other consumer reads them through [`AppState::host`].
+    pub cells: &'static HostCells,
     pub iam: IamState,
     pub buckets: BucketsState,
     pub notify: NotifyState,
@@ -57,10 +60,14 @@ pub struct AppState {
 
 impl AppState {
     /// A fresh state with every field at its initial value (the process uses one `static`, tests build their own).
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        Self::on(HostCells::leaked())
+    }
+
+    /// A state over the given owner cells (the composition root builds them first, so the code that writes them needs no state).
+    pub fn on(cells: &'static HostCells) -> Self {
         AppState {
-            rt: RuntimeState::new(),
-            cfg: ConfigState::new(),
+            cells,
             iam: IamState::new(),
             buckets: BucketsState::new(),
             notify: NotifyState::new(),

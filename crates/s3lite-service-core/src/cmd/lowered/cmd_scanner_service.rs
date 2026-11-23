@@ -38,7 +38,7 @@ impl ScannerService {
     /// The service over a process state.
     pub fn of(app: &'static AppState) -> Self {
         Self { scanner: &app.scanner, heal: &app.heal, leader_lock: &app.infra.leader_lock,
-            host: &app.infra.xl_host, rt: &app.rt, node: &app.rt, tele: &app.tele, app }
+            host: &app.infra.xl_host, rt: &app.cells.rt, node: &app.cells.rt, tele: &app.tele, app }
     }
 
     /// Sleeps `base` times the scanner sleeper factor and records the time the scanner yielded.

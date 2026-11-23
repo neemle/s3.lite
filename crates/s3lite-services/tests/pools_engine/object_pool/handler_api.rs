@@ -123,7 +123,7 @@ fn config(requests_max: i64) -> api::Config {
 #[tokio::test]
 async fn the_request_pool_follows_the_configured_maximum_or_the_memory() {
     let app = own_state();
-    let api_config = &app.cfg.api_config;
+    let api_config = &app.cells.cfg.api_config;
     api_config.init(app, config(100), &[4], false);
     assert_eq!(api_config.get_requests_pool_capacity(), 100, "one node takes all requests");
     let pool = api_config.get_requests_pool().unwrap();
@@ -131,13 +131,13 @@ async fn the_request_pool_follows_the_configured_maximum_or_the_memory() {
     assert!(Arc::ptr_eq(&pool, &api_config.get_requests_pool().unwrap()), "an unchanged capacity keeps the pool");
 
     // the maximum is shared over the nodes of the cluster
-    app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     api_config.init(app, config(80), &[4], false);
     assert_eq!(api_config.get_requests_pool_capacity(), 80, "a single endpoint is a single node");
     assert!(!Arc::ptr_eq(&pool, &api_config.get_requests_pool().unwrap()), "a changed capacity replaces the pool");
 
     // without a maximum the memory decides, and the legacy block size needs more of it
-    app.rt.server_ctxt.write().mem_limit = 8 << 30;
+    app.cells.rt.server_ctxt.write().mem_limit = 8 << 30;
     api_config.init(app, config(0), &[16, 4], false);
     let current = api_config.get_requests_pool_capacity();
     api_config.init(app, config(0), &[16, 4], true);
@@ -150,8 +150,8 @@ async fn the_request_pool_follows_the_configured_maximum_or_the_memory() {
 #[tokio::test]
 async fn the_defaults_of_an_empty_configuration_are_filled_in() {
     let app = own_state();
-    app.cfg.api_config.init(app, config(10), &[4], false);
-    let fields = app.cfg.api_config.mu.read();
+    app.cells.cfg.api_config.init(app, config(10), &[4], false);
+    let fields = app.cells.cfg.api_config.mu.read();
     assert_eq!(fields.cluster_deadline, seconds(10));
     assert_eq!(fields.cors_allow_origins, vec!["*".to_string()]);
     assert_eq!(fields.list_quorum, "strict");
@@ -178,8 +178,8 @@ async fn a_configuration_is_applied_and_a_changed_cleanup_interval_is_signaled_o
         object_max_versions: 12,
         ..Default::default()
     };
-    app.cfg.api_config.init(app, changed.clone(), &[4], false);
-    let api_config = &app.cfg.api_config;
+    app.cells.cfg.api_config.init(app, changed.clone(), &[4], false);
+    let api_config = &app.cells.cfg.api_config;
     assert_eq!(api_config.get_cluster_deadline(), Duration::from_secs(3));
     assert_eq!(api_config.get_cors_allow_origins(), vec!["https://a".to_string()]);
     assert_eq!(api_config.get_list_quorum(), "optimal");
@@ -194,6 +194,6 @@ async fn a_configuration_is_applied_and_a_changed_cleanup_interval_is_signaled_o
     let receiver = app.infra.stale_uploads_cleanup_interval_changed_ch.1.clone();
     assert!(receiver.lock().await.try_recv().is_ok(), "the change of the interval was signaled");
     changed.object_max_versions = 13;
-    app.cfg.api_config.init(app, changed, &[4], false);
+    app.cells.cfg.api_config.init(app, changed, &[4], false);
     assert!(receiver.lock().await.try_recv().is_err(), "an unchanged interval is not signaled again");
 }

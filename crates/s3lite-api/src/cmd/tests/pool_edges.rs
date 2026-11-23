@@ -11,7 +11,7 @@ use s3lite_testkit::http_server::{HttpServer, Resp};
 fn first_node_elsewhere(server: &TestServer, answer: &'static str) -> HttpServer {
     let node = HttpServer::start(move |_, _| Resp::text(202, answer));
     super::admin_support::proxy_to(server.app, &node);
-    let mut pools = server.app.rt.endpoints.write();
+    let mut pools = server.app.cells.rt.endpoints.write();
     pools.0[0].endpoints[0].url.host = host_of(&node);
     pools.0[0].endpoints[0].is_local = false;
     node
@@ -62,7 +62,7 @@ fn a_pool_of_a_rebalance_shows_its_progress_until_the_rebalance_stops() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_pool_calls_are_not_served_with_the_legacy_arguments() {
     let server = TestServer::start("pools-legacy").await;
-    server.app.rt.endpoints.write().0[0].legacy = true;
+    server.app.cells.rt.endpoints.write().0[0].legacy = true;
     let mut seen = Vec::new();
     for (method, path) in [("GET", "/api/v1/pools"), ("GET", "/api/v1/pools/0?by-id=true"), ("POST", "/api/v1/pools/0/decommission?by-id=true"), ("DELETE", "/api/v1/pools/0/decommission?by-id=true")] {
         seen.push((path, server.send(server.call(method, path)).await.status));
@@ -79,7 +79,7 @@ async fn the_decommission_of_a_pool_of_another_node_is_asked_of_that_node() {
     let canceled = server.delete("/api/v1/pools/0/decommission?by-id=true").await;
     assert_eq!((canceled.status, canceled.text().as_str()), (202, "decommissioned over there"));
     assert_eq!(node.requests().iter().map(|request| request.method.as_str()).collect::<Vec<_>>(), ["POST", "DELETE"]);
-    server.app.rt.proxy_endpoints.write().clear();
+    server.app.cells.rt.proxy_endpoints.write().clear();
     let unreachable = server.delete("/api/v1/pools/0/decommission?by-id=true").await;
     assert_eq!(unreachable.status, 500, "a node that is not among the proxy endpoints is not asked: {}", unreachable.text());
 }
@@ -93,7 +93,7 @@ async fn the_rebalance_is_coordinated_by_the_first_node_of_the_first_pool() {
         assert_eq!((reply.status, reply.text().as_str()), (202, "rebalanced over there"), "{method}");
     }
     assert_eq!(node.requests().len(), 2);
-    server.app.rt.proxy_endpoints.write().clear();
+    server.app.cells.rt.proxy_endpoints.write().clear();
     let local = server.get("/api/v1/rebalance").await;
     assert_eq!(local.status, 404, "a coordinator that cannot be reached is not asked: {}", local.text());
 }

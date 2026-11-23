@@ -198,7 +198,7 @@ pub(crate) fn healthcheck_certs_dir(app: App, global: &GlobalArgs) -> String {
     if let Some(directory) = &global.certs_dir {
         return directory.clone();
     }
-    app.rt.default_certs_dir.get_value()
+    app.cells.rt.default_certs_dir.get_value()
 }
 
 // healthcheckFail reports a failure of the command line; the command ends with status 1.

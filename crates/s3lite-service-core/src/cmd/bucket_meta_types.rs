@@ -943,11 +943,11 @@ impl BucketMetadata {
         }
 
         let kms_context = bucket_targets_kms_context(&self.name);
-        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(&app.cfg, &app.rt, &self.name, &self.bucket_targets_config_json, kms_context).await?;
+        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(&app.cells.cfg, &app.cells.rt, &self.name, &self.bucket_targets_config_json, kms_context).await?;
 
         self.bucket_targets_config_json = encrypted;
         self.bucket_targets_config_meta_json = encrypted_meta;
-        self.save(&app.cfg, ctx, object_api).await
+        self.save(&app.cells.cfg, ctx, object_api).await
     }
 }
 
@@ -1141,7 +1141,7 @@ impl BucketMetadataLoad<'_> {
 
         if self.parse {
             // nothing to update, parse and proceed.
-            metadata.parse_all_configs(&self.app.cfg).await?;
+            metadata.parse_all_configs(&self.app.cells.cfg).await?;
         }
         if metadata.cors_config_err.is_some() {
             // Keep the rest of the bucket metadata available so an operator can
@@ -1167,7 +1167,7 @@ impl BucketMetadataLoad<'_> {
             return Ok(None);
         }
         if bucket_metadata_lock_held(self.ctx, self.bucket) {
-            metadata.convert_legacy_configs(&self.app.cfg, self.ctx, self.object_api, &configs).await?;
+            metadata.convert_legacy_configs(&self.app.cells.cfg, self.ctx, self.object_api, &configs).await?;
             return Ok(None);
         }
         let note = format!("unable to persist bucket metadata migration for {}, using the legacy configuration in memory", self.bucket);

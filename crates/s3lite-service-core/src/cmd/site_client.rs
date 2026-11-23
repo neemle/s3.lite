@@ -38,7 +38,7 @@ impl SiteClient {
     /// A client of the peer at `scheme://host_port` (http or https) that calls as the account `access_key`.
     pub fn dial(deps: SrDeps, scheme: &str, host_port: &str, access_key: &str, secret_key: &str) -> Result<SiteClient> {
         let secure = scheme == "https";
-        let tls = secure.then(|| site_tls_config(&deps.app.rt));
+        let tls = secure.then(|| site_tls_config(&deps.app.cells.rt));
         let rpc = sitepb::dial(host_port, secure, tls, access_key, secret_key)?;
         Ok(SiteClient { rpc, endpoint: format!("{scheme}://{host_port}") })
     }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 /// Stores raw bytes as an IAM record, below the configuration prefix of the system bucket.
 async fn store_record(server: &TestServer, path: &str, bytes: &[u8]) {
-    let meta = server.app.rt.sys_dirs().meta().to_string();
+    let meta = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta, path, bytes).await;
 }
 

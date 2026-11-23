@@ -77,19 +77,19 @@ fn pools_of_config_v2(reader: &[u8], set_drive_count: u64) -> Result<Vec<PoolArg
 pub(crate) fn server_handle_cmd_args(app: App, ctxt: ServerCtxt) -> BootResult<()> {
     handle_common_args(app, ctxt.clone())?;
 
-    check_local_server_addr(&app.rt.srv_addr.read()).or_boot_error("Unable to validate passed arguments")?;
+    check_local_server_addr(&app.cells.rt.srv_addr.read()).or_boot_error("Unable to validate passed arguments")?;
 
     load_tls_and_root_c_as(app)?;
     setup_server_endpoints(app, &ctxt)?;
 
-    *app.rt.local_node_name.write() = get_local_peer(&app.rt.endpoints.read(), &app.rt.srv_host.read(), &app.rt.srv_port.read());
-    let node_name_sum = Sha256::digest(app.rt.local_node_name.read().as_bytes());
-    *app.rt.local_node_name_hex.write() = hex::encode(node_name_sum);
+    *app.cells.rt.local_node_name.write() = get_local_peer(&app.cells.rt.endpoints.read(), &app.cells.rt.srv_host.read(), &app.cells.rt.srv_port.read());
+    let node_name_sum = Sha256::digest(app.cells.rt.local_node_name.read().as_bytes());
+    *app.cells.rt.local_node_name_hex.write() = hex::encode(node_name_sum);
 
     // Initialize, see which NIC the service is running on, and save it as global value
     set_global_internode_interface(app, &ctxt.interface);
 
-    *app.rt.tcp_options.write() = xhttp::TCPOptions {
+    *app.cells.rt.tcp_options.write() = xhttp::TCPOptions {
         user_timeout: ctxt.user_timeout.as_millis() as i32,
         // FIXME: Bring this back when we have valid way to handle deadlines
         //		DriveOPTimeout: globalDriveConfig.read().GetOPTimeout,
@@ -106,25 +106,25 @@ pub(crate) fn server_handle_cmd_args(app: App, ctxt: ServerCtxt) -> BootResult<(
     // to IPv6 address ie s3.lite will start listening on IPv6 address whereas another
     // (non-)s3.lite process is listening on IPv4 of given port.
     // To avoid this error situation we check for port availability.
-    xhttp::check_port_availability(&app.rt.srv_host.read(), &app.rt.srv_port.read(), app.rt.tcp_options.read().clone()).or_boot_error("Unable to start the server")
+    xhttp::check_port_availability(&app.cells.rt.srv_host.read(), &app.cells.rt.srv_port.read(), app.cells.rt.tcp_options.read().clone()).or_boot_error("Unable to start the server")
 }
 
 /// Check and load the TLS certificates and the Root CAs.
 fn load_tls_and_root_c_as(app: App) -> BootResult<()> {
     // Check and load TLS certificates.
     let (public_certs, tls_certs, is_tls) = get_tls_config(app).or_boot_error("Unable to load the TLS configuration")?;
-    *app.rt.public_certs.write() = public_certs;
-    *app.rt.tls_certs.write() = tls_certs.map(Arc::new);
-    app.rt.is_tls.store(is_tls, Ordering::SeqCst);
+    *app.cells.rt.public_certs.write() = public_certs;
+    *app.cells.rt.tls_certs.write() = tls_certs.map(Arc::new);
+    app.cells.rt.is_tls.store(is_tls, Ordering::SeqCst);
 
     // Check and load Root CAs.
-    let mut root_c_as = certs::get_root_c_as(&app.rt.certs_ca_dir.read().get_value()).or_boot_error("Failed to read root CAs")?;
+    let mut root_c_as = certs::get_root_c_as(&app.cells.rt.certs_ca_dir.read().get_value()).or_boot_error("Failed to read root CAs")?;
 
     // Add the global public crts as part of global root CAs
-    for public_crt in app.rt.public_certs.read().iter() {
+    for public_crt in app.cells.rt.public_certs.read().iter() {
         root_c_as.add_cert(public_crt);
     }
-    *app.rt.root_c_as.write() = Some(Arc::new(root_c_as.0.clone()));
+    *app.cells.rt.root_c_as.write() = Some(Arc::new(root_c_as.0.clone()));
 
     // Register root CAs for remote ENVs
     env::register_global_c_as(&root_c_as.0);
@@ -133,15 +133,15 @@ fn load_tls_and_root_c_as(app: App) -> BootResult<()> {
 
 /// Create the endpoints of the layout and record the setup type they make.
 fn setup_server_endpoints(app: App, ctxt: &ServerCtxt) -> BootResult<()> {
-    let (endpoints, setup_type) = s3lite_services::envs::types_env::with_endpoint_ctx(&app.life, &app.rt, |server| create_server_endpoints(&app.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, server))
+    let (endpoints, setup_type) = s3lite_services::envs::types_env::with_endpoint_ctx(&app.life, &app.cells.rt, |server| create_server_endpoints(&app.cells.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, server))
         .or_boot_error("Invalid command line arguments")?;
-    *app.rt.endpoints.write() = endpoints;
-    *app.rt.nodes.write() = app.rt.endpoints.read().get_nodes();
+    *app.cells.rt.endpoints.write() = endpoints;
+    *app.cells.rt.nodes.write() = app.cells.rt.endpoints.read().get_nodes();
 
-    app.rt.is_erasure.store(setup_type == ErasureSetupType || setup_type == DistErasureSetupType, Ordering::SeqCst);
-    app.rt.is_dist_erasure.store(setup_type == DistErasureSetupType, Ordering::SeqCst);
-    app.rt.is_erasure_sd.store(setup_type == ErasureSDSetupType, Ordering::SeqCst);
-    require_fixed_port(app.rt.dynamic_api_port.load(Ordering::SeqCst), setup_type == DistErasureSetupType, &ctxt.addr)
+    app.cells.rt.is_erasure.store(setup_type == ErasureSetupType || setup_type == DistErasureSetupType, Ordering::SeqCst);
+    app.cells.rt.is_dist_erasure.store(setup_type == DistErasureSetupType, Ordering::SeqCst);
+    app.cells.rt.is_erasure_sd.store(setup_type == ErasureSDSetupType, Ordering::SeqCst);
+    require_fixed_port(app.cells.rt.dynamic_api_port.load(Ordering::SeqCst), setup_type == DistErasureSetupType, &ctxt.addr)
 }
 
 /// A distributed setup cannot let the system choose the port of the server (the other nodes could not find it).
@@ -155,9 +155,9 @@ fn require_fixed_port(dynamic_port: bool, distributed: bool, address: &str) -> B
 /// The transports to the other nodes and to the remote targets, the proxy endpoints and the forwarder over them.
 fn setup_transports(app: App, ctxt: &ServerCtxt) {
     // allow transport to be HTTP/1.1 for proxying.
-    *app.infra.internode_transport.write() = Some(new_internode_http_transport(&app.rt, ctxt.max_idle_conns_per_host as i32)());
-    *app.repl.remote_target_transport.write() = Some(new_remote_target_http_transport(&app.rt, false)());
-    *app.rt.proxy_endpoints.write() = get_proxy_endpoints(&app.rt.endpoints.read(), app.repl.remote_target_transport.read().clone());
+    *app.infra.internode_transport.write() = Some(new_internode_http_transport(&app.cells.rt, ctxt.max_idle_conns_per_host as i32)());
+    *app.repl.remote_target_transport.write() = Some(new_remote_target_http_transport(&app.cells.rt, false)());
+    *app.cells.rt.proxy_endpoints.write() = get_proxy_endpoints(&app.cells.rt.endpoints.read(), app.repl.remote_target_transport.read().clone());
 
     *app.infra.forwarder.write() = Some(Arc::new(handlers::new_forwarder(handlers::Forwarder {
         pass_host: true,
@@ -192,7 +192,7 @@ pub(crate) async fn initialize_server_config(app: App, ctx: Ctx, new_object: Arc
         }
 
         // These messages only meant primarily for distributed setup, so only log during distributed setup.
-        if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
+        if app.cells.rt.is_dist_erasure.load(Ordering::SeqCst) {
             logger::info("Waiting for all s3.lite subsystems to initialize...", &[]);
         }
 
@@ -202,7 +202,7 @@ pub(crate) async fn initialize_server_config(app: App, ctx: Ctx, new_object: Arc
         let error = match error {
             Ok(()) => {
                 // All successful return.
-                if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
+                if app.cells.rt.is_dist_erasure.load(Ordering::SeqCst) {
                     // These messages only meant primarily for distributed setup, so only log during distributed setup.
                     logger::info("All s3.lite subsystems initialized successfully in %s", &[&format!("{:?}", t1.elapsed())]);
                 }
@@ -230,7 +230,7 @@ pub(crate) async fn init_config_subsystem(app: App, ctx: Ctx, new_object: Arc<dy
     // ensures top level retry works accordingly.
 
     // Initialize config system.
-    let cfg_sys = app.cfg.config_sys.read().clone().unwrap();
+    let cfg_sys = app.cells.cfg.config_sys.read().clone().unwrap();
     if let Err(error) = cfg_sys.initialize(&*new_object).await {
         // Do not use fatalServerConfigError here: existing config.Err values
         // retain the historical log-and-continue behavior at this boundary.

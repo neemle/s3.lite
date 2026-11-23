@@ -49,7 +49,7 @@ pub(crate) async fn select_object_content(
     let mut object_info = stat(&reader, &held.ctx()).await?;
     reader.authorize_existing(&object_info.user_tags).await?;
     reader.filter_lock(&mut object_info).await;
-    if let (_, Some(error)) = decrypt_object_info((&reader.cx.state.cfg, &reader.cx.ctx), &mut object_info, Some(&reader.cx.head)).await {
+    if let (_, Some(error)) = decrypt_object_info((&reader.cx.state.cells.cfg, &reader.cx.ctx), &mut object_info, Some(&reader.cx.head)).await {
         return Err(reader.cx.fail(&error));
     }
     let mut sink = Sink::default();

@@ -107,7 +107,7 @@ pub(crate) fn warn_legacy_env_names(from_files: &[String]) {
 /// upstream volume), validates it and records it in the runtime state; an invalid value stops the server.
 pub(crate) fn init_sys_dirs(app: App) -> BootResult<()> {
     let sys = SysDirs::from_lookup(|name| Some(env::get_value(name, ""))).or_boot_error("Invalid S3LITE_SYS_DIR value in environment variable")?;
-    app.rt.set_sys_dirs(sys.clone()).map_err(|_| BootError::fatal("Unable to set the system directory", anyhow!("system directory already set to a different name")))?;
+    app.cells.rt.set_sys_dirs(sys.clone()).map_err(|_| BootError::fatal("Unable to set the system directory", anyhow!("system directory already set to a different name")))?;
     logger::info(&format!("System directory of the drives: {} (set S3LITE_SYS_DIR to change it; all nodes of a cluster must use the same value)", sys.meta()), &[]);
     Ok(())
 }
@@ -117,7 +117,7 @@ pub(crate) fn init_sys_dirs(app: App) -> BootResult<()> {
 /// in the runtime state; an invalid value stops the server.
 pub(crate) fn init_meta_prefix(app: App) -> BootResult<()> {
     let prefix = MetaPrefix::from_lookup(|name| Some(env::get_value(name, ""))).or_boot_error("Invalid S3LITE_INTERNAL_META_PREFIX value in environment variable")?;
-    app.rt.set_meta_prefix(prefix).map_err(|_| BootError::fatal("Unable to set the internal metadata prefix", anyhow!("internal metadata prefix already set to a different value")))?;
+    app.cells.rt.set_meta_prefix(prefix).map_err(|_| BootError::fatal("Unable to set the internal metadata prefix", anyhow!("internal metadata prefix already set to a different value")))?;
     logger::info(&format!("Prefix of internal object metadata keys: {} (set S3LITE_INTERNAL_META_PREFIX to change it; all nodes of a cluster must use the same value)", prefix.lower()), &[]);
     Ok(())
 }
@@ -157,15 +157,15 @@ fn handle_server_url_env(app: App) -> BootResult<()> {
         return Err(BootError::fatal("Invalid S3LITE_SERVER_URL value is environment variable", error));
     }
     endpoint.path = String::new(); // remove any path component such as `/`
-    *app.rt.srv_endpoint.write() = endpoint.string();
-    *app.rt.srv_endpoint_url.write() = Some(Arc::new(endpoint));
+    *app.cells.rt.srv_endpoint.write() = endpoint.string();
+    *app.cells.rt.srv_endpoint_url.write() = Some(Arc::new(endpoint));
     Ok(())
 }
 
 fn handle_fso_sync_env(app: App) -> BootResult<()> {
     let enabled = config::parse_bool(&env::get_value(config::ENV_FSO_SYNC, config::ENABLE_OFF))
         .map_err(|error| BootError::fatal("Invalid S3LITE_FS_OSYNC value in environment variable", config::err_invalid_fso_sync_value(Some(&error))))?;
-    app.rt.fso_sync.store(enabled, Ordering::SeqCst);
+    app.cells.rt.fso_sync.store(enabled, Ordering::SeqCst);
     Ok(())
 }
 
@@ -175,7 +175,7 @@ fn handle_root_disk_threshold_env(app: App) -> BootResult<()> {
         return Ok(());
     }
     let size = units::parse_bytes(&root_disk_size).or_boot_error(&format!("Invalid {root_disk_size} value in root drive threshold environment variable"))?;
-    app.rt.root_disk_threshold.store(size, Ordering::SeqCst);
+    app.cells.rt.root_disk_threshold.store(size, Ordering::SeqCst);
     Ok(())
 }
 
@@ -196,7 +196,7 @@ fn handle_domain_env(app: App) -> BootResult<()> {
     if names.len() > 1 && names.contains(&lcp_suf) {
         return Err(BootError::fatal("Invalid S3LITE_DOMAIN value in environment variable", config::err_overlapping_domain_value(None).msgf(&format!("Overlapping domains `[{}]` not allowed", names.join(" ")))));
     }
-    *app.rt.domain_names.write() = names;
+    *app.cells.rt.domain_names.write() = names;
     Ok(())
 }
 
@@ -206,7 +206,7 @@ async fn handle_public_i_ps_env(app: App) -> BootResult<()> {
         // Add found interfaces IP address to global domain IPS,
         // loopback addresses will be naturally dropped.
         let mut domain_i_ps = must_get_local_ip4();
-        for host in app.rt.endpoints.read().hostnames() {
+        for host in app.cells.rt.endpoints.read().hostnames() {
             domain_i_ps.add_entry(&host);
         }
         domain_i_ps
@@ -217,7 +217,7 @@ async fn handle_public_i_ps_env(app: App) -> BootResult<()> {
         }
         domain_i_ps
     };
-    s3lite_services::envs::types_env::with_endpoint_ctx(&app.life, &app.rt, |server| update_domain_i_ps(domain_i_ps, server));
+    s3lite_services::envs::types_env::with_endpoint_ctx(&app.life, &app.cells.rt, |server| update_domain_i_ps(domain_i_ps, server));
     Ok(())
 }
 
@@ -264,7 +264,7 @@ fn root_credential_source(app: App) -> (String, String) {
     if env::is_set(config::ENV_ROOT_USER) && env::is_set(config::ENV_ROOT_PASSWORD) {
         (env::get_value(config::ENV_ROOT_USER, ""), env::get_value(config::ENV_ROOT_PASSWORD, ""))
     } else {
-        let ctxt = app.rt.server_ctxt.read();
+        let ctxt = app.cells.rt.server_ctxt.read();
         (ctxt.root_user.clone(), ctxt.root_pwd.clone())
     }
 }
@@ -273,7 +273,7 @@ fn root_credential_source(app: App) -> (String, String) {
 /// a KMS is configured, no manual credentials have been specified and if root
 /// access is disabled.
 pub(crate) async fn auto_generate_root_credentials(app: App) -> BootResult<auth::Credentials> {
-    let Some(kms_inst) = app.cfg.kms.read().clone() else { return Ok(app.iam.active_cred.read().clone()) };
+    let Some(kms_inst) = app.cells.cfg.kms.read().clone() else { return Ok(app.iam.active_cred.read().clone()) };
 
     let access_mac = match kms_inst.mac(&mut kms::MACRequest { message: b"root access key".to_vec(), ..Default::default() }).await {
         Ok(mac) => mac,

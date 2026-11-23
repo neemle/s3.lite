@@ -11,7 +11,7 @@ async fn user_without_rights(server: &TestServer) {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_locks_that_are_held_are_listed_and_released() {
     let server = TestServer::start("locks-held").await;
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let locker = Arc::new(LocalLocker::new(server.app));
     *server.app.infra.lock_server.write() = Some(locker.clone());
     let args = LockArgs { uid: "uid-1".to_string(), resources: vec!["bucket/object".to_string()], owner: "owner".to_string(), ..Default::default() };
@@ -25,7 +25,7 @@ async fn the_locks_that_are_held_are_listed_and_released() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_lock_calls_need_their_admin_actions() {
     let server = TestServer::start("locks-denied").await;
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     user_without_rights(&server).await;
     for (method, path) in [("GET", "/api/v1/locks"), ("DELETE", "/api/v1/locks?paths=a/b")] {
         let denied = server.send(server.call(method, path).as_user("nobody", "nobody-secret-12")).await;

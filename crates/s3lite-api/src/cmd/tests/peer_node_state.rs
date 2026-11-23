@@ -27,7 +27,7 @@ async fn the_metadata_of_a_bucket_is_not_read_without_the_object_layer_or_from_a
 
     let server = TestServer::start("peer-broken-metadata").await;
     server.make_bucket("broken").await;
-    let meta_bucket = server.app.rt.sys_dirs().meta().to_string();
+    let meta_bucket = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta_bucket, "buckets/broken/.metadata.bin", b"not metadata").await;
     let refused = peer_of(server.app).load_bucket_metadata_handler(&mut named("broken")).await.1;
     assert!(!message(refused).is_empty());
@@ -36,7 +36,7 @@ async fn the_metadata_of_a_bucket_is_not_read_without_the_object_layer_or_from_a
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rebalance_record_that_cannot_be_read_is_logged_and_the_node_carries_on() {
     let server = TestServer::start("peer-broken-rebalance").await;
-    let meta_bucket = server.app.rt.sys_dirs().meta().to_string();
+    let meta_bucket = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta_bucket, "rebalance.bin", b"not a record").await;
     let answer = peer_of(server.app).load_rebalance_meta_handler(&mut parameters(&[(PEER_REST_START_REBALANCE, "false")])).await.1;
     assert!(answer.is_none());

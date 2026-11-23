@@ -10,12 +10,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub fn drive_paths(server: &TestServer) -> Vec<PathBuf> {
-    let pools = server.app.rt.endpoints.read();
+    let pools = server.app.cells.rt.endpoints.read();
     pools.iter().flat_map(|pool| pool.endpoints.iter().map(|endpoint| PathBuf::from(&endpoint.url.path))).collect()
 }
 
 pub fn endpoint_of(server: &TestServer, drive: usize) -> Endpoint {
-    server.app.rt.endpoints.read().iter().flat_map(|pool| pool.endpoints.iter().cloned()).nth(drive).expect("a drive")
+    server.app.cells.rt.endpoints.read().iter().flat_map(|pool| pool.endpoints.iter().cloned()).nth(drive).expect("a drive")
 }
 
 pub fn pools_of(objects: &Arc<dyn ObjectLayer>) -> &ErasureServerPools {

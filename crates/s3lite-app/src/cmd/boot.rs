@@ -200,7 +200,7 @@ async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) -
         let _ = logger::add_system_target(&GLOBAL_CONTEXT, console_sys.clone()).await;
 
         // Set node name, only set for distributed setup.
-        console_sys.set_node_name(&app.rt).or_boot_error("Unable to start console logging subsystem")?;
+        console_sys.set_node_name(&app.cells.rt).or_boot_error("Unable to start console logging subsystem")?;
         Ok(())
     }).await
 }
@@ -228,8 +228,8 @@ async fn handle_env_and_args(app: App, ctx: &StartArgs) -> BootResult<()> {
 
 /// The command line: the server context (the disk layout among others), then the endpoints, the TLS and the node it makes.
 fn handle_command_line(app: App, ctx: &StartArgs) -> BootResult<()> {
-    let built = build_server_ctxt(ctx, &mut app.rt.server_ctxt.write());
-    built.and_then(|()| server_handle_cmd_args(app, app.rt.server_ctxt.read().clone()))
+    let built = build_server_ctxt(ctx, &mut app.cells.rt.server_ctxt.write());
+    built.and_then(|()| server_handle_cmd_args(app, app.cells.rt.server_ctxt.read().clone()))
 }
 
 
@@ -282,7 +282,7 @@ const FIRST_START_MESSAGE: &str = "Invalid first-start bootstrap configuration";
 
 /// S8-S9: the help registry and the service shells (`wire`).
 async fn init_subsystems(app: App) -> BootResult<()> {
-    bootstrap_trace(app, "initHelp", async { init_help(&app.rt); }).await;
+    bootstrap_trace(app, "initHelp", async { init_help(&app.cells.rt); }).await;
     bootstrap_trace(app, "initAllSubsystems", async {
         wire(app, GLOBAL_CONTEXT.clone());
     }).await;
@@ -293,11 +293,11 @@ async fn init_subsystems(app: App) -> BootResult<()> {
 
 /// S10: a distributed setup needs certificates exactly when its endpoints are HTTPS.
 fn check_tls_consistency(app: App) -> BootResult<()> {
-    if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
+    if !app.cells.rt.is_dist_erasure.load(Ordering::SeqCst) {
         return Ok(());
     }
-    let https = app.rt.endpoints.read().https();
-    let tls = app.rt.is_tls.load(Ordering::SeqCst);
+    let https = app.cells.rt.endpoints.read().https();
+    let tls = app.cells.rt.is_tls.load(Ordering::SeqCst);
     match (https, tls) {
         (true, false) => Err(BootError::fatal("Unable to start the server", config::err_no_certs_and_https_endpoints(None))),
         (false, true) => Err(BootError::fatal("Unable to start the server", config::err_certs_and_http_endpoints(None))),
@@ -317,10 +317,10 @@ async fn prepare_host(app: App) -> BootResult<()> {
 /// S11: the internode grid and the lock grid.
 async fn init_grids(app: App) -> BootResult<()> {
     bootstrap_trace(app, "initGrid", async {
-        init_global_grid(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read()).await.or_boot_error("Unable to configure server grid RPC services")
+        init_global_grid(app, &GLOBAL_CONTEXT, &app.cells.rt.endpoints.read()).await.or_boot_error("Unable to configure server grid RPC services")
     }).await?;
     bootstrap_trace(app, "initLockGrid", async {
-        init_global_lock_grid(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read()).await.or_boot_error("Unable to configure server lock grid RPC services")
+        init_global_lock_grid(app, &GLOBAL_CONTEXT, &app.cells.rt.endpoints.read()).await.or_boot_error("Unable to configure server lock grid RPC services")
     }).await
 }
 
@@ -346,12 +346,12 @@ fn console_surface_for(console_dir: &str) -> Option<xhttp::Surface> {
 /// S12: the router, the grid start gates and the HTTP(S) listener.
 async fn configure_server(app: App) -> BootResult<()> {
     bootstrap_trace(app, "configureServer", async {
-        let get_cert: Option<certs::GetCertificateFunc> = app.rt.tls_certs.read().clone().map(|tls_certs| tls_certs.get_certificate());
+        let get_cert: Option<certs::GetCertificateFunc> = app.cells.rt.tls_certs.read().clone().map(|tls_certs| tls_certs.get_certificate());
         // The surfaces first: they register the internode handlers on the grids before the grids start.
-        let (mut surfaces, mut management) = configure_surfaces(app, app.rt.endpoints.read().clone());
-        management.extend(console_surface_for(&app.rt.server_ctxt.read().console_dir));
+        let (mut surfaces, mut management) = configure_surfaces(app, app.cells.rt.endpoints.read().clone());
+        management.extend(console_surface_for(&app.cells.rt.server_ctxt.read().console_dir));
         // The management APIs share the S3 listener unless they got an address of their own.
-        let admin_addr = app.rt.server_ctxt.read().admin_addr.clone();
+        let admin_addr = app.cells.rt.server_ctxt.read().admin_addr.clone();
         let admin_server = (!admin_addr.is_empty()).then(|| Arc::new(new_admin_server(app, admin_addr, management.clone(), get_cert.clone())));
         if admin_server.is_none() {
             surfaces.extend(management);
@@ -381,8 +381,8 @@ fn new_admin_server(app: App, address: String, surfaces: Vec<xhttp::Surface>, ge
 /// outlast IdleTimeout.
 fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert: Option<certs::GetCertificateFunc>, s3: bool) -> xhttp::Server {
     let mut http_server = xhttp::new_server(get_server_listen_addrs(app));
-    let idle_timeout = app.rt.server_ctxt.read().idle_timeout;
-    let read_header_timeout = app.rt.server_ctxt.read().read_header_timeout;
+    let idle_timeout = app.cells.rt.server_ctxt.read().idle_timeout;
+    let read_header_timeout = app.cells.rt.server_ctxt.read().read_header_timeout;
     http_server
         .use_fallback(xhttp::not_found_fallback())
         .use_surfaces(surfaces)
@@ -394,7 +394,7 @@ fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert: Option<cer
         .use_base_context(&GLOBAL_CONTEXT.clone())
         .use_custom_logger(Arc::new(|_: &str| {})) // Turn-off random logging by Go stdlib: log.New(io.Discard, "", 0)
         .use_source_trust(Arc::new(s3lite_http::internal::handlers::SourceTrust::from_env().0))
-        .use_tcp_options(app.rt.tcp_options.read().clone());
+        .use_tcp_options(app.cells.rt.tcp_options.read().clone());
 
     http_server.tcp_options.trace = Some(Arc::new(move |message: &str| bootstrap_trace_msg(app, message)));
     if s3 {
@@ -419,12 +419,12 @@ async fn serve_http(app: App, http_server: Arc<xhttp::Server>) {
 
 /// S13: in a distributed setup, validate the setup and configuration against the peers.
 async fn verify_system_config(app: App) -> BootResult<()> {
-    if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
+    if !app.cells.rt.is_dist_erasure.load(Ordering::SeqCst) {
         return Ok(());
     }
     bootstrap_trace(app, "verifying system configuration", async {
         let grid = app.infra.grid.load_full().unwrap_or_else(|| panic!("the grid is not initialized: verify_system_config runs after init_grids"));
-        verify_server_system_config(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read(), &grid).await.or_boot_error("Unable to start the server")
+        verify_server_system_config(app, &GLOBAL_CONTEXT, &app.cells.rt.endpoints.read(), &grid).await.or_boot_error("Unable to start the server")
     }).await
 }
 
@@ -433,19 +433,19 @@ async fn verify_system_config(app: App) -> BootResult<()> {
 /// S15: the object layer over the configured endpoints (fatal on error).
 async fn new_object_layer(app: App) -> BootResult<Obj> {
     bootstrap_trace(app, "newObjectLayer", async {
-        create_object_layer(app, &GLOBAL_CONTEXT, app.rt.endpoints.read().clone()).await.or_boot_error("Unable to initialize the object layer")
+        create_object_layer(app, &GLOBAL_CONTEXT, app.cells.rt.endpoints.read().clone()).await.or_boot_error("Unable to initialize the object layer")
     }).await
 }
 
 /// S16: the hashed node names (deployment id known now).
 fn set_node_names_hex(app: App) {
-    for n in app.rt.nodes.read().iter() {
+    for n in app.cells.rt.nodes.read().iter() {
         let mut node_name = n.host.clone();
         if n.is_local {
-            node_name = app.rt.local_node_name.read().clone();
+            node_name = app.cells.rt.local_node_name.read().clone();
         }
-        let node_name_sum = Sha256::digest((node_name + &app.rt.deployment_id()).as_bytes());
-        app.rt.node_names_hex.write().insert(hex::encode(node_name_sum), ());
+        let node_name_sum = Sha256::digest((node_name + &app.cells.rt.deployment_id()).as_bytes());
+        app.cells.rt.node_names_hex.write().insert(hex::encode(node_name_sum), ());
     }
 }
 
@@ -517,7 +517,7 @@ fn spawn_iam(app: App, new_object: Obj, env_bootstrap: Option<BootstrapSpec>) {
 async fn init_iam(app: App, new_object: &Obj, env_bootstrap: Option<BootstrapSpec>) {
     bootstrap_trace(app, "globalIAMSys.Init", async {
         let iam_sys = wired(app.iam.iam_sys.as_ref(), "IAM");
-        let etcd_cli = app.cfg.etcd_client.read().clone();
+        let etcd_cli = app.cells.cfg.etcd_client.read().clone();
         iam_sys.initialize(&GLOBAL_CONTEXT, new_object.clone(), etcd_cli, GLOBAL_REFRESH_IAM_INTERVAL).await;
     }).await;
 
@@ -543,7 +543,7 @@ fn spawn_background_init(app: App, new_object: Obj, warnings: BootWarnings, err:
         init_batch_jobs(app, &new_object).await;
 
         // Prints the formatted startup message, if err is not nil then it prints additional information as well.
-        print_startup_message(app, get_api_endpoints(&app.rt), err);
+        print_startup_message(app, get_api_endpoints(&app.cells.rt), err);
         warn_standard_parity(app, new_object.backend_info().standard_sc_parity, &warnings);
         warnings.print();
     });
@@ -633,7 +633,7 @@ async fn init_bucket_services(app: App, new_object: &Obj, buckets: &[String]) {
     }).await;
 
     // Populate existing buckets to the etcd backend
-    if app.cfg.dns_config.read().is_some() {
+    if app.cells.cfg.dns_config.read().is_some() {
         // Background this operation.
         bootstrap_trace(app, "go initFederatorBackend", async {
             let buckets = buckets.to_vec();
@@ -659,19 +659,19 @@ async fn init_batch_jobs(app: App, new_object: &Obj) {
 
 /// A standard parity of 0 outside of a single-drive setup loses data on the first failed drive.
 fn warn_standard_parity(app: App, standard_parity: i32, warnings: &BootWarnings) {
-    if standard_parity == 0 && !app.rt.is_erasure_sd.load(Ordering::SeqCst) {
+    if standard_parity == 0 && !app.cells.rt.is_erasure_sd.load(Ordering::SeqCst) {
         warnings.push("The standard parity is set to 0. This can lead to data loss.");
     }
 }
 
 /// S21: the internal S3 client of the server (signed with the root credentials, over the remote-target transport).
 async fn init_server_client(app: App) -> BootResult<()> {
-    let site_region = app.cfg.site.read().region();
+    let site_region = app.cells.cfg.site.read().region();
     let region = if site_region.is_empty() { "us-east-1".to_string() } else { site_region };
     bootstrap_trace(app, "globalSrvClient", async {
-        let client = s3c::new(&app.rt.local_node_name.read(), s3c::Options {
+        let client = s3c::new(&app.cells.rt.local_node_name.read(), s3c::Options {
             creds: credentials::new_static_v4(&app.iam.active_cred.read().access_key, &app.iam.active_cred.read().secret_key, ""),
-            secure: app.rt.is_tls.load(Ordering::SeqCst),
+            secure: app.cells.rt.is_tls.load(Ordering::SeqCst),
             transport: app.repl.remote_target_transport.read().clone(),
             region,
             max_retries: s3c::NO_RETRIES,
@@ -679,7 +679,7 @@ async fn init_server_client(app: App) -> BootResult<()> {
         }).or_boot_error("Unable to initialize the internal S3 client")?;
         // Add User-Agent to differentiate the requests.
         client.set_app_info("s3lite-perf-test", RELEASE_TAG);
-        *app.rt.srv_client.write() = Some(Arc::new(client));
+        *app.cells.rt.srv_client.write() = Some(Arc::new(client));
         Ok(())
     }).await
 }

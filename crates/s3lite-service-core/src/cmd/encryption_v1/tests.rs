@@ -57,13 +57,13 @@ const KEY_ID: &str = "test-key";
 
 fn config() -> &'static ConfigState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    *app.cfg.kms.write() = Some(Arc::from(kms::new_builtin(KEY_ID, &[7u8; 32]).expect("a builtin key")));
-    &app.cfg
+    *app.cells.cfg.kms.write() = Some(Arc::from(kms::new_builtin(KEY_ID, &[7u8; 32]).expect("a builtin key")));
+    &app.cells.cfg
 }
 
 fn config_without_kms() -> &'static ConfigState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    &app.cfg
+    &app.cells.cfg
 }
 
 fn headers_of(pairs: &[(&str, &str)]) -> ::http::HeaderMap {

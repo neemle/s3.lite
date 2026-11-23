@@ -108,7 +108,7 @@ async fn the_bucket_of_the_test_is_versioned_for_site_replication_and_may_be_the
 #[tokio::test(flavor = "multi_thread")]
 async fn the_network_tests_wait_for_their_lock_and_give_up_with_the_client() {
     let server = TestServer::start("speed-locks").await;
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let objects = server.objects();
     let meta = objects.sys_dirs().meta().to_string();
     let handlers = AdminAPIHandlers::of(server.app);
@@ -138,7 +138,7 @@ async fn the_network_tests_wait_for_their_lock_and_give_up_with_the_client() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_speed_tests_need_the_health_info_action() {
     let server = TestServer::start("speed-denied").await;
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(server.put("/api/v1/users/nobody", r#"{"secretKey":"nobody-secret-12","status":"enabled"}"#).await.status, 200);
     for path in ["/api/v1/speedtest/object", "/api/v1/speedtest/drive", "/api/v1/speedtest/net", "/api/v1/speedtest/site"] {
         let denied = server.send(server.call("POST", path).as_user("nobody", "nobody-secret-12")).await;

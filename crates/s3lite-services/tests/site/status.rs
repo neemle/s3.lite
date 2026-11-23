@@ -22,7 +22,7 @@ async fn status(site: &SiteNode, options: SRStatusOptions) -> SRStatusInfo {
 }
 
 fn summary<'a>(info: &'a SRStatusInfo, site: &SiteNode) -> &'a admin_types::SRSiteSummary {
-    info.stats_summary.get(&site.server.app.rt.deployment_id()).expect("summary of the site")
+    info.stats_summary.get(&site.server.app.cells.rt.deployment_id()).expect("summary of the site")
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -54,8 +54,8 @@ async fn a_tag_on_one_site_only_is_a_mismatch() {
     let info = status(&second, everything()).await;
     let per_site = info.bucket_stats.get("photos").expect("the bucket is listed");
     assert!(per_site.values().all(|stats| stats.tag_mismatch));
-    assert_eq!(per_site[&first.server.app.rt.deployment_id()].has_tags_set, true);
-    assert_eq!(per_site[&second.server.app.rt.deployment_id()].has_tags_set, false);
+    assert_eq!(per_site[&first.server.app.cells.rt.deployment_id()].has_tags_set, true);
+    assert_eq!(per_site[&second.server.app.cells.rt.deployment_id()].has_tags_set, false);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -65,8 +65,8 @@ async fn an_iam_policy_missing_on_one_site_is_a_mismatch() {
     first.server.app.iam.iam_sys.set_policy(&Ctx::background(), "reader", policy).await.unwrap();
     let info = status(&first, everything()).await;
     let per_site = info.policy_stats.get("reader").expect("the policy is listed");
-    assert!(per_site[&first.server.app.rt.deployment_id()].has_policy);
-    assert!(!per_site[&second.server.app.rt.deployment_id()].has_policy);
+    assert!(per_site[&first.server.app.cells.rt.deployment_id()].has_policy);
+    assert!(!per_site[&second.server.app.cells.rt.deployment_id()].has_policy);
     assert!(per_site.values().all(|stats| stats.policy_mismatch));
 }
 
@@ -97,7 +97,7 @@ async fn the_peer_answers_the_meta_info_call_with_its_buckets() {
     let request = pb::MetaInfoRequest { buckets: true, peer_state: true, ..Default::default() };
     let document = rpc(&second).meta_info(request).await.unwrap().into_inner();
     let info: SRInfo = serde_json::from_slice(&document.json).unwrap();
-    assert_eq!(info.deployment_id, second.server.app.rt.deployment_id());
+    assert_eq!(info.deployment_id, second.server.app.cells.rt.deployment_id());
     assert!(info.buckets.contains_key("photos"));
     assert_eq!(info.state.name, "site-b");
 }
@@ -113,7 +113,7 @@ async fn metrics_of_the_setup_are_part_of_the_status_when_asked_for() {
 const EXPIRY: &[u8] = b"<LifecycleConfiguration><Rule><ID>expire-old</ID><Status>Enabled</Status><Filter><Prefix>logs/</Prefix></Filter><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>";
 
 fn id_of(site: &SiteNode) -> String {
-    site.server.app.rt.deployment_id()
+    site.server.app.cells.rt.deployment_id()
 }
 
 #[tokio::test(flavor = "multi_thread")]

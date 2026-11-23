@@ -128,7 +128,7 @@ impl DeleteReplication {
     }
 
     fn audit(&self) {
-        audit_log_internal(&self.app.rt, &Ctx::background(), AuditLogOptions {
+        audit_log_internal(&self.app.cells.rt, &Ctx::background(), AuditLogOptions {
             event: self.deletion.event_type.clone(),
             api_name: REPLICATE_DELETE_API.to_string(),
             bucket: self.deletion.bucket.clone(),

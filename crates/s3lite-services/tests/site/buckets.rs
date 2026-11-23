@@ -26,8 +26,8 @@ async fn a_bucket_made_on_one_site_exists_on_the_other_with_versioning_and_repli
     let (versioning, _) = second.server.app.buckets.bucket_metadata_sys.get_versioning_config("photos").await.unwrap();
     assert!(versioning.unwrap().enabled());
     let first_rules = rule_ids(&first, "photos").await;
-    assert_eq!(first_rules, [format!("site-repl-{}", second.server.app.rt.deployment_id())]);
-    assert_eq!(rule_ids(&second, "photos").await, [format!("site-repl-{}", first.server.app.rt.deployment_id())]);
+    assert_eq!(first_rules, [format!("site-repl-{}", second.server.app.cells.rt.deployment_id())]);
+    assert_eq!(rule_ids(&second, "photos").await, [format!("site-repl-{}", first.server.app.cells.rt.deployment_id())]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

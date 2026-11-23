@@ -181,7 +181,7 @@ impl TransitionedExpiry<'_> {
     }
 
     pub fn audit(&self) {
-        audit_log_lifecycle(&self.app.rt, self.ctx, self.object.clone(), (ILM_EXPIRY, self.audit_event.tags()), self.trace.clone());
+        audit_log_lifecycle(&self.app.cells.rt, self.ctx, self.object.clone(), (ILM_EXPIRY, self.audit_event.tags()), self.trace.clone());
     }
 }
 

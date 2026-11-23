@@ -108,7 +108,7 @@ impl ReplicationPool {
 
     /// The directory of the system metadata and the path in it of the file of the failed objects of this node.
     fn mrf_location(&self) -> (String, String) {
-        let file = format!("{}.bin", self.app.rt.local_node_name_hex.read());
+        let file = format!("{}.bin", self.app.cells.rt.local_node_name_hex.read());
         (self.obj_layer.sys_dirs().meta().to_string(), path_join(&[&REPLICATION_MRF_DIR, &file]))
     }
 
@@ -277,7 +277,7 @@ impl ReplicationPool {
         let (mrf_ch, mrf_rx) = tokio::sync::mpsc::channel::<admin_types::ReplicationMRF>(100);
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
-        let node_name = self.app.rt.local_node_name.read().clone();
+        let node_name = self.app.cells.rt.local_node_name.read().clone();
         tokio::spawn(send_mrf_reports(mrf_rec, (bucket, node_name), mrf_ch, ctx));
 
         Ok(mrf_rx)

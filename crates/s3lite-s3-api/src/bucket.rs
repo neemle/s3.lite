@@ -54,7 +54,7 @@ fn check_location(context: &Cx, input: &CreateBucketInput) -> S3Result<()> {
         .map(|location| location.as_str().to_string())
         .unwrap_or_default();
     let location = if wanted.is_empty() { context.host.site.snapshot().region() } else { wanted };
-    if is_valid_location(&context.state.cfg, &location) { Ok(()) } else { Err(context.deny(ERR_INVALID_REGION)) }
+    if is_valid_location(&context.state.cells.cfg, &location) { Ok(()) } else { Err(context.deny(ERR_INVALID_REGION)) }
 }
 
 /// A bucket with object locking needs more permissions than a plain one: the lock configuration and the versioning it
@@ -78,7 +78,7 @@ async fn announce(context: &Cx, bucket: &str, name: event::Name) {
     send_event_to(context.state, EventArgs {
         event_name: name,
         bucket_name: bucket.to_string(),
-        req_params: event_params(&context.state.cfg, &context.ctx, &context.head),
+        req_params: event_params(&context.state.cells.cfg, &context.ctx, &context.head),
         resp_elements: extract_resp_elements(w),
         user_agent: context.head.value("User-Agent"),
         host: handlers::get_source_ip(&context.head.source()),

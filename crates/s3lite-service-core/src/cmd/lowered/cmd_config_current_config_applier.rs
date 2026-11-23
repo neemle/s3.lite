@@ -125,8 +125,8 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub fn store_server_config(&self, server_config: &config::Config, sub_sys: &str) {
-        let _g = self.app.cfg.server_config_mu.write();
-        if let Some(cfg) = self.app.cfg.server_config.write().as_mut() {
+        let _g = self.app.cells.cfg.server_config_mu.write();
+        if let Some(cfg) = self.app.cells.cfg.server_config.write().as_mut() {
             cfg.insert(sub_sys.to_string(), server_config.sub(sub_sys).clone());
         }
     }
@@ -141,7 +141,7 @@ impl<'a> ConfigApplier<'a> {
         // if namespace was requested such as specifying etcdPathPrefix then
         // we assume that users are interested in global bucket support
         // but not federation.
-        self.app.cfg.bucket_federation.store(etcd_cfg.path_prefix.is_empty() && etcd_cfg.enabled, Ordering::SeqCst);
+        self.app.cells.cfg.bucket_federation.store(etcd_cfg.path_prefix.is_empty() && etcd_cfg.enabled, Ordering::SeqCst);
         self.lookup_site_and_crypto(ctx, server_config);
         self.lookup_targets(ctx, server_config).await;
         bootstrap_trace_msg(self.app, "applying the dynamic configuration");
@@ -162,15 +162,15 @@ impl<'a> ConfigApplier<'a> {
         if error.is_none() && !dns_url.is_empty() {
             bootstrap_trace_msg(self.app, "initialize remote bucket DNS store");
             let mut options = vec![dns::authentication(dns_user, dns_pass)];
-            if let Some(rc) = global_root_cert_store(&self.app.rt) {
+            if let Some(rc) = global_root_cert_store(&self.app.cells.rt) {
                 options.push(dns::root_c_as(rc));
             }
             match dns::new_operator_dns(&dns_url, options) {
                 Ok(store) => {
-                    *self.app.cfg.dns_config.write() = Some(store);
+                    *self.app.cells.cfg.dns_config.write() = Some(store);
                 }
                 Err(err) => {
-                    *self.app.cfg.dns_config.write() = None;
+                    *self.app.cells.cfg.dns_config.write() = None;
                     config_log_if(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {err}")), &[]);
                 }
             }
@@ -178,7 +178,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> etcd::Config {
-        let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(&self.app.rt)) {
+        let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(&self.app.cells.rt)) {
             Ok(etcd_config) => etcd_config,
             Err(err) => {
                 config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {err}")), &[]);
@@ -189,10 +189,10 @@ impl<'a> ConfigApplier<'a> {
             bootstrap_trace_msg(self.app, "initialize etcd store");
             match etcd::new(etcd_cfg.clone()).await {
                 Ok(etcd_config) => {
-                    *self.app.cfg.etcd_client.write() = etcd_config.map(Arc::new);
+                    *self.app.cells.cfg.etcd_client.write() = etcd_config.map(Arc::new);
                 }
                 Err(err) => {
-                    *self.app.cfg.etcd_client.write() = None;
+                    *self.app.cells.cfg.etcd_client.write() = None;
                     config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {err}")), &[]);
                 }
             }
@@ -202,8 +202,8 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub async fn lookup_core_dns(&self, ctx: &Ctx, etcd_cfg: &etcd::Config) {
-        let runtime = &self.app.rt;
-        let cfg = &self.app.cfg;
+        let runtime = &self.app.cells.rt;
+        let cfg = &self.app.cells.cfg;
         if !(!runtime.domain_names.read().is_empty() && !runtime.domain_i_ps.read().is_blank() && cfg.etcd_client.read().is_some()) {
             return;
         }
@@ -241,16 +241,16 @@ impl<'a> ConfigApplier<'a> {
                 Default::default()
             }
         };
-        self.app.cfg.site.write().update(site_cfg);
+        self.app.cells.cfg.site.write().update(site_cfg);
 
-        self.app.cfg.auto_encryption.store(crypto::lookup_auto_encryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
-        if self.app.cfg.auto_encryption.load(Ordering::SeqCst) && self.host.kms.read().is_none() {
+        self.app.cells.cfg.auto_encryption.store(crypto::lookup_auto_encryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
+        if self.app.cells.cfg.auto_encryption.load(Ordering::SeqCst) && self.host.kms.read().is_none() {
             logger::log_fatal(&anyhow!("no KMS configured"), "S3LITE_KMS_AUTO_ENCRYPTION requires a valid KMS configuration", &[]);
         }
     }
 
     pub async fn lookup_targets(&self, ctx: &Ctx, server_config: &config::Config) {
-        let transport = cfg_http_client(&self.app.rt);
+        let transport = cfg_http_client(&self.app.cells.rt);
 
         bootstrap_trace_msg(self.app, "initialize the event notification targets");
         match notify::fetch_enabled_targets(&GLOBAL_CONTEXT.to_token(), server_config, transport.clone()).await {
@@ -266,8 +266,8 @@ impl<'a> ConfigApplier<'a> {
 
     /// Replace the in-memory server config (a fresh `newSrvConfig`).
     pub fn set_server_config(&self, server_config: config::Config) {
-        let _g = self.app.cfg.server_config_mu.write();
-        *self.app.cfg.server_config.write() = Some(server_config);
+        let _g = self.app.cells.cfg.server_config_mu.write();
+        *self.app.cells.cfg.server_config.write() = Some(server_config);
     }
 
     pub fn apply_api(&self, apply_args: &ApplyArgs<'_>) {
@@ -279,8 +279,8 @@ impl<'a> ConfigApplier<'a> {
             }
         };
         let counts: Vec<isize> = apply_args.drive_counts.iter().map(|x| *x as isize).collect();
-        self.app.cfg.api_config.init(self.app, api_config.clone(), &counts, apply_args.legacy);
-        self.app.repl.set_instance_transport(Arc::new(new_http_transport_with_timeout(&self.app.rt, api_config.remote_transport_deadline.to_std_deadline())));
+        self.app.cells.cfg.api_config.init(self.app, api_config.clone(), &counts, apply_args.legacy);
+        self.app.repl.set_instance_transport(Arc::new(new_http_transport_with_timeout(&self.app.cells.rt, api_config.remote_transport_deadline.to_std_deadline())));
     }
 
     pub fn apply_compress(&self, apply_args: &ApplyArgs<'_>) -> Result<()> {
@@ -288,8 +288,8 @@ impl<'a> ConfigApplier<'a> {
             Ok(compression_config) => compression_config,
             Err(error) => return Err(anyhow!("Unable to setup Compression: {error}")),
         };
-        let _g = self.app.cfg.compress_config_mu.lock();
-        *self.app.cfg.compress_config.write() = cmp_cfg;
+        let _g = self.app.cells.cfg.compress_config_mu.lock();
+        *self.app.cells.cfg.compress_config.write() = cmp_cfg;
         Ok(())
     }
 
@@ -303,7 +303,7 @@ impl<'a> ConfigApplier<'a> {
                 }
             };
             if i == 0 {
-                self.app.cfg.storage_class.write().update(sc);
+                self.app.cells.cfg.storage_class.write().update(sc);
             }
         }
     }
@@ -314,7 +314,7 @@ impl<'a> ConfigApplier<'a> {
                 config_log_if(apply_args.ctx, Some(&anyhow!("Unable to load drive config: {error}")), &[]);
             }
             Ok(drive_config) => {
-                if let Err(error) = self.app.cfg.drive_config.write().update(drive_config) {
+                if let Err(error) = self.app.cells.cfg.drive_config.write().update(drive_config) {
                     config_log_if(apply_args.ctx, Some(&anyhow!("Unable to update drive config: {error}")), &[]);
                 }
             }
@@ -380,12 +380,12 @@ pub async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let user_agent = get_user_agent(get_srv_mode(&app.rt));
+    let user_agent = get_user_agent(get_srv_mode(&app.cells.rt));
     for (_n, target) in logger_cfg.http.iter_mut() {
         if target.enabled {
             target.log_once_if = Some(config_log_once_console_fn());
             target.user_agent = user_agent.clone();
-            target.transport = Some(new_http_transport_with_client_certs(&app.rt, &target.client_cert, &target.client_key).await);
+            target.transport = Some(new_http_transport_with_client_certs(&app.cells.rt, &target.client_cert, &target.client_key).await);
         }
     }
     // Webhook workers outlive the bounded configuration reload.
@@ -403,12 +403,12 @@ pub async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let user_agent = get_user_agent(get_srv_mode(&app.rt));
+    let user_agent = get_user_agent(get_srv_mode(&app.cells.rt));
     for (_n, target) in logger_cfg.audit_webhook.iter_mut() {
         if target.enabled {
             target.log_once_if = Some(config_log_once_console_fn());
             target.user_agent = user_agent.clone();
-            target.transport = Some(new_http_transport_with_client_certs(&app.rt, &target.client_cert, &target.client_key).await);
+            target.transport = Some(new_http_transport_with_client_certs(&app.cells.rt, &target.client_cert, &target.client_key).await);
         }
     }
 
@@ -430,7 +430,7 @@ pub async fn apply_audit_kafka(app: &AppState, apply_args: &ApplyArgs<'_>) {
     for (_n, target) in logger_cfg.audit_kafka.iter_mut() {
         if target.enabled {
             if target.tls.enable {
-                target.tls.root_c_as = global_root_cert_store(&app.rt).map(|apply_args| (*apply_args).clone());
+                target.tls.root_c_as = global_root_cert_store(&app.cells.rt).map(|apply_args| (*apply_args).clone());
             }
             target.log_once = Some(config_log_once_fn());
         }

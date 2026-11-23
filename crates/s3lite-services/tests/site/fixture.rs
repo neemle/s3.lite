@@ -51,7 +51,7 @@ pub fn rpc(site: &SiteNode) -> s3lite_sitepb::Rpc {
 
 /// Two of the four drives of the site are gone: it still reads, but it cannot write any more.
 pub fn lose_write_quorum(site: &SiteNode) {
-    for path in site.server.app.rt.endpoints.read().local_disks_paths().iter().take(2) {
+    for path in site.server.app.cells.rt.endpoints.read().local_disks_paths().iter().take(2) {
         std::fs::remove_dir_all(path).unwrap();
     }
 }

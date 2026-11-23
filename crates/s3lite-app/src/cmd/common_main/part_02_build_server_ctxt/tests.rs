@@ -185,16 +185,16 @@ fn the_common_arguments_set_the_logger_the_address_and_the_directories() {
     environment.set("HOME", &directory.join("home"));
     let ctxt = ServerCtxt { addr: "127.0.0.1:0".to_string(), certs_dir: directory.join("certs"), json: true, quiet: true, anonymous: true, ..Default::default() };
     handle_common_args(app, ctxt).unwrap();
-    assert!(app.rt.dynamic_api_port.load(std::sync::atomic::Ordering::SeqCst), "port 0 selects a free port");
-    assert_ne!(*app.rt.srv_port.read(), "0");
-    assert_eq!(*app.rt.srv_host.read(), "127.0.0.1");
-    assert_eq!(app.rt.certs_dir.read().get_value(), directory.join("certs"));
-    assert!(std::path::Path::new(&app.rt.certs_ca_dir.read().get_value()).is_dir());
+    assert!(app.cells.rt.dynamic_api_port.load(std::sync::atomic::Ordering::SeqCst), "port 0 selects a free port");
+    assert_ne!(*app.cells.rt.srv_port.read(), "0");
+    assert_eq!(*app.cells.rt.srv_host.read(), "127.0.0.1");
+    assert_eq!(app.cells.rt.certs_dir.read().get_value(), directory.join("certs"));
+    assert!(std::path::Path::new(&app.cells.rt.certs_ca_dir.read().get_value()).is_dir());
 
     let fixed = fresh_app();
     handle_common_args(fixed, ServerCtxt { addr: "127.0.0.1:9555".to_string(), certs_dir: directory.join("certs2"), ..Default::default() }).unwrap();
-    assert_eq!(*fixed.rt.srv_port.read(), "9555");
-    assert!(!fixed.rt.dynamic_api_port.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(*fixed.cells.rt.srv_port.read(), "9555");
+    assert!(!fixed.cells.rt.dynamic_api_port.load(std::sync::atomic::Ordering::SeqCst));
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn the_default_certs_directory_is_used_when_the_context_names_none() {
     let _environment = Environment::lock();
     let app = fresh_app();
     init_certs_dirs(app, "").unwrap();
-    assert_eq!(app.rt.certs_dir.read().get_value(), app.rt.default_certs_dir.get_value());
+    assert_eq!(app.cells.rt.certs_dir.read().get_value(), app.cells.rt.default_certs_dir.get_value());
 }
 
 #[test]

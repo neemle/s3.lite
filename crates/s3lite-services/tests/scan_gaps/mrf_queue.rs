@@ -10,7 +10,7 @@ use std::time::Duration;
 const BUCKET: &str = "mrf";
 
 fn drive_paths(server: &TestServer) -> Vec<PathBuf> {
-    let pools = server.app.rt.endpoints.read();
+    let pools = server.app.cells.rt.endpoints.read();
     pools.iter().flat_map(|pool| pool.endpoints.iter().map(|endpoint| PathBuf::from(&endpoint.url.path))).collect()
 }
 

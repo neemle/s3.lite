@@ -168,7 +168,7 @@ async fn access_event(context: &Cx, bucket: &str, info: &ObjectInfo) -> EventArg
     EventArgs {
         bucket_name: bucket.to_string(),
         object: info.clone(),
-        req_params: event_params(&context.state.cfg, &context.ctx, &context.head),
+        req_params: event_params(&context.state.cells.cfg, &context.ctx, &context.head),
         user_agent: context.head.value("User-Agent"),
         host: handlers::get_source_ip(&context.head.source()),
         ..Default::default()
@@ -226,7 +226,7 @@ fn segment_reader(job: &Job) -> anyhow::Result<s3select::ObjectReadSeekCloser> {
         let rs = s3lite_types::cmd::HTTPRangeSpec { is_suffix_length: false, start: offset, end: -1 };
         let options = ObjectOptions { version_id: info.version_id.clone(), ..Default::default() };
         let read = TransitionedObjectRead {
-            config: &state.cfg,
+            config: &state.cells.cfg,
             tiers: &state.tiers,
             ctx: &GLOBAL_CONTEXT,
             object: ObjectRef::new(&bucket, &key),

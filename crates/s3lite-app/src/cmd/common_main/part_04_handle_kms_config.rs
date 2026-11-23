@@ -13,11 +13,11 @@ pub(crate) async fn handle_kms_config(app: App) -> BootResult<()> {
         return Ok(());
     }
 
-    let options = kms::ConnectionOptions { ca_dir: app.rt.certs_ca_dir.read().get_value(), ..Default::default() };
+    let options = kms::ConnectionOptions { ca_dir: app.cells.rt.certs_ca_dir.read().get_value(), ..Default::default() };
     let kms = kms::open_connection(GLOBAL_CONTEXT.to_token().clone(), Some(&options)).await.or_boot_error("Failed to connect to KMS")?;
 
     ensure_default_key(&*kms).await?;
-    *app.cfg.kms.write() = Some(Arc::new(*kms));
+    *app.cells.cfg.kms.write() = Some(Arc::new(*kms));
     Ok(())
 }
 
@@ -53,13 +53,13 @@ pub(crate) async fn ensure_default_key(store: &impl DefaultKeyStore) -> BootResu
 }
 
 pub(crate) fn get_tls_config(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
-    if !is_file(&get_public_cert_file(&app.rt)) || !is_file(&get_private_key_file(&app.rt)) {
+    if !is_file(&get_public_cert_file(&app.cells.rt)) || !is_file(&get_private_key_file(&app.cells.rt)) {
         return Ok((Vec::new(), None, false));
     }
 
-    let x509_certs = config::parse_public_cert_file(&get_public_cert_file(&app.rt))?;
+    let x509_certs = config::parse_public_cert_file(&get_public_cert_file(&app.cells.rt))?;
 
-    let manager = certs::new_manager(&GLOBAL_CONTEXT, &get_public_cert_file(&app.rt), &get_private_key_file(&app.rt), config::load_x509_key_pair)?;
+    let manager = certs::new_manager(&GLOBAL_CONTEXT, &get_public_cert_file(&app.cells.rt), &get_private_key_file(&app.cells.rt), config::load_x509_key_pair)?;
 
     // s3.lite has support for multiple certificates. It expects the following structure:
     //  certs/
@@ -80,7 +80,7 @@ pub(crate) fn get_tls_config(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Ma
     // Therefore, we read all filenames in the cert directory and check
     // for each directory whether it contains a public.crt and private.key.
     // If so, we try to add it to certificate manager.
-    let root_name = app.rt.certs_dir.read().get_value();
+    let root_name = app.cells.rt.certs_dir.read().get_value();
     // root, err := Open(globalCertsDir.read().Get())
     let files = std::fs::read_dir(&root_name)?;
     for file in files {

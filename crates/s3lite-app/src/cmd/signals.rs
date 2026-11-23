@@ -93,7 +93,7 @@ impl StopEffects for ProcessStop {
     async fn stop_server(&self) {
         let app = self.app;
         // this can take time sometimes, it needs to be executed before stopping s3 operations
-        completes_within(HEAL_SHUTDOWN_TIMEOUT, app.heal.mrf_state().shutdown(&app.infra.drives, &app.rt.sys_dirs())).await;
+        completes_within(HEAL_SHUTDOWN_TIMEOUT, app.heal.mrf_state().shutdown(&app.infra.drives, &app.cells.rt.sys_dirs())).await;
 
         // send signal to various go-routines that they need to quit.
         (self.cancel_background)();

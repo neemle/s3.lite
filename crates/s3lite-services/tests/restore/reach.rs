@@ -18,7 +18,7 @@ async fn node_with_object(tag: &str) -> (Node, Vec<u8>) {
 }
 
 fn drive_paths(node: &Node) -> Vec<String> {
-    node.server.app.rt.endpoints.read().local_disks_paths()
+    node.server.app.cells.rt.endpoints.read().local_disks_paths()
 }
 
 fn copy_tree(source: &std::path::Path, destination: &std::path::Path) {
@@ -50,8 +50,8 @@ async fn a_restore_is_refused_while_a_server_of_the_cluster_cannot_be_reached() 
         PoolDisksLayout { cmdline: "http://10.255.255.1:9000/d{1...4}".to_string(), layout: vec![remote] },
     ];
     let (pools, _) = create_server_endpoints("127.0.0.1:9000", &layouts, false, &EndpointCtx::default()).expect("endpoints");
-    app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
-    *app.rt.srv_port.write() = "9000".to_string();
+    app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    *app.cells.rt.srv_port.write() = "9000".to_string();
     *app.notify.notification_sys.write() = Some(Arc::new(s3lite_services::cmd::new_notification_sys(pools, app)));
     let (status, posted) = node.post("o", 1).await.expect("a POST does not ask the gate");
     let error = node.rehydrate("o", &status, &posted).await.expect_err("the peer cannot be reached");

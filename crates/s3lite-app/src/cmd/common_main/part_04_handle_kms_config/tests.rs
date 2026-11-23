@@ -77,7 +77,7 @@ async fn without_a_kms_configuration_the_server_has_no_kms() {
     without_kms(&mut environment);
     let app = fresh_app();
     handle_kms_config(app).await.unwrap();
-    assert!(app.cfg.kms.read().is_none());
+    assert!(app.cells.cfg.kms.read().is_none());
 }
 
 #[tokio::test]
@@ -87,9 +87,9 @@ async fn a_static_key_makes_a_kms_and_the_root_credentials_can_come_from_it() {
     environment.set(kms::ENV_KMS_SECRET_KEY, STATIC_KEY);
     let app = fresh_app();
     handle_kms_config(app).await.unwrap();
-    assert!(app.cfg.kms.read().is_some());
+    assert!(app.cells.cfg.kms.read().is_some());
 
-    let static_kms = app.cfg.kms.read().clone().unwrap();
+    let static_kms = app.cells.cfg.kms.read().clone().unwrap();
     assert!(static_kms.create_default_key().await.is_some(), "a static key cannot create another key");
 
     let generated = auto_generate_root_credentials(app).await.unwrap();
@@ -115,8 +115,8 @@ async fn a_kms_configuration_that_cannot_be_used_stops_the_boot() {
 }
 
 fn certs_directory(app: App, directory: &TempDir) {
-    *app.rt.certs_dir.write() = Arc::new(ConfigDir { path: directory.join("certs") });
-    *app.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: directory.join("certs/CAs") });
+    *app.cells.rt.certs_dir.write() = Arc::new(ConfigDir { path: directory.join("certs") });
+    *app.cells.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: directory.join("certs/CAs") });
 }
 
 fn write_pair(directory: &str) {

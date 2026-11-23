@@ -67,7 +67,7 @@ fn install_log_sinks(app: App) {
     // s3lite-hash sits at the logger's rank: hand it the sink for its internal errors.
     internal::hash::set_log_if_hook(log_hash_error);
     // s3lite-logger cannot see the HTTP layer: hand it the deployment ID, source IP and response statistics readers.
-    internal::logger::install_hooks(&app.rt);
+    internal::logger::install_hooks(&app.cells.rt);
 }
 
 /// The Go `init()` of every package and of the `cmd` files, in the order Go runs them.

@@ -175,7 +175,7 @@ fn the_network_traffic_is_reported_for_the_s3_api_and_for_the_internode_calls_of
     let metrics = s3lite_rt::block_on(group.get_value());
     assert_eq!(metrics.len(), 2, "a single node has no internode traffic");
     assert_eq!((value_of(&metrics, "sent_bytes", &[]), value_of(&metrics, "received_bytes", &[])), (Some(22.0), Some(11.0)));
-    app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let distributed = s3lite_rt::block_on(get_network_metrics(app).get_value());
     assert_eq!(distributed.len(), 7);
     let names: Vec<String> = distributed.iter().map(|metric| format!("{}_{}", metric.description.namespace, metric.description.name)).collect();

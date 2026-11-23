@@ -22,7 +22,7 @@ fn sse(key: &str) -> String {
 }
 
 fn use_builtin_kms(server: &TestServer) {
-    *server.app.cfg.kms.write() = Some(Arc::new(*kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(*kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
 }
 
 /// A KMS that has the keys `default-key`, no key `missing`, and fails for the key `broken`.
@@ -162,7 +162,7 @@ async fn an_encryption_config_names_a_key_the_kms_has_or_the_import_says_why_not
     let server = TestServer::start("meta-import-kms").await;
     let mut service = *kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS");
     service.conn = Box::new(Kes);
-    *server.app.cfg.kms.write() = Some(Arc::new(service));
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(service));
     let missing = import(&server, &[("keys/bucket-encryption.xml", sse("missing"))]).await;
     assert_eq!(refused(&missing, "keys", "sse"), EncryptionError::KMSKeyNotFound.to_string(), "{}", missing.text());
     let broken = import(&server, &[("keys/bucket-encryption.xml", sse("broken"))]).await;

@@ -57,7 +57,7 @@ fn stored(algorithm: hash::ChecksumType, kind: hash::ChecksumType, parts: i64) -
 
 fn config() -> &'static ConfigState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    &app.cfg
+    &app.cells.cfg
 }
 
 #[tokio::test]

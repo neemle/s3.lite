@@ -76,7 +76,7 @@ async fn the_resource_collector_serves_its_groups_without_peers_while_the_notifi
     let app = app();
     init_metrics_resource(app);
     update_resource_metrics(&app.tele, (CPU_SUBSYSTEM, CPU_IDLE), 60.0, &HashMap::new(), false);
-    *app.rt.local_node_name.write() = "node-2".to_string();
+    *app.cells.rt.local_node_name.write() = "node-2".to_string();
     let collector = app.tele.resource_collector.read().clone().expect("the collector the init built");
     let samples = prom::SampleSource::samples(&*collector).await;
     let idle = samples.iter().find(|sample| sample.name == "minio_node_cpu_avg_idle").expect("the idle share");

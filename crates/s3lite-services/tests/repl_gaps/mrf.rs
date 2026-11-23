@@ -11,7 +11,7 @@ fn entry(bucket: &str, object: &str, retry_count: i32) -> MRFReplicateEntry {
 /// Where the first drive keeps the file of the failed objects of this node.
 fn file_of(server: &TestServer) -> PathBuf {
     let meta = pool_of(server).obj_layer.sys_dirs().meta().to_string();
-    let node = server.app.rt.local_node_name_hex.read().clone();
+    let node = server.app.cells.rt.local_node_name_hex.read().clone();
     server.drive_directory(0).join(meta).join("buckets").join(".replication").join("mrf").join(format!("{node}.bin"))
 }
 
@@ -31,7 +31,7 @@ fn saved(entries: &[(&str, MRFReplicateEntry)]) -> Vec<u8> {
 
 async fn reported(server: &TestServer, bucket: &str) -> Vec<(String, String, String, i32)> {
     let mut receiver = pool_of(server).get_mrf(&Ctx::background(), bucket).await.expect("the report");
-    let node = server.app.rt.local_node_name.read().clone();
+    let node = server.app.cells.rt.local_node_name.read().clone();
     let mut rows = Vec::new();
     while let Some(report) = receiver.recv().await {
         assert_eq!(report.node_name, node);

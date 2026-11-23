@@ -15,7 +15,7 @@ use std::sync::atomic::Ordering;
 async fn the_kms_is_reported_online_with_the_counters_of_its_requests() {
     let server = node("metrics-dep-kms").await;
     let kms = s3lite_crypto::internal::kms::new_builtin("test-key", &[7_u8; 32]).expect("a builtin KMS");
-    *server.app.cfg.kms.write() = Some(Arc::new(*kms));
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(*kms));
     refresh(&server);
     let exposition = cluster(&server).await;
     assert_eq!(exposition.value("minio_cluster_kms_online", &[]), 1.0);
@@ -36,13 +36,13 @@ async fn without_a_kms_nothing_is_reported_about_it() {
 async fn a_distributed_node_reports_its_locks_and_its_internode_traffic() {
     let server = node("metrics-dep-dist").await;
     let app = server.app;
-    app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     *app.infra.lock_server.write() = Some(Arc::new(LocalLocker::new(app)));
     app.tele.conn_stats.inc_internode_input_bytes(33);
     app.tele.conn_stats.inc_internode_output_bytes(44);
     refresh(&server);
     let exposition = node_scrape(&server).await;
-    app.rt.is_dist_erasure.store(false, Ordering::SeqCst);
+    app.cells.rt.is_dist_erasure.store(false, Ordering::SeqCst);
     assert_eq!(exposition.value("minio_locks_total", &[]), 0.0);
     assert_eq!(exposition.value("minio_locks_write_total", &[]), 0.0);
     assert_eq!(exposition.value("minio_locks_read_total", &[]), 0.0);
@@ -186,12 +186,12 @@ async fn a_batch_job_is_reported_with_the_objects_it_completed_and_failed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_distributed_node_reports_the_locks_of_the_process_in_the_v3_group() {
     let server = node("metrics-dep-locks-v3").await;
-    server.app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     *server.app.infra.lock_server.write() = Some(Arc::new(LocalLocker::new(server.app)));
     let exposition = V3Scrape::of(&server).scrape("/system/process", &[]).expect("the process group");
     *server.app.infra.lock_server.write() = None;
     let without_lock_server = V3Scrape::of(&server).scrape("/system/process", &[]).expect("the process group");
-    server.app.rt.is_dist_erasure.store(false, Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(false, Ordering::SeqCst);
     assert!(exposition.has("minio_system_process_go_routine_total") && without_lock_server.has("minio_system_process_go_routine_total"));
     assert!(!exposition.has("minio_system_process_locks_read_total"), "no lock is held, and zero is not exported");
 }

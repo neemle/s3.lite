@@ -152,7 +152,7 @@ async fn disable_root_access(server: &TestServer) {
     config.set_kvs("api root_access=off", &defaults).unwrap();
     let ctx = ctx();
     ConfigApplier::new(server.app).apply_with(&ApplyArgs { ctx: &ctx, server_config: &config, drive_counts: vec![4], legacy: false }, s3lite_services::internal::config::API_SUB_SYS).await.unwrap();
-    assert!(!server.app.cfg.api_config.permit_root_access());
+    assert!(!server.app.cells.cfg.api_config.permit_root_access());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

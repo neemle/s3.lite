@@ -30,7 +30,7 @@ async fn a_drive_that_cannot_be_opened_joins_the_node_when_it_comes_up() {
 
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let pools = pools_with_drives(&directories);
-    *app.rt.endpoints.write() = pools.clone();
+    *app.cells.rt.endpoints.write() = pools.clone();
     let grid = grid::setup_test_grid(1).await.expect("a grid");
     let _router = register_storage_rest_handlers(app, pools, &grid.managers[0]);
     let registered = || app.infra.drives.snapshot().into_iter().flatten().count();
@@ -49,7 +49,7 @@ async fn a_drive_that_cannot_be_opened_joins_the_node_when_it_comes_up() {
     }
     assert_eq!(registered(), 4, "the drive that came up is served");
     let drive = app.infra.drives.snapshot().into_iter().flatten().next().expect("a drive");
-    let server = StorageRESTServer { endpoint: drive.endpoint(), drives: app.infra.drives.clone(), meta: app.rt.meta_prefix(), app };
+    let server = StorageRESTServer { endpoint: drive.endpoint(), drives: app.infra.drives.clone(), meta: app.cells.rt.meta_prefix(), app };
     assert!(server.storage_with_id("").is_some());
     assert!(server.storage_with_id("any-disk").is_none(), "a drive that was never formatted has no disk id to match");
     grid.cleanup();

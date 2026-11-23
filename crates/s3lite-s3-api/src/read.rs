@@ -203,7 +203,7 @@ impl Read {
         let context = &self.cx;
         if context.head.value(xhttp::AMZ_CHECKSUM_MODE) == "ENABLED" && self.rs.is_none() {
             // S3 silently drops checksums on range requests.
-            let checksums = oi.decrypt_checksums(&context.state.cfg, self.opts.part_number, &context.head.headers).await.0.unwrap_or_default();
+            let checksums = oi.decrypt_checksums(&context.state.cells.cfg, self.opts.part_number, &context.head.headers).await.0.unwrap_or_default();
             { let headers = &mut *w; hash::add_checksum_header(headers, &checksums); }
         }
         let tagged = !oi.user_tags.is_empty();
@@ -258,7 +258,7 @@ pub(crate) async fn access_event(context: &Cx, bucket: &str, name: event::Name, 
         event_name: name,
         bucket_name: bucket.to_string(),
         object: oi.clone(),
-        req_params: event_params(&context.state.cfg, &context.ctx, &context.head),
+        req_params: event_params(&context.state.cells.cfg, &context.ctx, &context.head),
         resp_elements: extract_resp_elements(w),
         user_agent: context.head.value("User-Agent"),
         host: handlers::get_source_ip(&context.head.source()),

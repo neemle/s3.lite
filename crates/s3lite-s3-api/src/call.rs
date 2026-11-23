@@ -71,7 +71,7 @@ impl Call {
         }
         let path = self.head.url.path.trim_start_matches('/');
         let (bucket, object) = path.split_once('/').unwrap_or((path, ""));
-        new_ctx(&self.state.cfg, &self.state.rt, "Unknown", (bucket, object), &self.head, Some(self.id.clone()))
+        new_ctx(&self.state.cells.cfg, &self.state.cells.rt, "Unknown", (bucket, object), &self.head, Some(self.id.clone()))
     }
 
     /// The operation name for the records of a request.

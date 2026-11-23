@@ -12,11 +12,11 @@ struct FakeFreeze(&'static str);
 #[test]
 fn a_fresh_state_starts_at_the_values_the_statics_had() {
     let app_state = AppState::new();
-    assert_eq!(app_state.rt.srv_port.read().as_str(), "9000");
-    assert!(app_state.rt.inplace_update_disabled.load(Ordering::SeqCst));
-    assert!(!app_state.rt.is_tls.load(Ordering::SeqCst));
-    assert_eq!(app_state.rt.version_unix.load(Ordering::SeqCst), 0);
-    assert!(app_state.rt.local_node_name.read().is_empty());
+    assert_eq!(app_state.cells.rt.srv_port.read().as_str(), "9000");
+    assert!(app_state.cells.rt.inplace_update_disabled.load(Ordering::SeqCst));
+    assert!(!app_state.cells.rt.is_tls.load(Ordering::SeqCst));
+    assert_eq!(app_state.cells.rt.version_unix.load(Ordering::SeqCst), 0);
+    assert!(app_state.cells.rt.local_node_name.read().is_empty());
     assert_eq!(app_state.life.service_freeze_cnt.load(Ordering::SeqCst), 0);
     assert!(app_state.tiers.tier_config_mgr.is_none());
     assert!(app_state.life.http_server.is_none());
@@ -26,10 +26,10 @@ fn a_fresh_state_starts_at_the_values_the_statics_had() {
 fn states_do_not_share_anything() {
     let app_state = AppState::new();
     let fresh_app_state = AppState::default();
-    app_state.rt.is_tls.store(true, Ordering::SeqCst);
-    *app_state.rt.srv_port.write() = "9100".to_string();
-    assert!(!fresh_app_state.rt.is_tls.load(Ordering::SeqCst));
-    assert_eq!(fresh_app_state.rt.srv_port.read().as_str(), "9000");
+    app_state.cells.rt.is_tls.store(true, Ordering::SeqCst);
+    *app_state.cells.rt.srv_port.write() = "9100".to_string();
+    assert!(!fresh_app_state.cells.rt.is_tls.load(Ordering::SeqCst));
+    assert_eq!(fresh_app_state.cells.rt.srv_port.read().as_str(), "9000");
 }
 
 #[test]
@@ -55,11 +55,11 @@ fn dereferencing_an_uninstalled_service_panics_with_the_typed_payload() {
 fn a_partial_state_serves_the_fakes_a_test_installed_and_nothing_else() {
     let state = AppState::builder()
         .with(|state| state.life.service_freeze.svc_set(Some(Arc::new(FakeFreeze("frozen")))))
-        .with(|state| state.rt.is_tls.store(true, Ordering::SeqCst))
+        .with(|state| state.cells.rt.is_tls.store(true, Ordering::SeqCst))
         .build();
     let frozen = state.life.service_freeze.svc_arc().expect("fake installed");
     assert_eq!(frozen.downcast_ref::<FakeFreeze>().map(|f| f.0), Some("frozen"));
-    assert!(state.rt.is_tls.load(Ordering::SeqCst));
+    assert!(state.cells.rt.is_tls.load(Ordering::SeqCst));
     assert!(state.tiers.tier_config_mgr.svc_get().is_err());
     // a replaced fake is visible, the old one stays valid for whoever still holds it
     state.life.service_freeze.svc_set(Some(Arc::new(FakeFreeze("thawed"))));

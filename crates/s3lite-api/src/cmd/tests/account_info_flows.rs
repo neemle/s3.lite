@@ -104,8 +104,8 @@ impl Store for ListedBuckets {
 }
 
 fn federated(server: &TestServer, listing: anyhow::Result<HashMap<String, Vec<SrvRecord>>>) {
-    *server.app.cfg.dns_config.write() = Some(Arc::new(ListedBuckets(parking_lot::Mutex::new(Some(listing)))) as Arc<dyn Store>);
-    server.app.cfg.bucket_federation.store(true, std::sync::atomic::Ordering::SeqCst);
+    *server.app.cells.cfg.dns_config.write() = Some(Arc::new(ListedBuckets(parking_lot::Mutex::new(Some(listing)))) as Arc<dyn Store>);
+    server.app.cells.cfg.bucket_federation.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -121,14 +121,14 @@ async fn under_a_federation_the_buckets_of_the_account_come_from_the_dns_store_s
         assert_eq!(account(&server, &Who::root(), "").await["Buckets"], json!([]));
     }
     federated(&server, Ok(HashMap::new()));
-    server.app.cfg.bucket_federation.store(false, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.cfg.bucket_federation.store(false, std::sync::atomic::Ordering::SeqCst);
     let local: Vec<String> = bucket_rights(&account(&server, &Who::root(), "").await).into_iter().map(|(name, _)| name).collect();
     assert_eq!(local, ["local"], "a DNS store without the federation is not asked for the buckets");
     federated(&server, Err(anyhow::anyhow!("etcd is down")));
     let failed = server.get("/api/v1/account").await;
     assert_eq!(failed.status, 500, "{}", failed.text());
     assert!(failed.text().contains("etcd is down"), "{}", failed.text());
-    server.app.cfg.bucket_federation.store(false, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.cfg.bucket_federation.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
 #[tokio::test(flavor = "multi_thread")]

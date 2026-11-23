@@ -16,7 +16,7 @@ async fn a_site_that_is_no_member_of_a_replication_answers_what_it_is_and_refuse
     let server = TestServer::start("site-rpc").await;
     let rpc = SiteRpc { host: HostPorts::of(server.app), app: server.app };
     let info = rpc.info(pb::Empty {}).await.unwrap();
-    assert_eq!(info.deployment_id, server.app.rt.deployment_id());
+    assert_eq!(info.deployment_id, server.app.cells.rt.deployment_id());
     let settings = rpc.idp_settings(pb::Empty {}).await.unwrap();
     assert!(serde_json::from_slice::<serde_json::Value>(&settings.json).is_ok());
     assert_eq!(rpc.secret_of(ROOT_ACCESS_KEY, Perm::Info).await.as_deref(), Some(ROOT_SECRET_KEY));

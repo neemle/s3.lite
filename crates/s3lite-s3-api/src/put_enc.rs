@@ -28,7 +28,7 @@ pub(crate) async fn encrypt(
     }
     check_combination(writer)?;
     let content = Box::new(ArcHashRead(pipe.hash.clone()));
-    let (reader, key) = encrypt_request((&writer.state.cfg, &writer.cx.ctx), content, &writer.head, ObjRef { bucket: &writer.bucket, object: &writer.key }, metadata).await.map_err(|error| writer.fail(&error))?;
+    let (reader, key) = encrypt_request((&writer.state.cells.cfg, &writer.cx.ctx), content, &writer.head, ObjRef { bucket: &writer.bucket, object: &writer.key }, metadata).await.map_err(|error| writer.fail(&error))?;
     let sealed_size = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
     // the encrypted bytes are not verified: the content was, one stage earlier
     let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();

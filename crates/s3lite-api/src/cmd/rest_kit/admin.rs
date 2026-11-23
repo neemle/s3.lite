@@ -199,7 +199,7 @@ fn native_handler(app: &'static AppState, name: &'static str, f: Handler) -> Nat
             let mut response = match f(call).await {
                 Ok(response) | Err(AdminErr(response)) => response,
             };
-            standard_headers(&mut response, &app.rt, &request_id);
+            standard_headers(&mut response, &app.cells.rt, &request_id);
             let response = named(name, response);
             audit(&ctx, &head, (claims, &[]), &response, (started, clock));
             response

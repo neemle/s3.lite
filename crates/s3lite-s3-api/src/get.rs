@@ -97,7 +97,7 @@ async fn judge(context: &Cx, options: &ObjectOptions, mut oi: ObjectInfo) -> Opt
     if code != ERR_NONE {
         return Some(context.deny(code));
     }
-    if let (_, Some(error)) = decrypt_object_info((&context.state.cfg, &context.ctx), &mut oi, Some(&context.head)).await {
+    if let (_, Some(error)) = decrypt_object_info((&context.state.cells.cfg, &context.ctx), &mut oi, Some(&context.head)).await {
         return Some(from_err(&context.ctx, &error));
     }
     precond::verdict(context, &oi, options)
@@ -131,7 +131,7 @@ async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, ProxyResult) {
     stats.inc_proxy(&rd.bucket, GET_OBJECT_API, false);
     let rs = rd.rs.as_ref();
     let request = ProxyRequest { ctx: &context.ctx, bucket: &rd.bucket, object: &rd.key, options: &rd.opts, targets: &targets };
-    let (reader, proxy, failure) = proxy_get_to_replication_target(&state.cfg, &state.repl, &request, rs, context.head.headers.clone()).await;
+    let (reader, proxy, failure) = proxy_get_to_replication_target(&state.cells.cfg, &state.repl, &request, rs, context.head.headers.clone()).await;
     let failed = failure.is_some();
     if let Some(failure) = failure {
         stats.inc_proxy(&rd.bucket, GET_OBJECT_API, true);
@@ -234,7 +234,7 @@ async fn encryption_headers(reader: &Read, w: &mut HeaderMap, oi: &mut ObjectInf
     let (_, encrypted) = crypto::is_encrypted(&oi.user_defined);
     if encrypted {
         sse_headers(w, &reader.cx.head.headers, oi);
-        oi.e_tag = get_decrypted_e_tag(&reader.cx.state.cfg, &reader.cx.head.headers, oi, false).await;
+        oi.e_tag = get_decrypted_e_tag(&reader.cx.state.cells.cfg, &reader.cx.head.headers, oi, false).await;
     }
 }
 

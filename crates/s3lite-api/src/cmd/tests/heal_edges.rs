@@ -135,7 +135,7 @@ async fn a_second_heal_of_the_same_path_gets_the_token_of_the_heal_that_runs() {
     for index in 0..150 {
         server.put_object("docs", &format!("objects/{index:03}"), b"payload").await;
     }
-    server.app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     let started = server.post("/api/v1/heal/docs", OPTIONS).await;
     assert_eq!(started.status, 200, "{}", started.text());
     let token = started.json()["clientToken"].as_str().expect("the token").to_string();
@@ -166,7 +166,7 @@ async fn the_heal_state_of_a_cluster_is_this_node_with_its_peers_when_some_repor
     let (state, error) = heal_state_of_cluster(&ctx, local.clone(), (&peers, &[peer_error(Some("down"))]));
     assert_eq!((state.scanned_items_count, error.err().map(|error| error.to_string().contains("all remote servers failed"))), (0, Some(true)));
     assert!(heal_state_of_cluster(&ctx, local, (&[], &[])).1.is_err(), "a cluster that has no peer has none that reported");
-    server.app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     assert_eq!(server.get("/api/v1/heal-status").await.status, 200, "this node reports for the cluster");
     let fresh: &'static AppState = Box::leak(Box::new(AppState::new()));
     let (_, error) = get_aggregated_background_heal_state(fresh, &ctx, None).await;
@@ -219,8 +219,8 @@ async fn a_cluster_whose_peers_all_fail_has_no_heal_state() {
     let server = TestServer::start("heal-peers-down").await;
     let mut pools = EndpointServerPools::default();
     pools.add_entry(PoolEndpoints { endpoints: Endpoints(vec![new_endpoint("http://peer-one.invalid:9000/data").expect("an endpoint")]), ..Default::default() }).expect("a pool");
-    *server.app.rt.endpoints.write() = pools.clone();
-    server.app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    *server.app.cells.rt.endpoints.write() = pools.clone();
+    server.app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     *server.app.notify.notification_sys.write() = Some(new_notification_handle(pools, server.app));
     let reply = server.get("/api/v1/heal-status").await;
     assert_eq!(reply.status, 500, "{}", reply.text());

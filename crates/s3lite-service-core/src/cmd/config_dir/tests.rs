@@ -56,9 +56,9 @@ fn directories_are_created_with_their_parents_and_creating_one_twice_is_fine() {
 #[test]
 fn the_files_of_the_configuration_and_the_certificates_are_named_inside_their_directories() {
     let app = AppState::new();
-    *app.rt.config_dir.write() = ConfigDir { path: "/etc/s3lite".to_string() }.into();
-    *app.rt.certs_dir.write() = ConfigDir { path: "/etc/s3lite/certs".to_string() }.into();
-    assert_eq!(get_config_file(&app.rt), "/etc/s3lite/config.json");
-    assert_eq!(get_public_cert_file(&app.rt), "/etc/s3lite/certs/public.crt");
-    assert_eq!(get_private_key_file(&app.rt), "/etc/s3lite/certs/private.key");
+    *app.cells.rt.config_dir.write() = ConfigDir { path: "/etc/s3lite".to_string() }.into();
+    *app.cells.rt.certs_dir.write() = ConfigDir { path: "/etc/s3lite/certs".to_string() }.into();
+    assert_eq!(get_config_file(&app.cells.rt), "/etc/s3lite/config.json");
+    assert_eq!(get_public_cert_file(&app.cells.rt), "/etc/s3lite/certs/public.crt");
+    assert_eq!(get_private_key_file(&app.cells.rt), "/etc/s3lite/certs/private.key");
 }

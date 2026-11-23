@@ -36,15 +36,20 @@ pub struct HostPorts<'a> {
 impl<'a> HostPorts<'a> {
     /// The ports over a process state (the composition root and the constructors of the handler sets).
     pub fn of(app: &'a AppState) -> Self {
+        Self::over(app.cells)
+    }
+
+    /// The ports over the owner cells (the composition root and the test beds).
+    pub fn over(cells: &'a HostCells) -> Self {
         Self {
-            node: &app.rt,
-            site: app.cfg.site.view_ref(),
-            api: app.cfg.api_config.view_ref(),
-            storage_class: app.cfg.storage_class.view_ref(),
-            drive_config: app.cfg.drive_config.view_ref(),
-            server_config: app.cfg.server_config.view_ref(),
-            kms: &app.cfg.kms,
-            dns: &app.cfg.dns_config,
+            node: &cells.rt,
+            site: cells.cfg.site.view_ref(),
+            api: cells.cfg.api_config.view_ref(),
+            storage_class: cells.cfg.storage_class.view_ref(),
+            drive_config: cells.cfg.drive_config.view_ref(),
+            server_config: cells.cfg.server_config.view_ref(),
+            kms: &cells.cfg.kms,
+            dns: &cells.cfg.dns_config,
         }
     }
 

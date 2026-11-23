@@ -91,7 +91,7 @@ impl Init {
         }
         put_enc::check_combination(&self.w)?;
         if !self.raw_ssec {
-            set_encryption_metadata(&self.w.state.cfg, &self.w.head, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|error| self.w.fail(&error))?;
+            set_encryption_metadata(&self.w.state.cells.cfg, &self.w.head, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|error| self.w.fail(&error))?;
         }
         // completion has to know the object was written as a multipart upload
         self.sse.insert(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), String::new());
@@ -131,7 +131,7 @@ impl Init {
     async fn options(&mut self) -> S3Result<Verdict> {
         self.metadata.extend(self.sse.drain());
         crypto::remove_sensitive_entries(&mut self.metadata);
-        if !self.raw_ssec && is_compressible(&self.w.state.cfg, &self.w.head.headers, &self.w.key) {
+        if !self.raw_ssec && is_compressible(&self.w.state.cells.cfg, &self.w.head.headers, &self.w.key) {
             let algorithm = s3lite_types::reloc::misc::COMPRESSION_ALGORITHM_V2.to_string();
             self.metadata.insert(format!("{RESERVED_METADATA_PREFIX}compression"), algorithm);
         }
@@ -254,7 +254,7 @@ impl Complete {
             return Err(refused);
         }
         let object_info = done.map_err(|error| self.w.fail(&error))?;
-        self.opts.encrypt_fn = object_info.metadata_encrypt_fn(&self.w.state.cfg, &self.w.head.headers).await.map_err(|error| self.w.fail(&error))?;
+        self.opts.encrypt_fn = object_info.metadata_encrypt_fn(&self.w.state.cells.cfg, &self.w.head.headers).await.map_err(|error| self.w.fail(&error))?;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
         put_headers(&mut sink, &object_info, &self.w).await;
@@ -284,7 +284,7 @@ impl Complete {
             e_tag: etag(&oi.e_tag),
             ..Default::default()
         };
-        let (checksums, _) = oi.decrypt_checksums(&self.w.state.cfg, 0, &self.w.head.headers).await;
+        let (checksums, _) = oi.decrypt_checksums(&self.w.state.cells.cfg, 0, &self.w.head.headers).await;
         fill_checksums(&mut out, &checksums.unwrap_or_default());
         out
     }

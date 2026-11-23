@@ -23,12 +23,12 @@ fn init_records_whether_the_process_runs_in_a_pipeline() {
     environment.set("S3LITE_CI_CD", "1");
     let app = fresh_app();
     init(app);
-    assert!(app.rt.is_cicd.load(Ordering::SeqCst));
+    assert!(app.cells.rt.is_cicd.load(Ordering::SeqCst));
 
     environment.remove("S3LITE_CI_CD");
     environment.remove("CI");
     init(app);
-    assert!(!app.rt.is_cicd.load(Ordering::SeqCst));
+    assert!(!app.cells.rt.is_cicd.load(Ordering::SeqCst));
 }
 
 #[test]

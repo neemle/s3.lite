@@ -45,8 +45,8 @@ impl event::Target for RecordingTarget {
 
 fn own_state() -> &'static AppState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    app.cfg.api_config.mu.write().sync_events = true;
-    *app.rt.srv_endpoint.write() = "http://node-1:9000".to_string();
+    app.cells.cfg.api_config.mu.write().sync_events = true;
+    *app.cells.rt.srv_endpoint.write() = "http://node-1:9000".to_string();
     app
 }
 
@@ -103,7 +103,7 @@ async fn the_event_carries_the_object_the_request_and_the_server() {
 #[tokio::test]
 async fn an_event_without_modification_time_is_ordered_by_its_own_time_and_a_removal_names_only_the_version() {
     let app = own_state();
-    *app.rt.srv_endpoint.write() = String::new();
+    *app.cells.rt.srv_endpoint.write() = String::new();
     let mut args = put_args("photos", "key");
     args.resp_elements.remove("content-length");
     let event = args.to_event(app, true);
@@ -128,7 +128,7 @@ async fn an_event_reaches_only_the_targets_the_rules_of_its_bucket_select() {
     let (webhook, other) = (RecordingTarget::new("hook"), RecordingTarget::new("other"));
     notifier.target_list.add_entry(vec![webhook.clone(), other.clone()]).unwrap();
     assert!(notifier.target_list.add_entry(vec![webhook.clone()]).is_err(), "a target is registered once");
-    let region = app.cfg.site.read().region();
+    let region = app.cells.cfg.site.read().region();
     let mut arns = notifier.get_arn_list();
     arns.sort();
     let mut expected = vec![other.id.to_arn(&region).string(), webhook.id.to_arn(&region).string()];
@@ -185,9 +185,9 @@ async fn the_notification_configuration_of_a_bucket_is_loaded_with_the_targets_t
     notifier.set("photos", &BucketMetadata::default());
     assert!(notifier.bucket_rules_map.read().is_empty(), "no notification configuration, no rules");
 
-    let arn = target.id.to_arn(&app.cfg.site.read().region()).string();
+    let arn = target.id.to_arn(&app.cells.cfg.site.read().region()).string();
     let xml = format!("<NotificationConfiguration><QueueConfiguration><Queue>{arn}</Queue><Event>s3:ObjectCreated:*</Event></QueueConfiguration></NotificationConfiguration>");
-    let config = event::parse_config(&mut xml.as_bytes(), &app.cfg.site.read().region(), &notifier.target_list).unwrap();
+    let config = event::parse_config(&mut xml.as_bytes(), &app.cells.cfg.site.read().region(), &notifier.target_list).unwrap();
     let metadata = BucketMetadata { notification_config: Some(Arc::new(config)), ..Default::default() };
     notifier.set("photos", &metadata);
     assert!(notifier.bucket_rules_map.read().contains_key("photos"));

@@ -93,7 +93,7 @@ pub async fn wait_for_low_http_req(app: &AppState) {
 }
 
 pub async fn init_background_healing(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
-    let (heal, runtime) = (&app.heal, &app.rt);
+    let (heal, runtime) = (&app.heal, &app.cells.rt);
     let bg_seq = new_bg_heal_sequence(app);
     // Run the background healer
     for _ in 0..heal.background_heal_routine().workers {

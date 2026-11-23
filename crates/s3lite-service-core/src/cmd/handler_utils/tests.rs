@@ -65,11 +65,11 @@ fn only_copy_replace_and_nothing_are_valid_directives() {
 #[test]
 fn a_location_is_valid_when_the_site_has_no_region_or_the_region_is_the_location() {
     let app = AppState::new();
-    assert!(is_valid_location(&app.cfg, "anywhere"), "a site without a region accepts any location");
-    app.cfg.site.write().region = "eu-west-1".to_string();
-    assert!(is_valid_location(&app.cfg, "eu-west-1"));
-    assert!(!is_valid_location(&app.cfg, "us-east-1"));
-    assert!(!is_valid_location(&app.cfg, ""));
+    assert!(is_valid_location(&app.cells.cfg, "anywhere"), "a site without a region accepts any location");
+    app.cells.cfg.site.write().region = "eu-west-1".to_string();
+    assert!(is_valid_location(&app.cells.cfg, "eu-west-1"));
+    assert!(!is_valid_location(&app.cells.cfg, "us-east-1"));
+    assert!(!is_valid_location(&app.cells.cfg, ""));
 }
 
 #[test]

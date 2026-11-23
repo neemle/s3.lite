@@ -16,7 +16,7 @@ use std::sync::atomic::Ordering;
 
 /// `setPutObjHeaders`: ETag, version id, the lifecycle expiration prediction and the stored checksums.
 pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, writer: &Write) {
-    let (checksums, _) = oi.decrypt_checksums(&writer.state.cfg, 0, &writer.head.headers).await;
+    let (checksums, _) = oi.decrypt_checksums(&writer.state.cells.cfg, 0, &writer.head.headers).await;
     let checksums = checksums.unwrap_or_default();
     let out = &mut sink.headers;
     if !oi.e_tag.is_empty() {
@@ -45,7 +45,7 @@ pub(crate) async fn announce(writer: &Write, name: event::Name, api: &str, oi: &
         event_name: name,
         bucket_name: writer.bucket.clone(),
         object: oi.clone(),
-        req_params: event_params(&writer.state.cfg, &writer.cx.ctx, &writer.head),
+        req_params: event_params(&writer.state.cells.cfg, &writer.cx.ctx, &writer.head),
         resp_elements: extract_resp_elements(&mut sink.headers),
         user_agent: writer.head.value("User-Agent"),
         host: handlers::get_source_ip(&writer.head.source()),
@@ -54,7 +54,7 @@ pub(crate) async fn announce(writer: &Write, name: event::Name, api: &str, oi: &
     if oi.num_versions > writer.state.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
         evt.event_name = event::OBJECT_MANY_VERSIONS;
         send_event_to(writer.state, evt);
-        audit_many_versions(&writer.state.rt, api, oi);
+        audit_many_versions(&writer.state.cells.rt, api, oi);
     }
 }
 

@@ -19,7 +19,7 @@ async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
 /// API_ROOT state of its own; the pool and rebalance routes exist on erasure setups only.
 fn fresh(erasure: bool) -> &'static AppState {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    state.rt.is_erasure.store(erasure, std::sync::atomic::Ordering::SeqCst);
+    state.cells.rt.is_erasure.store(erasure, std::sync::atomic::Ordering::SeqCst);
     state
 }
 

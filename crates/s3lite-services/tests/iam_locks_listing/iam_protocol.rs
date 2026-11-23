@@ -149,7 +149,7 @@ async fn the_status_of_a_site_names_its_node_instance_and_revisions_and_a_bad_ba
     let status = peer_iam_revisions(server.app, &ctx, &[]).await.unwrap();
     assert_eq!(status.version, IAM_REVISION_PROTOCOL);
     assert!(!status.node.is_empty() && !status.instance.is_empty() && !status.digest.is_empty() && status.errors.is_empty());
-    *server.app.rt.local_node_name.write() = "node-7".to_string();
+    *server.app.cells.rt.local_node_name.write() = "node-7".to_string();
     assert_eq!(peer_iam_revisions(server.app, &ctx, &[]).await.unwrap().node, "node-7");
 
     assert!(peer_iam_revisions(server.app, &ctx, b"{not json").await.is_err());

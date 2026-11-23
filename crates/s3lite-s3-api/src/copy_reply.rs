@@ -24,8 +24,8 @@ impl Job {
         let w = &self.w;
         let mut oi = stored;
         let stored_etag = oi.e_tag.clone();
-        oi.e_tag = get_decrypted_e_tag(&w.state.cfg, &w.head.headers, &oi, false).await;
-        let checksums = oi.decrypt_checksums(&w.state.cfg, 0, &destination_headers(&w.head.headers)).await.0.unwrap_or_default();
+        oi.e_tag = get_decrypted_e_tag(&w.state.cells.cfg, &w.head.headers, &oi, false).await;
+        let checksums = oi.decrypt_checksums(&w.state.cells.cfg, 0, &destination_headers(&w.head.headers)).await.0.unwrap_or_default();
         replicate(w, &oi, oi.get_must_replicate_options(replication::OBJECT_REPLICATION_TYPE, &self.dst_opts)).await;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, w);

@@ -57,7 +57,7 @@ async fn reveal_parts(context: &Cx, info: &mut ListPartsInfo) -> S3Result<()> {
 }
 
 async fn object_key(context: &Cx, info: &ListPartsInfo) -> S3Result<Vec<u8>> {
-    decrypt_object_meta_with(&context.state.cfg, &[], &info.bucket, &info.object, &info.user_defined).await.map_err(|error| context.fail(&error))
+    decrypt_object_meta_with(&context.state.cells.cfg, &[], &info.bucket, &info.object, &info.user_defined).await.map_err(|error| context.fail(&error))
 }
 
 fn owner() -> Owner {

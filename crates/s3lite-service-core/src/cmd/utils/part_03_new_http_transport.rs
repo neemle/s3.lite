@@ -99,11 +99,11 @@ pub fn new_context(app: &AppState, base: &Ctx, head: &ReqHead, vars: &HashMap<St
     let bucket = vars.get("bucket").cloned().unwrap_or_default();
     let object = likely_unescape_generic(&vars.get("object").cloned().unwrap_or_default(), url::path_unescape);
     let req_info = logger::ReqInfo {
-        deployment_id: app.rt.deployment_id(),
+        deployment_id: app.cells.rt.deployment_id(),
         request_id: req_id.to_string(),
         remote_host: handlers::get_source_ip(&head.source()),
-        host: get_host_name(&app.rt, &head.host),
-        site_region: app.cfg.site.read().region(),
+        host: get_host_name(&app.cells.rt, &head.host),
+        site_region: app.cells.cfg.site.read().region(),
         user_agent: head.value("User-Agent"),
         api: api.to_string(),
         bucket_name: bucket.into(),

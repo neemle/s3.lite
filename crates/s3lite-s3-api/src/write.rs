@@ -61,7 +61,7 @@ impl Write {
         let context = Cx::of(request);
         let head = (*context.head).clone();
         let state = context.state;
-        refuse_insecure_ssec(&state.rt, &head)?;
+        refuse_insecure_ssec(&state.cells.rt, &head)?;
         let caller = request.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
         Ok(Write { host: context.host, cx: context, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
     }
@@ -151,7 +151,7 @@ impl Write {
     pub(crate) async fn apply_default_encryption(&mut self) {
         let state = self.state;
         let config = state.buckets.bucket_sse_config_sys.get_value(&self.bucket).await.unwrap_or(None);
-        let options = sse::ApplyOptions { auto_encrypt: state.cfg.auto_encryption.load(Ordering::SeqCst), ..Default::default() };
+        let options = sse::ApplyOptions { auto_encrypt: state.cells.cfg.auto_encryption.load(Ordering::SeqCst), ..Default::default() };
         sse::BucketSSEConfig::apply(config.as_ref(), &mut self.head.headers, options);
     }
 }

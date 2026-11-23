@@ -87,7 +87,7 @@ async fn freezing_and_unfreezing_count_the_frozen_calls() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cluster_asks_its_peers_as_well() {
     let server = TestServer::start("service-cluster").await;
-    server.app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     let reply = server.post("/api/v1/service/restart?dry-run=true", "").await;
     assert_eq!(reply.status, 200, "{}", reply.text());
     assert_eq!(reply.json()["results"].as_array().map(Vec::len), Some(2), "this node and the peers (none): {}", reply.text());

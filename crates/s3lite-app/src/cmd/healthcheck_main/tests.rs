@@ -123,7 +123,7 @@ fn the_certs_dir_comes_from_the_flag_then_the_default() {
     let app: App = Box::leak(Box::new(AppState::new()));
     let flagged = GlobalArgs { certs_dir: Some("/etc/certs".to_string()), ..Default::default() };
     assert_eq!(healthcheck_certs_dir(app, &flagged), "/etc/certs");
-    assert_eq!(healthcheck_certs_dir(app, &GlobalArgs::default()), app.rt.default_certs_dir.get_value());
+    assert_eq!(healthcheck_certs_dir(app, &GlobalArgs::default()), app.cells.rt.default_certs_dir.get_value());
 }
 
 #[tokio::test]

@@ -19,7 +19,7 @@ fn server_of(node: &TestServer, drive_path: Option<&str>) -> StorageRESTServer {
     if let Some(path) = drive_path {
         endpoint.url.path = path.to_string();
     }
-    StorageRESTServer { endpoint, drives: node.app.infra.drives.clone(), meta: node.app.rt.meta_prefix(), app: node.app }
+    StorageRESTServer { endpoint, drives: node.app.infra.drives.clone(), meta: node.app.cells.rt.meta_prefix(), app: node.app }
 }
 
 #[tokio::test(flavor = "multi_thread")]

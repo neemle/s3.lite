@@ -47,14 +47,14 @@ fn a_setup_that_is_not_distributed_needs_no_certificates() {
 #[test]
 fn https_endpoints_without_certificates_are_refused() {
     let app = fresh_app();
-    app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     let layouts = vec![s3lite_types::reloc::layout::PoolDisksLayout {
         cmdline: String::new(),
         layout: vec![vec!["https://127.0.0.1:19201/tmp/https-a".to_string(), "https://127.0.0.1:19202/tmp/https-b".to_string()]],
     }];
-    *app.rt.endpoints.write() = create_server_endpoints("127.0.0.1:19201", &layouts, false, &s3lite_types::cmd::EndpointCtx::default()).expect("endpoints").0;
+    *app.cells.rt.endpoints.write() = create_server_endpoints("127.0.0.1:19201", &layouts, false, &s3lite_types::cmd::EndpointCtx::default()).expect("endpoints").0;
     assert!(check_tls_consistency(app).is_err(), "https endpoints and no certificates");
-    app.rt.is_tls.store(true, Ordering::SeqCst);
+    app.cells.rt.is_tls.store(true, Ordering::SeqCst);
     check_tls_consistency(app).unwrap();
 }
 
@@ -62,7 +62,7 @@ fn https_endpoints_without_certificates_are_refused() {
 async fn a_distributed_setup_is_verified_after_the_grids_and_other_setups_are_not() {
     let app = fresh_app();
     verify_system_config(app).await.unwrap();
-    app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     let message = catch_panic(|| s3lite_rt::block_on(verify_system_config(app))).unwrap_err();
     assert!(message.contains("the grid is not initialized"), "{message}");
 }
@@ -103,7 +103,7 @@ fn default_credentials_and_a_standard_parity_of_zero_are_warned_about() {
     assert!(parity.texts().is_empty());
     warn_standard_parity(app, 0, &parity);
     assert!(parity.texts()[0].contains("The standard parity is set to 0"));
-    app.rt.is_erasure_sd.store(true, Ordering::SeqCst);
+    app.cells.rt.is_erasure_sd.store(true, Ordering::SeqCst);
     let single = BootWarnings::default();
     warn_standard_parity(app, 0, &single);
     assert!(single.texts().is_empty(), "a single drive has no parity");
@@ -127,16 +127,16 @@ fn the_first_start_spec_freezes_the_services_only_when_the_environment_asks_for_
 #[tokio::test]
 async fn the_internal_s3_client_uses_the_root_credentials_and_the_default_region() {
     let app = fresh_app();
-    *app.rt.local_node_name.write() = "127.0.0.1:9000".to_string();
+    *app.cells.rt.local_node_name.write() = "127.0.0.1:9000".to_string();
     *app.iam.active_cred.write() = auth::Credentials { access_key: "operator".to_string(), secret_key: "operator-secret".to_string(), ..Default::default() };
     init_server_client(app).await.unwrap();
-    assert!(app.rt.srv_client.read().is_some());
+    assert!(app.cells.rt.srv_client.read().is_some());
 }
 
 #[tokio::test]
 async fn the_internal_s3_client_of_a_node_without_a_usable_name_stops_the_boot() {
     let app = fresh_app();
-    *app.rt.local_node_name.write() = "not a host name with spaces:9000".to_string();
+    *app.cells.rt.local_node_name.write() = "not a host name with spaces:9000".to_string();
     let outcome = init_server_client(app).await;
     assert!(outcome.is_ok() || outcome.unwrap_err().to_string().starts_with("Unable to initialize the internal S3 client"));
 }
@@ -180,7 +180,7 @@ async fn the_configuration_stages_set_up_the_logger_the_environment_the_kms_and_
     assert!(env_bootstrap.borrow().is_none());
     assert!(handles.logger_output().is_some());
     assert_eq!(app.iam.active_cred.read().access_key, auth::default_credentials().access_key, "no credentials configured: the defaults");
-    assert!(app.rt.endpoints.read().len() == 1 && app.tele.console_sys.read().is_some());
+    assert!(app.cells.rt.endpoints.read().len() == 1 && app.tele.console_sys.read().is_some());
 
     environment.set("S3LITE_ROOT_USER", "bootuser");
     environment.set("S3LITE_ROOT_PASSWORD", "bootpassword");
@@ -293,7 +293,7 @@ async fn the_run_ends_with_an_error_when_the_object_layer_cannot_be_created() {
     std::fs::write(format!("{}/.minio.sys/format.json", drives[0]), "{}").unwrap();
     let app = fresh_app();
     let layouts = vec![s3lite_types::reloc::layout::PoolDisksLayout { cmdline: drives.join(" "), layout: vec![drives.clone()] }];
-    *app.rt.endpoints.write() = create_server_endpoints("127.0.0.1:9000", &layouts, false, &s3lite_types::cmd::EndpointCtx::default()).expect("endpoints").0;
+    *app.cells.rt.endpoints.write() = create_server_endpoints("127.0.0.1:9000", &layouts, false, &s3lite_types::cmd::EndpointCtx::default()).expect("endpoints").0;
     wire(app, Ctx::background());
     let runner = AppRunner { app, warnings: BootWarnings::default(), env_bootstrap: None };
     let error = runner.run().await.unwrap_err().to_string();

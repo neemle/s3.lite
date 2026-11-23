@@ -97,7 +97,7 @@ async fn the_caches_of_the_listings_are_moved_to_the_trash_when_a_drive_starts()
     token_of_a_cached_listing(&server).await;
     let caches = server.meta_path(0, "buckets/data/.metacache");
     std::fs::write(server.meta_path(0, "buckets/stray-file"), b"not a bucket").unwrap();
-    let sys_dirs = server.app.rt.sys_dirs();
+    let sys_dirs = server.app.cells.rt.sys_dirs();
     let drive = server.directories[0].to_string_lossy().to_string();
     RootXlStorageHost::of(server.app).cleanup_tmp(&drive, &sys_dirs);
     for _ in 0..100 {
@@ -116,7 +116,7 @@ async fn the_host_of_the_listing_cache_reads_the_state_of_the_server() {
     let host = RootMetacacheHost::of(server.app);
     assert!(host.object_layer_ready());
     assert!(matches!(host.delete_all_support(), DeleteAllSupport::Supported));
-    assert_eq!(host.sys_dirs().meta(), server.app.rt.sys_dirs().meta());
+    assert_eq!(host.sys_dirs().meta(), server.app.cells.rt.sys_dirs().meta());
     assert!(!host.debug_log());
     assert!(host.bucket_versioning("data").await.is_some());
     let meta = host.bucket_listing_meta(&ctx(), "data").await;
@@ -133,7 +133,7 @@ async fn the_host_of_the_listing_cache_reads_the_state_of_the_server() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    host.delete_all(&ctx(), server.app.rt.sys_dirs().meta(), "buckets/data/.metacache/").await;
+    host.delete_all(&ctx(), server.app.cells.rt.sys_dirs().meta(), "buckets/data/.metacache/").await;
     assert!(!caches.join("anything").exists());
 
     let idle: &'static AppState = Box::leak(Box::new(AppState::new()));

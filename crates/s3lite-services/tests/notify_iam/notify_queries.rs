@@ -195,7 +195,7 @@ async fn a_peer_that_does_not_answer_for_its_server_info_is_reported_offline_wit
     let addresses = cluster.addresses();
     let remote = |host: &str, disk_index: i64| Endpoint { url: s3lite_urlkit::URL { scheme: "http".to_string(), host: host.to_string(), path: format!("/data/{disk_index}"), ..Default::default() }, is_local: false, pool_idx: 1, set_idx: 0, disk_idx: disk_index };
     let remote_pool = PoolEndpoints { endpoints: Endpoints(vec![remote(&addresses[0], 0), remote(&addresses[0], 1), remote(&addresses[1], 0)]), ..Default::default() };
-    cluster.server.app.rt.endpoints.write().0.push(remote_pool);
+    cluster.server.app.cells.rt.endpoints.write().0.push(remote_pool);
     cluster.answer(0, &SERVER_INFO_RPC, "server-info", |_| Err("busy".to_string()));
     cluster.answer(1, &SERVER_INFO_RPC, "server-info", |_| Ok(ADMIN_TYPES_SERVER_PROPERTIES.new_json_with(Box::new(admin_types::ServerProperties { state: "online".to_string(), ..Default::default() }))));
 
@@ -215,7 +215,7 @@ async fn a_node_whose_object_layer_is_not_up_reports_its_own_drives_as_offline_a
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let drive = |host: &str, is_local: bool, disk_index: i64| Endpoint { url: s3lite_urlkit::URL { scheme: "http".to_string(), host: host.to_string(), path: format!("/data/{disk_index}"), ..Default::default() }, is_local, pool_idx: 0, set_idx: 0, disk_idx: disk_index };
     let pools = EndpointServerPools(vec![PoolEndpoints { endpoints: Endpoints(vec![drive("node-a:9000", true, 0), drive("node-b:9000", false, 1), drive("node-a:9000", true, 2)]), ..Default::default() }]);
-    *app.rt.endpoints.write() = pools.clone();
+    *app.cells.rt.endpoints.write() = pools.clone();
 
     let properties = get_local_server_property(app, pools, None, false).await;
 

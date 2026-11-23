@@ -61,7 +61,7 @@ async fn an_exported_bucket_is_imported_into_another_server() {
     let source = bucket_with_every_config("meta-source").await;
     let archive = source.get(&format!("/api/v1/bucket-metadata?bucket={BUCKET}")).await.body.to_vec();
     let target = TestServer::start("meta-target").await;
-    *target.app.cfg.kms.write() = Some(std::sync::Arc::new(*crate::internal::kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
+    *target.app.cells.cfg.kms.write() = Some(std::sync::Arc::new(*crate::internal::kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
     let imported = target.put("/api/v1/bucket-metadata", archive.clone()).await;
     assert_eq!(imported.status, 200, "{}", imported.text());
     let report = imported.json();

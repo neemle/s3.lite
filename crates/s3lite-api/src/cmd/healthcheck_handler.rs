@@ -137,10 +137,10 @@ async fn dependencies_ready(cfg: &ConfigState, rest_request: &RestReq) -> std::r
 pub(crate) async fn readiness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
     let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" {
         status_reply(200)
-    } else if let Some(resp) = busy(&app.cfg, &app.tele, &rest_request) {
+    } else if let Some(resp) = busy(&app.cells.cfg, &app.tele, &rest_request) {
         resp
     } else {
-        dependencies_ready(&app.cfg, &rest_request).await.map_or_else(|resp| resp, |()| status_reply(200))
+        dependencies_ready(&app.cells.cfg, &rest_request).await.map_or_else(|resp| resp, |()| status_reply(200))
     };
     named("health.Readiness", flag_offline(&app.infra, resp))
 }
@@ -148,6 +148,6 @@ pub(crate) async fn readiness_check_handler(app: &AppState, rest_request: RestRe
 // LivenessCheckHandler checks whether s3.lite is up. It differs from the readiness handler since a failing liveness
 // check causes pod restarts in K8S environments. Therefore, it does not contact external systems.
 pub(crate) async fn liveness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
-    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(&app.cfg, &app.tele, &rest_request).unwrap_or_else(|| status_reply(200)) };
+    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(&app.cells.cfg, &app.tele, &rest_request).unwrap_or_else(|| status_reply(200)) };
     named("health.Liveness", flag_offline(&app.infra, resp))
 }

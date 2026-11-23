@@ -74,7 +74,7 @@ use std::path::{Path, PathBuf};
 #[tokio::test]
 async fn a_bootstrap_event_is_recorded_and_goes_to_a_subscriber_of_the_bootstrap_trace() {
     let app = AppState::new();
-    *app.rt.local_node_name.write() = "node-1".to_string();
+    *app.cells.rt.local_node_name.write() = "node-1".to_string();
 
     bootstrap_trace_msg(&app, "nobody listens yet");
     assert_eq!(bootstrap_trace(&app, "formatting the drives", async { 7 }).await, 7, "the worker's result is handed back");
@@ -698,7 +698,7 @@ async fn a_bucket_is_made_again_only_on_the_drives_that_missed_it_and_could_take
 async fn healing_with_remove_leaves_alone_a_bucket_that_no_drive_has() {
     let server = TestServer::start("shared-heal-ghost").await;
     let options = admin_types::HealOpts { remove: true, ..Default::default() };
-    let result = heal_bucket_local(&server.app.infra.drives, &Ctx::background(), "ghost", options, &server.app.rt.sys_dirs()).await.unwrap();
+    let result = heal_bucket_local(&server.app.infra.drives, &Ctx::background(), "ghost", options, &server.app.cells.rt.sys_dirs()).await.unwrap();
     assert_eq!((result.bucket.as_str(), result.disk_count), ("ghost", 4));
     assert!(result.before.drives.iter().chain(result.after.drives.iter()).all(|drive| drive.state == admin_types::DRIVE_STATE_MISSING));
     assert_eq!(result.after.drives.len(), 4);
@@ -794,7 +794,7 @@ async fn a_bucket_that_was_deleted_and_is_made_again_is_listed_once_next_to_the_
     // The drives are asked directly: the object layer forgets the deletion of a bucket that is made again.
     make_bucket_local(&server.app.infra.drives, &ctx, "again", MakeBucketOptions::default()).await.unwrap();
 
-    let sys_dirs = server.app.rt.sys_dirs();
+    let sys_dirs = server.app.cells.rt.sys_dirs();
     let listed = list_buckets_local(&server.app.infra.drives, &ctx, BucketOptions { deleted: true, ..Default::default() }, &sys_dirs).await.unwrap();
     let mut names: Vec<&str> = listed.iter().map(|bucket| bucket.name.as_str()).collect();
     names.sort_unstable();

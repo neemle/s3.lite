@@ -38,7 +38,7 @@ pub(crate) fn proxy_to(app: &'static AppState, node: &HttpServer) {
     let mut endpoint = Endpoint::default();
     endpoint.url.scheme = "http".to_string();
     endpoint.url.host = node.base().trim_start_matches("http://").to_string();
-    *app.rt.proxy_endpoints.write() = vec![ProxyEndpoint { endpoint, transport: None }];
+    *app.cells.rt.proxy_endpoints.write() = vec![ProxyEndpoint { endpoint, transport: None }];
 }
 
 /// The host (`ip:port`) of the HTTP server.

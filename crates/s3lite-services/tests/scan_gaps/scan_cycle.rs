@@ -74,7 +74,7 @@ async fn a_node_with_one_drive_runs_its_cycles_and_keeps_no_record_of_the_scan_m
     let server = TestServer::start("gaps-cycle-single").await;
     server.make_bucket(BUCKET).await;
     server.put_object(BUCKET, "obj", b"data").await;
-    server.app.rt.is_erasure_sd.store(true, Ordering::SeqCst);
+    server.app.cells.rt.is_erasure_sd.store(true, Ordering::SeqCst);
     let stop = start_scanner(&server);
 
     run_until(&server, 2).await;

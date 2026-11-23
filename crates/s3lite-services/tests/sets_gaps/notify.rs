@@ -57,7 +57,7 @@ fn stream_of(entries: &[ReplicationMRF]) -> Vec<u8> {
 }
 
 fn local_backlog_file(cluster: &Cluster) -> std::path::PathBuf {
-    let node = cluster.server.app.rt.local_node_name_hex.read().clone();
+    let node = cluster.server.app.cells.rt.local_node_name_hex.read().clone();
     cluster.server.meta_path(0, &format!("buckets/.replication/mrf/{node}.bin"))
 }
 
@@ -91,7 +91,7 @@ fn mrf_requests(cluster: &Cluster, peer: usize) -> usize {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_replication_backlog_of_all_nodes_is_merged_into_one_stream_and_a_peer_that_fails_is_left_out() {
     let cluster = Cluster::start("sets-mrf-all", 2).await;
-    *cluster.server.app.rt.local_node_name.write() = "node-a:9000".to_string();
+    *cluster.server.app.cells.rt.local_node_name.write() = "node-a:9000".to_string();
     save_local_backlog(&cluster);
     cluster.rest_answer(0, PEER_REST_METHOD_GET_REPLICATION_MRF, 200, stream_of(&[entry("peer-a", "a.jpg", "v1", 1), entry("peer-a", "b.jpg", "v2", 2)]));
     // the second peer answers nothing
@@ -105,7 +105,7 @@ async fn the_replication_backlog_of_all_nodes_is_merged_into_one_stream_and_a_pe
 #[tokio::test(flavor = "multi_thread")]
 async fn the_replication_backlog_of_one_peer_is_asked_from_that_peer_only() {
     let cluster = Cluster::start("sets-mrf-peer", 2).await;
-    *cluster.server.app.rt.local_node_name.write() = "node-a:9000".to_string();
+    *cluster.server.app.cells.rt.local_node_name.write() = "node-a:9000".to_string();
     save_local_backlog(&cluster);
     cluster.rest_answer(0, PEER_REST_METHOD_GET_REPLICATION_MRF, 200, stream_of(&[entry("peer-a", "a.jpg", "v1", 1)]));
     cluster.rest_answer(1, PEER_REST_METHOD_GET_REPLICATION_MRF, 200, stream_of(&[entry("peer-b", "c.jpg", "v3", 0)]));
@@ -121,7 +121,7 @@ async fn the_replication_backlog_of_one_peer_is_asked_from_that_peer_only() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_replication_backlog_of_the_node_itself_is_asked_from_no_peer() {
     let cluster = Cluster::start("sets-mrf-local", 2).await;
-    *cluster.server.app.rt.local_node_name.write() = "node-a:9000".to_string();
+    *cluster.server.app.cells.rt.local_node_name.write() = "node-a:9000".to_string();
     save_local_backlog(&cluster);
     cluster.rest_answer(0, PEER_REST_METHOD_GET_REPLICATION_MRF, 200, stream_of(&[entry("peer-a", "a.jpg", "v1", 1)]));
 
@@ -134,7 +134,7 @@ async fn the_replication_backlog_of_the_node_itself_is_asked_from_no_peer() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caller_that_gives_up_stops_the_forwarding_of_the_replication_backlog() {
     let cluster = Cluster::start("sets-mrf-cancel", 1).await;
-    *cluster.server.app.rt.local_node_name.write() = "node-a:9000".to_string();
+    *cluster.server.app.cells.rt.local_node_name.write() = "node-a:9000".to_string();
     save_local_backlog(&cluster);
     let entries: Vec<ReplicationMRF> = (0..50).map(|number| entry("peer-a", &format!("object-{number}.jpg"), &format!("v{number}"), 0)).collect();
     cluster.rest_answer(0, PEER_REST_METHOD_GET_REPLICATION_MRF, 200, stream_of(&entries));

@@ -230,16 +230,16 @@ fn four(disk: &DiskInfo) -> Vec<Option<DiskInfo>> {
 #[test]
 fn an_object_fits_when_every_drive_has_room_and_the_fill_fraction_is_kept() {
     let state = AppState::new();
-    assert!(has_space_for(&state.rt, &four(&disk(1000, 100)), 100).unwrap());
-    assert!(!has_space_for(&state.rt, &four(&disk(1000, 100)), 4000).unwrap(), "more than the drives hold");
-    assert!(!has_space_for(&state.rt, &four(&disk(1000, 995)), 1).unwrap(), "above the fill fraction after the write");
+    assert!(has_space_for(&state.cells.rt, &four(&disk(1000, 100)), 100).unwrap());
+    assert!(!has_space_for(&state.cells.rt, &four(&disk(1000, 100)), 4000).unwrap(), "more than the drives hold");
+    assert!(!has_space_for(&state.cells.rt, &four(&disk(1000, 995)), 1).unwrap(), "above the fill fraction after the write");
 }
 
 #[test]
 fn an_object_of_unknown_size_is_assumed_to_be_large() {
     let state = AppState::new();
-    assert!(!has_space_for(&state.rt, &four(&disk(1 << 20, 0)), -1).unwrap());
-    assert!(has_space_for(&state.rt, &four(&disk(1 << 40, 0)), -1).unwrap());
+    assert!(!has_space_for(&state.cells.rt, &four(&disk(1 << 20, 0)), -1).unwrap());
+    assert!(has_space_for(&state.cells.rt, &four(&disk(1 << 40, 0)), -1).unwrap());
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn drives_whose_used_space_leaves_too_little_in_total_refuse_the_object() {
     let state = AppState::new();
     let mut crowded = disk(1 << 30, 0);
     crowded.used = (1 << 30) - 10;
-    assert!(!has_space_for(&state.rt, &four(&crowded), 25).unwrap(), "each drive has room by its free bytes, the sum of the free space is short");
+    assert!(!has_space_for(&state.cells.rt, &four(&crowded), 25).unwrap(), "each drive has room by its free bytes, the sum of the free space is short");
 }
 
 #[test]
@@ -256,12 +256,12 @@ fn drives_short_of_free_space_or_inodes_refuse_the_object() {
     let mut tight = disk(1000, 0);
     tight.free = 10;
     let mixed = vec![Some(disk(1000, 0)), Some(disk(1000, 0)), Some(disk(1000, 0)), Some(tight)];
-    assert!(!has_space_for(&state.rt, &mixed, 100).unwrap(), "one drive cannot take its share");
+    assert!(!has_space_for(&state.cells.rt, &mixed, 100).unwrap(), "one drive cannot take its share");
     let mut few_inodes = disk(1000, 0);
     few_inodes.free_inodes = 10;
-    assert!(!has_space_for(&state.rt, &four(&few_inodes), 1).unwrap());
-    state.rt.is_erasure_sd.store(true, std::sync::atomic::Ordering::SeqCst);
-    assert!(has_space_for(&state.rt, &four(&few_inodes), 1).unwrap(), "single-drive mode does not count inodes");
+    assert!(!has_space_for(&state.cells.rt, &four(&few_inodes), 1).unwrap());
+    state.cells.rt.is_erasure_sd.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(has_space_for(&state.cells.rt, &four(&few_inodes), 1).unwrap(), "single-drive mode does not count inodes");
 }
 
 #[test]
@@ -273,9 +273,9 @@ fn without_a_majority_of_usable_drives_the_space_cannot_be_told() {
     let mut empty = disk(1000, 0);
     empty.total = 0;
     let unusable = vec![None, Some(failing), Some(empty), Some(disk(1000, 0))];
-    let error = has_space_for(&state.rt, &unusable, 1).unwrap_err();
+    let error = has_space_for(&state.cells.rt, &unusable, 1).unwrap_err();
     assert!(error.to_string().contains("need 3, found 1"), "{error}");
-    assert!(has_space_for(&state.rt, &[], 1).is_err());
+    assert!(has_space_for(&state.cells.rt, &[], 1).is_err());
 }
 
 #[tokio::test]
@@ -347,10 +347,10 @@ async fn disk_infos_keep_their_place_and_leave_out_drives_that_are_missing() {
 fn the_compression_filter_reads_the_configuration_of_the_node() {
     let state = AppState::new();
     let text = headers(&[("content-type", "text/plain")]);
-    assert!(!is_compressible(&state.cfg, &text, "a.txt"), "compression is off by default");
-    *state.cfg.compress_config.write() = compression(true, &[], &[]);
-    assert!(is_compressible(&state.cfg, &text, "a.txt"));
-    assert!(!is_compressible(&state.cfg, &text, "a.zip"));
+    assert!(!is_compressible(&state.cells.cfg, &text, "a.txt"), "compression is off by default");
+    *state.cells.cfg.compress_config.write() = compression(true, &[], &[]);
+    assert!(is_compressible(&state.cells.cfg, &text, "a.txt"));
+    assert!(!is_compressible(&state.cells.cfg, &text, "a.zip"));
 }
 
 #[test]

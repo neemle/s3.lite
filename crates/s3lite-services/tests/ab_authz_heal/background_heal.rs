@@ -224,7 +224,7 @@ async fn no_drive_of_a_fresh_server_needs_healing() {
 // ----------------------------------------------------------------------------- the heal of one drive
 
 fn first_endpoint(server: &TestServer) -> Endpoint {
-    server.app.rt.endpoints.read()[0].endpoints[0].clone()
+    server.app.cells.rt.endpoints.read()[0].endpoints[0].clone()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -57,11 +57,11 @@ async fn a_removal_that_cannot_be_saved_is_an_error() {
 async fn a_peer_that_cannot_write_refuses_the_changes_of_the_setup() {
     let Linked { first, second, .. } = linked("disk-peer").await;
     lose_write_quorum(&second);
-    let edit = pb::PeerInfo { deployment_id: first.server.app.rt.deployment_id(), endpoint: first.endpoint(), ..Default::default() };
+    let edit = pb::PeerInfo { deployment_id: first.server.app.cells.rt.deployment_id(), endpoint: first.endpoint(), ..Default::default() };
     assert!(rpc(&second).edit_peer(edit).await.is_err());
     let newer = pb::StateRequest { peers: Default::default(), updated_at: Some(pb::Time { seconds: 4_000_000_000, nanos: 0 }) };
     assert!(rpc(&second).edit_state(newer).await.is_err());
-    let unlink = pb::RemoveRequest { requesting_deployment_id: first.server.app.rt.deployment_id(), site_names: vec!["site-a".to_string()], remove_all: false };
+    let unlink = pb::RemoveRequest { requesting_deployment_id: first.server.app.cells.rt.deployment_id(), site_names: vec!["site-a".to_string()], remove_all: false };
     assert!(rpc(&second).remove_peer(unlink).await.is_err());
 }
 

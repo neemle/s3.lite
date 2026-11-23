@@ -98,11 +98,11 @@ async fn a_node_with_a_healing_drive_says_how_many_in_a_maintenance_check() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_kms_that_cannot_make_a_key_fails_the_readiness_probe() {
     let server = TestServer::start("health-kms").await;
-    *server.app.cfg.kms.write() = Some(Arc::new(*kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(*kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
     assert_eq!(probe(server.app, "GET", HEALTH_CHECK_READINESS_PATH).await.status, 200, "a KMS that makes keys is ready");
     let mut broken = kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS");
     broken.default_key = "a-key-it-does-not-have".to_string();
-    *server.app.cfg.kms.write() = Some(Arc::new(*broken));
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(*broken));
     let get = probe(server.app, "GET", HEALTH_CHECK_READINESS_PATH).await;
     assert_eq!((get.status, get.body.as_str()), (404, r#"{"error":"key with given key ID does not exist"}"#));
     let head = probe(server.app, "HEAD", HEALTH_CHECK_READINESS_PATH).await;
@@ -112,9 +112,9 @@ async fn a_kms_that_cannot_make_a_key_fails_the_readiness_probe() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_etcd_that_does_not_answer_fails_the_readiness_probe() {
     let server = TestServer::start("health-etcd").await;
-    *server.app.cfg.etcd_client.write() = Some(Arc::new(EtcdClient::with_backend(Arc::new(Etcd { answers: true }), "/test/")));
+    *server.app.cells.cfg.etcd_client.write() = Some(Arc::new(EtcdClient::with_backend(Arc::new(Etcd { answers: true }), "/test/")));
     assert_eq!(probe(server.app, "GET", HEALTH_CHECK_READINESS_PATH).await.status, 200, "an etcd that answers is ready");
-    *server.app.cfg.etcd_client.write() = Some(Arc::new(EtcdClient::with_backend(Arc::new(Etcd { answers: false }), "/test/")));
+    *server.app.cells.cfg.etcd_client.write() = Some(Arc::new(EtcdClient::with_backend(Arc::new(Etcd { answers: false }), "/test/")));
     let get = probe(server.app, "GET", HEALTH_CHECK_READINESS_PATH).await;
     assert_eq!(get.status / 100, 5, "{}", get.body);
     assert!(get.body.contains("no leader"), "{}", get.body);

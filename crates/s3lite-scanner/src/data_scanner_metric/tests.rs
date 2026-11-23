@@ -42,7 +42,7 @@ fn every_measurement_adds_to_the_count_of_its_metric_and_the_realtime_ones_to_th
 #[tokio::test]
 async fn a_trace_metric_is_published_to_the_scanner_subscribers() {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    *app.rt.local_node_name.write() = "node1:9000".to_string();
+    *app.cells.rt.local_node_name.write() = "node1:9000".to_string();
     let (sender, mut received) = tokio::sync::mpsc::channel(4);
     let done = tokio_util::sync::CancellationToken::new();
     app.tele.trace.subscribe(admin_types::TRACE_SCANNER, sender, done.clone(), None).expect("subscribed");
@@ -74,13 +74,13 @@ fn the_ilm_actions_are_counted_by_action_and_none_or_unknown_actions_are_ignored
 fn the_paths_the_drives_are_scanning_come_and_go_with_their_updaters() {
     let app = AppState::new();
     let metrics = ScannerMetrics::default();
-    *app.rt.local_node_name.write() = "node1".to_string();
+    *app.cells.rt.local_node_name.write() = "node1".to_string();
     assert_eq!(metrics.active_drives(), 0);
     let (update, finish) = metrics.current_path_updater("/drive1", "bucket");
     let (other_update, other_finish) = metrics.current_path_updater("/drive2", "other");
     assert_eq!(metrics.active_drives(), 2);
     update("bucket/dir");
-    let mut paths = metrics.get_current_paths(&app.rt);
+    let mut paths = metrics.get_current_paths(&app.cells.rt);
     paths.sort();
     assert_eq!(paths, ["node1/drive1/bucket/dir", "node1/drive2/other"]);
     other_update("other/x");
@@ -94,13 +94,13 @@ fn the_report_lists_the_cycle() {
     let app = AppState::new();
     let metrics = ScannerMetrics::default();
     assert!(metrics.get_cycle().is_none());
-    assert_eq!(metrics.report(&app.rt).current_cycle, 0);
+    assert_eq!(metrics.report(&app.cells.rt).current_cycle, 0);
 
     let cycle = CurrentScannerCycle { current: 4, next: 5, started: Timestamp::now(), cycle_completed: vec![Timestamp::now()] };
     metrics.set_cycle(Some(&cycle));
     assert_eq!(metrics.get_cycle().unwrap().current, 4);
 
-    let report = metrics.report(&app.rt);
+    let report = metrics.report(&app.cells.rt);
     assert_eq!(report.current_cycle, 4);
     assert_eq!(report.cycles_completed_at.len(), 1);
     metrics.set_cycle(None);
@@ -116,7 +116,7 @@ fn the_report_lists_the_active_paths_and_the_operations_that_happened() {
     let (update, _finish) = metrics.current_path_updater("/drive1", "bucket");
     update("bucket/dir");
 
-    let report = metrics.report(&app.rt);
+    let report = metrics.report(&app.cells.rt);
     assert_eq!(report.life_time_ops.get("ApplyAll"), Some(&1));
     assert!(report.last_minute.actions.contains_key("ApplyAll"));
     assert_eq!(report.life_time_ilm.values().copied().sum::<u64>(), 3);

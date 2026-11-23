@@ -64,12 +64,12 @@ fn the_deps_of_a_state_read_its_node_facts_and_its_settings_through_ports_that_f
     let state = own_state();
     let deps = ObjectLayerDeps::from_state(state);
     assert!(!deps.node.is_dist_erasure() && deps.node.local_node_name().is_empty() && deps.node.deployment_id().is_empty());
-    *state.rt.local_node_name.write() = "node-1:9000".to_string();
-    state.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    *state.cells.rt.local_node_name.write() = "node-1:9000".to_string();
+    state.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     deps.deployment.record_deployment_id("deployment-1");
     assert_eq!((deps.node.local_node_name(), deps.node.is_dist_erasure(), deps.node.deployment_id()), ("node-1:9000".to_string(), true, "deployment-1".to_string()));
     let before = deps.drive_config.snapshot().get_max_timeout();
-    state.cfg.drive_config.write().max_timeout = before + std::time::Duration::from_secs(1);
+    state.cells.cfg.drive_config.write().max_timeout = before + std::time::Duration::from_secs(1);
     assert_eq!(deps.drive_config.snapshot().get_max_timeout(), before + std::time::Duration::from_secs(1), "a reload is seen by the view");
 }
 
@@ -80,9 +80,9 @@ fn the_host_ports_of_a_state_are_copies_of_references_that_see_the_state_change(
     let host = HostPorts::of(state);
     let copy = host;
     assert_eq!(host.region(), "");
-    state.cfg.site.write().region = "eu-west-1".to_string();
-    state.rt.is_tls.store(true, Ordering::SeqCst);
-    *state.rt.srv_port.write() = "9443".to_string();
+    state.cells.cfg.site.write().region = "eu-west-1".to_string();
+    state.cells.rt.is_tls.store(true, Ordering::SeqCst);
+    *state.cells.rt.srv_port.write() = "9443".to_string();
     assert_eq!((copy.region(), copy.node.is_tls(), copy.node.srv_port()), ("eu-west-1".to_string(), true, "9443".to_string()));
     assert!(copy.kms.is_none() && copy.dns.is_none(), "the slots are empty until the boot code installs them");
     assert!(copy.api.snapshot().permit_root_access(), "the API configuration starts with root access permitted");

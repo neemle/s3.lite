@@ -108,7 +108,7 @@ fn proxy_endpoint(address: &str, is_local: bool) -> ProxyEndpoint {
 async fn a_call_is_proxied_to_the_node_a_token_or_a_host_names() {
     let target = target_node().await;
     let source = fresh();
-    *source.rt.proxy_endpoints.write() = vec![proxy_endpoint("127.0.0.1:9", true), proxy_endpoint(target.address(), false), proxy_endpoint("127.0.0.1:9", false)];
+    *source.cells.rt.proxy_endpoints.write() = vec![proxy_endpoint("127.0.0.1:9", true), proxy_endpoint(target.address(), false), proxy_endpoint("127.0.0.1:9", false)];
     let call = call_on(source, get("/api/v1/info"));
 
     let reply = call.proxy_by_node(1, false).await.expect("the other node answers");

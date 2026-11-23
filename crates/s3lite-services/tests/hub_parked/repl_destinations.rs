@@ -69,7 +69,7 @@ async fn a_destination_at_the_port_of_this_server_is_reported_as_the_server_itse
     assert!(!same && error.code.is_empty());
 
     let port = bed.remote.endpoint().rsplit(':').next().expect("a port").to_string();
-    *bed.server.app.rt.srv_port.write() = port;
+    *bed.server.app.cells.rt.srv_port.write() = port;
     let (same, error) = validate(&bed, &config, None).await;
     assert!(same, "the endpoint is a local one on the port of the server");
     assert!(error.code.is_empty());

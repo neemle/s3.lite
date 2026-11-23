@@ -81,12 +81,12 @@ impl Gateway {
     pub(crate) async fn start(setup: Setup) -> Gateway {
         let state: &'static AppState = Box::leak(Box::new(AppState::new()));
         *state.iam.active_cred.write() = auth::Credentials { access_key: ROOT_ACCESS.to_string(), secret_key: ROOT_SECRET.to_string(), ..Default::default() };
-        state.rt.is_tls.store(setup.tls, Ordering::SeqCst);
-        state.rt.server_ctxt.write().strict_s3_compat = true;
-        *state.rt.domain_names.write() = setup.domains.iter().map(|domain| domain.to_string()).collect();
+        state.cells.rt.is_tls.store(setup.tls, Ordering::SeqCst);
+        state.cells.rt.server_ctxt.write().strict_s3_compat = true;
+        *state.cells.rt.domain_names.write() = setup.domains.iter().map(|domain| domain.to_string()).collect();
         if setup.kms {
             let secret = format!("gateway-key:{}", base64::engine::general_purpose::STANDARD.encode([7u8; 32]));
-            state.cfg.kms.svc_set(Some(Arc::from(kms::parse_secret_key(&secret).expect("static key"))));
+            state.cells.cfg.kms.svc_set(Some(Arc::from(kms::parse_secret_key(&secret).expect("static key"))));
         }
         let mut objects = Self::install_object_layer(state).await;
         let faulty = setup.faulty.then(|| FaultyObjects::install(state));
@@ -94,14 +94,14 @@ impl Gateway {
             objects = faulty.clone();
         }
         Self::wire(state);
-        init_help(&state.rt);
+        init_help(&state.cells.rt);
         let ctx = Ctx::background();
-        let config = state.cfg.config_sys.read().clone().expect("config system");
+        let config = state.cells.cfg.config_sys.read().clone().expect("config system");
         config.initialize(&*objects).await.expect("server config");
-        state.cfg.site.write().region = setup.region.to_string();
+        state.cells.cfg.site.write().region = setup.region.to_string();
         {
             // the configuration loaded above resets the settings of compression
-            let mut compress = state.cfg.compress_config.write();
+            let mut compress = state.cells.cfg.compress_config.write();
             compress.enabled = setup.compression;
             compress.allow_encrypted = setup.compression;
         }
@@ -124,10 +124,10 @@ impl Gateway {
         merge_disks_layout_from_args(&drives, 0, &mut context).expect("disk layout");
         let (endpoints, _) =
             create_server_endpoints("127.0.0.1:9000", &context.layout.pools, context.layout.legacy, &EndpointCtx::default()).expect("endpoints");
-        *state.rt.endpoints.write() = endpoints.clone();
-        *state.rt.nodes.write() = endpoints.get_nodes();
-        state.rt.is_erasure.store(true, Ordering::SeqCst);
-        state.rt.is_cicd.store(true, Ordering::SeqCst);
+        *state.cells.rt.endpoints.write() = endpoints.clone();
+        *state.cells.rt.nodes.write() = endpoints.get_nodes();
+        state.cells.rt.is_erasure.store(true, Ordering::SeqCst);
+        state.cells.rt.is_cicd.store(true, Ordering::SeqCst);
         let deps = ObjectLayerDeps::from_state(state);
         let parts = new_erasure_server_pools(&Ctx::background(), endpoints, deps).await.expect("object layer");
         parts.install(state)
@@ -136,20 +136,20 @@ impl Gateway {
     /// The service shells of the boot of `s3lite-app`, in its order.
     fn wire(state: &'static AppState) {
         metacache_of(state);
-        *state.repl.bucket_monitor.write() = Some(kernel_bandwidth::new_monitor(Ctx::background().to_token(), total_node_count(&state.rt) as u64));
-        *state.notify.notification_sys.write() = Some(new_notification_handle(state.rt.endpoints.read().clone(), state));
+        *state.repl.bucket_monitor.write() = Some(kernel_bandwidth::new_monitor(Ctx::background().to_token(), total_node_count(&state.cells.rt) as u64));
+        *state.notify.notification_sys.write() = Some(new_notification_handle(state.cells.rt.endpoints.read().clone(), state));
         *state.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&Ctx::background(), state)));
         *state.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(state)));
-        *state.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(state)));
+        *state.cells.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(state)));
         *state.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(state)));
         *state.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&state.buckets.bucket_metadata_sys)));
-        state.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&state.buckets.bucket_metadata_sys, &state.tele, &state.rt)));
+        state.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&state.buckets.bucket_metadata_sys, &state.tele, &state.cells.rt)));
         *state.buckets.bucket_sse_config_sys.write() = Some(Arc::new(*new_bucket_sse_config_sys(&state.buckets.bucket_metadata_sys)));
         install_request_auth(&state.iam);
         *state.buckets.bucket_object_lock_sys.write() = Some(Arc::new(new_bucket_object_lock_sys_over(&state.buckets.bucket_metadata_sys)));
         *state.buckets.bucket_quota_sys.write() =
             Some(Arc::new(new_bucket_quota_sys_over(&state.buckets.bucket_metadata_sys, state.buckets.bucket_storage_cache.clone(), &state.infra)));
-        *state.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&state.buckets.bucket_metadata_sys, &state.rt)));
+        *state.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&state.buckets.bucket_metadata_sys, &state.cells.rt)));
         install_site_replication(state);
         *state.repl.bucket_target_sys.write() = Some(new_bucket_target_sys(Ctx::background(), state));
         *state.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(state)));

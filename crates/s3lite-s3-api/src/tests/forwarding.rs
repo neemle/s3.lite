@@ -22,9 +22,9 @@ struct Sites {
 /// A local site that knows the remote one as a peer of its site replication, and a bucket of that name on the remote.
 async fn sites() -> Sites {
     let remote = Remote::start(Setup::bare()).await;
-    remote.gateway.state.rt.deployment_id_ptr.store(Some(Arc::new(REMOTE_SITE.to_string())));
+    remote.gateway.state.cells.rt.deployment_id_ptr.store(Some(Arc::new(REMOTE_SITE.to_string())));
     let local: &'static Gateway = Box::leak(Box::new(Gateway::start(Setup::bare()).await));
-    local.state.rt.deployment_id_ptr.store(Some(Arc::new("local-site".to_string())));
+    local.state.cells.rt.deployment_id_ptr.store(Some(Arc::new("local-site".to_string())));
     let peers = site_replication_system(&local.state.repl);
     *peers.enabled.write() = true;
     peers.state.write().peers.insert(

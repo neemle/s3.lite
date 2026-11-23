@@ -33,7 +33,7 @@ pub struct AuthCtx<'a> {
 impl<'a> AuthCtx<'a> {
     /// The three contexts of one state.
     pub fn of(app: &'a AppState) -> Self {
-        AuthCtx { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, rt: &app.rt, infra: &app.infra, tele: &app.tele, host: crate::cmd::HostPorts::of(app) }
+        AuthCtx { iam: &app.iam, cfg: &app.cells.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, rt: &app.cells.rt, infra: &app.infra, tele: &app.tele, host: crate::cmd::HostPorts::of(app) }
     }
 }
 

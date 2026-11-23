@@ -160,7 +160,7 @@ async fn a_panic_of_a_handler_is_an_s3_error_document() {
 async fn the_throttle_answers_with_its_limits_and_gives_the_slot_back() {
     let (state, stack) = stack_of();
     let pool = Arc::new(RequestsPool::new(3));
-    state.cfg.api_config.mu.write().requests_pool = Some(pool.clone());
+    state.cells.cfg.api_config.mu.write().requests_pool = Some(pool.clone());
     let response = stack.clone().oneshot(request(Method::PATCH, "/photos/cat.png", &[])).await.unwrap();
     assert_eq!(response.headers()["x-ratelimit-limit"], "3");
     drop(response);

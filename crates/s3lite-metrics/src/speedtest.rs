@@ -59,7 +59,7 @@ struct ObjectSpeedTest {
 
 impl ObjectSpeedTest {
     fn new(app: &'static AppState, ctx: CancellationToken, options: SpeedTestOpts, sender: mpsc::Sender<admin_types::SpeedTestResult>) -> Self {
-        let concurrency = if options.autotune { autotuned_start_concurrency(&app.rt, options.concurrency_start) } else { options.concurrency_start };
+        let concurrency = if options.autotune { autotuned_start_concurrency(&app.cells.rt, options.concurrency_start) } else { options.concurrency_start };
         Self { app, host: HostPorts::of(app), options, ctx, sender, concurrency, throughput_highest_get: 0, throughput_highest_put: 0, throughput_highest_results: Vec::new() }
     }
 

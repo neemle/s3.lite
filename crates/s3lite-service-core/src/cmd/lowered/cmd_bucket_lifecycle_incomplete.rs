@@ -164,7 +164,7 @@ impl IlmExpiryReport<'_> {
         let mut tags = new_lifecycle_audit_event(self.source, self.event.clone()).tags();
         tags.insert("version-id".to_string(), object.version_id.clone());
         tags.insert("ilm-incomplete-reason".to_string(), reason);
-        audit_log_internal(&self.app.rt, self.ctx, AuditLogOptions {
+        audit_log_internal(&self.app.cells.rt, self.ctx, AuditLogOptions {
             event: ILM_EXPIRY.to_string(),
             api_name: "ILMExpiry".to_string(),
             bucket: object.bucket.clone(),

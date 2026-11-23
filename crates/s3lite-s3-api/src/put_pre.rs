@@ -98,7 +98,7 @@ pub(crate) fn install(writer: &Write, options: &mut ObjectOptions, mode: Mode) -
 }
 
 fn callback(writer: &Write, options: &ObjectOptions, mode: Mode, verdict: Verdict) -> CheckPreconditionFn {
-    let (head, ctx, options, config) = (Arc::new(writer.head.clone()), writer.cx.ctx.clone(), options.clone(), &writer.state.cfg);
+    let (head, ctx, options, config) = (Arc::new(writer.head.clone()), writer.cx.ctx.clone(), options.clone(), &writer.state.cells.cfg);
     Arc::new(move |oi: ObjectInfo| {
         let (head, ctx, options, verdict) = (head.clone(), ctx.clone(), options.clone(), verdict.clone());
         Box::pin(async move {

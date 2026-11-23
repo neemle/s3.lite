@@ -70,7 +70,7 @@ async fn the_metrics_stream_sends_the_asked_number_of_reports() {
 async fn the_locks_are_listed_and_released_only_by_a_distributed_server() {
     let server = TestServer::start("ops-locks").await;
     assert_eq!(server.get("/api/v1/locks").await.status, 404, "a server of one node has no lock table to show");
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     *server.app.infra.lock_server.write() = Some(std::sync::Arc::new(LocalLocker::new(server.app)));
     let listed = server.get("/api/v1/locks").await;
     assert_eq!((listed.status, listed.text().as_str()), (200, "null"));
@@ -110,7 +110,7 @@ async fn the_health_info_reports_every_kind_of_data_it_is_asked_for() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_network_test_of_a_cluster_runs_with_the_node_alone() {
     let server = TestServer::start("ops-netperf").await;
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let reply = server.post("/api/v1/speedtest/net?duration=1s", "").await;
     assert_eq!(reply.status, 200, "{}", reply.text());
 }

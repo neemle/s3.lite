@@ -5,7 +5,7 @@ use s3lite_services::cmd::*;
 use s3lite_services::internal::config;
 
 fn parsed(lines: &[&str]) -> config::Config {
-    init_help(&AppState::new().rt);
+    init_help(&AppState::new().cells.rt);
     let defaults = config::DEFAULT_KVS.read().clone();
     let mut test_config = config::new();
     for line in lines {
@@ -24,7 +24,7 @@ async fn compression_lands_in_the_given_state_only() {
     let ctx = Ctx::background();
     let test_config = parsed(&["compression enable=on extensions=.zzz"]);
     ConfigApplier::new(&state).apply_with(&apply(&ctx, &test_config), config::COMPRESSION_SUB_SYS).await.unwrap();
-    let got = state.cfg.compress_config.read().clone();
+    let got = state.cells.cfg.compress_config.read().clone();
     assert!(got.enabled);
     assert_eq!(got.extensions, vec![".zzz".to_string()]);
 }
@@ -37,7 +37,7 @@ async fn the_server_config_records_the_applied_sub_system() {
     let applier = ConfigApplier::new(&state);
     applier.set_server_config(config::new());
     applier.apply_with(&apply(&ctx, &test_config), config::COMPRESSION_SUB_SYS).await.unwrap();
-    let stored = state.cfg.server_config.read().clone().expect("server config installed");
+    let stored = state.cells.cfg.server_config.read().clone().expect("server config installed");
     assert_eq!(stored.kv(config::COMPRESSION_SUB_SYS, config::DEFAULT).get_value("extensions"), ".zzz");
 }
 
@@ -48,13 +48,13 @@ async fn an_invalid_compression_config_aborts_before_the_server_config_is_touche
     let test_config = parsed(&["compression enable=notabool"]);
     let applier = ConfigApplier::new(&state);
     applier.set_server_config(config::new());
-    let before = state.cfg.server_config.read().clone().unwrap();
+    let before = state.cells.cfg.server_config.read().clone().unwrap();
     let error = applier.apply_with(&apply(&ctx, &test_config), config::COMPRESSION_SUB_SYS).await.unwrap_err();
     assert!(error.to_string().contains("Unable to setup Compression"), "{error}");
-    let after = state.cfg.server_config.read().clone().unwrap();
+    let after = state.cells.cfg.server_config.read().clone().unwrap();
     let key = |server_config: &config::Config| server_config.kv(config::COMPRESSION_SUB_SYS, config::DEFAULT).get_value("enable");
     assert_eq!(key(&before), key(&after));
-    assert!(!state.cfg.compress_config.read().enabled);
+    assert!(!state.cells.cfg.compress_config.read().enabled);
 }
 
 #[tokio::test]
@@ -66,7 +66,7 @@ async fn a_soft_error_is_returned_after_the_server_config_was_updated() {
     applier.set_server_config(config::new());
     let error = applier.apply_with(&apply(&ctx, &test_config), config::BATCH_SUB_SYS).await.unwrap_err();
     assert!(error.to_string().contains("Unable to apply batch config"), "{error}");
-    let stored = state.cfg.server_config.read().clone().unwrap();
+    let stored = state.cells.cfg.server_config.read().clone().unwrap();
     assert_eq!(stored.kv(config::BATCH_SUB_SYS, config::DEFAULT).get_value("replication_workers_wait"), "-1s");
 }
 
@@ -78,7 +78,7 @@ async fn a_sub_system_without_a_dynamic_handler_only_records_the_server_config()
     let applier = ConfigApplier::new(&state);
     applier.set_server_config(config::new());
     applier.apply_with(&apply(&ctx, &test_config), config::SITE_SUB_SYS).await.unwrap();
-    let stored = state.cfg.server_config.read().clone().unwrap();
+    let stored = state.cells.cfg.server_config.read().clone().unwrap();
     assert_eq!(stored.kv(config::SITE_SUB_SYS, config::DEFAULT).get_value("name"), "lane2");
 }
 
@@ -88,6 +88,6 @@ async fn two_appliers_over_two_states_do_not_share_anything() {
     let ctx = Ctx::background();
     let test_config = parsed(&["compression enable=on"]);
     ConfigApplier::new(&app_state).apply_with(&apply(&ctx, &test_config), config::COMPRESSION_SUB_SYS).await.unwrap();
-    assert!(app_state.cfg.compress_config.read().enabled);
-    assert!(!second_app_state.cfg.compress_config.read().enabled);
+    assert!(app_state.cells.cfg.compress_config.read().enabled);
+    assert!(!second_app_state.cells.cfg.compress_config.read().enabled);
 }

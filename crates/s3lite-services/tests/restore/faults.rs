@@ -179,7 +179,7 @@ async fn a_convergence_stops_where_someone_else_changed_the_version() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_drive_that_lost_the_version_is_left_out_of_the_publication_and_the_convergence() {
     let (node, data) = node_with_object("faults-drive-lost-version").await;
-    let paths = node.server.app.rt.endpoints.read().local_disks_paths();
+    let paths = node.server.app.cells.rt.endpoints.read().local_disks_paths();
     std::fs::remove_dir_all(std::path::Path::new(&paths[3]).join(BUCKET).join("o")).expect("the object is gone from one drive");
     node.faults.inject(Rule::failing(Op::RenameData, 0));
     node.faults.inject(Rule::failing(Op::RenameData, 1));

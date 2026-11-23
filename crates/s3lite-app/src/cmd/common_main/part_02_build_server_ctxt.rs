@@ -93,31 +93,31 @@ pub(crate) fn handle_common_args(app: App, ctxt: ServerCtxt) -> BootResult<()> {
 
     set_server_host_port(app, &address)?;
 
-    *app.rt.srv_addr.write() = address;
+    *app.cells.rt.srv_addr.write() = address;
 
-    *app.rt.config_dir.write() = new_config_dir(&app.rt.default_config_dir.get_value()).or_boot_error("Unable to initialize the config directory")?;
+    *app.cells.rt.config_dir.write() = new_config_dir(&app.cells.rt.default_config_dir.get_value()).or_boot_error("Unable to initialize the config directory")?;
     init_certs_dirs(app, &ctxt.certs_dir)?;
 
-    mkdir_all_ignore_perm(&app.rt.certs_ca_dir.read().get_value()).or_boot_error(format!("Unable to create certs CA directory at {}", app.rt.certs_ca_dir.read().get_value()).as_str())
+    mkdir_all_ignore_perm(&app.cells.rt.certs_ca_dir.read().get_value()).or_boot_error(format!("Unable to create certs CA directory at {}", app.cells.rt.certs_ca_dir.read().get_value()).as_str())
 }
 
 /// The host and the port of the S3 address; port 0 selects a free port.
 fn set_server_host_port(app: App, address: &str) -> BootResult<()> {
     let (host, port) = must_split_host_port(address);
-    *app.rt.srv_host.write() = host;
-    *app.rt.srv_port.write() = port;
-    if *app.rt.srv_port.read() == "0" {
-        *app.rt.srv_port.write() = xnet::get_free_port().or_boot_error("Unable to get free port for S3 API on the host")?.string();
-        app.rt.dynamic_api_port.store(true, Ordering::SeqCst);
+    *app.cells.rt.srv_host.write() = host;
+    *app.cells.rt.srv_port.write() = port;
+    if *app.cells.rt.srv_port.read() == "0" {
+        *app.cells.rt.srv_port.write() = xnet::get_free_port().or_boot_error("Unable to get free port for S3 API on the host")?.string();
+        app.cells.rt.dynamic_api_port.store(true, Ordering::SeqCst);
     }
     Ok(())
 }
 
 /// Set the certs and CAs directories.
 fn init_certs_dirs(app: App, certs_dir: &str) -> BootResult<()> {
-    let directory = if certs_dir.is_empty() { app.rt.default_certs_dir.get_value() } else { certs_dir.to_string() };
-    *app.rt.certs_dir.write() = new_config_dir(&directory).or_boot_error("Unable to initialize the certs directory")?;
-    *app.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.certs_dir.read().get_value()).join(CERTS_CA_DIR).to_string_lossy().to_string() });
+    let directory = if certs_dir.is_empty() { app.cells.rt.default_certs_dir.get_value() } else { certs_dir.to_string() };
+    *app.cells.rt.certs_dir.write() = new_config_dir(&directory).or_boot_error("Unable to initialize the certs directory")?;
+    *app.cells.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.cells.rt.certs_dir.read().get_value()).join(CERTS_CA_DIR).to_string_lossy().to_string() });
     Ok(())
 }
 

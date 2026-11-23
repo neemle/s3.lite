@@ -191,7 +191,7 @@ fn split_and_trim(text: &str) -> Vec<String> {
 /// with credentials, any method and any requested header are allowed. A request the bucket rules govern is left alone.
 pub(crate) fn global_layer(state: &'static AppState) -> CorsLayer {
     let allowed = move |origin: &HeaderValue, parts: &http::request::Parts| {
-        parts.extensions.get::<BucketGoverned>().is_none() && origin.to_str().is_ok_and(|origin_value| origin_allowed(&state.cfg, origin_value))
+        parts.extensions.get::<BucketGoverned>().is_none() && origin.to_str().is_ok_and(|origin_value| origin_allowed(&state.cells.cfg, origin_value))
     };
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(allowed))

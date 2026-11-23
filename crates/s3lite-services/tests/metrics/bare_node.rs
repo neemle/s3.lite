@@ -6,8 +6,8 @@ use s3lite_services::cmd::*;
 
 fn bare() -> &'static AppState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    *app.rt.local_node_name.write() = NODE_NAME.to_string();
-    *app.rt.srv_addr.write() = NODE_NAME.to_string();
+    *app.cells.rt.local_node_name.write() = NODE_NAME.to_string();
+    *app.cells.rt.srv_addr.write() = NODE_NAME.to_string();
     app
 }
 

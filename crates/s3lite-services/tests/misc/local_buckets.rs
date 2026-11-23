@@ -12,7 +12,7 @@ async fn make(server: &TestServer, name: &str, force_create: bool) -> anyhow::Re
 }
 
 async fn info(server: &TestServer, name: &str, deleted: bool) -> anyhow::Result<BucketInfo> {
-    get_bucket_info_local(&server.app.infra.drives, &Ctx::background(), name, BucketOptions { deleted, ..Default::default() }, &server.app.rt.sys_dirs()).await
+    get_bucket_info_local(&server.app.infra.drives, &Ctx::background(), name, BucketOptions { deleted, ..Default::default() }, &server.app.cells.rt.sys_dirs()).await
 }
 
 async fn remove(server: &TestServer, name: &str) -> anyhow::Result<()> {
@@ -70,7 +70,7 @@ async fn the_listing_names_the_buckets_and_the_deleted_ones_on_request() {
     delete_through_object_layer(&server, "dropped").await;
     let list = |deleted: bool| {
         let drives = &server.app.infra.drives;
-        let sys_dirs = server.app.rt.sys_dirs();
+        let sys_dirs = server.app.cells.rt.sys_dirs();
         async move {
             let mut names: Vec<(String, bool)> = list_buckets_local(drives, &Ctx::background(), BucketOptions { deleted, ..Default::default() }, &sys_dirs)
                 .await
@@ -87,7 +87,7 @@ async fn the_listing_names_the_buckets_and_the_deleted_ones_on_request() {
 }
 
 async fn heal(server: &TestServer, name: &str, options: HealOpts) -> admin_types::HealResultItem {
-    heal_bucket_local(&server.app.infra.drives, &Ctx::background(), name, options, &server.app.rt.sys_dirs()).await.expect("heal")
+    heal_bucket_local(&server.app.infra.drives, &Ctx::background(), name, options, &server.app.cells.rt.sys_dirs()).await.expect("heal")
 }
 
 /// The states of the drives, in the order of the drives (which drive of the node is first is not the test's business):

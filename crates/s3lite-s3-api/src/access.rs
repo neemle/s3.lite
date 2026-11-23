@@ -89,7 +89,7 @@ impl S3Access for IamAccess {
         let (bucket, key) = split(context.s3_path());
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);
-        check_region(&self.state.cfg, &prepared.head, &op)?;
+        check_region(&self.state.cells.cfg, &prepared.head, &op)?;
         let access_key = context.credentials().map(|credentials| credentials.access_key.clone());
         let caller = identify(self.state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
         if op == "ListBuckets" && caller.cred.access_key.is_empty() {
@@ -106,7 +106,7 @@ impl S3Access for IamAccess {
 
 /// The context of the operation: the request info carries the API name of the old handlers, the request id and the target.
 fn prepare(call: &Call, op: &str, target: (&str, &str)) -> Prepared {
-    let ctx = new_ctx(&call.state.cfg, &call.state.rt, api_name(op), target, &call.head, Some(call.id.clone()));
+    let ctx = new_ctx(&call.state.cells.cfg, &call.state.cells.rt, api_name(op), target, &call.head, Some(call.id.clone()));
     Prepared { ctx, head: call.head.clone(), state: call.state, host: call.host }
 }
 

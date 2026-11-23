@@ -59,9 +59,9 @@ async fn a_retention_request_is_not_checked_when_it_carries_no_retention_at_all(
 async fn a_request_is_proxied_to_the_node_a_token_or_an_index_names() {
     let (address, serving) = node(Answer::Live).await;
     let server = TestServer::start("headgaps-proxy").await;
-    server.app.rt.proxy_endpoints.write().push(ProxyEndpoint { endpoint: new_endpoint(&format!("http://{address}/drive")).unwrap(), transport: None });
+    server.app.cells.rt.proxy_endpoints.write().push(ProxyEndpoint { endpoint: new_endpoint(&format!("http://{address}/drive")).unwrap(), transport: None });
     let ctx = Ctx::background();
-    let pc = ProxyCtx { rt: &server.app.rt, ctx: &ctx };
+    let pc = ProxyCtx { rt: &server.app.cells.rt, ctx: &ctx };
     let head = request_head("GET", "/minio/admin/v3/heal");
     let body = Bytes::new();
 
@@ -80,7 +80,7 @@ async fn a_request_is_proxied_to_the_node_a_token_or_an_index_names() {
     serving.abort();
 
     // the node is gone: a failed proxying is no reply, unless the error is asked for, and then it is not a success either
-    server.app.rt.proxy_endpoints.write().push(ProxyEndpoint { endpoint: new_endpoint("http://127.0.0.1:1/drive").unwrap(), transport: None });
+    server.app.cells.rt.proxy_endpoints.write().push(ProxyEndpoint { endpoint: new_endpoint("http://127.0.0.1:1/drive").unwrap(), transport: None });
     assert!(proxy_head_by_node_index(&pc, &head, 1, false).await.is_none());
     assert!(proxy_head_by_node_index(&pc, &head, 1, true).await.is_none());
     let (_, reply) = proxy_head_by_token(&pc, &head, &body, &format!("t{}1", get_key_separator()), true).await;

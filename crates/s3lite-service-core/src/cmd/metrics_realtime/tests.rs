@@ -22,17 +22,17 @@ fn collector<'a>(app: &'a AppState, options: &'a CollectMetricsOpts) -> LocalCol
 #[tokio::test]
 async fn the_report_is_named_by_the_address_the_server_listens_on() {
     let app = app();
-    *app.rt.srv_addr.write() = "10.0.0.5:9000".to_string();
+    *app.cells.rt.srv_addr.write() = "10.0.0.5:9000".to_string();
     assert_eq!(reporting_host_name(app, &CollectMetricsOpts::default()).await.as_deref(), Some("10.0.0.5:9000"));
 }
 
 #[tokio::test]
 async fn a_server_that_listens_on_all_interfaces_reports_under_the_name_of_its_node() {
     let app = app();
-    *app.rt.srv_addr.write() = ":9000".to_string();
-    *app.rt.local_node_name.write() = "node-1:9000".to_string();
+    *app.cells.rt.srv_addr.write() = ":9000".to_string();
+    *app.cells.rt.local_node_name.write() = "node-1:9000".to_string();
     assert_eq!(reporting_host_name(app, &CollectMetricsOpts::default()).await.as_deref(), Some("node-1:9000"));
-    *app.rt.local_node_name.write() = ":9000".to_string();
+    *app.cells.rt.local_node_name.write() = ":9000".to_string();
     assert_eq!(reporting_host_name(app, &CollectMetricsOpts::default()).await.as_deref(), Some(":9000"), "a node that has no name keeps the address");
 }
 

@@ -74,9 +74,9 @@ pub(super) const UNREACHABLE_HOST: &str = "http://192.0.2.9:9000";
 fn options(app: &'static AppState, (local, remote): (&str, &str), route_path: &str) -> grid::ManagerOptions {
     let auth_fn: grid::AuthFn = Arc::from(new_cached_auth_token(&app.iam));
     let dialer = if route_path == grid::ROUTE_LOCK_PATH {
-        grid::connect_ws_with_route_path(Some(grid_context_dialer(&app.rt)), auth_fn.clone(), grid_tls_config(&app.rt), route_path)
+        grid::connect_ws_with_route_path(Some(grid_context_dialer(&app.cells.rt)), auth_fn.clone(), grid_tls_config(&app.cells.rt), route_path)
     } else {
-        grid::connect_ws(Some(grid_context_dialer(&app.rt)), auth_fn.clone(), grid_tls_config(&app.rt))
+        grid::connect_ws(Some(grid_context_dialer(&app.cells.rt)), auth_fn.clone(), grid_tls_config(&app.cells.rt))
     };
     grid::ManagerOptions {
         dialer: Some(dialer),
@@ -104,7 +104,7 @@ impl Rig {
         init_global_lock_grid(app, &ctx, &pools).await.expect("the lock grid of the node");
         app.infra.grid_start.cancel();
         app.infra.lock_grid_start.cancel();
-        let surface = internode_surface(app, app.rt.endpoints.read().clone());
+        let surface = internode_surface(app, app.cells.rt.endpoints.read().clone());
         let mut server = xhttp::new_server(vec![address.clone()]);
         server.use_fallback(xhttp::not_found_fallback()).use_surfaces(vec![surface]).use_base_context(&GLOBAL_CONTEXT.clone());
         let server = Arc::new(server);
@@ -114,7 +114,7 @@ impl Rig {
         let peer_managers: Vec<Arc<grid::Manager>> = [grid::ROUTE_PATH, grid::ROUTE_LOCK_PATH].iter().map(|route_path| grid::new_manager(ctx.clone(), options(app, (&peer_name, &grid_host), route_path)).expect("the grid of the peer")).collect();
         // A peer knows the streams it asks for, as every node registers the handlers of every call (the grid reads them on both sides).
         let _ = register_peer_rest_handlers(app, &peer_managers[0]);
-        let _ = register_storage_rest_handlers(app, app.rt.endpoints.read().clone(), &peer_managers[0]);
+        let _ = register_storage_rest_handlers(app, app.cells.rt.endpoints.read().clone(), &peer_managers[0]);
         let host = Arc::new(PeerHost { app, grid: peer_managers[0].clone(), lock_grid: peer_managers[1].clone() });
         let rig = Rig { node, grid_host, peer_grid: peer_managers[0].clone(), host, server };
         for manager in &peer_managers {

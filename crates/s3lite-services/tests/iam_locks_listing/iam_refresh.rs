@@ -26,7 +26,7 @@ async fn quick_refresh_server(tag: &str) -> TestServer {
 async fn a_record_stored_behind_the_back_of_the_cache_arrives_with_the_next_refresh() {
     let server = quick_refresh_server("refresh-arrives").await;
     let iam = server.iam();
-    let meta = server.app.rt.sys_dirs().meta().to_string();
+    let meta = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta, "config/iam/users/frank/identity.json", FRANK).await;
     let probe = ctx();
     for _ in 0..200 {
@@ -45,7 +45,7 @@ async fn a_refresh_that_fails_is_counted_and_the_cache_stays() {
     let server = quick_refresh_server("refresh-fails").await;
     let iam = server.iam();
     iam.create_user(&ctx(), "alice", user_request("alice-secret-key")).await.unwrap();
-    let meta = server.app.rt.sys_dirs().meta().to_string();
+    let meta = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta, "config/iam/users/zed/identity.json", b"{not json").await;
     eventually("a refresh fails", || iam.total_refresh_failures() >= 1).await;
     assert!(iam.list_users(&ctx()).await.unwrap().contains_key("alice"), "the users loaded before stay in the cache");

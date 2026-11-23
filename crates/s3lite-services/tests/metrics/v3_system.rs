@@ -81,9 +81,9 @@ async fn the_internode_group_is_silent_on_a_single_node_and_reports_the_traffic_
     server.app.tele.conn_stats.inc_internode_input_bytes(500);
     server.app.tele.conn_stats.inc_internode_output_bytes(700);
     assert!(scrape(&server, "/system/network/internode").series.is_empty());
-    server.app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     let exposition = scrape(&server, "/system/network/internode");
     assert_eq!(exposition.value("minio_system_network_internode_recv_bytes_total", &[]), 500.0);
     assert_eq!(exposition.value("minio_system_network_internode_sent_bytes_total", &[]), 700.0);
-    server.app.rt.is_dist_erasure.store(false, Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(false, Ordering::SeqCst);
 }

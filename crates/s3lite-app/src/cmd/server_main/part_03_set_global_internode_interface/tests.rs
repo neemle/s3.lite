@@ -31,8 +31,8 @@ fn the_listen_addresses_are_the_loopbacks_and_the_resolved_host_without_duplicat
 fn app_serving(address: &str) -> App {
     let app = fresh_app();
     let (_, port) = must_split_host_port(address);
-    *app.rt.srv_addr.write() = address.to_string();
-    *app.rt.srv_port.write() = port;
+    *app.cells.rt.srv_addr.write() = address.to_string();
+    *app.cells.rt.srv_port.write() = port;
     app
 }
 
@@ -51,7 +51,7 @@ async fn the_server_listens_on_the_loopbacks_and_on_what_its_host_resolves_to() 
 async fn the_ip_of_the_local_node_is_its_host_an_address_a_resolved_name_or_the_loopback() {
     let app = fresh_app();
     for (node, expected) in [(":9000", "127.0.0.1"), ("10.1.2.3:9000", "10.1.2.3"), ("localhost:9000", "127.0.0.1"), ("host-that-does-not-exist.invalid:9000", "127.0.0.1")] {
-        *app.rt.local_node_name.write() = node.to_string();
+        *app.cells.rt.local_node_name.write() = node.to_string();
         let ip = local_node_ip(app);
         assert!(ip == expected || (node == "localhost:9000" && ip == "::1"), "{node}: {ip}");
     }
@@ -66,7 +66,7 @@ fn the_interface_of_the_internode_traffic_is_the_one_asked_for_or_the_one_that_h
     assert_eq!(*app.infra.internode_interface.read(), "eth7", "the interface is chosen once");
 
     let by_address = fresh_app();
-    *by_address.rt.local_node_name.write() = "127.0.0.1:9000".to_string();
+    *by_address.cells.rt.local_node_name.write() = "127.0.0.1:9000".to_string();
     set_global_internode_interface(by_address, "");
     assert!(!by_address.infra.internode_interface.read().is_empty(), "the loopback interface has the address 127.0.0.1");
 

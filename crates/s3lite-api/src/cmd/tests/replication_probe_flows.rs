@@ -189,7 +189,7 @@ async fn a_target_on_this_server_is_refused_for_the_bucket_of_the_source_only() 
     let mirror_arn = set_target(&source, target.address(), ("mirror", "mirror")).await;
     set_config(&source, "mirror", config_xml(&mirror_arn, &mirror_arn, "Enabled")).await;
     // the source server answers on the port of the target from now on
-    *source.app.rt.srv_port.write() = target.address().rsplit(':').next().unwrap().to_string();
+    *source.app.cells.rt.srv_port.write() = target.address().rsplit(':').next().unwrap().to_string();
     let other_bucket = source.get("/api/v1/buckets/docs/replication/check").await;
     assert_eq!(other_bucket.status, 200, "the target is this server, with another bucket: {}", other_bucket.text());
     let same_bucket = source.get("/api/v1/buckets/mirror/replication/check").await;

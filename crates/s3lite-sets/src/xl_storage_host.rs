@@ -68,7 +68,7 @@ impl XlStorageHost for RootXlStorageHost {
     fn xl_meta_settings(&self) -> s3lite_types::cmd::XlMetaSettings {
         s3lite_types::cmd::XlMetaSettings {
             meta_prefix: self.host.node.meta_prefix(),
-            version_unix: self.app.rt.version_unix.load(Ordering::SeqCst),
+            version_unix: self.app.cells.rt.version_unix.load(Ordering::SeqCst),
             max_versions: self.host.api.snapshot().get_object_max_versions(),
         }
     }
@@ -86,11 +86,11 @@ impl XlStorageHost for RootXlStorageHost {
     }
 
     fn fs_osync(&self) -> bool {
-        self.app.rt.fso_sync.load(Ordering::SeqCst)
+        self.app.cells.rt.fso_sync.load(Ordering::SeqCst)
     }
 
     fn root_disk_threshold(&self) -> u64 {
-        self.app.rt.root_disk_threshold.load(Ordering::SeqCst)
+        self.app.cells.rt.root_disk_threshold.load(Ordering::SeqCst)
     }
 
     fn drive_active_monitoring(&self) -> bool {

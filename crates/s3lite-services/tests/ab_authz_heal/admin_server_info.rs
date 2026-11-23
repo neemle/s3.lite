@@ -17,7 +17,7 @@ fn remote_pool() -> EndpointServerPools {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_running_server_reports_its_state_its_drives_and_its_version() {
     let server = TestServer::start("srvinfo-running").await;
-    let pools = server.app.rt.endpoints.read().clone();
+    let pools = server.app.cells.rt.endpoints.read().clone();
     let properties = get_local_server_property(server.app, pools, None, false).await;
     assert_eq!(properties.state, admin_types::ITEM_ONLINE.to_string());
     assert_eq!(properties.disks.len(), 4);
@@ -33,23 +33,23 @@ async fn a_running_server_reports_its_state_its_drives_and_its_version() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_address_is_the_given_host_unless_the_deployment_is_distributed() {
     let server = TestServer::start("srvinfo-host").await;
-    *server.app.rt.local_node_name.write() = "node-one:9000".to_string();
-    let pools = server.app.rt.endpoints.read().clone();
+    *server.app.cells.rt.local_node_name.write() = "node-one:9000".to_string();
+    let pools = server.app.cells.rt.endpoints.read().clone();
     let named = get_local_server_property(server.app, pools.clone(), Some("other:9000"), false).await;
     assert_eq!(named.endpoint, "other:9000");
     let unnamed = get_local_server_property(server.app, pools.clone(), None, false).await;
     assert_eq!(unnamed.endpoint, "node-one:9000");
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let distributed = get_local_server_property(server.app, pools, Some("other:9000"), false).await;
     assert_eq!(distributed.endpoint, "node-one:9000", "a distributed server always names itself");
-    server.app.rt.is_dist_erasure.store(false, std::sync::atomic::Ordering::SeqCst);
+    server.app.cells.rt.is_dist_erasure.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_server_without_an_object_layer_is_initializing_and_lists_its_drives_as_offline() {
     let bare: &'static AppState = Box::leak(Box::new(AppState::new()));
     let pools = remote_pool();
-    *bare.rt.endpoints.write() = pools.clone();
+    *bare.cells.rt.endpoints.write() = pools.clone();
     let properties = get_local_server_property(bare, pools, None, false).await;
     assert_eq!(properties.state, admin_types::ITEM_INITIALIZING.to_string());
     assert_eq!(properties.disks.len(), 1, "only the local endpoint lists a drive");
@@ -71,7 +71,7 @@ async fn a_remote_node_that_cannot_be_reached_is_offline() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn several_pools_have_no_single_pool_number() {
     let server = TestServer::start_pools("srvinfo-pools", 2).await;
-    let pools = server.app.rt.endpoints.read().clone();
+    let pools = server.app.cells.rt.endpoints.read().clone();
     let properties = get_local_server_property(server.app, pools, None, false).await;
     assert_eq!(properties.pool_numbers, vec![1, 2]);
     assert_eq!(properties.pool_number, i64::MAX);

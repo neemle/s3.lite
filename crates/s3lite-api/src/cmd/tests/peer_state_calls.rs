@@ -57,7 +57,7 @@ fn empty_notification_config() -> Vec<u8> {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_metadata_of_a_bucket_is_forgotten_and_read_again_on_a_peers_call() {
     let server = TestServer::start("peer-bucket-metadata").await;
-    *server.app.cfg.kms.write() = Some(std::sync::Arc::new(*crate::internal::kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
+    *server.app.cells.cfg.kms.write() = Some(std::sync::Arc::new(*crate::internal::kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
     let peer = peer_of(server.app);
     server.make_bucket("photos").await;
     let metadata_sys = &server.app.buckets.bucket_metadata_sys;

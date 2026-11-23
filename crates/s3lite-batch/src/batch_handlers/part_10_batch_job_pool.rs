@@ -43,7 +43,7 @@ pub fn new_batch_job_pool(ctx: Ctx, object_layer: Arc<dyn ObjectLayer>, workers:
 
     let random_wait: Arc<dyn Fn() -> Duration + Send + Sync> = Arc::new(|| {
         // randomWait depends on the number of nodes to avoid triggering resume and cleanups at the same time.
-        Duration::from_secs_f64(rand::random::<f64>() * (app.rt.endpoints.read().n_endpoints() as f64) * 3600.0)
+        Duration::from_secs_f64(rand::random::<f64>() * (app.cells.rt.endpoints.read().n_endpoints() as f64) * 3600.0)
     });
 
     spawn_resume_and_cleanup(&pool, random_wait);

@@ -156,8 +156,8 @@ async fn the_streams_ask_the_peers_of_the_cluster_for_their_entries() {
     let mut pools = EndpointServerPools::default();
     let endpoints = ["http://peer-one.invalid:9000/data", "http://peer-two.invalid:9000/data"].map(|arg| new_endpoint(arg).expect(arg));
     pools.add_entry(PoolEndpoints { endpoints: Endpoints(endpoints.to_vec()), ..Default::default() }).expect("a pool");
-    *server.app.rt.endpoints.write() = pools;
-    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    *server.app.cells.rt.endpoints.write() = pools;
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     for path in ["/api/v1/log?node=peer-one.invalid", "/api/v1/log", "/api/v1/trace?s3=true"] {
         let response = server.open(server.call("GET", path)).await;
         assert_eq!(response.status(), 200, "{path}");

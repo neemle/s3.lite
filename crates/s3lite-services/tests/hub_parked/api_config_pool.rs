@@ -18,9 +18,9 @@ async fn a_running_replication_pool_and_transition_workers_follow_the_configurat
     let pool = app.repl.pool_now().expect("the server runs a replication pool");
     let before = pool.priority.read().clone();
     let next = api::Config { requests_max: 10, replication_priority: "slow".to_string(), replication_max_workers: 3, replication_max_l_workers: 1, transition_workers: 2, ..Default::default() };
-    app.cfg.api_config.init(app, next.clone(), &[4], false);
+    app.cells.cfg.api_config.init(app, next.clone(), &[4], false);
     assert_ne!(pool.priority.read().clone(), before);
     assert_eq!(pool.priority.read().clone(), "slow");
-    app.cfg.api_config.init(app, next, &[4], false);
+    app.cells.cfg.api_config.init(app, next, &[4], false);
     assert_eq!(pool.priority.read().clone(), "slow", "an unchanged replication setting leaves the pool alone");
 }

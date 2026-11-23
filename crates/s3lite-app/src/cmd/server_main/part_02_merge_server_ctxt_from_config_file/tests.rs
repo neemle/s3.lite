@@ -68,8 +68,8 @@ fn layout_of(arguments: &[String]) -> ServerCtxt {
 
 fn app_with_certs(directory: &TempDir) -> App {
     let app = fresh_app();
-    *app.rt.certs_dir.write() = Arc::new(ConfigDir { path: directory.join("certs") });
-    *app.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: directory.join("certs/CAs") });
+    *app.cells.rt.certs_dir.write() = Arc::new(ConfigDir { path: directory.join("certs") });
+    *app.cells.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: directory.join("certs/CAs") });
     app
 }
 
@@ -79,14 +79,14 @@ fn the_tls_configuration_and_the_root_cas_of_the_certs_directory_are_loaded() {
     let app = app_with_certs(&directory);
     std::fs::create_dir_all(directory.join("certs/CAs")).unwrap();
     load_tls_and_root_c_as(app).unwrap();
-    assert!(!app.rt.is_tls.load(Ordering::SeqCst) && app.rt.tls_certs.read().is_none());
-    assert!(app.rt.root_c_as.read().is_some());
+    assert!(!app.cells.rt.is_tls.load(Ordering::SeqCst) && app.cells.rt.tls_certs.read().is_none());
+    assert!(app.cells.rt.root_c_as.read().is_some());
 
     std::fs::write(directory.join("certs/public.crt"), PUBLIC_CERTIFICATE).unwrap();
     std::fs::write(directory.join("certs/private.key"), PRIVATE_KEY).unwrap();
     load_tls_and_root_c_as(app).unwrap();
-    assert!(app.rt.is_tls.load(Ordering::SeqCst) && app.rt.tls_certs.read().is_some());
-    assert_eq!(app.rt.public_certs.read().len(), 1);
+    assert!(app.cells.rt.is_tls.load(Ordering::SeqCst) && app.cells.rt.tls_certs.read().is_some());
+    assert_eq!(app.cells.rt.public_certs.read().len(), 1);
 }
 
 #[test]
@@ -113,19 +113,19 @@ fn the_endpoints_are_made_of_the_layout_and_the_setup_type_is_recorded() {
     let drives: Vec<String> = (1..=4).map(|number| directory.join(&format!("drive{number}"))).collect();
     let ctxt = layout_of(&drives);
     let app = fresh_app();
-    *app.rt.srv_addr.write() = "127.0.0.1:9000".to_string();
+    *app.cells.rt.srv_addr.write() = "127.0.0.1:9000".to_string();
     setup_server_endpoints(app, &ctxt).unwrap();
-    assert!(app.rt.is_erasure.load(Ordering::SeqCst) && !app.rt.is_dist_erasure.load(Ordering::SeqCst) && !app.rt.is_erasure_sd.load(Ordering::SeqCst));
-    assert_eq!(app.rt.endpoints.read().len(), 1);
+    assert!(app.cells.rt.is_erasure.load(Ordering::SeqCst) && !app.cells.rt.is_dist_erasure.load(Ordering::SeqCst) && !app.cells.rt.is_erasure_sd.load(Ordering::SeqCst));
+    assert_eq!(app.cells.rt.endpoints.read().len(), 1);
 
     let single = layout_of(&[directory.join("single")]);
     let app = fresh_app();
-    *app.rt.srv_addr.write() = "127.0.0.1:9000".to_string();
+    *app.cells.rt.srv_addr.write() = "127.0.0.1:9000".to_string();
     setup_server_endpoints(app, &single).unwrap();
-    assert!(app.rt.is_erasure_sd.load(Ordering::SeqCst) && !app.rt.is_erasure.load(Ordering::SeqCst));
+    assert!(app.cells.rt.is_erasure_sd.load(Ordering::SeqCst) && !app.cells.rt.is_erasure.load(Ordering::SeqCst));
 
     let without_layout = fresh_app();
-    *without_layout.rt.srv_addr.write() = "127.0.0.1:9000".to_string();
+    *without_layout.cells.rt.srv_addr.write() = "127.0.0.1:9000".to_string();
     assert!(setup_server_endpoints(without_layout, &ServerCtxt::default()).unwrap_err().to_string().starts_with("Invalid command line arguments"));
 }
 
@@ -165,10 +165,10 @@ async fn the_command_line_arguments_set_up_the_node_the_tcp_options_and_the_port
         ..Default::default()
     };
     server_handle_cmd_args(app, ctxt).unwrap();
-    assert_eq!(app.rt.tcp_options.read().user_timeout, 3000);
-    assert_eq!(app.rt.tcp_options.read().send_buf_size, 4096);
-    assert!(!app.rt.local_node_name.read().is_empty());
-    assert_eq!(app.rt.local_node_name_hex.read().len(), 64);
+    assert_eq!(app.cells.rt.tcp_options.read().user_timeout, 3000);
+    assert_eq!(app.cells.rt.tcp_options.read().send_buf_size, 4096);
+    assert!(!app.cells.rt.local_node_name.read().is_empty());
+    assert_eq!(app.cells.rt.local_node_name_hex.read().len(), 64);
     assert_eq!(*app.infra.internode_interface.read(), "lo");
 }
 

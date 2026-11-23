@@ -120,13 +120,13 @@ impl TestServer {
             std::fs::create_dir_all(directory).unwrap();
         }
         let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-        app.rt.is_cicd.store(true, Ordering::SeqCst);
-        app.rt.is_erasure.store(true, Ordering::SeqCst);
+        app.cells.rt.is_cicd.store(true, Ordering::SeqCst);
+        app.cells.rt.is_erasure.store(true, Ordering::SeqCst);
         let paths: Vec<String> = directories.iter().map(|directory| directory.to_str().unwrap().to_string()).collect();
         let layouts: Vec<PoolDisksLayout> = paths.chunks(DRIVES).map(|pool| PoolDisksLayout { cmdline: pool.join(" "), layout: vec![pool.to_vec()] }).collect();
         let address = if listen { format!("127.0.0.1:{}", free_port()) } else { "127.0.0.1:9000".to_string() };
         let (pools, _) = create_server_endpoints(&address, &layouts, false, &EndpointCtx::default()).expect("endpoints");
-        *app.rt.endpoints.write() = pools.clone();
+        *app.cells.rt.endpoints.write() = pools.clone();
         let credentials = auth::Credentials { access_key: ROOT_ACCESS_KEY.into(), secret_key: ROOT_SECRET_KEY.into(), ..Default::default() };
         *app.iam.active_cred.write() = credentials;
         wire(app);
@@ -146,7 +146,7 @@ impl TestServer {
 
     /// The internal S3 client of the server (the root user, over the address of the listener), as the boot makes it.
     pub(crate) fn s3_client(&self) -> Arc<s3c::Client> {
-        self.app.rt.srv_client.read().clone().expect("the server listens")
+        self.app.cells.rt.srv_client.read().clone().expect("the server listens")
     }
 
     /// The object layer under the handlers.
@@ -311,21 +311,21 @@ fn signed_request(call: Call<'_>) -> http::Request<Body> {
 /// The service shells of the boot (`wire`): created empty, filled by [`initialize`].
 fn wire(app: &'static AppState) {
     let ctx = Ctx::background();
-    init_help(&app.rt);
+    init_help(&app.cells.rt);
     metacache_of(app);
-    *app.notify.notification_sys.write() = Some(new_notification_handle(app.rt.endpoints.read().clone(), app));
+    *app.notify.notification_sys.write() = Some(new_notification_handle(app.cells.rt.endpoints.read().clone(), app));
     *app.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&ctx, app)));
     *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(app)));
     *app.repl.bucket_monitor.write() = Some(crate::internal::bucket::bandwidth::new_monitor(ctx.to_token(), 1));
-    *app.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
+    *app.cells.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
     *app.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(app)));
     *app.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&app.buckets.bucket_metadata_sys)));
-    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
+    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.cells.rt)));
     *app.buckets.bucket_sse_config_sys.write() = Some(Arc::new(*new_bucket_sse_config_sys(&app.buckets.bucket_metadata_sys)));
     install_request_auth(&app.iam);
     *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(new_bucket_object_lock_sys_over(&app.buckets.bucket_metadata_sys)));
     *app.buckets.bucket_quota_sys.write() = Some(Arc::new(new_bucket_quota_sys_over(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone(), &app.infra)));
-    *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, &app.rt)));
+    *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, &app.cells.rt)));
     init_metrics_resource(app);
     init_metrics_v2(app);
     *app.tele.console_sys.write() = Some(new_console_logger(&ctx, Box::new(std::io::sink())));
@@ -353,7 +353,7 @@ pub(super) fn free_port() -> u16 {
 
 /// Serves the surfaces of the server and the S3 front on the address, and makes the internal client of the server for it.
 async fn listen_on(app: &'static AppState, address: &str, pools: EndpointServerPools) -> Arc<xhttp::Server> {
-    *app.rt.local_node_name.write() = address.to_string();
+    *app.cells.rt.local_node_name.write() = address.to_string();
     let options = s3c::Options {
         creds: credentials::new_static_v4(ROOT_ACCESS_KEY, ROOT_SECRET_KEY, ""),
         transport: app.repl.remote_target_transport.read().clone(),
@@ -361,7 +361,7 @@ async fn listen_on(app: &'static AppState, address: &str, pools: EndpointServerP
         max_retries: s3c::NO_RETRIES,
         ..Default::default()
     };
-    *app.rt.srv_client.write() = Some(Arc::new(s3c::new(address, &options).expect("client")));
+    *app.cells.rt.srv_client.write() = Some(Arc::new(s3c::new(address, &options).expect("client")));
     let (mut surfaces, management) = configure_surfaces(app, pools);
     surfaces.extend(management);
     let mut server = xhttp::new_server(vec![address.to_string()]);
@@ -385,7 +385,7 @@ fn apply_config_lines(app: &'static AppState, config_lines: &[String]) {
     if config_lines.is_empty() {
         return;
     }
-    let mut server_config = app.cfg.server_config.write();
+    let mut server_config = app.cells.cfg.server_config.write();
     let mut config = server_config.clone().unwrap_or_default();
     config.read_config(&mut std::io::Cursor::new(config_lines.join("\n").into_bytes())).expect("config lines");
     *server_config = Some(config);
@@ -393,7 +393,7 @@ fn apply_config_lines(app: &'static AppState, config_lines: &[String]) {
 
 /// The stages of the boot after the object layer exists: configuration, IAM, bucket metadata, tiers, site replication.
 async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>, config_lines: &[String]) {
-    let config_sys = app.cfg.config_sys.read().clone().unwrap();
+    let config_sys = app.cells.cfg.config_sys.read().clone().unwrap();
     config_sys.initialize(&*objects).await.expect("config");
     apply_config_lines(app, config_lines);
     let iam_sys = app.iam.iam_sys.read().clone().unwrap();

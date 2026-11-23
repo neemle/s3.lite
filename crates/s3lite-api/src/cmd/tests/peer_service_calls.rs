@@ -38,7 +38,7 @@ async fn a_signal_for_a_time_that_has_passed_is_executed_at_once() {
 async fn a_dynamic_config_reload_reports_a_config_that_cannot_be_read() {
     let server = TestServer::start("peer-reload-broken").await;
     let peer = peer_of(server.app);
-    let meta_bucket = server.app.rt.sys_dirs().meta().to_string();
+    let meta_bucket = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta_bucket, "config/config.json", b"not a config").await;
     let reload = (ServiceReloadDynamic as i64).to_string();
     let reloaded = peer.signal_service_handler(&mut parameters(&[(PEER_REST_SIGNAL, reload.as_str())])).await.1;
@@ -67,7 +67,7 @@ async fn the_tier_configuration_is_read_again_in_the_background_and_a_broken_one
     until(|| tiers.refreshed_at() != before).await;
 
     let refreshed = tiers.refreshed_at();
-    let meta_bucket = server.app.rt.sys_dirs().meta().to_string();
+    let meta_bucket = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta_bucket, "config/tier-config.bin", b"not a tier config").await;
     reload_tier_config(&server.app.tiers, &*server.objects()).await;
     assert_eq!(tiers.refreshed_at(), refreshed, "a configuration that cannot be read leaves the old one");

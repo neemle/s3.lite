@@ -16,7 +16,7 @@ const BUCKET: &str = "bucket";
 
 fn install_kms(server: &TestServer) {
     let builtin = kms::new_builtin(KEY_ID, &[7u8; 32]).expect("builtin kms");
-    server.app.cfg.kms.svc_set(Some(Arc::new(*builtin)));
+    server.app.cells.cfg.kms.svc_set(Some(Arc::new(*builtin)));
 }
 
 fn rotation() -> BatchJobKeyRotateV1 {
@@ -40,7 +40,7 @@ async fn sealed_metadata(server: &TestServer, object: &str) -> HashMap<String, S
     headers.insert(::http::HeaderName::from_static("x-amz-server-side-encryption"), "AES256".parse().unwrap());
     let head = ReqHead::new(&::http::Method::PUT, &"/bucket/key".parse::<::http::Uri>().unwrap(), &headers, "10.0.0.1:1234", false);
     let mut metadata = HashMap::new();
-    set_encryption_metadata(&server.app.cfg, &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
+    set_encryption_metadata(&server.app.cells.cfg, &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
     metadata
 }
 

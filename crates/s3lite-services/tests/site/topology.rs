@@ -6,7 +6,7 @@ use s3lite_sitepb::pb;
 use s3lite_testkit::site_pair::SiteNode;
 
 fn peer_of(site: &SiteNode, name: &str) -> PeerInfo {
-    PeerInfo { name: name.to_string(), deployment_id: site.server.app.rt.deployment_id(), ..Default::default() }
+    PeerInfo { name: name.to_string(), deployment_id: site.server.app.cells.rt.deployment_id(), ..Default::default() }
 }
 
 async fn edit(from: &SiteNode, peer: PeerInfo, options: SREditOptions) -> anyhow::Result<admin_types::ReplicateEditStatus> {
@@ -221,9 +221,9 @@ async fn an_upload_goes_to_the_site_that_handles_it() {
     let (peer, local) = system(&alone).get_peer_for_upload("anything").await;
     assert!(local && peer.deployment_id.is_empty());
     let Linked { first, second, .. } = linked("upload-peer").await;
-    let (own, local) = system(&first).get_peer_for_upload(&first.server.app.rt.deployment_id()).await;
+    let (own, local) = system(&first).get_peer_for_upload(&first.server.app.cells.rt.deployment_id()).await;
     assert!(local && own.name == "site-a");
-    let (other, local) = system(&first).get_peer_for_upload(&second.server.app.rt.deployment_id()).await;
+    let (other, local) = system(&first).get_peer_for_upload(&second.server.app.cells.rt.deployment_id()).await;
     assert!(!local && other.name == "site-b");
     assert_eq!(other.endpoint_url.map(|url| url.to_string()), Some(format!("{}/", second.endpoint())));
     let (unknown, local) = system(&first).get_peer_for_upload("no-such-deployment").await;

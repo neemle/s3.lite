@@ -96,7 +96,7 @@ async fn deleting_a_user_takes_it_out_of_its_groups() {
 
 /// Stores a record as a peer would have written it, behind the back of the cache.
 async fn store_group_record(server: &TestServer, group: &str, json: &str) {
-    let meta = server.app.rt.sys_dirs().meta().to_string();
+    let meta = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta, &format!("config/iam/groups/{group}/members.json"), json.as_bytes()).await;
 }
 

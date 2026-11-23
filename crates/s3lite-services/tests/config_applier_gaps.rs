@@ -11,7 +11,7 @@ static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const DNS_ENV: &str = "S3LITE_DNS_WEBHOOK_ENDPOINT";
 
 fn parsed(lines: &[&str]) -> config::Config {
-    init_help(&AppState::new().rt);
+    init_help(&AppState::new().cells.rt);
     let defaults = config::DEFAULT_KVS.read().clone();
     let mut test_config = config::new();
     for line in lines {
@@ -27,7 +27,7 @@ fn apply<'a>(ctx: &'a Ctx, server_config: &'a config::Config) -> ApplyArgs<'a> {
 /// The server loads the stored configuration `lines` describe, as at boot.
 async fn reload_with(server: &TestServer, lines: &[&str]) -> anyhow::Result<()> {
     let objects = server.objects();
-    save_server_config_with(&server.app.cfg, &Ctx::background(), &*objects, &parsed(lines)).await?;
+    save_server_config_with(&server.app.cells.cfg, &Ctx::background(), &*objects, &parsed(lines)).await?;
     new_config_sys_with(server.app).initialize(&*objects).await
 }
 
@@ -44,17 +44,17 @@ async fn the_dns_webhook_of_the_environment_becomes_the_dns_store_when_it_works(
     let server = TestServer::start("cfg-gaps-dns").await;
     set_env(Some("http://127.0.0.1:1/dns"));
     reload_with(&server, &[]).await.expect("reload");
-    assert!(server.app.cfg.dns_config.read().is_some(), "the webhook is the DNS store");
-    *server.app.cfg.dns_config.write() = None;
+    assert!(server.app.cells.cfg.dns_config.read().is_some(), "the webhook is the DNS store");
+    *server.app.cells.cfg.dns_config.write() = None;
 
-    *server.app.rt.root_c_as.write() = Some(std::sync::Arc::new(vec![vec![1u8, 2, 3]]));
+    *server.app.cells.rt.root_c_as.write() = Some(std::sync::Arc::new(vec![vec![1u8, 2, 3]]));
     reload_with(&server, &[]).await.expect("reload with root certificates");
-    *server.app.cfg.dns_config.write() = None;
-    *server.app.rt.root_c_as.write() = None;
+    *server.app.cells.cfg.dns_config.write() = None;
+    *server.app.cells.rt.root_c_as.write() = None;
 
     set_env(Some("env://127.0.0.1:1/dns"));
     reload_with(&server, &[]).await.expect("a webhook that cannot be reached is only logged");
-    assert!(server.app.cfg.dns_config.read().is_none());
+    assert!(server.app.cells.cfg.dns_config.read().is_none());
     set_env(None);
 }
 
@@ -63,9 +63,9 @@ async fn an_etcd_nobody_answers_for_leaves_the_server_without_etcd() {
     let _serial = SERIAL.lock().await;
     let server = TestServer::start("cfg-gaps-etcd").await;
     reload_with(&server, &["etcd endpoints=http://127.0.0.1:1"]).await.expect("reload");
-    assert!(server.app.cfg.etcd_client.read().is_none());
+    assert!(server.app.cells.cfg.etcd_client.read().is_none());
     reload_with(&server, &["etcd endpoints=ftp://nowhere"]).await.expect("an etcd config that does not parse is only logged");
-    assert!(server.app.cfg.etcd_client.read().is_none());
+    assert!(server.app.cells.cfg.etcd_client.read().is_none());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

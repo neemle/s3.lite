@@ -251,7 +251,7 @@ impl BucketMetadataSys {
 
     pub async fn encrypt_bucket_targets(&self, metadata: &mut BucketMetadata, data: &[u8], updated_at: Timestamp) -> Result<()> {
         let kms_context = bucket_targets_kms_context(&metadata.name);
-        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(&self.app.cfg, &self.app.rt, &metadata.name, data, kms_context)
+        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(&self.app.cells.cfg, &self.app.cells.rt, &metadata.name, data, kms_context)
             .await
             .map_err(|error| anyhow!("Error encrypting bucket target metadata {error}"))?;
         metadata.bucket_targets_config_json = encrypted;
@@ -302,7 +302,7 @@ impl BucketMetadataSys {
         // A writer may have queued for metadata.lock before DeleteBucket completed.
         // Recheck the physical bucket under that lock, before recreating metadata.
         obj_api.get_bucket_info(ctx, &metadata.name, BucketOptions { no_metadata: true, ..Default::default() }).await?;
-        metadata.save(&self.app.cfg, ctx, obj_api).await?;
+        metadata.save(&self.app.cells.cfg, ctx, obj_api).await?;
         self.set(&metadata.name, metadata.clone());
         Ok(())
     }

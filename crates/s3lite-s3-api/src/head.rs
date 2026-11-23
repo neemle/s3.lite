@@ -116,7 +116,7 @@ async fn replication_ready(reader: &Read) -> bool {
 /// The success path: conditional headers, SSE and object headers, the status and the access event.
 async fn respond(mut reader: Read, mut oi: ObjectInfo) -> S3Result<S3Response<HeadObjectOutput>> {
     reader.filter_lock(&mut oi).await;
-    if let (_, Some(error)) = decrypt_object_info((&reader.cx.state.cfg, &reader.cx.ctx), &mut oi, Some(&reader.cx.head)).await {
+    if let (_, Some(error)) = decrypt_object_info((&reader.cx.state.cells.cfg, &reader.cx.ctx), &mut oi, Some(&reader.cx.head)).await {
         return Err(reader.cx.fail(&error));
     }
     if let Some(verdict) = precond::verdict(&reader.cx, &oi, &reader.opts) {

@@ -160,7 +160,7 @@ impl Seen {
         if code != ERR_NONE {
             return Some(from_code(code));
         }
-        if let (_, Some(error)) = decrypt_object_info((&self.state.cfg, &self.ctx), &mut oi, Some(&*self.head)).await {
+        if let (_, Some(error)) = decrypt_object_info((&self.state.cells.cfg, &self.ctx), &mut oi, Some(&*self.head)).await {
             return Some(from_err(&self.ctx, &error));
         }
         precondition(&self.head, &oi).or_else(|| self.range_err.clone().map(from_api))

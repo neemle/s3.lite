@@ -162,7 +162,7 @@ impl SiteReplicationSys {
 
     /// The deployment ID of this cluster.
     pub fn deployment_id(&self) -> String {
-        self.deps().app.rt.deployment_id()
+        self.deps().app.cells.rt.deployment_id()
     }
 }
 

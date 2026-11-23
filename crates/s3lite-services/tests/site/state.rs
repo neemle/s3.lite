@@ -11,7 +11,7 @@ async fn initialize(site: &SiteNode) -> anyhow::Result<()> {
 }
 
 async fn write_state(site: &SiteNode, document: &str) {
-    let meta = site.server.app.rt.sys_dirs().meta().to_string();
+    let meta = site.server.app.cells.rt.sys_dirs().meta().to_string();
     site.server.put_object(&meta, STATE_FILE, document.as_bytes()).await;
 }
 

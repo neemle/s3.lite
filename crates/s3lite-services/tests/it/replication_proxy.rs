@@ -22,14 +22,14 @@ async fn an_object_only_the_target_has_is_read_through_the_proxy() {
     assert_eq!((info.size, info.content_type.as_str(), info.name.as_str()), (11, "text/plain", "remote-only"));
     assert_eq!(info.user_defined.get("X-Amz-Meta-Color").or_else(|| info.user_defined.get("x-amz-meta-color")).map(String::as_str), Some("green"), "{:?}", info.user_defined);
 
-    let (reader, proxy, error) = proxy_get_to_replication_target(&app.cfg, &app.repl, &request, None, ::http::HeaderMap::new()).await;
+    let (reader, proxy, error) = proxy_get_to_replication_target(&app.cells.cfg, &app.repl, &request, None, ::http::HeaderMap::new()).await;
     assert!(proxy.proxy && error.is_none());
     let mut body = Vec::new();
     reader.expect("a reader").reader.read_to_end(&mut body).await.unwrap();
     assert_eq!(body, b"remote data");
 
     let range = HTTPRangeSpec { is_suffix_length: false, start: 2, end: 5 };
-    let (reader, _, error) = proxy_get_to_replication_target(&app.cfg, &app.repl, &request, Some(&range), ::http::HeaderMap::new()).await;
+    let (reader, _, error) = proxy_get_to_replication_target(&app.cells.cfg, &app.repl, &request, Some(&range), ::http::HeaderMap::new()).await;
     assert!(error.is_none());
     let mut reader = reader.expect("a reader of the range");
     assert_eq!(reader.obj_info.size, 11, "the size of a ranged read is the size of the whole object, as the Content-Range reports it");
@@ -51,7 +51,7 @@ async fn an_object_nobody_has_is_not_proxied_and_a_proxied_request_is_not_proxie
     let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "nobody-has-it", options: &options, targets: &targets };
     let (info, proxy) = proxy_head_to_replication_target(&app.repl, &request, None).await;
     assert!(!proxy.proxy && proxy.err.is_some() && info.name.is_empty());
-    let (reader, proxy, error) = proxy_get_to_replication_target(&app.cfg, &app.repl, &request, None, ::http::HeaderMap::new()).await;
+    let (reader, proxy, error) = proxy_get_to_replication_target(&app.cells.cfg, &app.repl, &request, None, ::http::HeaderMap::new()).await;
     assert!(reader.is_none() && !proxy.proxy && error.is_none());
 
     replication.remote.store("there", b"x", &[]);

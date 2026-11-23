@@ -122,7 +122,7 @@ pub struct BootTrace<'a> {
 
 impl<'a> From<&'a AppState> for BootTrace<'a> {
     fn from(app: &'a AppState) -> Self {
-        Self { tele: &app.tele, rt: &app.rt }
+        Self { tele: &app.tele, rt: &app.cells.rt }
     }
 }
 
@@ -408,7 +408,7 @@ impl ExpiryBatch<'_> {
         let tags = new_lifecycle_audit_event(LC_EVENT_SRC_SCANNER, self.events[index].clone()).tags();
 
         // Send audit for the lifecycle delete operation
-        audit_log_lifecycle(&self.app.rt, &GLOBAL_CONTEXT, object_info, (ILM_EXPIRY, tags), trace_fn);
+        audit_log_lifecycle(&self.app.cells.rt, &GLOBAL_CONTEXT, object_info, (ILM_EXPIRY, tags), trace_fn);
 
         let mut event_args = EventArgs {
             event_name: event::OBJECT_REMOVED_DELETE,

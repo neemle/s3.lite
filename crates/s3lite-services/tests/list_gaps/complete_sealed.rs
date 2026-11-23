@@ -25,7 +25,7 @@ fn customer_key_of(key: &[u8]) -> ObjectMetaEncryptFn {
 
 fn install_kms(set: &DriveSet) {
     let builtin = kms::new_builtin(KEY_ID, &[7u8; 32]).expect("builtin kms");
-    set.server.app.cfg.kms.svc_set(Some(Arc::new(*builtin)));
+    set.server.app.cells.cfg.kms.svc_set(Some(Arc::new(*builtin)));
 }
 
 /// The metadata an upload carries when it is sealed by the KMS: SSE-S3 (`aws:kms` false) or the named key.
@@ -40,7 +40,7 @@ async fn kms_metadata(set: &DriveSet, object: &str, with_key_id: bool) -> HashMa
     let target = format!("/{BUCKET}/{object}").parse::<http::Uri>().unwrap();
     let head = ReqHead::new(&http::Method::PUT, &target, &headers, "10.0.0.1:1234", false);
     let mut metadata = HashMap::new();
-    set_encryption_metadata(&set.server.app.cfg, &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
+    set_encryption_metadata(&set.server.app.cells.cfg, &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
     metadata
 }
 
@@ -97,7 +97,7 @@ async fn uploads_sealed_by_the_kms_complete_and_a_kms_that_is_gone_refuses_the_c
     let options = ObjectOptions { user_defined: kms_metadata(&set, "orphan", false).await, ..Default::default() };
     let upload_id = open_upload(&set, "orphan", options).await;
     let part = put_part(&set, ("orphan", &upload_id), 1, &data, None).await;
-    set.server.app.cfg.kms.svc_set(None);
+    set.server.app.cells.cfg.kms.svc_set(None);
     let refused = complete(&set, "orphan", &upload_id, &[named(&part)], ObjectOptions::default()).await.unwrap_err();
     assert!(s3lite_errkit::has(&refused, &EncryptionError::KMSNotConfigured), "{refused}");
 }

@@ -116,8 +116,8 @@ pub async fn node(tag: &str) -> TestServer {
 
 /// The node under the name the tests know it by.
 pub fn named(server: TestServer) -> TestServer {
-    *server.app.rt.local_node_name.write() = NODE_NAME.to_string();
-    *server.app.rt.srv_addr.write() = NODE_NAME.to_string();
+    *server.app.cells.rt.local_node_name.write() = NODE_NAME.to_string();
+    *server.app.cells.rt.srv_addr.write() = NODE_NAME.to_string();
     server
 }
 

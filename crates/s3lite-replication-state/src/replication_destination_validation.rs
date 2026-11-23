@@ -116,7 +116,7 @@ pub async fn check_remote_endpoint(app: &'static AppState, ctx: &Ctx, ep_url: &u
     let client = replication.remote_target_transport.clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
     let response = xhttp::round_trip_ctx(&*client, &ctx.with_timeout(Duration::from_secs(10)), req).await?;
     let amzid = response.headers().get(xhttp::AMZ_REQUEST_HOST_ID).and_then(|value| value.to_str().ok()).unwrap_or_default();
-    if app.rt.node_names_hex.read().contains_key(amzid) {
+    if app.cells.rt.node_names_hex.read().contains_key(amzid) {
         return Err(anyhow::Error::new(BucketRemoteIdenticalToSource {
             endpoint: ep_url.string(),
             ..Default::default()

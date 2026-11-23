@@ -143,7 +143,7 @@ async fn a_shutdown_without_drives_closes_the_queue_after_the_calls_that_are_add
     state.wg.fetch_add(1, Ordering::SeqCst);
     let shutting_down = tokio::spawn({
         let state = state.clone();
-        async move { state.shutdown(&LocalDrives::default(), &app.rt.sys_dirs()).await }
+        async move { state.shutdown(&LocalDrives::default(), &app.cells.rt.sys_dirs()).await }
     });
     while state.closing.load(Ordering::SeqCst) == 0 {
         tokio::time::sleep(Duration::from_millis(1)).await;

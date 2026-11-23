@@ -123,7 +123,7 @@ impl BatchJobRequest {
             return replicate.ensure_valid(&app.repl, ctx, &job, object_layer).await;
         }
         if let Some(key_rotate) = self.key_rotate.as_ref() {
-            return key_rotate.ensure_valid(&app.cfg, ctx, &job, object_layer).await;
+            return key_rotate.ensure_valid(&app.cells.cfg, ctx, &job, object_layer).await;
         }
         if let Some(expire) = self.expire.as_ref() {
             return expire.ensure_valid(ctx, &job, object_layer).await;

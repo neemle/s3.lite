@@ -60,7 +60,7 @@ async fn a_record_an_older_server_encrypted_with_the_root_credentials_is_still_r
     let iam = server.iam();
     let vectors = vectors();
     let encrypted = base64::engine::general_purpose::STANDARD.decode(vectors["madminAES"].as_str().unwrap()).unwrap();
-    let meta = server.app.rt.sys_dirs().meta().to_string();
+    let meta = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta, vectors["iamObjPath"].as_str().unwrap(), &encrypted).await;
     iam.load_user_by_access_key(&ctx(), "alice", REG_USER).await.unwrap();
     assert_eq!(iam.check_key(&ctx(), "alice").await.unwrap().0.credentials.secret_key, "alicesecret123");
@@ -72,7 +72,7 @@ async fn a_record_an_older_server_encrypted_with_the_root_credentials_is_still_r
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bytes_nothing_can_decrypt_are_refused_with_a_kms_too() {
     let server = TestServer::start_with("encryption-garbage", Setup { pools: 1, kms: true, ..Default::default() }).await;
-    let meta = server.app.rt.sys_dirs().meta().to_string();
+    let meta = server.app.cells.rt.sys_dirs().meta().to_string();
     server.put_object(&meta, "config/iam/users/zed/identity.json", &[0xff, 0xfe, 0xfd, 0x00, 0x01]).await;
     assert!(server.iam().load_user_by_access_key(&ctx(), "zed", REG_USER).await.is_err());
     let canceled = ctx().child();

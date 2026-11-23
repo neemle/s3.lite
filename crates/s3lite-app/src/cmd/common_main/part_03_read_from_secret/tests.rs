@@ -106,7 +106,7 @@ fn the_system_directory_and_the_meta_prefix_are_read_once_and_a_bad_value_stops_
     let mut environment = clean_environment();
     let app = fresh_app();
     server_handle_early_env_vars(app).unwrap();
-    assert_eq!(app.rt.sys_dirs().meta(), ".s3lite.sys");
+    assert_eq!(app.cells.rt.sys_dirs().meta(), ".s3lite.sys");
 
     environment.set("S3LITE_SYS_DIR", ".minio.sys");
     let error = init_sys_dirs(app).unwrap_err().to_string();
@@ -141,12 +141,12 @@ fn the_url_of_the_server_must_be_a_plain_http_url_without_a_path() {
     let mut environment = clean_environment();
     let app = fresh_app();
     handle_server_url_env(app).unwrap();
-    assert!(app.rt.srv_endpoint_url.read().is_none());
+    assert!(app.cells.rt.srv_endpoint_url.read().is_none());
 
     environment.set("S3LITE_SERVER_URL", "https://s3.example.com/");
     handle_server_url_env(app).unwrap();
-    assert_eq!(*app.rt.srv_endpoint.read(), "https://s3.example.com");
-    assert!(app.rt.srv_endpoint_url.read().is_some());
+    assert_eq!(*app.cells.rt.srv_endpoint.read(), "https://s3.example.com");
+    assert!(app.cells.rt.srv_endpoint_url.read().is_some());
 
     environment.set("S3LITE_SERVER_URL", "ftp://s3.example.com");
     assert!(handle_server_url_env(app).unwrap_err().to_string().starts_with("Invalid S3LITE_SERVER_URL value in environment variable"));
@@ -161,10 +161,10 @@ fn the_synchronous_writes_flag_takes_a_boolean() {
     let mut environment = clean_environment();
     let app = fresh_app();
     handle_fso_sync_env(app).unwrap();
-    assert!(!app.rt.fso_sync.load(Ordering::SeqCst));
+    assert!(!app.cells.rt.fso_sync.load(Ordering::SeqCst));
     environment.set("S3LITE_FS_OSYNC", "on");
     handle_fso_sync_env(app).unwrap();
-    assert!(app.rt.fso_sync.load(Ordering::SeqCst));
+    assert!(app.cells.rt.fso_sync.load(Ordering::SeqCst));
     environment.set("S3LITE_FS_OSYNC", "sometimes");
     assert!(handle_fso_sync_env(app).unwrap_err().to_string().starts_with("Invalid S3LITE_FS_OSYNC value in environment variable"));
     environment.remove("S3LITE_FS_OSYNC");
@@ -175,10 +175,10 @@ fn the_root_drive_threshold_is_a_size() {
     let mut environment = clean_environment();
     let app = fresh_app();
     handle_root_disk_threshold_env(app).unwrap();
-    assert_eq!(app.rt.root_disk_threshold.load(Ordering::SeqCst), 0);
+    assert_eq!(app.cells.rt.root_disk_threshold.load(Ordering::SeqCst), 0);
     environment.set("S3LITE_ROOTDRIVE_THRESHOLD_SIZE", "2GiB");
     handle_root_disk_threshold_env(app).unwrap();
-    assert_eq!(app.rt.root_disk_threshold.load(Ordering::SeqCst), 2 << 30);
+    assert_eq!(app.cells.rt.root_disk_threshold.load(Ordering::SeqCst), 2 << 30);
     environment.set("S3LITE_ROOTDRIVE_THRESHOLD_SIZE", "much");
     assert!(handle_root_disk_threshold_env(app).unwrap_err().to_string().contains("root drive threshold environment variable"));
 }
@@ -188,11 +188,11 @@ fn the_domains_are_sorted_names_that_do_not_overlap() {
     let mut environment = clean_environment();
     let app = fresh_app();
     handle_domain_env(app).unwrap();
-    assert!(app.rt.domain_names.read().is_empty());
+    assert!(app.cells.rt.domain_names.read().is_empty());
 
     environment.set("S3LITE_DOMAIN", "s3.b.example.org,s3.a.example.com");
     handle_domain_env(app).unwrap();
-    assert_eq!(*app.rt.domain_names.read(), vec!["s3.a.example.com".to_string(), "s3.b.example.org".to_string()]);
+    assert_eq!(*app.cells.rt.domain_names.read(), vec!["s3.a.example.com".to_string(), "s3.b.example.org".to_string()]);
     environment.set("S3LITE_DOMAIN", "single.example.com");
     handle_domain_env(fresh_app()).unwrap();
 
@@ -237,7 +237,7 @@ fn the_root_credentials_come_from_the_environment_else_from_the_config_file() {
     assert!(!app.iam.cred_via_env.load(Ordering::SeqCst));
 
     {
-        let mut ctxt = app.rt.server_ctxt.write();
+        let mut ctxt = app.cells.rt.server_ctxt.write();
         ctxt.root_user = "file-user".to_string();
         ctxt.root_pwd = "file-password".to_string();
     }

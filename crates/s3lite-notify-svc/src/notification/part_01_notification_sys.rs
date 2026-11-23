@@ -42,7 +42,7 @@ pub struct NotificationDeps {
 
 impl NotificationDeps {
     pub fn of(app: &'static AppState) -> Self {
-        NotificationDeps { runtime: &app.rt, infrastructure: &app.infra, bucket_systems: &app.buckets, replication: &app.repl, notifications: &app.notify, telemetry: &app.tele, process_life: &app.life, lifecycle_services: &app.ilm, process: app }
+        NotificationDeps { runtime: &app.cells.rt, infrastructure: &app.infra, bucket_systems: &app.buckets, replication: &app.repl, notifications: &app.notify, telemetry: &app.tele, process_life: &app.life, lifecycle_services: &app.ilm, process: app }
     }
 }
 

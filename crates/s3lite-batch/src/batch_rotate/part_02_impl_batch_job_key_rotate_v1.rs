@@ -157,7 +157,7 @@ impl ObjectRewrite<'_> {
         if requested.type_ != SSEKMS {
             return Ok(NewEncryption { kms_target, key_id: String::new(), context: kms::Context::default(), replace_context: false });
         }
-        let context = requested.validate(&self.app.cfg).await?;
+        let context = requested.validate(&self.app.cells.cfg).await?;
         let key_id = requested.key.strip_prefix(crypto::ARN_PREFIX).unwrap_or(&requested.key).to_string();
         Ok(NewEncryption { kms_target, key_id, context, replace_context: !requested.context.is_empty() })
     }
@@ -171,7 +171,7 @@ impl ObjectRewrite<'_> {
         let mut put_reader = new_put_obj_reader(raw_reader.clone());
         let mut metadata: HashMap<String, String> = HashMap::new();
         let content = Box::new(BatchRotateSharedHash(raw_reader.clone()));
-        let (encrypting, object_key) = new_encrypt_reader(&self.app.cfg, &self.ctx.to_token(), content, self.seal_request(plan), &mut metadata).await?;
+        let (encrypting, object_key) = new_encrypt_reader(&self.app.cells.cfg, &self.ctx.to_token(), content, self.seal_request(plan), &mut metadata).await?;
         let object = &mut plan.object;
         replace_encryption_metadata(&mut object.user_defined, metadata);
         let target_size = ObjectInfo { size: actual_size, ..Default::default() }.encrypted_size();
@@ -240,7 +240,7 @@ impl ObjectRewrite<'_> {
             crypto_ctx: encryption.context.clone(),
             replace_context: encryption.replace_context,
         };
-        rotate_key_with_target_with(&self.app.cfg, self.ctx, rotation, &mut metadata).await?;
+        rotate_key_with_target_with(&self.app.cells.cfg, self.ctx, rotation, &mut metadata).await?;
         // Since we are rotating the keys, make sure to update the metadata.
         object.metadata_only = true;
         object.key_rotation = true;

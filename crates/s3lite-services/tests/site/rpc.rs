@@ -36,7 +36,7 @@ async fn an_unknown_account_or_a_wrong_secret_is_refused() {
     let wrong = client_as(&second, "rootaccesskey", "wrong-secret-key-123").info(pb::Empty {}).await.unwrap_err();
     assert_eq!(wrong.code(), Code::Unauthenticated);
     let root = rpc(&second).info(pb::Empty {}).await.unwrap().into_inner();
-    assert_eq!(root.deployment_id, second.server.app.rt.deployment_id());
+    assert_eq!(root.deployment_id, second.server.app.cells.rt.deployment_id());
 }
 
 #[tokio::test(flavor = "multi_thread")]

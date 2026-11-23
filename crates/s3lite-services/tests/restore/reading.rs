@@ -136,7 +136,7 @@ async fn a_precondition_that_fails_stops_the_read_of_a_stored_object() {
 async fn encrypted(node: &TestServer, object: &str, data: Vec<u8>) -> (Vec<u8>, HashMap<String, String>, s3lite_services::internal::crypto::ObjectKey) {
     let request = head_with(&format!("/{BUCKET}/{object}"), ssec_headers());
     let mut metadata = HashMap::new();
-    let env = (&node.app.cfg, &Ctx::background());
+    let env = (&node.app.cells.cfg, &Ctx::background());
     let (mut reader, key) = encrypt_request(env, Box::new(std::io::Cursor::new(data)), &request, ObjRef { bucket: BUCKET, object }, &mut metadata).await.expect("encrypted");
     let mut stored = Vec::new();
     std::io::Read::read_to_end(&mut reader, &mut stored).expect("stream");

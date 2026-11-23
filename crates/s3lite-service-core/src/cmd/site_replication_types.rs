@@ -131,7 +131,7 @@ pub struct SrDeps {
 
 impl SrDeps {
     pub fn of(app: &'static AppState) -> SrDeps {
-        SrDeps { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, infra: &app.infra, app }
+        SrDeps { iam: &app.iam, cfg: &app.cells.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, infra: &app.infra, app }
     }
 }
 
