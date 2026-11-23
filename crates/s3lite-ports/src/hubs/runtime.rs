@@ -211,6 +211,12 @@ impl<T: Clone> SettingCell<T> {
     }
 }
 
+impl<T: std::fmt::Debug> std::fmt::Debug for SettingCell<T> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_tuple("SettingCell").field(&*self.read()).finish()
+    }
+}
+
 impl<T> Default for SettingCell<T>
 where
     T: Default,

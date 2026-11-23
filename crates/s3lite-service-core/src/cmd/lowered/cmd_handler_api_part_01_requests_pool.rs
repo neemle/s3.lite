@@ -2,14 +2,13 @@
 
 use crate::cmd::HostPorts;
 use crate::cmd::{ReplicationPoolOpts, LARGE_WORKER_COUNT, WORKER_MAX_LIMIT};
-use s3lite_ports::hubs::runtime::{ConfigPublisher, ConfigView};
+use s3lite_ports::hubs::runtime::{ConfigView, SettingCell};
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::BLOCK_SIZE_V1;
 use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 use std::time::Duration;
 use crate::cmd::total_node_count;
-use parking_lot::RwLock as PLRwLock;
 use s3lite_config::internal::config::api;
 use s3lite_time::SignedDuration;
 use s3lite_kernel::internal::ioutil as xioutil;
@@ -54,9 +53,9 @@ pub struct ApiConfigFields {
 
 #[derive(Debug, Default)]
 pub struct ApiConfig {
-    pub mu: PLRwLock<ApiConfigFields>,
-    /// The snapshots of the configuration for the services that are handed a view instead of the process state.
-    pub published: ConfigPublisher<ApiConfigFields>,
+    /// The fields of the configuration: a setting that publishes a snapshot on every write, so the views of the services that
+    /// are handed one (and the tests that write the fields directly) always see the latest values.
+    pub mu: SettingCell<ApiConfigFields>,
 }
 
 // How many API requests one node serves at once: the configured maximum shared over the nodes, or what the memory allows.
@@ -322,17 +321,16 @@ impl ApiConfig {
         fields.object_max_versions = cfg.object_max_versions;
 
         fields.apply_stale_uploads_cleanup_interval(app, cfg.stale_uploads_cleanup_interval);
-        self.published.publish(fields.clone());
     }
 
     /// A read handle on the configuration: the latest snapshot, replaced as a whole by every reload.
     pub fn view(&self) -> ConfigView<ApiConfigFields> {
-        self.published.view()
+        self.mu.view()
     }
 
     /// The same handle by reference (the state lives for the process, so the reference is `Copy`).
     pub fn view_ref(&self) -> &ConfigView<ApiConfigFields> {
-        self.published.view_ref()
+        self.mu.view_ref()
     }
 
 }
