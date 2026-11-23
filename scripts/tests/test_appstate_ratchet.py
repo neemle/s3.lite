@@ -37,7 +37,7 @@ class RatchetTest(unittest.TestCase):
         write(self.root, "crates/s3lite-api/src/a_tests.rs", "fn t(app: &AppState) {}\n")
         write(self.root, "crates/s3lite-app/src/c.rs", "fn w(app: &AppState) { let _: IAMSys; }\n")
         got = A.count()
-        self.assertEqual(got["s3lite-api"], {"app_state_type": 1, "slice_field": 1, "slice_accessor": 0, "hub_concrete": 2})
+        self.assertEqual(got["s3lite-api"], {"app_state_type": 1, "slice_field": 1, "slice_accessor": 0, "owner_cells": 0, "hub_concrete": 2})
         # the owner of IAMSys may name it; it may not name the notification system
         self.assertEqual(got["s3lite-iam"]["hub_concrete"], 1)
         # the composition root is exempt from the hub count
