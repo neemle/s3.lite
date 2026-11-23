@@ -137,8 +137,6 @@ pub use lowered_object_support::*;
 // Pulled back down from the peeled crates (services split): the core needs them.
 
 // Pulled back down from the peeled crates (services split): the core needs them.
-pub(crate) mod event_notification;
-pub use event_notification::*;
 pub mod config;
 pub use config::*;
 pub(crate) mod config_current;

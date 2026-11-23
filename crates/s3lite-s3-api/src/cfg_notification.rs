@@ -33,7 +33,7 @@ pub(crate) async fn put_bucket_notification_configuration(
 fn parsed(context: &Cx, dto: &NotificationConfiguration) -> S3Result<Config> {
     let xml = to_xml(dto)?;
     let region = context.host.site.snapshot().region();
-    let targets = &context.state.notify.event_notifier.target_list;
+    let targets = &context.state.notify.event_notifier.target_list();
     event::parse_config(xml.as_slice(), &region, targets).map_err(|error| {
         if event::is_event_error(&error) {
             context.fail(&error)
@@ -72,7 +72,7 @@ pub(crate) async fn get_bucket_notification_configuration(
 fn current(context: &Cx, mut config: Config) -> S3Result<Config> {
     let region = context.host.site.snapshot().region();
     config.set_region(&region);
-    if let Err(error) = config.ensure_valid(&region, &context.state.notify.event_notifier.target_list) {
+    if let Err(error) = config.ensure_valid(&region, &context.state.notify.event_notifier.target_list()) {
         let Some(stale) = s3lite_errkit::find::<_, event::ErrARNNotFound>(&error) else {
             return Err(context.fail(&error));
         };

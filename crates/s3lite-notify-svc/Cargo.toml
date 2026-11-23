@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-heal = { path = "../s3lite-heal" }
 s3lite-ilm = { path = "../s3lite-ilm" }
 s3lite-urlkit = { path = "../s3lite-urlkit" }

@@ -25,3 +25,5 @@ mod cmd {
 
 pub mod notification;
 pub use notification::*;
+pub mod event_notifier;
+pub use event_notifier::*;

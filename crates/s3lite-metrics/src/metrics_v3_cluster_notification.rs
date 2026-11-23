@@ -24,7 +24,7 @@ pub(crate) static NOTIFICATION_EVENTS_SKIPPED_TOTAL_MD: LazyLock<MetricDescripto
 pub(crate) fn load_cluster_notification_metrics(notify: &NotifyState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let Some(notifier) = notify.event_notifier.read().clone() else { return Ok(()) };
 
-    let nstats = notifier.target_list.stats();
+    let nstats = notifier.target_list().stats();
     metrics.set(NOTIFICATION_CURRENT_SEND_IN_PROGRESS, nstats.current_send_calls as f64, &[]);
     metrics.set(NOTIFICATION_EVENTS_ERRORS_TOTAL, nstats.events_errors_total as f64, &[]);
     metrics.set(NOTIFICATION_EVENTS_SENT_TOTAL, nstats.total_events as f64, &[]);

@@ -126,8 +126,8 @@ async fn an_event_reaches_only_the_targets_the_rules_of_its_bucket_select() {
     let ctx = Ctx::background();
     let notifier = new_event_notifier(&ctx, app);
     let (webhook, other) = (RecordingTarget::new("hook"), RecordingTarget::new("other"));
-    notifier.target_list.add_entry(vec![webhook.clone(), other.clone()]).unwrap();
-    assert!(notifier.target_list.add_entry(vec![webhook.clone()]).is_err(), "a target is registered once");
+    notifier.target_list().add_entry(vec![webhook.clone(), other.clone()]).unwrap();
+    assert!(notifier.target_list().add_entry(vec![webhook.clone()]).is_err(), "a target is registered once");
     let region = app.cells.cfg.site.read().region();
     let mut arns = notifier.get_arn_list();
     arns.sort();
@@ -180,14 +180,14 @@ async fn the_notification_configuration_of_a_bucket_is_loaded_with_the_targets_t
     let app = own_state();
     let notifier = new_event_notifier(&Ctx::background(), app);
     let target = RecordingTarget::new("hook");
-    notifier.target_list.add_entry(vec![target.clone()]).unwrap();
+    notifier.target_list().add_entry(vec![target.clone()]).unwrap();
 
     notifier.set("photos", &BucketMetadata::default());
     assert!(notifier.bucket_rules_map.read().is_empty(), "no notification configuration, no rules");
 
     let arn = target.id.to_arn(&app.cells.cfg.site.read().region()).string();
     let xml = format!("<NotificationConfiguration><QueueConfiguration><Queue>{arn}</Queue><Event>s3:ObjectCreated:*</Event></QueueConfiguration></NotificationConfiguration>");
-    let config = event::parse_config(&mut xml.as_bytes(), &app.cells.cfg.site.read().region(), &notifier.target_list).unwrap();
+    let config = event::parse_config(&mut xml.as_bytes(), &app.cells.cfg.site.read().region(), &notifier.target_list()).unwrap();
     let metadata = BucketMetadata { notification_config: Some(Arc::new(config)), ..Default::default() };
     notifier.set("photos", &metadata);
     assert!(notifier.bucket_rules_map.read().contains_key("photos"));
@@ -202,7 +202,7 @@ async fn an_event_of_a_replica_creation_is_not_published_and_the_sensitive_metad
     let app = own_state();
     let target = RecordingTarget::new("hook");
     let notifier = Arc::new(new_event_notifier(&Ctx::background(), app));
-    notifier.target_list.add_entry(vec![target.clone()]).unwrap();
+    notifier.target_list().add_entry(vec![target.clone()]).unwrap();
     notifier.add_rules_map("photos", event::new_rules_map(&[event::OBJECT_CREATED_PUT], "*", target.id.clone()));
     *app.notify.event_notifier.write() = Some(notifier);
 

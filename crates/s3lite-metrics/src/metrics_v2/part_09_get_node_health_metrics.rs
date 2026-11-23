@@ -116,7 +116,7 @@ fn notify_target_metrics(notify: &NotifyState) -> Vec<MetricV2> {
     let Some(event_notifier) = notify.event_notifier.read().clone() else {
         return Vec::new();
     };
-    let stats = event_notifier.target_list.stats();
+    let stats = event_notifier.target_list().stats();
     let notify = |name: &str, help: &str, type_: MetricTypeV2| MetricDescription::new(SRV_NAMESPACE.into(), NOTIFY_SUBSYSTEM, Cow::Owned(name.to_string()), help, type_);
     let mut metrics = vec![
         MetricV2::of(notify("current_send_in_progress", "Number of concurrent async Send calls active to all targets (deprecated, please use 'minio_notify_target_current_send_in_progress' instead)", GAUGE_METRIC), stats.current_send_calls as f64),

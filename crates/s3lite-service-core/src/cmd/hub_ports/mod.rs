@@ -32,6 +32,8 @@ mod ilm;
 pub use ilm::*;
 mod tier;
 pub use tier::*;
+mod event_notifier;
+pub use event_notifier::*;
 mod host;
 pub use host::*;
 mod host_access;

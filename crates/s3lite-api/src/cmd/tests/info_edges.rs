@@ -304,7 +304,7 @@ async fn the_log_targets_with_an_endpoint_are_listed_with_their_status() {
 async fn the_notification_targets_are_listed_by_name_with_their_status() {
     let server = TestServer::start("info-targets").await;
     let targets: Vec<Arc<dyn EventTarget>> = vec![Arc::new(Notifier { id: "1", active: Some(true) }), Arc::new(Notifier { id: "2", active: Some(false) }), Arc::new(Notifier { id: "3", active: None })];
-    server.app.notify.event_notifier.target_list.add_entry(targets).expect("targets");
+    server.app.notify.event_notifier.target_list().add_entry(targets).expect("targets");
     let listed = fetch_lambda_info(&server.app.notify);
     assert_eq!(listed.len(), 1, "one name: {listed:?}");
     let statuses: std::collections::BTreeMap<String, String> = listed[0]["webhook"].iter().flat_map(|entry| entry.iter().map(|(id, status)| (id.clone(), status.status.clone()))).collect();

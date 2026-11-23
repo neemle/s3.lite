@@ -273,7 +273,7 @@ impl BucketMetadataImport {
 
     fn notification_document(&self, reader: &mut dyn Read, size: i64) -> Result<Vec<u8>> {
         let region = self.host.site.snapshot().region();
-        let config = event::parse_config(reader.take(size as u64), &region, &self.app.notify.event_notifier.target_list).map_err(malformed_xml)?;
+        let config = event::parse_config(reader.take(size as u64), &region, &self.app.notify.event_notifier.target_list()).map_err(malformed_xml)?;
         xml::marshal(&config)
     }
 

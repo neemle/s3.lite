@@ -140,7 +140,7 @@ impl EventTarget for IdleTarget {
 async fn every_notification_target_is_reported_with_its_own_counters() {
     let server = node("metrics-dep-notify").await;
     let notifier = server.app.notify.event_notifier.read().clone().expect("the event notifier");
-    notifier.target_list.add_entry(vec![Arc::new(IdleTarget(TargetID { id: "1".to_string(), name: "webhook".to_string() }))]).expect("the target is added");
+    notifier.target_list().add_entry(vec![Arc::new(IdleTarget(TargetID { id: "1".to_string(), name: "webhook".to_string() }))]).expect("the target is added");
     refresh(&server);
     let exposition = node_scrape(&server).await;
     let target = [("target_id", "1"), ("target_name", "webhook")];
