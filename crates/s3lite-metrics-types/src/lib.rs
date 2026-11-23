@@ -1,4 +1,5 @@
-//! s3lite-metrics-types (rank R5): the vocabulary of metrics collection (DOS-106, DOS-92).
+//! s3lite-metrics-types (rank R6): the vocabulary of metrics collection and the values of the telemetry slots of the process state
+//! (DOS-106, DOS-92, DOS-114): the scanner, tier and ILM counters, the speed test counters, the bootstrap trace and the console log.
 //!
 //! Metric descriptors and groups, the HTTP and connection statistics values, the scanner and tier statistics values and the
 //! resource metric constants: the types the process state holds and the notification port names. The code that reads the process
@@ -67,3 +68,12 @@ pub mod tier_metrics;
 pub use tier_metrics::*;
 pub mod ilm_incomplete;
 pub use ilm_incomplete::*;
+
+pub(crate) mod lowered;
+pub use lowered::*;
+pub mod netperf_rx;
+pub use netperf_rx::*;
+pub mod bootstrap_tracer;
+pub use bootstrap_tracer::*;
+pub mod console_logger;
+pub use console_logger::*;

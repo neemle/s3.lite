@@ -190,7 +190,7 @@ impl ObjectScan {
             // if no xl.meta/xl.json found, skip the file.
             return Err(StorageError::SkipFile.into());
         }
-        let stop_fn = self.svc.scanner.scanner_metrics.log(self.svc.app, ScannerMetricScanObject, &[&self.drive.drive_path, &path_join(&[&item.bucket, &item.object_path()])]);
+        let stop_fn = self.svc.log_metric(ScannerMetricScanObject, &[&self.drive.drive_path, &path_join(&[&item.bucket, &item.object_path()])]);
         // defer func() { stopFn(res) }()
         let trace = std::cell::RefCell::new(HashMap::<String, String>::with_capacity(8));
         let _defer = scopeguard::guard((), |_| {
@@ -272,7 +272,7 @@ async fn scan_bucket_on_drive(app: &'static AppState, drive: &Arc<XlStorage>, ct
 
 pub async fn xl_storage_ns_scanner(app: &'static AppState, drive: &Arc<XlStorage>, ctx: &Ctx, request: NsScanRequest) -> Result<DataUsageCache> {
     let svc = ScannerService::of(app);
-    let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanBucketDrive, &[&drive.drive_path, &request.cache.info.name]);
+    let stop_fn = svc.log_metric(ScannerMetricScanBucketDrive, &[&drive.drive_path, &request.cache.info.name]);
     let result = scan_bucket_on_drive(app, drive, ctx, request).await;
     // defer func() { res := ...; stopFn(res) }()
     let mut report: HashMap<String, String> = HashMap::new();

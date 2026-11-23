@@ -212,7 +212,7 @@ impl ScannerRun {
     }
 
     async fn run_cycle(&mut self) {
-        let stop_fn = self.svc.scanner.scanner_metrics.log(self.svc.app, ScannerMetricScanCycle, &[]);
+        let stop_fn = self.svc.log_metric(ScannerMetricScanCycle, &[]);
         self.cycle_info.current = self.cycle_info.next;
         self.cycle_info.started = Timestamp::now();
         self.svc.scanner.scanner_metrics.set_cycle(Some(&self.cycle_info));

@@ -27,7 +27,7 @@ fn every_measurement_adds_to_the_count_of_its_metric_and_the_realtime_ones_to_th
     metrics.time_n(ScannerMetricCheckMissing)(3);
     metrics.time_size(ScannerMetricReadMetadata)(512);
     metrics.inc_time(ScannerMetricApplyAll, Duration::from_millis(5));
-    metrics.log(&app, ScannerMetricScanCycle, &["a", "b"])(HashMap::new());
+    metrics.log(app.host_ports(), &app.tele.trace, ScannerMetricScanCycle, &["a", "b"])(HashMap::new());
     assert_eq!(metrics.lifetime(ScannerMetricYield), 1);
     assert_eq!(metrics.lifetime(ScannerMetricCheckMissing), 3);
     assert_eq!(metrics.lifetime(ScannerMetricReadMetadata), 1);
@@ -48,7 +48,7 @@ async fn a_trace_metric_is_published_to_the_scanner_subscribers() {
     app.tele.trace.subscribe(admin_types::TRACE_SCANNER, sender, done.clone(), None).expect("subscribed");
 
     let custom = HashMap::from([("cycle".to_string(), "7".to_string())]);
-    app.scanner.scanner_metrics.log(app, ScannerMetricScanObject, &["drive", "bkt/obj"])(custom);
+    app.scanner.scanner_metrics.log(app.host_ports(), &app.tele.trace, ScannerMetricScanObject, &["drive", "bkt/obj"])(custom);
     let trace = received.recv().await.expect("a trace");
     assert_eq!(trace.node_name, "node1:9000");
     assert_eq!(trace.path, "drive bkt/obj");

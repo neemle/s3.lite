@@ -200,7 +200,7 @@ async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) -
         let _ = logger::add_system_target(&GLOBAL_CONTEXT, console_sys.clone()).await;
 
         // Set node name, only set for distributed setup.
-        console_sys.set_node_name(app.host_ports()).or_boot_error("Unable to start console logging subsystem")?;
+        console_sys.set_node_name(app.host_ports().node.is_dist_erasure(), &app.host_ports().node.local_node_name()).or_boot_error("Unable to start console logging subsystem")?;
         Ok(())
     }).await
 }

@@ -135,14 +135,14 @@ async fn the_node_name_is_the_host_of_the_local_node_in_a_distributed_setup_only
     let logger = logger();
     let app = AppState::new();
     *logger.node_name.lock() = "stale".to_string();
-    logger.set_node_name(app.host_ports()).expect("single node");
+    logger.set_node_name(app.host_ports().node.is_dist_erasure(), &app.host_ports().node.local_node_name()).expect("single node");
     assert_eq!(*logger.node_name.lock(), "");
 
     app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     *app.cells.rt.local_node_name.write() = "node1.example.net:9000".to_string();
-    logger.set_node_name(app.host_ports()).expect("distributed");
+    logger.set_node_name(app.host_ports().node.is_dist_erasure(), &app.host_ports().node.local_node_name()).expect("distributed");
     assert_eq!(*logger.node_name.lock(), "node1.example.net");
 
     *app.cells.rt.local_node_name.write() = "bad host name:::".to_string();
-    assert!(logger.set_node_name(app.host_ports()).is_err());
+    assert!(logger.set_node_name(app.host_ports().node.is_dist_erasure(), &app.host_ports().node.local_node_name()).is_err());
 }

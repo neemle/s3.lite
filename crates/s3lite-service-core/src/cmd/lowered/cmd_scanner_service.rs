@@ -7,7 +7,9 @@ use crate::cmd::TeleState;
 use crate::cmd::HealState;
 use crate::cmd::ScannerState;
 use crate::cmd::AppState;
+use crate::cmd::ScannerMetric;
 use crate::cmd::ScannerMetric::ScannerMetricYield;
+use std::collections::HashMap;
 use crate::cmd::SharedLock;
 use crate::cmd::SleeperWait;
 use s3lite_ctx::Ctx;
@@ -39,6 +41,11 @@ impl ScannerService {
     pub fn of(app: &'static AppState) -> Self {
         Self { scanner: &app.scanner, heal: &app.heal, leader_lock: &app.infra.leader_lock,
             host: &app.infra.xl_host, rt: app.host_ports(), node: &app.cells.rt, tele: &app.tele, app }
+    }
+
+    /// Times and traces one scanner action (`ScannerMetrics::log` over the trace bus and the node of this service).
+    pub fn log_metric<'a>(&'a self, metric: ScannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> {
+        self.scanner.scanner_metrics.log(self.rt, &self.tele.trace, metric, paths)
     }
 
     /// Sleeps `base` times the scanner sleeper factor and records the time the scanner yielded.

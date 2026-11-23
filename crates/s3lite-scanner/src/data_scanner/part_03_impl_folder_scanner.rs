@@ -445,7 +445,7 @@ impl<'a> FolderScan<'a> {
     async fn scan_subfolder(&mut self, folder: CachedFolder, kind: &str) {
         (self.scanner.update_current_path)(&folder.name);
         let svc = self.scanner.svc;
-        let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanFolder, &[&self.scanner.root, &folder.name]);
+        let stop_fn = svc.log_metric(ScannerMetricScanFolder, &[&self.scanner.root, &folder.name]);
         self.scan_child(folder).await;
         stop_fn(HashMap::from([("type".to_string(), kind.to_string())]));
     }
@@ -509,7 +509,7 @@ impl<'a> FolderScan<'a> {
     async fn scan_healed_folder(&mut self, name: String) {
         let healed = CachedFolder { name, parent: Some(self.this_hash.clone()), object_heal_prob_div: 1 };
         let svc = self.scanner.svc;
-        let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanFolder, &[&self.scanner.root, &healed.name, "HEALED"]);
+        let stop_fn = svc.log_metric(ScannerMetricScanFolder, &[&self.scanner.root, &healed.name, "HEALED"]);
         self.scan_child(healed).await;
         stop_fn(HashMap::from([("type".to_string(), "healed".to_string())]));
     }
@@ -525,7 +525,7 @@ impl<'a> FolderScan<'a> {
             return;
         }
         let svc = self.scanner.svc;
-        let stop = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricCompactFolder, &[&self.folder.name]);
+        let stop = svc.log_metric(ScannerMetricCompactFolder, &[&self.folder.name]);
         self.scanner.new_cache.delete_recursive(&self.this_hash);
         self.scanner.new_cache.replace_hashed(&self.this_hash, self.folder.parent.as_ref(), flat.clone());
         let mut totals: HashMap<String, String> = HashMap::from([
@@ -703,7 +703,7 @@ impl FolderHeal {
         let svc = self.healer.svc;
         // defer wait()
         (self.healer.update_current_path)(&entry.name);
-        let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricHealAbandonedObject, &[&self.healer.root, &entry.name]);
+        let stop_fn = svc.log_metric(ScannerMetricHealAbandonedObject, &[&self.healer.root, &entry.name]);
         let mut custom: HashMap<String, String> = HashMap::new();
         self.heal_versions(&mut entry, &mut custom).await;
         stop_fn(custom);
