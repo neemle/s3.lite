@@ -1,0 +1,26 @@
+[package]
+name = "s3lite-host-ports"
+description = "The ports of the node: HostPorts (facts of the process, settings snapshots, clock, randomness), the narrow access traits behind it, the plain-data implementations and the host bed that builds the ports for tests; rank R5"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-time = { path = "../s3lite-time" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-s3client = { path = "../s3lite-s3client" }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-etcd = { path = "../s3lite-etcd" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-crypto = { path = "../s3lite-crypto" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-state = { path = "../s3lite-state" }
+parking_lot = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+rand = { workspace = true }
+
+[lints]
+workspace = true

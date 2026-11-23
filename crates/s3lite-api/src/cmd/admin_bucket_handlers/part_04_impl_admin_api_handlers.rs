@@ -79,7 +79,7 @@ impl BucketMetadataImport {
     fn new(app: &'static AppState, ctx: Ctx, object_api: Arc<dyn ObjectLayer>) -> Self {
         BucketMetadataImport {
             app,
-            host: HostPorts::of(app),
+            host: app.host_ports(),
             ctx,
             object_api,
             report: ImportMetaReport::default(),

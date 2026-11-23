@@ -379,7 +379,7 @@ pub struct LocalLocker {
 impl LocalLocker {
     pub fn new(app: &'static AppState) -> Self {
         Self {
-            host: HostPorts::of(app),
+            host: app.host_ports(),
             mutex: PLMutex::new(LocalLockerState::with_capacity(1000)),
             wait_queue: WaitQueue::default(),
             readers: AtomicI32::new(0),

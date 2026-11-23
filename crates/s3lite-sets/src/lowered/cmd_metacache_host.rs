@@ -2,7 +2,7 @@
 
 
 
-use s3lite_service_core::cmd::HostPorts;
+use s3lite_service_core::cmd::{HostDecrypter, HostPorts};
 use crate::cmd::AppState;
 use std::sync::Arc;
 use s3lite_metacache::cmd::MetacacheManager;
@@ -11,12 +11,14 @@ pub struct RootMetacacheHost {
     pub app: &'static AppState,
 
     pub host: HostPorts<'static>,
+    /// Opens the sealed checksums of the listed objects.
+    pub decrypter: HostDecrypter<'static>,
 }
 
 impl RootMetacacheHost {
     /// The host over a process state.
     pub fn of(app: &'static AppState) -> Self {
-        Self { app, host: HostPorts::of(app) }
+        Self { app, host: app.host_ports(), decrypter: HostDecrypter(app.host_ports()) }
     }
 }
 

@@ -1,5 +1,4 @@
 //! Reading objects that are stored compressed, encrypted or both: whole, by range, by part number and with a failing key.
-use s3lite_service_core::cmd::HostPorts;
 use crate::fixture::BUCKET;
 use crate::request::{head_with, ssec_headers};
 use s3lite_ctx::Ctx;
@@ -137,7 +136,7 @@ async fn a_precondition_that_fails_stops_the_read_of_a_stored_object() {
 async fn encrypted(node: &TestServer, object: &str, data: Vec<u8>) -> (Vec<u8>, HashMap<String, String>, s3lite_services::internal::crypto::ObjectKey) {
     let request = head_with(&format!("/{BUCKET}/{object}"), ssec_headers());
     let mut metadata = HashMap::new();
-    let env = (HostPorts::of(node.app), &Ctx::background());
+    let env = (node.app.host_ports(), &Ctx::background());
     let (mut reader, key) = encrypt_request(env, Box::new(std::io::Cursor::new(data)), &request, ObjRef { bucket: BUCKET, object }, &mut metadata).await.expect("encrypted");
     let mut stored = Vec::new();
     std::io::Read::read_to_end(&mut reader, &mut stored).expect("stream");

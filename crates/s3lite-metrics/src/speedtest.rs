@@ -58,8 +58,8 @@ struct ObjectSpeedTest {
 
 impl ObjectSpeedTest {
     fn new(app: &'static AppState, ctx: CancellationToken, options: SpeedTestOpts, sender: mpsc::Sender<admin_types::SpeedTestResult>) -> Self {
-        let concurrency = if options.autotune { autotuned_start_concurrency(HostPorts::of(app), options.concurrency_start) } else { options.concurrency_start };
-        Self { app, host: HostPorts::of(app), options, ctx, sender, concurrency, throughput_highest_get: 0, throughput_highest_put: 0, throughput_highest_results: Vec::new() }
+        let concurrency = if options.autotune { autotuned_start_concurrency(app.host_ports(), options.concurrency_start) } else { options.concurrency_start };
+        Self { app, host: app.host_ports(), options, ctx, sender, concurrency, throughput_highest_get: 0, throughput_highest_put: 0, throughput_highest_results: Vec::new() }
     }
 
     /// The error of a node: its own, or that the first attempt with the default concurrency yielded nothing.

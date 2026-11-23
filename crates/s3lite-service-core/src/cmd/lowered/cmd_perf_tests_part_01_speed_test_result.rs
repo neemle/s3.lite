@@ -278,7 +278,7 @@ pub async fn self_speed_test(app: &AppState, ctx: &Ctx, opts: SpeedTestOpts) -> 
     if app.infra.object_layer().is_none() {
         return Err(PeerError::ServerNotInitialized.into());
     }
-    let client = speed_test_client(HostPorts::of(app), &app.repl, HostPorts::of(app), &opts)?;
+    let client = speed_test_client(app.host_ports(), &app.repl, app.host_ports(), &opts)?;
     let duration = opts.duration;
     let run = Arc::new(SpeedTestRun::new(opts));
 

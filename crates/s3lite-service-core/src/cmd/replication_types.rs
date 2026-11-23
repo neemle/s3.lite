@@ -34,19 +34,6 @@ use crate::s3_client::pkg::tags;
 use chrono::{DateTime, Utc};
 pub use crate::admin_types::ProxyMetric;
 
-#[derive(Debug, Clone, Default)]
-pub struct ReplicationPoolOpts {
-    pub priority: String,
-    pub max_workers: i32,
-    pub max_l_workers: i32,
-}
-
-/// LargeWorkerCount is default number of workers assigned to large uploads ( >= 128MiB)
-pub const LARGE_WORKER_COUNT: usize = 10;
-
-/// WorkerMaxLimit max number of workers per node for "fast" mode
-pub const WORKER_MAX_LIMIT: usize = 500;
-
 /// TargetClient is the struct for remote target client.
 pub struct TargetClient {
     pub client: s3_client::Client,

@@ -133,7 +133,7 @@ impl ObjectLayerDeps {
             shared_lock_timeout: new_shared_lock_timeout(),
             xl: Arc::new(DefaultXlStorageHost::new()),
             metacache: MetacacheManager::new(Arc::new(DefaultMetacacheHost)),
-            host: HostPorts::of(a), node: &a.cells.rt, deployment: &a.cells.rt, storage_class: a.cells.cfg.storage_class.view(), drive_config: a.cells.cfg.drive_config.view(), api_config: a.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &a.tele, life: &a.life, infra: &a.infra,
+            host: a.host_ports(), node: &a.cells.rt, deployment: &a.cells.rt, storage_class: a.cells.cfg.storage_class.view(), drive_config: a.cells.cfg.drive_config.view(), api_config: a.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &a.tele, life: &a.life, infra: &a.infra,
             buckets: &a.buckets, ilm: &a.ilm, notify: &a.notify, tiers: &a.tiers, repl: &a.repl,
             sys: sys_dirs,
             app: a,

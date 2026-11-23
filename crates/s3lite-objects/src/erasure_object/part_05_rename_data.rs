@@ -177,7 +177,7 @@ impl MetacacheWrite<'_> {
         if let (_, Some(error)) = write_unique_file_info(&GLOBAL_CONTEXT, online_disks, MetaTarget { origbucket: "", bucket: meta, prefix: self.key, quorum: self.write_quorum }, parts_metadata).await {
             return Err(self.error(error));
         }
-        Ok(file_info.to_object_info(&self.objects.deps.host, meta, self.key, options.versioned || options.version_suspended))
+        Ok(file_info.to_object_info(&HostDecrypter(self.objects.deps.host), meta, self.key, options.versioned || options.version_suspended))
     }
 }
 

@@ -309,7 +309,7 @@ impl<'a> PeerVerification<'a> {
     const ROUNDS_BEFORE_LOGGING: i32 = 20;
 
     fn new(app: &'a AppState, ctx: &'a Ctx, endpoint_server_pools: &EndpointServerPools, gm: &grid::Manager) -> Self {
-        let host = HostPorts::of(app);
+        let host = app.host_ports();
         PeerVerification {
             app,
             ctx,

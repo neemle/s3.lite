@@ -162,10 +162,10 @@ async fn the_health_report_of_a_pod_says_what_kubernetes_it_runs_on() {
 #[test]
 fn the_certificates_of_a_tls_server_are_summed_up_and_unreadable_ones_left_out() {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    assert!(get_tls_info(HostPorts::of(state)).certs.is_empty());
+    assert!(get_tls_info(state.host_ports()).certs.is_empty());
     state.cells.rt.is_tls.store(true, std::sync::atomic::Ordering::SeqCst);
     *state.cells.rt.public_certs.write() = vec![vec![1, 2, 3], der_of(CA_PEM)];
-    let tls = get_tls_info(HostPorts::of(state));
+    let tls = get_tls_info(state.host_ports());
     assert!(tls.tls_enabled);
     assert_eq!(tls.certs.len(), 1, "the certificate that cannot be read is left out");
     assert!(!tls.certs[0].checksum.is_empty() && !tls.certs[0].signature_algo.is_empty());
@@ -348,12 +348,12 @@ fn the_health_stream_sends_a_space_while_it_has_nothing_to_say() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_kms_that_does_not_say_its_status_is_left_out_of_the_info() {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    assert!(fetch_kms_status(HostPorts::of(state), &Ctx::background()).await.is_empty(), "no KMS");
+    assert!(fetch_kms_status(state.host_ports(), &Ctx::background()).await.is_empty(), "no KMS");
     let server = TestServer::start("info-kms-down").await;
     let mut broken = kms::new_builtin("alpha", &[7u8; 32]).expect("the built-in KMS");
     broken.conn = Box::new(DownKms);
     *server.app.cells.cfg.kms.write() = Some(Arc::new(*broken));
-    assert!(fetch_kms_status(HostPorts::of(server.app), &Ctx::background()).await.is_empty());
+    assert!(fetch_kms_status(server.app.host_ports(), &Ctx::background()).await.is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

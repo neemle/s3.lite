@@ -137,7 +137,7 @@ impl ObjectLayerInfo {
 
 /// The properties of this server and of its peers.
 async fn all_server_properties(app: &'static AppState, ctx: &Ctx, host: Option<&str>, metrics: bool) -> Vec<admin_types::ServerProperties> {
-    let endpoints_snap = HostPorts::of(app).node.endpoints();
+    let endpoints_snap = app.host_ports().node.endpoints();
     let local = get_local_server_property(app, endpoints_snap, host, metrics).await;
     let mut servers = app.notify.notification_sys.server_info(ctx, metrics).await;
     servers.push(local);
@@ -164,15 +164,15 @@ pub(crate) async fn get_server_info(app: &'static AppState, ctx: &Ctx, pools: bo
         Some(object_api) => ObjectLayerInfo::gather(ctx, &object_api, &servers, pools).await,
         None => ObjectLayerInfo::initializing(),
     };
-    let kms_status = kms_status_within_timeout(HostPorts::of(app), ctx).await;
+    let kms_status = kms_status_within_timeout(app.host_ports(), ctx).await;
     let services = admin_types::Services { ldap, logger: log, audit, notifications: notify_target, kms_status, ..Default::default() };
 
     admin_types::InfoMessage {
         mode: layer.mode.to_string(),
-        domain: HostPorts::of(app).node.domain_names(),
-        region: HostPorts::of(app).site.snapshot().region(),
+        domain: app.host_ports().node.domain_names(),
+        region: app.host_ports().site.snapshot().region(),
         sqsarn: app.notify.event_notifier.get_arn_list(),
-        deployment_id: HostPorts::of(app).node.deployment_id(),
+        deployment_id: app.host_ports().node.deployment_id(),
         buckets: layer.data.buckets,
         objects: layer.data.objects,
         versions: layer.data.versions,

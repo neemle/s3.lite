@@ -31,12 +31,6 @@ pub enum DefaultConfigDirState {
 }
 pub use DefaultConfigDirState::{DefaultConfigDirAmbiguous, DefaultConfigDirLegacy, DefaultConfigDirNew};
 
-/// ConfigDir - points to a user set directory.
-#[derive(Clone, Default, Debug)]
-pub struct ConfigDir {
-    pub path: String,
-}
-
 pub fn filepath_join(base: &str, name: &str) -> String {
     Path::new(base).join(name).to_string_lossy().to_string()
 }
@@ -72,13 +66,6 @@ static DEFAULT_CONFIG_DIR_PATH_AND_SELECTION: LazyLock<(String, DefaultConfigDir
 pub static DEFAULT_CONFIG_DIR_PATH: LazyLock<String> = LazyLock::new(|| DEFAULT_CONFIG_DIR_PATH_AND_SELECTION.0.clone());
 
 
-
-impl ConfigDir {
-    /// Get - returns current directory.
-    pub fn get_value(&self) -> String {
-        self.path.clone()
-    }
-}
 
 /// Attempts to create all directories, ignores any permission denied errors.
 pub fn mkdir_all_ignore_perm(path: &str) -> Result<()> {

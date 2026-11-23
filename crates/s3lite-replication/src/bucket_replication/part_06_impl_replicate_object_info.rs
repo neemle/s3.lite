@@ -141,7 +141,7 @@ impl<'a> TargetReplication<'a> {
 
     /// Sends the data of `object` to the target, as one PUT or as a multipart upload.
     async fn put_object(&mut self, source: &mut GetObjectReader, object: &ObjectInfo, size: i64) {
-        let (put_options, multipart) = match put_replication_opts(HostPorts::of(self.app), self.ctx, &self.target.storage_class, object).await {
+        let (put_options, multipart) = match put_replication_opts(self.app.host_ports(), self.ctx, &self.target.storage_class, object).await {
             Ok(options) => options,
             Err(error) => return self.options_failed(object, error),
         };
@@ -149,7 +149,7 @@ impl<'a> TargetReplication<'a> {
         let core = s3c::Core { client: self.target.client.clone() };
         let mut reader = self.monitored_reader(source, object, &put_options);
         let failure = if multipart {
-            let target = UploadTarget { config: HostPorts::of(self.app), ctx: self.ctx, core: &core, bucket: &self.target.bucket, object: &self.info.name };
+            let target = UploadTarget { config: self.app.host_ports(), ctx: self.ctx, core: &core, bucket: &self.target.bucket, object: &self.info.name };
             MultipartReplication::new(target, object, put_options).replicate(&mut reader).await.err()
         } else {
             core.put_object(self.ctx, s3lite_s3client::ObjectUpload::new(&self.target.bucket, &self.info.name, &mut reader, size), s3lite_s3client::PayloadChecksums::new("", ""), put_options).await.err()

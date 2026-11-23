@@ -124,12 +124,12 @@ fn process_properties(life: &LifeState, address: String, node_states: LocalNodeS
 // getLocalServerProperty - returns admin_types.ServerProperties for only the
 // local endpoints from given list of endpoints
 pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: EndpointServerPools, host: Option<&str>, metrics: bool) -> admin_types::ServerProperties {
-    let mut address = HostPorts::of(app).node.local_node_name();
+    let mut address = app.host_ports().node.local_node_name();
     if let Some(host) = host {
         address = host.to_string();
     }
-    if HostPorts::of(app).node.is_dist_erasure() {
-        address = HostPorts::of(app).node.local_node_name();
+    if app.host_ports().node.is_dist_erasure() {
+        address = app.host_ports().node.local_node_name();
     }
     let node_states = LocalNodeStates::collect(app, &endpoint_server_pools, address.clone()).await;
     let mut props = process_properties(&app.life, address, node_states);
@@ -140,7 +140,7 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
         props.disks = storage_info.disks;
     } else {
         props.state = admin_types::ITEM_INITIALIZING.to_string();
-        props.disks = get_offline_disks("", &HostPorts::of(app).node.endpoints());
+        props.disks = get_offline_disks("", &app.host_ports().node.endpoints());
     }
 
     props

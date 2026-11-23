@@ -11,7 +11,7 @@ use crate::internal::http as xhttp;
 /// It also returns true if replication destination is same as this server.
 pub async fn validate_replication_destination_in(app: &'static AppState, ctx: &Ctx, bucket: &str, r_cfg: &replication::Config, options: Option<&ValidateReplicationDestinationOptions>) -> (bool, APIError) {
     let default_options = ValidateReplicationDestinationOptions::default();
-    let mut validation = DestinationValidation { app, host: HostPorts::of(app), ctx, bucket, options: options.unwrap_or(&default_options), same_target: false };
+    let mut validation = DestinationValidation { app, host: app.host_ports(), ctx, bucket, options: options.unwrap_or(&default_options), same_target: false };
     let arns: Vec<String> = if r_cfg.role_arn.is_empty() { r_cfg.rules.iter().map(|rule| rule.destination.string()).collect() } else { vec![r_cfg.role_arn.clone()] };
     if arns.is_empty() {
         return (false, validation.target_not_found());
@@ -116,7 +116,7 @@ pub async fn check_remote_endpoint(app: &'static AppState, ctx: &Ctx, ep_url: &u
     let client = replication.remote_target_transport.clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
     let response = xhttp::round_trip_ctx(&*client, &ctx.with_timeout(Duration::from_secs(10)), req).await?;
     let amzid = response.headers().get(xhttp::AMZ_REQUEST_HOST_ID).and_then(|value| value.to_str().ok()).unwrap_or_default();
-    if HostPorts::of(app).node.is_node_name_hex(amzid) {
+    if app.host_ports().node.is_node_name_hex(amzid) {
         return Err(anyhow::Error::new(BucketRemoteIdenticalToSource {
             endpoint: ep_url.string(),
             ..Default::default()

@@ -53,13 +53,13 @@ pub(crate) async fn ensure_default_key(store: &impl DefaultKeyStore) -> BootResu
 }
 
 pub(crate) fn get_tls_config(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
-    if !is_file(&get_public_cert_file(HostPorts::of(app))) || !is_file(&get_private_key_file(HostPorts::of(app))) {
+    if !is_file(&get_public_cert_file(app.host_ports())) || !is_file(&get_private_key_file(app.host_ports())) {
         return Ok((Vec::new(), None, false));
     }
 
-    let x509_certs = config::parse_public_cert_file(&get_public_cert_file(HostPorts::of(app)))?;
+    let x509_certs = config::parse_public_cert_file(&get_public_cert_file(app.host_ports()))?;
 
-    let manager = certs::new_manager(&GLOBAL_CONTEXT, &get_public_cert_file(HostPorts::of(app)), &get_private_key_file(HostPorts::of(app)), config::load_x509_key_pair)?;
+    let manager = certs::new_manager(&GLOBAL_CONTEXT, &get_public_cert_file(app.host_ports()), &get_private_key_file(app.host_ports()), config::load_x509_key_pair)?;
 
     // s3.lite has support for multiple certificates. It expects the following structure:
     //  certs/

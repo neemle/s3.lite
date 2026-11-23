@@ -1,7 +1,6 @@
 //! What a finished CopyObject answers and announces: the CopyObjectResult document, the response headers (ETag, version id,
 //! lifecycle prediction, checksums, SSE parameters of the destination), the replication of the new object, the event and
 //! the tiering follow-ups.
-use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::IlmSlots;
 use http::HeaderMap;
 use crate::convert::{etag, non_empty, ts};
@@ -25,8 +24,8 @@ impl Job {
         let w = &self.w;
         let mut oi = stored;
         let stored_etag = oi.e_tag.clone();
-        oi.e_tag = get_decrypted_e_tag(HostPorts::of(w.state), &w.head.headers, &oi, false).await;
-        let checksums = oi.decrypt_checksums(HostPorts::of(w.state), 0, &destination_headers(&w.head.headers)).await.0.unwrap_or_default();
+        oi.e_tag = get_decrypted_e_tag(w.state.host_ports(), &w.head.headers, &oi, false).await;
+        let checksums = oi.decrypt_checksums(w.state.host_ports(), 0, &destination_headers(&w.head.headers)).await.0.unwrap_or_default();
         replicate(w, &oi, oi.get_must_replicate_options(replication::OBJECT_REPLICATION_TYPE, &self.dst_opts)).await;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, w);

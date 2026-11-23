@@ -331,7 +331,7 @@ fn system_network_internode_group(app: &'static AppState) -> MetricsGroup {
             INTERNODE_SENT_BYTES_TOTAL_MD.clone(),
             INTERNODE_RECV_BYTES_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_network_internode_metrics(HostPorts::of(app), &app.tele, ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_network_internode_metrics(app.host_ports(), &app.tele, ctx, metrics, cache)),
     )
 }
 
@@ -392,7 +392,7 @@ fn system_process_group(app: &'static AppState) -> MetricsGroup {
             PROCESS_VIRTUAL_MEMORY_BYTES_MD.clone(),
             PROCESS_VIRTUAL_MEMORY_MAX_BYTES_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_process_metrics(&app.infra, &app.life, HostPorts::of(app), ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_process_metrics(&app.infra, &app.life, app.host_ports(), ctx, metrics, cache)),
     )
 }
 
@@ -670,7 +670,7 @@ fn group_gatherers(groups: &[Arc<MetricsGroup>]) -> HashMap<CollectorPath, Arc<p
 
 /// Labels the groups, gives them the cache and registers one collector per group path.
 fn register_metric_groups(app: &'static AppState, mut all_metric_groups: Vec<MetricsGroup>) -> MetricsV3Collection {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     // Add the serverName and poolIndex labels to all non-cluster metrics.
     //
     // Also set the cache.

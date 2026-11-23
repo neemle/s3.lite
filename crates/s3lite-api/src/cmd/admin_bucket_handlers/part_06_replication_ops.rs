@@ -338,6 +338,6 @@ impl AdminAPIHandlers {
         if same_target && bucket == clnt.bucket {
             return Err(call.fail(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE));
         }
-        probe_permissions(call, bucket, &clnt, &replication_validation_object(HostPorts::of(self.app), rule)).await
+        probe_permissions(call, bucket, &clnt, &replication_validation_object(self.app.host_ports(), rule)).await
     }
 }

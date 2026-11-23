@@ -89,7 +89,7 @@ impl LegacyConfigReader<'_> {
 
     /// The first legacy config file that loads: its config, its data and the error of the last file that was tried.
     pub fn load_from_legacy_files(&self, config_file: &str) -> Result<(ServerConfigV33, Vec<u8>, Option<Error>)> {
-        let config_files: Vec<String> = vec![get_config_file(HostPorts::of(self.app)), get_config_file(HostPorts::of(self.app)) + ".deprecated", config_file.to_string()];
+        let config_files: Vec<String> = vec![get_config_file(self.app.host_ports()), get_config_file(self.app.host_ports()) + ".deprecated", config_file.to_string()];
 
         let mut data: Vec<u8> = Vec::new();
         let mut err: Option<Error> = None;

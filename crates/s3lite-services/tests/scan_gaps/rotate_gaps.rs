@@ -40,7 +40,7 @@ async fn sealed_metadata(server: &TestServer, object: &str) -> HashMap<String, S
     headers.insert(::http::HeaderName::from_static("x-amz-server-side-encryption"), "AES256".parse().unwrap());
     let head = ReqHead::new(&::http::Method::PUT, &"/bucket/key".parse::<::http::Uri>().unwrap(), &headers, "10.0.0.1:1234", false);
     let mut metadata = HashMap::new();
-    set_encryption_metadata(HostPorts::of(server.app), &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
+    set_encryption_metadata(server.app.host_ports(), &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
     metadata
 }
 

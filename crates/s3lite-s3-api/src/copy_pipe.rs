@@ -1,7 +1,6 @@
 //! The data path of CopyObject: the source reader through the hash reader, the optional S2 compressor and the optional
 //! encryptor (SSE of the destination), the choice of the stored checksum, the copy plan of the object layer and the
 //! in-place rotation of an SSE-C key (which never touches the stored bytes).
-use s3lite_services::cmd::HostPorts;
 use crate::chain::{seal_options_index, ArcHashRead, Chain, CloseGuard};
 use crate::copy::{Job, Lock};
 use crate::copy_src::{Opened, SourceReader};
@@ -53,7 +52,7 @@ impl Job {
     /// The data stages: hash reader over the source, then either the in-place key rotation or the (re)compression and
     /// (re)encryption into the destination.
     pub(crate) async fn build(&mut self, lock: &Lock, opened: &Opened) -> S3Result<Built> {
-        self.compress = is_compressible(HostPorts::of(self.w.state), &self.w.head.headers, &self.w.key) && self.actual > MIN_COMPRESSIBLE_SIZE;
+        self.compress = is_compressible(self.w.state.host_ports(), &self.w.head.headers, &self.w.key) && self.actual > MIN_COMPRESSIBLE_SIZE;
         let first = self.first_reader(lock, &opened.reader)?;
         let mut preader = new_put_obj_reader(first.clone());
         let enc = self.encryption_plan()?;
@@ -130,7 +129,7 @@ impl Job {
         let mut metadata: HashMap<String, String> =
             self.info.user_defined.iter().filter(|(k, _)| has_internal_prefix(k)).map(|(k, value)| (k.clone(), value.clone())).collect();
         let (bucket, object) = (&self.src.bucket, &self.src.object);
-        rotate_key(HostPorts::of(self.w.state), &lock.ctx, RotateKeyRequest { old_key: &old_key, new_key_id: &enc.new_key_id, new_key: &enc.new_key, bucket, object, crypto_ctx: enc.kms_ctx.clone() }, &mut metadata)
+        rotate_key(self.w.state.host_ports(), &lock.ctx, RotateKeyRequest { old_key: &old_key, new_key_id: &enc.new_key_id, new_key: &enc.new_key, bucket, object, crypto_ctx: enc.kms_ctx.clone() }, &mut metadata)
             .await
             .map_err(|error| self.w.fail(&error))?;
         Ok(metadata)
@@ -173,7 +172,7 @@ impl Job {
         if asked.is_set() {
             return self.recompute(first, asked.base());
         }
-        let stored = self.info.decrypt_checksum(HostPorts::of(self.w.state), &self.w.head.headers).await.unwrap_or_else(|error| {
+        let stored = self.info.decrypt_checksum(self.w.state.host_ports(), &self.w.head.headers).await.unwrap_or_else(|error| {
             let id = format!("copy-object-decrypt-checksums-{}{}", self.src.bucket, self.src.object);
             enc_log_once_if(&self.w.cx.ctx, anyhow::anyhow!("Unable to decryptChecksum for object: {}: {error}", self.src.object), &id, &[]);
             Vec::new()
@@ -231,7 +230,7 @@ impl Job {
         let content = Box::new(ArcHashRead(current.clone()));
         let (w, key) = (&self.w, &enc.new_key);
         let (reader, object_key) =
-            new_encrypt_reader(HostPorts::of(w.state), &token, content, SealRequest { kind, key_id: &enc.new_key_id, key, bucket: &w.bucket, object: &w.key, crypto_ctx: enc.kms_ctx.clone() }, &mut self.enc_meta)
+            new_encrypt_reader(w.state.host_ports(), &token, content, SealRequest { kind, key_id: &enc.new_key_id, key, bucket: &w.bucket, object: &w.key, crypto_ctx: enc.kms_ctx.clone() }, &mut self.enc_meta)
                 .await
                 .map_err(|error| w.fail(&error))?;
         let stream = Chain::wrap(reader, current.clone()).boxed();

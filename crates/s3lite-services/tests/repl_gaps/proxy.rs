@@ -51,7 +51,7 @@ async fn a_target_whose_proxy_is_disabled_is_not_read() {
     let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "there", options: &options, targets: &targets };
     let (info, proxy) = proxy_head_to_replication_target(&app.repl, &request, None).await;
     assert!(!proxy.proxy && proxy.err.is_none() && info.name.is_empty());
-    let (reader, proxy, error) = proxy_get_to_replication_target(HostPorts::of(app), &app.repl, &request, None, ::http::HeaderMap::new()).await;
+    let (reader, proxy, error) = proxy_get_to_replication_target(app.host_ports(), &app.repl, &request, None, ::http::HeaderMap::new()).await;
     assert!(reader.is_none() && !proxy.proxy && error.is_none());
 }
 
@@ -116,13 +116,13 @@ async fn a_proxied_read_whose_body_the_target_refuses_reports_the_error_and_the_
     let (ctx, options) = (Ctx::background(), ObjectOptions::default());
     let targets = targets_for(&replication.server, "there").await;
     let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "there", options: &options, targets: &targets };
-    let (reader, proxy, error) = proxy_get_to_replication_target(HostPorts::of(app), &app.repl, &request, None, ::http::HeaderMap::new()).await;
+    let (reader, proxy, error) = proxy_get_to_replication_target(app.host_ports(), &app.repl, &request, None, ::http::HeaderMap::new()).await;
     assert!(reader.is_none(), "no reader");
     assert!(proxy.proxy, "the head found the object");
     assert!(error.is_some());
 
     replication.remote.clear_failures();
-    let (reader, proxy, error) = proxy_get_to_replication_target(HostPorts::of(app), &app.repl, &request, None, ::http::HeaderMap::new()).await;
+    let (reader, proxy, error) = proxy_get_to_replication_target(app.host_ports(), &app.repl, &request, None, ::http::HeaderMap::new()).await;
     assert!(proxy.proxy && error.is_none());
     let mut body = Vec::new();
     reader.expect("a reader").reader.read_to_end(&mut body).await.unwrap();
@@ -138,7 +138,7 @@ async fn a_ranged_read_of_a_proxied_object_reports_the_size_of_the_whole_object(
     let targets = targets_for(&replication.server, "there").await;
     let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "there", options: &options, targets: &targets };
     let range = HTTPRangeSpec { is_suffix_length: false, start: 2, end: 5 };
-    let (reader, proxy, error) = proxy_get_to_replication_target(HostPorts::of(app), &app.repl, &request, Some(&range), ::http::HeaderMap::new()).await;
+    let (reader, proxy, error) = proxy_get_to_replication_target(app.host_ports(), &app.repl, &request, Some(&range), ::http::HeaderMap::new()).await;
     assert!(proxy.proxy && error.is_none());
     let mut reader = reader.expect("a reader of the range");
     assert_eq!(reader.obj_info.size, 10, "the size comes from the Content-Range of the answer");

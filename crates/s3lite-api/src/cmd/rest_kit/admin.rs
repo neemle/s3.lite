@@ -44,7 +44,7 @@ pub struct AdminCall {
 impl AdminCall {
     pub fn new(app: &'static AppState, api: &'static str, rest_request: RestReq, (ctx, vars): (Ctx, StdHashMap<String, String>)) -> AdminCall {
         let head = rest_request.head();
-        AdminCall { app, host: HostPorts::of(app), api, request: rest_request, ctx, vars, head }
+        AdminCall { app, host: app.host_ports(), api, request: rest_request, ctx, vars, head }
     }
 
     /// A query parameter (first value), else the route variable of that name, else "".
@@ -199,7 +199,7 @@ fn native_handler(app: &'static AppState, name: &'static str, f: Handler) -> Nat
             let mut response = match f(call).await {
                 Ok(response) | Err(AdminErr(response)) => response,
             };
-            standard_headers(&mut response, HostPorts::of(app), &request_id);
+            standard_headers(&mut response, app.host_ports(), &request_id);
             let response = named(name, response);
             audit(&ctx, &head, (claims, &[]), &response, (started, clock));
             response
@@ -210,5 +210,5 @@ fn native_handler(app: &'static AppState, name: &'static str, f: Handler) -> Nat
 /// The request context of a call: the request info (API name, request id, caller address, host, bucket and object of the
 /// route) that the loggers and the audit read.
 pub(super) fn request_context(app: &AppState, name: &str, rest_request: &RestReq, vars: &StdHashMap<String, String>, request_id: &str) -> Ctx {
-    new_context(HostPorts::of(app), &rest_request.ctx, &rest_request.head(), &vars.clone().into_iter().collect(), (name, request_id))
+    new_context(app.host_ports(), &rest_request.ctx, &rest_request.head(), &vars.clone().into_iter().collect(), (name, request_id))
 }

@@ -534,7 +534,7 @@ impl<'a> CompleteUpload<'a> {
         stored.file_info.is_latest = true;
 
         // Success, return object info.
-        Ok(stored.file_info.to_object_info(&self.set.deps.host, bucket, object, self.options.versioned || self.options.version_suspended))
+        Ok(stored.file_info.to_object_info(&HostDecrypter(self.set.deps.host), bucket, object, self.options.versioned || self.options.version_suspended))
     }
 
     /// Queues a heal of the object when some drives missed the rename.

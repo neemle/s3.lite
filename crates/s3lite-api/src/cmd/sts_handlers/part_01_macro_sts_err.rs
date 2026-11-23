@@ -157,7 +157,7 @@ impl StsAPIHandlers {
     /// process).
     pub fn new(app: &'static AppState) -> StsAPIHandlers {
         let limiter = new_stsldap_login_rate_limiter(Duration::from_secs(60) / (STS_LDAP_LOGIN_BURST as u32), STS_LDAP_LOGIN_BURST, STS_LDAP_LOGIN_ENTRY_TTL);
-        StsAPIHandlers { app, host: HostPorts::of(app), ldap_login_limiter: Box::leak(Box::new(limiter)) }
+        StsAPIHandlers { app, host: app.host_ports(), ldap_login_limiter: Box::leak(Box::new(limiter)) }
     }
 
     /// What authentication and authorization read: the IAM and configuration state of this handler set.

@@ -40,7 +40,7 @@ async fn kms_metadata(set: &DriveSet, object: &str, with_key_id: bool) -> HashMa
     let target = format!("/{BUCKET}/{object}").parse::<http::Uri>().unwrap();
     let head = ReqHead::new(&http::Method::PUT, &target, &headers, "10.0.0.1:1234", false);
     let mut metadata = HashMap::new();
-    set_encryption_metadata(HostPorts::of(set.server.app), &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
+    set_encryption_metadata(set.server.app.host_ports(), &head, BUCKET, object, &mut metadata).await.expect("sealed metadata");
     metadata
 }
 

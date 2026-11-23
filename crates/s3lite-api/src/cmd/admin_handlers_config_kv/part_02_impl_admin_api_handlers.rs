@@ -66,7 +66,7 @@ impl AdminAPIHandlers {
         let mut config = read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await.map_err(|error| call.fail_err(&error))?;
         config.read_config(&mut std::io::Cursor::new(&kv_bytes)).map_err(|error| call.fail_err(&error))?;
         validate_config(self.app, &call.ctx, &config, "").await.map_err(|error| call.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &error.to_string()))?;
-        save_server_config_with(HostPorts::of(self.app), &call.ctx, &*object_api, &config).await.map_err(|error| call.fail_err(&error))?;
+        save_server_config_with(self.app.host_ports(), &call.ctx, &*object_api, &config).await.map_err(|error| call.fail_err(&error))?;
         let _ = del_server_config_history(&call.ctx, &*object_api, &restore_id).await; // Go ignores the returned error
         call.ok()
     }
@@ -94,9 +94,9 @@ impl AdminAPIHandlers {
         config.read_config(&mut std::io::Cursor::new(&kv_bytes)).map_err(|error| call.fail_err(&error))?;
         validate_config(self.app, &call.ctx, &config, "").await.map_err(|error| call.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &error.to_string()))?;
         // Update the actual server config on disk.
-        save_server_config_with(HostPorts::of(self.app), &call.ctx, &*object_api, &config).await.map_err(|error| call.fail_err(&error))?;
+        save_server_config_with(self.app.host_ports(), &call.ctx, &*object_api, &config).await.map_err(|error| call.fail_err(&error))?;
         // Write to the config input KV to history.
-        save_server_config_history_with(HostPorts::of(self.app), &call.ctx, &*object_api, kv_bytes.to_vec()).await.map_err(|error| call.fail_err(&error))?;
+        save_server_config_history_with(self.app.host_ports(), &call.ctx, &*object_api, kv_bytes.to_vec()).await.map_err(|error| call.fail_err(&error))?;
         call.ok()
     }
 

@@ -4,6 +4,7 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use super::*;
 use crate::cmd::ActionsAccountingFn;
 use crate::cmd::AppState;
+use crate::cmd::HostDecrypter;
 use std::sync::Arc;
 use crate::cmd::DataFolderScan;
 use s3lite_types::reloc::usage_cache::DataUsageCache;
@@ -173,7 +174,7 @@ impl ObjectScan {
     /// Frees the versions that track deleted transitioned objects.
     fn sweep_free_versions(&self, versions: &FileInfoVersions, item: &ScannerItem, versioned: bool) {
         for free_version in versions.free_versions.iter() {
-            let object_info = free_version.to_object_info(&HostPorts::of(self.app), &item.bucket, &item.object_path(), versioned);
+            let object_info = free_version.to_object_info(&HostDecrypter(self.app.host_ports()), &item.bucket, &item.object_path(), versioned);
             let done = self.svc.scanner.scanner_metrics.time(ScannerMetricTierObjSweep);
             if let Some(expiry_state) = self.app.ilm.expiry_state_now() {
                 expiry_state.enqueue_free_version(object_info);
@@ -198,7 +199,7 @@ impl ObjectScan {
 
         let versions = self.read_versions(&mut item, &trace)?;
         let versioned = self.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&item.object_path()));
-        let object_infos: Vec<ObjectInfo> = versions.versions.iter().map(|file_info| file_info.to_object_info(&HostPorts::of(self.app), &item.bucket, &item.object_path(), versioned)).collect();
+        let object_infos: Vec<ObjectInfo> = versions.versions.iter().map(|file_info| file_info.to_object_info(&HostDecrypter(self.app.host_ports()), &item.bucket, &item.object_path(), versioned)).collect();
         let mut summary = new_size_summary(&self.app.tiers);
 
         let object_present = Arc::new(AtomicBool::new(false));

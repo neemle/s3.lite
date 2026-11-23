@@ -241,7 +241,7 @@ impl ErasureObjects {
             return Ok(());
         }
         let file_info = staged.disks.iter().zip(staged.metadata).find(|(disk, _)| disk.is_some()).map(|(_, metadata)| metadata.clone()).unwrap_or_default();
-        let incoming = file_info.to_object_info(&self.deps.host, staged.bucket, staged.object, options.versioned || options.version_suspended);
+        let incoming = file_info.to_object_info(&HostDecrypter(self.deps.host), staged.bucket, staged.object, options.versioned || options.version_suspended);
         let guard = options.replica_content_guard.clone().unwrap_or_else(|| self.default_replica_guard());
         let content = Arc::new(StagedContent {
             erasure_objects: self.clone(),

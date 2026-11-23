@@ -44,7 +44,7 @@ fn wire_bucket_metadata(app: App) {
 /// The bucket bandwidth monitor, the config system and the IAM system.
 fn wire_cluster_systems(app: App, ctx: &Ctx) {
     // Create the bucket bandwidth monitor
-    *app.repl.bucket_monitor.write() = Some(bandwidth::new_monitor(ctx.to_token(), total_node_count(HostPorts::of(app)) as u64));
+    *app.repl.bucket_monitor.write() = Some(bandwidth::new_monitor(ctx.to_token(), total_node_count(app.host_ports()) as u64));
 
     // Create a new config system.
     *app.cells.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
@@ -63,7 +63,7 @@ fn wire_bucket_subsystems(app: App) {
     *app.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&app.buckets.bucket_metadata_sys)));
 
     // Create new lifecycle system.
-    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, HostPorts::of(app))));
+    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, app.host_ports())));
 
     // Create new bucket encryption subsystem
     *app.buckets.bucket_sse_config_sys.write() = Some(Arc::new(*new_bucket_sse_config_sys(&app.buckets.bucket_metadata_sys)));
@@ -77,7 +77,7 @@ fn wire_bucket_subsystems(app: App) {
 
     // Create new bucket versioning subsystem
     if app.buckets.bucket_versioning_sys.read().is_none() {
-        *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, HostPorts::of(app))));
+        *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, app.host_ports())));
     }
 }
 

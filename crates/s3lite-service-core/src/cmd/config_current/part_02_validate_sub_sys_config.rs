@@ -32,7 +32,7 @@ use s3lite_kernel::pkg::env;
 
 
 pub async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, config: &config::Config, sub_sys: &str, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
-    let validator = SubSysValidator { host: HostPorts::of(app), app, config, obj_api };
+    let validator = SubSysValidator { host: app.host_ports(), app, config, obj_api };
     if !validator.validate_lookup(sub_sys)? {
         match sub_sys {
             config::STORAGE_CLASS_SUB_SYS => validator.validate_storage_class()?,
@@ -51,7 +51,7 @@ pub async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, config: &config:
 
     if config::NOTIFY_SUB_SYSTEMS.includes(sub_sys) {
         let ctx_targets = ctx.value::<config::TargetsFromConfig>().map(|targets| targets.0);
-        notify::test_sub_sys_notification_targets(&ctx.to_token(), ctx_targets, config, sub_sys, cfg_http_client(HostPorts::of(app))).await?;
+        notify::test_sub_sys_notification_targets(&ctx.to_token(), ctx_targets, config, sub_sys, cfg_http_client(app.host_ports())).await?;
     }
 
     Ok(())
@@ -118,7 +118,7 @@ impl SubSysValidator<'_> {
     }
 
     async fn validate_etcd(&self) -> Result<()> {
-        let etcd_config = etcd::lookup_config(self.defaults(config::ETCD_SUB_SYS), global_root_ca_ders(HostPorts::of(self.app)))?;
+        let etcd_config = etcd::lookup_config(self.defaults(config::ETCD_SUB_SYS), global_root_ca_ders(self.app.host_ports()))?;
         if etcd_config.enabled {
             // connecting is the validation; the client closes when it drops
             let _ = etcd::new(etcd_config).await?;
@@ -128,13 +128,13 @@ impl SubSysValidator<'_> {
 
     async fn validate_open_id(&self) -> Result<()> {
         let mut scratch = self.config.clone();
-        openid::lookup_config(&mut scratch, cfg_http_client(HostPorts::of(self.app)), Some(Arc::new(|| {})), &self.region()).await?;
+        openid::lookup_config(&mut scratch, cfg_http_client(self.app.host_ports()), Some(Arc::new(|| {})), &self.region()).await?;
         Ok(())
     }
 
     fn validate_ldap(&self) -> Result<()> {
         let mut scratch = self.config.clone();
-        let (ldap_config, lookup_error) = xldap::lookup(&mut scratch, global_root_cert_store(HostPorts::of(self.app)));
+        let (ldap_config, lookup_error) = xldap::lookup(&mut scratch, global_root_cert_store(self.app.host_ports()));
         if let Some(err) = lookup_error {
             return Err(err);
         }
@@ -146,7 +146,7 @@ impl SubSysValidator<'_> {
     }
 
     async fn validate_identity_plugin(&self) -> Result<()> {
-        let (_, plugin_error) = idplugin::lookup_config(self.defaults(config::IDENTITY_PLUGIN_SUB_SYS), cfg_http_client(HostPorts::of(self.app)), drain_resp_fn(), &self.region()).await;
+        let (_, plugin_error) = idplugin::lookup_config(self.defaults(config::IDENTITY_PLUGIN_SUB_SYS), cfg_http_client(self.app.host_ports()), drain_resp_fn(), &self.region()).await;
         plugin_error?;
         Ok(())
     }
@@ -155,7 +155,7 @@ impl SubSysValidator<'_> {
         let plugin_args = polplugin::lookup_config(self.config, drain_resp_fn()).await?;
         if plugin_args.url.is_none() {
             // Check if legacy opa is configured.
-            opa::lookup_config(self.defaults(config::POLICY_OPA_SUB_SYS), cfg_http_client(HostPorts::of(self.app)), drain_resp_fn()).await?;
+            opa::lookup_config(self.defaults(config::POLICY_OPA_SUB_SYS), cfg_http_client(self.app.host_ports()), drain_resp_fn()).await?;
         }
         Ok(())
     }

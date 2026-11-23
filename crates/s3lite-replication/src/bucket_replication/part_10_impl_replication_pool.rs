@@ -169,7 +169,7 @@ pub fn init_background_replication(app: &'static AppState, ctx: Ctx, object_api:
     let stats = new_replication_stats(app, &ctx, object_api.clone());
     install_replication_scheduling(app);
     let replication = &app.repl;
-    let pool: Arc<dyn ReplicationPoolHandle> = new_replication_pool(ctx.clone(), object_api, HostPorts::of(app).api.snapshot().get_replication_opts(), stats.clone(), app);
+    let pool: Arc<dyn ReplicationPoolHandle> = new_replication_pool(ctx.clone(), object_api, app.host_ports().api.snapshot().get_replication_opts(), stats.clone(), app);
     replication.replication_pool.set(Some(pool));
     replication.replication_stats.svc_set(Some(stats.clone() as Arc<dyn ReplicationStatsHandle>));
     spawn_supervised("replication stats EWMA", ctx.to_token(), move || {

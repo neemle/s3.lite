@@ -234,7 +234,7 @@ impl RotateRun {
             error: error.to_string(),
             ..Default::default()
         };
-        audit_log_internal(HostPorts::of(self.app), &self.ctx, audit_options);
+        audit_log_internal(self.app.host_ports(), &self.ctx, audit_options);
     }
 
     /// Records the object as done, saves the progress and waits as long as the configuration asks for.

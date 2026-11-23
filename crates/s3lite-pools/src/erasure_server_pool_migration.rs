@@ -450,7 +450,7 @@ impl BucketPolicy {
         let (bucket, object) = (self.bucket.as_str(), version.name.as_str());
         history.load_tier(ctx, pools, bucket, object).await;
         let versioned = self.versioning.as_ref().is_some_and(|versioning| versioning.versioned(object));
-        let object_info = version.to_object_info(&pools.deps.host, bucket, object, versioned);
+        let object_info = version.to_object_info(&HostDecrypter(pools.deps.host), bucket, object, versioned);
         let event = eval_action_from_lifecycle(ctx, (**lifecycle_config).clone(), self.retention.clone(), self.replication.as_ref(), object_info.clone()).await;
         Some(EvaluatedVersion { event, object_info, versioned })
     }

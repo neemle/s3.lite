@@ -125,7 +125,7 @@ fn install_if_match(options: &mut ObjectOptions, (state, header): (&'static AppS
     let header = header.clone();
     let check: CheckPreconditionFn = Arc::new(move |oi: ObjectInfo| {
         let (header, wanted) = (header.clone(), wanted.clone());
-        Box::pin(async move { if_match_failed(HostPorts::of(state), &header, &wanted, &oi).await })
+        Box::pin(async move { if_match_failed(state.host_ports(), &header, &wanted, &oi).await })
     });
     options.check_precond_fn = Some(check);
 }

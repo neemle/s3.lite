@@ -98,7 +98,7 @@ fn the_checksum_of_the_running_binary_is_32_hex_digits() {
 
 #[tokio::test]
 async fn the_verify_handler_answers_the_report_of_its_node() {
-    let runtime = HostPorts::of(Box::leak(Box::new(AppState::new())));
+    let runtime = Box::leak(Box::new(AppState::new())).host_ports();
     let (reply, error) = (BootstrapRESTServer { rt: runtime }).verify_handler(&mut crate::internal::grid::new_mss());
     assert!(error.is_none());
     assert_eq!(reply.n_endpoints, 0);

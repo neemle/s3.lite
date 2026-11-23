@@ -46,7 +46,7 @@ pub(crate) struct PeerRESTServer {
 impl PeerRESTServer {
     /// The handler set over a process state (the ports are taken from it once).
     pub fn of(app: &'static AppState) -> Self {
-        Self { app, host: HostPorts::of(app) }
+        Self { app, host: app.host_ports() }
     }
 }
 

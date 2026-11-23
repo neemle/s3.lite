@@ -201,7 +201,7 @@ impl ErasureObjects {
             Ok(generation) => generation,
         };
         let mut file_info = generation.fi.clone();
-        let object_info = file_info.to_object_info(&self.deps.host, bucket, object, false);
+        let object_info = file_info.to_object_info(&HostDecrypter(self.deps.host), bucket, object, false);
         if file_info.deleted {
             return (object_info, Some(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
@@ -224,7 +224,7 @@ impl ErasureObjects {
             return (object_info, Some(to_object_err(error, &[bucket, object])));
         }
         file_info.metadata = metadata;
-        (file_info.to_object_info(&self.deps.host, bucket, object, false), None)
+        (file_info.to_object_info(&HostDecrypter(self.deps.host), bucket, object, false), None)
     }
 
     // clearRestoreStatus makes a version retryable again while the attempt still

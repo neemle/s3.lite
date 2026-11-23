@@ -1,7 +1,6 @@
 //! RestoreObject, step by step like the old `PostRestoreObjectHandler`: the request is validated, the transitioned object
 //! is resolved, a native restore registers its attempt (and the restore lock) on the version, the reply goes out and a
 //! background task rehydrates the object (or evaluates the select query of a SELECT restore).
-use s3lite_services::cmd::HostPorts;
 use crate::ctx::{event_params, Cx};
 use crate::errors::from_api;
 use anyhow::Error;
@@ -169,7 +168,7 @@ async fn access_event(context: &Cx, bucket: &str, info: &ObjectInfo) -> EventArg
     EventArgs {
         bucket_name: bucket.to_string(),
         object: info.clone(),
-        req_params: event_params(HostPorts::of(context.state), &context.ctx, &context.head),
+        req_params: event_params(context.state.host_ports(), &context.ctx, &context.head),
         user_agent: context.head.value("User-Agent"),
         host: handlers::get_source_ip(&context.head.source()),
         ..Default::default()
@@ -227,7 +226,7 @@ fn segment_reader(job: &Job) -> anyhow::Result<s3select::ObjectReadSeekCloser> {
         let rs = s3lite_types::cmd::HTTPRangeSpec { is_suffix_length: false, start: offset, end: -1 };
         let options = ObjectOptions { version_id: info.version_id.clone(), ..Default::default() };
         let read = TransitionedObjectRead {
-            config: HostPorts::of(state),
+            config: state.host_ports(),
             tiers: &state.tiers,
             ctx: &GLOBAL_CONTEXT,
             object: ObjectRef::new(&bucket, &key),

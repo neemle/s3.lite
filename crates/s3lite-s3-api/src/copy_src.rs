@@ -1,6 +1,5 @@
 //! The source of a server-side copy (CopyObject, UploadPartCopy): the `x-amz-copy-source` header, the authorization of the
 //! source (existing tags, versioned actions), the copy-source preconditions and the opening of the source object.
-use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::ReqHead;
 use crate::ctx::Cx;
 use crate::errors::{from_api, from_code, from_err};
@@ -161,7 +160,7 @@ impl Seen {
         if code != ERR_NONE {
             return Some(from_code(code));
         }
-        if let (_, Some(error)) = decrypt_object_info((HostPorts::of(self.state), &self.ctx), &mut oi, Some(&*self.head)).await {
+        if let (_, Some(error)) = decrypt_object_info((self.state.host_ports(), &self.ctx), &mut oi, Some(&*self.head)).await {
             return Some(from_err(&self.ctx, &error));
         }
         precondition(&self.head, &oi).or_else(|| self.range_err.clone().map(from_api))

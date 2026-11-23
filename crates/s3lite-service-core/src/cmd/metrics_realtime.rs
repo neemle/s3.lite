@@ -19,7 +19,7 @@ use crate::cmd::host_stats;
 
 //// The name this node reports its metrics under; none when the hosts asked for do not include this node.
 async fn reporting_host_name(app: &AppState, options: &CollectMetricsOpts) -> Option<String> {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     let mut host_name = host.node.srv_addr();
     if !options.hosts.is_empty() {
         let endpoints = host.node.endpoints();
@@ -113,7 +113,7 @@ impl LocalCollector<'_> {
     fn collect_state(&mut self, types: admin_types::MetricType) {
         let app = self.app;
         if types.includes(admin_types::METRICS_SCANNER) {
-            self.report.aggregated.metrics.scanner = Some(app.scanner.scanner_metrics.report(HostPorts::of(app)));
+            self.report.aggregated.metrics.scanner = Some(app.scanner.scanner_metrics.report(app.host_ports()));
         }
         if types.includes(admin_types::METRICS_OS) {
             self.report.aggregated.metrics.os = Some(app.tele.os_metrics.report());

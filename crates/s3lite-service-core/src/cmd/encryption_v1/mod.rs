@@ -11,5 +11,6 @@ mod tests;
 pub use part_01_err_encrypted_object::*;
 pub use part_02_new_encrypt_metadata::*;
 pub use part_03_impl_object_info::*;
+pub use part_04_impl_object_info::HostDecrypter;
 #[cfg(test)]
 pub(crate) use part_04_impl_object_info::*;

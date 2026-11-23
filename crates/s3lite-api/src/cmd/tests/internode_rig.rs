@@ -74,9 +74,9 @@ pub(super) const UNREACHABLE_HOST: &str = "http://192.0.2.9:9000";
 fn options(app: &'static AppState, (local, remote): (&str, &str), route_path: &str) -> grid::ManagerOptions {
     let auth_fn: grid::AuthFn = Arc::from(new_cached_auth_token(&app.iam));
     let dialer = if route_path == grid::ROUTE_LOCK_PATH {
-        grid::connect_ws_with_route_path(Some(grid_context_dialer(HostPorts::of(app))), auth_fn.clone(), grid_tls_config(HostPorts::of(app)), route_path)
+        grid::connect_ws_with_route_path(Some(grid_context_dialer(app.host_ports())), auth_fn.clone(), grid_tls_config(app.host_ports()), route_path)
     } else {
-        grid::connect_ws(Some(grid_context_dialer(HostPorts::of(app))), auth_fn.clone(), grid_tls_config(HostPorts::of(app)))
+        grid::connect_ws(Some(grid_context_dialer(app.host_ports())), auth_fn.clone(), grid_tls_config(app.host_ports()))
     };
     grid::ManagerOptions {
         dialer: Some(dialer),

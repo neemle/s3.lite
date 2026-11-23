@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/tier/part_02_impl_tier_config_mgr` so that the crates form a DAG (services split, phase A).
 
+use std::sync::Arc;
 use base64::Engine;
 use crate::cmd::lowered::cmd_encryption_v1_part_03_impl_object_info::ObjectInfoEncRange;
 use anyhow::Error;
@@ -9,8 +10,6 @@ use s3lite_ports::ports::object::ObjectRef;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_types::reloc::usage::AdminError;
 use crate::cmd::AppState;
-use crate::cmd::HostPorts;
-use std::sync::Arc;
 use s3lite_etcd::cmd::ConfigError;
 use crate::cmd::ERR_TIER_ALREADY_EXISTS;
 use s3lite_types::reloc::usage::ERR_TIER_BACKEND_IN_USE;
@@ -240,7 +239,7 @@ impl TierConfigMgr {
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let (enc_br, oek) = new_encrypt_reader(HostPorts::of(self.app), &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), SealRequest { kind: Some(&crypto::S3 as &'static dyn crypto::Type), key_id: "", key: &[], bucket: sys_dirs.meta(), object: &TIER_CONFIG_PATH, crypto_ctx: kms::Context::default() }, &mut metadata).await?;
+        let (enc_br, oek) = new_encrypt_reader(self.app.host_ports(), &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), SealRequest { kind: Some(&crypto::S3 as &'static dyn crypto::Type), key_id: "", key: &[], bucket: sys_dirs.meta(), object: &TIER_CONFIG_PATH, crypto_ctx: kms::Context::default() }, &mut metadata).await?;
 
         let info = ObjectInfo {
             size: payload_size,
@@ -397,7 +396,7 @@ pub fn apply_azure_credentials(azure: &mut admin_types::TierAzure, creds: &admin
 
 // NewTierConfigMgr - creates new tier configuration manager,
 pub fn new_tier_config_mgr(app: &'static AppState) -> TierConfigMgr {
-    TierConfigMgr { host: HostPorts::of(app), 
+    TierConfigMgr { host: app.host_ports(), 
         app,
         rw_mutex: PLRwLock::new(()),
         drivercache: PLRwLock::new(HashMap::new()),

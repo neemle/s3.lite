@@ -16,13 +16,13 @@ impl HostAnonymizer {
     /// The names of this deployment: `pool<N>.server<M>` for the endpoints of a distributed setup, `server1` for a
     /// single server.
     pub(crate) fn of_deployment(app: &'static AppState) -> HostAnonymizer {
-        if !HostPorts::of(app).node.is_dist_erasure() {
-            return Self::of_single_server(HostPorts::of(app));
+        if !app.host_ports().node.is_dist_erasure() {
+            return Self::of_single_server(app.host_ports());
         }
         let mut anonymizer = HostAnonymizer::default();
         let mut hosts = set::new_string_set();
         let mut server_number = 0;
-        let pools = HostPorts::of(app).node.endpoints();
+        let pools = app.host_ports().node.endpoints();
         let endpoints = pools.iter().enumerate().flat_map(|(pool_index, pool)| pool.endpoints.iter().map(move |endpoint| (pool_index, endpoint)));
         for (pool_index, endpoint) in endpoints {
             if !hosts.includes(&endpoint.host) {

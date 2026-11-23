@@ -1,6 +1,5 @@
 //! Items lowered out of `cmd/speedtest` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::cmd::AppState;
 use s3lite_types::domain::types::FORMAT_CONFIG_FILE;
@@ -109,9 +108,9 @@ pub async fn collect_drive_perf(tasks: Vec<tokio::task::JoinHandle<admin_types::
 /// The local drives to benchmark with their temporary directory (only formatted drives are benchmarked), and the paths of
 /// the drives that are not formatted.
 pub fn formatted_drives(app: &AppState) -> (Vec<(String, String)>, Vec<String>) {
-    let sys = HostPorts::of(app).node.sys_dirs();
+    let sys = app.host_ports().node.sys_dirs();
     let storage_host = s3lite_xl_storage::host::DefaultXlStorageHost::new();
-    let local_paths = HostPorts::of(app).node.endpoints().local_disks_paths();
+    let local_paths = app.host_ports().node.endpoints().local_disks_paths();
     let (formatted, ignored): (Vec<String>, Vec<String>) =
         local_paths.iter().cloned().partition(|path| lstat(&storage_host, &path_join(&[path.as_str(), sys.meta(), FORMAT_CONFIG_FILE])).is_ok());
     let drives = formatted
@@ -125,7 +124,7 @@ pub fn formatted_drives(app: &AppState) -> (Vec<(String, String)>, Vec<String>) 
 }
 
 pub async fn drive_speed_test(app: &AppState, ctx: &Ctx, options: admin_types::DriveSpeedTestOpts) -> admin_types::DriveSpeedTestResult {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     let ctx: CancellationToken = ctx.to_token();
     let (drives, ignored_paths) = formatted_drives(app);
 

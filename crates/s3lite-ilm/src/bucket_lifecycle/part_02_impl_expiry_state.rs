@@ -28,7 +28,7 @@ pub fn init_background_expiry(app: &'static AppState, ctx: Ctx, object_api: Arc<
 pub fn new_transition_state(ctx: Ctx, app: &'static AppState) -> Arc<TransitionState> {
     let (sender, receiver) = mpsc::channel::<TransitionTask>(100000);
     let (ktx, krx) = mpsc::unbounded_channel::<()>();
-    Arc::new(TransitionState { host: HostPorts::of(app), 
+    Arc::new(TransitionState { host: app.host_ports(), 
         transition_ch: sender,
         transition_ch_rx: Arc::new(tokio::sync::Mutex::new(receiver)),
         ctx,

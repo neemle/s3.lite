@@ -58,7 +58,7 @@ fn the_files_of_the_configuration_and_the_certificates_are_named_inside_their_di
     let app = AppState::new();
     *app.cells.rt.config_dir.write() = ConfigDir { path: "/etc/s3lite".to_string() }.into();
     *app.cells.rt.certs_dir.write() = ConfigDir { path: "/etc/s3lite/certs".to_string() }.into();
-    assert_eq!(get_config_file(HostPorts::of(&app)), "/etc/s3lite/config.json");
-    assert_eq!(get_public_cert_file(HostPorts::of(&app)), "/etc/s3lite/certs/public.crt");
-    assert_eq!(get_private_key_file(HostPorts::of(&app)), "/etc/s3lite/certs/private.key");
+    assert_eq!(get_config_file(app.host_ports()), "/etc/s3lite/config.json");
+    assert_eq!(get_public_cert_file(app.host_ports()), "/etc/s3lite/certs/public.crt");
+    assert_eq!(get_private_key_file(app.host_ports()), "/etc/s3lite/certs/private.key");
 }

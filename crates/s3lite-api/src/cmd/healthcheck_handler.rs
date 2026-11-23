@@ -64,7 +64,7 @@ fn cluster_headers(resp: &mut Response, quorum_header: &str, quorum: i32, using_
 
 // ClusterCheckHandler returns if the server is ready for requests.
 pub(crate) async fn cluster_check_handler(app: &AppState, rest_request: RestReq) -> Response {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     let obj_layer = match check_health(&app.buckets, &app.iam, &app.infra) {
         Ok(object_layer) => object_layer,
         Err(resp) => return named("health.Cluster", resp),
@@ -80,7 +80,7 @@ pub(crate) async fn cluster_check_handler(app: &AppState, rest_request: RestReq)
 
 // ClusterReadCheckHandler returns if the server is ready for read requests.
 pub(crate) async fn cluster_read_check_handler(app: &AppState, rest_request: RestReq) -> Response {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     let obj_layer = match check_health(&app.buckets, &app.iam, &app.infra) {
         Ok(object_layer) => object_layer,
         Err(resp) => return named("health.ClusterRead", resp),
@@ -137,10 +137,10 @@ async fn dependencies_ready(cfg: HostPorts<'_>, rest_request: &RestReq) -> std::
 pub(crate) async fn readiness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
     let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" {
         status_reply(200)
-    } else if let Some(resp) = busy(HostPorts::of(app), &app.tele, &rest_request) {
+    } else if let Some(resp) = busy(app.host_ports(), &app.tele, &rest_request) {
         resp
     } else {
-        dependencies_ready(HostPorts::of(app), &rest_request).await.map_or_else(|resp| resp, |()| status_reply(200))
+        dependencies_ready(app.host_ports(), &rest_request).await.map_or_else(|resp| resp, |()| status_reply(200))
     };
     named("health.Readiness", flag_offline(&app.infra, resp))
 }
@@ -148,6 +148,6 @@ pub(crate) async fn readiness_check_handler(app: &AppState, rest_request: RestRe
 // LivenessCheckHandler checks whether s3.lite is up. It differs from the readiness handler since a failing liveness
 // check causes pod restarts in K8S environments. Therefore, it does not contact external systems.
 pub(crate) async fn liveness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
-    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(HostPorts::of(app), &app.tele, &rest_request).unwrap_or_else(|| status_reply(200)) };
+    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(app.host_ports(), &app.tele, &rest_request).unwrap_or_else(|| status_reply(200)) };
     named("health.Liveness", flag_offline(&app.infra, resp))
 }

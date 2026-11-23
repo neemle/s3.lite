@@ -121,7 +121,7 @@ pub struct BootTrace<'a> {
 
 impl<'a> From<&'a AppState> for BootTrace<'a> {
     fn from(app: &'a AppState) -> Self {
-        Self { tele: &app.tele, rt: HostPorts::of(app) }
+        Self { tele: &app.tele, rt: app.host_ports() }
     }
 }
 
@@ -407,7 +407,7 @@ impl ExpiryBatch<'_> {
         let tags = new_lifecycle_audit_event(LC_EVENT_SRC_SCANNER, self.events[index].clone()).tags();
 
         // Send audit for the lifecycle delete operation
-        audit_log_lifecycle(HostPorts::of(self.app), &GLOBAL_CONTEXT, object_info, (ILM_EXPIRY, tags), trace_fn);
+        audit_log_lifecycle(self.app.host_ports(), &GLOBAL_CONTEXT, object_info, (ILM_EXPIRY, tags), trace_fn);
 
         let mut event_args = EventArgs {
             event_name: event::OBJECT_REMOVED_DELETE,
@@ -463,7 +463,7 @@ pub async fn delete_object_versions(
     targets: Vec<ObjectToDelete>,
     lc_event: &[lifecycle::Event],
 ) {
-    let batch = ExpiryBatch { host: HostPorts::of(app), app, bucket, events: lc_event };
+    let batch = ExpiryBatch { host: app.host_ports(), app, bucket, events: lc_event };
     for chunk in targets.chunks(MAX_DELETE_LIST as usize) {
         batch.delete_chunk(object_layer, chunk).await;
     }

@@ -25,7 +25,7 @@ fn the_bucket_metadata_system_reports_to_the_notification_context_it_was_given()
 fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
     let state = leaked_state();
     state.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(new_bucket_metadata_sys_over(state, SysDirs::standard()))));
-    let versioning = new_bucket_versioning_sys_over(&state.buckets.bucket_metadata_sys, HostPorts::of(state));
+    let versioning = new_bucket_versioning_sys_over(&state.buckets.bucket_metadata_sys, state.host_ports());
     // the process has no object layer: the bucket's configuration cannot be loaded, the answer is an error, not a panic
     assert!(run(versioning.get_value("a-bucket")).is_err());
     // another state's slot was never touched
@@ -34,7 +34,7 @@ fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
     // a view over an empty slot names the missing service even when another state has one installed
     let (other, installed) = (leaked_state(), leaked_state());
     installed.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(new_bucket_metadata_sys_over(installed, SysDirs::standard()))));
-    let versioning = new_bucket_versioning_sys_over(&other.buckets.bucket_metadata_sys, HostPorts::of(other));
+    let versioning = new_bucket_versioning_sys_over(&other.buckets.bucket_metadata_sys, other.host_ports());
     let payload = catch_unwind(AssertUnwindSafe(|| run(versioning.get_value("a-bucket")))).unwrap_err();
     let ni = NotInitialized::from_payload(payload.as_ref()).expect("a typed NotInitialized payload");
     assert!(ni.service.contains("BucketMetadataHandle"), "{}", ni.service);
@@ -43,7 +43,7 @@ fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
 #[test]
 fn the_system_buckets_need_no_bucket_metadata() {
     let state = leaked_state();
-    let versioning = new_bucket_versioning_sys_over(&state.buckets.bucket_metadata_sys, HostPorts::of(state));
+    let versioning = new_bucket_versioning_sys_over(&state.buckets.bucket_metadata_sys, state.host_ports());
     let vc = run(versioning.get_value(state.cells.rt.sys_dirs().meta())).expect("the system bucket has a fixed versioning config");
     assert!(!vc.enabled());
 }

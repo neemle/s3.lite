@@ -233,7 +233,7 @@ fn mime_encode_metadata_value(value: &str) -> String {
 // Write object header
 pub async fn set_object_headers(env: &HeaderEnv<'_>, headers: &mut ::http::HeaderMap, obj_info: ObjectInfo, range_spec: Option<HTTPRangeSpec>, options: ObjectOptions) -> Result<()> {
     // set common headers
-    set_common_headers(headers, &HostPorts::of(env.app).site.snapshot().region());
+    set_common_headers(headers, &env.app.host_ports().site.snapshot().region());
 
     let mut writer = ObjectHeaderWriter { headers, obj_info: &obj_info, options: &options };
     writer.set_entity_headers();

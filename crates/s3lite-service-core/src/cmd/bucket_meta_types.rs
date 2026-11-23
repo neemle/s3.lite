@@ -817,7 +817,7 @@ impl BucketMetadata {
 
     // Whether the remote targets are stored without encryption although a key service is configured.
     pub fn targets_need_encryption(&self, app: &AppState) -> bool {
-        let host = HostPorts::of(app);
+        let host = app.host_ports();
         !self.bucket_targets_config_json.is_empty() && host.kms.kms().is_some() && self.bucket_targets_config_meta_json.is_empty()
     }
 
@@ -942,11 +942,11 @@ impl BucketMetadata {
         }
 
         let kms_context = bucket_targets_kms_context(&self.name);
-        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(HostPorts::of(app), HostPorts::of(app), &self.name, &self.bucket_targets_config_json, kms_context).await?;
+        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(app.host_ports(), app.host_ports(), &self.name, &self.bucket_targets_config_json, kms_context).await?;
 
         self.bucket_targets_config_json = encrypted;
         self.bucket_targets_config_meta_json = encrypted_meta;
-        self.save(HostPorts::of(app), ctx, object_api).await
+        self.save(app.host_ports(), ctx, object_api).await
     }
 }
 
@@ -1140,7 +1140,7 @@ impl BucketMetadataLoad<'_> {
 
         if self.parse {
             // nothing to update, parse and proceed.
-            metadata.parse_all_configs(HostPorts::of(self.app)).await?;
+            metadata.parse_all_configs(self.app.host_ports()).await?;
         }
         if metadata.cors_config_err.is_some() {
             // Keep the rest of the bucket metadata available so an operator can
@@ -1166,7 +1166,7 @@ impl BucketMetadataLoad<'_> {
             return Ok(None);
         }
         if bucket_metadata_lock_held(self.ctx, self.bucket) {
-            metadata.convert_legacy_configs(HostPorts::of(self.app), self.ctx, self.object_api, &configs).await?;
+            metadata.convert_legacy_configs(self.app.host_ports(), self.ctx, self.object_api, &configs).await?;
             return Ok(None);
         }
         let note = format!("unable to persist bucket metadata migration for {}, using the legacy configuration in memory", self.bucket);

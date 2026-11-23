@@ -17,7 +17,7 @@ fn names(items: &[&str]) -> Vec<String> {
 #[test]
 fn a_transport_with_a_timeout_waits_that_long_for_response_headers_and_speaks_http_one() {
     let app = AppState::new();
-    let transport = new_http_transport_with_timeout(HostPorts::of(&app), Duration::from_secs(7));
+    let transport = new_http_transport_with_timeout(app.host_ports(), Duration::from_secs(7));
     assert_eq!(transport.response_header_timeout, Duration::from_secs(7));
     assert!(!transport.force_attempt_http2);
     assert!(transport.disable_compression, "the raw stream is what callers want");
@@ -30,7 +30,7 @@ fn a_transport_with_a_timeout_waits_that_long_for_response_headers_and_speaks_ht
 #[test]
 fn the_transport_to_a_remote_target_has_no_response_deadline_and_is_shared_by_every_call() {
     let app = AppState::new();
-    let transport_of = new_remote_target_http_transport(HostPorts::of(&app), false);
+    let transport_of = new_remote_target_http_transport(app.host_ports(), false);
     let (first, second) = (transport_of(), transport_of());
     assert!(Arc::ptr_eq(&first, &second), "one transport serves all the calls");
     assert_eq!(first.response_header_timeout, Duration::ZERO);
@@ -44,7 +44,7 @@ fn the_transport_to_a_remote_target_has_no_response_deadline_and_is_shared_by_ev
 #[test]
 fn an_insecure_remote_target_transport_skips_the_verification_of_the_certificate() {
     let app = AppState::new();
-    let transport = new_remote_target_http_transport(HostPorts::of(&app), true)();
+    let transport = new_remote_target_http_transport(app.host_ports(), true)();
     assert!(transport.tls_client_config.as_ref().expect("a TLS client configuration").insecure_skip_verify);
 }
 
@@ -123,7 +123,7 @@ fn call_head(target: &str) -> ReqHead {
 fn object_context(app: &AppState) -> Ctx {
     app.cells.cfg.site.write().region = "eu-west-1".to_string();
     let vars = HashMap::from([("bucket".to_string(), "photos".to_string()), ("object".to_string(), "%2Fdir%2Fmy%20key".to_string())]);
-    new_context(HostPorts::of(app), &Ctx::background(), &call_head("/photos/dir/my%20key?versionId=%20v1%20"), &vars, ("GetObject", "req-7"))
+    new_context(app.host_ports(), &Ctx::background(), &call_head("/photos/dir/my%20key?versionId=%20v1%20"), &vars, ("GetObject", "req-7"))
 }
 
 #[test]
@@ -148,13 +148,13 @@ fn the_context_of_a_call_carries_the_facts_of_its_connection_and_site() {
 #[test]
 fn a_call_without_route_variables_has_a_request_info_without_a_bucket_and_an_object() {
     let app = AppState::new();
-    let ctx = new_context(HostPorts::of(&app), &Ctx::background(), &call_head("/"), &HashMap::new(), ("ListBuckets", "req-8"));
+    let ctx = new_context(app.host_ports(), &Ctx::background(), &call_head("/"), &HashMap::new(), ("ListBuckets", "req-8"));
     let info = logger::request_info(&ctx);
     assert_eq!((info.bucket_name.get().as_str(), info.object_name.get().as_str(), info.version_id.get().as_str()), ("", "", ""));
     assert_eq!(info.api, "ListBuckets");
     // An object name that cannot be unescaped stays as the route gave it.
     let vars = HashMap::from([("bucket".to_string(), "b".to_string()), ("object".to_string(), "bad%zz".to_string())]);
-    let ctx = new_context(HostPorts::of(&app), &Ctx::background(), &call_head("/b/bad%25zz"), &vars, ("GetObject", "req-9"));
+    let ctx = new_context(app.host_ports(), &Ctx::background(), &call_head("/b/bad%25zz"), &vars, ("GetObject", "req-9"));
     assert_eq!(logger::request_info(&ctx).object_name.get(), "bad%zz");
 }
 
@@ -163,7 +163,7 @@ fn a_node_of_a_distributed_deployment_names_itself_as_the_host_of_a_call() {
     let app = AppState::new();
     app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     *app.cells.rt.local_node_name.write() = "node-3:9000".to_string();
-    let ctx = new_context(HostPorts::of(&app), &Ctx::background(), &call_head("/"), &HashMap::new(), ("ListBuckets", "req-10"));
+    let ctx = new_context(app.host_ports(), &Ctx::background(), &call_head("/"), &HashMap::new(), ("ListBuckets", "req-10"));
     assert_eq!(logger::request_info(&ctx).host, "node-3:9000");
 }
 
@@ -218,18 +218,18 @@ fn a_multi_byte_character_that_the_names_share_is_kept_whole() {
 #[test]
 fn the_mode_of_the_server_follows_its_setup_in_a_fixed_order() {
     let app = AppState::new();
-    assert_eq!(get_srv_mode(HostPorts::of(&app)), GLOBAL_SRV_MODE_FS);
+    assert_eq!(get_srv_mode(app.host_ports()), GLOBAL_SRV_MODE_FS);
     app.cells.rt.is_erasure_sd.store(true, Ordering::SeqCst);
-    assert_eq!(get_srv_mode(HostPorts::of(&app)), GLOBAL_SRV_MODE_ERASURE_SD);
+    assert_eq!(get_srv_mode(app.host_ports()), GLOBAL_SRV_MODE_ERASURE_SD);
     app.cells.rt.is_erasure.store(true, Ordering::SeqCst);
-    assert_eq!(get_srv_mode(HostPorts::of(&app)), GLOBAL_SRV_MODE_ERASURE);
+    assert_eq!(get_srv_mode(app.host_ports()), GLOBAL_SRV_MODE_ERASURE);
     app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
-    assert_eq!(get_srv_mode(HostPorts::of(&app)), GLOBAL_SRV_MODE_DIST_ERASURE);
+    assert_eq!(get_srv_mode(app.host_ports()), GLOBAL_SRV_MODE_DIST_ERASURE);
 }
 
 #[test]
 fn a_node_count_of_a_server_without_endpoints_is_one_and_the_service_account_claim_is_named() {
     let app = AppState::new();
-    assert_eq!(total_node_count(HostPorts::of(&app)), 1);
+    assert_eq!(total_node_count(app.host_ports()), 1);
     assert_eq!(iam_policy_claim_name_sa(), "sa-policy");
 }

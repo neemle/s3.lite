@@ -12,7 +12,7 @@ impl AdminCall {
     /// Returns the token without the node index, and the reply of the other node when one was produced: its answer, or with
     /// `return_err` the error of the failed proxying. `None` when the token points to this node (or to none).
     pub(crate) async fn proxy_by_token(&self, token: &str, body: Bytes, return_err: bool) -> (String, Option<Response>) {
-        let pc = ProxyCtx { rt: HostPorts::of(self.app), ctx: &self.ctx };
+        let pc = ProxyCtx { rt: self.app.host_ports(), ctx: &self.ctx };
         let (sub_token, reply) = proxy_head_by_token(&pc, &self.head, &body, token, return_err).await;
         (sub_token, reply.map(buffered_reply))
     }
@@ -20,7 +20,7 @@ impl AdminCall {
     /// Sends the request to the node with the index in the proxy endpoints (another node only). The reply of that node
     /// when the proxying worked.
     pub(crate) async fn proxy_by_node(&self, node: i32, return_err: bool) -> Option<Response> {
-        let pc = ProxyCtx { rt: HostPorts::of(self.app), ctx: &self.ctx };
+        let pc = ProxyCtx { rt: self.app.host_ports(), ctx: &self.ctx };
         proxy_head_by_node_index(&pc, &self.head, node, return_err).await.map(buffered_reply)
     }
 

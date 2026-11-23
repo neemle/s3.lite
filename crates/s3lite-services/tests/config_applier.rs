@@ -5,7 +5,7 @@ use s3lite_services::cmd::*;
 use s3lite_services::internal::config;
 
 fn parsed(lines: &[&str]) -> config::Config {
-    init_help(HostPorts::of(&AppState::new()));
+    init_help(AppState::new().host_ports());
     let defaults = config::DEFAULT_KVS.read().clone();
     let mut test_config = config::new();
     for line in lines {

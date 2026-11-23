@@ -48,7 +48,7 @@ impl BatchJobTrace {
 
     // Publishes the trace of one object to the subscribers that listen for batch jobs.
     fn publish(&self, app: &'static AppState, object: &dyn ObjTraceInfoer, error: Option<&Error>) {
-        let host = HostPorts::of(app);
+        let host = app.host_ports();
         let duration = self.start_time.elapsed().unwrap_or_default();
         let bus = &app.tele.trace;
         let specific = self.specific_type();

@@ -146,7 +146,7 @@ pub(crate) fn internode_surface(app: &'static AppState, endpoint_server_pools: E
 
     let storage = register_storage_rest_handlers(app, endpoint_server_pools, &common_grid);
     let peer = register_peer_rest_handlers(app, &common_grid);
-    register_bootstrap_rest_handlers(HostPorts::of(app), &common_grid);
+    register_bootstrap_rest_handlers(app.host_ports(), &common_grid);
     register_lock_rest_handlers(app, &lock_grid);
     let router = storage
         .merge(peer)
@@ -187,7 +187,7 @@ pub(crate) fn sts_surface(app: &'static AppState) -> xhttp::Surface {
 /// server mounts them on the listener by path prefix. The management surfaces are separate so that the boot code can
 /// serve them on their own listener.
 pub fn configure_surfaces(app: &'static AppState, endpoint_server_pools: EndpointServerPools) -> (Vec<xhttp::Surface>, Vec<xhttp::Surface>) {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     let mut surfaces = Vec::new();
     // Initialize distributed NS lock and the internode servers.
     if host.node.is_dist_erasure() {

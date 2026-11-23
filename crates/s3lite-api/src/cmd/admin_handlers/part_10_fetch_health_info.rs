@@ -36,7 +36,7 @@ pub(crate) struct ReportAnonymizer {
 
 impl ReportAnonymizer {
     pub(crate) fn new(app: &'static AppState, query: &url::Values) -> ReportAnonymizer {
-        let host = HostPorts::of(app);
+        let host = app.host_ports();
         ReportAnonymizer {
             strict: query.get_value(ANONYMIZE_PARAM) == ANONYMIZE_STRICT,
             hosts: HostAnonymizer::of_deployment(app),
@@ -355,7 +355,7 @@ impl HealthCollector {
             services: info_message.services.clone(),
             backend: info_message.backend.clone(),
             servers: info_message.servers.iter().map(|server| self.anonymizer.server(server)).collect(),
-            tls: Some(get_tls_info(HostPorts::of(self.app))),
+            tls: Some(get_tls_info(self.app.host_ports())),
             is_kubernetes: Some(is_kubernetes()),
             is_docker: Some(is_docker()),
             metrics: Some(self.realtime_metrics().await),
@@ -372,7 +372,7 @@ impl HealthCollector {
         let local = collect_local_metrics(self.app, types.clone(), &CollectMetricsOpts::default()).await;
         metrics.merge(Some(&local));
         let remote_ctx = self.ctx.with_timeout(Duration::from_secs(1) / 2);
-        let remote = collect_remote_metrics(&self.app.notify, HostPorts::of(self.app), &remote_ctx, types.clone(), &CollectMetricsOpts::default()).await;
+        let remote = collect_remote_metrics(&self.app.notify, self.app.host_ports(), &remote_ctx, types.clone(), &CollectMetricsOpts::default()).await;
         remote_ctx.cancel();
         metrics.merge(Some(&remote));
         for host in metrics.realtime_metrics.hosts.iter_mut() {
@@ -384,7 +384,7 @@ impl HealthCollector {
 }
 
 pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_api: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     let (stream, info) = out;
     let collector = HealthCollector {
         app,

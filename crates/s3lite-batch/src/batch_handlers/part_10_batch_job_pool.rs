@@ -26,7 +26,7 @@ pub struct BatchJobPool {
 pub fn new_batch_job_pool(ctx: Ctx, object_layer: Arc<dyn ObjectLayer>, workers: i64, app: &'static AppState) -> Arc<BatchJobPool> {
     let (job_ch, job_ch_rx) = tokio::sync::mpsc::channel::<Arc<BatchJobRequest>>(10000);
     let (worker_kill_ch, worker_kill_rx) = tokio::sync::mpsc::channel::<()>(std::cmp::max(workers, 1) as usize);
-    let pool = Arc::new(BatchJobPool { host: HostPorts::of(app), 
+    let pool = Arc::new(BatchJobPool { host: app.host_ports(), 
         ctx,
         obj_layer: object_layer,
         mu: parking_lot::Mutex::new(()),
@@ -43,7 +43,7 @@ pub fn new_batch_job_pool(ctx: Ctx, object_layer: Arc<dyn ObjectLayer>, workers:
 
     let random_wait: Arc<dyn Fn() -> Duration + Send + Sync> = Arc::new(|| {
         // randomWait depends on the number of nodes to avoid triggering resume and cleanups at the same time.
-        Duration::from_secs_f64(rand::random::<f64>() * (HostPorts::of(app).node.endpoints().n_endpoints() as f64) * 3600.0)
+        Duration::from_secs_f64(rand::random::<f64>() * (app.host_ports().node.endpoints().n_endpoints() as f64) * 3600.0)
     });
 
     spawn_resume_and_cleanup(&pool, random_wait);

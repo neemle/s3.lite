@@ -57,7 +57,7 @@ impl AdminAPIHandlers {
             let _unlock = scopeguard::guard((ns_lock, lkctx), |(lock, held)| lock.unlock_exclusive(held));
             let _cancel = scopeguard::guard(health_ctx.clone(), |ctx| ctx.cancel());
             let (health_info_tx, health_info_ch) = mpsc::channel::<admin_types::HealthInfo>(1);
-            fetch_health_info(app, health_ctx.clone(), object_api, query, (health_info_tx, initial_health_info(HostPorts::of(app).node.deployment_id())));
+            fetch_health_info(app, health_ctx.clone(), object_api, query, (health_info_tx, initial_health_info(app.host_ports().node.deployment_id())));
             tokio::select! {
                 () = pump(&out, &ctx, health_info_ch, Duration::from_secs(5), health_info_frames()) => {}
                 () = health_ctx.cancelled() => {}

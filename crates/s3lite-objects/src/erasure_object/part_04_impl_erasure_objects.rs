@@ -355,7 +355,7 @@ impl ErasureObjects {
             Ok(snapshot) => snapshot,
             Err(error) => return (ObjectInfo::default(), Some(to_object_err(error, &[bucket, object]))),
         };
-        let obj_info = file_info.to_object_info(&self.deps.host, bucket, object, options.versioned || options.version_suspended);
+        let obj_info = file_info.to_object_info(&HostDecrypter(self.deps.host), bucket, object, options.versioned || options.version_suspended);
         if file_info.deleted {
             // Make sure to return object info to provide extra information.
             let error = delete_marker_error(bucket, object, options.version_id.is_empty() || options.delete_marker);
@@ -374,7 +374,7 @@ impl ErasureObjects {
 
         let write_quorum = file_info.write_quorum(self.default_w_quorum() as isize);
 
-        let obj_info = file_info.to_object_info(&self.deps.host, bucket, object, options.versioned || options.version_suspended);
+        let obj_info = file_info.to_object_info(&HostDecrypter(self.deps.host), bucket, object, options.versioned || options.version_suspended);
         if !file_info.version_purge_status().empty() && !options.version_id.is_empty() {
             // Make sure to return object info to provide extra information.
             return (obj_info, write_quorum, Some(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));

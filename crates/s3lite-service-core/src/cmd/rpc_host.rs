@@ -19,7 +19,7 @@ pub struct RootRpcClientHost {
 impl RootRpcClientHost {
     /// The host over a process state.
     pub fn new(app: &'static AppState) -> Self {
-        Self { app, host: HostPorts::of(app) }
+        Self { app, host: app.host_ports() }
     }
 }
 

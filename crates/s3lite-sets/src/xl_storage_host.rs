@@ -39,7 +39,7 @@ pub struct RootXlStorageHost {
 impl RootXlStorageHost {
     /// The host over a process state (built by the composition root).
     pub fn of(app: &'static AppState) -> Self {
-        Self { app, host: HostPorts::of(app) }
+        Self { app, host: app.host_ports() }
     }
 }
 
@@ -68,7 +68,7 @@ impl XlStorageHost for RootXlStorageHost {
     fn xl_meta_settings(&self) -> s3lite_types::cmd::XlMetaSettings {
         s3lite_types::cmd::XlMetaSettings {
             meta_prefix: self.host.node.meta_prefix(),
-            version_unix: HostPorts::of(self.app).tuning.version_unix(),
+            version_unix: self.app.host_ports().tuning.version_unix(),
             max_versions: self.host.api.snapshot().get_object_max_versions(),
         }
     }
@@ -86,11 +86,11 @@ impl XlStorageHost for RootXlStorageHost {
     }
 
     fn fs_osync(&self) -> bool {
-        HostPorts::of(self.app).tuning.fso_sync()
+        self.app.host_ports().tuning.fso_sync()
     }
 
     fn root_disk_threshold(&self) -> u64 {
-        HostPorts::of(self.app).tuning.root_disk_threshold()
+        self.app.host_ports().tuning.root_disk_threshold()
     }
 
     fn drive_active_monitoring(&self) -> bool {

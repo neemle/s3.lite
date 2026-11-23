@@ -142,7 +142,7 @@ async fn a_cors_document_that_does_not_parse_leaves_the_rest_of_the_metadata_usa
     assert!(loaded.tagging_config.is_some());
     // it cannot be written back until it is repaired
     let mut again = loaded.clone();
-    let error = again.save(HostPorts::of(server.app), &ctx, &objects).await.failure();
+    let error = again.save(server.app.host_ports(), &ctx, &objects).await.failure();
     assert!(error.to_string().contains("invalid bucket CORS configuration"), "{error:#}");
 
     let sys = metadata_sys(&server);
@@ -154,7 +154,7 @@ async fn a_cors_document_that_does_not_parse_leaves_the_rest_of_the_metadata_usa
     // a repaired document is served as it was stored
     let mut repaired = loaded;
     repaired.cors_config_xml = cors_document().into_bytes();
-    repaired.save(HostPorts::of(server.app), &ctx, &objects).await.unwrap();
+    repaired.save(server.app.host_ports(), &ctx, &objects).await.unwrap();
     assert!(repaired.cors_config.is_some() && repaired.cors_config_err.is_none());
     sys.reset();
     assert_eq!(sys.get_cors_config_xml(BUCKET).await.unwrap().0, cors_document().as_bytes());
@@ -164,7 +164,7 @@ async fn a_cors_document_that_does_not_parse_leaves_the_rest_of_the_metadata_usa
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn every_configuration_kind_is_parsed() {
     let server = server_with_bucket("bmf-parse").await;
-    let cfg = HostPorts::of(server.app);
+    let cfg = server.app.host_ports();
     let mut metadata = BucketMetadata {
         name: BUCKET.into(),
         policy_config_json: POLICY_DOCUMENT.as_bytes().to_vec(),
@@ -194,7 +194,7 @@ async fn every_configuration_kind_is_parsed() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_broken_document_of_any_kind_is_an_error() {
     let server = server_with_bucket("bmf-parse-broken").await;
-    let cfg = HostPorts::of(server.app);
+    let cfg = server.app.host_ports();
     let broken: Vec<(&str, Box<dyn Fn(&mut BucketMetadata)>)> = vec![
         ("policy", Box::new(|metadata: &mut BucketMetadata| metadata.policy_config_json = b"{broken".to_vec())),
         ("notification", Box::new(|metadata: &mut BucketMetadata| metadata.notification_config_xml = b"<NotificationConfiguration>".to_vec())),
@@ -385,17 +385,17 @@ async fn the_targets_stored_in_the_clear_are_encrypted_by_the_next_load() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn bucket_metadata_is_sealed_with_the_key_service_and_opened_only_for_its_own_bucket() {
     let server = server_with_bucket("bmf-seal").await;
-    let cfg = HostPorts::of(server.app);
+    let cfg = server.app.host_ports();
 
     // without a key service the input passes through and nothing can be opened
-    let (same, meta) = encrypt_bucket_metadata(HostPorts::of(server.app), HostPorts::of(server.app), BUCKET, b"secret", bucket_targets_kms_context(BUCKET)).await.unwrap();
+    let (same, meta) = encrypt_bucket_metadata(server.app.host_ports(), server.app.host_ports(), BUCKET, b"secret", bucket_targets_kms_context(BUCKET)).await.unwrap();
     assert_eq!(same, b"secret");
     assert!(meta.is_empty());
     let opened = decrypt_bucket_metadata(cfg, b"x", BUCKET, &HashMap::new(), bucket_targets_kms_context(BUCKET)).await;
     assert!(s3lite_errkit::has(&opened.failure(), &EncryptionError::KMSNotConfigured));
 
     *server.app.cells.cfg.kms.write() = Some(builtin_kms());
-    let (sealed, meta) = encrypt_bucket_metadata(HostPorts::of(server.app), HostPorts::of(server.app), BUCKET, b"secret", bucket_targets_kms_context(BUCKET)).await.unwrap();
+    let (sealed, meta) = encrypt_bucket_metadata(server.app.host_ports(), server.app.host_ports(), BUCKET, b"secret", bucket_targets_kms_context(BUCKET)).await.unwrap();
     assert_ne!(sealed, b"secret");
     let metadata: HashMap<String, String> = serde_json::from_slice(&meta).unwrap();
     let opened = decrypt_bucket_metadata(cfg, &sealed, BUCKET, &metadata, bucket_targets_kms_context(BUCKET)).await.unwrap();
@@ -417,10 +417,10 @@ async fn a_saved_metadata_is_read_back_by_a_fresh_load() {
     metadata.created = Timestamp::now();
     metadata.default_timestamps();
     metadata.tagging_config_xml = tagging_document().into_bytes();
-    metadata.save(HostPorts::of(server.app), &ctx, &objects).await.unwrap();
+    metadata.save(server.app.host_ports(), &ctx, &objects).await.unwrap();
     let loaded = load_bucket_metadata(server.app, &ctx, &objects, BUCKET).await.unwrap();
     assert_eq!(loaded.tagging_config.unwrap().count(), 1);
     // a configuration that does not parse cannot be saved
     metadata.policy_config_json = b"{broken".to_vec();
-    assert!(metadata.save(HostPorts::of(server.app), &ctx, &objects).await.is_err());
+    assert!(metadata.save(server.app.host_ports(), &ctx, &objects).await.is_err());
 }

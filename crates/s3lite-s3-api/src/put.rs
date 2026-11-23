@@ -115,7 +115,7 @@ impl Job {
 
     /// The body through the optional compressor and the hash reader that verifies size, MD5, SHA-256 and checksums.
     fn pipeline(&mut self, body: Box<dyn hash::AnyReader>) -> S3Result<Pipeline> {
-        let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256: payload_sha256(HostPorts::of(self.w.state), &self.w.head) };
+        let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256: payload_sha256(self.w.state.host_ports(), &self.w.head) };
         let (input, comp) = if self.compress() { compress(&self.w, input, &mut self.metadata, &self.trailers)? } else { (input, Compression::none()) };
         self.opts.index_cb = comp.index;
         self.opts.want_checksum = comp.checksum;
@@ -129,7 +129,7 @@ impl Job {
     }
 
     fn compress(&self) -> bool {
-        !self.raw_ssec && is_compressible(HostPorts::of(self.w.state), &self.w.head.headers, &self.w.key) && self.size > MIN_COMPRESSIBLE_SIZE
+        !self.raw_ssec && is_compressible(self.w.state.host_ports(), &self.w.head.headers, &self.w.key) && self.size > MIN_COMPRESSIBLE_SIZE
     }
 
     /// If-Match / If-None-Match and the replica "already stored" check, evaluated by the object layer under its lock.
@@ -322,7 +322,7 @@ pub(crate) fn hashed(writer: &Write, input: Input, mode: HashMode, trailers: &Tr
         md5_hex: input.md5,
         sha256_hex: input.sha256,
         actual_size: input.actual,
-        force_md5: force_md5(HostPorts::of(writer.state), &writer.head.headers, mode.kms),
+        force_md5: force_md5(writer.state.host_ports(), &writer.head.headers, mode.kms),
         ..Default::default()
     };
     let reader = hash::new_reader(&writer.cx.ctx, input.reader, opts).map_err(|error| writer.fail(&error))?;

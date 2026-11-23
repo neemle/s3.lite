@@ -27,7 +27,7 @@ pub fn register(table: &mut RouteTable, app: &'static AppState) {
 
 /// Information, service control, update and heal.
 fn register_info(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHandlers) {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     table.route(&[Method::GET], "/info").native(open!(app, api, server_info_handler, "ServerInfoHandler"));
     table.route(&[Method::GET], "/storage").native(checked!(app, api, storage_info_handler, "StorageInfoHandler"));
     table.route(&[Method::GET], "/usage").native(checked!(app, api, data_usage_info_handler, "DataUsageInfoHandler"));
@@ -46,7 +46,7 @@ fn register_info(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHa
 
 /// Locks, speed tests, trace and log.
 fn register_diagnostics(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHandlers) {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
 
     if host.node.is_dist_erasure() {
         table.route(&[Method::GET], "/locks").native(checked!(app, api, top_locks_handler, "TopLocksHandler")).no_compress();

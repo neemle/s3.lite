@@ -1,5 +1,6 @@
 //! The expiry and replication triggers of a listing (they reach the ILM and scanner crates, which sit below this one).
 #![warn(unused_must_use)]
+use s3lite_service_core::cmd::HostDecrypter;
 use super::*;
 use s3lite_ctx::Ctx;
 
@@ -7,13 +8,13 @@ use s3lite_ctx::Ctx;
 // It returns true if the listing is non-versioned and the given object is expired.
 pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
     let versioned = options.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&entry.name));
-    let Some(skip) = latest_is_expired(HostPorts::of(app), ctx, options, entry, versioned) else { return false };
+    let Some(skip) = latest_is_expired(app.host_ports(), ctx, options, entry, versioned) else { return false };
 
     let Ok(file_versions) = entry.file_info_versions(&options.bucket) else { return skip };
 
     // Expire all versions if needed, if not attempt to queue for replication.
     for version in file_versions.versions.iter() {
-        let object_info = version.to_object_info(&HostPorts::of(app), &options.bucket, &entry.name, versioned);
+        let object_info = version.to_object_info(&HostDecrypter(app.host_ports()), &options.bucket, &entry.name, versioned);
 
         if queue_expiry(&app.ilm, ctx, options, &object_info) {
             continue;
@@ -36,7 +37,7 @@ fn latest_is_expired(cfg: HostPorts<'_>, ctx: &Ctx, options: &ListPathOptions, e
         return Some(false);
     }
     let file_info = entry.file_info(&options.bucket).ok()?;
-    let object_info = file_info.to_object_info(&cfg, &options.bucket, &entry.name, versioned);
+    let object_info = file_info.to_object_info(&HostDecrypter(cfg), &options.bucket, &entry.name, versioned);
     let Some(lifecycle) = &options.lifecycle else { return Some(false) };
     let action = trigger_block_on(eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), object_info)).action;
     Some(action.delete() && !action.delete_restored())

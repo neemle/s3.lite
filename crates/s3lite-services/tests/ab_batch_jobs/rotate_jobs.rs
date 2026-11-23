@@ -43,7 +43,7 @@ async fn sealed_metadata(server: &TestServer, bucket: &str, object: &str, kind: 
         _ => head_with(&[("x-amz-server-side-encryption", "aws:kms"), ("x-amz-server-side-encryption-aws-kms-key-id", KEY_ID)]),
     };
     let mut metadata = HashMap::new();
-    set_encryption_metadata(HostPorts::of(server.app), &head, bucket, object, &mut metadata).await.expect("sealed metadata");
+    set_encryption_metadata(server.app.host_ports(), &head, bucket, object, &mut metadata).await.expect("sealed metadata");
     metadata
 }
 
@@ -114,7 +114,7 @@ fn the_context_of_a_kms_key_is_a_base64_document_of_text_pairs() {
 async fn an_encryption_of_a_rotation_is_valid_with_a_type_a_clean_key_and_a_context() {
     let server = TestServer::start("rotate-encryption").await;
     install_kms(&server);
-    let config = HostPorts::of(server.app);
+    let config = server.app.host_ports();
     rotation("b", SSES3, "").encryption.ensure_valid(config).await.unwrap();
     rotation("b", SSEKMS, KEY_ID).encryption.ensure_valid(config).await.unwrap();
     let context = rotation("b", SSEKMS, KEY_ID).encryption.validate(config).await.unwrap();
@@ -128,7 +128,7 @@ async fn an_encryption_of_a_rotation_is_valid_with_a_type_a_clean_key_and_a_cont
     assert!(broken_context.validate(config).await.is_err());
     // a state without a KMS cannot check the key: only the shape is checked
     let bare = bare_state();
-    rotation("b", SSEKMS, KEY_ID).encryption.validate(HostPorts::of(bare)).await.unwrap();
+    rotation("b", SSEKMS, KEY_ID).encryption.validate(bare.host_ports()).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -141,22 +141,22 @@ async fn a_definition_needs_a_version_a_bucket_a_kms_and_valid_filters() {
     let valid = rotation("bucket", SSES3, "");
 
     // no KMS yet
-    assert!(s3lite_errkit::has(&valid.ensure_valid(HostPorts::of(server.app), &ctx, &job, &*api).await.failure(), &EncryptionError::KMSNotConfigured));
+    assert!(s3lite_errkit::has(&valid.ensure_valid(server.app.host_ports(), &ctx, &job, &*api).await.failure(), &EncryptionError::KMSNotConfigured));
     install_kms(&server);
-    valid.ensure_valid(HostPorts::of(server.app), &ctx, &job, &*api).await.unwrap();
+    valid.ensure_valid(server.app.host_ports(), &ctx, &job, &*api).await.unwrap();
 
     let wrong_version = BatchJobKeyRotateV1 { api_version: "v2".into(), ..valid.clone() };
-    assert!(s3lite_errkit::has(&wrong_version.ensure_valid(HostPorts::of(server.app), &ctx, &job, &*api).await.failure(), &RequestError::InvalidArgument));
+    assert!(s3lite_errkit::has(&wrong_version.ensure_valid(server.app.host_ports(), &ctx, &job, &*api).await.failure(), &RequestError::InvalidArgument));
     let no_bucket = rotation("", SSES3, "");
-    assert!(s3lite_errkit::has(&no_bucket.ensure_valid(HostPorts::of(server.app), &ctx, &job, &*api).await.failure(), &RequestError::InvalidArgument));
+    assert!(s3lite_errkit::has(&no_bucket.ensure_valid(server.app.host_ports(), &ctx, &job, &*api).await.failure(), &RequestError::InvalidArgument));
     let missing = rotation("missing", SSES3, "");
-    assert!(missing.ensure_valid(HostPorts::of(server.app), &ctx, &job, &*api).await.failure().to_string().contains("does not exist"));
+    assert!(missing.ensure_valid(server.app.host_ports(), &ctx, &job, &*api).await.failure().to_string().contains("does not exist"));
     let bad_filter = BatchJobKeyRotateV1 { flags: BatchJobKeyRotateFlags { filter: BatchKeyRotateFilter { tags: vec![BatchJobKV { key: String::new(), value: "x".into(), ..Default::default() }], ..Default::default() }, ..Default::default() }, ..valid.clone() };
-    assert!(bad_filter.ensure_valid(HostPorts::of(server.app), &ctx, &job, &*api).await.is_err());
+    assert!(bad_filter.ensure_valid(server.app.host_ports(), &ctx, &job, &*api).await.is_err());
     let bad_retry = BatchJobKeyRotateV1 { flags: BatchJobKeyRotateFlags { retry: BatchJobRetry { attempts: -1, ..Default::default() }, ..Default::default() }, ..valid.clone() };
-    assert!(bad_retry.ensure_valid(HostPorts::of(server.app), &ctx, &job, &*api).await.is_err());
+    assert!(bad_retry.ensure_valid(server.app.host_ports(), &ctx, &job, &*api).await.is_err());
     let bad_encryption = rotation("bucket", BatchKeyRotationType("weird".into()), "");
-    assert!(bad_encryption.ensure_valid(HostPorts::of(server.app), &ctx, &job, &*api).await.is_err());
+    assert!(bad_encryption.ensure_valid(server.app.host_ports(), &ctx, &job, &*api).await.is_err());
     let error = BatchKeyRotationJobError { description: "text".into() };
     assert_eq!((error.error(), error.to_string()), ("text".to_string(), "text".to_string()));
 }

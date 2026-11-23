@@ -41,7 +41,7 @@ impl Call {
             started,
             clock: Instant::now(),
             state,
-            host: HostPorts::of(state),
+            host: state.host_ports(),
             head,
             prepared: OnceLock::new(),
             tracked: OnceLock::new(),
@@ -71,7 +71,7 @@ impl Call {
         }
         let path = self.head.url.path.trim_start_matches('/');
         let (bucket, object) = path.split_once('/').unwrap_or((path, ""));
-        new_ctx(HostPorts::of(self.state), HostPorts::of(self.state), "Unknown", (bucket, object), &self.head, Some(self.id.clone()))
+        new_ctx(self.state.host_ports(), self.state.host_ports(), "Unknown", (bucket, object), &self.head, Some(self.id.clone()))
     }
 
     /// The operation name for the records of a request.

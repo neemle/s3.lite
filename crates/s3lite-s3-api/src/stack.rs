@@ -2,7 +2,6 @@
 //! the envelope (call record, identity headers, closing work), the security headers, panic recovery (an S3 `InternalError`
 //! document), the CORS of the bucket rules and of the global policy, the request guard (limits and validity), the API
 //! throttle, the upload forwarding, and the endpoint that hands the request to s3s.
-use s3lite_services::cmd::HostPorts;
 use crate::{post_fields, raw_body};
 use crate::reply::{StatusOverride, XmlDocument};
 use crate::{cors, envelope, errdoc, forward, guard, throttle};
@@ -36,7 +35,7 @@ pub(crate) fn build(state: &'static AppState, service: S3Service) -> Stack {
         .layer(header_layer("strict-transport-security", "max-age=31536000; includeSubDomains")) // HSTS
         .layer(CatchPanicLayer::custom(panicked as fn(Box<dyn Any + Send>) -> Response))
         .layer(from_fn(cors::bucket_cors))
-        .layer(cors::global_layer(HostPorts::of(state)))
+        .layer(cors::global_layer(state.host_ports()))
         .layer(from_fn(guard::guard))
         .layer(from_fn(throttle::throttle))
         .layer(from_fn(forward::forward_uploads))

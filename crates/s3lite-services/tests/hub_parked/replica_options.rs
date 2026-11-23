@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 fn config() -> HostPorts<'static> {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    HostPorts::of(app)
+    app.host_ports()
 }
 
 fn version_with(user_defined: &[(&str, &str)]) -> ObjectInfo {

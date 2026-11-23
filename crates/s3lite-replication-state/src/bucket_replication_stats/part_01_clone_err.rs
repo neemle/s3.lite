@@ -254,7 +254,7 @@ impl ReplicationStats {
 pub fn new_replication_stats(app: &'static AppState, ctx: &Ctx, _object_api: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
     let rs = ReplicationStats {
         app,
-        host: HostPorts::of(app),
+        host: app.host_ports(),
         cache: (),
         most_recent_stats: (),
         rw_mutex: RWMutex::new(HashMap::new()),

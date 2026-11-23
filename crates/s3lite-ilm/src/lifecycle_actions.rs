@@ -127,7 +127,7 @@ impl<'a> NonTransitionedExpiry<'a> {
         let trace_fn: IlmTrace = Arc::from(app.ilm.lifecycle_sys().trace(obj.clone()));
         let purge = Arc::new(parking_lot::Mutex::new(DeleteAllResult::default()));
         let options = Self::delete_options(app, ctx, &obj, &event, &purge).await;
-        Self { app, host: HostPorts::of(app), ctx, obj_layer, obj, event, source, trace_fn, options, purge }
+        Self { app, host: app.host_ports(), ctx, obj_layer, obj, event, source, trace_fn, options, purge }
     }
 
     pub(crate) async fn delete_options(app: &'static AppState, ctx: &Ctx, obj: &ObjectInfo, event: &lifecycle::Event, purge: &Arc<parking_lot::Mutex<DeleteAllResult>>) -> ObjectOptions {
@@ -200,7 +200,7 @@ impl<'a> NonTransitionedExpiry<'a> {
             tags.insert(ILM_VERSIONS_REMOVED.to_string(), self.purge.lock().removed.to_string());
         }
         // Send audit for the lifecycle delete operation
-        audit_log_lifecycle(HostPorts::of(self.app), self.ctx, deleted.clone(), (ILM_EXPIRY, tags), self.trace_fn.clone());
+        audit_log_lifecycle(self.app.host_ports(), self.ctx, deleted.clone(), (ILM_EXPIRY, tags), self.trace_fn.clone());
 
         let event_name = match self.event.action {
             lifecycle::DELETE_ALL_VERSIONS_ACTION => event::OBJECT_REMOVED_DELETE_ALL_VERSIONS,
@@ -255,7 +255,7 @@ impl<'a> NonTransitionedExpiry<'a> {
         tags.insert(ILM_PARTIAL.to_string(), "true".to_string());
         tags.insert("ilm-incomplete-reason".to_string(), reason.clone());
         audit_log_internal(
-            HostPorts::of(self.app),
+            self.app.host_ports(),
             self.ctx,
             AuditLogOptions {
                 event: ILM_EXPIRY.to_string(),

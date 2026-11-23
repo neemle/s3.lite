@@ -22,8 +22,8 @@ impl ObjectLayerDepsFromState for ObjectLayerDeps {
     /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
     fn from_state(app: &'static AppState) -> Arc<Self> {
-        let host = HostPorts::of(app);
-        let byte_pool = shard_buffer_pool_for(HostPorts::of(app));
+        let host = app.host_ports();
+        let byte_pool = shard_buffer_pool_for(app.host_ports());
         Arc::new(Self {
             drives: app.infra.drives.clone(),
             operation_timeout: app.infra.operation_timeout.clone(),
@@ -39,7 +39,7 @@ impl ObjectLayerDepsFromState for ObjectLayerDeps {
             shared_lock_timeout: app.infra.shared_lock_timeout.clone(),
             xl: Arc::new(RootXlStorageHost::of(app)),
             metacache: metacache_of(app),
-            host: HostPorts::of(app), node: &app.cells.rt, deployment: &app.cells.rt, storage_class: app.cells.cfg.storage_class.view(), drive_config: app.cells.cfg.drive_config.view(), api_config: app.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &app.tele, life: &app.life, infra: &app.infra,
+            host: app.host_ports(), node: &app.cells.rt, deployment: &app.cells.rt, storage_class: app.cells.cfg.storage_class.view(), drive_config: app.cells.cfg.drive_config.view(), api_config: app.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &app.tele, life: &app.life, infra: &app.infra,
             buckets: &app.buckets, ilm: &app.ilm, notify: &app.notify, tiers: &app.tiers, repl: &app.repl,
             sys: host.node.sys_dirs(),
             app,
@@ -60,7 +60,7 @@ pub struct RootEngineHost {
 impl RootEngineHost {
     /// The host over a process state.
     pub fn of(app: &'static AppState) -> Self {
-        Self { app, host: HostPorts::of(app), rpc: Arc::new(RootRpcClientHost::new(app)), xl: Arc::new(RootXlStorageHost::of(app)) }
+        Self { app, host: app.host_ports(), rpc: Arc::new(RootRpcClientHost::new(app)), xl: Arc::new(RootXlStorageHost::of(app)) }
     }
 
 

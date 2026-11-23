@@ -88,7 +88,7 @@ impl S3Access for IamAccess {
         let (bucket, key) = split(context.s3_path());
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);
-        check_region(HostPorts::of(self.state), &prepared.head, &op)?;
+        check_region(self.state.host_ports(), &prepared.head, &op)?;
         let access_key = context.credentials().map(|credentials| credentials.access_key.clone());
         let caller = identify(self.state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
         if op == "ListBuckets" && caller.cred.access_key.is_empty() {
@@ -105,7 +105,7 @@ impl S3Access for IamAccess {
 
 /// The context of the operation: the request info carries the API name of the old handlers, the request id and the target.
 fn prepare(call: &Call, op: &str, target: (&str, &str)) -> Prepared {
-    let ctx = new_ctx(HostPorts::of(call.state), HostPorts::of(call.state), api_name(op), target, &call.head, Some(call.id.clone()));
+    let ctx = new_ctx(call.state.host_ports(), call.state.host_ports(), api_name(op), target, &call.head, Some(call.id.clone()));
     Prepared { ctx, head: call.head.clone(), state: call.state, host: call.host }
 }
 
@@ -116,7 +116,7 @@ fn split(path: &S3Path) -> (String, String) {
 
 /// The credentials of the access key (session token and claims are checked here), recorded in the request info.
 pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access_key: Option<&str>) -> S3Result<Caller> {
-    let host = HostPorts::of(state);
+    let host = state.host_ports();
     let info = logger::request_info(ctx);
     info.set_region(host.site.snapshot().region());
     let Some(ak) = access_key else {

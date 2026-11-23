@@ -26,7 +26,7 @@ pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>
     if buckets.is_empty() {
         return;
     }
-    BucketFederation { app, host: HostPorts::of(app), buckets }.register().await;
+    BucketFederation { app, host: app.host_ports(), buckets }.register().await;
 }
 
 /// How a local bucket stands with the DNS store.
@@ -84,7 +84,7 @@ impl BucketFederation {
         let Some(records) = records else {
             return DnsRegistration::Update;
         };
-        let domain_ips = HostPorts::of(self.app).options.domain_ips();
+        let domain_ips = self.app.host_ports().options.domain_ips();
         if domain_ips.intersection(set::create_string_set(get_hosts_slice(records))).is_blank() {
             // No IPs seem to intersect, this means that bucket exists but has
             // different IP addresses perhaps from a different deployment.
@@ -138,7 +138,7 @@ impl BucketFederation {
 
     fn log_conflicts(&self, in_conflict: &[String]) {
         for bucket in in_conflict {
-            dns_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, HostPorts::of(self.app).options.domain_ips().to_slice()), &[]);
+            dns_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, self.app.host_ports().options.domain_ips().to_slice()), &[]);
         }
     }
 
@@ -147,7 +147,7 @@ impl BucketFederation {
         let tasks = tokio_util::task::TaskTracker::new();
         for (bucket, records) in dns_buckets.iter() {
             // not for our server, or still a local bucket: nothing to remove
-            if local.contains(bucket.as_str()) || HostPorts::of(self.app).options.domain_ips().intersection(set::create_string_set(get_hosts_slice(records))).is_blank() {
+            if local.contains(bucket.as_str()) || self.app.host_ports().options.domain_ips().intersection(set::create_string_set(get_hosts_slice(records))).is_blank() {
                 continue;
             }
             tasks.spawn(Self::delete_entry(self.host, bucket.clone()));

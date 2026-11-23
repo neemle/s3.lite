@@ -1,7 +1,6 @@
 //! GetObject: the object is opened with the conditions of the request checked inside the
 //! object layer (`CheckPrecondFn`), the failure and success paths follow the old `getObjectHandler` step by step, the
 //! body streams from a task that owns the reader.
-use s3lite_services::cmd::HostPorts;
 use crate::convert::non_empty;
 use crate::ctx::Cx;
 use crate::errors::from_err;
@@ -98,7 +97,7 @@ async fn judge(context: &Cx, options: &ObjectOptions, mut oi: ObjectInfo) -> Opt
     if code != ERR_NONE {
         return Some(context.deny(code));
     }
-    if let (_, Some(error)) = decrypt_object_info((HostPorts::of(context.state), &context.ctx), &mut oi, Some(&context.head)).await {
+    if let (_, Some(error)) = decrypt_object_info((context.state.host_ports(), &context.ctx), &mut oi, Some(&context.head)).await {
         return Some(from_err(&context.ctx, &error));
     }
     precond::verdict(context, &oi, options)
@@ -132,7 +131,7 @@ async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, ProxyResult) {
     stats.inc_proxy(&rd.bucket, GET_OBJECT_API, false);
     let rs = rd.rs.as_ref();
     let request = ProxyRequest { ctx: &context.ctx, bucket: &rd.bucket, object: &rd.key, options: &rd.opts, targets: &targets };
-    let (reader, proxy, failure) = proxy_get_to_replication_target(HostPorts::of(state), &state.repl, &request, rs, context.head.headers.clone()).await;
+    let (reader, proxy, failure) = proxy_get_to_replication_target(state.host_ports(), &state.repl, &request, rs, context.head.headers.clone()).await;
     let failed = failure.is_some();
     if let Some(failure) = failure {
         stats.inc_proxy(&rd.bucket, GET_OBJECT_API, true);
@@ -235,7 +234,7 @@ async fn encryption_headers(reader: &Read, w: &mut HeaderMap, oi: &mut ObjectInf
     let (_, encrypted) = crypto::is_encrypted(&oi.user_defined);
     if encrypted {
         sse_headers(w, &reader.cx.head.headers, oi);
-        oi.e_tag = get_decrypted_e_tag(HostPorts::of(reader.cx.state), &reader.cx.head.headers, oi, false).await;
+        oi.e_tag = get_decrypted_e_tag(reader.cx.state.host_ports(), &reader.cx.head.headers, oi, false).await;
     }
 }
 

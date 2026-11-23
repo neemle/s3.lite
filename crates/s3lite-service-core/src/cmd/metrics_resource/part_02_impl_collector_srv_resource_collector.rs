@@ -20,7 +20,7 @@ impl prom::SampleSource for SrvResourceCollector {
             let Some(notif_sys) = self.app.notify.notification_sys.read().clone() else { return Vec::new() };
             drain_samples(notif_sys.get_resource_metrics(&GLOBAL_CONTEXT).await).await
         };
-        let (local, peers) = tokio::join!(drain_samples(Some(report_metrics(HostPorts::of(self.app), &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))), peers);
+        let (local, peers) = tokio::join!(drain_samples(Some(report_metrics(self.app.host_ports(), &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))), peers);
         [local, peers].concat()
     }
 }

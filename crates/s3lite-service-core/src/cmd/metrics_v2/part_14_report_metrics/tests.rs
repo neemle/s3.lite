@@ -105,7 +105,7 @@ async fn the_groups_publish_in_order_until_the_publisher_stops() {
 async fn a_report_labels_each_metric_with_the_server() {
     let app = app_named("node-7");
     let groups = vec![group_of(app, vec![gauge("one", 1.0), gauge("two", 2.0)])];
-    let metrics = received(report_metrics(HostPorts::of(app), &Ctx::background(), groups)).await;
+    let metrics = received(report_metrics(app.host_ports(), &Ctx::background(), groups)).await;
     assert_eq!(metrics.iter().map(|metric| metric.value).collect::<Vec<_>>(), [1.0, 2.0]);
     assert!(metrics.iter().all(|metric| metric.variable_labels[SERVER_NAME] == "node-7"));
 }
@@ -115,7 +115,7 @@ async fn a_report_ends_when_its_context_is_cancelled_while_nobody_reads() {
     let app = app_named("node-1");
     let groups = vec![group_of(app, vec![gauge("one", 1.0), gauge("two", 2.0), gauge("three", 3.0)])];
     let ctx = Ctx::background().child();
-    let receiver = report_metrics(HostPorts::of(app), &ctx, groups);
+    let receiver = report_metrics(app.host_ports(), &ctx, groups);
     tokio::time::sleep(Duration::from_millis(300)).await;
     ctx.cancel();
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -128,7 +128,7 @@ async fn a_report_stops_when_the_reader_is_gone() {
     let app = app_named("node-1");
     let (sender, receiver) = mpsc::channel(1);
     drop(receiver);
-    let sent = publish_metric(HostPorts::of(app), sender, Ctx::background().to_token(), gauge("one", 1.0)).await;
+    let sent = publish_metric(app.host_ports(), sender, Ctx::background().to_token(), gauge("one", 1.0)).await;
     assert!(!sent, "the receiver of the channel was dropped");
 }
 

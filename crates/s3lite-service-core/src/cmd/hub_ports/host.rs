@@ -1,52 +1,28 @@
-//! `HostPorts`: what a consumer of the process facts and of the reloadable configuration is handed instead of the process
-//! state (DOS-106). The composition code (and the constructors of the handler sets) build it once with [`HostPorts::of`];
-//! after that a consumer reads the facts of the node through the narrow ports of `s3lite-ports::hubs::node` and the settings
-//! through the snapshots that every reload replaces, and the process state stays out of its signatures.
+//! `HostPorts` lives in `s3lite-host-ports` (below the engine crates); this crate adds the two constructors over its owner cells
+//! (an inherent impl of a foreign type is not allowed: they are the methods of [`HostPortsOverCells`]) and re-exports the
+//! names that the stems of the core use without a path.
 #![warn(unused_must_use)]
 use super::super::*;
-use crate::internal::config;
-use crate::internal::config::{compress, drive, storageclass};
-use crate::internal::config::dns;
-use s3lite_ports::hubs::node::NodeFacts;
-use s3lite_ports::hubs::runtime::ConfigView;
-use s3lite_state::Svc;
+pub use s3lite_host_ports::{
+    ApiBackgroundSettings, ApiConfigFields, ApiConfigHandle, ApiRequestLimits, ApiStorageSettings, BED_RNG_SEED, ConfigDir, ConfigDirectories,
+    ConfigStoreAccess, FixedConfigDirectories, FixedConfigStore, FixedServerOptions, FixedStorageTuning, FixedTlsMaterial, HostBed, HostPorts,
+    KmsAccess, LARGE_WORKER_COUNT, ReplicationPoolOpts, RequestsPool, ServerOptions, StorageTuning, ThreadRng, TlsMaterial, WORKER_MAX_LIMIT,
+};
+use s3lite_ports::hubs::runtime::SystemClock;
 
-/// The ports of the node facts and the configuration snapshots (Copy: references to the process-long cells).
-#[derive(Clone, Copy)]
-pub struct HostPorts<'a> {
-    /// Who the node is, how the deployment runs, how the node is reached, which drives and domains it serves.
-    pub node: &'a dyn NodeFacts,
-    /// The site name and region.
-    pub site: &'a ConfigView<config::Site>,
-    /// The API configuration (request pool, deadlines, cors, root access, ...).
-    pub api: &'a ConfigView<ApiConfigFields>,
-    /// The storage class (parity, inline blocks).
-    pub storage_class: &'a ConfigView<storageclass::Config>,
-    /// The drive configuration (the drive timeout).
-    pub drive_config: &'a ConfigView<drive::Config>,
-    /// The server configuration as the config applier last stored it.
-    pub server_config: &'a ConfigView<Option<config::Config>>,
-    /// The KMS (none until the boot code installs one).
-    pub kms: &'a dyn KmsAccess,
-    /// The compression configuration.
-    pub compress: &'a ConfigView<compress::Config>,
-    /// The certificates the server presents and trusts.
-    pub tls: &'a dyn TlsMaterial,
-    /// The directories of the configuration and the certificates.
-    pub dirs: &'a dyn ConfigDirectories,
-    /// The listener options and the command line the server was started with.
-    pub options: &'a dyn ServerOptions,
-    /// The etcd client and the flags of the configuration store.
-    pub etcd: &'a dyn ConfigStoreAccess,
-    /// The tuning of the drives (build version, O_SYNC, root disk threshold).
-    pub tuning: &'a dyn StorageTuning,
-    /// The bucket DNS store slot (set by the config applier when federation is configured).
-    pub dns: &'a Svc<dyn dns::Store>,
+/// The system clock every process-long `HostPorts` points at.
+static SYSTEM_CLOCK: SystemClock = SystemClock;
+/// The thread-local generator every process-long `HostPorts` points at.
+static THREAD_RNG: ThreadRng = ThreadRng;
+
+/// The constructors of the ports over the owner cells (the cells are the one place that names the process state).
+pub trait HostPortsOverCells<'a>: Sized {
+    /// The ports over the owner cells.
+    fn over(cells: &'a HostCells) -> Self;
 }
 
-impl<'a> HostPorts<'a> {
-    /// The ports over the owner cells.
-    pub fn over(cells: &'a HostCells) -> Self {
+impl<'a> HostPortsOverCells<'a> for HostPorts<'a> {
+    fn over(cells: &'a HostCells) -> Self {
         Self {
             node: &cells.rt,
             site: cells.cfg.site.view_ref(),
@@ -62,18 +38,15 @@ impl<'a> HostPorts<'a> {
             etcd: &cells.cfg,
             tuning: &cells.rt,
             dns: &cells.cfg.dns_config,
+            clock: &SYSTEM_CLOCK,
+            rng: &THREAD_RNG,
         }
-    }
-
-    /// The region of the site ("" until configured).
-    pub fn region(&self) -> String {
-        self.site.snapshot().region()
     }
 }
 
-impl HostPorts<'static> {
-    /// The ports of the node a process state was built over (the cells live as long as the process).
-    pub fn of(app: &AppState) -> Self {
-        Self::over(app.cells)
+impl AppState {
+    /// The ports of the node this process state was built over (the cells live as long as the process).
+    pub fn host_ports(&self) -> HostPorts<'static> {
+        HostPorts::over(self.cells)
     }
 }

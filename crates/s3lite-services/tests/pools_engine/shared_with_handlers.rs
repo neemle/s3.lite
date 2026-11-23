@@ -766,7 +766,7 @@ async fn the_expiry_of_noncurrent_versions_removes_them_and_counts_what_it_could
 async fn what_the_object_layer_answers_for_each_version_is_a_removal_or_an_expiry_that_is_not_done() {
     let server = TestServer::start("shared-expiry-settle").await;
     let events = expiry_events(4);
-    let batch = ExpiryBatch { host: HostPorts::of(server.app), app: server.app, bucket: "versions", events: &events };
+    let batch = ExpiryBatch { host: server.app.host_ports(), app: server.app, bucket: "versions", events: &events };
     let targets: Vec<ObjectToDelete> = (0..4).map(|index| version_target(&format!("doc-{index}"), "11111111-1111-4111-8111-111111111111")).collect();
     let deleted: Vec<DeletedObject> = targets.iter().map(|target| DeletedObject { object_name: target.object_name.clone(), version_id: target.version_id.clone(), ..Default::default() }).collect();
     let errs = vec![None, Some(Error::new(StorageError::FileNotFound)), Some(Error::new(StorageError::FileVersionNotFound)), Some(anyhow!("write quorum is lost"))];

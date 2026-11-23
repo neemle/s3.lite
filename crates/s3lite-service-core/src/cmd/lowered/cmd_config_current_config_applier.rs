@@ -58,7 +58,7 @@ pub struct ConfigApplier<'a> {
 
 impl<'a> ConfigApplier<'a> {
     pub fn new(app: &'a AppState) -> Self {
-        ConfigApplier { host: HostPorts::of(app), app }
+        ConfigApplier { host: app.host_ports(), app }
     }
 
     /// applyDynamicConfig will apply dynamic config values.
@@ -118,9 +118,9 @@ impl<'a> ConfigApplier<'a> {
 
     pub async fn apply_logging(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) {
         match sub_sys {
-            config::LOGGER_WEBHOOK_SUB_SYS => apply_logger_webhook(HostPorts::of(self.app), apply_args).await,
-            config::AUDIT_WEBHOOK_SUB_SYS => apply_audit_webhook(HostPorts::of(self.app), apply_args).await,
-            _ => apply_audit_kafka(HostPorts::of(self.app), apply_args).await,
+            config::LOGGER_WEBHOOK_SUB_SYS => apply_logger_webhook(self.app.host_ports(), apply_args).await,
+            config::AUDIT_WEBHOOK_SUB_SYS => apply_audit_webhook(self.app.host_ports(), apply_args).await,
+            _ => apply_audit_kafka(self.app.host_ports(), apply_args).await,
         }
     }
 
@@ -162,7 +162,7 @@ impl<'a> ConfigApplier<'a> {
         if error.is_none() && !dns_url.is_empty() {
             bootstrap_trace_msg(self.app, "initialize remote bucket DNS store");
             let mut options = vec![dns::authentication(dns_user, dns_pass)];
-            if let Some(rc) = global_root_cert_store(HostPorts::of(self.app)) {
+            if let Some(rc) = global_root_cert_store(self.app.host_ports()) {
                 options.push(dns::root_c_as(rc));
             }
             match dns::new_operator_dns(&dns_url, options) {
@@ -178,7 +178,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> etcd::Config {
-        let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(HostPorts::of(self.app))) {
+        let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(self.app.host_ports())) {
             Ok(etcd_config) => etcd_config,
             Err(err) => {
                 config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {err}")), &[]);
@@ -250,7 +250,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub async fn lookup_targets(&self, ctx: &Ctx, server_config: &config::Config) {
-        let transport = cfg_http_client(HostPorts::of(self.app));
+        let transport = cfg_http_client(self.app.host_ports());
 
         bootstrap_trace_msg(self.app, "initialize the event notification targets");
         match notify::fetch_enabled_targets(&GLOBAL_CONTEXT.to_token(), server_config, transport.clone()).await {
@@ -280,7 +280,7 @@ impl<'a> ConfigApplier<'a> {
         };
         let counts: Vec<isize> = apply_args.drive_counts.iter().map(|x| *x as isize).collect();
         self.app.cells.cfg.api_config.init(self.app, api_config.clone(), &counts, apply_args.legacy);
-        self.app.repl.set_instance_transport(Arc::new(new_http_transport_with_timeout(HostPorts::of(self.app), api_config.remote_transport_deadline.to_std_deadline())));
+        self.app.repl.set_instance_transport(Arc::new(new_http_transport_with_timeout(self.app.host_ports(), api_config.remote_transport_deadline.to_std_deadline())));
     }
 
     pub fn apply_compress(&self, apply_args: &ApplyArgs<'_>) -> Result<()> {

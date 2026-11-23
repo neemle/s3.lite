@@ -185,7 +185,7 @@ pub fn new_drive_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<
 
 /// The realtime metrics of the given type that this node reports about itself.
 fn local_realtime_metrics(app: &'static AppState, types: admin_types::MetricType) -> RealtimeMetrics {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     let options = CollectMetricsOpts { hosts: HashSet::from([host.node.local_node_name()]), ..Default::default() };
     s3lite_rt::block_on(collect_local_metrics(app, types, &options))
 }

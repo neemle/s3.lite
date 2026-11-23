@@ -174,7 +174,7 @@ pub fn get_batch_jobs_metrics(app: &'static AppState, options: MetricsGroupOpts)
         let local = collect_local_metrics(app, admin_types::METRICS_BATCH_JOBS, &CollectMetricsOpts::default()).await;
         realtime.merge(Some(&local));
 
-        let remote = collect_remote_metrics(&app.notify, HostPorts::of(app), &ctx, admin_types::METRICS_BATCH_JOBS, &CollectMetricsOpts::default()).await;
+        let remote = collect_remote_metrics(&app.notify, app.host_ports(), &ctx, admin_types::METRICS_BATCH_JOBS, &CollectMetricsOpts::default()).await;
         realtime.merge(Some(&remote));
 
         let jobs = realtime.aggregated.batch_jobs.map(|report| report.jobs).unwrap_or_default();

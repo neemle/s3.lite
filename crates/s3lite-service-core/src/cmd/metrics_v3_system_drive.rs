@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-system-drive.go (234 lines)
 #![warn(unused_must_use)]
 
-use crate::cmd::HostPorts;
 use crate::cmd::AppState;
 use crate::cmd::CollectMetricsOpts;
 use crate::cmd::DRIVE_API_LATENCY_MICROS;
@@ -124,7 +123,7 @@ pub static DRIVE_PERC_UTIL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
 });
 
 pub fn get_current_drive_io_stats(app: &AppState) -> HashMap<String, admin_types::DiskIOStats> {
-    let host = HostPorts::of(app);
+    let host = app.host_ports();
     let types = admin_types::METRICS_DISK;
     let drive_realtime_metrics = s3lite_rt::block_on(collect_local_metrics(
         app,

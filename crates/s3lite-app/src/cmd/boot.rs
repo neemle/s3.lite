@@ -200,7 +200,7 @@ async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) -
         let _ = logger::add_system_target(&GLOBAL_CONTEXT, console_sys.clone()).await;
 
         // Set node name, only set for distributed setup.
-        console_sys.set_node_name(HostPorts::of(app)).or_boot_error("Unable to start console logging subsystem")?;
+        console_sys.set_node_name(app.host_ports()).or_boot_error("Unable to start console logging subsystem")?;
         Ok(())
     }).await
 }
@@ -282,7 +282,7 @@ const FIRST_START_MESSAGE: &str = "Invalid first-start bootstrap configuration";
 
 /// S8-S9: the help registry and the service shells (`wire`).
 async fn init_subsystems(app: App) -> BootResult<()> {
-    bootstrap_trace(app, "initHelp", async { init_help(HostPorts::of(app)); }).await;
+    bootstrap_trace(app, "initHelp", async { init_help(app.host_ports()); }).await;
     bootstrap_trace(app, "initAllSubsystems", async {
         wire(app, GLOBAL_CONTEXT.clone());
     }).await;
@@ -543,7 +543,7 @@ fn spawn_background_init(app: App, new_object: Obj, warnings: BootWarnings, err:
         init_batch_jobs(app, &new_object).await;
 
         // Prints the formatted startup message, if err is not nil then it prints additional information as well.
-        print_startup_message(app, get_api_endpoints(HostPorts::of(app)), err);
+        print_startup_message(app, get_api_endpoints(app.host_ports()), err);
         warn_standard_parity(app, new_object.backend_info().standard_sc_parity, &warnings);
         warnings.print();
     });

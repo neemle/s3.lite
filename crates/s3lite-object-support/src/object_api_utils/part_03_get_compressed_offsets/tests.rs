@@ -10,7 +10,7 @@ use s3lite_crypto::internal::crypto;
 use s3lite_types::cmd::ObjectPartInfo;
 
 fn config() -> HostPorts<'static> {
-    HostPorts::of(Box::leak(Box::new(AppState::new())))
+    Box::leak(Box::new(AppState::new())).host_ports()
 }
 
 fn part(size: i64, actual_size: i64, index: Vec<u8>) -> ObjectPartInfo {

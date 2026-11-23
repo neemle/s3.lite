@@ -334,7 +334,7 @@ impl ReplicationResyncer {
     }
 
     pub fn trace(&self, resync_id: &str, path: &str) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
-        let trace = ResyncTrace { host: HostPorts::of(self.app), app: self.app, resync_id: resync_id.to_string(), path: path.to_string(), started: std::time::Instant::now(), started_utc: utc_now() };
+        let trace = ResyncTrace { host: self.app.host_ports(), app: self.app, resync_id: resync_id.to_string(), path: path.to_string(), started: std::time::Instant::now(), started_utc: utc_now() };
         Box::new(move |size: i64, err: Option<&Error>| trace.publish(size, err))
     }
 }

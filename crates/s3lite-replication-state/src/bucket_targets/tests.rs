@@ -132,13 +132,13 @@ async fn the_stored_target_configuration_is_parsed_when_there_is_one() {
     let targets = admin_types::BucketTargets { targets: vec![target("remote.example:9000", "dst")] };
     let stored = serde_json::to_vec(&targets).unwrap();
 
-    assert!(parse_bucket_target_config(HostPorts::of(app), "bkt", &[], &[]).await.unwrap().is_none(), "nothing stored");
-    let parsed = parse_bucket_target_config(HostPorts::of(app), "bkt", &stored, &[]).await.unwrap().expect("the targets");
+    assert!(parse_bucket_target_config(app.host_ports(), "bkt", &[], &[]).await.unwrap().is_none(), "nothing stored");
+    let parsed = parse_bucket_target_config(app.host_ports(), "bkt", &stored, &[]).await.unwrap().expect("the targets");
     assert_eq!(parsed.targets.len(), 1);
     assert_eq!(parsed.targets[0].target_bucket, "dst");
-    assert!(parse_bucket_target_config(HostPorts::of(app), "bkt", &stored, b"{}").await.unwrap().is_some(), "metadata that says nothing about encryption");
-    assert!(parse_bucket_target_config(HostPorts::of(app), "bkt", &stored, b"not json").await.is_err());
-    assert!(parse_bucket_target_config(HostPorts::of(app), "bkt", b"not json", &[]).await.is_err());
+    assert!(parse_bucket_target_config(app.host_ports(), "bkt", &stored, b"{}").await.unwrap().is_some(), "metadata that says nothing about encryption");
+    assert!(parse_bucket_target_config(app.host_ports(), "bkt", &stored, b"not json").await.is_err());
+    assert!(parse_bucket_target_config(app.host_ports(), "bkt", b"not json", &[]).await.is_err());
     let sealed = br#"{"X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key":"x","X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm":"DAREv2-HMAC-SHA256","X-Minio-Internal-Server-Side-Encryption-Iv":"x","X-Minio-Internal-Server-Side-Encryption-S3-Kms-Key-Id":"k","X-Minio-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key":"x"}"#;
-    assert!(parse_bucket_target_config(HostPorts::of(app), "bkt", &stored, sealed).await.is_err(), "sealed by a KMS that is not there");
+    assert!(parse_bucket_target_config(app.host_ports(), "bkt", &stored, sealed).await.is_err(), "sealed by a KMS that is not there");
 }

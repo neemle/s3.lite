@@ -20,7 +20,7 @@ async fn the_dialer_connects_to_a_listener_and_the_connection_carries_bytes_both
         peer.write_all(&buffer).await.unwrap();
         peer.flush().await.unwrap();
     });
-    let dialer = grid_context_dialer(HostPorts::of(fresh()));
+    let dialer = grid_context_dialer(fresh().host_ports());
     let mut connection = dialer.dial_context(Ctx::background(), "tcp".to_string(), address).await.expect("a connection");
     connection.write_all(b"hello").await.unwrap();
     connection.flush().await.unwrap();
@@ -36,7 +36,7 @@ async fn the_dialer_fails_for_an_address_nobody_listens_on() {
     let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = free.local_addr().unwrap().to_string();
     drop(free);
-    let dialer = grid_context_dialer(HostPorts::of(fresh()));
+    let dialer = grid_context_dialer(fresh().host_ports());
     assert!(dialer.dial_context(Ctx::background(), "tcp".to_string(), address).await.is_err());
 }
 
@@ -56,7 +56,7 @@ async fn connecting_waits_for_the_start_of_the_grid() {
 #[test]
 fn the_client_config_of_the_grid_exists_with_and_without_root_cas() {
     let app = fresh();
-    assert!(grid_tls_config(HostPorts::of(app)).is_some());
+    assert!(grid_tls_config(app.host_ports()).is_some());
     *app.cells.rt.root_c_as.write() = Some(std::sync::Arc::new(vec![vec![1, 2, 3]]));
-    assert!(grid_tls_config(HostPorts::of(app)).is_some(), "a certificate that cannot be read is skipped");
+    assert!(grid_tls_config(app.host_ports()).is_some(), "a certificate that cannot be read is skipped");
 }

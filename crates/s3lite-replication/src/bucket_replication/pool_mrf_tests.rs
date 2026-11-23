@@ -57,7 +57,7 @@ fn stored(algorithm: hash::ChecksumType, kind: hash::ChecksumType, parts: i64) -
 
 fn config() -> HostPorts<'static> {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    HostPorts::of(app)
+    app.host_ports()
 }
 
 #[tokio::test]

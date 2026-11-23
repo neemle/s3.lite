@@ -77,7 +77,7 @@ fn the_deps_of_a_state_read_its_node_facts_and_its_settings_through_ports_that_f
 fn the_host_ports_of_a_state_are_copies_of_references_that_see_the_state_change() {
     use std::sync::atomic::Ordering;
     let state = own_state();
-    let host = HostPorts::of(state);
+    let host = state.host_ports();
     let copy = host;
     assert_eq!(host.region(), "");
     state.cells.cfg.site.write().region = "eu-west-1".to_string();

@@ -1,7 +1,6 @@
 //! UploadPart: one part of a multipart upload through the same compress / hash / encrypt chain as PutObject. The upload
 //! decides the treatment (its metadata says whether the object is compressed or encrypted); the client may only add the
 //! SSE-C key.
-use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::ReqHead;
 use http::HeaderMap;
 use crate::chain::{ArcHashRead, Chain};
@@ -71,7 +70,7 @@ impl PartJob {
 
     /// The body through the compressor (when the upload is compressed) and the hash reader.
     fn pipeline(&mut self, body: Box<dyn hash::AnyReader>) -> S3Result<Pipeline> {
-        let sha256 = payload_sha256(HostPorts::of(self.w.state), &self.w.head);
+        let sha256 = payload_sha256(self.w.state.host_ports(), &self.w.head);
         let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256 };
         let (input, comp) = if self.is_compressed() { self.compress(input)? } else { (input, Compression::none()) };
         self.index = comp.index;
@@ -231,7 +230,7 @@ pub(crate) async fn object_key(writer: &Write, metadata: &std::collections::Hash
     } else {
         Vec::new()
     };
-    let raw = decrypt_object_meta_with(HostPorts::of(writer.state), &client, &writer.bucket, &writer.key, metadata).await.map_err(|error| writer.fail(&error))?;
+    let raw = decrypt_object_meta_with(writer.state.host_ports(), &client, &writer.bucket, &writer.key, metadata).await.map_err(|error| writer.fail(&error))?;
     let mut key = crypto::ObjectKey::default();
     let n = raw.len().min(key.0.len());
     key.0[..n].copy_from_slice(&raw[..n]);
