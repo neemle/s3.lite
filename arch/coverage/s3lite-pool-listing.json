@@ -1,84 +1,264 @@
 {
- "schema": "cov-baseline/1",
+ "branches": {
+  "covered": 146,
+  "total": 198
+ },
  "crate": "s3lite-pool-listing",
- "gate": null,
  "exempt": [],
- "tool": "",
- "mode": "pkg",
- "measured": "2026-11-21",
- "gated_files": [],
- "lines": {
-  "covered": 539,
-  "total": 641
+ "files": {
+  "crates/s3lite-pool-listing/src/metacache_server_pool/current_state.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    2
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/entry_forwarder.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    6,
+    7
+   ],
+   "regions": [
+    9,
+    10
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool1.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool1_erasure_server_pools_metacache_server_pool1.rs": {
+   "branches": [
+    5,
+    7
+   ],
+   "functions": [
+    5,
+    6
+   ],
+   "lines": [
+    35,
+    38
+   ],
+   "regions": [
+    50,
+    54
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool2.rs": {
+   "branches": [
+    1,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    11,
+    12
+   ],
+   "regions": [
+    15,
+    16
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool3.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    13,
+    14
+   ],
+   "regions": [
+    19,
+    20
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/group_resolution.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    19,
+    20
+   ],
+   "regions": [
+    27,
+    29
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/listed_file.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    3
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/listing_terminal.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    8
+   ],
+   "regions": [
+    11,
+    12
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/mark_cache.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    5,
+    6
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/mod.rs": {
+   "branches": [
+    5,
+    7
+   ],
+   "functions": [
+    5,
+    6
+   ],
+   "lines": [
+    8,
+    9
+   ],
+   "regions": [
+    11,
+    11
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/returned_flag.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/set_listing_errors.rs": {
+   "branches": [
+    1,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    10,
+    11
+   ],
+   "regions": [
+    14,
+    15
+   ]
+  }
  },
  "functions": {
   "covered": 92,
   "total": 106
  },
+ "gate": null,
+ "gated_files": [],
+ "inline_test_modules": 0,
+ "lines": {
+  "covered": 539,
+  "total": 641
+ },
+ "measured": "2026-11-21",
+ "mode": "pkg",
  "regions": {
   "covered": 807,
   "total": 969
  },
- "branches": {
-  "covered": 146,
-  "total": 198
- },
- "files": {
-  "crates/s3lite-pool-listing/src/metacache_server_pool/part_01_rename_all_bucket_metacache.rs": {
-   "lines": [
-    199,
-    244
-   ],
-   "functions": [
-    32,
-    38
-   ],
-   "regions": [
-    312,
-    387
-   ],
-   "branches": [
-    82,
-    102
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/part_02_impl_erasure_server_pools.rs": {
-   "lines": [
-    215,
-    261
-   ],
-   "functions": [
-    40,
-    46
-   ],
-   "regions": [
-    317,
-    391
-   ],
-   "branches": [
-    44,
-    70
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/part_03_impl_erasure_server_pools.rs": {
-   "lines": [
-    125,
-    136
-   ],
-   "functions": [
-    20,
-    22
-   ],
-   "regions": [
-    178,
-    191
-   ],
-   "branches": [
-    20,
-    26
-   ]
-  }
- },
- "inline_test_modules": 0,
+ "schema": "cov-baseline/1",
+ "tool": "",
  "unwrap_expect": 0
 }

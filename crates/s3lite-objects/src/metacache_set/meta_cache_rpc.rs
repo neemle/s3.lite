@@ -1,0 +1,112 @@
+use crate::prelude::*;
+use crate::*;
+use crate::prelude::Arc;
+use crate::prelude::Duration;
+use s3lite_metacache::peer::MetacachePeerRef;
+use s3lite_ctx::Ctx;
+use crate::metacache::Metacache;
+use crate::internal::color;
+
+//msgp:ignore metaCacheRPC
+// The listing record of a running listing (the metacache entry kept in step with the peer that owns it).
+// TODO(port): Go keeps `mu sync.Mutex` next to `meta *metacache`; here the mutex owns the metacache.
+pub struct MetaCacheRPC {
+    pub(super) options: ListPathOptions,
+    pub(super) metacache: tokio::sync::Mutex<Metacache>,
+    pub(super) peer: MetacachePeerRef,
+    pub(super) cancel: Ctx,
+}
+
+impl MetaCacheRPC {
+pub fn new(options: ListPathOptions, metacache: Metacache, peer: MetacachePeerRef, cancel: Ctx) -> Self {
+        Self { options, metacache: tokio::sync::Mutex::new(metacache), peer, cancel }
+    }
+
+pub async fn set_err(&self, err: &str) {
+        let mut guard = self.metacache.lock().await;
+        if guard.status == SCAN_STATE_ERROR {
+            // An error is already set.
+            return;
+        }
+        let mut metadata = guard.clone();
+        metadata.error = err.to_string();
+        metadata.status = SCAN_STATE_ERROR;
+        if let Ok(updated) = self.options.update_metacache_listing(metadata.clone(), &self.peer).await {
+            metadata = updated;
+        }
+        *guard = metadata;
+    }
+
+// getErr will return an error if the listing failed.
+    // The error is not type safe.
+    pub async fn get_err(&self) -> Option<Error> {
+        let guard = self.metacache.lock().await;
+        (guard.status == SCAN_STATE_ERROR).then(|| anyhow!("{}", guard.error))
+    }
+
+// Saves continuous updates until the context is done or the listing is over.
+    pub(super) fn spawn_listing_updates(self: &Arc<Self>, ctx: Ctx) {
+        let listing = self.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(10), Duration::from_secs(10));
+            let mut exit = false;
+            while !exit {
+                tokio::select! {
+                    _ = ticker.tick() => {}
+                    _ = ctx.cancelled() => {
+                        exit = true;
+                    }
+                }
+                exit |= listing.push_listing_update().await;
+            }
+        });
+    }
+
+// One round of the periodic update; true when the updates have to stop.
+    async fn push_listing_update(&self) -> bool {
+        let mut guard = self.metacache.lock().await;
+        let mut stop = false;
+        let first = self.options.update_metacache_listing(guard.clone(), &self.peer).await;
+        let updated = match first {
+            Ok(meta) if meta.last_handout.elapsed() > METACACHE_MAX_CLIENT_WAIT => {
+                stop = true;
+                self.expire_listing(meta).await
+            }
+            other => other,
+        };
+        if let Ok(meta) = updated {
+            if meta.status == SCAN_STATE_ERROR {
+                self.cancel.cancel();
+                stop = true;
+            }
+            *guard = meta;
+        }
+        stop
+    }
+
+// The client has not asked for entries for too long: records the listing as failed and stops it.
+    async fn expire_listing(&self, mut meta: Metacache) -> Result<Metacache> {
+        self.cancel.cancel();
+        meta.status = SCAN_STATE_ERROR;
+        meta.error = format!("listing canceled since time since last handout was {}s ago", meta.last_handout.elapsed().as_secs());
+        self.options.debugln(&[&(color::green("saveMetaCacheStream: ") + &meta.error)]);
+        self.options.update_metacache_listing(meta, &self.peer).await
+    }
+
+// The writer of the blocks has finished with `written`: records a failure, or the success of the whole listing.
+    pub(super) async fn conclude(&self, written: Result<()>) -> Result<()> {
+        if let Err(error) = &written {
+            self.set_err(&error.to_string()).await;
+        }
+        let mut guard = self.metacache.lock().await;
+        if !guard.error.is_empty() {
+            return written;
+        }
+        // Save success
+        guard.status = SCAN_STATE_SUCCESS;
+        if let Ok(meta) = self.options.update_metacache_listing(guard.clone(), &self.peer).await {
+            *guard = meta;
+        }
+        Ok(())
+    }
+}

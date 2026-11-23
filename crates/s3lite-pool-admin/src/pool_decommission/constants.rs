@@ -1,0 +1,2 @@
+
+pub(super) const ENV_DECOM_WORKERS: &str = "_S3LITE_DECOMMISSION_WORKERS";

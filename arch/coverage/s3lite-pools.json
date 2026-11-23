@@ -1,626 +1,2036 @@
 {
- "schema": "cov-baseline/1",
- "crate": "s3lite-pools",
- "gate": null,
- "exempt": [],
- "tool": "",
- "mode": "pkg",
- "measured": "2026-11-21",
- "gated_files": [
-  "crates/s3lite-pools/src/erasure_server_pool_decom/part_01_ctx_err.rs"
- ],
- "lines": {
-  "covered": 5847,
-  "total": 6227
- },
- "functions": {
-  "covered": 1028,
-  "total": 1069
- },
- "regions": {
-  "covered": 8806,
-  "total": 9572
- },
  "branches": {
   "covered": 1478,
   "total": 1850
  },
+ "crate": "s3lite-pools",
+ "exempt": [],
  "files": {
   "crates/s3lite-pools/src/erasure_purge_records.rs": {
-   "lines": [
-    130,
-    136
+   "branches": [
+    44,
+    48
    ],
    "functions": [
     25,
     25
    ],
+   "lines": [
+    130,
+    136
+   ],
    "regions": [
     226,
     237
-   ],
-   "branches": [
-    44,
-    48
    ]
   },
-  "crates/s3lite-pools/src/erasure_server_pool/part_01_macro_method_value.rs": {
-   "lines": [
-    154,
-    171
+  "crates/s3lite-pools/src/erasure_server_pool/bulk_delete.rs": {
+   "branches": [
+    0,
+    0
    ],
    "functions": [
-    32,
-    33
+    2,
+    2
+   ],
+   "lines": [
+    5,
+    5
    ],
    "regions": [
-    210,
-    250
-   ],
-   "branches": [
-    15,
-    22
+    5,
+    5
    ]
   },
-  "crates/s3lite-pools/src/erasure_server_pool/part_02_server_pools_available_space_filter_max_.rs": {
+  "crates/s3lite-pools/src/erasure_server_pool/constants.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
    "lines": [
-    74,
-    76
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/data_deletes.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/delete_marker.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    4,
+    5
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/entry_converter.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    1
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/entry_healer.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    4,
+    5
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_abort_complete.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_copy_list.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_decom.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_delete.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    2,
+    3
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_delete_complete.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    4,
+    4
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_get_pool.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_get_pool_2.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    5,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_get_put.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    5,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_heal_list.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    5,
+    6
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_make_ns.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    4,
+    5
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_new.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_put_transition.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    5,
+    6
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/heal_run.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/health_report.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    2
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/listing_merge.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/mod.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    16,
+    17
+   ],
+   "lines": [
+    19,
+    19
+   ],
+   "regions": [
+    17,
+    17
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/object_listing.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/pool_available_space.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/pool_batch.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/pool_errs.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/pool_read.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/pools_builder.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    2
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/pools_delete.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/scan_shared.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/server_pools_available_space.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/set_health.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/set_listing.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/walk_cancel.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool/walk_results.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/data_movement_check.rs": {
+   "branches": [
+    4,
+    5
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    12,
+    12
+   ],
+   "regions": [
+    19,
+    20
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/delete_batch.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/erasure_server_pools.rs": {
+   "branches": [
+    27,
+    30
+   ],
+   "functions": [
+    13,
+    13
+   ],
+   "lines": [
+    71,
+    71
+   ],
+   "regions": [
+    113,
+    115
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/erasure_server_pools_2.rs": {
+   "branches": [
+    9,
+    10
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    24,
+    25
+   ],
+   "regions": [
+    39,
+    40
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/error_object.rs": {
+   "branches": [
+    15,
+    17
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    39,
+    39
+   ],
+   "regions": [
+    63,
+    64
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/heal_object_results_tests.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    11,
+    11
+   ],
+   "regions": [
+    18,
+    18
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/heal_target.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/metadata_change.rs": {
+   "branches": [
+    5,
+    6
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    14,
+    14
+   ],
+   "regions": [
+    23,
+    24
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/migration_expired_version.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/migration_expiry.rs": {
+   "branches": [
+    6,
+    7
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    17,
+    17
+   ],
+   "regions": [
+    28,
+    28
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/mod.rs": {
+   "branches": [
+    11,
+    13
+   ],
+   "functions": [
+    12,
+    12
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    23,
+    23
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/object_lookup.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/pool_batch.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/read_snapshot.rs": {
+   "branches": [
+    3,
+    4
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    15,
+    15
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/reconciled_batch_delete.rs": {
+   "branches": [
+    16,
+    18
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "lines": [
+    42,
+    43
+   ],
+   "regions": [
+    68,
+    69
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_consistency/reconciled_delete.rs": {
+   "branches": [
+    15,
+    17
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    40,
+    40
+   ],
+   "regions": [
+    64,
+    65
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_decom/constants.rs": {
+   "branches": [
+    1,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    6,
+    7
+   ],
+   "regions": [
+    9,
+    10
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_decom/erasure_server_pools.rs": {
+   "branches": [
+    14,
+    17
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "lines": [
+    51,
+    54
+   ],
+   "regions": [
+    70,
+    77
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_decom/mod.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    12,
+    12
+   ],
+   "regions": [
+    14,
+    16
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_decom/pool_meta.rs": {
+   "branches": [
+    32,
+    39
    ],
    "functions": [
     19,
     19
    ],
-   "regions": [
-    104,
-    106
+   "lines": [
+    115,
+    123
    ],
+   "regions": [
+    158,
+    174
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_decom/pool_meta_corrupt.rs": {
    "branches": [
-    16,
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    8
+   ],
+   "regions": [
+    10,
+    12
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_decom/pool_order.rs": {
+   "branches": [
+    5,
+    6
+   ],
+   "functions": [
+    2,
+    3
+   ],
+   "lines": [
+    17,
     18
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_03_impl_erasure_server_pools.rs": {
-   "lines": [
-    150,
-    165
-   ],
-   "functions": [
-    27,
-    30
    ],
    "regions": [
-    218,
-    240
-   ],
-   "branches": [
-    49,
-    58
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_04_impl_erasure_server_pools.rs": {
-   "lines": [
-    203,
-    233
-   ],
-   "functions": [
-    36,
-    36
-   ],
-   "regions": [
-    316,
-    368
-   ],
-   "branches": [
-    43,
-    62
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_05_impl_erasure_server_pools.rs": {
-   "lines": [
-    146,
-    159
-   ],
-   "functions": [
-    20,
-    20
-   ],
-   "regions": [
-    258,
-    287
-   ],
-   "branches": [
-    54,
-    68
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_06_impl_erasure_server_pools.rs": {
-   "lines": [
-    207,
-    230
-   ],
-   "functions": [
-    38,
-    38
-   ],
-   "regions": [
-    354,
-    396
-   ],
-   "branches": [
-    104,
-    142
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_07_impl_erasure_server_pools.rs": {
-   "lines": [
-    194,
-    198
-   ],
-   "functions": [
-    32,
-    32
-   ],
-   "regions": [
-    311,
-    316
-   ],
-   "branches": [
-    46,
-    54
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_08_impl_erasure_server_pools.rs": {
-   "lines": [
-    229,
-    233
-   ],
-   "functions": [
-    23,
-    23
-   ],
-   "regions": [
-    361,
-    375
-   ],
-   "branches": [
-    82,
-    102
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_09_impl_erasure_server_pools.rs": {
-   "lines": [
-    233,
-    241
-   ],
-   "functions": [
-    30,
-    30
-   ],
-   "regions": [
-    382,
-    403
-   ],
-   "branches": [
-    91,
-    110
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_10_impl_erasure_server_pools.rs": {
-   "lines": [
-    199,
-    228
-   ],
-   "functions": [
-    31,
-    34
-   ],
-   "regions": [
-    314,
-    388
-   ],
-   "branches": [
-    53,
-    68
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_11_impl_erasure_server_pools.rs": {
-   "lines": [
-    119,
-    159
-   ],
-   "functions": [
-    20,
-    26
-   ],
-   "regions": [
-    178,
-    243
-   ],
-   "branches": [
-    20,
-    34
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_12_impl_erasure_server_pools.rs": {
-   "lines": [
-    216,
-    256
-   ],
-   "functions": [
-    35,
-    40
-   ],
-   "regions": [
-    270,
-    330
-   ],
-   "branches": [
-    36,
-    46
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_13_impl_erasure_server_pools.rs": {
-   "lines": [
-    90,
-    103
-   ],
-   "functions": [
-    20,
-    22
-   ],
-   "regions": [
-    140,
-    171
-   ],
-   "branches": [
-    13,
-    30
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_14_impl_erasure_server_pools.rs": {
-   "lines": [
-    281,
-    288
-   ],
-   "functions": [
-    33,
-    34
-   ],
-   "regions": [
-    432,
-    453
-   ],
-   "branches": [
-    75,
-    92
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool/part_15_impl_object_layer.rs": {
-   "lines": [
-    105,
-    109
-   ],
-   "functions": [
-    48,
-    50
-   ],
-   "regions": [
-    109,
-    113
-   ],
-   "branches": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_consistency/part_01_ctx_err.rs": {
-   "lines": [
-    140,
-    149
-   ],
-   "functions": [
     24,
     26
-   ],
-   "regions": [
-    204,
-    231
-   ],
-   "branches": [
-    40,
-    62
    ]
   },
-  "crates/s3lite-pools/src/erasure_server_pool_consistency/part_02_impl_erasure_server_pools.rs": {
-   "lines": [
-    344,
-    346
+  "crates/s3lite-pools/src/erasure_server_pool_decom/remembered_pool.rs": {
+   "branches": [
+    1,
+    1
    ],
    "functions": [
-    57,
-    57
-   ],
-   "regions": [
-    569,
-    578
-   ],
-   "branches": [
-    88,
-    98
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_consistency/part_03_reconcile_stored_object_tags.rs": {
-   "lines": [
-    314,
-    316
-   ],
-   "functions": [
-    61,
-    61
-   ],
-   "regions": [
-    502,
-    510
-   ],
-   "branches": [
-    120,
-    136
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_decom/part_01_ctx_err.rs": {
-   "lines": [
-    163,
-    163
-   ],
-   "functions": [
-    36,
-    36
-   ],
-   "regions": [
-    173,
-    173
-   ],
-   "branches": [
-    22,
-    22
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_decom/part_02_impl_pool_meta.rs": {
-   "lines": [
-    212,
-    226
-   ],
-   "functions": [
-    35,
-    36
-   ],
-   "regions": [
-    291,
-    321
-   ],
-   "branches": [
-    60,
-    72
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/part_01_ctx_err.rs": {
-   "lines": [
-    199,
-    208
-   ],
-   "functions": [
-    30,
-    33
-   ],
-   "regions": [
-    266,
-    285
-   ],
-   "branches": [
-    40,
-    46
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/part_02_authoritative_history.rs": {
-   "lines": [
-    216,
-    240
-   ],
-   "functions": [
-    36,
-    37
-   ],
-   "regions": [
-    296,
-    340
-   ],
-   "branches": [
-    36,
-    60
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/part_03_lock_revisions_ordered.rs": {
-   "lines": [
-    172,
-    183
-   ],
-   "functions": [
-    35,
-    35
-   ],
-   "regions": [
-    257,
-    272
-   ],
-   "branches": [
-    68,
-    82
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_locks/part_01_ctx_err.rs": {
-   "lines": [
-    185,
-    187
-   ],
-   "functions": [
-    38,
-    40
-   ],
-   "regions": [
-    263,
-    266
-   ],
-   "branches": [
-    58,
-    60
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_locks/part_02_delete_set_groups_limit_value.rs": {
-   "lines": [
-    75,
-    75
-   ],
-   "functions": [
-    10,
-    10
-   ],
-   "regions": [
-    96,
-    96
-   ],
-   "branches": [
-    8,
-    10
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_migration.rs": {
-   "lines": [
-    274,
-    298
-   ],
-   "functions": [
-    45,
-    50
-   ],
-   "regions": [
-    396,
-    444
-   ],
-   "branches": [
-    42,
-    60
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_rebalance/part_01_rebalance_stats.rs": {
-   "lines": [
-    162,
-    172
-   ],
-   "functions": [
-    26,
-    26
-   ],
-   "regions": [
-    213,
-    234
-   ],
-   "branches": [
-    40,
-    48
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_rebalance_gen.rs": {
-   "lines": [
-    150,
-    150
-   ],
-   "functions": [
-    44,
-    44
-   ],
-   "regions": [
-    324,
-    327
-   ],
-   "branches": [
     0,
     0
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_tier_ownership.rs": {
-   "lines": [
-    125,
-    142
    ],
-   "functions": [
-    17,
-    21
+   "lines": [
+    4,
+    4
    ],
    "regions": [
-    168,
-    206
-   ],
-   "branches": [
-    27,
-    50
+    6,
+    6
    ]
   },
-  "crates/s3lite-pools/src/restore_attempt/part_01_restore_attempt_key.rs": {
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/drive_metas.rs": {
+   "branches": [
+    6,
+    7
+   ],
+   "functions": [
+    3,
+    3
+   ],
    "lines": [
-    58,
-    58
+    16,
+    17
+   ],
+   "regions": [
+    25,
+    26
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/erasure_objects_erasure_server_pool_lifecycle1.rs": {
+   "branches": [
+    4,
+    5
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    11,
+    11
+   ],
+   "regions": [
+    16,
+    17
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/erasure_server_pools.rs": {
+   "branches": [
+    12,
+    15
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "lines": [
+    32,
+    34
+   ],
+   "regions": [
+    48,
+    51
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/lifecycle_all_pools.rs": {
+   "branches": [
+    6,
+    8
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    17,
+    18
+   ],
+   "regions": [
+    26,
+    27
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/migration_history.rs": {
+   "branches": [
+    2,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    6,
+    7
+   ],
+   "regions": [
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/mod.rs": {
+   "branches": [
+    7,
+    7
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    11,
+    12
+   ],
+   "regions": [
+    13,
+    16
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/revision.rs": {
+   "branches": [
+    0,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/revision_tally.rs": {
+   "branches": [
+    6,
+    8
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    17,
+    18
+   ],
+   "regions": [
+    26,
+    27
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/undecodable_history.rs": {
+   "branches": [
+    2,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    6,
+    7
+   ],
+   "regions": [
+    9,
+    10
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_lifecycle/version_lock.rs": {
+   "branches": [
+    21,
+    25
    ],
    "functions": [
     11,
     11
    ],
-   "regions": [
-    84,
-    85
+   "lines": [
+    54,
+    57
    ],
+   "regions": [
+    81,
+    85
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/attempt_failure.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/constants.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/erasure_server_pool_locks_functions.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/erasure_server_pools.rs": {
+   "branches": [
+    1,
+    2
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    23,
+    23
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/erasure_sets_erasure_server_pool_locks1.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/held.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/lock_entry.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/mod.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    12,
+    12
+   ],
+   "regions": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/ns_lock_acquisition.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    19,
+    19
+   ],
+   "regions": [
+    25,
+    25
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/ns_lock_attempt.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/ns_lock_request.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    4,
+    4
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/set_group_delete.rs": {
+   "branches": [
+    0,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    11,
+    11
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/sets_delete.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_locks/shared_delete_results.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/bucket_policy.rs": {
+   "branches": [
+    4,
+    6
+   ],
+   "functions": [
+    4,
+    5
+   ],
+   "lines": [
+    27,
+    29
+   ],
+   "regions": [
+    39,
+    44
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/context_migration.rs": {
+   "branches": [
+    7,
+    10
+   ],
+   "functions": [
+    7,
+    8
+   ],
+   "lines": [
+    46,
+    50
+   ],
+   "regions": [
+    67,
+    75
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/drive_reading.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    8
+   ],
+   "regions": [
+    11,
+    12
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/drive_version_reader.rs": {
+   "branches": [
+    4,
+    6
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    31,
+    34
+   ],
+   "regions": [
+    45,
+    50
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/erasure_objects_erasure_server_pool_migration1.rs": {
+   "branches": [
+    6,
+    8
+   ],
+   "functions": [
+    6,
+    7
+   ],
+   "lines": [
+    40,
+    43
+   ],
+   "regions": [
+    58,
+    65
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/erasure_server_pools.rs": {
+   "branches": [
+    2,
+    3
+   ],
+   "functions": [
+    2,
+    3
+   ],
+   "lines": [
+    17,
+    18
+   ],
+   "regions": [
+    24,
+    27
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/evaluated_version.rs": {
+   "branches": [
+    0,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    9,
+    10
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/meta_cache_entry_callback.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    6,
+    7
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/mod.rs": {
+   "branches": [
+    7,
+    10
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    20,
+    24
+   ],
+   "regions": [
+    27,
+    29
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/moved_versions.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    6,
+    7
+   ],
+   "regions": [
+    9,
+    11
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/object_copy.rs": {
+   "branches": [
+    10,
+    14
+   ],
+   "functions": [
+    10,
+    12
+   ],
+   "lines": [
+    66,
+    71
+   ],
+   "regions": [
+    95,
+    107
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_migration/stop_fn.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    6,
+    7
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance/constants.rs": {
+   "branches": [
+    1,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    8
+   ],
+   "regions": [
+    10,
+    11
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance/erasure_server_pools.rs": {
    "branches": [
     16,
+    19
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    65,
+    69
+   ],
+   "regions": [
+    86,
+    95
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance/initial_pool.rs": {
+   "branches": [
+    2,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    11,
+    12
+   ],
+   "regions": [
+    15,
     16
    ]
   },
-  "crates/s3lite-pools/src/restore_attempt/part_03_impl_erasure_server_pools.rs": {
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance/mod.rs": {
+   "branches": [
+    6,
+    7
+   ],
+   "functions": [
+    7,
+    7
+   ],
    "lines": [
-    180,
-    181
+    14,
+    14
+   ],
+   "regions": [
+    16,
+    17
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance/pool_space.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    5,
+    6
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance/rebalance_info.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    5,
+    6
+   ],
+   "regions": [
+    7,
+    8
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance/rebalance_meta.rs": {
+   "branches": [
+    7,
+    8
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    29,
+    31
+   ],
+   "regions": [
+    39,
+    43
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance/rebalance_stats.rs": {
+   "branches": [
+    6,
+    7
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    24,
+    26
+   ],
+   "regions": [
+    32,
+    35
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance/rstats.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_rebalance_gen.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    44,
+    44
+   ],
+   "lines": [
+    150,
+    150
+   ],
+   "regions": [
+    324,
+    327
+   ]
+  },
+  "crates/s3lite-pools/src/erasure_server_pool_tier_ownership.rs": {
+   "branches": [
+    27,
+    50
+   ],
+   "functions": [
+    17,
+    21
+   ],
+   "lines": [
+    125,
+    142
+   ],
+   "regions": [
+    168,
+    206
+   ]
+  },
+  "crates/s3lite-pools/src/restore_attempt/erasure_server_pools.rs": {
+   "branches": [
+    32,
+    33
+   ],
+   "functions": [
+    20,
+    20
+   ],
+   "lines": [
+    138,
+    138
+   ],
+   "regions": [
+    212,
+    217
+   ]
+  },
+  "crates/s3lite-pools/src/restore_attempt/mod.rs": {
+   "branches": [
+    2,
+    3
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    7,
+    8
+   ],
+   "regions": [
+    11,
+    11
+   ]
+  },
+  "crates/s3lite-pools/src/restore_attempt/posted_restore.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    35,
+    35
+   ],
+   "regions": [
+    54,
+    55
+   ]
+  },
+  "crates/s3lite-pools/src/restore_stage_pools.rs": {
+   "branches": [
+    30,
+    30
    ],
    "functions": [
     27,
     27
    ],
-   "regions": [
-    277,
-    283
-   ],
-   "branches": [
-    42,
-    44
-   ]
-  },
-  "crates/s3lite-pools/src/restore_stage_pools.rs": {
    "lines": [
     148,
     148
    ],
-   "functions": [
-    27,
-    27
-   ],
    "regions": [
     244,
     245
-   ],
-   "branches": [
-    30,
-    30
    ]
   }
  },
+ "functions": {
+  "covered": 1028,
+  "total": 1069
+ },
+ "gate": null,
+ "gated_files": [
+  "crates/s3lite-pools/src/erasure_server_pool_decom/constants.rs",
+  "crates/s3lite-pools/src/erasure_server_pool_decom/erasure_server_pools.rs",
+  "crates/s3lite-pools/src/erasure_server_pool_decom/mod.rs",
+  "crates/s3lite-pools/src/erasure_server_pool_decom/pool_meta.rs",
+  "crates/s3lite-pools/src/erasure_server_pool_decom/pool_meta_corrupt.rs",
+  "crates/s3lite-pools/src/erasure_server_pool_decom/pool_order.rs",
+  "crates/s3lite-pools/src/erasure_server_pool_decom/remembered_pool.rs"
+ ],
  "inline_test_modules": 0,
+ "lines": {
+  "covered": 5847,
+  "total": 6227
+ },
+ "measured": "2026-11-21",
+ "mode": "pkg",
+ "regions": {
+  "covered": 8806,
+  "total": 9572
+ },
+ "schema": "cov-baseline/1",
+ "tool": "",
  "unwrap_expect": 0
 }

@@ -1,0 +1,230 @@
+use crate::prelude::*;
+use crate::*;
+use s3lite_time::Timestamp;
+use crate::admin_types;
+use s3lite_ctx::Ctx;
+use crate::peer_s3_client::s3_peer::reduce_bucket_errs;
+use crate::peer_s3_client::pool_errors::PoolErrors;
+
+// S3PeerSys - S3 peer call system.
+pub struct S3PeerSys {
+    pub peer_clients: Vec<Arc<dyn PeerS3Client>>, // Excludes self
+    pub pools_count: usize,
+    // the heal state buckets that lost quorum are queued on
+    pub heal: &'static HealState,
+}
+
+impl S3PeerSys {
+/// Runs `call` on every peer, each on its own task, and returns what the calls produced next to their errors.
+    async fn fan_out<Output, Call, Pending>(&self, call: Call) -> (Vec<Output>, Vec<Option<Error>>)
+    where
+        Output: Default + Send + 'static,
+        Call: Fn(Arc<dyn PeerS3Client>) -> Pending,
+        Pending: std::future::Future<Output = Result<Output>> + Send + 'static,
+    {
+        fan_out_all(&self.peer_clients, 0, |client| call(client.clone())).await
+    }
+
+fn serves_pool(&self, peer_index: usize, pool_index: usize) -> bool {
+        self.peer_clients[peer_index].get_pools().contains(&(pool_index as i64))
+    }
+
+/// The errors of the peers that serve `pool_index`.
+    fn pool_errors(&self, pool_index: usize, errs: &mut [Option<Error>]) -> PoolErrors {
+        let slots = errs
+            .iter_mut()
+            .enumerate()
+            .filter(|(peer_index, _)| self.serves_pool(*peer_index, pool_index))
+            .map(|(_, slot)| s3lite_errkit::share_slot(slot))
+            .collect();
+        PoolErrors { slots }
+    }
+
+/// The error of every pool that cannot reach write quorum, in pool order.
+    fn write_quorum_failures(&self, ctx: &Ctx, errs: &mut [Option<Error>]) -> Vec<Error> {
+        (0..self.pools_count)
+            .filter_map(|pool_index| {
+                let mut pool = self.pool_errors(pool_index, errs);
+                let quorum = pool.write_quorum();
+                pool.reduce(ctx, quorum)
+            })
+            .collect()
+    }
+
+/// Fails with the first pool error when a pool cannot reach read quorum.
+    fn check_read_quorum(&self, ctx: &Ctx, errs: &mut [Option<Error>]) -> Result<()> {
+        for pool_index in 0..self.pools_count {
+            let mut pool = self.pool_errors(pool_index, errs);
+            let quorum = pool.read_quorum();
+            if let Some(pool_error) = pool.reduce(ctx, quorum) {
+                return Err(pool_error);
+            }
+        }
+        Ok(())
+    }
+
+/// The options a bucket heal runs with: without a forced recreate, the bucket is removed where every pool lost it
+    /// and recreated otherwise.
+    async fn plan_bucket_heal(&self, ctx: &Ctx, bucket: &str, mut options: admin_types::HealOpts) -> admin_types::HealOpts {
+        if options.recreate {
+            return options;
+        }
+        let (_, mut probe_errs) = self
+            .fan_out(|client| {
+                let (ctx, bucket) = (ctx.clone(), bucket.to_string());
+                async move { client.get_bucket_info(&ctx, &bucket, BucketOptions::default()).await.map(drop) }
+            })
+            .await;
+        let pool_errs: Vec<Option<Error>> = (0..self.pools_count)
+            .map(|pool_index| {
+                let mut pool = self.pool_errors(pool_index, &mut probe_errs);
+                let quorum = pool.read_quorum();
+                pool.reduce(ctx, quorum)
+            })
+            .collect();
+        options.remove = is_all_buckets_not_found(&pool_errs);
+        options.recreate = !options.remove;
+        options
+    }
+
+// HealBucket - heals buckets at node level
+    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+        let options = self.plan_bucket_heal(ctx, bucket, options).await;
+
+        let (healed, mut errs) = self
+            .fan_out(|client| {
+                let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
+                async move { client.heal_bucket(&ctx, &bucket, options).await }
+            })
+            .await;
+        self.check_read_quorum(ctx, &mut errs)?;
+
+        let heal_quorum = errs.len() / 2 + 1;
+        if let Some(heal_bucket_err) = reduce_bucket_errs(ctx, &mut errs, heal_quorum) {
+            return Err(to_object_err(heal_bucket_err, &[bucket]));
+        }
+
+        let mut result = admin_types::HealResultItem {
+            type_: admin_types::HEAL_ITEM_BUCKET,
+            bucket: bucket.to_string(),
+            set_count: -1, // explicitly set an invalid value -1, for bucket heal scenario
+            ..Default::default()
+        };
+        for (item, error) in healed.iter().zip(&errs) {
+            if error.is_none() {
+                result.before.drives.extend(item.before.drives.iter().cloned());
+                result.after.drives.extend(item.after.drives.iter().cloned());
+            }
+        }
+        Ok(result)
+    }
+
+/// Counts, for one pool, on how many serving peers each bucket exists, and moves the buckets that reach `quorum`
+    /// into `listed` (a bucket another pool already listed is skipped).
+    fn tally_pool_buckets(&self, pool_index: usize, node_buckets: &[Vec<BucketInfo>], quorum: usize, listed: &mut HashMap<String, BucketInfo>) -> HashMap<String, usize> {
+        let mut tally: HashMap<String, usize> = HashMap::new();
+        let serving = node_buckets.iter().enumerate().filter(|(peer_index, _)| self.serves_pool(*peer_index, pool_index));
+        for bucket in serving.flat_map(|(_, buckets)| buckets) {
+            if listed.contains_key(&bucket.name) {
+                continue;
+            }
+            let count = tally.entry(bucket.name.clone()).or_insert(0);
+            *count += 1;
+            if *count >= quorum {
+                listed.insert(bucket.name.clone(), bucket.clone());
+            }
+        }
+        tally
+    }
+
+// Buckets that lost quorum could be stale buckets lying around: queue a heal of each of them. This is needed here as
+    // they are identified while listing buckets; the bucket metadata system only loads valid buckets.
+    fn queue_lost_quorum_heals(&self, tally: &HashMap<String, usize>, quorum: usize) {
+        for (bucket_name, count) in tally {
+            if *count < quorum {
+                self.heal.add_partial_op(PartialOperation {
+                    bucket: bucket_name.clone(),
+                    queued: Timestamp::now(),
+                    ..Default::default()
+                });
+            }
+        }
+    }
+
+// ListBuckets lists buckets across all nodes and returns a consistent view:
+    //   - Return an error when a pool cannot return N/2+1 valid bucket information
+    //   - For each pool, check if the bucket exists in N/2+1 nodes before including it in the final result
+    pub async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
+        let (node_buckets, mut errs) = self
+            .fan_out(|client| {
+                let (ctx, options) = (ctx.clone(), options.clone());
+                async move { client.list_buckets(&ctx, options).await }
+            })
+            .await;
+
+        // The list of buckets in a map to avoid duplication
+        let mut listed: HashMap<String, BucketInfo> = HashMap::new();
+        for pool_index in 0..self.pools_count {
+            let mut pool = self.pool_errors(pool_index, &mut errs);
+            let quorum = pool.read_quorum();
+            if let Some(pool_error) = pool.reduce(ctx, quorum) {
+                return Err(pool_error);
+            }
+            let tally = self.tally_pool_buckets(pool_index, &node_buckets, quorum, &mut listed);
+            self.queue_lost_quorum_heals(&tally, quorum);
+        }
+
+        let mut result: Vec<BucketInfo> = listed.into_values().collect();
+        result.sort_by(|left, right| left.name.cmp(&right.name));
+        Ok(result)
+    }
+
+// GetBucketInfo returns bucket stat info about bucket on disk across all peers
+    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+        let (bucket_infos, mut errs) = self
+            .fan_out(|client| {
+                let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
+                async move { client.get_bucket_info(&ctx, &bucket, options).await }
+            })
+            .await;
+        self.check_read_quorum(ctx, &mut errs)?;
+
+        match errs.iter().position(Option::is_none) {
+            Some(peer_index) => Ok(bucket_infos[peer_index].clone()),
+            None => Err(to_object_err(StorageError::VolumeNotFound.into(), &[bucket])),
+        }
+    }
+
+// MakeBucket creates bucket across all peers
+    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+        let (_, mut errs) = self
+            .fan_out(|client| {
+                let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
+                async move { client.make_bucket(&ctx, &bucket, options).await }
+            })
+            .await;
+        match self.write_quorum_failures(ctx, &mut errs).into_iter().next() {
+            Some(pool_error) => Err(to_object_err(pool_error, &[bucket])),
+            None => Ok(()),
+        }
+    }
+
+// DeleteBucket deletes bucket across all peers
+    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+        let (_, mut errs) = self
+            .fan_out(|client| {
+                let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
+                async move { client.delete_bucket(&ctx, &bucket, options).await }
+            })
+            .await;
+        let failure = self.write_quorum_failures(ctx, &mut errs).into_iter().find(|pool_error| !s3lite_errkit::has(pool_error, &StorageError::VolumeNotFound));
+        let Some(pool_error) = failure else {
+            return Ok(());
+        };
+        if !options.no_recreate {
+            // re-create successful deletes, since we are return an error.
+            let _ = self.make_bucket(ctx, bucket, MakeBucketOptions::default()).await;
+        }
+        Err(to_object_err(pool_error, &[bucket]))
+    }
+}

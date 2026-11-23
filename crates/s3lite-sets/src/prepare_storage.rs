@@ -110,5 +110,5 @@ pub fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, s
 
 
 #[cfg(test)]
-#[path = "prepare_storage_tests.rs"]
+#[path = "prepare_storage_tests/mod.rs"]
 mod prepare_storage_tests;
