@@ -1,4 +1,5 @@
 //! The argument checks of the object API: which bucket, object, prefix and upload ID shapes each call refuses, and how.
+use s3lite_ctx::Ctx;
 use crate::*;
 use s3lite_types::cmd::InvalidUploadIDKeyCombination;
 use s3lite_types::cmd::MalformedUploadID;

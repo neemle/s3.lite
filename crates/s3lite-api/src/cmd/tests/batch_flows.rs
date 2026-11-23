@@ -1,4 +1,5 @@
 //! The batch job calls of the admin API: what a job definition needs, and what happens to a job that does not exist.
+use s3lite_services::cmd::BatchSlots;
 use super::server::TestServer;
 
 const EXPIRE_JOB: &str = "expire:\n  apiVersion: v1\n  bucket: docs\n  prefix: logs/\n  rules:\n    - type: object\n      name: \"*.tmp\"\n      olderThan: 24h\n";

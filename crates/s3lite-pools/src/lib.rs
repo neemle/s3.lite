@@ -27,6 +27,8 @@ use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_service_core::domain::kernel::dynamic_timeouts::*;
 pub use s3lite_service_core::cmd::*;
+#[cfg(test)]
+use s3lite_batch::*;
 pub use s3lite_heal::*;
 pub use s3lite_ilm::*;
 pub use s3lite_scanner::*;

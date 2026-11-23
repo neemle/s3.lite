@@ -1,5 +1,6 @@
 //! When the remote copy of a transitioned object is queued for removal from its tier, and which version a lookup asks for.
 
+use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use crate::*;
 use s3lite_service_core::cmd::AppState;

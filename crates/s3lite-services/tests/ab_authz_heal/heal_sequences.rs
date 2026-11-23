@@ -279,7 +279,8 @@ async fn a_task_without_waiting_is_queued_when_there_is_room_and_dropped_when_th
     sequence.queue_heal_task(source("first"), admin_types::HEAL_ITEM_OBJECT).await.unwrap();
     sequence.queue_heal_task(source("second"), admin_types::HEAL_ITEM_OBJECT).await.unwrap();
     assert_eq!(sequence.get_scanned_items_map()[&admin_types::HEAL_ITEM_OBJECT], 2);
-    let mut receiver = app.heal.background_heal_routine().tasks_rx.lock().await;
+    let routine = app.heal.background_heal_routine();
+    let mut receiver = routine.tasks_rx.lock().await;
     let task = receiver.try_recv().expect("the first task is queued");
     assert_eq!((task.object.as_str(), task.opts.scan_mode), ("first", admin_types::HEAL_NORMAL_SCAN));
     assert!(task.resp_ch.is_none());

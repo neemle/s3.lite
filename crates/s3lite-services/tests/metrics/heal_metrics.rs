@@ -1,4 +1,5 @@
 //! What the background heal of a node reports: when it was last active and what it scanned, healed and failed to heal.
+use s3lite_services::cmd::HealSlots;
 use crate::support::*;
 use s3lite_services::admin_types;
 use s3lite_time::Timestamp;

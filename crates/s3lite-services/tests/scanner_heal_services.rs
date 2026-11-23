@@ -86,8 +86,8 @@ async fn the_mrf_test_hook_takes_a_partial_operation_in_place_of_the_queue() {
 async fn two_heal_states_queue_independently() {
     let (heal_state, second_heal_state) = (HealState::new(), HealState::new());
     heal_state.add_partial_op(partial("only-a"));
-    assert!(second_heal_state.mrf_state.op_ch_rx.lock().await.try_recv().is_err());
-    assert_eq!(heal_state.mrf_state.op_ch_rx.lock().await.try_recv().unwrap().bucket, "only-a");
+    assert!(second_heal_state.mrf_state().op_ch_rx.lock().await.try_recv().is_err());
+    assert_eq!(heal_state.mrf_state().op_ch_rx.lock().await.try_recv().unwrap().bucket, "only-a");
 }
 
 #[tokio::test]

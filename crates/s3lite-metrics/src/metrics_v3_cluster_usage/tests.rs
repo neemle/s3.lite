@@ -1,5 +1,6 @@
 //! The v3 usage metrics of one bucket: its totals, its quota and its distributions.
 
+use s3lite_ctx::Ctx;
 use crate::metrics_v3_cluster_usage::set_usage_of_bucket;
 use crate::metrics_v3_cluster_usage::set_bucket_usage_metrics;
 use crate::*;
