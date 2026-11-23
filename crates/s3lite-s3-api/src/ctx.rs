@@ -34,7 +34,7 @@ pub(crate) struct Prepared {
     pub head: Arc<ReqHead>,
     /// The process state, resolved once per request by the access hook.
     pub state: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 impl Prepared {
@@ -49,7 +49,7 @@ pub(crate) struct Cx {
     pub head: Arc<ReqHead>,
     pub objects: Arc<dyn ObjectLayer>,
     pub state: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 impl Cx {

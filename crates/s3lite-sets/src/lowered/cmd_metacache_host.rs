@@ -10,7 +10,7 @@ use s3lite_metacache::cmd::MetacacheManager;
 pub struct RootMetacacheHost {
     pub app: &'static AppState,
 
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 impl RootMetacacheHost {

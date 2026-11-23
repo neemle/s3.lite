@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/handler_api/part_01_requests_pool` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use crate::cmd::{ReplicationPoolOpts, LARGE_WORKER_COUNT, WORKER_MAX_LIMIT};
 use s3lite_ports::hubs::runtime::{ConfigPublisher, ConfigView};
 use crate::cmd::AppState;
@@ -291,14 +292,14 @@ impl ApiConfig {
         self.mu.read().get_object_max_versions()
     }
 
-    pub fn init(&self, app: &AppState, cfg: api::Config, set_drive_counts: &[isize], legacy: bool) {
+    pub fn init(&self, app: &AppState, cfg: api::Config, set_drive_counts: &[isize], legacy: bool) { let host = HostPorts::of(app);
         let mut fields = self.mu.write();
 
         fields.cluster_deadline = if cfg.cluster_deadline == SignedDuration::ZERO { SignedDuration(10_000_000_000) } else { cfg.cluster_deadline };
         fields.cors_allow_origins = if cfg.cors_allow_origin.is_empty() { vec!["*".to_string()] } else { cfg.cors_allow_origin.clone() };
 
         let api_requests_max_per_node = requests_max_per_node(app, &cfg, set_drive_counts, legacy);
-        if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if host.node.is_dist_erasure() {
             logger::info(&format!("Configured max API requests per node based on available memory: {api_requests_max_per_node}"), &[]);
         }
         fields.resize_requests_pool(api_requests_max_per_node as usize);

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/speedtest` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::cmd::AppState;
 use s3lite_types::domain::types::FORMAT_CONFIG_FILE;
@@ -123,13 +124,13 @@ pub fn formatted_drives(app: &AppState) -> (Vec<(String, String)>, Vec<String>) 
     (drives, ignored)
 }
 
-pub async fn drive_speed_test(app: &AppState, ctx: &Ctx, options: admin_types::DriveSpeedTestOpts) -> admin_types::DriveSpeedTestResult {
+pub async fn drive_speed_test(app: &AppState, ctx: &Ctx, options: admin_types::DriveSpeedTestOpts) -> admin_types::DriveSpeedTestResult { let host = HostPorts::of(app);
     let ctx: CancellationToken = ctx.to_token();
     let (drives, ignored_paths) = formatted_drives(app);
 
-    let scheme = if app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) { "https" } else { "http" };
+    let scheme = if host.node.is_tls() { "https" } else { "http" };
     // Go: (&url.URL{Scheme: scheme, Host: globalLocalNodeName}).String() -- no path, so no trailing slash
-    let endpoint = format!("{}://{}", scheme, app.rt.local_node_name.read());
+    let endpoint = format!("{}://{}", scheme, host.node.local_node_name());
 
     let (mut results, error) = drive_perf_run(&ctx, drives, &options).await;
     for ignored in ignored_paths {

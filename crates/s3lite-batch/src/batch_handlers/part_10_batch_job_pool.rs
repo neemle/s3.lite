@@ -18,7 +18,7 @@ pub struct BatchJobPool {
     pub worker_size: std::sync::atomic::AtomicI64,
     // The state the jobs of this pool report to and read (batch metrics and config, bucket systems, IAM).
     pub app: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 

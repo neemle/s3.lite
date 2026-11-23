@@ -64,7 +64,7 @@ fn read_entry(reader: &mut dyn Read, limit: u64) -> Result<Vec<u8>> {
 /// commits every bucket it touched and tells the peers of the site replication. What went wrong is in the report.
 struct BucketMetadataImport {
     app: &'static AppState,
-    host: HostPorts,
+    host: HostPorts<'static>,
     ctx: Ctx,
     object_api: Arc<dyn ObjectLayer>,
     report: ImportMetaReport,

@@ -35,12 +35,12 @@ pub(crate) struct ReportAnonymizer {
 }
 
 impl ReportAnonymizer {
-    pub(crate) fn new(app: &'static AppState, query: &url::Values) -> ReportAnonymizer {
+    pub(crate) fn new(app: &'static AppState, query: &url::Values) -> ReportAnonymizer { let host = HostPorts::of(app);
         ReportAnonymizer {
             strict: query.get_value(ANONYMIZE_PARAM) == ANONYMIZE_STRICT,
             hosts: HostAnonymizer::of_deployment(app),
-            distributed: app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
-            local_node_name: app.rt.local_node_name.read().clone(),
+            distributed: host.node.is_dist_erasure(),
+            local_node_name: host.node.local_node_name(),
         }
     }
 
@@ -382,7 +382,7 @@ impl HealthCollector {
     }
 }
 
-pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_api: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) {
+pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_api: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) { let host = HostPorts::of(app);
     let (stream, info) = out;
     let collector = HealthCollector {
         app,
@@ -390,7 +390,7 @@ pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_
         object_api,
         anonymizer: ReportAnonymizer::new(app, &query),
         query,
-        local_node_name: app.rt.local_node_name.read().clone(),
+        local_node_name: host.node.local_node_name(),
         info,
         stream,
         kubernetes: is_kubernetes().then_some(KUBERNETES_VERSION_ENDPOINT.to_string()),

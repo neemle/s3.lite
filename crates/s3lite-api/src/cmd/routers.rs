@@ -187,10 +187,10 @@ pub(crate) fn sts_surface(app: &'static AppState) -> xhttp::Surface {
 /// The surfaces the server serves next to the S3 front, in the order they are asked. Each is its own router; the
 /// server mounts them on the listener by path prefix. The management surfaces are separate so that the boot code can
 /// serve them on their own listener.
-pub fn configure_surfaces(app: &'static AppState, endpoint_server_pools: EndpointServerPools) -> (Vec<xhttp::Surface>, Vec<xhttp::Surface>) {
+pub fn configure_surfaces(app: &'static AppState, endpoint_server_pools: EndpointServerPools) -> (Vec<xhttp::Surface>, Vec<xhttp::Surface>) { let host = HostPorts::of(app);
     let mut surfaces = Vec::new();
     // Initialize distributed NS lock and the internode servers.
-    if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
+    if host.node.is_dist_erasure() {
         surfaces.push(internode_surface(app, endpoint_server_pools));
     }
     surfaces.extend(health_metrics_surfaces(app));

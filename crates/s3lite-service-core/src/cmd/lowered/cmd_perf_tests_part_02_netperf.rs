@@ -74,7 +74,7 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
 pub struct SiteSenders {
     pub app: &'static AppState,
 
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
     pub ctx: Ctx,
     pub duration: Duration,
     pub reader: Arc<NetperfReader>,

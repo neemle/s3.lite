@@ -16,7 +16,7 @@ pub struct KmsAPIHandlers {
     /// The process state the handlers read (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
     /// The ports of the node facts and the configuration snapshots this handler set reads (DOS-106).
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 impl KmsAPIHandlers {

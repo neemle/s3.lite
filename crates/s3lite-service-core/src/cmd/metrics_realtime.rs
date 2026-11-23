@@ -18,11 +18,11 @@ use crate::cmd::host_stats;
 
 
 //// The name this node reports its metrics under; none when the hosts asked for do not include this node.
-async fn reporting_host_name(app: &AppState, options: &CollectMetricsOpts) -> Option<String> {
-    let mut host_name = app.rt.srv_addr.read().clone();
+async fn reporting_host_name(app: &AppState, options: &CollectMetricsOpts) -> Option<String> { let host = HostPorts::of(app);
+    let mut host_name = host.node.srv_addr();
     if !options.hosts.is_empty() {
-        let endpoints = app.rt.endpoints.read().clone();
-        let local_node_name = app.rt.local_node_name.read().clone();
+        let endpoints = host.node.endpoints();
+        let local_node_name = host.node.local_node_name();
         let server = get_local_server_property(app, endpoints, Some(&local_node_name), false).await;
         if !options.hosts.contains(&server.endpoint) {
             return None;
@@ -30,8 +30,8 @@ async fn reporting_host_name(app: &AppState, options: &CollectMetricsOpts) -> Op
         host_name = server.endpoint;
     }
 
-    if host_name.starts_with(":") && !app.rt.local_node_name.read().starts_with(":") {
-        host_name = app.rt.local_node_name.read().clone();
+    if host_name.starts_with(":") && !host.node.local_node_name().starts_with(":") {
+        host_name = host.node.local_node_name();
     }
     Some(host_name)
 }

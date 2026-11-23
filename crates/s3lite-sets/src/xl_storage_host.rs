@@ -33,7 +33,7 @@ use std::time::Duration;
 pub struct RootXlStorageHost {
     pub app: &'static AppState,
 
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 impl RootXlStorageHost {

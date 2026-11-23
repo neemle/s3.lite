@@ -12,6 +12,6 @@ use crate::cmd::MetricsGroupV2;
 pub struct SrvNodeCollector {
     pub app: &'static AppState,
 
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
     pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }

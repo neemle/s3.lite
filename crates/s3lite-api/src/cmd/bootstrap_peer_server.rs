@@ -308,11 +308,11 @@ impl<'a> PeerVerification<'a> {
     /// After this many rounds without success the waiting is logged.
     const ROUNDS_BEFORE_LOGGING: i32 = 20;
 
-    fn new(app: &'a AppState, ctx: &'a Ctx, endpoint_server_pools: &EndpointServerPools, gm: &grid::Manager) -> Self {
+    fn new(app: &'a AppState, ctx: &'a Ctx, endpoint_server_pools: &EndpointServerPools, gm: &grid::Manager) -> Self { let host = HostPorts::of(app);
         PeerVerification {
             app,
             ctx,
-            config: get_server_system_cfg(endpoint_server_pools, &app.rt.sys_dirs(), app.rt.meta_prefix()),
+            config: get_server_system_cfg(endpoint_server_pools, &host.node.sys_dirs(), host.node.meta_prefix()),
             clients: new_bootstrap_rest_clients(endpoint_server_pools, gm),
             findings: parking_lot::Mutex::new(VerificationFindings { online_servers: 0, offline_endpoints: Vec::new(), incorrect_configs: Vec::new() }),
         }

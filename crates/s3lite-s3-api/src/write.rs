@@ -44,7 +44,7 @@ pub(crate) struct Write {
     pub trust: Trust,
     /// The process state, resolved once per request.
     pub state: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 /// SSE-C keys travel in request headers: they are accepted over TLS only.

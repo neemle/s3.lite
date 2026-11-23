@@ -46,7 +46,7 @@ pub struct TierConfigMgr {
     pub last_refreshed_at: PLRwLock<Timestamp>, // `msg:"-"`
     /// The process state the manager reads: the replication transport of the remote tiers, the KMS and the mode flags.
     pub app: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 /// When the manager reloads the tier configuration from the object layer: every `period` plus a random part of `jitter`, so

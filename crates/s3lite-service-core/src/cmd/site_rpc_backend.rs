@@ -17,7 +17,7 @@ type Reply<T> = std::result::Result<T, Status>;
 pub struct SiteRpc {
     pub app: &'static AppState,
 
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 /// The admin action a call needs, the action the admin API checked for the same operation before.

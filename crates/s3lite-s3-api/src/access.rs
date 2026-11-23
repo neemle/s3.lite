@@ -1,5 +1,6 @@
 //! The hooks of our IAM: the secret key of an access key (`S3Auth`, s3s verifies the signature with it) and the
 //! authorization of the operation (`S3Access`: session token, IAM and bucket policy through the existing functions).
+use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::ConfigState;
 use s3lite_types::reloc::api_errors::{
     ERR_ACCESS_DENIED, ERR_ACCESS_KEY_DISABLED, ERR_AUTHORIZATION_HEADER_MALFORMED, ERR_IAM_NOT_INITIALIZED, ERR_INVALID_ACCESS_KEY_ID, ERR_NONE,
@@ -115,9 +116,9 @@ fn split(path: &S3Path) -> (String, String) {
 }
 
 /// The credentials of the access key (session token and claims are checked here), recorded in the request info.
-pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access_key: Option<&str>) -> S3Result<Caller> {
+pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access_key: Option<&str>) -> S3Result<Caller> { let host = HostPorts::of(state);
     let info = logger::request_info(ctx);
-    info.set_region(state.cfg.site.read().region());
+    info.set_region(host.site.snapshot().region());
     let Some(ak) = access_key else {
         return Ok(Caller { cred: auth::Credentials::default(), owner: false });
     };

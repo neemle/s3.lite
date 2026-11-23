@@ -132,7 +132,7 @@ pub fn get_http_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Ar
     Arc::new(group)
 }
 
-pub fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> { let host = HostPorts::of(app);
     let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
@@ -142,7 +142,7 @@ pub fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(10);
         let conn_stats = tele.conn_stats.to_server_conn_stats();
         let rpc_stats = rest::get_rpc_stats();
-        if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
+        if host.node.is_dist_erasure() {
             metrics.push(MetricV2::of(get_internode_failed_requests(), rpc_stats.errs as f64));
             metrics.push(MetricV2::of(get_internode_tcp_dial_timeout(), rpc_stats.dial_errs as f64));
             metrics.push(MetricV2::of(get_internode_tcp_avg_duration(), rpc_stats.dial_avg_duration as f64));

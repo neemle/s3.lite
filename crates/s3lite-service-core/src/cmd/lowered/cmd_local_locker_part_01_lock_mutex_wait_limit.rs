@@ -373,7 +373,7 @@ pub struct LocalLocker {
     pub last_cleanup: PLMutex<Option<Timestamp>>, // atomic.Pointer[time.Time]
     // The state the locker names itself from (`String()` is the local endpoint host).
     pub app: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 impl LocalLocker {

@@ -69,8 +69,8 @@ fn register_batch(table: &mut RouteTable, app: &'static AppState) {
 }
 
 /// The pool and rebalance calls exist on erasure setups only.
-fn register_pools(table: &mut RouteTable, app: &'static AppState) {
-    if !(app.rt.is_dist_erasure.load(Ordering::SeqCst) || app.rt.is_erasure.load(Ordering::SeqCst)) {
+fn register_pools(table: &mut RouteTable, app: &'static AppState) { let host = HostPorts::of(app);
+    if !(host.node.is_dist_erasure() || host.node.is_erasure()) {
         return;
     }
     let admin_api = AdminAPIHandlers::of(app);

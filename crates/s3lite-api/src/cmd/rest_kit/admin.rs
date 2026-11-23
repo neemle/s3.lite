@@ -29,7 +29,7 @@ pub type AdminResult = std::result::Result<Response, AdminErr>;
 /// One request of a native handler.
 pub struct AdminCall {
     pub app: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
     /// The name of the API in logs and traces (`KMSStatus`).
     pub api: &'static str,
     pub request: RestReq,

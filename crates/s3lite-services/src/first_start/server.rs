@@ -50,9 +50,9 @@ pub struct BootstrapEnv {
 
 impl BootstrapEnv {
     /// The environment of the process state `app` (reads the notification system, so it must be wired).
-    pub fn of(app: &'static AppState) -> BootstrapEnv {
+    pub fn of(app: &'static AppState) -> BootstrapEnv { let host = HostPorts::of(app);
         BootstrapEnv {
-            federated: app.cfg.dns_config.read().is_some(),
+            federated: host.dns.read().is_some(),
             root_access_key: app.iam.active_cred.read().access_key.clone(),
             notify: &app.notify.notification_sys,
         }

@@ -22,15 +22,15 @@ use s3lite_promkit as prom;
 
 // collects storage metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub fn storage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+pub fn storage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) { let host = HostPorts::of(app);
     let obj_layer = app.infra.object_layer();
     // Service not initialized yet
     let Some(obj_layer) = obj_layer else { return };
 
     let server = s3lite_rt::block_on(get_local_server_property(
         app,
-        app.rt.endpoints.read().clone(),
-        Some(app.rt.local_node_name.read().as_str()),
+        host.node.endpoints(),
+        Some(host.node.local_node_name().as_str()),
         true,
     ));
 

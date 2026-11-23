@@ -47,7 +47,7 @@ fn autotuned_start_concurrency(rt: &RuntimeState, start: isize) -> isize {
 struct ObjectSpeedTest {
     app: &'static AppState,
 
-    host: HostPorts,
+    host: HostPorts<'static>,
     options: SpeedTestOpts,
     ctx: CancellationToken,
     sender: mpsc::Sender<admin_types::SpeedTestResult>,

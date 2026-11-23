@@ -28,7 +28,7 @@ pub struct EventNotifier {
     // The process state: the notification context holding the configured notification targets, the site region,
     // the API config and the server endpoint of the events.
     pub app: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 impl EventNotifier {
@@ -172,13 +172,13 @@ impl EventArgs {
         }
     }
 
-    pub fn response_elements(&self, app: &AppState) -> HashMap<String, String> {
+    pub fn response_elements(&self, app: &AppState) -> HashMap<String, String> { let host = HostPorts::of(app);
         let mut elements: HashMap<String, String> = HashMap::from([
             ("x-amz-request-id".to_string(), lookup(&self.resp_elements, "requestId")),
             ("x-amz-id-2".to_string(), lookup(&self.resp_elements, "nodeId")),
             ("x-minio-origin-endpoint".to_string(), self.origin_endpoint(app)), // s3.lite specific custom elements.
             // Add deployment as part of response elements.
-            ("x-minio-deployment-id".to_string(), app.rt.deployment_id()),
+            ("x-minio-deployment-id".to_string(), host.node.deployment_id()),
         ]);
         let content_length = lookup(&self.resp_elements, "content-length");
         if !content_length.is_empty() {
@@ -187,8 +187,8 @@ impl EventArgs {
         elements
     }
 
-    pub fn origin_endpoint(&self, app: &AppState) -> String {
-        let endpoint = app.rt.srv_endpoint.read().clone();
+    pub fn origin_endpoint(&self, app: &AppState) -> String { let host = HostPorts::of(app);
+        let endpoint = host.node.srv_endpoint();
         if endpoint.is_empty() {
             return get_api_endpoints(&app.rt)[0].clone();
         }

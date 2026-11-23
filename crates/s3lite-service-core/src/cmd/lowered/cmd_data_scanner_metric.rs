@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/data_scanner_metric` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::cmd::RuntimeState;
 use s3lite_types::domain::types::AccElem;
@@ -123,7 +124,7 @@ pub struct ScannerMetrics {
 impl ScannerMetrics {
     /// log scanner action.
     /// Use for s > scannerMetricStartTrace
-    pub fn log<'a>(&'a self, app: &'a AppState, metric: ScannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> {
+    pub fn log<'a>(&'a self, app: &'a AppState, metric: ScannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> { let host = HostPorts::of(app);
         let start_time = Timestamp::now();
         let start_instant = std::time::Instant::now();
         let paths: Vec<String> = paths.iter().map(std::string::ToString::to_string).collect();
@@ -137,7 +138,7 @@ impl ScannerMetrics {
 
             if metric > ScannerMetricStartTrace && app.tele.trace.num_subscribers(admin_types::TRACE_SCANNER) > 0 {
                 let mut info = scanner_trace(metric, start_time.into(), duration, &paths.join(" "), custom);
-                info.node_name = app.rt.local_node_name.read().to_string();
+                info.node_name = host.node.local_node_name().to_string();
                 app.tele.trace.publish(info);
             }
         })

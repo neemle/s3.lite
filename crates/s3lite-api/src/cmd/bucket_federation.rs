@@ -50,7 +50,7 @@ struct RegistrationPlan {
 /// buckets that are gone.
 struct BucketFederation {
     app: &'static AppState,
-    host: HostPorts,
+    host: HostPorts<'static>,
     buckets: Vec<String>,
 }
 

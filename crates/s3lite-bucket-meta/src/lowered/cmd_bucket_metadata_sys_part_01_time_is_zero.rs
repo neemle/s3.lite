@@ -66,7 +66,7 @@ pub type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3
 pub struct BucketMetadataSys {
     // The state this system works on (config for the target encryption, runtime flags, locks).
     pub app: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
     pub obj_api: RWMutex<Option<Arc<dyn ObjectLayer>>>,
 
     pub rw_mutex: RWMutex<BucketMetadataSysData>,

@@ -9,8 +9,8 @@ use parking_lot::RwLock as RWMutex;
 
 
 // NewBucketMetadataSys - creates the bucket metadata system of the given state; it reports to its notifiers.
-pub fn new_bucket_metadata_sys(app: &'static AppState) -> BucketMetadataSys {
-    new_bucket_metadata_sys_over(app, app.rt.sys_dirs())
+pub fn new_bucket_metadata_sys(app: &'static AppState) -> BucketMetadataSys { let host = HostPorts::of(app);
+    new_bucket_metadata_sys_over(app, host.node.sys_dirs())
 }
 
 // NewBucketMetadataSysOver - creates a bucket metadata system over the given state and system directory.

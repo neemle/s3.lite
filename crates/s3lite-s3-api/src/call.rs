@@ -26,7 +26,7 @@ pub(crate) struct Call {
     pub clock: Instant,
     pub state: &'static AppState,
     /// The ports of the node facts and the configuration snapshots (DOS-106).
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
     pub head: Arc<ReqHead>,
     prepared: OnceLock<Prepared>,
     tracked: OnceLock<Tracked>,

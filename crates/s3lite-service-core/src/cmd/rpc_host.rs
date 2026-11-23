@@ -14,7 +14,7 @@ use std::time::Duration;
 pub struct RootRpcClientHost {
     app: &'static AppState,
 
-    host: HostPorts,
+    host: HostPorts<'static>,
 }
 
 impl RootRpcClientHost {

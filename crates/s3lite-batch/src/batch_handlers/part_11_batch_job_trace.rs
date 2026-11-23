@@ -47,13 +47,13 @@ impl BatchJobTrace {
     }
 
     // Publishes the trace of one object to the subscribers that listen for batch jobs.
-    fn publish(&self, app: &'static AppState, object: &dyn ObjTraceInfoer, error: Option<&Error>) {
+    fn publish(&self, app: &'static AppState, object: &dyn ObjTraceInfoer, error: Option<&Error>) { let host = HostPorts::of(app);
         let duration = self.start_time.elapsed().unwrap_or_default();
         let bus = &app.tele.trace;
         let specific = self.specific_type();
         if bus.num_subscribers(admin_types::TRACE_BATCH) > 0 || specific.is_some_and(|trace_type| bus.num_subscribers(trace_type) > 0) {
             let mut trace_info = self.info(duration, object, error);
-            trace_info.node_name = app.rt.local_node_name.read().to_string();
+            trace_info.node_name = host.node.local_node_name().to_string();
             bus.publish(trace_info);
         }
     }

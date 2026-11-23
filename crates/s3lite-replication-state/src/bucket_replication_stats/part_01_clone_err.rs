@@ -39,7 +39,7 @@ impl ReplicationMRFCounters {
 pub struct ReplicationStats {
     /// The process state the stats read: the node name, the boot time, the peers, the replication pool.
     pub app: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
     // map of site deployment ID to site replication status
     // for site replication - maintain stats at global level
     pub sr_stats: Arc<SRStats>,

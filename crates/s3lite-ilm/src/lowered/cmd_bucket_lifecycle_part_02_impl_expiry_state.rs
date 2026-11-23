@@ -210,7 +210,7 @@ pub struct TransitionState {
     pub last_day_stats: parking_lot::Mutex<HashMap<String, LastDayTierStats>>,
     // The state the transitions read (configuration, bucket systems, tiers, scanner metrics).
     pub app: &'static AppState,
-    pub host: HostPorts,
+    pub host: HostPorts<'static>,
 }
 
 impl TransitionState {

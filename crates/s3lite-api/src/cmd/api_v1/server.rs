@@ -27,7 +27,7 @@ pub fn register(table: &mut RouteTable, app: &'static AppState) {
 }
 
 /// Information, service control, update and heal.
-fn register_info(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHandlers) {
+fn register_info(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHandlers) { let host = HostPorts::of(app);
     table.route(&[Method::GET], "/info").native(open!(app, api, server_info_handler, "ServerInfoHandler"));
     table.route(&[Method::GET], "/storage").native(checked!(app, api, storage_info_handler, "StorageInfoHandler"));
     table.route(&[Method::GET], "/usage").native(checked!(app, api, data_usage_info_handler, "DataUsageInfoHandler"));
@@ -36,7 +36,7 @@ fn register_info(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHa
     table.route(&[Method::POST], "/service/{action}").native(checked!(app, api, service_v2_handler, "ServiceV2Handler"));
     table.route(&[Method::POST], "/update").native(checked!(app, api, server_update_v2_handler, "ServerUpdateV2Handler"));
 
-    if app.rt.is_dist_erasure.load(SeqCst) || app.rt.is_erasure.load(SeqCst) {
+    if host.node.is_dist_erasure() || host.node.is_erasure() {
         table.route(&[Method::POST], "/heal").native(checked!(app, api, heal_handler, "HealHandler")).no_compress();
         table.route(&[Method::POST], "/heal/{bucket}").native(checked!(app, api, heal_handler, "HealHandler")).no_compress();
         table.route(&[Method::POST], "/heal/{bucket}/{prefix:.*}").native(checked!(app, api, heal_handler, "HealHandler")).no_compress();
@@ -45,9 +45,9 @@ fn register_info(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHa
 }
 
 /// Locks, speed tests, trace and log.
-fn register_diagnostics(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHandlers) {
+fn register_diagnostics(table: &mut RouteTable, app: &'static AppState, api: AdminAPIHandlers) { let host = HostPorts::of(app);
 
-    if app.rt.is_dist_erasure.load(SeqCst) {
+    if host.node.is_dist_erasure() {
         table.route(&[Method::GET], "/locks").native(checked!(app, api, top_locks_handler, "TopLocksHandler")).no_compress();
         table.route(&[Method::DELETE], "/locks").native(checked!(app, api, force_unlock_handler, "ForceUnlockHandler")).queries(&["paths", "{paths:.*}"]);
     }

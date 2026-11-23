@@ -14,28 +14,28 @@ use s3lite_state::Svc;
 
 /// The ports of the node facts and the configuration snapshots (Copy: references to the process-long cells).
 #[derive(Clone, Copy)]
-pub struct HostPorts {
+pub struct HostPorts<'a> {
     /// Who the node is, how the deployment runs, how the node is reached, which drives and domains it serves.
-    pub node: &'static dyn NodeFacts,
+    pub node: &'a dyn NodeFacts,
     /// The site name and region.
-    pub site: &'static ConfigView<config::Site>,
+    pub site: &'a ConfigView<config::Site>,
     /// The API configuration (request pool, deadlines, cors, root access, ...).
-    pub api: &'static ConfigView<ApiConfigFields>,
+    pub api: &'a ConfigView<ApiConfigFields>,
     /// The storage class (parity, inline blocks).
-    pub storage_class: &'static ConfigView<storageclass::Config>,
+    pub storage_class: &'a ConfigView<storageclass::Config>,
     /// The drive configuration (the drive timeout).
-    pub drive_config: &'static ConfigView<drive::Config>,
+    pub drive_config: &'a ConfigView<drive::Config>,
     /// The server configuration as the config applier last stored it.
-    pub server_config: &'static ConfigView<Option<config::Config>>,
+    pub server_config: &'a ConfigView<Option<config::Config>>,
     /// The KMS slot (empty until the boot code installs one).
-    pub kms: &'static Svc<kms::KMS>,
+    pub kms: &'a Svc<kms::KMS>,
     /// The bucket DNS store slot (set by the config applier when federation is configured).
-    pub dns: &'static Svc<dyn dns::Store>,
+    pub dns: &'a Svc<dyn dns::Store>,
 }
 
-impl HostPorts {
+impl<'a> HostPorts<'a> {
     /// The ports over a process state (the composition root and the constructors of the handler sets).
-    pub fn of(app: &'static AppState) -> Self {
+    pub fn of(app: &'a AppState) -> Self {
         Self {
             node: &app.rt,
             site: app.cfg.site.view_ref(),

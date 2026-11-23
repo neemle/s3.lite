@@ -355,7 +355,7 @@ fn pending_resync_status(options: &ResyncOpts) -> TargetReplicationResyncStatus 
 struct ResyncTrace {
     app: &'static AppState,
 
-    host: HostPorts,
+    host: HostPorts<'static>,
     resync_id: String,
     path: String,
     started: std::time::Instant,

@@ -817,8 +817,8 @@ impl BucketMetadata {
     }
 
     // Whether the remote targets are stored without encryption although a key service is configured.
-    pub fn targets_need_encryption(&self, app: &AppState) -> bool {
-        !self.bucket_targets_config_json.is_empty() && app.cfg.kms.is_some() && self.bucket_targets_config_meta_json.is_empty()
+    pub fn targets_need_encryption(&self, app: &AppState) -> bool { let host = HostPorts::of(app);
+        !self.bucket_targets_config_json.is_empty() && host.kms.is_some() && self.bucket_targets_config_meta_json.is_empty()
     }
 
     pub async fn get_all_legacy_configs(&mut self, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<HashMap<String, Vec<u8>>> {
