@@ -78,7 +78,7 @@ impl ErasureObjects {
     pub async fn perform_heal_object(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         // The deferred trace and audit run after the body.
         let trace = if self.deps.tele.trace.num_subscribers(admin_types::TRACE_HEALING) > 0 {
-            Some(HealTrace::new(HEALING_METRIC_OBJECT, Timestamp::now(), object, Some(&options)))
+            Some(HealTrace::new(HEALING_METRIC_OBJECT, self.deps.clock.now(), object, Some(&options)))
         } else {
             None
         };

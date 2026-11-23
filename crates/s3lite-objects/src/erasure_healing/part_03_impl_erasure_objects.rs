@@ -19,7 +19,7 @@ impl ErasureObjects {
         }
 
         let trace = if self.deps.tele.trace.num_subscribers(admin_types::TRACE_HEALING) > 0 {
-            Some(HealTrace::new(HEALING_METRIC_CHECK_ABANDONED_PARTS, Timestamp::now(), ObjectRef::new(bucket, object), None))
+            Some(HealTrace::new(HEALING_METRIC_CHECK_ABANDONED_PARTS, self.deps.clock.now(), ObjectRef::new(bucket, object), None))
         } else {
             None
         };

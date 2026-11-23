@@ -259,7 +259,7 @@ impl ErasureServerPools {
                     // z.mpCache.Range(...)
                     self.mp_cache.retain(|_id, info| {
                         // z.mpCache.Delete(id) -- no need to notify to peers, each node will delete its own cache.
-                        Timestamp::now().signed_duration_since(*info.initiated).to_std().unwrap_or_default() < self.deps.api_config.get_stale_uploads_expiry()
+                        self.deps.clock.now().signed_duration_since(*info.initiated).to_std().unwrap_or_default() < self.deps.api_config.get_stale_uploads_expiry()
                     });
 
                     // Reset for the next interval

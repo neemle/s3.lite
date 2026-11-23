@@ -110,7 +110,7 @@ impl ErasureServerPoolsPoolRebalance1 for ErasureServerPools {
             let (quit, trace_msg) = tokio::select! {
                 // a closed channel yields the zero value (nil error) in Go
                 rebal_err = done_rx.recv() => (true, self.record_rebalance_end(pool_idx, rebal_err.flatten()).await),
-                _ = &mut timer => (false, format!("saved at {}", Timestamp::now())),
+                _ = &mut timer => (false, format!("saved at {}", self.deps.clock.now())),
             };
             self.save_stats_once(pool_idx, &trace_msg, quit).await;
             if quit {
@@ -123,7 +123,7 @@ impl ErasureServerPoolsPoolRebalance1 for ErasureServerPools {
 
     // Records the final status of the pool in the rebalance metadata and returns what the save is traced as.
     async fn record_rebalance_end(&self, pool_idx: usize, rebal_err: Option<Error>) -> String {
-        let now = Timestamp::now();
+        let now = self.deps.clock.now();
         let (status, trace_msg) = match &rebal_err {
             Some(err) if s3lite_ctx::is_canceled(err) => (REBAL_STOPPED, format!("stopped at {now}")),
             None => (REBAL_COMPLETED, format!("completed at {now}")),
@@ -165,7 +165,7 @@ impl ErasureServerPoolsPoolRebalance1 for ErasureServerPools {
         if diff <= 0.05 {
             let stats = meta.pool_stats[pool_idx].as_mut().unwrap();
             stats.info.status = REBAL_COMPLETED;
-            stats.info.end_time = Timestamp::now();
+            stats.info.end_time = self.deps.clock.now();
             return true;
         }
 

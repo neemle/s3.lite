@@ -253,7 +253,7 @@ impl ErasureSets {
     // and re-arranges the disks in proper position.
     pub async fn connect_disks(self: &Arc<Self>, log: bool) {
         let _defer_last_connect = scopeguard::guard(self.clone(), |erasure_sets| {
-            *erasure_sets.last_connect_disks_op_time.lock() = Some(Timestamp::now());
+            *erasure_sets.last_connect_disks_op_time.lock() = Some(self.deps.clock.now());
         });
 
         let mut handles = vec![];

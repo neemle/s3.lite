@@ -69,7 +69,7 @@ impl ErasureObjectsErasureMultipart5 for ErasureObjects {
         // accommodate concurrent PutObjectPart requests
         let part_suffix = format!("part.{part_id}");
         // Random UUID and timestamp for temporary part file.
-        let tmp_part = format!("{}x{}", must_get_uuid(), Timestamp::now().timestamp_nanos_opt().unwrap_or_default());
+        let tmp_part = format!("{}x{}", must_get_uuid(), self.deps.clock.now().timestamp_nanos_opt().unwrap_or_default());
         let mut part_write = PartWrite {
             set: self,
             part,

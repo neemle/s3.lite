@@ -116,7 +116,7 @@ impl ErasureServerPools {
         let Some(copy) = copies.iter().find(|copy| !self.is_suspended(copy.index)) else {
             return Err(VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: posted.version_id.to_string(), ..Default::default() }.into());
         };
-        let date = utc_now().format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        let date = self.deps.clock.now().format("%a, %d %b %Y %H:%M:%S GMT").to_string();
         let (object_info, error, attempt) = posted.register(self, ctx, copy.index, &date).await;
         if let Some(error) = error {
             if let Some(attempt) = &attempt {

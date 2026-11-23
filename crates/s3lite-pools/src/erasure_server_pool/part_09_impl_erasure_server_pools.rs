@@ -283,7 +283,7 @@ impl ErasureServerPools {
                 bucket: bucket.to_string(),
                 object: object.to_string(),
                 upload_id: mp.upload_id.clone(),
-                initiated: Timestamp::now(),
+                initiated: self.deps.clock.now(),
                 ..Default::default()
             });
         }

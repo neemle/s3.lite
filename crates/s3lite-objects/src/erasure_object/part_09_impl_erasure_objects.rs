@@ -160,7 +160,7 @@ impl ErasureObjects {
             bucket: bucket.to_string(),
             object: object.to_string(),
             version_id: version_id.to_string(),
-            queued: Timestamp::now(),
+            queued: self.deps.clock.now(),
             ..Default::default()
         });
     }

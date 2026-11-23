@@ -170,7 +170,7 @@ impl ErasureServerPools {
         let total_free: u64 = spaces.iter().map(|space| space.available_space).sum();
         meta.percent_free_goal = total_free as f64 / total_cap as f64;
 
-        let now = Timestamp::now();
+        let now = self.deps.clock.now();
         for (index, space) in spaces.iter().enumerate() {
             meta.pool_stats[index] = Some(initial_pool_stats(buckets, space, meta.percent_free_goal, now));
         }

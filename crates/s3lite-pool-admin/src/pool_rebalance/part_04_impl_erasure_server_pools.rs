@@ -51,7 +51,7 @@ impl ErasureServerPoolsPoolRebalance3 for ErasureServerPools {
 
         match options {
             REBAL_SAVE_STOPPED_AT => {
-                meta.stopped_at = Timestamp::now();
+                meta.stopped_at = self.deps.clock.now();
             }
             REBAL_SAVE_STATS => {
                 if let Some(remembered) = self.rebal_meta.read().as_ref() {
