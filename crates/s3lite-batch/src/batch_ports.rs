@@ -18,7 +18,7 @@ pub trait BatchSlots {
     /// The job pool, once the background was started.
     fn batch_pool(&self) -> Option<Arc<BatchJobPool>>;
     fn set_batch_pool(&self, pool: Option<Arc<BatchJobPool>>);
-    /// The job metrics (installed with [`install_batch`]).
+    /// The job metrics (created on first use when nobody installed them).
     fn job_metrics(&self) -> Arc<BatchJobMetrics>;
 }
 
@@ -27,14 +27,17 @@ impl BatchSlots for BatchState {
         self.batch_job_pool.concrete_now::<BatchJobPool>()
     }
     fn job_metrics(&self) -> Arc<BatchJobMetrics> {
-        if self.batch_jobs_metrics.is_none() {
-            let _one_at_a_time = BATCH_INSTALL.lock();
-            if self.batch_jobs_metrics.is_none() {
-                self.batch_jobs_metrics.svc_set(Some(Arc::new(BatchJobMetrics::default())));
-            }
+        let current = |slot: &BatchState| slot.batch_jobs_metrics.as_ref().and_then(|handle| handle.hub_into_any_arc().downcast::<BatchJobMetrics>().ok());
+        if let Some(metrics) = current(self) {
+            return metrics;
         }
-        let handle: Arc<dyn BatchMetricsView> = self.batch_jobs_metrics.svc_arc().expect("the batch job metrics are installed");
-        handle.hub_into_any_arc().downcast::<BatchJobMetrics>().unwrap_or_else(|_| panic!("the batch metrics slot holds another type"))
+        let _one_at_a_time = BATCH_INSTALL.lock();
+        if let Some(metrics) = current(self) {
+            return metrics;
+        }
+        let fresh = Arc::new(BatchJobMetrics::default());
+        self.batch_jobs_metrics.svc_set(Some(fresh.clone()));
+        fresh
     }
     fn set_batch_pool(&self, pool: Option<Arc<BatchJobPool>>) {
         match pool {
@@ -44,9 +47,7 @@ impl BatchSlots for BatchState {
     }
 }
 
-/// Installs the batch services of a process state that exist from the start (idempotent).
+/// Creates the batch services of a process state that exist from the start (idempotent).
 pub fn install_batch(batch: &BatchState) {
-    if batch.batch_jobs_metrics.is_none() {
-        batch.batch_jobs_metrics.svc_set(Some(Arc::new(BatchJobMetrics::default())));
-    }
+    let _ = batch.job_metrics();
 }

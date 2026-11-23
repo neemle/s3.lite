@@ -13,6 +13,6 @@ s3lite_state::state_struct! {
         pub batch_job_pool: Svc<dyn HubAny> = Svc::new();
         /// Captures all batch jobs metrics globally
         /// Was `static globalBatchJobsMetrics`.
-        pub batch_jobs_metrics: Svc<dyn BatchMetricsView> = Svc::new();
+        pub batch_jobs_metrics: LazyLock<Svc<dyn BatchMetricsView>> = LazyLock::new(|| Svc::with(std::sync::Arc::new(EmptyBatchMetrics)));
     }
 }

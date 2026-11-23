@@ -230,3 +230,14 @@ impl<'de> Deserialize<'de> for RealtimeMetrics {
 }
 
 
+
+/// The job metrics of a state in which no batch service was started: no job, an empty report.
+pub struct EmptyBatchMetrics;
+
+crate::impl_hub_any!(EmptyBatchMetrics);
+
+impl BatchMetricsView for EmptyBatchMetrics {
+    fn report(&self, _job_id: &str) -> BatchJobMetricsReport {
+        BatchJobMetricsReport::default()
+    }
+}
