@@ -1,5 +1,7 @@
 //! Hand written logic of the contract that is not plain serde: kernel versions, config constants, trace and log masks,
 //! tier configuration, bucket targets and quotas, batch job types, GoMap and the speedtest timings.
+use s3lite_admin_types::QuotaType;
+use s3lite_admin_types::ServiceType;
 use s3lite_admin_types::gomap::{null_if_empty_vec, vec_null_ok, GoMap};
 use s3lite_admin_types::{
     ARN, BANDWIDTH_LIMIT_UPDATE_TYPE, BucketQuota, BucketTarget, BucketTargets,

@@ -1,4 +1,5 @@
 //! Protocol switches: a handler that answered `101 Switching Protocols` takes the connection over.
+use crate::prelude::Arc;
 use crate::internal::http::dial_dnscache::Conn;
 use s3lite_ctx::Ctx;
 use base64::Engine as _;

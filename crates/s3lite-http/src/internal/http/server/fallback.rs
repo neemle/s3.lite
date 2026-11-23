@@ -4,6 +4,7 @@
 //! `417` for an `Expect` header without `100-continue`, the `Connection: close` for a `100-continue` request whose
 //! body nobody read, the `503` of a draining server, the in-flight counter and the recovery from a panic of the service
 //! (logged, answered `500`; the server keeps serving).
+use crate::prelude::Arc;
 use super::surface::{Admitted, admit, enter_gate, guarded, shutdown_reply};
 use crate::internal::http::headers;
 use crate::internal::http::server::{ConnInfo, GuardedBody, ReqGuard, RespBody};

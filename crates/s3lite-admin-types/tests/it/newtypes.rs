@@ -1,4 +1,14 @@
 //! The string valued enums of the wire contract (Go `type X string`): constructors, conversions, comparisons, serde.
+use s3lite_admin_types::ProfilerType;
+use s3lite_admin_types::GroupStatus;
+use s3lite_admin_types::SREntityType;
+use s3lite_admin_types::SiteResyncOp;
+use s3lite_admin_types::BktOp;
+use s3lite_admin_types::SyncStatus;
+use s3lite_admin_types::ServiceAction;
+use s3lite_admin_types::QuotaType;
+use s3lite_admin_types::ServiceType;
+use s3lite_admin_types::AccountStatus;
 use s3lite_admin_types::info::{
     PROFILER_BLOCK, PROFILER_CPU, PROFILER_CPUIO, PROFILER_GOROUTINES, PROFILER_MEM,
     PROFILER_MUTEX, PROFILER_THREADS, PROFILER_TRACE,

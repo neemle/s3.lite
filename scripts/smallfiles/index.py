@@ -272,9 +272,9 @@ class Index:
         for m in self.mods:
             for it in m.items:
                 if it.kind == "macro_rules" and it.name:
-                    mm = re.search(r"(?:struct|enum|union|type|trait)\s+\$\s*([A-Za-z_]\w*)", it.text)
+                    mm = re.search(r"\b(?:struct|enum|union|type|trait)\s+\$\s*([A-Za-z_]\w*)", it.text)
                     if mm:
-                        vis = "pub" if re.search(r"pub\s+(?:struct|enum|union|type|trait)\s+\$", it.text) else ""
+                        vis = "pub" if re.search(r"\bpub\s+(?:struct|enum|union|type|trait)\s+\$", it.text) else ""
                         defining[(m.crate.dir, it.name)] = vis
         for m in self.mods:
             for it in m.items:

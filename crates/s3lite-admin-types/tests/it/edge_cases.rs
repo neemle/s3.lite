@@ -1,4 +1,9 @@
 //! Rules that only show up on unusual input (one test per rule).
+use s3lite_admin_types::ItemState;
+use s3lite_admin_types::BackendTypeName;
+use s3lite_admin_types::ProfilerType;
+use s3lite_admin_types::QuotaType;
+use s3lite_admin_types::AccountStatus;
 use s3lite_admin_types::{
     AccountInfo, BucketQuota, BucketTarget, BucketTargets, CREDENTIALS_UPDATE_TYPE, Credentials,
     HARD_QUOTA, IAMErrPolicyEntity, PATH_UPDATE_TYPE, RStat, SYNC_UPDATE_TYPE,

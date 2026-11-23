@@ -206,6 +206,27 @@ def chunk_name(base, names):
     return base + "_" + "_".join(words[:2])
 
 
+STOP = {"get", "set", "is", "new", "to", "from", "with", "the", "of", "in", "for", "and", "or", "by", "has", "can", "do", "make",
+        "run", "try", "as", "at", "on", "into", "impl", "fn", "all", "any", "if", "not", "no", "add", "check", "do", "test"}
+
+
+def topic(names, fallback):
+    """what a run of functions is about: its two most common words (not verbs of no content), in order of appearance"""
+    order = []
+    count = collections.Counter()
+    for n in names:
+        for w in (n or "").lower().split("_"):
+            if len(w) > 1 and w not in STOP:
+                if w not in count:
+                    order.append(w)
+                count[w] += 1
+    if not count:
+        return fallback
+    best = sorted(order, key=lambda w: (-count[w], order.index(w)))[:2]
+    best.sort(key=order.index)
+    return "_".join(best)
+
+
 def file_stem(base, used):
     base = re.sub(r"[^a-z0-9_]", "_", base.lower()).strip("_") or "items"
     if base in KEYWORDS or base in ("mod",):
@@ -539,8 +560,8 @@ class Plan:
         if run:
             runs.append(run)
         for r in runs:
-            hint = dominant([i.name for i in r]) or (r[0].name or "functions")
-            if len(runs) == 1 and len(r) > 1 and not dominant([i.name for i in r]):
+            hint = topic([i.name for i in r], r[0].name or "functions")
+            if len(runs) == 1 and len(r) > 1 and hint == (r[0].name or "functions"):
                 hint = mod_stem + "_functions"
             p = self.new_piece(hint, used)
             for i in r:

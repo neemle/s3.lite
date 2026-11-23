@@ -1,5 +1,7 @@
 //! Action, AdminAction, KMSAction, STSAction, TableAction, VectorsAction: validity and matching
 //! (action.go, admin-action.go, kms-action.go, sts-action.go, table-action.go, vectors-action.go).
+use crate::domain::policy::Action;
+use crate::domain::policy::AdminAction;
 use crate::domain::policy::{action, condition};
 use crate::domain::policy::tables::{
     ADMIN_ACTIONS_WITH_RESOURCE, ALL_ACTIONS, IAM_ACTION_CONDITION_KEY_EXTRAS,
