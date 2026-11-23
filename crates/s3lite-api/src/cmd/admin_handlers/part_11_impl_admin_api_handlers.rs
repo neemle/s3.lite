@@ -110,10 +110,10 @@ impl AdminAPIHandlers {
     }
 }
 
-pub(crate) fn fetch_lambda_info(app: &'static AppState) -> Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> {
+pub(crate) fn fetch_lambda_info(notify: &'static NotifyState) -> Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> {
     let mut lambda_map: HashMap<String, Vec<admin_types::TargetIDStatus>> = HashMap::new();
 
-    for tgt in app.notify.event_notifier.targets().iter() {
+    for tgt in notify.event_notifier.targets().iter() {
         let mut target_id_status: HashMap<String, admin_types::Status> = HashMap::new();
         let active = tgt.is_active().unwrap_or(false);
         let tgt_id = tgt.id();

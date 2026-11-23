@@ -399,7 +399,7 @@ impl LocalLocker {
     }
 
     pub fn string(&self) -> String {
-        crate::envs::types_env::with_endpoint_ctx(self.app, |server| self.app.rt.endpoints.read().localhost(server))
+        crate::envs::types_env::with_endpoint_ctx(&self.app.life, &self.app.rt, |server| self.app.rt.endpoints.read().localhost(server))
     }
 
     // Waits the bounded listing recovery interval (or a cancel), then takes the mutex again and gives back this

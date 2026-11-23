@@ -12,14 +12,14 @@ fn bare() -> &'static AppState {
 #[test]
 fn a_node_without_background_heal_reports_no_self_heal_metrics() {
     let mut samples = Vec::new();
-    healing_metrics_prometheus(bare(), &mut samples);
+    healing_metrics_prometheus(&bare().heal, &mut samples);
     assert!(samples.is_empty());
 }
 
 #[test]
 fn a_node_without_object_layer_reports_no_bucket_usage() {
     let mut samples = Vec::new();
-    bucket_usage_metrics_prometheus(bare(), &mut samples);
+    bucket_usage_metrics_prometheus(&bare().infra, &bare().repl, &mut samples);
     assert!(samples.is_empty());
 }
 

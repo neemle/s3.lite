@@ -38,7 +38,7 @@ impl NotificationSys {
             Box::pin(async move { Ok(Some(client.monitor_bandwidth(&ctx, buckets).await?)) })
         }).await;
         log_peer_errors(ctx, &errs);
-        reports.push(Some(self.app.repl.bucket_monitor.get_report(&bandwidth::select_buckets(buckets.to_vec()))));
+        reports.push(Some(self.deps.replication.bucket_monitor.get_report(&bandwidth::select_buckets(buckets.to_vec()))));
 
         let mut consolidated_report = bandwidth::BucketBandwidthReport {
             bucket_stats: HashMap::new(),
@@ -126,16 +126,16 @@ impl NotificationSys {
         let service_sig = if freeze { ServiceFreeze } else { ServiceUnFreeze };
         let nerrs = self.call_peers(&GLOBAL_CONTEXT, with_n_peers(self.peer_clients.len()), move |client, _| Box::pin(async move { client.signal_service(service_sig, "", false, None).await })).await;
         if freeze {
-            self.app.life.freeze_services();
+            self.deps.process_life.freeze_services();
         } else {
-            self.app.life.unfreeze_services();
+            self.deps.process_life.unfreeze_services();
         }
         nerrs
     }
 
     /// The scheme the nodes of the cluster speak.
     fn node_scheme(&self) -> &'static str {
-        if self.app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) { "https" } else { "http" }
+        if self.deps.runtime.is_tls.load(std::sync::atomic::Ordering::SeqCst) { "https" } else { "http" }
     }
 
     // Netperf - perform mesh style network throughput test
@@ -144,7 +144,7 @@ impl NotificationSys {
             // For single node erasure setup.
             return Vec::new();
         }
-        let (scheme, app, peer_ctx) = (self.node_scheme(), self.app, ctx.clone());
+        let (scheme, deps, peer_ctx) = (self.node_scheme(), self.deps, ctx.clone());
         let peers = self.gather_from_peers(move |client| {
             let ctx = peer_ctx.clone();
             Box::pin(async move {
@@ -154,8 +154,8 @@ impl NotificationSys {
             })
         });
         let local = async {
-            let mut result = netperf(app, ctx, duration).await;
-            result.endpoint = node_url(scheme, app.rt.local_node_name.read().clone());
+            let mut result = netperf(deps.process, ctx, duration).await;
+            result.endpoint = node_url(scheme, deps.runtime.local_node_name.read().clone());
             result
         };
         let (mut results, local) = tokio::join!(peers, local);
@@ -166,7 +166,7 @@ impl NotificationSys {
     // SpeedTest run GET/PUT tests at input concurrency for requested object size,
     // optionally you can extend the tests longer with time.Duration.
     pub async fn speed_test(&self, ctx: &Ctx, sopts: SpeedTestOpts) -> Vec<SpeedTestResult> {
-        let (scheme, app, peer_ctx, peer_options) = (self.node_scheme(), self.app, ctx.clone(), sopts.clone());
+        let (scheme, deps, peer_ctx, peer_options) = (self.node_scheme(), self.deps, ctx.clone(), sopts.clone());
         let peers = self.gather_from_peers(move |client| {
             let (ctx, options) = (peer_ctx.clone(), peer_options.clone());
             Box::pin(async move {
@@ -176,8 +176,8 @@ impl NotificationSys {
             })
         });
         let local = async {
-            let mut result = self_speed_test(app, ctx, sopts).await.unwrap_or_else(speed_test_failure);
-            result.endpoint = node_url(scheme, app.rt.local_node_name.read().clone());
+            let mut result = self_speed_test(deps.process, ctx, sopts).await.unwrap_or_else(speed_test_failure);
+            result.endpoint = node_url(scheme, deps.runtime.local_node_name.read().clone());
             result
         };
         let (mut results, local) = tokio::join!(peers, local);
@@ -192,7 +192,7 @@ impl NotificationSys {
         for client in self.peer_clients.iter() {
             tests.spawn(peer_drive_speed_test(client.clone(), ctx.clone(), options.clone(), sender.clone()));
         }
-        tests.spawn(local_drive_speed_test(self.app, ctx.clone(), options, sender.clone()));
+        tests.spawn(local_drive_speed_test(self.deps.process, ctx.clone(), options, sender.clone()));
         close_when_done(tests, sender);
         receiver
     }

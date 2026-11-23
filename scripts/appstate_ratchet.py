@@ -33,7 +33,7 @@ HUBS = {
     "IAMStoreSys": ("s3lite-iam", "s3lite-iam-store"),
     "NotificationSys": ("s3lite-notify-svc",),
     "SiteReplicationSys": ("s3lite-site-repl", "s3lite-site-repl-metrics"),
-    "ErasureServerPools": ("s3lite-pools", "s3lite-pool-admin", "s3lite-restore", "s3lite-sets"),
+    "ErasureServerPools": ("s3lite-pools", "s3lite-pool-admin", "s3lite-pool-listing", "s3lite-restore", "s3lite-sets"),
     "ReplicationPool": ("s3lite-replication",),
     "ReplicationStats": ("s3lite-replication", "s3lite-replication-state"),
     "BucketTargetSys": ("s3lite-replication", "s3lite-replication-state"),

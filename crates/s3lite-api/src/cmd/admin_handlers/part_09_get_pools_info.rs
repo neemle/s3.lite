@@ -157,7 +157,7 @@ pub(crate) async fn get_server_info(app: &'static AppState, ctx: &Ctx, pools: bo
     let (log, audit) = fetch_logger_info(ctx).await;
 
     // Get the notification target info
-    let notify_target = fetch_lambda_info(app);
+    let notify_target = fetch_lambda_info(&app.notify);
 
     let servers = all_server_properties(app, ctx, host, metrics).await;
     let layer = match app.infra.object_layer() {

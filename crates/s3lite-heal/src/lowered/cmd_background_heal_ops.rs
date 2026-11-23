@@ -84,7 +84,7 @@ pub async fn wait_for_low_io(max_io: i64, max_wait: Duration, current_io: impl F
 }
 
 pub fn current_httpio(app: &AppState) -> i64 {
-    new_http_server_of(app).map_or(0, |http_server| http_server.get_request_count() as i64 - active_listeners(&app.tele))
+    new_http_server_of(&app.infra, &app.life).map_or(0, |http_server| http_server.get_request_count() as i64 - active_listeners(&app.tele))
 }
 
 pub async fn wait_for_low_http_req(app: &AppState) {

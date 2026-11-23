@@ -133,7 +133,7 @@ fn load_tls_and_root_c_as(app: App) -> BootResult<()> {
 
 /// Create the endpoints of the layout and record the setup type they make.
 fn setup_server_endpoints(app: App, ctxt: &ServerCtxt) -> BootResult<()> {
-    let (endpoints, setup_type) = s3lite_services::envs::types_env::with_endpoint_ctx(app, |server| create_server_endpoints(&app.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, server))
+    let (endpoints, setup_type) = s3lite_services::envs::types_env::with_endpoint_ctx(&app.life, &app.rt, |server| create_server_endpoints(&app.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, server))
         .or_boot_error("Invalid command line arguments")?;
     *app.rt.endpoints.write() = endpoints;
     *app.rt.nodes.write() = app.rt.endpoints.read().get_nodes();

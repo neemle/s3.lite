@@ -388,14 +388,14 @@ async fn bucket_metadata_is_sealed_with_the_key_service_and_opened_only_for_its_
     let cfg = &server.app.cfg;
 
     // without a key service the input passes through and nothing can be opened
-    let (same, meta) = encrypt_bucket_metadata(server.app, BUCKET, b"secret", bucket_targets_kms_context(BUCKET)).await.unwrap();
+    let (same, meta) = encrypt_bucket_metadata(&server.app.cfg, &server.app.rt, BUCKET, b"secret", bucket_targets_kms_context(BUCKET)).await.unwrap();
     assert_eq!(same, b"secret");
     assert!(meta.is_empty());
     let opened = decrypt_bucket_metadata(cfg, b"x", BUCKET, &HashMap::new(), bucket_targets_kms_context(BUCKET)).await;
     assert!(s3lite_errkit::has(&opened.failure(), &EncryptionError::KMSNotConfigured));
 
     *cfg.kms.write() = Some(builtin_kms());
-    let (sealed, meta) = encrypt_bucket_metadata(server.app, BUCKET, b"secret", bucket_targets_kms_context(BUCKET)).await.unwrap();
+    let (sealed, meta) = encrypt_bucket_metadata(&server.app.cfg, &server.app.rt, BUCKET, b"secret", bucket_targets_kms_context(BUCKET)).await.unwrap();
     assert_ne!(sealed, b"secret");
     let metadata: HashMap<String, String> = serde_json::from_slice(&meta).unwrap();
     let opened = decrypt_bucket_metadata(cfg, &sealed, BUCKET, &metadata, bucket_targets_kms_context(BUCKET)).await.unwrap();

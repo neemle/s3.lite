@@ -74,7 +74,7 @@ impl MetricsStream {
         metrics.merge(Some(&m_local));
         // Allow half the interval for collecting remote...
         let cctx = self.ctx.with_timeout(self.params.interval / 2);
-        let m_remote = collect_remote_metrics(self.app, &cctx, self.params.types.clone(), &self.params.opts).await;
+        let m_remote = collect_remote_metrics(&self.app.notify, &self.app.rt, &cctx, self.params.types.clone(), &self.params.opts).await;
         cctx.cancel();
         metrics.merge(Some(&m_remote));
         if !self.params.by_host {

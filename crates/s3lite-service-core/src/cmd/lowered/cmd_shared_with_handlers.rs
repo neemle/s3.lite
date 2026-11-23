@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/shared_with_handlers` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::InfraState;
+use crate::cmd::LifeState;
 use s3lite_types::cmd::InsufficientWriteQuorum;
 use std::io::BufRead;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
@@ -851,9 +853,9 @@ pub async fn delete_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, 
 }
 
 /// The HTTP server of `app` (the slot is guarded like the object layer slot).
-pub fn new_http_server_of(app: &AppState) -> Option<Arc<xhttp::Server>> {
-    let _g = app.infra.obj_layer_mutex.read();
-    app.life.http_server.read().clone()
+pub fn new_http_server_of(infra: &InfraState, life: &LifeState) -> Option<Arc<xhttp::Server>> {
+    let _g = infra.obj_layer_mutex.read();
+    life.http_server.read().clone()
 }
 
 // multipartChecksumType returns the base checksum type recorded when a

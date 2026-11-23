@@ -1,3 +1,4 @@
+use crate::cmd::NotifyState;
 use crate::cmd::AUDIT_SUBSYSTEM;
 use crate::cmd::AppState;
 use std::sync::Arc;
@@ -111,8 +112,8 @@ pub fn get_dist_lock_metrics(app: &'static AppState, options: MetricsGroupOpts) 
 }
 
 /// The metrics of the event notification targets.
-fn notify_target_metrics(app: &AppState) -> Vec<MetricV2> {
-    let Some(event_notifier) = app.notify.event_notifier.read().clone() else {
+fn notify_target_metrics(notify: &NotifyState) -> Vec<MetricV2> {
+    let Some(event_notifier) = notify.event_notifier.read().clone() else {
         return Vec::new();
     };
     let stats = event_notifier.target_list.stats();
@@ -157,7 +158,7 @@ pub fn get_notification_metrics(app: &'static AppState, options: MetricsGroupOpt
         ..Default::default()
     };
     group.register_read(app, move |_ctx: Ctx| async move {
-        let mut metrics = notify_target_metrics(app);
+        let mut metrics = notify_target_metrics(&app.notify);
         // Audit and system:
         metrics.extend(audit_target_metrics());
         metrics

@@ -1,6 +1,8 @@
 //! PORT OF go-src/cmd/metrics-v3-ilm.go (58 lines)
 #![warn(unused_must_use)]
 
+use crate::cmd::IlmState;
+use crate::cmd::ScannerState;
 use crate::cmd::AppState;
 use crate::cmd::MetricDescriptor;
 use crate::cmd::MetricValues;
@@ -27,17 +29,17 @@ pub static ILM_VERSIONS_SCANNED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|
 pub static ILM_EXPIRY_INCOMPLETE_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(EXPIRY_INCOMPLETE_TOTAL, "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue", &["reason"]));
 
 /// loadILMMetrics - `MetricsLoaderFn` for ILM metrics.
-pub fn load_ilm_metrics(app: &AppState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
-    if let Some(exp_state) = app.ilm.expiry_state.as_ref() {
+pub fn load_ilm_metrics(ilm: &IlmState, scanner: &ScannerState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+    if let Some(exp_state) = ilm.expiry_state.as_ref() {
         metrics.set(EXPIRY_PENDING_TASKS, exp_state.figures().pending_tasks as f64, &[]);
     }
-    if let Some(tr_state) = app.ilm.transition_state.as_ref() {
+    if let Some(tr_state) = ilm.transition_state.as_ref() {
         metrics.set(TRANSITION_ACTIVE_TASKS, tr_state.active_tasks() as f64, &[]);
         metrics.set(TRANSITION_PENDING_TASKS, tr_state.pending_tasks() as f64, &[]);
         metrics.set(TRANSITION_MISSED_IMMEDIATE_TASKS, tr_state.missed_immediate_tasks() as f64, &[]);
     }
-    metrics.set(VERSIONS_SCANNED, app.scanner.scanner_metrics.lifetime(ScannerMetricILM) as f64, &[]);
-    for (reason, n) in app.ilm.ilm_incomplete.snapshot() {
+    metrics.set(VERSIONS_SCANNED, scanner.scanner_metrics.lifetime(ScannerMetricILM) as f64, &[]);
+    for (reason, n) in ilm.ilm_incomplete.snapshot() {
         metrics.set(EXPIRY_INCOMPLETE_TOTAL, n as f64, &["reason", &reason]);
     }
 

@@ -8,13 +8,13 @@ use super::*;
 impl NotificationSys {
     // StorageInfo returns disk information across all peers
     pub async fn storage_info(&self, ctx: &Ctx, obj_layer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
-        let (app, peer_ctx) = (self.app, ctx.clone());
+        let (deps, peer_ctx) = (self.deps, ctx.clone());
         let mut replies = self.gather_from_peers(move |client| {
             let ctx = peer_ctx.clone();
             Box::pin(async move {
                 match client.local_storage_info(&ctx, metrics).await {
                     Ok(info) => info,
-                    Err(_) => StorageInfo { disks: get_offline_disks(&client.host.string(), &app.rt.endpoints.read()), ..Default::default() },
+                    Err(_) => StorageInfo { disks: get_offline_disks(&client.host.string(), &deps.runtime.endpoints.read()), ..Default::default() },
                 }
             })
         }).await;
@@ -31,13 +31,13 @@ impl NotificationSys {
 
     // ServerInfo - calls ServerInfo RPC call on all peers.
     pub async fn server_info(&self, ctx: &Ctx, metrics: bool) -> Vec<admin_types::ServerProperties> {
-        let (app, peer_ctx) = (self.app, ctx.clone());
+        let (deps, peer_ctx) = (self.deps, ctx.clone());
         self.gather_from_peers(move |client| {
             let ctx = peer_ctx.with_timeout(Duration::from_secs(10));
             Box::pin(async move {
                 let info = match client.server_info(&ctx, metrics).await {
                     Ok(info) => info,
-                    Err(_) => offline_server_properties(&app.rt.endpoints.read(), client.host.string()),
+                    Err(_) => offline_server_properties(&deps.runtime.endpoints.read(), client.host.string()),
                 };
                 ctx.cancel();
                 info
@@ -81,7 +81,7 @@ impl NotificationSys {
     /// The notification system over the clients of the peers (`remote`: the peers of this node, `all`: every node of the
     /// cluster in the order of the endpoints, none for this node).
     pub fn new(remote: Vec<Arc<PeerRESTClient>>, all: Vec<Option<Arc<PeerRESTClient>>>, app: &'static AppState) -> NotificationSys {
-        NotificationSys { peer_clients: remote, all_peer_clients: all, app }
+        NotificationSys { peer_clients: remote, all_peer_clients: all, deps: NotificationDeps::of(app) }
     }
 }
 

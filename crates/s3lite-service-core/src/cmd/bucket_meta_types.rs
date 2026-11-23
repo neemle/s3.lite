@@ -943,7 +943,7 @@ impl BucketMetadata {
         }
 
         let kms_context = bucket_targets_kms_context(&self.name);
-        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(app, &self.name, &self.bucket_targets_config_json, kms_context).await?;
+        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(&app.cfg, &app.rt, &self.name, &self.bucket_targets_config_json, kms_context).await?;
 
         self.bucket_targets_config_json = encrypted;
         self.bucket_targets_config_meta_json = encrypted_meta;
@@ -985,8 +985,8 @@ pub fn effective_bucket_versioning(data: &[u8], lock_enabled: bool) -> Vec<u8> {
 }
 
 // encrypt bucket metadata if kms is configured.
-pub async fn encrypt_bucket_metadata(state: &AppState, bucket: &str, input: &[u8], kms_context: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
-    let Some(kms_service) = state.cfg.kms.as_ref() else {
+pub async fn encrypt_bucket_metadata(cfg: &ConfigState, rt: &RuntimeState, bucket: &str, input: &[u8], kms_context: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
+    let Some(kms_service) = cfg.kms.as_ref() else {
         return Ok((input.to_vec(), Vec::new()));
     };
 
@@ -999,7 +999,7 @@ pub async fn encrypt_bucket_metadata(state: &AppState, bucket: &str, input: &[u8
     let sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), crypto::ObjectPath { bucket, object: "" });
     let mut metadata = crypto::S3.create_metadata(Some(metadata), &key.key_id, &key.ciphertext, &sealed_key);
     // persisted in the bucket metadata outside xl.meta: stored with the configured prefix of internal keys
-    rekey_metadata(&mut metadata, state.rt.meta_prefix());
+    rekey_metadata(&mut metadata, rt.meta_prefix());
     sio::encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { key: object_key.0.to_vec(), min_version: sio::VERSION20, ..Default::default() })?;
     let metabytes = gojson::to_vec(&metadata)?;
     Ok((outbuf, metabytes))

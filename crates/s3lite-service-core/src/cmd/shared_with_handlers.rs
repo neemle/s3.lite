@@ -180,9 +180,9 @@ impl ZipIn {
 
 
 
-pub fn set_http_server(app: &AppState, server: Option<Arc<xhttp::Server>>) {
-    let _g = app.infra.obj_layer_mutex.write();
-    *app.life.http_server.write() = server;
+pub fn set_http_server(infra: &InfraState, life: &LifeState, server: Option<Arc<xhttp::Server>>) {
+    let _g = infra.obj_layer_mutex.write();
+    *life.http_server.write() = server;
 }
 
 

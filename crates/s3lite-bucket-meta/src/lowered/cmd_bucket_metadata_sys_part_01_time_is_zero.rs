@@ -249,7 +249,7 @@ impl BucketMetadataSys {
 
     pub async fn encrypt_bucket_targets(&self, metadata: &mut BucketMetadata, data: &[u8], updated_at: Timestamp) -> Result<()> {
         let kms_context = bucket_targets_kms_context(&metadata.name);
-        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(self.app, &metadata.name, data, kms_context)
+        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(&self.app.cfg, &self.app.rt, &metadata.name, data, kms_context)
             .await
             .map_err(|error| anyhow!("Error encrypting bucket target metadata {error}"))?;
         metadata.bucket_targets_config_json = encrypted;

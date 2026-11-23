@@ -86,10 +86,10 @@ async fn a_node_that_does_not_answer_in_time_is_not_online() {
 async fn the_http_load_is_the_requests_in_flight_less_the_trace_listeners() {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let server = Arc::new(s3lite_services::internal::http::new_server(Vec::new()));
-    set_http_server(app, Some(server.clone()));
+    set_http_server(&app.infra, &app.life, Some(server.clone()));
     server.request_count.store(7, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(current_httpio(app), 7 - active_listeners(&app.tele));
     wait_for_low_http_req(app).await;
-    set_http_server(app, None);
+    set_http_server(&app.infra, &app.life, None);
     assert_eq!(current_httpio(app), 0);
 }

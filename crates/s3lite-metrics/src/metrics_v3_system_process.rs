@@ -1,6 +1,9 @@
 //! PORT OF go-src/cmd/metrics-v3-system-process.go (174 lines)
 #![warn(unused_must_use)]
 
+use s3lite_service_core::cmd::InfraState;
+use s3lite_service_core::cmd::LifeState;
+use s3lite_service_core::cmd::RuntimeState;
 use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::MetricDescriptor;
 use s3lite_service_core::cmd::MetricValues;
@@ -110,16 +113,16 @@ pub(crate) fn load_proc_limit_metrics(limits: &proc_self::ProcLimits, metrics: &
 }
 
 /// loadProcessMetrics - `MetricsLoaderFn` for process metrics
-pub(crate) fn load_process_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_process_metrics(infra: &InfraState, life: &LifeState, rt: &RuntimeState, ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     // TODO(port): runtime.NumGoroutine() has no Rust equivalent; use tokio task count if available
     metrics.set(PROCESS_GO_ROUTINE_TOTAL, tokio::runtime::Handle::try_current().map_or(0, |handle| handle.metrics().num_alive_tasks()) as f64, &[]);
 
-    metrics.set(PROCESS_UPTIME_SECONDS, app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
+    metrics.set(PROCESS_UPTIME_SECONDS, life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
 
     load_proc_fs_metrics(ctx, metrics);
 
-    if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
-        && let Some(lock_server) = app.infra.lock_server.read().as_ref() {
+    if rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
+        && let Some(lock_server) = infra.lock_server.read().as_ref() {
             let state = lock_server.stats();
             metrics.set(PROCESS_LOCKS_READ_TOTAL, state.reads as f64, &[]);
             metrics.set(PROCESS_LOCKS_WRITE_TOTAL, state.writes as f64, &[]);

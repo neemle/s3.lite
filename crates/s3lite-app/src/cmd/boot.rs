@@ -362,7 +362,7 @@ async fn configure_server(app: App) -> BootResult<()> {
 
         let http_server = Arc::new(new_http_server(app, surfaces, get_cert, true));
         tokio::spawn(serve_http(app, http_server.clone()));
-        set_http_server(app, Some(http_server));
+        set_http_server(&app.infra, &app.life, Some(http_server));
         if let Some(admin_server) = admin_server {
             tokio::spawn(serve_http(app, admin_server));
         }

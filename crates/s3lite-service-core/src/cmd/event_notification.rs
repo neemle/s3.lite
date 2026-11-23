@@ -10,7 +10,7 @@ use parking_lot::RwLock as RWMutex;
 
 // NewEventNotifier - creates new event notification object.
 pub fn new_event_notifier(ctx: &Ctx, app: &'static AppState) -> EventNotifier {
-    // targetList/bucketRulesMap/bucketRemoteTargetRulesMap are populated by NotificationSys.InitBucketTargets()
+    // targetList/bucketRulesMap/bucketRemoteTargetRulesMap are populated by the notification system when it initialises the bucket targets
     EventNotifier {
         rw_mutex: RWMutex::new(()),
         target_list: event::new_target_list(ctx),

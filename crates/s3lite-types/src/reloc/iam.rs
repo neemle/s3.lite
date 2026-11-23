@@ -570,7 +570,7 @@ pub const LDAP_USER_N: &str = "ldapUsername"; // this is a key name for the shor
 // Claim key-prefix for LDAP attributes
 pub const LDAP_ATTRIB_PREFIX: &str = "ldapAttrib_";
 
-/// What `IAMSys::new_service_account` is asked to create (also the shape of a replicated snapshot).
+/// What the creation of a service account is asked to create (also the shape of a replicated snapshot).
 #[derive(Debug, Clone, Default)]
 pub struct NewServiceAccountOpts {
     pub session_policy: Option<policy::Policy>,
@@ -586,7 +586,7 @@ pub struct NewServiceAccountOpts {
     pub claims: serde_json::Map<String, serde_json::Value>,
 }
 
-/// What `IAMSys::update_service_account` may change.
+/// What the update of a service account may change.
 #[derive(Debug, Clone, Default)]
 pub struct UpdateServiceAccountOpts {
     pub session_policy: Option<policy::Policy>,

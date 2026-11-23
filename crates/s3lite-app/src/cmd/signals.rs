@@ -99,7 +99,7 @@ impl StopEffects for ProcessStop {
         (self.cancel_background)();
 
         // a listener that was never started or is closed already has nothing to shut down
-        if let Some(http_server) = new_http_server_of(app) {
+        if let Some(http_server) = new_http_server_of(&app.infra, &app.life) {
             let _ = http_server.shutdown();
         }
 

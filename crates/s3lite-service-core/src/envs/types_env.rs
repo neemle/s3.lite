@@ -11,13 +11,13 @@ use std::sync::atomic::Ordering;
 
 /// Runs `f` with the endpoint context of `app`: the listen address and TLS flag, the orchestration flag, the OS signal
 /// channel (a pending signal is consumed) and the sink of the resolved domain IPs.
-pub fn with_endpoint_ctx<R>(app: &AppState, f: impl FnOnce(&EndpointCtx) -> R) -> R {
-    let signal_pending = || app.life.os_signal_ch.1.try_lock().is_ok_and(|mut receiver| receiver.try_recv().is_ok());
-    let set_domain_i_ps = |ips: StringSet| *app.rt.domain_i_ps.write() = ips;
+pub fn with_endpoint_ctx<R>(life: &LifeState, rt: &RuntimeState, f: impl FnOnce(&EndpointCtx) -> R) -> R {
+    let signal_pending = || life.os_signal_ch.1.try_lock().is_ok_and(|mut receiver| receiver.try_recv().is_ok());
+    let set_domain_i_ps = |ips: StringSet| *rt.domain_i_ps.write() = ips;
     let ctx = EndpointCtx {
-        srv_port: app.rt.srv_port.read().clone(),
-        srv_host: app.rt.srv_host.read().clone(),
-        is_tls: app.rt.is_tls.load(Ordering::SeqCst),
+        srv_port: rt.srv_port.read().clone(),
+        srv_host: rt.srv_host.read().clone(),
+        is_tls: rt.is_tls.load(Ordering::SeqCst),
         orchestrated: *ORCHESTRATED,
         os_signal_pending: &signal_pending,
         set_domain_i_ps: &set_domain_i_ps,

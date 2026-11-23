@@ -180,7 +180,7 @@ fn the_process_stop_starts_the_process_again_with_the_function_of_the_handles() 
 #[tokio::test]
 async fn stopping_closes_the_listener_and_removes_the_notification_targets() {
     let app = fresh_app();
-    set_http_server(app, Some(Arc::new(s3lite_api::internal::http::new_server(vec!["127.0.0.1:0".to_string()]))));
+    set_http_server(&app.infra, &app.life, Some(Arc::new(s3lite_api::internal::http::new_server(vec!["127.0.0.1:0".to_string()]))));
     *app.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&GLOBAL_CONTEXT, app)));
     process_stop(app).stop_server().await;
 }

@@ -217,7 +217,7 @@ async fn handle_public_i_ps_env(app: App) -> BootResult<()> {
         }
         domain_i_ps
     };
-    s3lite_services::envs::types_env::with_endpoint_ctx(app, |server| update_domain_i_ps(domain_i_ps, server));
+    s3lite_services::envs::types_env::with_endpoint_ctx(&app.life, &app.rt, |server| update_domain_i_ps(domain_i_ps, server));
     Ok(())
 }
 

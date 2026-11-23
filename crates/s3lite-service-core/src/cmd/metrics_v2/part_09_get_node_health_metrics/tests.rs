@@ -16,7 +16,7 @@ async fn a_node_without_background_heal_reports_no_heal_metrics() {
 
 #[test]
 fn a_node_without_event_notifier_reports_no_notification_targets() {
-    assert!(notify_target_metrics(app()).is_empty());
+    assert!(notify_target_metrics(&app().notify).is_empty());
 }
 
 #[test]

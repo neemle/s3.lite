@@ -331,7 +331,7 @@ fn system_network_internode_group(app: &'static AppState) -> MetricsGroup {
             INTERNODE_SENT_BYTES_TOTAL_MD.clone(),
             INTERNODE_RECV_BYTES_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_network_internode_metrics(app, ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_network_internode_metrics(&app.rt, &app.tele, ctx, metrics, cache)),
     )
 }
 
@@ -392,7 +392,7 @@ fn system_process_group(app: &'static AppState) -> MetricsGroup {
             PROCESS_VIRTUAL_MEMORY_BYTES_MD.clone(),
             PROCESS_VIRTUAL_MEMORY_MAX_BYTES_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_process_metrics(app, ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_process_metrics(&app.infra, &app.life, &app.rt, ctx, metrics, cache)),
     )
 }
 
@@ -536,7 +536,7 @@ fn cluster_iam_group(app: &'static AppState) -> MetricsGroup {
             REVOCATION_HEAL_DURATION_MILLIS_MD.clone(),
             REVOCATION_HEAL_LAST_SUCCESS_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_iam_metrics(app, ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_iam_metrics(&app.iam, &app.repl, ctx, metrics, cache)),
     )
 }
 
@@ -625,7 +625,7 @@ fn ilm_group(app: &'static AppState) -> MetricsGroup {
             ILM_VERSIONS_SCANNED_MD.clone(),
             ILM_EXPIRY_INCOMPLETE_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_ilm_metrics(app, ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_ilm_metrics(&app.ilm, &app.scanner, ctx, metrics, cache)),
     )
 }
 

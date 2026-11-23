@@ -1,5 +1,8 @@
 //! Items lowered out of `cmd/perf_tests/part_01_speed_test_result` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::ConfigState;
+use crate::cmd::ReplState;
+use crate::cmd::RuntimeState;
 use rand::Rng;
 use anyhow::Error;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
@@ -75,21 +78,21 @@ impl Read for FirstByteRecorder {
 }
 
 /// The client that drives a speed test: the server's own, or a signed one when root access is not permitted.
-pub fn speed_test_client(app: &AppState, opts: &SpeedTestOpts) -> Result<Arc<s3c::Client>> {
-    let client = app.rt.srv_client.read().clone().unwrap();
-    if app.cfg.api_config.permit_root_access() {
+pub fn speed_test_client(cfg: &ConfigState, repl: &ReplState, rt: &RuntimeState, opts: &SpeedTestOpts) -> Result<Arc<s3c::Client>> {
+    let client = rt.srv_client.read().clone().unwrap();
+    if cfg.api_config.permit_root_access() {
         return Ok(client);
     }
-    let mut region = app.cfg.site.read().region();
+    let mut region = cfg.site.read().region();
     if region.is_empty() {
         region = "us-east-1".to_string();
     }
     Ok(Arc::new(s3c::new(
-        &app.rt.local_node_name.read(),
+        &rt.local_node_name.read(),
         &s3c::Options {
             creds: credentials::new_static_v4(&opts.creds.access_key, &opts.creds.secret_key, &opts.creds.session_token),
-            secure: app.rt.is_tls.load(Ordering::SeqCst),
-            transport: app.repl.remote_target_transport.read().clone(),
+            secure: rt.is_tls.load(Ordering::SeqCst),
+            transport: repl.remote_target_transport.read().clone(),
             region,
             max_retries: s3c::NO_RETRIES,
             ..Default::default()
@@ -276,7 +279,7 @@ pub async fn self_speed_test(app: &AppState, ctx: &Ctx, opts: SpeedTestOpts) -> 
     if app.infra.object_layer().is_none() {
         return Err(PeerError::ServerNotInitialized.into());
     }
-    let client = speed_test_client(app, &opts)?;
+    let client = speed_test_client(&app.cfg, &app.repl, &app.rt, &opts)?;
     let duration = opts.duration;
     let run = Arc::new(SpeedTestRun::new(opts));
 

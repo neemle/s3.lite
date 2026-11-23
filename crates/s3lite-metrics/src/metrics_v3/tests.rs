@@ -325,7 +325,7 @@ fn the_lifecycle_group_reports_the_incomplete_expiries_by_reason_and_the_queues_
     app.ilm.ilm_incomplete.add("locked");
     app.ilm.ilm_incomplete.add("budget");
     let mut metrics = group_values("/ilm");
-    load_ilm_metrics(app, &Ctx::background(), &mut metrics, &blank_cache()).unwrap();
+    load_ilm_metrics(&app.ilm, &app.scanner, &Ctx::background(), &mut metrics, &blank_cache()).unwrap();
     let reasons: HashMap<&str, f64> = metrics.values["expiry_incomplete_total"].iter().map(|sample| (sample.labels["reason"].as_str(), sample.value)).collect();
     assert_eq!(reasons, HashMap::from([("locked", 2.0), ("budget", 1.0)]));
     assert!(values(&metrics, "expiry_pending_tasks").is_empty(), "no expiry state is up");

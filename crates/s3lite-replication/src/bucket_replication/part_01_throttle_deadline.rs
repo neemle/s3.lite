@@ -112,7 +112,7 @@ pub fn get_must_replicate_options(user_defined: &HashMap<String, String>, user_t
 /// a synchronous manner.
 pub async fn must_replicate(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, mopts: MustReplicateOptions) -> ReplicateDecision {
     let mut decision = ReplicateDecision::default();
-    if !replication_possible(app, bucket, object, &mopts).await {
+    if !replication_possible(&app.buckets, &app.infra, bucket, object, &mopts).await {
         return decision;
     }
     let Some(config) = configured_replication(&app.buckets, ctx, bucket).await else {
@@ -139,9 +139,9 @@ pub async fn must_replicate(app: &'static AppState, ctx: &Ctx, bucket: &str, obj
 /// Whether the object may be replicated at all, before its bucket config is read: the object layer is up, the prefix is
 /// versioned (server-side replication is disabled on prefixes excluded from versioning by the bucket versioning extension)
 /// and the request is neither a write of a replica (metadata updates excepted) nor a replication request of another cluster.
-async fn replication_possible(app: &'static AppState, bucket: &str, object: &str, mopts: &MustReplicateOptions) -> bool {
+async fn replication_possible(buckets: &'static BucketsState, infra: &'static InfraState, bucket: &str, object: &str, mopts: &MustReplicateOptions) -> bool {
     // object layer not initialized we return with no decision.
-    if app.infra.objects.clone().is_none() || !app.buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await {
+    if infra.objects.clone().is_none() || !buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await {
         return false;
     }
     let replica = mopts.replication_status() == *replication::REPLICA;

@@ -51,12 +51,12 @@ async fn attach_lifecycle(ilm: &'static IlmState, cache: &mut DataUsageCache) {
 }
 
 /// Attaches the replication configuration of the bucket to the scan cache when it has active rules.
-async fn attach_replication(app: &'static AppState, ctx: &Ctx, cache: &mut DataUsageCache) {
-    let Ok((replication_config, _)) = app.buckets.bucket_metadata_sys.get_replication_config(ctx, &cache.info.name).await else { return };
+async fn attach_replication(buckets: &'static BucketsState, repl: &'static ReplState, ctx: &Ctx, cache: &mut DataUsageCache) {
+    let Ok((replication_config, _)) = buckets.bucket_metadata_sys.get_replication_config(ctx, &cache.info.name).await else { return };
     if !replication_config.has_active_rules("", true) {
         return;
     }
-    if let Some(targets) = app.repl.bucket_target_sys.clone().and_then(|registry| registry.list_bucket_targets(ctx, &cache.info.name).ok()) {
+    if let Some(targets) = repl.bucket_target_sys.clone().and_then(|registry| registry.list_bucket_targets(ctx, &cache.info.name).ok()) {
         cache.info.replication = ReplicationConfig { config: Some((*replication_config).clone()), remotes: Some(targets) };
     }
 }
@@ -242,7 +242,7 @@ async fn scan_bucket_on_drive(app: &'static AppState, drive: &Arc<XlStorage>, ct
     // Check if the current bucket has a configured lifecycle policy
     attach_lifecycle(&app.ilm, &mut cache).await;
     // Check if the current bucket has replication configuration
-    attach_replication(app, ctx, &mut cache).await;
+    attach_replication(&app.buckets, &app.repl, ctx, &mut cache).await;
 
     // Check if bucket is object locked.
     let object_lock = app.buckets.bucket_object_lock_sys.get_value(&cache.info.name).await.inspect_err(|error| scanner_log_once_if(ctx, Some(error), &cache.info.name, &[]))?;

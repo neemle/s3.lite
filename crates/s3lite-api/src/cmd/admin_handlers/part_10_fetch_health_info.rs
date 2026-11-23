@@ -371,7 +371,7 @@ impl HealthCollector {
         let local = collect_local_metrics(self.app, types.clone(), &CollectMetricsOpts::default()).await;
         metrics.merge(Some(&local));
         let remote_ctx = self.ctx.with_timeout(Duration::from_secs(1) / 2);
-        let remote = collect_remote_metrics(self.app, &remote_ctx, types.clone(), &CollectMetricsOpts::default()).await;
+        let remote = collect_remote_metrics(&self.app.notify, &self.app.rt, &remote_ctx, types.clone(), &CollectMetricsOpts::default()).await;
         remote_ctx.cancel();
         metrics.merge(Some(&remote));
         for host in metrics.realtime_metrics.hosts.iter_mut() {

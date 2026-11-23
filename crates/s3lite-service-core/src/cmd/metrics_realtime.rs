@@ -224,11 +224,11 @@ pub async fn collect_local_disks_metrics(infra: &InfraState, disks: &HashSet<Str
     metrics
 }
 
-pub async fn collect_remote_metrics(app: &AppState, ctx: &Ctx, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
-    if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+pub async fn collect_remote_metrics(notify: &NotifyState, rt: &RuntimeState, ctx: &Ctx, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
+    if !rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return RealtimeMetrics::default();
     }
-    let all = app.notify.notification_sys.get_metrics(ctx, types, options.clone()).await;
+    let all = notify.notification_sys.get_metrics(ctx, types, options.clone()).await;
     merge_reports(&all)
 }
 

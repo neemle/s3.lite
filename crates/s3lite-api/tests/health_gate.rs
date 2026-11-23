@@ -34,7 +34,7 @@ fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
 #[test]
 fn no_object_layer_cluster_probes_answer_503_offline() {
     assert!(fresh().infra.object_layer().is_none());
-    assert!(check_health(fresh()).is_err());
+    assert!(check_health(&fresh().buckets, &fresh().iam, &fresh().infra).is_err());
     for path in ["/minio/health/cluster", "/minio/health/cluster/read"] {
         assert_eq!(probe("GET", path, false), (503, "offline".to_string()), "{path}");
     }

@@ -16,8 +16,8 @@ impl NotificationSys {
         }).await;
         log_peer_errors(ctx, &errs);
         locks_resp.push(Some(PeerLocks {
-            addr: get_host_name(&self.app.rt, host),
-            locks: self.app.infra.lock_server.dup_lock_map(),
+            addr: get_host_name(&self.deps.runtime, host),
+            locks: self.deps.infrastructure.lock_server.dup_lock_map(),
         }));
         locks_resp
     }
@@ -34,13 +34,13 @@ impl NotificationSys {
 
     // DeleteBucketMetadata - calls DeleteBucketMetadata call on all peers
     pub async fn delete_bucket_metadata(&self, ctx: &Ctx, bucket_name: &str) {
-        current_replication_stats(&self.app.repl).delete(bucket_name);
-        self.app.buckets.bucket_metadata_sys.remove_entries(&[bucket_name.to_string()]);
-        self.app.repl.bucket_target_sys.delete(bucket_name);
-        self.app.notify.event_notifier.remove_notification(bucket_name);
-        self.app.tele.bucket_conn_stats.delete(bucket_name);
-        self.app.tele.bucket_http_stats.delete(bucket_name);
-        self.app.infra.metacache().delete_bucket_cache(bucket_name).await;
+        current_replication_stats(&self.deps.replication).delete(bucket_name);
+        self.deps.bucket_systems.bucket_metadata_sys.remove_entries(&[bucket_name.to_string()]);
+        self.deps.replication.bucket_target_sys.delete(bucket_name);
+        self.deps.notifications.event_notifier.remove_notification(bucket_name);
+        self.deps.telemetry.bucket_conn_stats.delete(bucket_name);
+        self.deps.telemetry.bucket_http_stats.delete(bucket_name);
+        self.deps.infrastructure.metacache().delete_bucket_cache(bucket_name).await;
 
         let bucket_name = bucket_name.to_string();
         let errs = self.call_peers(ctx, with_n_peers(self.peer_clients.len()), move |client, ctx| {
@@ -57,7 +57,7 @@ impl NotificationSys {
             .await;
         log_peer_errors(ctx, &errs);
 
-        let replication_stats_list = current_replication_stats(&self.app.repl).get_all();
+        let replication_stats_list = current_replication_stats(&self.deps.replication).get_all();
         let mut bucket_stats_map = BucketStatsMap {
             stats: HashMap::with_capacity(replication_stats_list.len()),
             timestamp: utc_now(),
@@ -65,7 +65,7 @@ impl NotificationSys {
         for (bucket, bucket_replication_stats) in replication_stats_list.iter() {
             bucket_stats_map.stats.insert(bucket.clone(), BucketStats {
                 replication_stats: bucket_replication_stats.clone(),
-                proxy_stats: current_replication_stats(&self.app.repl).get_proxy_stats(bucket),
+                proxy_stats: current_replication_stats(&self.deps.replication).get_proxy_stats(bucket),
                 ..Default::default()
             });
         }
@@ -82,7 +82,7 @@ impl NotificationSys {
             Box::pin(async move { client.get_bucket_stats(&ctx, &bucket_name).await })
         }).await;
         log_peer_errors(ctx, &errs);
-        if let Some(state) = self.app.repl.replication_stats.clone() {
+        if let Some(state) = self.deps.replication.replication_stats.clone() {
             bucket_stats.push(BucketStats {
                 replication_stats: state.get_value(bucket_name),
                 queue_stats: ReplicationQueueStats { nodes: vec![state.get_node_queue_stats(bucket_name)], ..Default::default() },
@@ -99,7 +99,7 @@ impl NotificationSys {
             .collect_from_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), |client, ctx| Box::pin(async move { client.get_sr_metrics(&ctx).await }))
             .await;
         log_peer_errors(ctx, &errs);
-        site_stats.push(current_replication_stats(&self.app.repl).get_sr_metrics_for_node());
+        site_stats.push(current_replication_stats(&self.deps.replication).get_sr_metrics_for_node());
         site_stats
     }
 
@@ -123,7 +123,7 @@ impl NotificationSys {
     // StopRebalance notifies all s3.lite nodes to signal any ongoing rebalance
     // goroutine to stop.
     pub async fn stop_rebalance(&self, ctx: &Ctx) {
-        let Some(_obj_api) = self.app.infra.object_layer() else {
+        let Some(_obj_api) = self.deps.infrastructure.object_layer() else {
             internal_log_if(ctx, Some(&anyhow::Error::new(PeerError::ServerNotInitialized)), &[]);
             return;
         };
@@ -131,7 +131,7 @@ impl NotificationSys {
         let errs = self.call_peers(ctx, with_n_peers(self.peer_clients.len()), |client, ctx| Box::pin(async move { client.stop_rebalance(&ctx).await })).await;
         log_peer_errors(ctx, &errs);
 
-        if let Some(pools) = self.app.infra.pools.clone() {
+        if let Some(pools) = self.deps.infrastructure.pools.clone() {
             let _ = pools.stop_rebalance(); // Go ignores the returned error
         }
     }

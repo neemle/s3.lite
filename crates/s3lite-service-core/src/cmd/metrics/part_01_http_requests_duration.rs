@@ -55,10 +55,10 @@ pub fn srv_samples(app: &'static AppState) -> Vec<prom::Sample> {
     let mut out = Vec::new();
     storage_metrics_prometheus(app, &mut out);
     node_health_metrics_prometheus(&app.notify, &mut out);
-    bucket_usage_metrics_prometheus(app, &mut out);
+    bucket_usage_metrics_prometheus(&app.infra, &app.repl, &mut out);
     network_metrics_prometheus(tele, &mut out);
     http_metrics_prometheus(tele, &mut out);
-    healing_metrics_prometheus(app, &mut out);
+    healing_metrics_prometheus(&app.heal, &mut out);
     out
 }
 
@@ -72,8 +72,8 @@ pub fn node_health_metrics_prometheus(notify: &NotifyState, out: &mut Vec<prom::
 
 // collects healing specific metrics for s3.lite instance in Prometheus specific format
 // and sends to given channel
-pub fn healing_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
-    let Some(bg_seq) = app.heal.background_view.as_ref() else { return };
+pub fn healing_metrics_prometheus(heal: &HealState, out: &mut Vec<prom::Sample>) {
+    let Some(bg_seq) = heal.background_view.as_ref() else { return };
     if !bg_seq.is_running() {
         return;
     }
@@ -135,8 +135,8 @@ pub fn network_metrics_prometheus(tele: &TeleState, out: &mut Vec<prom::Sample>)
 
 // Populates prometheus with bucket usage metrics, this metrics
 // is only enabled if scanner is enabled.
-pub fn bucket_usage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
-    let obj_layer = app.infra.object_layer();
+pub fn bucket_usage_metrics_prometheus(infra: &InfraState, repl: &ReplState, out: &mut Vec<prom::Sample>) {
+    let obj_layer = infra.object_layer();
     // Service not initialized yet
     let Some(obj_layer) = obj_layer else { return };
 
@@ -150,7 +150,7 @@ pub fn bucket_usage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sampl
     }
 
     for (bucket, usage_info) in &data_usage_info.buckets_usage {
-        let stat = s3lite_rt::block_on(app.repl.replication_stats.svc_arc().unwrap().get_latest_replication_stats(bucket));
+        let stat = s3lite_rt::block_on(repl.replication_stats.svc_arc().unwrap().get_latest_replication_stats(bucket));
         // Total space used by bucket
         out.push(SampleFamily::new(BUCKET_NAMESPACE, "usage", "size", "Total bucket size").labelled(&["bucket"]).gauge(usage_info.size as f64, &[bucket]));
         out.push(SampleFamily::new(BUCKET_NAMESPACE, "objects", "count", "Total number of objects in a bucket").labelled(&["bucket"]).gauge(usage_info.objects_count as f64, &[bucket]));

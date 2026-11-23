@@ -1,6 +1,8 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-iam.go (83 lines)
 #![warn(unused_must_use)]
 
+use s3lite_service_core::cmd::IamState;
+use s3lite_service_core::cmd::ReplState;
 use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::MetricDescriptor;
 use s3lite_service_core::cmd::MetricValues;
@@ -44,29 +46,29 @@ pub(crate) static REVOCATION_HEAL_DURATION_MILLIS_MD: LazyLock<MetricDescriptor>
 pub(crate) static REVOCATION_HEAL_LAST_SUCCESS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(REVOCATION_HEAL_LAST_SUCCESS, "Unix timestamp of the last successful IAM revocation convergence pass.", &[]));
 
 /// loadClusterIAMMetrics - `MetricsLoaderFn` for cluster IAM metrics.
-pub(crate) fn load_cluster_iam_metrics(app: &AppState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_cluster_iam_metrics(iam: &IamState, repl: &ReplState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     // The store exists once the IAM is initialized.
-    if let Some(count) = app.iam.iam_sys.revocation_record_count() {
+    if let Some(count) = iam.iam_sys.revocation_record_count() {
         metrics.set(REVOCATION_RECORDS, count as f64, &[]);
     }
-    metrics.set(REVOCATION_HEAL_FAILURES, app.repl.site_replication_sys.iam_revision_metrics().heal_failures.load(Ordering::SeqCst) as f64, &[]);
-    metrics.set(REVOCATION_HEAL_DURATION_MILLIS, app.repl.site_replication_sys.iam_revision_metrics().heal_duration_millis.load(Ordering::SeqCst) as f64, &[]);
-    metrics.set(REVOCATION_HEAL_LAST_SUCCESS, app.repl.site_replication_sys.iam_revision_metrics().heal_last_success.load(Ordering::SeqCst) as f64, &[]);
-    metrics.set(LAST_SYNC_DURATION_MILLIS, app.iam.iam_sys.last_refresh_duration_milliseconds() as f64, &[]);
+    metrics.set(REVOCATION_HEAL_FAILURES, repl.site_replication_sys.iam_revision_metrics().heal_failures.load(Ordering::SeqCst) as f64, &[]);
+    metrics.set(REVOCATION_HEAL_DURATION_MILLIS, repl.site_replication_sys.iam_revision_metrics().heal_duration_millis.load(Ordering::SeqCst) as f64, &[]);
+    metrics.set(REVOCATION_HEAL_LAST_SUCCESS, repl.site_replication_sys.iam_revision_metrics().heal_last_success.load(Ordering::SeqCst) as f64, &[]);
+    metrics.set(LAST_SYNC_DURATION_MILLIS, iam.iam_sys.last_refresh_duration_milliseconds() as f64, &[]);
     // Go: (*AuthNPlugin)(nil).Metrics() returns empty metrics when no plugin is configured
-    let plugin_auth_n_metrics = app.iam.auth_n_plugin.as_ref().map_or_default(|plugin| plugin.metrics());
+    let plugin_auth_n_metrics = iam.auth_n_plugin.as_ref().map_or_default(|plugin| plugin.metrics());
     metrics.set(PLUGIN_AUTHN_SERVICE_FAILED_REQUESTS_MINUTE, plugin_auth_n_metrics.failed_requests as f64, &[]);
     metrics.set(PLUGIN_AUTHN_SERVICE_LAST_FAIL_SECONDS, plugin_auth_n_metrics.last_unreachable_secs, &[]);
     metrics.set(PLUGIN_AUTHN_SERVICE_LAST_SUCC_SECONDS, plugin_auth_n_metrics.last_reachable_secs, &[]);
     metrics.set(PLUGIN_AUTHN_SERVICE_SUCC_AVG_RTT_MS_MINUTE, plugin_auth_n_metrics.avg_succ_rtt_ms, &[]);
     metrics.set(PLUGIN_AUTHN_SERVICE_SUCC_MAX_RTT_MS_MINUTE, plugin_auth_n_metrics.max_succ_rtt_ms, &[]);
     metrics.set(PLUGIN_AUTHN_SERVICE_TOTAL_REQUESTS_MINUTE, plugin_auth_n_metrics.total_requests as f64, &[]);
-    let last_sync_time = app.iam.iam_sys.last_refresh_time_unix_nano();
+    let last_sync_time = iam.iam_sys.last_refresh_time_unix_nano();
     if last_sync_time != 0 {
         let now_nano = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
         metrics.set(SINCE_LAST_SYNC_MILLIS, (now_nano.wrapping_sub(last_sync_time) / 1_000_000) as f64, &[]);
     }
-    metrics.set(SYNC_FAILURES, app.iam.iam_sys.total_refresh_failures() as f64, &[]);
-    metrics.set(SYNC_SUCCESSES, app.iam.iam_sys.total_refresh_successes() as f64, &[]);
+    metrics.set(SYNC_FAILURES, iam.iam_sys.total_refresh_failures() as f64, &[]);
+    metrics.set(SYNC_SUCCESSES, iam.iam_sys.total_refresh_successes() as f64, &[]);
     Ok(())
 }
