@@ -1,4 +1,5 @@
 //! Bucket configurations changed on one site arrive on the other through the bucket metadata hook.
+use std::sync::Arc;
 use crate::fixture::{Linked, linked, make_bucket, rpc, system};
 use base64::Engine;
 use s3lite_ctx::Ctx;
@@ -37,8 +38,8 @@ async fn cors_xml(site: &SiteNode) -> Option<String> {
     Some(String::from_utf8(xml).unwrap()).filter(|document| !document.is_empty())
 }
 
-fn metadata(site: &SiteNode) -> &s3lite_services::cmd::BucketMetadataSys {
-    &site.server.app.buckets.bucket_metadata_sys
+fn metadata(site: &SiteNode) -> Arc<s3lite_services::cmd::BucketMetadataSys> {
+    s3lite_services::cmd::concrete_bucket_metadata_sys(&site.server.app.buckets.bucket_metadata_sys)
 }
 
 #[tokio::test(flavor = "multi_thread")]

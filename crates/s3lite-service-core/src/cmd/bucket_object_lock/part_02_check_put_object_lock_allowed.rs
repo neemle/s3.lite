@@ -1,5 +1,3 @@
-use crate::cmd::BucketMetaSlot;
-use crate::cmd::BucketObjectLockSys;
 use s3lite_ports::cmd::GetObjectInfoFn;
 use anyhow::Result;
 use crate::cmd::replica_stored_object_info;
@@ -11,10 +9,7 @@ use s3lite_ctx::Ctx;
 
 
 
-// NewBucketObjectLockSys returns initialized BucketObjectLockSys
-pub fn new_bucket_object_lock_sys_over(metadata: BucketMetaSlot) -> BucketObjectLockSys {
-    BucketObjectLockSys { meta: metadata }
-}
+
 
 
 

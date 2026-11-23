@@ -1,9 +1,9 @@
 //! Items lowered out of `cmd/bucket_metadata_sys/part_01_time_is_zero` so that the crates form a DAG (services split, phase A).
 
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use crate::cmd::lock_bucket_metadata;
+use crate::cmd::BucketConfigChange;
+use crate::cmd::BucketMetadataUpdate;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_state::Svc;
-use crate::cmd::BucketsState;
 use crate::cmd::load_bucket_metadata_parse;
 use crate::cmd::ReplState;
 use crate::cmd::NotifyState;
@@ -11,12 +11,10 @@ use crate::cmd::BucketMetadata;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::BUCKET_LIFECYCLE_CONFIG;
-use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use crate::cmd::BUCKET_NOTIFICATION_CONFIG;
 use crate::cmd::BUCKET_REPLICATION_CONFIG;
 use crate::cmd::BUCKET_TARGETS_FILE;
 use s3lite_types::cmd::BucketOptions;
-use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use anyhow::Error;
 use std::collections::HashMap;
 use s3lite_types::domain::types::PeerError;
@@ -62,7 +60,6 @@ pub struct BucketMetadataSysData {
 // The loads of bucket metadata in flight: concurrent readers of one bucket share the load of the first.
 pub type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3lite_errkit::Shared>)>;
 
-pub type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
 
 // BucketMetadataSys captures all bucket metadata for a given cluster.
 pub struct BucketMetadataSys {
@@ -146,49 +143,6 @@ impl BucketMetadataSys {
             sys.clear_load_failure(bucket);
             drop(sys);
         }
-    }
-}
-
-// bucketMetadataUpdate returns the committed snapshot to the caller. meta and
-// updatedAt hold the saved state only when changed is true. Local writes always
-// change state, because localBucketConfigUpdatedAt is strictly greater than the
-// current field time, so their handlers can broadcast meta without rechecking.
-#[derive(Default, Clone)]
-pub struct BucketMetadataUpdate {
-    pub meta: BucketMetadata,
-    pub updated_at: Timestamp,
-    pub changed: bool,
-}
-
-/// One change of a configuration file of a bucket, as the update of the bucket metadata takes it.
-#[derive(Debug, Clone)]
-pub struct BucketConfigChange<'change> {
-    pub bucket: &'change str,
-    pub file: &'change str,
-    pub data: Vec<u8>,
-    /// Whether the parsed configurations are built while the metadata loads for the change.
-    pub parse: bool,
-    /// Whether the data is derived from the stored lifecycle document: what remains of it after a deletion.
-    pub lifecycle_delete: bool,
-    /// The time stamp a site replication event carries.
-    pub source_time: Option<Timestamp>,
-}
-
-impl<'change> BucketConfigChange<'change> {
-    pub fn new(bucket: &'change str, file: &'change str, data: Vec<u8>) -> Self {
-        Self { bucket, file, data, parse: true, lifecycle_delete: false, source_time: None }
-    }
-
-    /// The parsed configurations are not built for the change.
-    pub fn unparsed(mut self) -> Self {
-        self.parse = false;
-        self
-    }
-
-    /// The change comes from a site replication event with this time stamp.
-    pub fn at_source_time(mut self, source_time: Timestamp) -> Self {
-        self.source_time = Some(source_time);
-        self
     }
 }
 
@@ -350,29 +304,6 @@ impl BucketMetadataSys {
         self.set(&metadata.name, metadata.clone());
         Ok(())
     }
-}
-
-pub async fn lock_bucket_metadata(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
-    lock_bucket_metadata_with_timeout(&app.buckets, ctx, object_api, bucket, &app.infra.operation_timeout).await
-}
-
-pub async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &DynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
-    let lock = object_api.new_ns_lock(object_api.sys_dirs().meta(), &[&path_join(&[BUCKET_META_PREFIX, bucket, "metadata.lock"])]);
-    if let Some(hook) = buckets.lock_bucket_metadata_acquire_hook.load_full() {
-        (*hook)(bucket);
-    }
-    let lkctx = lock.get_lock(ctx, timeout).await?;
-    let ctx = lkctx.context().with_value(BucketMetadataLockedBucket(bucket.to_string()));
-    Ok((ctx, Box::new(move || lock.unlock_exclusive(lkctx))))
-}
-
-/// Context value: the bucket whose metadata lock the context holds.
-#[derive(Clone, Debug)]
-pub struct BucketMetadataLockedBucket(pub String);
-
-pub fn bucket_metadata_lock_held(ctx: &Ctx, bucket: &str) -> bool {
-    let locked_bucket = ctx.value::<BucketMetadataLockedBucket>().map_or_default(|locked| locked.0);
-    locked_bucket == bucket
 }
 
 impl BucketMetadataSys {

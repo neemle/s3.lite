@@ -41,7 +41,7 @@ pub async fn normal_scan(server: &TestServer) -> DataUsageInfo {
 }
 
 pub fn metadata_of(server: &TestServer) -> Arc<BucketMetadataSys> {
-    server.app.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system")
+    concrete_bucket_metadata_sys(&server.app.buckets.bucket_metadata_sys)
 }
 
 /// The rules (the `Rule` elements) become the lifecycle configuration of the bucket.

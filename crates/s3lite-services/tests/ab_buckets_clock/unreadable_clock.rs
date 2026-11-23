@@ -21,7 +21,7 @@ fn broken_clock() {
 }
 
 fn metadata_sys(server: &TestServer) -> Arc<BucketMetadataSys> {
-    server.app.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system")
+    concrete_bucket_metadata_sys(&server.app.buckets.bucket_metadata_sys)
 }
 
 fn lock_with_default_retention(mode: &str, days: u32) -> String {

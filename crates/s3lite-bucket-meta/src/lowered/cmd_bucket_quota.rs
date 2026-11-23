@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_quota` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::get_bucket_quota_size;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_types::cmd::BucketQuotaExceeded;
@@ -13,13 +14,11 @@ use s3lite_types::cmd::OperationTimedOut;
 use s3lite_types::domain::types::PeerError;
 use anyhow::Result;
 use anyhow::anyhow;
-use crate::cmd::internal_log_if;
 use crate::cmd::internal_log_once_if;
 use crate::cmd::load_data_usage_from_backend;
 use s3lite_ctx::Ctx;
 use s3lite_admin_types as admin_types;
 use s3lite_kernel::domain::kernel::cachevalue;
-use crate::internal::logger;
 
 // BucketQuotaSys - map of bucket and quota configuration.
 pub struct BucketQuotaSys {
@@ -38,17 +37,6 @@ impl BucketQuotaSys {
         let (config, _) = self.meta.get_quota_config(ctx, bucket_name).await?;
         Ok(config)
     }
-}
-
-// getBucketQuotaSize returns the effective enforced hard-quota size.
-pub fn get_bucket_quota_size(quota: Option<&admin_types::BucketQuota>) -> u64 {
-    let Some(quota) = quota.filter(|candidate| candidate.type_ == admin_types::HARD_QUOTA) else {
-        return 0;
-    };
-    if quota.size > 0 {
-        return quota.size;
-    }
-    quota.quota
 }
 
 impl BucketQuotaSys {
@@ -76,20 +64,6 @@ impl BucketQuotaSys {
             }
         }
     }
-}
-
-// parseBucketQuota parses BucketQuota from json
-// TODO(port): Go returns (quotaCfg, err) with both populated; Rust returns Result<BucketQuota>.
-pub fn parse_bucket_quota(_bucket: &str, data: &[u8]) -> Result<admin_types::BucketQuota> {
-    let quota_cfg: admin_types::BucketQuota = serde_json::from_slice(data)?;
-    if !quota_cfg.is_valid() {
-        if quota_cfg.type_ == "fifo" {
-            internal_log_if(&GLOBAL_CONTEXT, anyhow!("Detected older 'fifo' quota config, 'fifo' feature is removed and not supported anymore. Please clear your quota configs using 'mc quota clear alias/bucket' and use 'mc ilm add' for expiration of objects"), &[logger::WARNING_KIND]);
-            return Err(anyhow!("invalid quota type 'fifo'"));
-        }
-        return Err(anyhow!("Invalid quota config {quota_cfg:#?}"));
-    }
-    Ok(quota_cfg)
 }
 
 impl BucketQuotaSys {

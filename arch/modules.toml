@@ -347,7 +347,7 @@ modules = [
 
 [crates.s3lite-bucket-meta]
 zone = "application"
-cargo = "s3lite-service-core"
+cargo = "s3lite-bucket-meta"
 description = "BucketMetadataSys and the per-bucket config subsystems"
 modules = [
   "cmd::bucket_encryption", "cmd::bucket_metadata", "cmd::bucket_metadata_gen",

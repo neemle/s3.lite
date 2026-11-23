@@ -51,7 +51,7 @@ pub async fn server_with_bucket(tag: &str) -> TestServer {
 }
 
 pub fn metadata_sys(server: &TestServer) -> Arc<BucketMetadataSys> {
-    server.app.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system")
+    concrete_bucket_metadata_sys(&server.app.buckets.bucket_metadata_sys)
 }
 
 /// Stores a file under the system volume of the deployment, as the legacy and the current writers did.

@@ -17,6 +17,7 @@ pub mod cmd {
     pub use s3lite_metrics::*;
     pub use s3lite_tier::*;
     pub use s3lite_iam::*;
+    pub use s3lite_bucket_meta::*;
     pub use s3lite_notify_svc::*;
     pub use s3lite_site_repl::*;
     pub use s3lite_replication::*;

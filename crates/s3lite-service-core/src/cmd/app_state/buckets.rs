@@ -21,16 +21,16 @@ s3lite_state::state_struct! {
         /// Was `static bucketStorageCache`.
         pub bucket_storage_cache: LazyLock<Arc<cachevalue::Cache<DataUsageInfo>>> = LazyLock::new(cachevalue::new::<DataUsageInfo>);
         /// Was `static globalBucketMetadataSys`.
-        pub bucket_metadata_sys: Svc<BucketMetadataSys> = Svc::new();
+        pub bucket_metadata_sys: Svc<dyn BucketMetadataHandle> = Svc::new();
         /// Was `static globalBucketObjectLockSys`.
-        pub bucket_object_lock_sys: Svc<BucketObjectLockSys> = Svc::new();
+        pub bucket_object_lock_sys: Svc<dyn BucketObjectLockHandle> = Svc::new();
         /// Was `static globalBucketQuotaSys`.
-        pub bucket_quota_sys: Svc<BucketQuotaSys> = Svc::new();
+        pub bucket_quota_sys: Svc<dyn BucketQuotaHandle> = Svc::new();
         /// Was `static globalBucketSSEConfigSys`.
-        pub bucket_sse_config_sys: Svc<BucketSSEConfigSys> = Svc::new();
+        pub bucket_sse_config_sys: Svc<dyn BucketSseConfigHandle> = Svc::new();
         /// Was `static globalBucketVersioningSys`.
-        pub bucket_versioning_sys: Svc<BucketVersioningSys> = Svc::new();
+        pub bucket_versioning_sys: Svc<dyn BucketVersioningHandle> = Svc::new();
         /// Was `static globalPolicySys`.
-        pub policy_sys: Svc<PolicySys> = Svc::new();
+        pub policy_sys: Svc<dyn PolicySysHandle> = Svc::new();
     }
 }

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 pub trait SrDepsPorts {
     fn iam_sys(&self) -> &'static Svc<dyn IamHandle>;
-    fn bucket_metadata_sys(&self) -> &'static Svc<BucketMetadataSys>;
+    fn bucket_metadata_sys(&self) -> &'static Svc<dyn BucketMetadataHandle>;
     fn notification_sys(&self) -> &'static Svc<dyn NotificationHandle>;
     fn dns_config(&self) -> &'static Svc<dyn crate::internal::config::dns::Store>;
     fn object_layer(&self) -> Option<Arc<dyn s3lite_ports::ports::object::ObjectLayer>>;
@@ -15,7 +15,7 @@ impl SrDepsPorts for SrDeps {
     fn iam_sys(&self) -> &'static Svc<dyn IamHandle> {
         &self.iam.iam_sys
     }
-    fn bucket_metadata_sys(&self) -> &'static Svc<BucketMetadataSys> {
+    fn bucket_metadata_sys(&self) -> &'static Svc<dyn BucketMetadataHandle> {
         &self.buckets.bucket_metadata_sys
     }
     fn notification_sys(&self) -> &'static Svc<dyn NotificationHandle> {

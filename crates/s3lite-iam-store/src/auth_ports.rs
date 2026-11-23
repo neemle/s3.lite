@@ -16,7 +16,7 @@ pub trait AuthPorts<'a> {
     fn notification_sys(&self) -> &'a Svc<dyn NotificationHandle>;
     fn site_replication_sys(&self) -> &'a LazyLock<Svc<dyn SiteReplicationHandle>>;
     fn site_replicator_cred(&self) -> &'a LazyLock<SiteReplicatorCred>;
-    fn policy_sys(&self) -> &'a Svc<PolicySys>;
+    fn policy_sys(&self) -> &'a Svc<dyn PolicySysHandle>;
     fn local_node_name(&self) -> &'a LazyLock<PLRwLock<String>>;
     fn is_dist_erasure(&self) -> &'a AtomicBool;
     fn kms(&self) -> &'a Svc<crate::internal::kms::KMS>;
@@ -44,7 +44,7 @@ impl<'a> AuthPorts<'a> for AuthCtx<'a> {
     fn site_replicator_cred(&self) -> &'a LazyLock<SiteReplicatorCred> {
         &self.repl.site_replicator_cred
     }
-    fn policy_sys(&self) -> &'a Svc<PolicySys> {
+    fn policy_sys(&self) -> &'a Svc<dyn PolicySysHandle> {
         &self.buckets.policy_sys
     }
     fn local_node_name(&self) -> &'a LazyLock<PLRwLock<String>> {

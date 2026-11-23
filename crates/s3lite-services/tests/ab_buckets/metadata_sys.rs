@@ -331,7 +331,7 @@ async fn a_distributed_start_runs_the_refresh_loop_until_the_context_ends() {
     server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let sys = metadata_sys(&server);
     let background = ctx().child();
-    sys.init(&background, vec![BUCKET.to_string()]).await;
+    BucketMetadataSys::init(&sys, &background, vec![BUCKET.to_string()]).await;
     assert!(sys.get_value(BUCKET).1.is_ok());
     background.cancel();
     sys.refresh_buckets_metadata_loop(&background).await;
