@@ -1,6 +1,7 @@
 //! A v2 metrics group: it reports nothing while a service it depends on is not up, caches what it reads and hands out
 //! copies of its metrics.
 
+use s3lite_ctx::Ctx;
 use crate::cmd::*;
 use std::sync::atomic::Ordering;
 use super::*;

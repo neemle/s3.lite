@@ -22,7 +22,6 @@ use crate::internal::event;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use std::collections::HashMap;
 use std::sync::Arc;
-use super::*;
 
 /// One batch of noncurrent-version expiries of a bucket: the lifecycle events that decided them and where the outcome goes.
 pub struct ExpiryBatch<'a> {

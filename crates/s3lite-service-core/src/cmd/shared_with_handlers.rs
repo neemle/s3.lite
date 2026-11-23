@@ -3,10 +3,8 @@
 #![warn(unused_must_use)]
 use bytes::Bytes;
 use super::*;
-use crate::cmd::DailyAllTierStats;
 use serde::Deserialize;
 use crate::cmd::LockRequesterInfo;
-use crate::cmd::MetricV2;
 use crate::cmd::RealtimeMetrics;
 use crate::cmd::ReqHead;
 use anyhow::Result;

@@ -4,7 +4,6 @@ use crate::cmd::Loader;
 use crate::cmd::MetricDescriptor;
 use crate::cmd::MetricsGroup;
 use crate::cmd::MetricsLoaderFn;
-use crate::cmd::SendMutexPointer;
 
 /// NewMetricsGroup creates a new MetricsGroup. To create a metrics group for
 /// metrics with a `bucket` dimension (label), use `NewBucketMetricsGroup`.

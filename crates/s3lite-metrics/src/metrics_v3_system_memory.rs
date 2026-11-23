@@ -10,7 +10,7 @@ use s3lite_service_core::cmd::MEM_TOTAL;
 use s3lite_service_core::cmd::MEM_USED;
 use s3lite_service_core::cmd::MEM_USED_PERC;
 use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::new_gauge_md;
+use crate::new_gauge_md;
 use std::sync::LazyLock;
 
 

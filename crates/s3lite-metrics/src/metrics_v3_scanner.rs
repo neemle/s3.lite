@@ -10,8 +10,8 @@ use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanBucketDrive;
 use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanFolder;
 use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanObject;
 use s3lite_service_core::cmd::metrics_log_if;
-use s3lite_service_core::cmd::new_counter_md;
-use s3lite_service_core::cmd::new_gauge_md;
+use crate::new_counter_md;
+use crate::new_gauge_md;
 use s3lite_time::Timestamp;
 
 use s3lite_ctx::Ctx;

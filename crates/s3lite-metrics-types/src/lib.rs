@@ -14,10 +14,10 @@ mod cmd {
 /// The `internal` namespace of the moved files, from the crates below.
 mod internal {
     
-    pub use s3lite_bucket_rules::internal::event;
     
-    pub use s3lite_crypto::internal::crypto;
-    pub use s3lite_crypto::internal::kms;
+    
+    
+    
     
     
     pub use s3lite_http::internal::http;
@@ -27,14 +27,6 @@ mod internal {
     
 }
 
-mod prelude;
-use s3lite_msgp as msgp;
-use s3lite_host_ports::{HostPorts, HubAny};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_state::Svc;
-use s3lite_types::cmd::BucketUsageInfo;
-use s3lite_types::cmd::{ObjectExistsAsDirectory, ObjectInfo};
-use s3lite_admin_types as admin_types;
 
 mod http_stats_part_01_conn_stats;
 pub use http_stats_part_01_conn_stats::*;
@@ -69,3 +61,5 @@ pub use metrics_group_v2::*;
 
 // Grid payload codecs of the metric values (the transport crate owns `RoundTripper` but must not name these types).
 s3lite_grid::impl_round_tripper_msgp!(MetricV2, DailyAllTierStats);
+pub mod resource_metric_types;
+pub use resource_metric_types::*;

@@ -8,8 +8,8 @@ use s3lite_service_core::cmd::MetricsCache;
 use s3lite_types::cmd::ReplQNodeStats;
 use anyhow::Result;
 use s3lite_types::cmd::TOTAL;
-use s3lite_service_core::cmd::new_counter_md;
-use s3lite_service_core::cmd::new_gauge_md;
+use crate::new_counter_md;
+use crate::new_gauge_md;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 

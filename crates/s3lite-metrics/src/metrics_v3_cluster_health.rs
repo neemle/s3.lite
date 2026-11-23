@@ -9,7 +9,7 @@ use s3lite_service_core::cmd::get_total_capacity;
 use s3lite_service_core::cmd::get_total_capacity_free;
 use s3lite_service_core::cmd::get_total_usable_capacity;
 use s3lite_service_core::cmd::get_total_usable_capacity_free;
-use s3lite_service_core::cmd::new_gauge_md;
+use crate::new_gauge_md;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 

@@ -4,6 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use crate::admin_types;
+use s3lite_promkit as prom;
 use crate::internal::pubsub;
 use parking_lot::RwLock as PLRwLock;
 
@@ -43,7 +44,7 @@ s3lite_state::state_struct! {
         /// Was `static latestDriveStatsMu`.
         pub latest_drive_stats_mu: PLRwLock<()> = PLRwLock::new(());
         /// Was `static resourceCollector`.
-        pub resource_collector: LazyLock<PLRwLock<Option<Arc<SrvResourceCollector>>>> = LazyLock::new(|| PLRwLock::new(None));
+        pub resource_collector: LazyLock<PLRwLock<Option<Arc<dyn prom::SampleSource>>>> = LazyLock::new(|| PLRwLock::new(None));
         /// Was `static resourceMetricsGroups`.
         pub resource_metrics_groups: LazyLock<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = LazyLock::new(|| PLRwLock::new(Vec::new()));
         /// resourceMetricsHelpMap maps metric name to its help string
@@ -55,13 +56,13 @@ s3lite_state::state_struct! {
         /// Was `static resourceMetricsMapMu`.
         pub resource_metrics_map_mu: PLRwLock<()> = PLRwLock::new(());
         /// Was `static bucketCollector`.
-        pub bucket_collector: LazyLock<PLRwLock<Option<Arc<SrvBucketCollector>>>> = LazyLock::new(|| PLRwLock::new(None));
+        pub bucket_collector: LazyLock<PLRwLock<Option<Arc<dyn prom::SampleSource>>>> = LazyLock::new(|| PLRwLock::new(None));
         /// Was `static bucketPeerMetricsGroups`.
         pub bucket_peer_metrics_groups: LazyLock<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = LazyLock::new(|| PLRwLock::new(Vec::new()));
         /// Was `static clusterCollector`.
-        pub cluster_collector: LazyLock<PLRwLock<Option<Arc<SrvClusterCollector>>>> = LazyLock::new(|| PLRwLock::new(None));
+        pub cluster_collector: LazyLock<PLRwLock<Option<Arc<dyn prom::SampleSource>>>> = LazyLock::new(|| PLRwLock::new(None));
         /// Was `static nodeCollector`.
-        pub node_collector: LazyLock<PLRwLock<Option<Arc<SrvNodeCollector>>>> = LazyLock::new(|| PLRwLock::new(None));
+        pub node_collector: LazyLock<PLRwLock<Option<Arc<dyn prom::SampleSource>>>> = LazyLock::new(|| PLRwLock::new(None));
         /// Was `static peerMetricsGroups`.
         pub peer_metrics_groups: LazyLock<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = LazyLock::new(|| PLRwLock::new(Vec::new()));
     }
