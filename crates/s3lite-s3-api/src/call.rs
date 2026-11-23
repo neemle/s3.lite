@@ -2,6 +2,7 @@
 //! host; never the body) and what the access hook learned about it (the operation, the caller). The envelope layer creates
 //! it before s3s sees the request and finishes it when the response body ended; the access hook (`IamAccess::check`) or an
 //! operation that authenticates by itself (POST object) fills in the identity in between.
+use s3lite_services::cmd::BucketsState;
 use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
@@ -49,7 +50,7 @@ impl Call {
         if self.prepared.set(prepared.clone()).is_err() {
             return;
         }
-        let stat_bucket = if counts_for_bucket(self.state, bucket) { bucket.to_string() } else { String::new() };
+        let stat_bucket = if counts_for_bucket(&self.state.buckets, bucket) { bucket.to_string() } else { String::new() };
         crate::stats::begin(self.state, api, &stat_bucket);
         let _ = self.tracked.set(Tracked { api: api.to_string(), stat_bucket });
     }
@@ -94,11 +95,11 @@ impl Call {
 }
 
 /// The per-bucket statistics count a request of an existing bucket (the check of `collectAPIStats`).
-fn counts_for_bucket(state: &AppState, bucket: &str) -> bool {
+fn counts_for_bucket(buckets: &BucketsState, bucket: &str) -> bool {
     if bucket.is_empty() || bucket == SYS_RESERVED_BUCKET {
         return false;
     }
-    let sys = state.buckets.bucket_metadata_sys.read();
+    let sys = buckets.bucket_metadata_sys.read();
     let Some(sys) = sys.as_ref() else { return false };
     let (metadata, error) = sys.get_value(bucket);
     error.is_ok() && metadata.created.timestamp() > -62_135_596_800

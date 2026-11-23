@@ -38,7 +38,7 @@ pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, options: &List
     for version in file_versions.versions.iter() {
         let object_info = version.to_object_info(&app.cfg, &options.bucket, &entry.name, versioned);
 
-        if queue_expiry(app, ctx, options, &object_info) {
+        if queue_expiry(&app.ilm, ctx, options, &object_info) {
             continue;
         } // queue version for replication upon expired restored copies if needed.
 
@@ -67,13 +67,13 @@ fn latest_is_expired(app: &'static AppState, ctx: &Ctx, options: &ListPathOption
 
 // Queues a version the lifecycle rules delete for expiry; true when it must not be queued for replication (a
 // restored copy still is).
-fn queue_expiry(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, object_info: &ObjectInfo) -> bool {
+fn queue_expiry(ilm: &'static IlmState, ctx: &Ctx, options: &ListPathOptions, object_info: &ObjectInfo) -> bool {
     let Some(lifecycle) = &options.lifecycle else { return false };
     let event = trigger_block_on(eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), object_info.clone()));
     if !event.action.delete() {
         return false;
     }
-    if let Some(expiry) = app.ilm.expiry_state_now() {
+    if let Some(expiry) = ilm.expiry_state_now() {
         expiry.enqueue_by_days(object_info.clone(), event.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS);
     }
     !event.action.delete_restored()

@@ -171,7 +171,7 @@ pub(crate) async fn cleanup_object_perf_bucket(app: &'static AppState, object_ap
         let _ = ObjectLayer::delete_object(&*object_api, &Ctx::background(), &bucket, &prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await;
     }
     if drop_perf_bucket {
-        delete_object_perf_bucket(app, &*object_api).await;
+        delete_object_perf_bucket(&app.repl, &*object_api).await;
     }
 }
 
@@ -194,11 +194,11 @@ pub(crate) async fn make_object_perf_bucket(app: &'static AppState, ctx: &Ctx, o
     Ok(bucket_exists)
 }
 
-pub(crate) async fn delete_object_perf_bucket(app: &'static AppState, object_api: &dyn ObjectLayer) {
+pub(crate) async fn delete_object_perf_bucket(repl: &'static ReplState, object_api: &dyn ObjectLayer) {
     // Go ignores the DeleteBucket result here.
     let _ = object_api.delete_bucket(&Ctx::background(), GLOBAL_OBJECT_PERF_BUCKET, DeleteBucketOptions {
         force: true,
-        sr_delete_op: get_sr_bucket_delete_op(app.repl.site_replication_sys.is_enabled()),
+        sr_delete_op: get_sr_bucket_delete_op(repl.site_replication_sys.is_enabled()),
         ..Default::default()
     }).await;
 }

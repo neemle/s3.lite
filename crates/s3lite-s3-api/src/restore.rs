@@ -168,7 +168,7 @@ async fn access_event(context: &Cx, bucket: &str, info: &ObjectInfo) -> EventArg
     EventArgs {
         bucket_name: bucket.to_string(),
         object: info.clone(),
-        req_params: event_params(context.state, &context.ctx, &context.head),
+        req_params: event_params(&context.state.cfg, &context.ctx, &context.head),
         user_agent: context.head.value("User-Agent"),
         host: handlers::get_source_ip(&context.head.source()),
         ..Default::default()

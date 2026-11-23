@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-usage.go (182 lines)
 #![warn(unused_must_use)]
+use s3lite_service_core::cmd::BucketsState;
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::cmd::BucketUsageInfo;
@@ -137,7 +138,7 @@ fn set_bucket_usage_metrics(metrics: &mut MetricValues, bucket: &str, usage: &Bu
 }
 
 /// loadClusterUsageBucketMetrics - `MetricsLoaderFn` to load bucket usage metrics.
-pub(crate) fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+pub(crate) fn load_cluster_usage_bucket_metrics(buckets: &BucketsState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
     let Ok(data_usage_info) = cache.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
         return Ok(());
     };
@@ -151,7 +152,7 @@ pub(crate) fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, metri
     metrics.set(USAGE_SINCE_LAST_UPDATE_SECONDS, (Timestamp::now() - data_usage_info.last_update).to_std().unwrap_or_default().as_nanos() as f64, &[]);
 
     for (bucket, usage) in &data_usage_info.buckets_usage {
-        set_usage_of_bucket(ctx, metrics, (bucket, usage), s3lite_rt::block_on(app.buckets.bucket_quota_sys.get_value(ctx, bucket)));
+        set_usage_of_bucket(ctx, metrics, (bucket, usage), s3lite_rt::block_on(buckets.bucket_quota_sys.get_value(ctx, bucket)));
     }
     Ok(())
 }

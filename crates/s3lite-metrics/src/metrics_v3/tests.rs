@@ -123,7 +123,7 @@ fn the_usage_of_the_cluster_is_the_sum_of_its_buckets() {
 fn the_usage_of_the_buckets_is_left_out_when_the_scan_cannot_be_read_or_has_not_run_yet() {
     for cache in [MetricsCache { data_usage_info: failing(), ..blank_cache() }, blank_cache()] {
         let mut metrics = group_values("/cluster/usage/buckets");
-        load_cluster_usage_bucket_metrics(app(), &Ctx::background(), &mut metrics, &cache).unwrap();
+        load_cluster_usage_bucket_metrics(&app().buckets, &Ctx::background(), &mut metrics, &cache).unwrap();
         assert!(metrics.values.is_empty());
     }
 }
@@ -132,10 +132,10 @@ fn the_usage_of_the_buckets_is_left_out_when_the_scan_cannot_be_read_or_has_not_
 fn the_scanner_reports_the_time_since_its_last_activity_only_when_the_usage_can_be_read() {
     let mut metrics = group_values("/scanner");
     let broken = MetricsCache { data_usage_info: failing(), ..blank_cache() };
-    load_cluster_scanner_metrics(app(), &Ctx::background(), &mut metrics, &broken).unwrap();
+    load_cluster_scanner_metrics(&app().scanner, &Ctx::background(), &mut metrics, &broken).unwrap();
     assert!(values(&metrics, "last_activity_seconds").is_empty());
     let working = MetricsCache { data_usage_info: fixed(usage_of("alpha", 1)), ..blank_cache() };
-    load_cluster_scanner_metrics(app(), &Ctx::background(), &mut metrics, &working).unwrap();
+    load_cluster_scanner_metrics(&app().scanner, &Ctx::background(), &mut metrics, &working).unwrap();
     assert_eq!(values(&metrics, "last_activity_seconds").len(), 1);
 }
 
@@ -335,6 +335,6 @@ fn the_lifecycle_group_reports_the_incomplete_expiries_by_reason_and_the_queues_
 fn a_node_without_event_notifier_and_without_replication_has_no_notification_and_no_replication_metrics() {
     let app = app();
     let mut metrics = group_values("/notification");
-    load_cluster_notification_metrics(app, &Ctx::background(), &mut metrics, &blank_cache()).unwrap();
+    load_cluster_notification_metrics(&app.notify, &Ctx::background(), &mut metrics, &blank_cache()).unwrap();
     assert!(metrics.values.is_empty());
 }

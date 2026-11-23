@@ -188,7 +188,7 @@ impl EventArgs {
     pub fn origin_endpoint(&self, app: &AppState) -> String {
         let endpoint = app.rt.srv_endpoint.read().clone();
         if endpoint.is_empty() {
-            return get_api_endpoints(app)[0].clone();
+            return get_api_endpoints(&app.rt)[0].clone();
         }
         endpoint
     }

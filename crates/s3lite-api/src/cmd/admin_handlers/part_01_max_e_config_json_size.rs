@@ -47,9 +47,9 @@ pub(crate) const MGMT_FORCE_START: &str = "forceStart";
 pub(crate) const MGMT_FORCE_STOP: &str = "forceStop";
 
 /// Hands the signal to the process loop once the reply is on its way.
-pub(crate) fn signal_after_reply(app: &'static AppState, signal: ServiceSignal) {
+pub(crate) fn signal_after_reply(life: &'static LifeState, signal: ServiceSignal) {
     tokio::spawn(async move {
-        let _ = app.life.service_signal_ch.send(signal).await;
+        let _ = life.service_signal_ch.send(signal).await;
     });
 }
 

@@ -55,7 +55,7 @@ pub fn srv_samples(app: &'static AppState) -> Vec<prom::Sample> {
 
     let mut out = Vec::new();
     storage_metrics_prometheus(app, &mut out);
-    node_health_metrics_prometheus(app, &mut out);
+    node_health_metrics_prometheus(&app.notify, &mut out);
     bucket_usage_metrics_prometheus(app, &mut out);
     network_metrics_prometheus(tele, &mut out);
     http_metrics_prometheus(tele, &mut out);
@@ -65,8 +65,8 @@ pub fn srv_samples(app: &'static AppState) -> Vec<prom::Sample> {
 
 
 
-pub fn node_health_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
-    let (nodes_up, nodes_down) = app.notify.notification_sys.get_peer_online_count();
+pub fn node_health_metrics_prometheus(notify: &NotifyState, out: &mut Vec<prom::Sample>) {
+    let (nodes_up, nodes_down) = notify.notification_sys.get_peer_online_count();
     out.push(SampleFamily::new(SRV_NAMESPACE, "nodes", "online", "Total number of s3.lite nodes online").gauge(nodes_up as f64, &[]));
     out.push(SampleFamily::new(SRV_NAMESPACE, "nodes", "offline", "Total number of s3.lite nodes offline").gauge(nodes_down as f64, &[]));
 }

@@ -86,7 +86,7 @@ fn transfers_of_other_kinds_than_the_total_leave_the_total_at_zero() {
 #[test]
 fn a_node_without_replication_statistics_reports_nothing() {
     let mut metrics = fresh();
-    load_cluster_replication_metrics(&AppState::new(), &Ctx::background(), &mut metrics, &idle_cache()).unwrap();
+    load_cluster_replication_metrics(&AppState::new().repl, &Ctx::background(), &mut metrics, &idle_cache()).unwrap();
     assert!(metrics.values.is_empty());
 }
 

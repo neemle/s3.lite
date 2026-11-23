@@ -30,12 +30,12 @@ use s3lite_admin_types as admin_types;
 
 pub fn new_metrics_cache(app: &'static AppState) -> Arc<MetricsCache> {
     Arc::new(MetricsCache {
-        data_usage_info: new_data_usage_info_cache(app),
-        eset_health_result: new_e_set_health_result_cache(app),
+        data_usage_info: new_data_usage_info_cache(&app.infra),
+        eset_health_result: new_e_set_health_result_cache(&app.infra),
         drive_metrics: new_drive_metrics_cache(app),
         memory_metrics: new_memory_metrics_cache(app),
         cpu_metrics: new_cpu_metrics_cache(app),
-        cluster_drive_metrics: new_cluster_storage_info_cache(app),
+        cluster_drive_metrics: new_cluster_storage_info_cache(&app.infra),
         nodes_up_down: new_nodes_up_down_cache(&app.notify),
     })
 }
@@ -58,10 +58,10 @@ pub fn new_nodes_up_down_cache(notify: &'static NotifyState) -> Arc<cachevalue::
 
 
 
-pub fn new_data_usage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
+pub fn new_data_usage_info_cache(infra: &'static InfraState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
     let load_data_usage = move || -> Result<DataUsageInfo> {
         let usage = DataUsageInfo::default();
-        let obj_layer = app.infra.object_layer();
+        let obj_layer = infra.object_layer();
         let Some(obj_layer) = obj_layer else { return Ok(usage) };
 
         // Collect cluster level object metrics.
@@ -74,10 +74,10 @@ pub fn new_data_usage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cach
     )
 }
 
-pub fn new_e_set_health_result_cache(app: &'static AppState) -> Arc<cachevalue::Cache<HealthResult>> {
+pub fn new_e_set_health_result_cache(infra: &'static InfraState) -> Arc<cachevalue::Cache<HealthResult>> {
     let load_health = move || -> Result<HealthResult> {
         let health = HealthResult::default();
-        let obj_layer = app.infra.object_layer();
+        let obj_layer = infra.object_layer();
         let Some(obj_layer) = obj_layer else { return Ok(health) };
 
         let health = s3lite_rt::block_on(obj_layer.health(&GLOBAL_CONTEXT, HealthOptions::default()));
@@ -216,9 +216,9 @@ pub fn new_memory_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache
     )
 }
 
-pub fn new_cluster_storage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<StorageMetrics>> {
+pub fn new_cluster_storage_info_cache(infra: &'static InfraState) -> Arc<cachevalue::Cache<StorageMetrics>> {
     let load_storage_info = move || -> Result<StorageMetrics> {
-        let Some(obj_layer) = app.infra.object_layer() else { return Ok(StorageMetrics::default()) };
+        let Some(obj_layer) = infra.object_layer() else { return Ok(StorageMetrics::default()) };
         let storage_info = s3lite_rt::block_on(obj_layer.storage_info(&GLOBAL_CONTEXT, true));
         let (online_drives, offline_drives) = get_online_offline_disks_stats(&storage_info.disks);
         let total_drives = online_drives.merge(&offline_drives);

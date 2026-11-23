@@ -154,12 +154,12 @@ impl ErasureServerPools {
 }
 
 // The options with which an ILM expiry of the version would delete it.
-async fn read_expiry_options(app: &AppState, object_info: &ObjectInfo, event: &lifecycle::Event) -> ObjectOptions {
+async fn read_expiry_options(buckets: &BucketsState, object_info: &ObjectInfo, event: &lifecycle::Event) -> ObjectOptions {
     ObjectOptions {
         expiration: ExpirationOptions { expire: true, ..Default::default() },
         version_id: object_info.version_id.clone(),
-        versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&object_info.bucket, &object_info.name).await,
-        version_suspended: app.buckets.bucket_versioning_sys.prefix_suspended(&object_info.bucket, &object_info.name).await,
+        versioned: buckets.bucket_versioning_sys.prefix_enabled(&object_info.bucket, &object_info.name).await,
+        version_suspended: buckets.bucket_versioning_sys.prefix_suspended(&object_info.bucket, &object_info.name).await,
         delete_prefix: event.action.delete_all(),
         ..Default::default()
     }
@@ -184,7 +184,7 @@ pub async fn recheck_read_expiry(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn
     let Some(pools) = object_api.as_any().downcast_ref::<ErasureServerPools>() else {
         return (oi, evt);
     };
-    if !evt.action.delete() || evt.action.delete_restored() || !pools.expiry_needs_all_pools(&read_expiry_options(app, &oi, &evt).await) {
+    if !evt.action.delete() || evt.action.delete_restored() || !pools.expiry_needs_all_pools(&read_expiry_options(&app.buckets, &oi, &evt).await) {
         return (oi, evt);
     }
     let trace_fn = app.ilm.lifecycle_sys().trace(oi.clone());

@@ -41,7 +41,7 @@ impl AdminAPIHandlers {
         match signal {
             ServiceFreeze => self.app.life.freeze_services(),
             ServiceUnFreeze => self.app.life.unfreeze_services(),
-            ServiceRestart | ServiceStop if !dry_run => signal_after_reply(self.app, signal),
+            ServiceRestart | ServiceStop if !dry_run => signal_after_reply(&self.app.life, signal),
             _ => {}
         }
     }

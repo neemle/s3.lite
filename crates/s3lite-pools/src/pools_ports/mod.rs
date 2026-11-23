@@ -12,8 +12,8 @@ mod batch_rotate_impl;
 s3lite_service_core::impl_hub_any!(ErasureServerPools);
 
 /// The concrete pool layer of a process state.
-pub fn concrete_server_pools(app: &AppState) -> Option<Arc<ErasureServerPools>> {
-    app.infra.pools.clone().and_then(|handle| handle.hub_into_any_arc().downcast::<ErasureServerPools>().ok())
+pub fn concrete_server_pools(infra: &InfraState) -> Option<Arc<ErasureServerPools>> {
+    infra.pools.clone().and_then(|handle| handle.hub_into_any_arc().downcast::<ErasureServerPools>().ok())
 }
 
 /// The pool administration of an object layer, when it is the pooled one (the typed answer to Go's `.(*erasureServerPools)`).

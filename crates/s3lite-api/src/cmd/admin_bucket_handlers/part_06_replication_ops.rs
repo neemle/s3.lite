@@ -108,8 +108,8 @@ fn resync_info(brs: &BucketReplicationResyncStatus, arn: &str) -> ResyncTargetsI
 }
 
 /// The object the credentials check writes and removes on the target.
-pub(crate) fn replication_validation_object(app: &'static AppState, rule: &replication::Rule) -> String {
-    pathx::join(&[rule.prefix().as_str(), SYS_RESERVED_BUCKET, app.rt.local_node_name_hex.read().as_str(), "deleteme"])
+pub(crate) fn replication_validation_object(rt: &'static RuntimeState, rule: &replication::Rule) -> String {
+    pathx::join(&[rule.prefix().as_str(), SYS_RESERVED_BUCKET, rt.local_node_name_hex.read().as_str(), "deleteme"])
 }
 
 /// The options of the probe upload: a replica of a made-up version, flagged as a validity check.
@@ -338,6 +338,6 @@ impl AdminAPIHandlers {
         if same_target && bucket == clnt.bucket {
             return Err(call.fail(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE));
         }
-        probe_permissions(call, bucket, &clnt, &replication_validation_object(self.app, rule)).await
+        probe_permissions(call, bucket, &clnt, &replication_validation_object(&self.app.rt, rule)).await
     }
 }

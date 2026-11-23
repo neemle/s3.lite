@@ -1,3 +1,4 @@
+use crate::cmd::ReplState;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::CLUSTER_METRIC_NAMESPACE;
@@ -62,8 +63,8 @@ use s3lite_admin_types as admin_types;
 
 //// The queue, worker and transfer metrics of the replication of this node (published at cluster level, common to bucket
 /// replication and site replication).
-fn replication_queue_metrics(app: &AppState) -> Vec<MetricV2> {
-    app.repl.replication_stats.clone().map(|replication_stats| queue_metrics(&replication_stats.get_node_queue_stats_summary())).unwrap_or_default()
+fn replication_queue_metrics(repl: &ReplState) -> Vec<MetricV2> {
+    repl.replication_stats.clone().map(|replication_stats| queue_metrics(&replication_stats.get_node_queue_stats_summary())).unwrap_or_default()
 }
 
 /// The metrics of the replication queue of a node: workers, queued and transferred volume, the most recent failures.
@@ -92,8 +93,8 @@ fn queue_metrics(queue: &ReplQNodeStats) -> Vec<MetricV2> {
 }
 
 /// The metrics of the links to the replication targets, one set per endpoint.
-fn replication_link_metrics(app: &AppState) -> Vec<MetricV2> {
-    link_metrics(&app.repl.bucket_target_sys.svc_arc().unwrap().health_stats())
+fn replication_link_metrics(repl: &ReplState) -> Vec<MetricV2> {
+    link_metrics(&repl.bucket_target_sys.svc_arc().unwrap().health_stats())
 }
 
 /// The metrics of the links given what the health checks found of each endpoint.
@@ -125,8 +126,8 @@ pub fn get_replication_node_metrics(app: &'static AppState, options: MetricsGrou
         ..Default::default()
     };
     group.register_read(app, move |_ctx: Ctx| async move {
-        let mut metrics = replication_queue_metrics(app);
-        metrics.extend(replication_link_metrics(app));
+        let mut metrics = replication_queue_metrics(&app.repl);
+        metrics.extend(replication_link_metrics(&app.repl));
         metrics
     });
     Arc::new(group)

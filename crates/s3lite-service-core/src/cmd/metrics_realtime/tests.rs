@@ -89,7 +89,7 @@ fn a_drive_without_counters_reports_just_that_it_is_there() {
 
 #[tokio::test]
 async fn without_an_object_layer_there_are_no_drive_metrics() {
-    assert!(collect_local_disks_metrics(app(), &HashSet::new()).await.is_empty());
+    assert!(collect_local_disks_metrics(&app().infra, &HashSet::new()).await.is_empty());
 }
 
 #[test]

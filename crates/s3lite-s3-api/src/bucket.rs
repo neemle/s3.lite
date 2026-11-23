@@ -78,7 +78,7 @@ async fn announce(context: &Cx, bucket: &str, name: event::Name) {
     send_event_to(context.state, EventArgs {
         event_name: name,
         bucket_name: bucket.to_string(),
-        req_params: event_params(context.state, &context.ctx, &context.head),
+        req_params: event_params(&context.state.cfg, &context.ctx, &context.head),
         resp_elements: extract_resp_elements(w),
         user_agent: context.head.value("User-Agent"),
         host: handlers::get_source_ip(&context.head.source()),

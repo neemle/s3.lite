@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-scanner.go (66 lines)
 #![warn(unused_must_use)]
+use s3lite_service_core::cmd::ScannerState;
 use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::MetricDescriptor;
 use s3lite_service_core::cmd::MetricValues;
@@ -45,16 +46,16 @@ pub(crate) static SCANNER_LAST_ACTIVITY_SECONDS_MD: LazyLock<MetricDescriptor> =
 
 /// loadClusterScannerMetrics - `MetricsLoaderFn` for cluster webhook
 /// such as failed objects and directories scanned.
-pub(crate) fn load_cluster_scanner_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
-    metrics.set(SCANNER_BUCKET_SCANS_FINISHED, app.scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) as f64, &[]);
+pub(crate) fn load_cluster_scanner_metrics(scanner: &ScannerState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+    metrics.set(SCANNER_BUCKET_SCANS_FINISHED, scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) as f64, &[]);
     metrics.set(
         SCANNER_BUCKET_SCANS_STARTED,
-        (app.scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) + app.scanner.scanner_metrics.active_drives() as u64) as f64,
+        (scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) + scanner.scanner_metrics.active_drives() as u64) as f64,
         &[],
     );
-    metrics.set(SCANNER_DIRECTORIES_SCANNED, app.scanner.scanner_metrics.lifetime(ScannerMetricScanFolder) as f64, &[]);
-    metrics.set(SCANNER_OBJECTS_SCANNED, app.scanner.scanner_metrics.lifetime(ScannerMetricScanObject) as f64, &[]);
-    metrics.set(SCANNER_VERSIONS_SCANNED, app.scanner.scanner_metrics.lifetime(ScannerMetricApplyVersion) as f64, &[]);
+    metrics.set(SCANNER_DIRECTORIES_SCANNED, scanner.scanner_metrics.lifetime(ScannerMetricScanFolder) as f64, &[]);
+    metrics.set(SCANNER_OBJECTS_SCANNED, scanner.scanner_metrics.lifetime(ScannerMetricScanObject) as f64, &[]);
+    metrics.set(SCANNER_VERSIONS_SCANNED, scanner.scanner_metrics.lifetime(ScannerMetricApplyVersion) as f64, &[]);
 
     if let Ok(dui) = cache.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) {
         metrics.set(SCANNER_LAST_ACTIVITY_SECONDS, (Timestamp::now() - dui.last_update).to_std().unwrap_or_default().as_secs_f64(), &[]);

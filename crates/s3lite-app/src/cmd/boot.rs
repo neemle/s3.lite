@@ -543,7 +543,7 @@ fn spawn_background_init(app: App, new_object: Obj, warnings: BootWarnings, err:
         init_batch_jobs(app, &new_object).await;
 
         // Prints the formatted startup message, if err is not nil then it prints additional information as well.
-        print_startup_message(app, get_api_endpoints(app), err);
+        print_startup_message(app, get_api_endpoints(&app.rt), err);
         warn_standard_parity(app, new_object.backend_info().standard_sc_parity, &warnings);
         warnings.print();
     });

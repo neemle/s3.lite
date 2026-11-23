@@ -88,7 +88,7 @@ async fn the_http_load_is_the_requests_in_flight_less_the_trace_listeners() {
     let server = Arc::new(s3lite_services::internal::http::new_server(Vec::new()));
     set_http_server(app, Some(server.clone()));
     server.request_count.store(7, std::sync::atomic::Ordering::SeqCst);
-    assert_eq!(current_httpio(app), 7 - active_listeners(app));
+    assert_eq!(current_httpio(app), 7 - active_listeners(&app.tele));
     wait_for_low_http_req(app).await;
     set_http_server(app, None);
     assert_eq!(current_httpio(app), 0);

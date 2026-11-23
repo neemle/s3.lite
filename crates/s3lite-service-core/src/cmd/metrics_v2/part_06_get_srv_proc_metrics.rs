@@ -1,3 +1,4 @@
+use crate::cmd::LifeState;
 use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
@@ -44,11 +45,11 @@ use std::borrow::Cow;
 use crate::cmd::proc_self;
 
 /// The metrics of this process: each is reported once its source has a value.
-fn process_metrics(app: &AppState, stat: &proc_self::ProcStat) -> Vec<MetricV2> {
+fn process_metrics(life: &LifeState, stat: &proc_self::ProcStat) -> Vec<MetricV2> {
     let open_fds = proc_self::open_fds().unwrap_or_default();
     let limits = proc_self::limits().unwrap_or_default();
     let io = proc_self::io().unwrap_or_default();
-    let uptime = app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64();
+    let uptime = life.boot_time.elapsed().unwrap_or_default().as_secs_f64();
     let candidates = [
         (open_fds > 0, get_srv_fd_open_md(), open_fds as f64),
         (limits.open_files > 0, get_srv_fd_limit_md(), limits.open_files as f64),
@@ -79,7 +80,7 @@ pub fn get_srv_proc_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 /// The metrics of this process given its stat; when /proc could not be read, nothing and the reason in the log.
 fn process_metrics_or_log(app: &AppState, ctx: &Ctx, stat: Result<proc_self::ProcStat>) -> Vec<MetricV2> {
     match stat {
-        Ok(stat) => process_metrics(app, &stat),
+        Ok(stat) => process_metrics(&app.life, &stat),
         Err(error) => {
             internal_log_once_if(ctx, error, NODE_METRIC_NAMESPACE.as_ref(), &[]);
             Vec::new()

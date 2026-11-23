@@ -128,7 +128,7 @@ async fn a_report_stops_when_the_reader_is_gone() {
     let app = app_named("node-1");
     let (sender, receiver) = mpsc::channel(1);
     drop(receiver);
-    let sent = publish_metric(app, sender, Ctx::background().to_token(), gauge("one", 1.0)).await;
+    let sent = publish_metric(&app.rt, sender, Ctx::background().to_token(), gauge("one", 1.0)).await;
     assert!(!sent, "the receiver of the channel was dropped");
 }
 

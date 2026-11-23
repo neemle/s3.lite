@@ -38,7 +38,7 @@ impl AdminAPIHandlers {
                 continue;
             }
             // Fetch the prefix usage of the current bucket
-            let prefix_usage = if buckets.1 { load_prefix_usage_from_backend(self.app, &call.ctx.to_token(), &bucket.name).await.unwrap_or_default() } else { HashMap::new() };
+            let prefix_usage = if buckets.1 { load_prefix_usage_from_backend(&self.app.infra, &call.ctx.to_token(), &bucket.name).await.unwrap_or_default() } else { HashMap::new() };
             infos.push(self.bucket_access_info(call, bucket, (reader, wr), prefix_usage).await);
         }
         infos

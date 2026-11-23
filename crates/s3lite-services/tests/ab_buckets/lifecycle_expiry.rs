@@ -232,16 +232,16 @@ async fn an_object_that_a_transition_rule_is_due_for_is_queued_for_transition_ri
     let info = server.put_object_with(BUCKET, "fresh", b"data", old_options()).await;
     assert_eq!(transition.pending_tasks(), 0);
 
-    enqueue_transition_immediate(server.app, info.clone(), LC_EVENT_SRC_S3_PUT_OBJECT).await;
+    enqueue_transition_immediate(&server.app.ilm, info.clone(), LC_EVENT_SRC_S3_PUT_OBJECT).await;
     assert_eq!(transition.pending_tasks(), 1);
     // nothing to transition for a delete marker or a directory
-    enqueue_transition_immediate(server.app, ObjectInfo { delete_marker: true, ..info.clone() }, LC_EVENT_SRC_S3_PUT_OBJECT).await;
-    enqueue_transition_immediate(server.app, ObjectInfo { is_dir: true, ..info.clone() }, LC_EVENT_SRC_S3_PUT_OBJECT).await;
+    enqueue_transition_immediate(&server.app.ilm, ObjectInfo { delete_marker: true, ..info.clone() }, LC_EVENT_SRC_S3_PUT_OBJECT).await;
+    enqueue_transition_immediate(&server.app.ilm, ObjectInfo { is_dir: true, ..info.clone() }, LC_EVENT_SRC_S3_PUT_OBJECT).await;
     assert_eq!(transition.pending_tasks(), 1);
     // a bucket without lifecycle and an object no rule applies to
-    enqueue_transition_immediate(server.app, ObjectInfo { bucket: "nolifecycle".into(), ..info.clone() }, LC_EVENT_SRC_S3_PUT_OBJECT).await;
+    enqueue_transition_immediate(&server.app.ilm, ObjectInfo { bucket: "nolifecycle".into(), ..info.clone() }, LC_EVENT_SRC_S3_PUT_OBJECT).await;
     metadata_sys(&server).update(&ctx(), BUCKET, BUCKET_LIFECYCLE_CONFIG, rule_expiring_after_a_day().into_bytes()).await.unwrap();
-    enqueue_transition_immediate(server.app, info, LC_EVENT_SRC_S3_PUT_OBJECT).await;
+    enqueue_transition_immediate(&server.app.ilm, info, LC_EVENT_SRC_S3_PUT_OBJECT).await;
     assert_eq!(transition.pending_tasks(), 1);
 }
 

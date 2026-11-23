@@ -37,8 +37,8 @@ impl BatchSlots for BatchState {
 }
 
 /// Installs the batch services of a process state that exist from the start (idempotent).
-pub fn install_batch(app: &AppState) {
-    if app.batch.batch_jobs_metrics.is_none() {
-        app.batch.batch_jobs_metrics.svc_set(Some(Arc::new(BatchJobMetrics::default())));
+pub fn install_batch(batch: &BatchState) {
+    if batch.batch_jobs_metrics.is_none() {
+        batch.batch_jobs_metrics.svc_set(Some(Arc::new(BatchJobMetrics::default())));
     }
 }

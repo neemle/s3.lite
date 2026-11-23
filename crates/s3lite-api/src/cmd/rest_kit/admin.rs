@@ -133,15 +133,15 @@ impl AdminCall {
 }
 
 /// The headers every reply of these surfaces carries.
-pub(super) fn standard_headers(resp: &mut Response, app: &AppState, request_id: &str) {
+pub(super) fn standard_headers(resp: &mut Response, rt: &RuntimeState, request_id: &str) {
     set_header(resp, "server", SRV_STORE_NAME);
     set_header(resp, "accept-ranges", "bytes");
     set_header(resp, "x-xss-protection", "1; mode=block"); // Prevents against XSS attacks
     set_header(resp, "x-content-type-options", "nosniff"); // Prevent mime-sniff
     set_header(resp, "strict-transport-security", "max-age=31536000; includeSubDomains"); // HSTS mitigates variants of MITM attacks
     set_header(resp, "x-amz-request-id", request_id);
-    if !app.rt.local_node_name.read().is_empty() {
-        set_header(resp, "x-amz-id-2", app.rt.local_node_name_hex.read().as_str());
+    if !rt.local_node_name.read().is_empty() {
+        set_header(resp, "x-amz-id-2", rt.local_node_name_hex.read().as_str());
     }
 }
 
@@ -198,7 +198,7 @@ fn native_handler(app: &'static AppState, name: &'static str, f: Handler) -> Nat
             let mut response = match f(call).await {
                 Ok(response) | Err(AdminErr(response)) => response,
             };
-            standard_headers(&mut response, app, &request_id);
+            standard_headers(&mut response, &app.rt, &request_id);
             let response = named(name, response);
             audit(&ctx, &head, (claims, &[]), &response, (started, clock));
             response

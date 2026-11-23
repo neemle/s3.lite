@@ -2,6 +2,7 @@
 //! `AppState`) with a loopback listener that serves what a peer calls in production: the site RPC (gRPC, the backend of
 //! `s3lite-services`, optionally behind a fault decorator) and the few S3 calls site replication makes of a peer (ListBuckets,
 //! HeadBucket, GetBucketVersioning, the liveness probe), answered from the object layer of the site.
+use s3lite_services::cmd::{InfraState, BucketsState};
 use crate::services_server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
@@ -161,41 +162,41 @@ async fn s3_front(app: &'static AppState, scratch: Scratch, faults: Arc<Faults>,
         return scratch_object(&scratch, &method, &path, request).await;
     }
     match (method.as_str(), path.as_str(), query.as_str()) {
-        ("GET", "", _) => list_buckets_answer(app).await,
+        ("GET", "", _) => list_buckets_answer(&app.infra).await,
         ("GET" | "HEAD", "minio/health/live" | "minio/health/ready", _) => answer(200, String::new()),
-        ("HEAD", bucket, "") => bucket_head_answer(app, bucket).await,
-        ("GET", bucket, "versioning=" | "versioning") => versioning_answer(app, bucket).await,
-        ("GET", bucket, "object-lock=" | "object-lock") => object_lock_answer(app, bucket).await,
+        ("HEAD", bucket, "") => bucket_head_answer(&app.infra, bucket).await,
+        ("GET", bucket, "versioning=" | "versioning") => versioning_answer(&app.buckets, bucket).await,
+        ("GET", bucket, "object-lock=" | "object-lock") => object_lock_answer(&app.buckets, bucket).await,
         _ => answer(501, "<Error><Code>NotImplemented</Code><Message>not served by the site fake</Message></Error>".to_string()),
     }
 }
 
 /// The bucket listing (`GET /`) of the site.
-async fn list_buckets_answer(app: &'static AppState) -> http::Response<Body> {
+async fn list_buckets_answer(infra: &'static InfraState) -> http::Response<Body> {
     let ctx = Ctx::background();
-    let server_objects = app.infra.object_layer().expect("object layer");
+    let server_objects = infra.object_layer().expect("object layer");
     let buckets = server_objects.list_buckets(&ctx, BucketOptions::default()).await.unwrap_or_default();
     let listed: String = buckets.iter().map(|bucket| format!("<Bucket><Name>{}</Name><CreationDate>{}</CreationDate></Bucket>", bucket.name, bucket.created.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))).collect();
     answer(200, format!("<ListAllMyBucketsResult><Owner><ID>site</ID></Owner><Buckets>{listed}</Buckets></ListAllMyBucketsResult>"))
 }
 
 /// `HEAD /bucket`: 200 when the site has the bucket, else 404.
-async fn bucket_head_answer(app: &'static AppState, bucket: &str) -> http::Response<Body> {
+async fn bucket_head_answer(infra: &'static InfraState, bucket: &str) -> http::Response<Body> {
     let ctx = Ctx::background();
-    let server_objects = app.infra.object_layer().expect("object layer");
+    let server_objects = infra.object_layer().expect("object layer");
     let found = server_objects.get_bucket_info(&ctx, bucket, BucketOptions::default()).await.is_ok();
     answer(if found { 200 } else { 404 }, String::new())
 }
 
 /// `GET /bucket?versioning`.
-async fn versioning_answer(app: &'static AppState, bucket: &str) -> http::Response<Body> {
-    let status = if app.buckets.bucket_versioning_sys.enabled(bucket).await { "<Status>Enabled</Status>" } else { "" };
+async fn versioning_answer(buckets: &'static BucketsState, bucket: &str) -> http::Response<Body> {
+    let status = if buckets.bucket_versioning_sys.enabled(bucket).await { "<Status>Enabled</Status>" } else { "" };
     answer(200, format!("<VersioningConfiguration>{status}</VersioningConfiguration>"))
 }
 
 /// `GET /bucket?object-lock`.
-async fn object_lock_answer(app: &'static AppState, bucket: &str) -> http::Response<Body> {
-    match app.buckets.bucket_object_lock_sys.get_value(bucket).await {
+async fn object_lock_answer(buckets: &'static BucketsState, bucket: &str) -> http::Response<Body> {
+    match buckets.bucket_object_lock_sys.get_value(bucket).await {
         Ok(config) if config.lock_enabled => answer(200, "<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>".to_string()),
         _ => answer(404, "<Error><Code>ObjectLockConfigurationNotFoundError</Code><Message>no lock</Message></Error>".to_string()),
     }

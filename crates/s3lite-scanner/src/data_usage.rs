@@ -48,8 +48,8 @@ pub(crate) async fn store_data_usage_in_backend(ctx: &CancellationToken, obj_api
 // loadPrefixUsageFromBackend returns prefix usages found in passed buckets
 //
 //	e.g.:  /testbucket/prefix => 355601334
-pub async fn load_prefix_usage_from_backend(app: &AppState, ctx: &CancellationToken, bucket: &str) -> Result<HashMap<String, u64>> {
-    match app.infra.pools.clone() {
+pub async fn load_prefix_usage_from_backend(infra: &InfraState, ctx: &CancellationToken, bucket: &str) -> Result<HashMap<String, u64>> {
+    match infra.pools.clone() {
         Some(pools) => pools.load_prefix_usage(ctx, bucket).await,
         // Prefix usage is empty
         None => Ok(HashMap::new()),

@@ -135,8 +135,8 @@ fn bucket_replication_metrics(bucket: &str, bucket_stats: Option<&BucketStats>) 
 }
 
 /// The result of the last data usage scan; none when it failed or has not captured any data yet.
-async fn captured_data_usage(app: &AppState, ctx: &Ctx) -> Option<DataUsageInfo> {
-    match load_data_usage_from_backend(&ctx.to_token(), app.infra.object_layer().unwrap()).await {
+async fn captured_data_usage(infra: &InfraState, ctx: &Ctx) -> Option<DataUsageInfo> {
+    match load_data_usage_from_backend(&ctx.to_token(), infra.object_layer().unwrap()).await {
         Ok(data_usage_info) => Some(data_usage_info).filter(|data_usage_info| !data_usage_info.last_update.is_zero()),
         Err(error) => {
             metrics_log_if(ctx, error, &[]);
@@ -147,7 +147,7 @@ async fn captured_data_usage(app: &AppState, ctx: &Ctx) -> Option<DataUsageInfo>
 
 /// The usage and replication metrics of the buckets a data usage scan found.
 async fn all_bucket_usage_metrics(app: &AppState, ctx: &Ctx) -> Vec<MetricV2> {
-    let Some(data_usage_info) = captured_data_usage(app, ctx).await else {
+    let Some(data_usage_info) = captured_data_usage(&app.infra, ctx).await else {
         return Vec::new();
     };
     let mut metrics = vec![MetricV2::of(get_bucket_usage_last_scan_activity_md(), time_since_nanos(data_usage_info.last_update))];

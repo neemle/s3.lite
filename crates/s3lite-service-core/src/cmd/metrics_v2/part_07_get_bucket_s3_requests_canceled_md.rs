@@ -1,3 +1,4 @@
+use crate::cmd::IlmState;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::BUCKET_METRIC_NAMESPACE;
@@ -43,7 +44,7 @@ pub fn get_bucket_s3_requests_canceled_md() -> MetricDescription {
 
 
 /// The expiry metrics: all zero until the expiry state is up.
-fn expiry_metrics(app: &AppState) -> Vec<MetricV2> {
+fn expiry_metrics(ilm: &IlmState) -> Vec<MetricV2> {
     let descriptions = [
         get_expiry_pending_tasks_md(),
         MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, EXPIRY_MISSED_TASKS, "Number of object version expiry missed due to busy system", COUNTER_METRIC),
@@ -51,7 +52,7 @@ fn expiry_metrics(app: &AppState) -> Vec<MetricV2> {
         MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, EXPIRY_MISSED_TIER_JOURNAL_TASKS, "Number of tier journal entries cleanup missed due to busy system", COUNTER_METRIC),
         MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, EXPIRY_NUM_WORKERS, "Number of workers expiring object versions currently", GAUGE_METRIC),
     ];
-    let values = app.ilm.expiry_state.as_ref().map_or([0.0; 5], |state| {
+    let values = ilm.expiry_state.as_ref().map_or([0.0; 5], |state| {
         let figures = state.figures();
         [figures.pending_tasks as f64, figures.missed_tasks as f64, figures.missed_free_versions as f64, figures.missed_tier_journal_tasks as f64, figures.workers as f64]
     });
@@ -59,9 +60,9 @@ fn expiry_metrics(app: &AppState) -> Vec<MetricV2> {
 }
 
 /// The transition metrics: all zero until the transition state is up.
-fn transition_metrics(app: &AppState) -> Vec<MetricV2> {
+fn transition_metrics(ilm: &IlmState) -> Vec<MetricV2> {
     let descriptions = [get_transition_pending_tasks_md(), get_transition_active_tasks_md(), get_transition_missed_tasks_md()];
-    let values = app.ilm.transition_state.as_ref().map_or([0.0; 3], |state| [state.pending_tasks() as f64, state.active_tasks() as f64, state.missed_immediate_tasks() as f64]);
+    let values = ilm.transition_state.as_ref().map_or([0.0; 3], |state| [state.pending_tasks() as f64, state.active_tasks() as f64, state.missed_immediate_tasks() as f64]);
     descriptions.into_iter().zip(values).map(|(description, value)| MetricV2::of(description, value)).collect()
 }
 
@@ -71,8 +72,8 @@ pub fn get_ilm_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         ..Default::default()
     };
     group.register_read(app, move |_ctx: Ctx| async move {
-        let mut metrics = expiry_metrics(app);
-        metrics.extend(transition_metrics(app));
+        let mut metrics = expiry_metrics(&app.ilm);
+        metrics.extend(transition_metrics(&app.ilm));
         for (reason, count) in app.ilm.ilm_incomplete.snapshot().iter() {
             metrics.push(MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, Cow::Borrowed(EXPIRY_INCOMPLETE_TOTAL), "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue".to_string(), COUNTER_METRIC), *count as f64).labelled([("reason", reason.clone())]));
         }

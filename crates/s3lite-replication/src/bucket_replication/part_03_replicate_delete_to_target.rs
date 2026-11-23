@@ -91,7 +91,7 @@ impl<'a> TargetDeletion<'a> {
         if target_lacks_version(&view) {
             return true;
         }
-        mark_offline_when_down(self.app, self.target, &error);
+        mark_offline_when_down(&self.app.repl, self.target, &error);
         // mark delete marker replication as failed if target cluster not ready to receive
         // this request yet (object version not replicated yet)
         if partial.replication_ready {
@@ -137,7 +137,7 @@ impl<'a> TargetDeletion<'a> {
     fn removal_failed(&mut self, error: Error) {
         self.mark_failed();
         repl_log_if(self.ctx, anyhow!("unable to replicate delete marker to {}: {}/{}({}): {}", self.target.endpoint_url(), self.target.bucket, self.deletion.deleted_object.object_name, self.deletion.version_id(), error), &[]);
-        mark_offline_when_down(self.app, self.target, &error);
+        mark_offline_when_down(&self.app.repl, self.target, &error);
         self.result.err = Some(Arc::new(error));
     }
 

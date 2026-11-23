@@ -69,7 +69,7 @@ async fn the_tier_configuration_is_read_again_in_the_background_and_a_broken_one
     let refreshed = tiers.refreshed_at();
     let meta_bucket = server.app.rt.sys_dirs().meta().to_string();
     server.put_object(&meta_bucket, "config/tier-config.bin", b"not a tier config").await;
-    reload_tier_config(server.app, &*server.objects()).await;
+    reload_tier_config(&server.app.tiers, &*server.objects()).await;
     assert_eq!(tiers.refreshed_at(), refreshed, "a configuration that cannot be read leaves the old one");
 }
 

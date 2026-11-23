@@ -46,7 +46,7 @@ impl Job {
         let (state, mut oi) = (self.w.state, oi.clone());
         oi.e_tag = stored_etag;
         tokio::spawn(async move {
-            enqueue_transition_immediate(state, oi, LC_EVENT_SRC_S3_COPY_OBJECT).await;
+            enqueue_transition_immediate(&state.ilm, oi, LC_EVENT_SRC_S3_COPY_OBJECT).await;
             sweeper.sweep(&state.ilm);
         });
     }

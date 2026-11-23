@@ -3,6 +3,7 @@
 //! and by the global policy of the `api cors_allow_origin` setting otherwise (`tower_http` `CorsLayer`, placed inside the
 //! bucket layer). Rules are read from the resident metadata only: this runs before the caller is authenticated with a
 //! client-supplied bucket name, so it must never load or cache metadata.
+use s3lite_services::cmd::ConfigState;
 use crate::call::SharedCall;
 use axum::body::Body;
 use axum::extract::{Extension, Request};
@@ -190,7 +191,7 @@ fn split_and_trim(text: &str) -> Vec<String> {
 /// with credentials, any method and any requested header are allowed. A request the bucket rules govern is left alone.
 pub(crate) fn global_layer(state: &'static AppState) -> CorsLayer {
     let allowed = move |origin: &HeaderValue, parts: &http::request::Parts| {
-        parts.extensions.get::<BucketGoverned>().is_none() && origin.to_str().is_ok_and(|origin_value| origin_allowed(state, origin_value))
+        parts.extensions.get::<BucketGoverned>().is_none() && origin.to_str().is_ok_and(|origin_value| origin_allowed(&state.cfg, origin_value))
     };
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(allowed))
@@ -207,6 +208,6 @@ pub(crate) fn global_layer(state: &'static AppState) -> CorsLayer {
         .allow_headers(AllowHeaders::mirror_request())
 }
 
-fn origin_allowed(state: &AppState, origin: &str) -> bool {
-    state.cfg.api_config.get_cors_allow_origins().iter().any(|pattern| match_simple(pattern, origin))
+fn origin_allowed(cfg: &ConfigState, origin: &str) -> bool {
+    cfg.api_config.get_cors_allow_origins().iter().any(|pattern| match_simple(pattern, origin))
 }

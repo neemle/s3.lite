@@ -38,7 +38,7 @@ impl SiteClient {
     /// A client of the peer at `scheme://host_port` (http or https) that calls as the account `access_key`.
     pub fn dial(deps: SrDeps, scheme: &str, host_port: &str, access_key: &str, secret_key: &str) -> Result<SiteClient> {
         let secure = scheme == "https";
-        let tls = secure.then(|| site_tls_config(deps.app));
+        let tls = secure.then(|| site_tls_config(&deps.app.rt));
         let rpc = sitepb::dial(host_port, secure, tls, access_key, secret_key)?;
         Ok(SiteClient { rpc, endpoint: format!("{scheme}://{host_port}") })
     }
@@ -122,9 +122,9 @@ impl SiteClient {
 }
 
 /// The TLS configuration the site calls use: the root certificates of the server (as the grid), no client certificate.
-fn site_tls_config(app: &AppState) -> Arc<rustls::ClientConfig> {
+fn site_tls_config(rt: &RuntimeState) -> Arc<rustls::ClientConfig> {
     let mut roots = rustls::RootCertStore::empty();
-    if let Some(cas) = app.rt.root_c_as.read().clone() {
+    if let Some(cas) = rt.root_c_as.read().clone() {
         for der in cas.iter() {
             let _ = roots.add(rustls::pki_types::CertificateDer::from(der.clone()));
         }

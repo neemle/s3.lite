@@ -5,6 +5,7 @@
 //! The access hook (`access::IamAccess::check`) builds the context once, authenticates the caller into its request
 //! info and parks it in the request extensions as `Prepared`; `Cx::of` picks it up so an operation sees the identity
 //! the hook resolved.
+use s3lite_services::cmd::ConfigState;
 use crate::errors::{from_code, from_err};
 use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::ConnMeta;
@@ -89,9 +90,9 @@ impl Cx {
 
 /// The request params of an event notification: the caller the access hook recorded in the request info, the region of the
 /// site and the source of the request.
-pub(crate) fn event_params(state: &AppState, ctx: &Ctx, head: &ReqHead) -> HashMap<String, String> {
+pub(crate) fn event_params(cfg: &ConfigState, ctx: &Ctx, head: &ReqHead) -> HashMap<String, String> {
     let credentials = logger::request_info(ctx).cred.get();
-    extract_req_params(&credentials, state.cfg.site.read().region(), head, ctx)
+    extract_req_params(&credentials, cfg.site.read().region(), head, ctx)
 }
 
 /// The facts of the connection a request arrived on (peer address, TLS state), as the server put them into the request

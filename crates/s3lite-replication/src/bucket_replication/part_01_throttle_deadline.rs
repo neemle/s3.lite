@@ -48,10 +48,10 @@ pub(super) fn send_not_tracked(app: &AppState, bucket: &str, object: ObjectInfo)
 }
 
 /// Marks the endpoint of `target` offline when `error` says that the network or the host is down.
-pub(super) fn mark_offline_when_down(app: &AppState, target: &TargetClient, error: &Error) {
+pub(super) fn mark_offline_when_down(repl: &ReplState, target: &TargetClient, error: &Error) {
     let endpoint = target.endpoint_url();
-    if s3c::is_network_or_host_down(error, true) && !app.repl.bucket_target_sys.is_offline(&endpoint) {
-        app.repl.bucket_target_sys.mark_offline(&endpoint);
+    if s3c::is_network_or_host_down(error, true) && !repl.bucket_target_sys.is_offline(&endpoint) {
+        repl.bucket_target_sys.mark_offline(&endpoint);
     }
 }
 

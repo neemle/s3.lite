@@ -87,6 +87,6 @@ pub trait PoolsHandle: HubAny + PoolAdministrationHandle + TierRemoteOwnership +
 impl<T: HubAny + PoolAdministrationHandle + TierRemoteOwnership + PoolsMaintenance + BatchRotatePools + Send + Sync> PoolsHandle for T {}
 
 /// The pool layer of the process, when the object layer is the pooled one (the typed answer to Go's `.(*erasureServerPools)`).
-pub fn pool_layer(app: &AppState) -> Option<Arc<dyn PoolsHandle>> {
-    app.infra.pools.clone()
+pub fn pool_layer(infra: &InfraState) -> Option<Arc<dyn PoolsHandle>> {
+    infra.pools.clone()
 }

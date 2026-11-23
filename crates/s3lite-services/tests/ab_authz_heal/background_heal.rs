@@ -89,7 +89,7 @@ async fn the_heal_waits_while_the_load_is_high_but_at_most_the_given_time() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_http_load_is_the_requests_in_flight_without_the_trace_listeners() {
     let app = bare_app();
-    assert_eq!(active_listeners(app), 0);
+    assert_eq!(active_listeners(&app.tele), 0);
     assert_eq!(current_httpio(app), 0, "no server, no load");
     wait_for_low_http_req(app).await;
     let (_, max_wait, _) = app.heal.heal_config.read().duplicate();

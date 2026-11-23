@@ -43,9 +43,9 @@ async fn erasure_set_with_usage(pools: &ErasureServerPools, ctx: &Ctx, disk: &ad
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The status of the LDAP identity provider, when it is enabled.
-fn ldap_status(app: &'static AppState) -> admin_types::LDAP {
+fn ldap_status(iam: &'static IamState) -> admin_types::LDAP {
     let mut ldap = admin_types::LDAP::default();
-    let ldap_cfg = app.iam.iam_sys.ldap_config().read().clone();
+    let ldap_cfg = iam.iam_sys.ldap_config().read().clone();
     if !ldap_cfg.enabled() {
         return ldap;
     }
@@ -146,14 +146,14 @@ async fn all_server_properties(app: &'static AppState, ctx: &Ctx, host: Option<&
 
 async fn kms_status_within_timeout(app: &'static AppState, ctx: &Ctx) -> Vec<admin_types::KMS> {
     let kms_ctx = ctx.with_timeout(OPERATION_TIMEOUT);
-    let kms_status = fetch_kms_status(app, &kms_ctx).await;
+    let kms_status = fetch_kms_status(&app.cfg, &kms_ctx).await;
     kms_ctx.cancel();
     kms_status
 }
 
 /// The info of the cluster; `host` is the host the caller asked (the name of the local server when it is absent).
 pub(crate) async fn get_server_info(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, host: Option<&str>) -> admin_types::InfoMessage {
-    let ldap = ldap_status(app);
+    let ldap = ldap_status(&app.iam);
     let (log, audit) = fetch_logger_info(ctx).await;
 
     // Get the notification target info

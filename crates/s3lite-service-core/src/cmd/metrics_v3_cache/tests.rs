@@ -98,8 +98,8 @@ fn bare() -> &'static AppState {
 #[test]
 fn a_node_without_object_layer_has_empty_usage_health_and_drives() {
     let app = bare();
-    assert!(new_data_usage_info_cache(app).get_value().unwrap().last_update.is_zero());
-    assert!(new_e_set_health_result_cache(app).get_value().unwrap().es_health.is_empty());
+    assert!(new_data_usage_info_cache(&app.infra).get_value().unwrap().last_update.is_zero());
+    assert!(new_e_set_health_result_cache(&app.infra).get_value().unwrap().es_health.is_empty());
     assert_eq!(new_drive_metrics_cache(app).get_value().unwrap().total_drives, 0);
-    assert_eq!(new_cluster_storage_info_cache(app).get_value().unwrap().total_drives, 0);
+    assert_eq!(new_cluster_storage_info_cache(&app.infra).get_value().unwrap().total_drives, 0);
 }

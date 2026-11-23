@@ -41,8 +41,8 @@ use s3lite_xl_storage::host::NsScanRequest;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Attaches the lifecycle configuration of the bucket to the scan cache when it has active rules.
-async fn attach_lifecycle(app: &'static AppState, cache: &mut DataUsageCache) {
-    if let Ok(lifecycle_config) = app.ilm.lifecycle_sys().get_value(&cache.info.name).await {
+async fn attach_lifecycle(ilm: &'static IlmState, cache: &mut DataUsageCache) {
+    if let Ok(lifecycle_config) = ilm.lifecycle_sys().get_value(&cache.info.name).await {
         let lifecycle_config = Arc::new(lifecycle_config);
         if lifecycle_config.has_active_rules("") {
             cache.info.life_cycle = Some(lifecycle_config);
@@ -62,9 +62,9 @@ async fn attach_replication(app: &'static AppState, ctx: &Ctx, cache: &mut DataU
 }
 
 /// The tier statistics every object of the scan starts with: one per configured tier and the storage classes.
-fn new_size_summary(app: &AppState) -> SizeSummary {
+fn new_size_summary(tiers: &TiersState) -> SizeSummary {
     let mut summary = SizeSummary::default();
-    for tier in app.tiers.tier_config_mgr.list_tiers() {
+    for tier in tiers.tier_config_mgr.list_tiers() {
         summary.tiers.insert(tier.name, TierStats::default());
     }
     if !summary.tiers.is_empty() {
@@ -199,7 +199,7 @@ impl ObjectScan {
         let versions = self.read_versions(&mut item, &trace)?;
         let versioned = self.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&item.object_path()));
         let object_infos: Vec<ObjectInfo> = versions.versions.iter().map(|file_info| file_info.to_object_info(&self.app.cfg, &item.bucket, &item.object_path(), versioned)).collect();
-        let mut summary = new_size_summary(self.app);
+        let mut summary = new_size_summary(&self.app.tiers);
 
         let object_present = Arc::new(AtomicBool::new(false));
         let present = object_present.clone();
@@ -240,7 +240,7 @@ async fn scan_bucket_on_drive(app: &'static AppState, drive: &Arc<XlStorage>, ct
     // defer xioutil.SafeClose(updates) -- the sender is moved into cache.Info.updates below / dropped on return.
 
     // Check if the current bucket has a configured lifecycle policy
-    attach_lifecycle(app, &mut cache).await;
+    attach_lifecycle(&app.ilm, &mut cache).await;
     // Check if the current bucket has replication configuration
     attach_replication(app, ctx, &mut cache).await;
 

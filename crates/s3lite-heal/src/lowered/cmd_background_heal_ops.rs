@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/background_heal_ops` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::TeleState;
 use crate::heal_ports::HealSlots;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::object::ObjectRef;
@@ -51,10 +52,10 @@ pub struct HealRoutine {
     pub workers: usize,
 }
 
-pub fn active_listeners(app: &AppState) -> i64 {
+pub fn active_listeners(tele: &TeleState) -> i64 {
     // http trace is not costly, it is okay to ignore them
     // while counting the number of concurrent connections
-    app.tele.trace.subscribers() as i64
+    tele.trace.subscribers() as i64
 }
 
 pub async fn wait_for_low_io(max_io: i64, max_wait: Duration, current_io: impl Fn() -> i64) {
@@ -83,7 +84,7 @@ pub async fn wait_for_low_io(max_io: i64, max_wait: Duration, current_io: impl F
 }
 
 pub fn current_httpio(app: &AppState) -> i64 {
-    new_http_server_of(app).map_or(0, |http_server| http_server.get_request_count() as i64 - active_listeners(app))
+    new_http_server_of(app).map_or(0, |http_server| http_server.get_request_count() as i64 - active_listeners(&app.tele))
 }
 
 pub async fn wait_for_low_http_req(app: &AppState) {

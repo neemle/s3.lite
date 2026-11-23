@@ -195,7 +195,7 @@ impl<'a> TargetReplication<'a> {
             self.result.replication_status = replication::FAILED.clone();
             repl_log_if(self.ctx, anyhow!("unable to replicate for object {}/{}({}) to target {}: {}", self.info.bucket, object.name, object.version_id, self.target.endpoint_url(), error), &[]);
         }
-        mark_offline_when_down(self.app, self.target, &error);
+        mark_offline_when_down(&self.app.repl, self.target, &error);
     }
 
     /// The source version, read for the replication; none (reported) when it cannot be read.

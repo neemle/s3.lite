@@ -45,7 +45,7 @@ pub(crate) async fn announce(writer: &Write, name: event::Name, api: &str, oi: &
         event_name: name,
         bucket_name: writer.bucket.clone(),
         object: oi.clone(),
-        req_params: event_params(writer.state, &writer.cx.ctx, &writer.head),
+        req_params: event_params(&writer.state.cfg, &writer.cx.ctx, &writer.head),
         resp_elements: extract_resp_elements(&mut sink.headers),
         user_agent: writer.head.value("User-Agent"),
         host: handlers::get_source_ip(&writer.head.source()),

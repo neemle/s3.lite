@@ -82,7 +82,7 @@ impl<'a> TargetComparison<'a> {
             return HeadOutcome::Apply(REPLICATE_ALL);
         }
         // if target returns error other than NoSuchKey, defer replication attempt
-        mark_offline_when_down(self.app, self.target, &error);
+        mark_offline_when_down(&self.app.repl, self.target, &error);
         let view = object_err_view(&error, &[&self.info.bucket, &self.info.name, &self.source.version_id]);
         if is_err_method_not_allowed(&view) || target_lacks_version(&view) {
             return HeadOutcome::Apply(REPLICATE_ALL);

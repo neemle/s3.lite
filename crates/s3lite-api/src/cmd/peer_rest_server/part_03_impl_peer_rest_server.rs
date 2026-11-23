@@ -131,8 +131,8 @@ impl PeerRESTServer {
 }
 
 /// Reads the tier configuration again; a failure is logged, the old configuration stays.
-pub(crate) async fn reload_tier_config(app: &AppState, obj_api: &dyn ObjectLayer) {
-    if let Err(err) = app.tiers.tier_config_mgr.reload(&Ctx::background(), obj_api).await {
+pub(crate) async fn reload_tier_config(tiers: &TiersState, obj_api: &dyn ObjectLayer) {
+    if let Err(err) = tiers.tier_config_mgr.reload(&Ctx::background(), obj_api).await {
         peers_log_if(&Ctx::background(), Some(&anyhow!("Failed to reload remote tier config {}", err)), &[]);
     }
 }

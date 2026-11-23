@@ -56,7 +56,7 @@ impl PeerRESTServer {
             return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         };
         let app = self.app;
-        tokio::spawn(async move { reload_tier_config(app, &*obj_api).await });
+        tokio::spawn(async move { reload_tier_config(&app.tiers, &*obj_api).await });
 
         (np, nerr)
     }

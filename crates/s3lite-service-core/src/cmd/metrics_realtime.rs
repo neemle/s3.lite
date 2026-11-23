@@ -51,7 +51,7 @@ impl LocalCollector<'_> {
             collected_at: Timestamp::now(),
             ..Default::default()
         };
-        for (name, disk) in collect_local_disks_metrics(self.app, &self.options.disks).await {
+        for (name, disk) in collect_local_disks_metrics(&self.app.infra, &self.options.disks).await {
             self.report.realtime_metrics.by_disk.insert(name, disk.clone());
             aggregate.merge(&disk);
         }
@@ -211,8 +211,8 @@ fn online_drive_metric(drive: &admin_types::Disk, io_stats: Option<admin_types::
     metric
 }
 
-pub async fn collect_local_disks_metrics(app: &AppState, disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
-    let Some(obj_layer) = app.infra.object_layer() else { return HashMap::new() };
+pub async fn collect_local_disks_metrics(infra: &InfraState, disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
+    let Some(obj_layer) = infra.object_layer() else { return HashMap::new() };
 
     let storage_info = obj_layer.local_storage_info(&GLOBAL_CONTEXT, true).await;
     let mut metrics: HashMap<String, admin_types::DiskMetric> = HashMap::new();

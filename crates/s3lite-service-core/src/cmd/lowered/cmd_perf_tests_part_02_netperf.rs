@@ -1,5 +1,8 @@
 //! Items lowered out of `cmd/perf_tests/part_02_netperf` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::InfraState;
+use crate::cmd::NotifyState;
+use crate::cmd::ReplState;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,8 +16,8 @@ use s3lite_admin_types as admin_types;
 use s3lite_kernel::internal::ioutil as xioutil;
 
 /// Streams random data to the peer in slot `index` of this node (its DevNull call) until the reader ends.
-pub async fn send_to_peer(app: &'static AppState, index: usize, ctx: Ctx, reader: Arc<NetperfReader>, errors: Arc<parking_lot::Mutex<String>>) {
-    let peer = app.notify.notification_sys.peer_clients()[index].clone();
+pub async fn send_to_peer(notify: &'static NotifyState, index: usize, ctx: Ctx, reader: Arc<NetperfReader>, errors: Arc<parking_lot::Mutex<String>>) {
+    let peer = notify.notification_sys.peer_clients()[index].clone();
     let sent = peer.dev_null(&ctx, s3lite_http::internal::rest::RequestBody::Reader(Box::new(NetperfArcReader(reader)))).await;
     if let Err(error) = sent {
         *errors.lock() = format!("error with {}: {}", peer.string(), error);
@@ -29,7 +32,7 @@ pub fn spawn_peer_senders(app: &'static AppState, ctx: &Ctx, reader: &Arc<Netper
     let mut senders = Vec::new();
     for index in 0..peer_clients.len() {
         for _ in 0..connections_per_peer {
-            senders.push(tokio::spawn(send_to_peer(app, index, ctx.clone(), reader.clone(), errors.clone())));
+            senders.push(tokio::spawn(send_to_peer(&app.notify, index, ctx.clone(), reader.clone(), errors.clone())));
         }
     }
     senders
@@ -79,7 +82,7 @@ impl SiteSenders {
     /// One connection to `site`: it streams until the reader ends or the test is over.
     pub async fn run_connection(self, site: admin_types::PeerInfo) {
         let ctx = self.ctx.with_timeout(self.duration + Duration::from_secs(10));
-        perf_dev_null(self.app, &ctx, &site, self.reader, &self.errors).await;
+        perf_dev_null(&self.app.repl, &ctx, &site, self.reader, &self.errors).await;
         ctx.cancel();
     }
 
@@ -98,16 +101,16 @@ impl SiteSenders {
 
 /// Ends the senders, waits for the other sites to disconnect and returns what they sent to this node: the bytes and the
 /// time they were counted over.
-pub async fn stop_site_run(app: &'static AppState, ctx: &Ctx, reader: &NetperfReader, senders: Vec<tokio::task::JoinHandle<()>>) -> (f64, chrono::Duration) {
+pub async fn stop_site_run(infra: &'static InfraState, ctx: &Ctx, reader: &NetperfReader, senders: Vec<tokio::task::JoinHandle<()>>) -> (f64, chrono::Duration) {
     reader.eof.cancel(); // xioutil.SafeClose(r.eof)
     for sender in senders {
         let _ = sender.await;
     }
-    while app.infra.site_net_perf_rx.active_connections() != 0 && !context_canceled(ctx) {
+    while infra.site_net_perf_rx.active_connections() != 0 && !context_canceled(ctx) {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let sample = app.infra.site_net_perf_rx.sample();
-    app.infra.site_net_perf_rx.reset();
+    let sample = infra.site_net_perf_rx.sample();
+    infra.site_net_perf_rx.reset();
     sample
 }
 
@@ -125,7 +128,7 @@ pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration)
     let errors: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
     let senders = SiteSenders { app, ctx: ctx.clone(), duration, reader: reader.clone(), errors: errors.clone() }.spawn(&cluster_infos.sites, connections_per_peer);
     tokio::time::sleep(duration).await;
-    let (mut receiver, delta) = stop_site_run(app, ctx, &reader, senders).await;
+    let (mut receiver, delta) = stop_site_run(&app.infra, ctx, &reader, senders).await;
     let mut error_text = errors.lock().clone();
     // If the first disconnected before the last connected, we likely had a network issue.
     if delta <= chrono::Duration::zero() {
@@ -147,9 +150,9 @@ pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration)
 
 /// Streams random data to the site `peer` (its DevNull call, which counts and discards it) until the reader ends, the context
 /// is done or the call fails; a failure is noted in `errors`.
-pub async fn perf_dev_null(app: &'static AppState, ctx: &Ctx, peer: &admin_types::PeerInfo, reader: Arc<NetperfReader>, errors: &parking_lot::Mutex<String>) {
+pub async fn perf_dev_null(repl: &'static ReplState, ctx: &Ctx, peer: &admin_types::PeerInfo, reader: Arc<NetperfReader>, errors: &parking_lot::Mutex<String>) {
     let sent = async {
-        let client = app.repl.site_replication_sys.get_site_client(&peer.deployment_id).await?;
+        let client = repl.site_replication_sys.get_site_client(&peer.deployment_id).await?;
         client.dev_null(netperf_chunks(reader)).await
     };
     let failure = tokio::select! {

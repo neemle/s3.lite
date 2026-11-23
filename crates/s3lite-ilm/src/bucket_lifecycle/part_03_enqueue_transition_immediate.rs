@@ -1,3 +1,4 @@
+use crate::cmd::IlmState;
 use crate::ilm_ports::IlmSlots;
 use crate::cmd::AppState;
 use s3lite_types::reloc::ilm::LcEventSrc;
@@ -9,8 +10,8 @@ pub use s3lite_types::reloc::ilm::{RestoreRequestType, SELECT_RESTORE_REQUEST, E
 
 // enqueueTransitionImmediate enqueues obj for transition if eligible.
 // This is to be called after a successful upload of an object (version).
-pub async fn enqueue_transition_immediate(app: &AppState, object: ObjectInfo, source: LcEventSrc) {
-    if let Ok(lc) = app.ilm.lifecycle_sys().get_value(&object.bucket).await {
+pub async fn enqueue_transition_immediate(ilm: &IlmState, object: ObjectInfo, source: LcEventSrc) {
+    if let Ok(lc) = ilm.lifecycle_sys().get_value(&object.bucket).await {
         let event = lc.evaluate(&object.to_lifecycle_opts());
         match event.action {
             lifecycle::TRANSITION_ACTION | lifecycle::TRANSITION_VERSION_ACTION => {
@@ -18,7 +19,7 @@ pub async fn enqueue_transition_immediate(app: &AppState, object: ObjectInfo, so
                     // nothing to transition
                     return;
                 }
-                app.ilm.transition_state_now().unwrap().queue_transition_task(object, event, source);
+                ilm.transition_state_now().unwrap().queue_transition_task(object, event, source);
             }
             _ => {}
         }

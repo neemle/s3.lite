@@ -70,7 +70,7 @@ impl PartJob {
 
     /// The body through the compressor (when the upload is compressed) and the hash reader.
     fn pipeline(&mut self, body: Box<dyn hash::AnyReader>) -> S3Result<Pipeline> {
-        let sha256 = payload_sha256(self.w.state, &self.w.head);
+        let sha256 = payload_sha256(&self.w.state.rt, &self.w.head);
         let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256 };
         let (input, comp) = if self.is_compressed() { self.compress(input)? } else { (input, Compression::none()) };
         self.index = comp.index;

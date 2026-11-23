@@ -480,7 +480,7 @@ fn cluster_usage_buckets_group(app: &'static AppState) -> MetricsGroup {
             USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION_MD.clone(),
             USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_usage_bucket_metrics(app, ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_usage_bucket_metrics(&app.buckets, ctx, metrics, cache)),
     )
 }
 
@@ -513,7 +513,7 @@ fn cluster_notification_group(app: &'static AppState) -> MetricsGroup {
             NOTIFICATION_EVENTS_SENT_TOTAL_MD.clone(),
             NOTIFICATION_EVENTS_SKIPPED_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_notification_metrics(app, ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_notification_metrics(&app.notify, ctx, metrics, cache)),
     )
 }
 
@@ -560,7 +560,7 @@ fn cluster_replication_group(app: &'static AppState) -> MetricsGroup {
             REPLICATION_MRF_DROPPED_OPERATIONS_MD.clone(),
             REPLICATION_MRF_DROPPED_BYTES_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_replication_metrics(app, ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_replication_metrics(&app.repl, ctx, metrics, cache)),
     )
 }
 
@@ -586,7 +586,7 @@ fn scanner_group(app: &'static AppState) -> MetricsGroup {
             SCANNER_VERSIONS_SCANNED_MD.clone(),
             SCANNER_LAST_ACTIVITY_SECONDS_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_scanner_metrics(app, ctx, metrics, cache)),
+        Arc::new(move |ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache| load_cluster_scanner_metrics(&app.scanner, ctx, metrics, cache)),
     )
 }
 

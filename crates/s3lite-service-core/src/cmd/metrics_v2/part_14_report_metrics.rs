@@ -23,9 +23,9 @@ use tokio::sync::mpsc;
 use s3lite_promkit as prom;
 
 /// Sends one metric, labelled with this server, to the channel; whether it was sent before the context ended.
-async fn publish_metric(app: &AppState, channel: mpsc::Sender<MetricV2>, ctx: tokio_util::sync::CancellationToken, mut metric: MetricV2) -> bool {
+async fn publish_metric(rt: &RuntimeState, channel: mpsc::Sender<MetricV2>, ctx: tokio_util::sync::CancellationToken, mut metric: MetricV2) -> bool {
     // Go: if m.VariableLabels == nil { make }
-    metric.variable_labels.insert(SERVER_NAME.to_string(), app.rt.local_node_name.read().clone());
+    metric.variable_labels.insert(SERVER_NAME.to_string(), rt.local_node_name.read().clone());
     tokio::select! {
         sent = channel.send(metric) => sent.is_ok(),
         _ = ctx.cancelled() => false,
@@ -38,7 +38,7 @@ pub fn report_metrics(app: &'static AppState, ctx: &Ctx, metrics_groups: Vec<Arc
     let (channel, receiver) = mpsc::channel::<MetricV2>(1);
     tokio::spawn(async move {
         // defer xioutil.SafeClose(ch) -- ch is dropped when this task ends
-        populate_and_publish(&metrics_groups, |metric: MetricV2| publish_metric(app, channel.clone(), ctx.clone(), metric)).await;
+        populate_and_publish(&metrics_groups, |metric: MetricV2| publish_metric(&app.rt, channel.clone(), ctx.clone(), metric)).await;
     });
     receiver
 }

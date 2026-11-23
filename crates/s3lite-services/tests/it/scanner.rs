@@ -80,7 +80,7 @@ async fn the_usage_is_stored_in_the_backend_and_read_back() {
     assert_eq!(loaded.buckets_usage["bkt"].objects_count, 1);
     assert_eq!(loaded.bucket_sizes["bkt"], 100);
 
-    let prefixes = load_prefix_usage_from_backend(server.app, &ctx.to_token(), "bkt").await.expect("prefix usage");
+    let prefixes = load_prefix_usage_from_backend(&server.app.infra, &ctx.to_token(), "bkt").await.expect("prefix usage");
     assert!(prefixes.values().all(|size| *size <= 100));
 }
 

@@ -87,7 +87,7 @@ fn server_env_vars() -> HashMap<String, String> {
 }
 
 // The properties of this process: version, uptime, memory, environment, and the nodes and pools of the local endpoints.
-fn process_properties(app: &AppState, address: String, node_states: LocalNodeStates<'_>) -> admin_types::ServerProperties {
+fn process_properties(life: &LifeState, address: String, node_states: LocalNodeStates<'_>) -> admin_types::ServerProperties {
     // Rust has no allocator statistics like Go's MemStats: report the resident set size.
     let resident = resident_set_bytes();
     let cpus = std::thread::available_parallelism().map_or(1, |parallelism| parallelism.get() as isize);
@@ -98,7 +98,7 @@ fn process_properties(app: &AppState, address: String, node_states: LocalNodeSta
     let pool_number = if pool_numbers.len() == 1 { pool_numbers[0] } else { i64::MAX };
     admin_types::ServerProperties {
         endpoint: address,
-        uptime: utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app.life.boot_time).timestamp(),
+        uptime: utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*life.boot_time).timestamp(),
         version: VERSION.to_string(),
         commit_id: COMMIT_ID.to_string(),
         network: node_states.network,
@@ -132,7 +132,7 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
         address = app.rt.local_node_name.read().clone();
     }
     let node_states = LocalNodeStates::collect(app, &endpoint_server_pools, address.clone()).await;
-    let mut props = process_properties(app, address, node_states);
+    let mut props = process_properties(&app.life, address, node_states);
 
     if let Some(obj_layer) = app.infra.object_layer() {
         let storage_info = obj_layer.local_storage_info(&GLOBAL_CONTEXT, metrics).await;

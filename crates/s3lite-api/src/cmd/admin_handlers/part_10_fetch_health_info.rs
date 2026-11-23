@@ -354,7 +354,7 @@ impl HealthCollector {
             services: info_message.services.clone(),
             backend: info_message.backend.clone(),
             servers: info_message.servers.iter().map(|server| self.anonymizer.server(server)).collect(),
-            tls: Some(get_tls_info(self.app)),
+            tls: Some(get_tls_info(&self.app.rt)),
             is_kubernetes: Some(is_kubernetes()),
             is_docker: Some(is_docker()),
             metrics: Some(self.realtime_metrics().await),

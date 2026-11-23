@@ -297,7 +297,7 @@ impl Complete {
         }
         let sweeper = std::mem::replace(&mut self.sweeper, new_obj_sweeper("", ""));
         tokio::spawn(async move {
-            enqueue_transition_immediate(state, oi, LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD).await;
+            enqueue_transition_immediate(&state.ilm, oi, LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD).await;
             sweeper.sweep(&state.ilm);
         });
     }

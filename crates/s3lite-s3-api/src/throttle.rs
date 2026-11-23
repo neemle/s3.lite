@@ -3,6 +3,7 @@
 //! `TooManyRequests`. The pool is the one the API configuration owns (it is replaced when the configuration changes), so
 //! this cannot be a fixed `tower::limit::ConcurrencyLimit`. A slot is held until the response body ended (a GET streams
 //! after the service returned).
+use s3lite_services::cmd::LifeState;
 use crate::call::SharedCall;
 use crate::errdoc;
 use crate::track::{self, Tally};
@@ -26,7 +27,7 @@ pub(crate) async fn throttle(Extension(call): Extension<SharedCall>, req: Reques
     let state = call.state;
     state.tele.http_stats.inc_s3_requests_incoming();
     if !req.headers().contains_key(GLOBAL_OBJECT_PERF_USER_METADATA) {
-        wait_for_thaw(state).await;
+        wait_for_thaw(&state.life).await;
     }
     let Some(pool) = state.cfg.api_config.get_requests_pool() else {
         return next.run(req).await;
@@ -51,8 +52,8 @@ fn hold_until_sent(resp: Response, permit: OwnedSemaphorePermit) -> Response {
 }
 
 /// A frozen service (a maintenance freeze of the admin API) holds the requests until it is unfrozen.
-async fn wait_for_thaw(state: &AppState) {
-    let frozen = state.life.service_freeze.read().clone();
+async fn wait_for_thaw(life: &LifeState) {
+    let frozen = life.service_freeze.read().clone();
     if let Some(value) = frozen
         && let Some(thaw) = value.downcast_ref::<CancellationToken>()
     {

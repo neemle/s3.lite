@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/background_newdisks_heal_ops/part_01_default_monitor_new_disk_interval` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::InfraState;
 use s3lite_heal::HealSlots;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::storage::StorageAPI;
@@ -144,7 +145,7 @@ impl HealingTrackerPersist for HealingTracker {
             let lock = self.mu.clone();
             let _guard = lock.write();
             if self.pool_index < 0 || self.set_index < 0 || self.disk_index < 0 {
-                locate_in_pools(self, app);
+                locate_in_pools(self, &app.infra);
             }
             self.last_update = Timestamp::now();
             self.marshal_msg(Vec::new())
@@ -162,8 +163,8 @@ impl HealingTrackerPersist for HealingTracker {
 }
 
 // Attempt to get the location of the tracker's drive in the pools.
-pub(crate) fn locate_in_pools(tracker: &mut HealingTracker, app: &AppState) {
-    let Some(api) = app.infra.objects.clone() else {
+pub(crate) fn locate_in_pools(tracker: &mut HealingTracker, infra: &InfraState) {
+    let Some(api) = infra.objects.clone() else {
         return;
     };
     let Some(pools) = api.as_any().downcast_ref::<ErasureServerPools>() else {

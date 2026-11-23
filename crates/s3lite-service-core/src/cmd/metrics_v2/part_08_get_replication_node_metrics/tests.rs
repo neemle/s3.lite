@@ -97,7 +97,7 @@ fn a_queue_without_objects_and_transfers_reports_zeros_for_both() {
 
 #[test]
 fn a_node_without_replication_statistics_reports_no_queue() {
-    assert!(replication_queue_metrics(&AppState::new()).is_empty());
+    assert!(replication_queue_metrics(&AppState::new().repl).is_empty());
 }
 
 fn endpoint(online: bool, last_online: Timestamp, offline_for: Duration) -> EpHealth {
