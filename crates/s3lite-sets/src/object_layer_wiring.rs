@@ -50,6 +50,8 @@ impl ObjectLayerDepsFromState for ObjectLayerDeps {
 /// service (the engine cannot link them).
 pub struct RootEngineHost {
     app: &'static AppState,
+
+    host: HostPorts,
     rpc: Arc<dyn RpcClientHost>,
     xl: Arc<dyn XlStorageHost>,
 }
@@ -57,7 +59,7 @@ pub struct RootEngineHost {
 impl RootEngineHost {
     /// The host over a process state.
     pub fn of(app: &'static AppState) -> Self {
-        Self { app, rpc: Arc::new(RootRpcClientHost::new(app)), xl: Arc::new(RootXlStorageHost::of(app)) }
+        Self { app, host: HostPorts::of(app), rpc: Arc::new(RootRpcClientHost::new(app)), xl: Arc::new(RootXlStorageHost::of(app)) }
     }
 
 
@@ -66,11 +68,11 @@ impl RootEngineHost {
 #[async_trait::async_trait]
 impl EngineHost for RootEngineHost {
     fn drive_max_timeout(&self) -> Duration {
-        self.app.cfg.drive_config.read().get_max_timeout()
+        self.host.drive_config.snapshot().get_max_timeout()
     }
 
     fn sys_dirs(&self) -> SysDirs {
-        self.app.rt.sys_dirs()
+        self.host.node.sys_dirs()
     }
 
     fn rename_all(&self, source: &str, destination: &str, base_dir: &str) -> Result<()> {
@@ -82,7 +84,7 @@ impl EngineHost for RootEngineHost {
     }
 
     fn new_storage_api(&self, endpoint: Endpoint, options: StorageOpts) -> Result<Arc<dyn StorageAPI>> {
-        new_storage_api_impl(endpoint, options, StorageHosts { rpc: self.rpc.clone(), xl: self.xl.clone(), grid: &self.app.infra.grid, sys: self.app.rt.sys_dirs() })
+        new_storage_api_impl(endpoint, options, StorageHosts { rpc: self.rpc.clone(), xl: self.xl.clone(), grid: &self.app.infra.grid, sys: self.host.node.sys_dirs() })
     }
 }
 

@@ -2,18 +2,21 @@
 
 
 
+use s3lite_service_core::cmd::HostPorts;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use s3lite_metacache::cmd::MetacacheManager;
 /// The host of the listing cache of the running server: reads the live state it was built over on every call.
 pub struct RootMetacacheHost {
     pub app: &'static AppState,
+
+    pub host: HostPorts,
 }
 
 impl RootMetacacheHost {
     /// The host over a process state.
     pub fn of(app: &'static AppState) -> Self {
-        Self { app }
+        Self { app, host: HostPorts::of(app) }
     }
 }
 

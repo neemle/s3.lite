@@ -16,6 +16,8 @@ type Reply<T> = std::result::Result<T, Status>;
 /// The backend of the service: the site replication system of the process.
 pub struct SiteRpc {
     pub app: &'static AppState,
+
+    pub host: HostPorts,
 }
 
 /// The admin action a call needs, the action the admin API checked for the same operation before.
@@ -75,7 +77,7 @@ impl SiteBackend for SiteRpc {
     }
 
     async fn info(&self, _: pb::Empty) -> Reply<pb::InfoReply> {
-        Ok(pb::InfoReply { deployment_id: self.app.rt.deployment_id() })
+        Ok(pb::InfoReply { deployment_id: self.host.node.deployment_id() })
     }
 
     async fn join(&self, request: pb::JoinRequest) -> Reply<()> {

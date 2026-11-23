@@ -22,7 +22,7 @@ use s3lite_metacache::{BucketListingMeta, DeleteAllSupport, MetacacheHost};
 #[async_trait::async_trait]
 impl MetacacheHost for RootMetacacheHost {
     fn sys_dirs(&self) -> SysDirs {
-        self.app.rt.sys_dirs()
+        self.host.node.sys_dirs()
     }
 
     fn decrypter(&self) -> &dyn s3lite_types::cmd::MetaDecrypter {

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_lifecycle/part_02_impl_expiry_state` so that the crates form a DAG (services split, phase A).
 
+use s3lite_service_core::cmd::HostPorts;
 use crate::ilm_ports::IlmSlots;
 use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::AppState;
@@ -209,6 +210,7 @@ pub struct TransitionState {
     pub last_day_stats: parking_lot::Mutex<HashMap<String, LastDayTierStats>>,
     // The state the transitions read (configuration, bucket systems, tiers, scanner metrics).
     pub app: &'static AppState,
+    pub host: HostPorts,
 }
 
 impl TransitionState {
@@ -227,7 +229,7 @@ impl TransitionState {
     // Init initializes t with given objAPI and instantiates the configured number
     // of transition workers.
     pub fn initialize(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) {
-        let mut worker_count = self.app.cfg.api_config.get_transition_workers();
+        let mut worker_count = self.host.api.snapshot().get_transition_workers();
         // Prefer ilm.transition_workers over now deprecated api.transition_workers
         let ilm_workers = self.app.ilm.ilm_config.get_transition_workers();
         if ilm_workers > 0 {

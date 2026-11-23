@@ -9,6 +9,7 @@ use s3lite_ports::ports::object::ObjectRef;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_types::reloc::usage::AdminError;
 use crate::cmd::AppState;
+use crate::cmd::HostPorts;
 use std::sync::Arc;
 use s3lite_etcd::cmd::ConfigError;
 use crate::cmd::ERR_TIER_ALREADY_EXISTS;
@@ -229,7 +230,7 @@ impl TierConfigMgr {
         let payload_size = data.len() as i64;
         let br = std::io::Cursor::new(data);
         let hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), hash::Options { size: payload_size, actual_size: payload_size, ..Default::default() })?);
-        if self.app.cfg.kms.read().is_none() {
+        if self.host.kms.read().is_none() {
             return Ok((new_put_obj_reader(hr), ObjectOptions { max_parity: true, ..Default::default() }));
         }
 
@@ -323,7 +324,7 @@ impl TierConfigMgr {
     // Init initializes tier configuration reading from objAPI
     pub async fn initialize(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
         let error = self.reload(ctx, &*obj_api).await;
-        if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.host.node.is_dist_erasure() {
             self.spawn_refresh(ctx, obj_api);
         }
         error
@@ -396,7 +397,7 @@ pub fn apply_azure_credentials(azure: &mut admin_types::TierAzure, creds: &admin
 
 // NewTierConfigMgr - creates new tier configuration manager,
 pub fn new_tier_config_mgr(app: &'static AppState) -> TierConfigMgr {
-    TierConfigMgr {
+    TierConfigMgr {host: HostPorts::of(app), 
         app,
         rw_mutex: PLRwLock::new(()),
         drivercache: PLRwLock::new(HashMap::new()),

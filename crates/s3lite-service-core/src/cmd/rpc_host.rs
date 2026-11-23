@@ -13,18 +13,20 @@ use std::time::Duration;
 /// The host of the running server.
 pub struct RootRpcClientHost {
     app: &'static AppState,
+
+    host: HostPorts,
 }
 
 impl RootRpcClientHost {
     /// The host over a process state.
     pub fn new(app: &'static AppState) -> Self {
-        Self { app }
+        Self { app, host: HostPorts::of(app) }
     }
 }
 
 impl RpcClientHost for RootRpcClientHost {
     fn is_tls(&self) -> bool {
-        self.app.rt.is_tls.load(Ordering::SeqCst)
+        self.host.node.is_tls()
     }
 
     fn internode_transport(&self) -> Option<Arc<dyn crate::internal::http::RoundTripper>> {
@@ -36,11 +38,11 @@ impl RpcClientHost for RootRpcClientHost {
     }
 
     fn meta_prefix(&self) -> MetaPrefix {
-        self.app.rt.meta_prefix()
+        self.host.node.meta_prefix()
     }
 
     fn drive_max_timeout(&self) -> Duration {
-        self.app.cfg.drive_config.read().get_max_timeout()
+        self.host.drive_config.snapshot().get_max_timeout()
     }
 
     fn grid(&self) -> Option<Arc<crate::internal::grid::Manager>> {
@@ -52,11 +54,11 @@ impl RpcClientHost for RootRpcClientHost {
     }
 
     fn is_dist_erasure(&self) -> bool {
-        self.app.rt.is_dist_erasure.load(Ordering::SeqCst)
+        self.host.node.is_dist_erasure()
     }
 
     fn srv_port(&self) -> String {
-        self.app.rt.srv_port.read().clone()
+        self.host.node.srv_port()
     }
 }
 

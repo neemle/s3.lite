@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/perf_tests/part_02_netperf` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use crate::cmd::InfraState;
 use crate::cmd::NotifyState;
 use crate::cmd::ReplState;
@@ -72,6 +73,8 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
 #[derive(Clone)]
 pub struct SiteSenders {
     pub app: &'static AppState,
+
+    pub host: HostPorts,
     pub ctx: Ctx,
     pub duration: Duration,
     pub reader: Arc<NetperfReader>,
@@ -90,7 +93,7 @@ impl SiteSenders {
     pub fn spawn(&self, sites: &[admin_types::PeerInfo], connections_per_site: usize) -> Vec<tokio::task::JoinHandle<()>> {
         let mut senders = Vec::new();
         // skip self
-        for site in sites.iter().filter(|site| self.app.rt.deployment_id() != site.deployment_id) {
+        for site in sites.iter().filter(|site| self.host.node.deployment_id() != site.deployment_id) {
             for _ in 0..connections_per_site {
                 senders.push(tokio::spawn(self.clone().run_connection(site.clone())));
             }
@@ -126,7 +129,7 @@ pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration)
     let connections_per_peer = 3 + (29 + cluster_infos.sites.len() - 1) / cluster_infos.sites.len();
 
     let errors: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
-    let senders = SiteSenders { app, ctx: ctx.clone(), duration, reader: reader.clone(), errors: errors.clone() }.spawn(&cluster_infos.sites, connections_per_peer);
+    let senders = SiteSenders {host: HostPorts::of(app),  app, ctx: ctx.clone(), duration, reader: reader.clone(), errors: errors.clone() }.spawn(&cluster_infos.sites, connections_per_peer);
     tokio::time::sleep(duration).await;
     let (mut receiver, delta) = stop_site_run(&app.infra, ctx, &reader, senders).await;
     let mut error_text = errors.lock().clone();

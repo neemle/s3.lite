@@ -1,4 +1,5 @@
 //! The site RPC as a peer sees it: who may call what, and how failures reach the caller.
+use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::{install_site_replication, site_replication_system};
 use crate::fixture::{Linked, linked, rpc};
 use s3lite_ctx::Ctx;
@@ -125,7 +126,7 @@ fn bare_app() -> &'static AppState {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_without_an_object_layer_answers_that_it_is_not_initialized() {
     let app = bare_app();
-    let backend = SiteRpc { app };
+    let backend = SiteRpc {host: HostPorts::of(app),  app };
     assert_eq!(backend.bucket_op(pb::BucketOpRequest::default()).await.unwrap_err().code(), Code::Unavailable);
     assert_eq!(backend.remove_peer(pb::RemoveRequest::default()).await.unwrap_err().code(), Code::Unavailable);
     assert_eq!(backend.meta_info(pb::MetaInfoRequest::default()).await.unwrap_err().code(), Code::Unavailable);

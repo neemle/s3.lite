@@ -2,6 +2,7 @@
 //! `AppState`) with a loopback listener that serves what a peer calls in production: the site RPC (gRPC, the backend of
 //! `s3lite-services`, optionally behind a fault decorator) and the few S3 calls site replication makes of a peer (ListBuckets,
 //! HeadBucket, GetBucketVersioning, the liveness probe), answered from the object layer of the site.
+use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::{InfraState, BucketsState};
 use crate::services_server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use bytes::Bytes;
@@ -271,7 +272,7 @@ impl SiteNode {
 
     fn serve(&self, listener: TcpListener) {
         let app = self.server.app;
-        let routes = s3lite_sitepb::routes(FaultyBackend { inner: SiteRpc { app }, faults: self.faults.clone() });
+        let routes = s3lite_sitepb::routes(FaultyBackend { inner: SiteRpc {host: HostPorts::of(app),  app }, faults: self.faults.clone() });
         let (scratch, faults) = (self.scratch.clone(), self.faults.clone());
         let front = tokio::spawn(accept_peers(listener, routes, app, (scratch, faults)));
         *self.front.lock().unwrap() = Some(front);

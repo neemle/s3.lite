@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_metadata_sys/part_01_time_is_zero` so that the crates form a DAG (services split, phase A).
 
+use s3lite_service_core::cmd::HostPorts;
 use crate::cmd::lock_bucket_metadata;
 use crate::cmd::BucketConfigChange;
 use crate::cmd::BucketMetadataUpdate;
@@ -65,6 +66,7 @@ pub type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3
 pub struct BucketMetadataSys {
     // The state this system works on (config for the target encryption, runtime flags, locks).
     pub app: &'static AppState,
+    pub host: HostPorts,
     pub obj_api: RWMutex<Option<Arc<dyn ObjectLayer>>>,
 
     pub rw_mutex: RWMutex<BucketMetadataSysData>,

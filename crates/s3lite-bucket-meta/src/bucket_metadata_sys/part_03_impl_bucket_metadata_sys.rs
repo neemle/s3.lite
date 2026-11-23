@@ -1,3 +1,4 @@
+use s3lite_service_core::cmd::HostPorts;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::BucketLoads;
@@ -14,7 +15,7 @@ pub fn new_bucket_metadata_sys(app: &'static AppState) -> BucketMetadataSys {
 
 // NewBucketMetadataSysOver - creates a bucket metadata system over the given state and system directory.
 pub fn new_bucket_metadata_sys_over(app: &'static AppState, sys_dirs: SysDirs) -> BucketMetadataSys {
-    BucketMetadataSys {
+    BucketMetadataSys {host: HostPorts::of(app), 
         app,
         obj_api: RWMutex::new(None),
         rw_mutex: RWMutex::new(BucketMetadataSysData::default()),

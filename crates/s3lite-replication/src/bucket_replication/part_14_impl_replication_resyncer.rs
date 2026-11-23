@@ -334,7 +334,7 @@ impl ReplicationResyncer {
     }
 
     pub fn trace(&self, resync_id: &str, path: &str) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
-        let trace = ResyncTrace { app: self.app, resync_id: resync_id.to_string(), path: path.to_string(), started: std::time::Instant::now(), started_utc: utc_now() };
+        let trace = ResyncTrace {host: HostPorts::of(self.app),  app: self.app, resync_id: resync_id.to_string(), path: path.to_string(), started: std::time::Instant::now(), started_utc: utc_now() };
         Box::new(move |size: i64, err: Option<&Error>| trace.publish(size, err))
     }
 }
@@ -354,6 +354,8 @@ fn pending_resync_status(options: &ResyncOpts) -> TargetReplicationResyncStatus 
 /// The trace of the replication of one object by a resync.
 struct ResyncTrace {
     app: &'static AppState,
+
+    host: HostPorts,
     resync_id: String,
     path: String,
     started: std::time::Instant,
@@ -370,7 +372,7 @@ impl ResyncTrace {
         self.app.tele.trace.publish(admin_types::TraceInfo {
             trace_type: admin_types::TRACE_REPLICATION_RESYNC,
             time: self.started_utc,
-            node_name: self.app.rt.local_node_name.read().clone(),
+            node_name: self.host.node.local_node_name(),
             func_name: format!("replication.(resyncID={})", self.resync_id),
             duration,
             path: self.path.clone(),

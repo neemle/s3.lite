@@ -165,7 +165,7 @@ impl ReplicationStats {
     /// getNodeQueueStats returns replication operational stats at the node level
     pub fn get_node_queue_stats(&self, bucket: &str) -> ReplQNodeStats {
         let mut stats = ReplQNodeStats {
-            node_name: self.app.rt.local_node_name.read().clone(),
+            node_name: self.host.node.local_node_name(),
             uptime: utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time).timestamp(),
             active_workers: self.app.repl.stats_now().map_or_default(|global| global.active_workers()),
             q_stats: self.q_cache.get_bucket_stats(bucket),
@@ -189,7 +189,7 @@ impl ReplicationStats {
     /// populate queue totals for node and active workers in use for metrics
     pub fn get_node_queue_stats_summary(&self) -> ReplQNodeStats {
         let mut qs = ReplQNodeStats::default();
-        qs.node_name = self.app.rt.local_node_name.read().clone();
+        qs.node_name = self.host.node.local_node_name();
         qs.uptime = utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time).timestamp();
         qs.active_workers = concrete_replication_stats(&self.app.repl).active_workers();
         qs.xfer_stats = HashMap::new();

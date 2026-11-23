@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/metrics_v2/part_14_report_metrics` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::MetricsGroupV2;
@@ -10,5 +11,7 @@ use crate::cmd::MetricsGroupV2;
 //msgp:ignore srvNodeCollector
 pub struct SrvNodeCollector {
     pub app: &'static AppState,
+
+    pub host: HostPorts,
     pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }

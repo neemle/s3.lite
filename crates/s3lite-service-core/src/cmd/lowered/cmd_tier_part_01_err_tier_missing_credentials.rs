@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/tier/part_01_err_tier_missing_credentials` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::tier::WarmBackend;
 use crate::cmd::AppState;
@@ -45,6 +46,7 @@ pub struct TierConfigMgr {
     pub last_refreshed_at: PLRwLock<Timestamp>, // `msg:"-"`
     /// The process state the manager reads: the replication transport of the remote tiers, the KMS and the mode flags.
     pub app: &'static AppState,
+    pub host: HostPorts,
 }
 
 /// When the manager reloads the tier configuration from the object layer: every `period` plus a random part of `jitter`, so

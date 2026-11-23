@@ -7,5 +7,5 @@ pub use s3lite_services::cmd::site_rpc_backend::{SiteRpc, action_of, status_of};
 /// The router of the service: one wildcard route to the tonic routes (they answer the unknown methods themselves).
 pub fn site_rpc_routes(app: &'static AppState) -> axum::Router {
     let path = format!("{}{{*method}}", s3lite_sitepb::SERVICE_PREFIX);
-    axum::Router::new().route_service(&path, s3lite_sitepb::routes(SiteRpc { app }))
+    axum::Router::new().route_service(&path, s3lite_sitepb::routes(SiteRpc {host: HostPorts::of(app),  app }))
 }

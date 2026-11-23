@@ -6,6 +6,7 @@
 //! composition code builds it with [`RootXlStorageHost::of`] (`ObjectLayerDeps::from_state`, the storage REST
 //! registration, `ScannerService::of`); tests build their own host.
 #![warn(unused_must_use)]
+use s3lite_service_core::cmd::HostPorts;
 use std::sync::Arc;
 use crate::cmd::AppState;
 use s3lite_types::reloc::usage_cache::DataUsageCache;
@@ -31,23 +32,25 @@ use std::time::Duration;
 #[derive(Clone, Copy)]
 pub struct RootXlStorageHost {
     pub app: &'static AppState,
+
+    pub host: HostPorts,
 }
 
 impl RootXlStorageHost {
     /// The host over a process state (built by the composition root).
     pub fn of(app: &'static AppState) -> Self {
-        Self { app }
+        Self { app, host: HostPorts::of(app) }
     }
 }
 
 #[async_trait::async_trait]
 impl XlStorageHost for RootXlStorageHost {
     fn drive_max_timeout(&self) -> Duration {
-        self.app.cfg.drive_config.read().get_max_timeout()
+        self.host.drive_config.snapshot().get_max_timeout()
     }
 
     fn local_node_name(&self) -> String {
-        self.app.rt.local_node_name.read().clone()
+        self.host.node.local_node_name()
     }
 
     fn trace(&self) -> TraceBus {
@@ -59,27 +62,27 @@ impl XlStorageHost for RootXlStorageHost {
     }
 
     fn meta_prefix(&self) -> MetaPrefix {
-        self.app.rt.meta_prefix()
+        self.host.node.meta_prefix()
     }
 
     fn xl_meta_settings(&self) -> s3lite_types::cmd::XlMetaSettings {
         s3lite_types::cmd::XlMetaSettings {
-            meta_prefix: self.app.rt.meta_prefix(),
+            meta_prefix: self.host.node.meta_prefix(),
             version_unix: self.app.rt.version_unix.load(Ordering::SeqCst),
-            max_versions: self.app.cfg.api_config.get_object_max_versions(),
+            max_versions: self.host.api.snapshot().get_object_max_versions(),
         }
     }
 
     fn is_testing(&self) -> bool {
-        self.app.rt.is_testing.load(Ordering::SeqCst)
+        self.host.node.is_testing()
     }
 
     fn is_cicd(&self) -> bool {
-        self.app.rt.is_cicd.load(Ordering::SeqCst)
+        self.host.node.is_cicd()
     }
 
     fn is_erasure_sd(&self) -> bool {
-        self.app.rt.is_erasure_sd.load(Ordering::SeqCst)
+        self.host.node.is_erasure_sd()
     }
 
     fn fs_osync(&self) -> bool {
@@ -95,11 +98,11 @@ impl XlStorageHost for RootXlStorageHost {
     }
 
     fn inline_block(&self) -> i64 {
-        self.app.cfg.storage_class.read().inline_block()
+        self.host.storage_class.snapshot().inline_block()
     }
 
     fn odirect_enabled(&self) -> bool {
-        self.app.cfg.api_config.odirect_enabled()
+        self.host.api.snapshot().odirect_enabled()
     }
 
     fn get_byte_buffer(&self, cap: usize) -> Vec<u8> {

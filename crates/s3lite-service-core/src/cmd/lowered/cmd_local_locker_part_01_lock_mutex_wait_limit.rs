@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/local_locker/part_01_lock_mutex_wait_limit` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_dsync as dsync;
 use crate::cmd::AppState;
 use serde::Deserialize;
@@ -372,11 +373,13 @@ pub struct LocalLocker {
     pub last_cleanup: PLMutex<Option<Timestamp>>, // atomic.Pointer[time.Time]
     // The state the locker names itself from (`String()` is the local endpoint host).
     pub app: &'static AppState,
+    pub host: HostPorts,
 }
 
 impl LocalLocker {
     pub fn new(app: &'static AppState) -> Self {
         Self {
+            host: HostPorts::of(app),
             mutex: PLMutex::new(LocalLockerState::with_capacity(1000)),
             wait_queue: WaitQueue::default(),
             readers: AtomicI32::new(0),
@@ -399,7 +402,7 @@ impl LocalLocker {
     }
 
     pub fn string(&self) -> String {
-        crate::envs::types_env::with_endpoint_ctx(&self.app.life, &self.app.rt, |server| self.app.rt.endpoints.read().localhost(server))
+        crate::envs::types_env::with_endpoint_ctx(&self.app.life, &self.app.rt, |server| self.host.node.endpoints().localhost(server))
     }
 
     // Waits the bounded listing recovery interval (or a cancel), then takes the mutex again and gives back this

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/event_notification` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
 use crate::cmd::BucketMetadata;
@@ -27,6 +28,7 @@ pub struct EventNotifier {
     // The process state: the notification context holding the configured notification targets, the site region,
     // the API config and the server endpoint of the events.
     pub app: &'static AppState,
+    pub host: HostPorts,
 }
 
 impl EventNotifier {
@@ -34,7 +36,7 @@ impl EventNotifier {
     pub fn get_arn_list(&self) -> Vec<String> {
         let mut arns: Vec<String> = vec![];
         // TODO(port): Go `evnot == nil` check; receiver is never nil in Rust
-        let region = self.app.cfg.site.read().region();
+        let region = self.host.site.snapshot().region();
         for (tid, _) in self.target_list.target_map() {
             arns.push(tid.to_arn(&region).string());
         }
@@ -46,7 +48,7 @@ impl EventNotifier {
     pub fn set(&self, bucket: &str, metadata: &BucketMetadata) {
         let config = &metadata.notification_config;
         let Some(config) = config else { return };
-        let region = self.app.cfg.site.read().region();
+        let region = self.host.site.snapshot().region();
         let mut config = (**config).clone();
         config.set_region(&region);
         if let Err(error) = config.ensure_valid(&region, &self.target_list) {
@@ -113,7 +115,7 @@ impl EventNotifier {
         }
 
         // If S3LITE_API_SYNC_EVENTS is set, send events synchronously.
-        self.target_list.deliver_entry(args.to_event(self.app, true), target_id_set, self.app.cfg.api_config.is_sync_events_enabled());
+        self.target_list.deliver_entry(args.to_event(self.app, true), target_id_set, self.host.api.snapshot().is_sync_events_enabled());
     }
 }
 

@@ -18,6 +18,7 @@ pub struct BatchJobPool {
     pub worker_size: std::sync::atomic::AtomicI64,
     // The state the jobs of this pool report to and read (batch metrics and config, bucket systems, IAM).
     pub app: &'static AppState,
+    pub host: HostPorts,
 }
 
 
@@ -25,7 +26,7 @@ pub struct BatchJobPool {
 pub fn new_batch_job_pool(ctx: Ctx, object_layer: Arc<dyn ObjectLayer>, workers: i64, app: &'static AppState) -> Arc<BatchJobPool> {
     let (job_ch, job_ch_rx) = tokio::sync::mpsc::channel::<Arc<BatchJobRequest>>(10000);
     let (worker_kill_ch, worker_kill_rx) = tokio::sync::mpsc::channel::<()>(std::cmp::max(workers, 1) as usize);
-    let pool = Arc::new(BatchJobPool {
+    let pool = Arc::new(BatchJobPool {host: HostPorts::of(app), 
         ctx,
         obj_layer: object_layer,
         mu: parking_lot::Mutex::new(()),
@@ -215,7 +216,7 @@ impl BatchJobPool {
             return Self::log_unreadable_manifest(ctx, &error);
         }
         let (_, node_index) = parse_request_token(&request.id);
-        if node_index > -1 && get_proxy_endpoint_local_index(&self.app.rt.proxy_endpoints.read()) != node_index as i64 {
+        if node_index > -1 && get_proxy_endpoint_local_index(&self.host.node.proxy_endpoints()) != node_index as i64 {
             // This job doesn't belong on this node.
             return false;
         }

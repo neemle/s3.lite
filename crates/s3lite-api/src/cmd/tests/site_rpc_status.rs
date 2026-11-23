@@ -62,7 +62,7 @@ async fn a_dev_null_stream_is_counted_and_ends_with_its_peer_early_or_late() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_site_that_has_no_object_layer_yet_answers_that_it_is_unavailable() {
     let server = TestServer::start("site-rpc-no-layer").await;
-    let rpc = SiteRpc { app: server.app };
+    let rpc = SiteRpc {host: HostPorts::of(server.app),  app: server.app };
     let saved = server.app.infra.objects.write().take();
     let meta = rpc.meta_info(pb::MetaInfoRequest::default()).await.expect_err("no object layer");
     let removal = rpc.remove_peer(pb::RemoveRequest::default()).await.expect_err("no object layer");

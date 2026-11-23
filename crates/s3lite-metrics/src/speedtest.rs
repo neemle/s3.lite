@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/speedtest.go (308 lines)
 #![warn(unused_must_use)]
+use s3lite_service_core::cmd::HostPorts;
 use s3lite_service_core::cmd::RuntimeState;
 use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::SpeedTestOpts;
@@ -45,6 +46,8 @@ fn autotuned_start_concurrency(rt: &RuntimeState, start: isize) -> isize {
 /// One run of the object speed test: the concurrency is raised while the throughput grows, the best results are reported.
 struct ObjectSpeedTest {
     app: &'static AppState,
+
+    host: HostPorts,
     options: SpeedTestOpts,
     ctx: CancellationToken,
     sender: mpsc::Sender<admin_types::SpeedTestResult>,
@@ -57,7 +60,7 @@ struct ObjectSpeedTest {
 impl ObjectSpeedTest {
     fn new(app: &'static AppState, ctx: CancellationToken, options: SpeedTestOpts, sender: mpsc::Sender<admin_types::SpeedTestResult>) -> Self {
         let concurrency = if options.autotune { autotuned_start_concurrency(&app.rt, options.concurrency_start) } else { options.concurrency_start };
-        Self { app, options, ctx, sender, concurrency, throughput_highest_get: 0, throughput_highest_put: 0, throughput_highest_results: Vec::new() }
+        Self { app, host: HostPorts::of(app), options, ctx, sender, concurrency, throughput_highest_get: 0, throughput_highest_put: 0, throughput_highest_results: Vec::new() }
     }
 
     /// The error of a node: its own, or that the first attempt with the default concurrency yielded nothing.
@@ -113,7 +116,7 @@ impl ObjectSpeedTest {
         result.get_stats.ttfb = total_download_ttfb.measure();
 
         result.size = self.options.object_size;
-        result.disks = self.app.rt.endpoints.read().n_endpoints();
+        result.disks = self.host.node.endpoints().n_endpoints();
         result.servers = (self.app.notify.notification_sys.peer_clients().len() + 1) as isize;
         result.version = VERSION.to_string();
         result.concurrent = self.concurrency;

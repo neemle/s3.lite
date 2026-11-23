@@ -131,7 +131,7 @@ async fn a_lifecycle_may_name_only_tiers_that_exist() {
 fn small_state(server: &TestServer, capacity: usize) -> Arc<TransitionState> {
     let (sender, receiver) = mpsc::channel(capacity);
     let (kill, killed) = mpsc::unbounded_channel();
-    Arc::new(TransitionState {
+    Arc::new(TransitionState {host: HostPorts::of(server.app), 
         transition_ch: sender,
         transition_ch_rx: Arc::new(tokio::sync::Mutex::new(receiver)),
         ctx: Ctx::background().child(),

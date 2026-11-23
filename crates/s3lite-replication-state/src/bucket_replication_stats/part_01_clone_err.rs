@@ -39,6 +39,7 @@ impl ReplicationMRFCounters {
 pub struct ReplicationStats {
     /// The process state the stats read: the node name, the boot time, the peers, the replication pool.
     pub app: &'static AppState,
+    pub host: HostPorts,
     // map of site deployment ID to site replication status
     // for site replication - maintain stats at global level
     pub sr_stats: Arc<SRStats>,
@@ -253,6 +254,7 @@ impl ReplicationStats {
 pub fn new_replication_stats(app: &'static AppState, ctx: &Ctx, _object_api: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
     let rs = ReplicationStats {
         app,
+        host: HostPorts::of(app),
         cache: (),
         most_recent_stats: (),
         rw_mutex: RWMutex::new(HashMap::new()),
