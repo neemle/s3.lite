@@ -21,7 +21,7 @@ impl ErasureServerPools {
         })
     }
 
-    pub(crate) fn is_pool_rebalancing(&self, pool_index: usize) -> bool {
+    pub fn is_pool_rebalancing(&self, pool_index: usize) -> bool {
         let guard = self.rebal_meta.read();
 
         let Some(meta) = guard.as_ref() else { return false };
@@ -32,7 +32,7 @@ impl ErasureServerPools {
         stats.participating && stats.info.status == REBAL_STARTED
     }
 
-    pub(crate) async fn rebalance_buckets(self: &Arc<Self>, ctx: &Ctx, pool_idx: usize) -> Result<()> {
+    pub async fn rebalance_buckets(self: &Arc<Self>, ctx: &Ctx, pool_idx: usize) -> Result<()> {
         if ctx.is_cancelled() {
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
@@ -141,7 +141,7 @@ impl ErasureServerPools {
         rebalance_log_if(&GLOBAL_CONTEXT, saved.as_ref().err(), &[]);
     }
 
-    pub(crate) fn check_if_rebalance_done(&self, pool_idx: usize) -> bool {
+    pub fn check_if_rebalance_done(&self, pool_idx: usize) -> bool {
         let mut guard = self.rebal_meta.write();
 
         // check if enough objects have been rebalanced
@@ -170,8 +170,14 @@ fn random_save_interval() -> Duration {
     Duration::from_secs(5) + Duration::from_secs_f64(5.0 * rand::random::<f64>())
 }
 
-impl ErasureObjects {
-    pub(crate) async fn list_objects_to_rebalance(&self, ctx: &Ctx, bucket_name: &str, callback: MetaCacheEntryCallback) -> Result<()> {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsErasureServerPoolRebalance1 {
+    async fn list_objects_to_rebalance(&self, ctx: &Ctx, bucket_name: &str, callback: MetaCacheEntryCallback) -> Result<()>;
+}
+
+impl ErasureObjectsErasureServerPoolRebalance1 for ErasureObjects {
+    async fn list_objects_to_rebalance(&self, ctx: &Ctx, bucket_name: &str, callback: MetaCacheEntryCallback) -> Result<()> {
         let (disks, _) = self.get_online_disks_with_healing(false).await;
         if disks.is_empty() {
             return Err(anyhow!("no online drives found for set with endpoints {:?}", self.get_endpoints()));

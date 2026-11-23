@@ -13,7 +13,7 @@ use std::hash::Hasher;
 use super::*;
 
 // The layout of one pool that new_erasure_sets builds its sets from.
-pub(crate) struct ErasureSetsInit {
+pub struct ErasureSetsInit {
     pub endpoints: PoolEndpoints,
     pub storage_disks: Vec<Option<Arc<dyn StorageAPI>>>,
     pub format: FormatErasureV3,
@@ -127,7 +127,7 @@ fn is_formatted(ctx: &Ctx, disk: &dyn StorageAPI) -> bool {
 }
 
 // Initialize new set of erasure coded sets.
-pub(crate) async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<ObjectLayerDeps>) -> Result<Arc<ErasureSets>> {
+pub async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<ObjectLayerDeps>) -> Result<Arc<ErasureSets>> {
     let erasure_sets = init.into_erasure_sets(ctx, &deps);
 
     // start cleanup stale uploads go-routine.
@@ -217,40 +217,6 @@ impl ErasureSets {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename = "auditObjectOp")]
-pub(crate) struct AuditObjectOp {
-    #[serde(rename = "name")]
-    pub name: String,
-    #[serde(rename = "poolId")]
-    pub pool: i32,
-    #[serde(rename = "setId")]
-    pub set: i32,
-}
-
-impl AuditObjectOp {
-    pub fn string(&self) -> String {
-        let op = self;
-        // Flatten the auditObjectOp
-        format!("name={},pool={},set={}", op.name, op.pool, op.set)
-    }
-}
-
-// Add erasure set information to the current context
-pub(crate) fn audit_object_erasure_set(ctx: &Ctx, api: &str, object: &str, set: &ErasureObjects) {
-    if logger::audit_targets().is_empty() {
-        return;
-    }
-
-    let op = AuditObjectOp {
-        name: decode_dir_object(object),
-        pool: set.pool_index as i32 + 1,
-        set: set.set_index as i32 + 1,
-    };
-
-    logger::get_req_info(ctx).append_tags(api, &op.string());
-}
-
 impl ErasureSets {
     // NewNSLock - initialize a new namespace RWLocker instance.
     pub fn new_ns_lock(&self, bucket: &str, objects: impl s3lite_types::reloc::locking::NsObjects) -> Arc<dyn RWLocker> {
@@ -258,7 +224,7 @@ impl ErasureSets {
     }
 
     // SetDriveCount returns the current drives per set.
-    pub(crate) fn set_drive_count(&self) -> usize {
+    pub fn set_drive_count(&self) -> usize {
         self.set_drive_count
     }
 
@@ -308,7 +274,7 @@ impl ErasureSets {
 // - CRCMOD
 // - SIPMOD
 // - all new algos.
-pub(crate) fn sip_hash_mod(key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
+pub fn sip_hash_mod(key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
     if cardinality <= 0 {
         return -1;
     }
@@ -322,7 +288,7 @@ pub(crate) fn sip_hash_mod(key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
     (sum64 % (cardinality as u64)) as i32
 }
 
-pub(crate) fn crc_hash_mod(key: &str, cardinality: i32) -> i32 {
+pub fn crc_hash_mod(key: &str, cardinality: i32) -> i32 {
     if cardinality <= 0 {
         return -1;
     }
@@ -330,7 +296,7 @@ pub(crate) fn crc_hash_mod(key: &str, cardinality: i32) -> i32 {
     (key_crc % (cardinality as u32)) as i32
 }
 
-pub(crate) fn hash_key(algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
+pub fn hash_key(algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
     if algo == FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1 {
         crc_hash_mod(key, cardinality)
     } else if algo == FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2 || algo == FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3 {
@@ -348,7 +314,7 @@ impl ErasureSets {
     }
 
     // Returns always a same erasure coded set for a given input.
-    pub(crate) fn get_hashed_set(&self, input: &str) -> Arc<ErasureObjects> {
+    pub fn get_hashed_set(&self, input: &str) -> Arc<ErasureObjects> {
         self.sets[self.get_hashed_set_index(input) as usize].clone()
     }
 }

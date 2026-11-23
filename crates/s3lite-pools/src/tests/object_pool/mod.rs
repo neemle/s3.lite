@@ -1,59 +1,59 @@
 //! The erasure object engine under the pool layer, driven through a real object layer on temporary drives: objects,
 //! sets, pools, healing, decommission and rebalance.
-pub(crate) mod fixture;
+pub mod fixture;
 
-pub(crate) mod smoke;
+pub mod smoke;
 
-pub(crate) mod pool_meta;
+pub mod pool_meta;
 
-pub(crate) mod rebalance_meta;
+pub mod rebalance_meta;
 
-pub(crate) mod http_stats;
+pub mod http_stats;
 
 pub mod objects;
 
-pub(crate) mod pool_space;
+pub mod pool_space;
 
-pub(crate) mod event_notification;
+pub mod event_notification;
 
-pub(crate) mod handler_api;
+pub mod handler_api;
 
-pub(crate) mod pools;
+pub mod pools;
 
 pub mod decommission;
 
-pub(crate) mod rebalance;
+pub mod rebalance;
 
 pub mod multipart;
 
 pub mod heal;
 
-pub(crate) mod set_hashing;
+pub mod set_hashing;
 
-pub(crate) mod damaged;
+pub mod damaged;
 
 pub mod put_object;
 
-pub(crate) mod lock_state;
+pub mod lock_state;
 
-pub(crate) mod object_layer_api;
+pub mod object_layer_api;
 
-pub(crate) mod set_topology;
+pub mod set_topology;
 
-pub(crate) mod delete_flows;
+pub mod delete_flows;
 
-pub(crate) mod ilm_pools;
+pub mod ilm_pools;
 
-pub(crate) mod tiering;
+pub mod tiering;
 
-pub(crate) mod locks_and_heal_status;
+pub mod locks_and_heal_status;
 
-pub(crate) mod restore_pools;
+pub mod restore_pools;
 
-pub(crate) mod shared_lock;
+pub mod shared_lock;
 
-pub(crate) mod tier_ownership;
+pub mod tier_ownership;
 
-pub(crate) mod scanner_abandoned;
+pub mod scanner_abandoned;
 
-pub(crate) mod heal_set_direct;
+pub mod heal_set_direct;

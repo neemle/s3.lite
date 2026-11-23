@@ -5,3 +5,4 @@ mod part_01_ctx_err;
 mod part_02_impl_erasure_server_pools;
 pub use part_01_ctx_err::*;
 pub use part_02_impl_erasure_server_pools::*;
+pub use part_02_impl_erasure_server_pools::{ErasureObjectsErasureServerPoolDeleteAll1, ErasureObjectsErasureServerPoolDeleteAll2};

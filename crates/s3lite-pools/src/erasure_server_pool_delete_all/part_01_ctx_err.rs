@@ -42,31 +42,18 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
 //     stops early keeps the latest version, so it never exposes an older
 //     one, and the next expiry continues on a fresh history.
 
-// errDeleteAllHistoryUnavailable: a drive that may hold a revision of
-// an approved version could not be read or decoded. Callers see a
-// write quorum error.
-pub(crate) fn err_delete_all_history_unavailable() -> Error {
-    Error::new(InsufficientWriteQuorum { ..Default::default() }).context("a drive that may hold a version of the key cannot be read or decoded")
-}
-// errDeleteAllUnsupported: only a single-object delete of the pools
-// purges all versions. Any other layer would turn the request into
-// another delete.
-pub(crate) fn err_delete_all_unsupported() -> Error {
-    Error::new(NotImplemented { message: "purge of all versions is a single-object delete of the pools".to_string(), ..Default::default() })
-}
-
 // deleteAllBudget bounds one purge, which holds the object lock while it
 // runs. It stops before the next version once it removed versions versions
 // or ran for duration, its reads and checks included.
-pub(crate) struct DeleteAllBudgetT {
+pub struct DeleteAllBudgetT {
     pub versions: usize,
     pub duration: Duration,
 }
-pub(crate) static DELETE_ALL_BUDGET: DeleteAllBudgetT = DeleteAllBudgetT { versions: 1000, duration: Duration::from_secs(60) };
+pub static DELETE_ALL_BUDGET: DeleteAllBudgetT = DeleteAllBudgetT { versions: 1000, duration: Duration::from_secs(60) };
 
 // deleteAllRetries bounds how often a version delete that reached its write
 // quorum is repeated on the drives that failed it.
-pub(crate) const DELETE_ALL_RETRIES: usize = 2;
+pub const DELETE_ALL_RETRIES: usize = 2;
 
 
 // deleteAllCopy is the copy of a version in a pool: the revision of it that
@@ -141,7 +128,7 @@ fn group_copies_by_version(copies: Vec<DeleteAllCopy>) -> Vec<DeleteAllVersion> 
 
 // deleteAllApproved reports whether history holds exactly the versions that
 // the ILM evaluation approved, in the same order, the same writes chosen.
-pub(crate) fn delete_all_approved(history: &[DeleteAllVersion], approved: &[ObjectInfo]) -> bool {
+pub fn delete_all_approved(history: &[DeleteAllVersion], approved: &[ObjectInfo]) -> bool {
     if history.len() != approved.len() {
         return false;
     }

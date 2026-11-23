@@ -62,12 +62,12 @@ impl ErasureServerPools {
 }
 
 // Reports a call of a rebalance to the audit log.
-pub(crate) async fn audit_log_rebalance(runtime: &RuntimeState, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
+pub async fn audit_log_rebalance(runtime: &RuntimeState, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
     audit_log_movement(runtime, ctx, "rebalance", audit, err);
 }
 
 impl ErasureServerPools {
-    pub(crate) async fn rebalance_object(&self, ctx: &Ctx, pool_idx: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()> {
+    pub async fn rebalance_object(&self, ctx: &Ctx, pool_idx: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()> {
         let object_info = reader.obj_info.clone();
         let copy = ObjectCopy { pools: self, ctx, bucket, source_pool: pool_idx, object_info: &object_info, label: "rebalanceObject", part_checksums: false };
         let error = copy.run(reader).await;
@@ -135,11 +135,11 @@ impl ErasureServerPools {
 pub struct RebalanceMetrics {}
 
 
-pub(crate) const REBALANCE_METRIC_REBALANCE_BUCKETS: RebalanceMetric = RebalanceMetric(0);
-pub(crate) const REBALANCE_METRIC_REBALANCE_BUCKET: RebalanceMetric = RebalanceMetric(1);
-pub(crate) const REBALANCE_METRIC_REBALANCE_OBJECT: RebalanceMetric = RebalanceMetric(2);
-pub(crate) const REBALANCE_METRIC_REBALANCE_REMOVE_OBJECT: RebalanceMetric = RebalanceMetric(3);
-pub(crate) const REBALANCE_METRIC_SAVE_METADATA: RebalanceMetric = RebalanceMetric(4);
+pub const REBALANCE_METRIC_REBALANCE_BUCKETS: RebalanceMetric = RebalanceMetric(0);
+pub const REBALANCE_METRIC_REBALANCE_BUCKET: RebalanceMetric = RebalanceMetric(1);
+pub const REBALANCE_METRIC_REBALANCE_OBJECT: RebalanceMetric = RebalanceMetric(2);
+pub const REBALANCE_METRIC_REBALANCE_REMOVE_OBJECT: RebalanceMetric = RebalanceMetric(3);
+pub const REBALANCE_METRIC_SAVE_METADATA: RebalanceMetric = RebalanceMetric(4);
 
 pub use s3lite_types::reloc::erasure::DataMovementError;
 
@@ -186,7 +186,7 @@ impl RebalanceMetrics {
 // reader hash::NewReader reads from. `left` limits the bytes read (Go: io.LimitReader(gr, n)); a negative
 // value reads to the end. The caller keeps the GetObjectReader (and closes it) and uses the hash reader
 // only while it is alive, as in Go where both share the pointer.
-pub(crate) struct RebalanceSrcReader {
+pub struct RebalanceSrcReader {
     gr: *mut GetObjectReader,
     left: i64,
 }
@@ -233,7 +233,7 @@ fn spawn_rebalance_pool(z: Arc<ErasureServerPools>, ctx: Ctx, pool_idx: usize) {
 
 // Rebalance failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum RebalanceError {
+pub enum RebalanceError {
     #[error("source and destination pool are the same")]
     SrcDstPoolSame,
 }

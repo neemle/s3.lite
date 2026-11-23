@@ -34,7 +34,7 @@ impl PoolMeta {
         Ok(())
     }
 
-    pub(crate) fn is_suspended(&self, index: usize) -> bool {
+    pub fn is_suspended(&self, index: usize) -> bool {
         if index >= self.pools.len() {
             // We don't really know if the pool is suspended or not, since it doesn't exist.
             return false;
@@ -174,14 +174,14 @@ fn log_save_failure(ctx: &Ctx, index: usize, error: &Error) {
     }
 }
 
-pub(crate) const POOL_META_NAME: &str = "pool.bin";
+pub const POOL_META_NAME: &str = "pool.bin";
 // How long the resume of a decommission waits for the cluster to stabilize.
 const DECOMMISSION_RESUME_SETTLE: Duration = Duration::from_secs(3 * 60);
 /// poolMetaCorrupt marks a pool.bin that is present but cannot be used (no data, unknown format or version, not
 /// decodable). A read failure of the drives is a different error and is not this one: Init degrades on this one
 /// only.
 #[derive(Debug)]
-pub(crate) struct PoolMetaCorrupt(pub String);
+pub struct PoolMetaCorrupt(pub String);
 
 impl std::fmt::Display for PoolMetaCorrupt {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -191,9 +191,9 @@ impl std::fmt::Display for PoolMetaCorrupt {
 
 impl std::error::Error for PoolMetaCorrupt {}
 
-pub(crate) const POOL_META_FORMAT: u16 = 1;
-pub(crate) const POOL_META_VERSION_V1: i32 = 1;
-pub(crate) const POOL_META_VERSION: i32 = POOL_META_VERSION_V1;
+pub const POOL_META_FORMAT: u16 = 1;
+pub const POOL_META_VERSION_V1: i32 = 1;
+pub const POOL_META_VERSION: i32 = POOL_META_VERSION_V1;
 
 impl ErasureServerPools {
     // Init() initializes pools and saves additional information about them
@@ -203,7 +203,7 @@ impl ErasureServerPools {
     }
 
     // Initializes the pools; a decommission that was running resumes after `settle`.
-    pub(crate) async fn initialize_resuming_after(&self, ctx: &Ctx, settle: Duration) -> Result<()> {
+    pub async fn initialize_resuming_after(&self, ctx: &Ctx, settle: Duration) -> Result<()> {
         // Load rebalance metadata if present
         if self.load_rebalance_meta(ctx).await.is_ok() {
             // Start rebalance routine if we can reload rebalance metadata.
@@ -279,7 +279,7 @@ impl ErasureServerPools {
     }
 
     // Resumes the decommission of the pools after `settle`, the time the cluster gets to stabilize.
-    pub(crate) async fn resume_decommission(self: Arc<Self>, ctx: Ctx, pool_indices: Vec<i32>, pools: Vec<PoolStatus>, settle: Duration) {
+    pub async fn resume_decommission(self: Arc<Self>, ctx: Ctx, pool_indices: Vec<i32>, pools: Vec<PoolStatus>, settle: Duration) {
         if sleep_context(&ctx, settle).await.is_err() {
             return;
         }
@@ -303,7 +303,7 @@ impl ErasureServerPools {
     }
 }
 
-pub(crate) fn new_pool_meta(erasure_server_pools: &ErasureServerPools, prev_meta: &PoolMeta) -> PoolMeta {
+pub fn new_pool_meta(erasure_server_pools: &ErasureServerPools, prev_meta: &PoolMeta) -> PoolMeta {
     let mut new_meta = PoolMeta::default(); // to update write poolMeta fresh.
     // looks like new pool was added we need to update,
     // or this is a fresh installation (or an existing

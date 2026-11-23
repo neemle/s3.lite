@@ -33,7 +33,7 @@ use s3lite_kernel::domain::kernel::units;
 use crate::internal::logger;
 
 // var printEndpointError = func() func(Endpoint, error, bool) { ... }()
-pub(crate) fn print_endpoint_error(runtime: &RuntimeState, endpoint: &Endpoint, err: &Error, once: bool) {
+pub fn print_endpoint_error(runtime: &RuntimeState, endpoint: &Endpoint, err: &Error, once: bool) {
     let req_info = Arc::new(logger::ReqInfo::default());
     req_info.append_tags("endpoint", &endpoint.string());
     let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
@@ -70,7 +70,7 @@ pub(crate) fn print_endpoint_error(runtime: &RuntimeState, endpoint: &Endpoint, 
 /// The pool a format run is for: its endpoints, its shape and the deployment ID it joins (a parameter bundle of
 /// `waitForFormatErasure` / `connectLoadInitFormats`).
 #[derive(Clone, Copy)]
-pub(crate) struct FormatPool<'a> {
+pub struct FormatPool<'a> {
     pub first_disk: bool,
     pub endpoints: &'a Endpoints,
     pub pool_count: usize,
@@ -81,7 +81,7 @@ pub(crate) struct FormatPool<'a> {
 
 impl FormatPool<'_> {
     /// Reports why the drive in slot `index` of the pool cannot be used; a single-endpoint deployment treats that as fatal.
-    pub(crate) async fn log_drive_error(&self, deps: &ObjectLayerDeps, verbose_logging: bool, index: usize, drive_err: &Error) {
+    pub async fn log_drive_error(&self, deps: &ObjectLayerDeps, verbose_logging: bool, index: usize, drive_err: &Error) {
         if s3lite_errkit::has(drive_err, &StorageError::XLBackend) || s3lite_errkit::has(drive_err, &StorageError::UnformattedDisk) {
             return;
         }
@@ -102,7 +102,7 @@ impl FormatPool<'_> {
     }
 
     /// Reports the drives of the pool that cannot be used.
-    pub(crate) async fn log_drive_errors(&self, deps: &ObjectLayerDeps, verbose_logging: bool, drive_errs: &[Option<Error>]) {
+    pub async fn log_drive_errors(&self, deps: &ObjectLayerDeps, verbose_logging: bool, drive_errs: &[Option<Error>]) {
         for (index, drive_err) in drive_errs.iter().enumerate() {
             if let Some(drive_err) = drive_err {
                 self.log_drive_error(deps, verbose_logging, index, drive_err).await;
@@ -115,7 +115,7 @@ impl FormatPool<'_> {
 // fmt.Errorf("%w (offline-drives=%d/%d)", err, ...): `err` (ErasureError::ReadQuorum ...) must stay in the chain, or
 // waitForFormatErasure / configRetriableErrors treat a node that starts before its peers as FATAL instead of
 // waiting (seen in the 4 node mixed run: Rust node started while 3 peers were still booting, exit 1).
-pub(crate) fn offline_drives_error(quorum_error: Error, format_configs: &[Option<FormatErasureV3>]) -> Error {
+pub fn offline_drives_error(quorum_error: Error, format_configs: &[Option<FormatErasureV3>]) -> Error {
     let drives_not_found = format_configs.iter().filter(|format| format.is_none()).count();
     let message = format!("{} (offline-drives={}/{})", quorum_error, drives_not_found, format_configs.len());
     quorum_error.context(message)
@@ -124,7 +124,7 @@ pub(crate) fn offline_drives_error(quorum_error: Error, format_configs: &[Option
 // connect to list of endpoints and load all Erasure disk formats, validate the formats are correct
 // and are in quorum, if no formats are found attempt to initialize all of them for the first
 // time. additionally make sure to close all the disks used in this attempt.
-pub(crate) async fn connect_load_init_formats(deps: &ObjectLayerDeps, verbose_logging: bool, storage_disks: &[Option<Arc<dyn StorageAPI>>], pool: &FormatPool<'_>) -> Result<FormatErasureV3> {
+pub async fn connect_load_init_formats(deps: &ObjectLayerDeps, verbose_logging: bool, storage_disks: &[Option<Arc<dyn StorageAPI>>], pool: &FormatPool<'_>) -> Result<FormatErasureV3> {
     // Attempt to load all `format.json` from all disks.
     let (format_configs, drive_errs) = load_format_erasure_all(storage_disks, false, &deps.sys).await;
     if let Some(fatal) = check_disk_fatal_errs(&drive_errs) {
@@ -162,7 +162,7 @@ pub(crate) async fn connect_load_init_formats(deps: &ObjectLayerDeps, verbose_lo
 }
 
 /// Logs why the format run is still waiting; any error that waiting cannot cure ends the run.
-pub(crate) fn log_format_wait(wait_error: Error, endpoint_count: usize, started: std::time::Instant) -> Result<()> {
+pub fn log_format_wait(wait_error: Error, endpoint_count: usize, started: std::time::Instant) -> Result<()> {
     // time.Now().Round(time.Second).Sub(formatStartTime).String(): rounded, to avoid showing milli, micro and nano seconds
     let elapsed = format!("{}s", started.elapsed().as_secs_f64().round() as u64);
     if s3lite_errkit::has(&wait_error, &PeerError::NotFirstDisk) {
@@ -184,7 +184,7 @@ pub(crate) fn log_format_wait(wait_error: Error, endpoint_count: usize, started:
 }
 
 /// Loads the formats until they are in quorum, retrying once a second while the peers come up.
-pub(crate) async fn load_formats_when_ready(deps: &ObjectLayerDeps, pool: &FormatPool<'_>, storage_disks: &[Option<Arc<dyn StorageAPI>>], started: std::time::Instant) -> Result<FormatErasureV3> {
+pub async fn load_formats_when_ready(deps: &ObjectLayerDeps, pool: &FormatPool<'_>, storage_disks: &[Option<Arc<dyn StorageAPI>>], started: std::time::Instant) -> Result<FormatErasureV3> {
     if let Ok(format) = connect_load_init_formats(deps, false, storage_disks, pool).await {
         return Ok(format);
     }
@@ -214,7 +214,7 @@ pub(crate) async fn load_formats_when_ready(deps: &ObjectLayerDeps, pool: &Forma
 }
 
 // Format disks before initialization of object layer.
-pub(crate) async fn wait_for_format_erasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, FormatErasureV3)> {
+pub async fn wait_for_format_erasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, FormatErasureV3)> {
     if pool.endpoints.is_empty() || pool.set_count == 0 || pool.set_drive_count == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
@@ -236,7 +236,7 @@ pub(crate) async fn wait_for_format_erasure(deps: &ObjectLayerDeps, pool: &Forma
 
 // Format initialisation failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum FormatInitError {
+pub enum FormatInitError {
     /// Following error message is added to fix a regression in release
     /// RELEASE.2018-03-16T22-52-12Z after migrating v1 to v2 to v3. This
     /// migration failed to capture '.This' field properly which indicates

@@ -11,7 +11,7 @@ use crate::internal::logger;
 use super::*;
 
 //msgp:ignore decomMetrics
-pub(crate) struct DecomMetrics {}
+pub struct DecomMetrics {}
 
 
 // What one finished decommission step reports to the trace subscribers.
@@ -75,7 +75,7 @@ impl ErasureServerPools {
     // the first such error is returned after the last bucket, so the
     // decommission fails and a retry resumes with what is left. A canceled
     // context returns at once.
-    pub(crate) async fn decommission_in_background(&self, ctx: &Ctx, index: usize) -> Result<()> {
+    pub async fn decommission_in_background(&self, ctx: &Ctx, index: usize) -> Result<()> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
@@ -146,7 +146,7 @@ impl ErasureServerPools {
     // In another pool it would be a delete marker on top of the object, and once
     // this pool is gone nothing would remove its remote object. A remote object
     // that is already gone is not an error.
-    pub(crate) async fn remove_free_versions(&self, ctx: &Ctx, object: ObjectRef<'_>, free_versions: &[FileInfo]) -> Result<()> {
+    pub async fn remove_free_versions(&self, ctx: &Ctx, object: ObjectRef<'_>, free_versions: &[FileInfo]) -> Result<()> {
         for free_version in free_versions {
             self.remove_free_version(ctx, object, free_version).await?;
         }
@@ -181,7 +181,7 @@ impl ErasureServerPools {
     // are deliberately not treated as an exemption: an expired version remains
     // until the expiry path has performed its logical delete, replication, and
     // tier cleanup.
-    pub(crate) async fn check_after_decom_bucket(&self, ctx: &Ctx, index: usize, bucket_info: &DecomBucketInfo) -> Result<()> {
+    pub async fn check_after_decom_bucket(&self, ctx: &Ctx, index: usize, bucket_info: &DecomBucketInfo) -> Result<()> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
@@ -251,7 +251,7 @@ impl ErasureServerPools {
         Ok(())
     }
 
-    pub(crate) async fn check_after_decom(&self, ctx: &Ctx, index: usize) -> Result<()> {
+    pub async fn check_after_decom(&self, ctx: &Ctx, index: usize) -> Result<()> {
         let buckets = self.get_buckets_to_decommission(ctx).await?;
         for bucket_info in &buckets {
             self.check_after_decom_bucket(ctx, index, bucket_info).await?;
@@ -259,7 +259,7 @@ impl ErasureServerPools {
         Ok(())
     }
 
-    pub(crate) async fn do_decommission_in_routine(&self, ctx: &Ctx, index: usize) {
+    pub async fn do_decommission_in_routine(&self, ctx: &Ctx, index: usize) {
         let decommission_ctx = {
             let _guard = self.pool_meta_mutex.write().await;
             // dctx, z.decommissionCancelers[idx] = context.WithCancel(GlobalContext)
@@ -304,7 +304,7 @@ impl ErasureServerPools {
         verified.is_err()
     }
 
-    pub(crate) fn is_suspended(&self, index: usize) -> bool {
+    pub fn is_suspended(&self, index: usize) -> bool {
         // z.poolMetaMutex.RLock() -- poolMeta is guarded by its own lock here
         self.pool_meta.read().is_suspended(index)
     }

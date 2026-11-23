@@ -4,6 +4,6 @@
 mod part_01_rename_all_bucket_metacache;
 mod part_02_impl_erasure_server_pools;
 mod part_03_impl_erasure_server_pools;
-pub(crate) use part_01_rename_all_bucket_metacache::*;
+pub use part_01_rename_all_bucket_metacache::*;
 #[cfg(test)]
 mod trash_tests;

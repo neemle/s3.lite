@@ -269,11 +269,11 @@ impl PoolsDelete<'_> {
 
 impl ErasureServerPools {
     // body of DeleteObject after the (deferred) lock was taken
-    pub(crate) async fn delete_object_locked(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn delete_object_locked(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         PoolsDelete { pools: self, ctx, object: ObjectRef::new(bucket, object), options }.run().await
     }
 
-    pub(crate) async fn delete_object_from_all_pools(&self, ctx: &Ctx, object: ObjectRef<'_>, options: ObjectOptions, pool_indices: &[PoolErrs]) -> Result<ObjectInfo> {
+    pub async fn delete_object_from_all_pools(&self, ctx: &Ctx, object: ObjectRef<'_>, options: ObjectOptions, pool_indices: &[PoolErrs]) -> Result<ObjectInfo> {
         let mut deleted = ObjectInfo::default();
 
         // Delete in all server pools that reported no error or read quorum error
@@ -309,13 +309,13 @@ impl ErasureServerPools {
 
 // deleteQuorumMissing reports whether the set of object in pool has fewer
 // online drives than a delete needs (N/2+1, as in erasureObjects.DeleteObjects).
-pub(crate) fn delete_quorum_missing(pool: &ErasureSets, object: &str) -> bool {
+pub fn delete_quorum_missing(pool: &ErasureSets, object: &str) -> bool {
     let disks = pool.get_hashed_set(object).get_disks();
     count_online_disks(&disks) < disks.len() / 2 + 1
 }
 
 // poolReadable reports whether pools lists pool idx with a readable version.
-pub(crate) fn pool_readable(pools: &[PoolErrs], idx: usize) -> bool {
+pub fn pool_readable(pools: &[PoolErrs], idx: usize) -> bool {
     pools.iter().find(|pool_err| pool_err.index == idx).is_some_and(|pool_err| pool_err.err.is_none())
 }
 
@@ -323,7 +323,7 @@ impl ErasureServerPools {
     // copyWithoutDeleteQuorum avoids starting a known unwritable cleanup. This
     // reduces partial deletion, but successful cleanup must still precede removing
     // the authoritative copy: drives can fail after this preflight.
-    pub(crate) async fn copy_without_delete_quorum(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> bool {
+    pub async fn copy_without_delete_quorum(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> bool {
         for pool in self.server_pools.iter().filter(|pool| delete_quorum_missing(pool, object)) {
             let read = pool.get_object_info(ctx, bucket, object, ObjectOptions { version_id: version_id.to_string(), no_lock: true, ..Default::default() }).await;
             match read {
@@ -338,7 +338,7 @@ impl ErasureServerPools {
 
 // deletesData reports whether deleting obj removes an object or a version, as
 // opposed to adding a delete marker (see erasureObjects.DeleteObjects).
-pub(crate) fn deletes_data(object: &ObjectToDelete, options: &ObjectOptions) -> bool {
+pub fn deletes_data(object: &ObjectToDelete, options: &ObjectOptions) -> bool {
     if !object.version_id.is_empty() {
         return true;
     }

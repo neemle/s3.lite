@@ -11,7 +11,7 @@ use s3lite_ctx::Ctx;
 
 pub use s3lite_rpc_client::cmd::peer_s3_client::*;
 
-pub(crate) struct LocalPeerS3Client {
+pub struct LocalPeerS3Client {
     pub node: Node,
     pub pools: parking_lot::Mutex<Vec<i64>>,
     // the drives of this node, which the bucket operations of this side run on
@@ -21,15 +21,15 @@ pub(crate) struct LocalPeerS3Client {
 }
 
 impl LocalPeerS3Client {
-    pub(crate) fn get_host(&self) -> String {
+    pub fn get_host(&self) -> String {
         self.node.host.clone()
     }
 
-    pub(crate) fn set_pools(&self, pools: Vec<i64>) {
+    pub fn set_pools(&self, pools: Vec<i64>) {
         *self.pools.lock() = pools;
     }
 
-    pub(crate) fn get_pools(&self) -> Vec<i64> {
+    pub fn get_pools(&self) -> Vec<i64> {
         self.pools.lock().clone()
     }
 
@@ -41,7 +41,7 @@ impl LocalPeerS3Client {
         heal_bucket_local(&self.drives, ctx, bucket, options, &self.sys).await
     }
 
-    pub(crate) async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         get_bucket_info_local(&self.drives, ctx, bucket, options, &self.sys).await
     }
 
@@ -91,7 +91,7 @@ pub struct S3PeerSys {
 }
 
 // NewS3PeerSys - creates new S3 peer calls.
-pub(crate) fn new_s3_peer_sys(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> S3PeerSys {
+pub fn new_s3_peer_sys(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> S3PeerSys {
     S3PeerSys {
         peer_clients: new_peer_s3_clients(endpoints, deps),
         pools_count: endpoints.len(),
@@ -290,7 +290,7 @@ impl S3PeerSys {
     }
 
     // GetBucketInfo returns bucket stat info about bucket on disk across all peers
-    pub(crate) async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         let (bucket_infos, mut errs) = self
             .fan_out(|client| {
                 let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
@@ -340,7 +340,7 @@ impl S3PeerSys {
 }
 
 // newPeerS3Clients creates new peer clients.
-pub(crate) fn new_peer_s3_clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> Vec<Arc<dyn PeerS3Client>> {
+pub fn new_peer_s3_clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> Vec<Arc<dyn PeerS3Client>> {
     let nodes = endpoints.get_nodes();
     let mut peers: Vec<Arc<dyn PeerS3Client>> = Vec::with_capacity(nodes.len());
     for node in nodes.iter() {

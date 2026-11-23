@@ -8,7 +8,7 @@ use crate::cmd::RestoreConvergence::{RestoreCommitted, RestoreConverged, Restore
 
 // restoreHooks tie a restore of one set to its caller.
 #[derive(Clone)]
-pub(crate) struct RestoreHooks {
+pub struct RestoreHooks {
     // lock takes the object lock O of the version, in the lock domain of the
     // object's writes, and returns its release.
     pub lock: RestoreLockFn,
@@ -31,13 +31,26 @@ fn restore_lock_fn(new_lock: impl Fn() -> Arc<dyn RWLocker> + Send + Sync + 'sta
     })
 }
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsRestoreStage4 {
     // restoreVersion rehydrates the transitioned version opts address in this
     // set: it stages the copy without the object lock, then commits it under the
     // lock. A failure that published nothing clears the attempt's marker. A
     // publication that reached some drives but not a write quorum converges
     // under the same lock hold, and in bounded background retries after it.
-    pub(crate) async fn restore_version(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, hooks: RestoreHooks) -> Result<()> {
+    async fn restore_version(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, hooks: RestoreHooks) -> Result<()>;
+    /// Commits the staged copy under the object lock, and converges what a failed commit left on some drives.
+    async fn publish_staged(&self, ctx: &Ctx, commit: &RestoreCommit<'_>, hooks: &RestoreHooks) -> Result<()>;
+}
+
+impl ErasureObjectsRestoreStage4 for ErasureObjects {
+    // restoreVersion rehydrates the transitioned version opts address in this
+    // set: it stages the copy without the object lock, then commits it under the
+    // lock. A failure that published nothing clears the attempt's marker. A
+    // publication that reached some drives but not a write quorum converges
+    // under the same lock hold, and in bounded background retries after it.
+    async fn restore_version(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, hooks: RestoreHooks) -> Result<()> {
         let state = match self.stage_restore(ctx, obj.bucket, obj.object, &options).await {
             Err(error) => return restore_abandon(error, &hooks),
             Ok(state) => state,
@@ -85,7 +98,7 @@ impl ErasureObjects {
 // unless another attempt owns the version. A not-found error may come from the
 // tier rather than from the version, and the clear checks the marker's owner
 // and finds nothing to do for a version that is gone, so it runs then too.
-pub(crate) fn restore_abandon(error: Error, hooks: &RestoreHooks) -> Result<()> {
+pub fn restore_abandon(error: Error, hooks: &RestoreHooks) -> Result<()> {
     if s3lite_errkit::has(&error, &RestoreError::RestoreSuperseded) {
         return Err(error);
     }
@@ -100,7 +113,7 @@ impl ErasureServerPools {
     // A POST hands over the restore lock R of the version it registered in
     // opts.Transition.owner; a direct caller takes R here, waiting while ctx
     // lives. The restore runs while R is held, and releases it when it returns.
-    pub(crate) async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<()> {
+    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<()> {
         let pools = self.arc();
         let object = encode_dir_object(object);
         let object = object.as_str();

@@ -42,7 +42,7 @@ impl ErasureServerPools {
     }
 
     // body of DeleteBucket after the (deferred) bucket-name lock was taken
-    pub(super) async fn delete_bucket_locked(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+    pub async fn delete_bucket_locked(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         let mut options = options;
         if !options.force {
             self.verify_bucket_empty(ctx.clone(), bucket.to_string()).await?;
@@ -128,7 +128,7 @@ impl ErasureServerPools {
     }
 }
 
-pub(crate) static LIST_BUCKETS_CACHE: LazyLock<Arc<cachevalue::Cache<Vec<BucketInfo>>>> = LazyLock::new(cachevalue::new);
+pub static LIST_BUCKETS_CACHE: LazyLock<Arc<cachevalue::Cache<Vec<BucketInfo>>>> = LazyLock::new(cachevalue::new);
 
 impl ErasureServerPools {
     // List all buckets from one of the serverPools, we are not doing merge
@@ -183,7 +183,7 @@ impl ErasureServerPools {
         }
     }
 
-    pub(crate) async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
+    pub async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
         // Acquire lock on format.json
         let format_lock = self.new_ns_lock(self.sys().meta(), &[FORMAT_CONFIG_FILE]);
         let lkctx = format_lock.get_lock(ctx, &self.deps.operation_timeout).await?;

@@ -39,7 +39,7 @@ impl ErasureServerPools {
     }
 
     // body of CopyObject after the (deferred) destination lock was taken
-    pub(super) async fn copy_object_locked(&self, ctx: &Ctx, spec: CopySpec<'_>, cp_src_dst_same: bool) -> Result<ObjectInfo> {
+    pub async fn copy_object_locked(&self, ctx: &Ctx, spec: CopySpec<'_>, cp_src_dst_same: bool) -> Result<ObjectInfo> {
         let mut spec = spec;
         if spec.dst_opts.copy_plan.is_none() {
             let plan = self.prepare_copy_object(ctx, &spec).await?;
@@ -84,7 +84,7 @@ impl ErasureServerPools {
         Ok(copied)
     }
 
-    pub(super) async fn copy_object_tail(&self, _ctx: &Ctx, spec: CopySpec<'_>, cp_src_dst_same: bool, pool_idx: i32) -> Result<ObjectInfo> {
+    pub async fn copy_object_tail(&self, _ctx: &Ctx, spec: CopySpec<'_>, cp_src_dst_same: bool, pool_idx: i32) -> Result<ObjectInfo> {
         let CopySpec { src_bucket, src_object, dst_bucket, dst_object, mut src_info, src_opts, dst_opts } = spec;
         let pool = &self.server_pools[pool_idx as usize];
         if cp_src_dst_same && !copy_rewrites_object_data(src_info.metadata_only && !src_info.legacy, &src_opts, &dst_opts) {
@@ -170,7 +170,7 @@ impl ErasureServerPools {
         Ok(list_objects_v2_info)
     }
 
-    pub(crate) async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
+    pub async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
         let bucket = args.bucket;
         if args.marker.is_empty() && !args.version_marker.is_empty() {
             return Err(NotImplemented::default().into());
@@ -259,7 +259,7 @@ fn exclusive_put_reader(src_info: &mut ObjectInfo) -> Arc<PutObjReader> {
 }
 
 // Keeps the first limit entries; whether it dropped some. No limit keeps all.
-pub(crate) fn truncate_to(entries: &mut Vec<ObjectInfo>, limit: i32) -> bool {
+pub fn truncate_to(entries: &mut Vec<ObjectInfo>, limit: i32) -> bool {
     if limit > 0 && entries.len() > limit as usize {
         entries.truncate(limit as usize);
         return true;
@@ -268,7 +268,7 @@ pub(crate) fn truncate_to(entries: &mut Vec<ObjectInfo>, limit: i32) -> bool {
 }
 
 // The objects and the prefixes that listed entries stand for.
-pub(crate) fn split_listing(delimiter: &str, listed: &[ObjectInfo]) -> (Vec<ObjectInfo>, Vec<String>) {
+pub fn split_listing(delimiter: &str, listed: &[ObjectInfo]) -> (Vec<ObjectInfo>, Vec<String>) {
     let mut objects: Vec<ObjectInfo> = Vec::new();
     let mut prefixes: Vec<String> = Vec::new();
     for entry in listed {
@@ -285,7 +285,7 @@ pub(crate) fn split_listing(delimiter: &str, listed: &[ObjectInfo]) -> (Vec<Obje
     (objects, prefixes)
 }
 
-pub(crate) fn max_keys_plus_one(max_keys: i32, add_one: bool) -> i32 {
+pub fn max_keys_plus_one(max_keys: i32, add_one: bool) -> i32 {
     let mut max_keys = max_keys;
     if max_keys < 0 || max_keys as i64 > MAX_OBJECT_LIST {
         max_keys = MAX_OBJECT_LIST as i32;

@@ -34,6 +34,7 @@ pub use s3lite_ilm::*;
 pub use s3lite_scanner::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
+pub use s3lite_objects::*;
 pub(crate) mod prelude {
     pub use s3lite_service_core::prelude::*;
 }
@@ -42,17 +43,6 @@ pub(crate) mod cmd {
     pub use super::*;
 }
 
-pub mod erasure;
-pub use erasure::*;
-pub mod erasure_common;
-pub mod erasure_healing;
-pub use erasure_healing::*;
-pub mod erasure_multipart;
-pub use erasure_multipart::*;
-pub mod erasure_multipart_listing;
-pub use erasure_multipart_listing::*;
-pub mod erasure_object;
-pub use erasure_object::*;
 pub mod erasure_purge_records;
 pub use erasure_purge_records::*;
 pub mod erasure_server_pool;
@@ -73,20 +63,13 @@ pub mod erasure_server_pool_rebalance;
 pub use erasure_server_pool_rebalance::*;
 pub mod erasure_server_pool_tier_ownership;
 #[cfg(test)]
-pub(crate) use erasure_server_pool_tier_ownership::*;
+pub use erasure_server_pool_tier_ownership::*;
 pub mod erasure_sets;
 pub use erasure_sets::*;
-pub mod erasure_version_purge;
 pub mod metacache_server_pool;
-pub(crate) use metacache_server_pool::*;
-pub mod metacache_set;
-pub use metacache_set::*;
-pub mod metacache_walk;
-pub use metacache_walk::*;
+pub use metacache_server_pool::*;
 pub mod prepare_storage;
-pub(crate) use prepare_storage::*;
-pub mod replica_content;
-pub use replica_content::*;
+pub use prepare_storage::*;
 pub mod replication_trust;
 pub use replication_trust::*;
 pub mod restore_attempt;
@@ -97,17 +80,11 @@ pub mod global_heal;
 pub use global_heal::*;
 pub mod background_newdisks_heal_ops;
 pub use background_newdisks_heal_ops::*;
-pub mod object_layer_deps;
-pub use object_layer_deps::*;
 pub mod peer_s3_client;
 pub use peer_s3_client::*;
-pub mod xl_storage_host;
-pub use xl_storage_host::*;
 
 pub(crate) mod lowered;
 pub use lowered::*;
-pub mod prefix_usage;
-pub(crate) use prefix_usage::*;
 pub mod pools_ports;
 pub use pools_ports::*;
 pub mod erasure_server_pool_decom_gen;
@@ -119,4 +96,18 @@ mod tests;
 
 pub mod listing_trigger;
 pub use listing_trigger::*;
+pub mod xl_storage_host;
+pub use xl_storage_host::*;
 pub mod metacache_host;
+pub mod prefix_usage;
+pub use prefix_usage::*;
+pub mod erasure_multipart_listing_pools;
+pub use erasure_multipart_listing_pools::*;
+pub mod erasure_version_purge_pools;
+pub use erasure_version_purge_pools::*;
+pub mod replica_content_pools;
+pub use replica_content_pools::*;
+pub mod restore_generation_pools;
+pub use restore_generation_pools::*;
+pub mod object_layer_wiring;
+pub use object_layer_wiring::*;

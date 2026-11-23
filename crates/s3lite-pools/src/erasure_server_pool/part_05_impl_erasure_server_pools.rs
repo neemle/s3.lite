@@ -19,7 +19,7 @@ impl ErasureServerPools {
     // is present in-case there were duplicate writes to both pools, this function also returns the
     // additional index where the latest object exists, that is used to start the GetObject stream.
     // NOTE: returns (ObjectInfo, int, error) like Go; the error is Option because the other values are used on error.
-    pub(crate) async fn get_latest_object_info_with_idx(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
+    pub async fn get_latest_object_info_with_idx(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
         let object = encode_dir_object(object);
         let mut reads = self.read_pools(ctx, bucket, &object, &options).await;
 
@@ -135,7 +135,7 @@ impl ErasureServerPools {
     }
 
     // body of PutObject after the (deferred) object lock was taken
-    pub(super) async fn put_object_locked(&self, ctx: &Ctx, object: ObjectRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_locked(&self, ctx: &Ctx, object: ObjectRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
         let mut options = options;
         self.check_write_conditions(ctx, object, &mut options).await?;
 

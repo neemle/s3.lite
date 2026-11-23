@@ -2,7 +2,10 @@
 mod part_01_restore_owner_prefix;
 pub use part_01_restore_owner_prefix::*;
 mod part_02_restore_published;
-pub(crate) use part_02_restore_published::*;
+pub use part_02_restore_published::*;
 mod part_03_restore_hooks;
 #[cfg(test)]
 mod tests;
+pub use part_01_restore_owner_prefix::{ErasureObjectsRestoreStage1};
+pub use part_02_restore_published::{ErasureObjectsRestoreStage2, ErasureObjectsRestoreStage3};
+pub use part_03_restore_hooks::{ErasureObjectsRestoreStage4};

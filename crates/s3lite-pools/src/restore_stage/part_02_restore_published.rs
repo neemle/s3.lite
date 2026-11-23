@@ -11,17 +11,17 @@ use crate::internal::http as xhttp;
 use super::*;
 
 /// Takes the object lock of the version and returns its release.
-pub(crate) type RestoreLockFn = Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>;
+pub type RestoreLockFn = Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>;
 
 /// Tells, under the object lock, whether the version still lives in the set.
-pub(crate) type RestorePlacedFn = Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>;
+pub type RestorePlacedFn = Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>;
 
 // restorePublished is the entry a commit publishes on the drive in slot s:
 // the version as the commit read it on that drive, with the staged data
 // directory and a completed restore. Restore fields are written alike on
 // every drive: the request POST recorded, or for a direct caller the one
 // the authoritative generation auth holds.
-pub(crate) fn restore_published(base: &FileInfo, auth: &FileInfo, state: &RestoreStage, slot: usize) -> FileInfo {
+pub fn restore_published(base: &FileInfo, auth: &FileInfo, state: &RestoreStage, slot: usize) -> FileInfo {
     let mut file_info = base.clone();
     file_info.metadata = base.metadata.clone();
     for field_key in RESTORE_FIELD_KEYS.iter() {
@@ -53,7 +53,7 @@ pub(crate) fn restore_published(base: &FileInfo, auth: &FileInfo, state: &Restor
 // restoreUnrestored is the entry a convergence writes on the drive in slot s:
 // the version as the commit read it, with no restore fields, so that its tier
 // copy serves reads again and a later POST can restore it.
-pub(crate) fn restore_unrestored(base: &FileInfo, slot: usize) -> FileInfo {
+pub fn restore_unrestored(base: &FileInfo, slot: usize) -> FileInfo {
     let mut file_info = base.clone();
     file_info.metadata = base.metadata.clone();
     for field_key in RESTORE_FIELD_KEYS.iter() {
@@ -66,7 +66,7 @@ pub(crate) fn restore_unrestored(base: &FileInfo, slot: usize) -> FileInfo {
 }
 
 /// A staged copy that a commit publishes: where, what it was staged for and under which options.
-pub(crate) struct RestoreCommit<'a> {
+pub struct RestoreCommit<'a> {
     pub obj: ObjRef<'a>,
     pub state: &'a RestoreStage,
     pub options: &'a ObjectOptions,
@@ -74,7 +74,7 @@ pub(crate) struct RestoreCommit<'a> {
 }
 
 /// What a commit writes where: the publication it may have to converge, the drive and the entry of every slot.
-struct PublishPlan {
+pub struct PublishPlan {
     publication: RestorePublication,
     targets: Vec<Option<Arc<dyn StorageAPI>>>,
     files: Vec<FileInfo>,
@@ -103,7 +103,42 @@ impl PublishPlan {
     }
 }
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsRestoreStage2 {
+    /// Checks that the commit may publish over the generation the drives hold.
+    fn check_commit_allowed(&self, generation: &RestoreGeneration, commit: &RestoreCommit<'_>) -> Result<()>;
+    /// The publication a commit may have to converge: nothing is known yet of the entries of the drives.
+    fn new_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration, drive_count: usize) -> RestorePublication;
+    /// Decides, for every drive, the entry it holds before the commit, the one the commit writes there and the one a
+    /// convergence writes there.
+    fn plan_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration) -> Result<PublishPlan>;
+    /// Publishes the staged entry on every target drive with RenameData; returns the error and the replaced data
+    /// directory of each slot.
+    async fn rename_staged(&self, ctx: &Ctx, commit: &RestoreCommit<'_>, plan: &PublishPlan) -> (Vec<Option<Error>>, Vec<String>);
+    // The data directory of the replaced entry, which held a former restored
+    // copy, goes only when every drive that published reports the same one:
+    // RenameData reports none where another version shares it, and then the
+    // directory stays everywhere. It goes only from the drives that reported
+    // it.
+    async fn remove_replaced_data_dir(&self, commit: &RestoreCommit<'_>, plan: &PublishPlan, errs: &[Option<Error>], replaced: &[String]);
+    /// Reads the version again and plans the publication; an error here means nothing was published.
+    async fn prepare_commit(&self, ctx: &Ctx, commit: &RestoreCommit<'_>) -> Result<PublishPlan>;
+    // commitRestore publishes a staged copy while the caller holds the object
+    // lock. It reads the version again, checks that the attempt still owns it and
+    // that it still has the content the copy was staged for, then publishes the
+    // copy on every staged drive that holds the version, with RenameData on each
+    // drive, as heal does: never through erasure renameData, whose undo of a
+    // replaced version could delete the new data and keep metadata that points
+    // at it.
+    //
+    // It returns nil when the copy reached a write quorum. Otherwise it returns
+    // an error, and a publication when some drive may already have the copy; the
+    // caller must then converge, see convergeRestore.
+    async fn commit_restore(&self, ctx: &Ctx, commit: &RestoreCommit<'_>) -> (Option<RestorePublication>, Option<Error>);
+}
+
+impl ErasureObjectsRestoreStage2 for ErasureObjects {
     /// Checks that the commit may publish over the generation the drives hold.
     fn check_commit_allowed(&self, generation: &RestoreGeneration, commit: &RestoreCommit<'_>) -> Result<()> {
         let ObjRef { bucket, object } = commit.obj;
@@ -221,7 +256,7 @@ impl ErasureObjects {
     // It returns nil when the copy reached a write quorum. Otherwise it returns
     // an error, and a publication when some drive may already have the copy; the
     // caller must then converge, see convergeRestore.
-    pub(crate) async fn commit_restore(&self, ctx: &Ctx, commit: &RestoreCommit<'_>) -> (Option<RestorePublication>, Option<Error>) {
+    async fn commit_restore(&self, ctx: &Ctx, commit: &RestoreCommit<'_>) -> (Option<RestorePublication>, Option<Error>) {
         let ObjRef { bucket, object } = commit.obj;
         let plan = match self.prepare_commit(ctx, commit).await {
             Err(error) => return (None, Some(VersionRef { bucket, object, version_id: &commit.state.version_id }.object_err(error))),
@@ -241,7 +276,7 @@ impl ErasureObjects {
 
 // restoreConvergence is the outcome of one convergence pass.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum RestoreConvergence {
+pub enum RestoreConvergence {
     // restoreIncomplete: the drives are not settled yet; try again.
     RestoreIncomplete = 0,
     // restoreConverged: every drive that holds the version holds it
@@ -256,7 +291,7 @@ pub(crate) enum RestoreConvergence {
 }
 
 /// What a publication knows about an entry that a drive holds.
-pub(crate) enum KnownEntry {
+pub enum KnownEntry {
     Published,
     Converged,
     Before,
@@ -264,7 +299,7 @@ pub(crate) enum KnownEntry {
 
 impl RestorePublication {
     /// Sorts an entry of the drive in `slot` into what this publication knows; any other entry stops it.
-    pub(crate) fn known_entry(&self, key: &RevisionKey, slot: usize) -> Result<KnownEntry> {
+    pub fn known_entry(&self, key: &RevisionKey, slot: usize) -> Result<KnownEntry> {
         if self.published.contains(key) {
             return Ok(KnownEntry::Published);
         }
@@ -294,7 +329,7 @@ impl RestorePublication {
     // publication knows, published and converged count the drives that hold
     // what the commit and the convergence write. A drive that cannot be read is
     // left out. An entry the publication does not know stops it.
-    pub(crate) async fn classify(&self, _ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
+    pub async fn classify(&self, _ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
         let (raws, errs) = read_all_raw_file_info(disks, &self.bucket, &self.object, false).await;
         let mut held = vec![false; disks.len()];
         let mut published = 0usize;
@@ -313,7 +348,9 @@ impl RestorePublication {
     }
 }
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsRestoreStage3 {
     // convergeRestore settles a publication while the caller holds the object
     // lock. When every drive still holds what the version held before the commit,
     // what the commit wrote, or what an earlier pass wrote, it either finds the
@@ -321,7 +358,29 @@ impl ErasureObjects {
     // that holds the version. It deletes no directory: an unreferenced staged
     // directory is left to abandoned-data cleanup. Any other entry stops it, so
     // that it never overwrites what someone else wrote between two passes.
-    pub(crate) async fn converge_restore(&self, ctx: &Ctx, publication: &RestorePublication) -> (RestoreConvergence, Option<Error>) {
+    async fn converge_restore(&self, ctx: &Ctx, publication: &RestorePublication) -> (RestoreConvergence, Option<Error>);
+    /// One pass; an error means that a drive holds an entry the publication does not know.
+    async fn converge_checked(&self, ctx: &Ctx, publication: &RestorePublication) -> Result<(RestoreConvergence, Option<Error>)>;
+    /// One convergence pass under the object lock, taken afresh.
+    async fn converge_under_lock(&self, publication: &RestorePublication, lock: &RestoreLockFn) -> Result<(RestoreConvergence, Option<Error>)>;
+    // recoverRestorePublication retries a convergence in memory, for a bounded
+    // time, each pass under the object lock taken afresh. A restart loses the
+    // retries; the version then stays as the drives hold it, see the design's
+    // excluded residuals.
+    fn recover_restore_publication(&self, publication: RestorePublication, lock: RestoreLockFn);
+    async fn converge_with_retries(&self, publication: &RestorePublication, lock: &RestoreLockFn);
+    fn log_restore_not_converged(&self, publication: &RestorePublication, error: Option<&Error>);
+}
+
+impl ErasureObjectsRestoreStage3 for ErasureObjects {
+    // convergeRestore settles a publication while the caller holds the object
+    // lock. When every drive still holds what the version held before the commit,
+    // what the commit wrote, or what an earlier pass wrote, it either finds the
+    // copy on a write quorum, or writes the unrestored version to every drive
+    // that holds the version. It deletes no directory: an unreferenced staged
+    // directory is left to abandoned-data cleanup. Any other entry stops it, so
+    // that it never overwrites what someone else wrote between two passes.
+    async fn converge_restore(&self, ctx: &Ctx, publication: &RestorePublication) -> (RestoreConvergence, Option<Error>) {
         match self.converge_checked(ctx, publication).await {
             Ok(settled) => settled,
             Err(error) => (RestoreStopped, Some(error)),
@@ -374,7 +433,7 @@ impl ErasureObjects {
     // time, each pass under the object lock taken afresh. A restart loses the
     // retries; the version then stays as the drives hold it, see the design's
     // excluded residuals.
-    pub(crate) fn recover_restore_publication(&self, publication: RestorePublication, lock: RestoreLockFn) {
+    fn recover_restore_publication(&self, publication: RestorePublication, lock: RestoreLockFn) {
         let erasure_objects = self.clone();
         tokio::spawn(async move { erasure_objects.converge_with_retries(&publication, &lock).await });
     }
@@ -404,7 +463,7 @@ impl ErasureObjects {
         self.log_restore_not_converged(publication, last_error.as_ref());
     }
 
-    pub(crate) fn log_restore_not_converged(&self, publication: &RestorePublication, error: Option<&Error>) {
+    fn log_restore_not_converged(&self, publication: &RestorePublication, error: Option<&Error>) {
         let attempt = publication.attempt.as_ref().map(|attempt| attempt.id.clone()).unwrap_or_default();
         storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("{}: {}/{}({}), attempt {:?}, data dir {}: {}",
             RestoreError::RestoreNotConverged, publication.bucket, publication.object, publication.version_id, attempt, publication.data_dir,

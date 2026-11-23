@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/background_newdisks_heal_ops/part_02_init_auto_heal` so that the crates form a DAG (services split, phase A).
 
+use crate::global_heal::ErasureObjectsGlobalHeal1;
 use s3lite_heal::HealSlots;
 use crate::cmd::{DataUsageCacheIO, DataUsageCacheUsage};
 use crate::cmd::HealingTrackerPersist;
@@ -45,7 +46,7 @@ use s3lite_kernel::domain::kernel::units;
 use s3lite_rt::supervisor::spawn_supervised;
 
 // Does the error chain hold an error with the message of `sentinel`?
-pub(crate) fn error_chain_has(error: &Error, sentinel: impl std::fmt::Display) -> bool {
+pub fn error_chain_has(error: &Error, sentinel: impl std::fmt::Display) -> bool {
     let sentinel_message = sentinel.to_string();
     error.chain().any(|cause| cause.to_string() == sentinel_message)
 }
@@ -65,7 +66,7 @@ pub async fn init_auto_heal(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
 }
 
 // Starts the routine that heals the disks that are replaced while the server runs.
-pub(crate) fn spawn_disk_monitor(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
+pub fn spawn_disk_monitor(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
     let monitor_ctx = ctx.clone();
     spawn_supervised("monitor local disks and heal", ctx.to_token(), move || {
         let (ctx, obj_api) = (monitor_ctx.clone(), obj_api.clone());
@@ -74,7 +75,7 @@ pub(crate) fn spawn_disk_monitor(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
 }
 
 // Starts the routines of the most-recent-failure state: persisting it and healing what it lists.
-pub(crate) fn spawn_mrf_routines(ctx: &Ctx, _obj_api: Arc<dyn ObjectLayer>, pools: &ErasureServerPools) {
+pub fn spawn_mrf_routines(ctx: &Ctx, _obj_api: Arc<dyn ObjectLayer>, pools: &ErasureServerPools) {
     let heal = pools.deps.heal;
     let drives = pools.deps.drives.clone();
     let sys = pools.sys().clone();
@@ -113,7 +114,7 @@ pub async fn get_local_disks_to_heal(drives: &LocalDrives, runtime: &RuntimeStat
 }
 
 // Can the drive be healed? A root drive is skipped (false), an unformatted drive is healed (true), any other failure is an error.
-pub(crate) async fn check_drive_healable(ctx: &Ctx, disk: &Arc<dyn StorageAPI>) -> Result<bool> {
+pub async fn check_drive_healable(ctx: &Ctx, disk: &Arc<dyn StorageAPI>) -> Result<bool> {
     let Err(error) = disk.disk_info(ctx, DiskInfoOptions::default()).await else {
         return Ok(true);
     };
@@ -153,7 +154,7 @@ pub async fn heal_fresh_disk(ctx: &Ctx, erasure_server_pools: &ErasureServerPool
 }
 
 // The healing of one replaced drive, under the lock of its erasure set: the tracker on the drive records the progress.
-pub(crate) struct FreshDiskHealing<'a> {
+pub struct FreshDiskHealing<'a> {
     pub ctx: &'a Ctx,
     pub pools: &'a ErasureServerPools,
     pub endpoint: Endpoint,
@@ -186,7 +187,7 @@ impl FreshDiskHealing<'_> {
 
     // Loads the healing tracker of the drive; a tracker that was deleted is none (another drive of the same erasure set with
     // the same healing id has successfully finished healing).
-    pub(crate) async fn load_tracker(&self) -> Option<HealingTracker> {
+    pub async fn load_tracker(&self) -> Option<HealingTracker> {
         match load_healing_tracker(self.ctx, Some(self.disk.clone()), self.pools.sys()).await {
             Ok(tracker) => Some(tracker),
             Err(error) if error_chain_has(&error, StorageError::FileNotFound) => None,
@@ -198,7 +199,7 @@ impl FreshDiskHealing<'_> {
     }
 
     // The buckets in the order they are healed: the system buckets first, then the latest buckets first.
-    pub(crate) async fn buckets_to_heal(&self) -> Vec<BucketInfo> {
+    pub async fn buckets_to_heal(&self) -> Vec<BucketInfo> {
         let meta = self.pools.sys().meta();
         let mut buckets = self.pools.list_buckets(self.ctx, BucketOptions::default()).await.unwrap_or_default();
         // Buckets data are dispersed in multiple pools/sets, make
@@ -214,7 +215,7 @@ impl FreshDiskHealing<'_> {
     }
 
     // Load bucket totals
-    pub(crate) async fn load_usage_totals(&self, tracker: &mut HealingTracker) {
+    pub async fn load_usage_totals(&self, tracker: &mut HealingTracker) {
         let erasure_set = self.pools.server_pools[self.endpoint.pool_idx as usize].sets[self.endpoint.set_idx as usize].clone();
         let mut cache = DataUsageCache::default();
         if let Ok(()) = cache.load(&self.ctx.to_token(), erasure_set, DATA_USAGE_CACHE_NAME).await {
@@ -225,7 +226,7 @@ impl FreshDiskHealing<'_> {
     }
 
     // Start or resume healing of this erasure set.
-    pub(crate) async fn heal_erasure_set(&self, tracker: HealingTracker) -> Result<HealingTracker> {
+    pub async fn heal_erasure_set(&self, tracker: HealingTracker) -> Result<HealingTracker> {
         let queued = tracker.queued_buckets.clone();
         // the heal loop shares the tracker (Go passes *healingTracker); take it back once the heal has returned
         let shared_tracker = Arc::new(SharedHealingTracker::new(tracker, self.pools.deps.app));
@@ -240,7 +241,7 @@ impl FreshDiskHealing<'_> {
     }
 
     // If objects have failed healing, a retry is scheduled upto 3 times before giving up; returns whether one was.
-    pub(crate) async fn retry_scheduled(&self, tracker: &mut HealingTracker) -> bool {
+    pub async fn retry_scheduled(&self, tracker: &mut HealingTracker) -> bool {
         if tracker.items_failed == 0 || tracker.retry_attempts >= 4 {
             return false;
         }
@@ -256,7 +257,7 @@ impl FreshDiskHealing<'_> {
         true
     }
 
-    pub(crate) fn log_outcome(&self, tracker: &HealingTracker) {
+    pub fn log_outcome(&self, tracker: &HealingTracker) {
         let (disk, healed, skipped, failed) = (&self.disk, tracker.items_healed, tracker.items_skipped, tracker.items_failed);
         let message = if failed > 0 {
             format!("Healing of drive '{}' is incomplete, retried {} times (healed: {}, skipped: {}, failed: {}).", disk, tracker.retry_attempts, healed, skipped, failed)
@@ -269,7 +270,7 @@ impl FreshDiskHealing<'_> {
     }
 
     // Removes the tracker (.healing.bin) from this drive and from all drives of the set with a similar heal-id.
-    pub(crate) async fn remove_trackers(&self, tracker: &mut HealingTracker) -> Result<()> {
+    pub async fn remove_trackers(&self, tracker: &mut HealingTracker) -> Result<()> {
         if tracker.heal_id.is_empty() { // HealID was empty only before Feb 2023
             if let Err(error) = tracker.delete(self.ctx).await {
                 bug_log_if(self.ctx, error, &[]);
@@ -285,7 +286,7 @@ impl FreshDiskHealing<'_> {
     }
 
     // Marks the healing tracker of the drive finished when it belongs to the same healing.
-    pub(crate) async fn finish_tracker_of(&self, disk: Option<Arc<dyn StorageAPI>>, heal_id: &str) {
+    pub async fn finish_tracker_of(&self, disk: Option<Arc<dyn StorageAPI>>, heal_id: &str) {
         let mut tracker = match load_healing_tracker(self.ctx, disk, self.pools.sys()).await {
             Ok(tracker) => tracker,
             Err(error) => {
@@ -322,7 +323,7 @@ pub async fn heal_replaced_disks(ctx: &Ctx, erasure_server_pools: &ErasureServer
 }
 
 // Heals one replaced disk in the background; the disk leaves the list of disks to heal only when the heal succeeded.
-pub(crate) fn spawn_fresh_disk_healing(ctx: Ctx, erasure_server_pools: Arc<ErasureServerPools>, disk: Endpoint) {
+pub fn spawn_fresh_disk_healing(ctx: Ctx, erasure_server_pools: Arc<ErasureServerPools>, disk: Endpoint) {
     let heal = erasure_server_pools.deps.heal;
     tokio::spawn(async move {
         heal.background_heal_state().set_disk_healing_status(disk.clone(), true);

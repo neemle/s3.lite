@@ -240,7 +240,7 @@ fn next_list_marker(last: &ObjectInfo, last_skipped_entry: &str, options: &ListP
 }
 
 impl ErasureServerPools {
-    pub(crate) async fn list_objects_generic(&self, ctx: &Ctx, args: ListObjectsArgs<'_>, v1: bool) -> Result<ListObjectsInfo> {
+    pub async fn list_objects_generic(&self, ctx: &Ctx, args: ListObjectsArgs<'_>, v1: bool) -> Result<ListObjectsInfo> {
         let mut options = ListPathOptions {
             v1,
             bucket: args.bucket.to_string(),
@@ -290,7 +290,7 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn new_multipart_upload_inner(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
+    pub async fn new_multipart_upload_inner(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
         let mut options = options;
         if self.single_pool() {
             return self.server_pools[0].new_multipart_upload(ctx, bucket, object, options).await;
@@ -331,7 +331,7 @@ impl ErasureServerPools {
         self.new_multipart_upload_tail(ctx, object, options, true).await
     }
 
-    pub(super) async fn new_multipart_upload_tail(&self, ctx: &Ctx, object: ObjectRef<'_>, options: ObjectOptions, locked: bool) -> Result<NewMultipartUploadResult> {
+    pub async fn new_multipart_upload_tail(&self, ctx: &Ctx, object: ObjectRef<'_>, options: ObjectOptions, locked: bool) -> Result<NewMultipartUploadResult> {
         let ObjectRef { bucket, object } = object;
         for (index, pool) in self.server_pools.iter().enumerate() {
             if self.is_suspended(index) || self.is_pool_rebalancing(index) {

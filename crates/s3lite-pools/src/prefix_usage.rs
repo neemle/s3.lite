@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 // loadPrefixUsageFromBackend returns prefix usages found in passed buckets
 //
 //	e.g.:  /testbucket/prefix => 355601334
-pub(crate) async fn load_prefix_usage_of_pools(z: &ErasureServerPools, ctx: &CancellationToken, bucket: &str) -> Result<HashMap<String, u64>> {
+pub async fn load_prefix_usage_of_pools(z: &ErasureServerPools, ctx: &CancellationToken, bucket: &str) -> Result<HashMap<String, u64>> {
     let scan = PrefixUsageScan { ctx: ctx.clone(), server_pools: z.server_pools.clone(), bucket: bucket.to_string(), cache: Arc::new(tokio::sync::Mutex::new(DataUsageCache::default())) };
     z.deps.scanner.prefix_usage_cache.init_once_async(
         Duration::from_secs(30),

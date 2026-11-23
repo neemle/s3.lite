@@ -115,7 +115,7 @@ impl ErasureServerPools {
     // provides if write access exists across sets, additionally
     // can be used to query scenarios if health may be lost
     // if this node is taken down by an external orchestrator.
-    pub(crate) async fn health(&self, ctx: &Ctx, options: HealthOptions) -> HealthResult {
+    pub async fn health(&self, ctx: &Ctx, options: HealthOptions) -> HealthResult {
         let req_info = Arc::new(logger::ReqInfo::default());
         req_info.append_tags("maintenance", &options.maintenance.to_string());
 
@@ -156,7 +156,7 @@ impl ErasureServerPools {
     }
 
     // PutObjectMetadata - replace or add tags to an existing object
-    pub(crate) async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let object = encode_dir_object(object);
         if self.single_pool() {
@@ -205,7 +205,7 @@ impl ErasureServerPools {
     }
 
     // body of PutObjectTags after the (deferred) object lock was taken
-    pub(super) async fn put_object_tags_locked(&self, ctx: &Ctx, object: ObjectRef<'_>, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_tags_locked(&self, ctx: &Ctx, object: ObjectRef<'_>, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let ObjectRef { bucket, object } = object;
         let mut options = options;
         let copies = self.metadata_pool_infos(ctx, bucket, object, options.clone()).await?;
@@ -233,12 +233,12 @@ impl ErasureServerPools {
     }
 
     // DeleteObjectTags - delete object tags from an existing object
-    pub(crate) async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.put_object_tags(ctx, ObjectRef::new(bucket, object), "", options).await
     }
 
     // GetObjectTags - get object tags from an existing object
-    pub(crate) async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
+    pub async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
         let object = encode_dir_object(object);
         if self.single_pool() {
             return self.server_pools[0].get_object_tags(ctx, bucket, &object, options).await;
@@ -332,7 +332,7 @@ impl ErasureServerPools {
     }
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub(crate) async fn decom_tiered_object(&self, ctx: &Ctx, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
+    pub async fn decom_tiered_object(&self, ctx: &Ctx, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut options = options;
         let bucket = object.bucket;

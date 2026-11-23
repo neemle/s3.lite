@@ -19,10 +19,10 @@ use sha2::{Digest, Sha256};
 
 /// purgeRecordRetention is how long a confirmed record keeps rejecting a late creation (covers the replication
 /// retry horizon). An unconfirmed record is never reclaimed: its heal has not converged.
-pub(crate) const PURGE_RECORD_RETENTION: Duration = Duration::from_secs(30 * 24 * 3600);
+pub const PURGE_RECORD_RETENTION: Duration = Duration::from_secs(30 * 24 * 3600);
 
 /// purgedMarkersDir is the name of the record directory under the bucket's system prefix.
-pub(crate) const PURGED_MARKERS_DIR: &str = ".purged-markers";
+pub const PURGED_MARKERS_DIR: &str = ".purged-markers";
 
 /// purgeRecord is the body of one record.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,7 +110,7 @@ fn unix_nanos() -> i64 {
 
 impl ErasureServerPools {
     /// deleteObjectWithBarrier is `DeleteObject_locked` plus the purge barrier. The caller holds the object lock.
-    pub(crate) async fn delete_object_with_barrier(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn delete_object_with_barrier(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         if creation_barred(&options) {
             match self.purge_record_exists(ctx, bucket, object, &options.version_id).await {
                 Ok(true) => return Ok(barred_creation(object, &options)),
@@ -165,7 +165,7 @@ fn barred_creation(object: &str, options: &ObjectOptions) -> ObjectInfo {
 }
 
 /// sweepPurgedMarkers is one pass of the residue heal over every bucket; the scanner leader runs it once per cycle.
-pub(crate) async fn sweep_purged_markers(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) {
+pub async fn sweep_purged_markers(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) {
     let buckets = match erasure_server_pools.list_buckets(ctx, BucketOptions::default()).await {
         Ok(b) => b,
         Err(error) => return repl_log_if(ctx, error, &[]),

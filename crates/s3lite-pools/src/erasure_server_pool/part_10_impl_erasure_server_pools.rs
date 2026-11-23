@@ -22,7 +22,7 @@ fn is_unknown_upload<T>(result: &Result<T>) -> bool {
 impl ErasureServerPools {
 
     // Copies a part of an object from source hashedSet to destination hashedSet.
-    pub(crate) async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
+    pub async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
         let CopyPartSpec { copy, upload_id, part_id, .. } = spec;
         let CopySpec { src_bucket, src_object, dst_bucket, dst_object, mut src_info, dst_opts, .. } = copy;
         check_new_multipart_args(ctx, self.sys(), src_bucket, src_object)?;
@@ -72,7 +72,7 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn get_multipart_info_locked(&self, _ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<MultipartInfo> {
+    pub async fn get_multipart_info_locked(&self, _ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<MultipartInfo> {
         if self.single_pool() {
             return self.server_pools[0].get_multipart_info(upload, options).await;
         }
@@ -103,7 +103,7 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn list_object_parts_locked(&self, _ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
+    pub async fn list_object_parts_locked(&self, _ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
         if self.single_pool() {
             return self.server_pools[0].list_object_parts(upload, page, options).await;
         }
@@ -138,7 +138,7 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn abort_multipart_upload_locked(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()> {
+    pub async fn abort_multipart_upload_locked(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()> {
         let lk = self.upload_idns_lock(upload.bucket, upload.object, upload.upload_id);
         let lkctx = lk.get_lock(ctx, &self.deps.operation_timeout).await?;
         let res = self.abort_in_first_pool(upload, options).await;
@@ -172,7 +172,7 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn complete_multipart_upload_inner(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn complete_multipart_upload_inner(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
         let mut options = options;
         // Take the object lock before the upload lock for every pool count.
         // UploadPartCopy holds its source read lock while it reads upload
@@ -194,7 +194,7 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn complete_multipart_upload_locked(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn complete_multipart_upload_locked(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
         let mut options = options;
         if !self.single_pool() {
             self.check_completion_conditions(ctx, upload, &mut options).await?;
@@ -274,7 +274,7 @@ impl ErasureServerPools {
     }
 
     // GetBucketInfo - returns bucket info from one of the erasure coded serverPools.
-    pub(crate) async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         let mut bucket_info = match self.s3_peer.get_bucket_info(ctx, bucket, options.clone()).await {
             Ok(bucket_info) => bucket_info,
             Err(error) => return Err(to_object_err(error, &[bucket])),

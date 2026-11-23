@@ -27,19 +27,8 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
 }
 
 
-// time.Parse(time.RFC3339Nano, s)
-pub(super) fn time_parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
-    Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
-}
-
-
-// The metadata key that orders the revisions of the tags of an object.
-pub(crate) fn tagging_timestamp_key() -> String {
-    format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")
-}
-
 // The error of a read of an object (or one of its versions) that no pool holds.
-pub(crate) fn absent_object_error(bucket: &str, object: &str, version_id: &str) -> Error {
+pub fn absent_object_error(bucket: &str, object: &str, version_id: &str) -> Error {
     if version_id.is_empty() {
         Error::new(ObjectNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), ..Default::default() })
     } else {
@@ -126,7 +115,7 @@ impl ErasureServerPools {
     // objectPoolInfos reads the addressed version in every pool, including pools
     // draining their contents. The caller must hold the pools-layer object lock.
     // An unreadable pool may contain a newer version or metadata; it is not absence.
-    pub(crate) async fn object_pool_infos(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
+    pub async fn object_pool_infos(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
         let mut options = options;
         options.no_lock = true;
         options.check_precond_fn = None;
@@ -163,7 +152,7 @@ impl ErasureServerPools {
     // evaluating the condition. The caller must hold the pools-layer object lock
     // and, once the condition is accepted, clear the callback so the destination
     // does not evaluate it again against its local copy.
-    pub(crate) async fn check_current_preconditions(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
+    pub async fn check_current_preconditions(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
         let lookup = self.object_pool_infos(ctx, bucket, object, ObjectOptions {
             version_id: "".to_string(), // Compare the current object, not the write's version.
             versioned: options.versioned,
@@ -199,7 +188,7 @@ impl ErasureServerPools {
     // pools-layer object lock, the returned resolver serves the set layer's
     // reconciliation of this version from the same reads. Without opts.NoLock
     // it takes the read lock itself.
-    pub(crate) async fn check_data_movement_copies(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<GetObjectInfoFn> {
+    pub async fn check_data_movement_copies(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<GetObjectInfoFn> {
         if options.m_time.is_zero() {
             // The set layer would stamp the moved copy as the newest one.
             return Err(anyhow::Error::from(RequestError::InvalidArgument));
@@ -234,7 +223,7 @@ impl ErasureServerPools {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct MigrationExpiredVersion {
+pub struct MigrationExpiredVersion {
     pub version: FileInfo,
     pub event: lifecycle::Event,
     pub lifecycle_updated_at: Timestamp,

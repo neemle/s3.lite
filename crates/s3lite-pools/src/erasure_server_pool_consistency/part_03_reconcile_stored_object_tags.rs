@@ -7,38 +7,9 @@ use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use super::*;
 
-// Pass the stored tag value explicitly: ObjectInfo.UserDefined excludes it,
-// whereas FileInfo.Metadata retains the raw storage key.
-pub fn reconcile_stored_object_tags(metadata: &mut HashMap<String, String>, stored_tags: &str, stored_timestamp: impl AsRef<str>) {
-    let stored_timestamp: &str = stored_timestamp.as_ref();
-    let key = tagging_timestamp_key();
-    let Ok(stamp) = time_parse_rfc3339_nano(stored_timestamp) else {
-        return;
-    };
-    let incoming = time_parse_rfc3339_nano(metadata.get(&key).map_or("", std::string::String::as_str));
-    if incoming.is_err() || !(stamp < *incoming.as_ref().unwrap()) {
-        metadata.insert(key, stored_timestamp.to_string());
-        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), stored_tags.to_string());
-    }
-}
-
-// Local metadata mutations must advance the revision they overwrite, even when
-// a request's clock or lock acquisition order is behind the stored revision.
-// Replica writes use reconcileStoredObjectTags instead of minting a revision.
-pub fn monotonic_metadata_timestamp(incoming: &str, stored: &str) -> String {
-    let Ok(requested) = time_parse_rfc3339_nano(incoming) else {
-        return incoming.to_string();
-    };
-    let current = time_parse_rfc3339_nano(stored);
-    if current.is_err() || requested > *current.as_ref().unwrap() {
-        return incoming.to_string();
-    }
-    (current.unwrap() + chrono::Duration::nanoseconds(1)).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
-}
-
 // A restored version still owns its tier reference even while IsRemote is
 // false. Only the last copy of a reference may schedule its contents for GC.
-pub(crate) fn shares_tier_object(oi: &ObjectInfo, copies: &[PoolObjInfo]) -> bool {
+pub fn shares_tier_object(oi: &ObjectInfo, copies: &[PoolObjInfo]) -> bool {
     let r#ref = &oi.transitioned_object;
     if r#ref.status != lifecycle::TRANSITION_COMPLETE {
         return false;
@@ -213,7 +184,7 @@ impl ReconciledDelete<'_> {
 
 // DeleteBatch is the set of objects of one bucket that a reconciled delete removes.
 #[derive(Clone, Copy)]
-pub(crate) struct DeleteBatch<'a> {
+pub struct DeleteBatch<'a> {
     pub bucket: &'a str,
     pub objects: &'a [ObjectToDelete],
     // The Object Lock state each checked ILM expiry was approved with, see ExpirationOptions.ApprovedProtection.
@@ -408,7 +379,7 @@ impl ErasureServerPools {
     // retireReplicaCopies runs only after committing a replacement. Failures are
     // returned to the caller, so a stale copy cannot be hidden behind a successful
     // response. Data movement owns its source cleanup and does not use this helper.
-    pub(crate) async fn retire_replica_copies(&self, ctx: &Ctx, object: ObjectRef<'_>, keep: usize, object_info: &ObjectInfo) -> Result<()> {
+    pub async fn retire_replica_copies(&self, ctx: &Ctx, object: ObjectRef<'_>, keep: usize, object_info: &ObjectInfo) -> Result<()> {
         let version_id = migration_version_key(&object_info.version_id);
         let copies = self.object_pool_infos(ctx, object.bucket, object.object, ObjectOptions { version_id: version_id.clone(), ..Default::default() }).await?;
         let Some(retained) = copies.iter().find(|copy| copy.index == keep) else {
@@ -437,7 +408,7 @@ impl ErasureServerPools {
 
     // deleteObjectReconciled evaluates any condition once against the logical
     // version, then removes all its copies under the same lock as pooled writers.
-    pub(crate) async fn delete_object_reconciled(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn delete_object_reconciled(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let copies = match self.object_pool_infos(ctx, bucket, object, options.clone()).await {
             Ok(copies) => copies,
             Err(err) => {
@@ -453,7 +424,7 @@ impl ErasureServerPools {
     // deleteObjectsReconciled removes data while retaining each item's authoritative
     // copy until every other pool has completed its cleanup. The caller holds the
     // pools-layer write locks and separates marker creation from this batch.
-    pub(crate) async fn delete_objects_reconciled(&self, ctx: &Ctx, batch: DeleteBatch<'_>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+    pub async fn delete_objects_reconciled(&self, ctx: &Ctx, batch: DeleteBatch<'_>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
         ReconciledBatchDelete::new(self, ctx, batch, options).run().await
     }
 }

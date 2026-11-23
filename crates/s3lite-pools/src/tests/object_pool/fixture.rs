@@ -18,7 +18,7 @@ pub const ROOT_SECRET_KEY: &str = "rootsecretkey1234";
 
 /// The shape of one pool: sets of the same number of drives.
 #[derive(Clone, Copy)]
-pub(crate) struct PoolShape {
+pub struct PoolShape {
     pub sets: usize,
     pub drives_per_set: usize,
 }
@@ -54,7 +54,7 @@ impl TestServer {
     }
 
     /// Pools of the given shapes.
-    pub(crate) async fn start_shaped(tag: &str, shapes: &[PoolShape]) -> TestServer {
+    pub async fn start_shaped(tag: &str, shapes: &[PoolShape]) -> TestServer {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
         let mut directories = Vec::new();
         for (pool, shape) in shapes.iter().enumerate() {
@@ -94,7 +94,7 @@ impl TestServer {
     }
 
     /// The same object layer as the pools.
-    pub(crate) fn pools(&self) -> Arc<ErasureServerPools> {
+    pub fn pools(&self) -> Arc<ErasureServerPools> {
         let objects = self.objects();
         objects.as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools").arc()
     }
@@ -115,12 +115,12 @@ impl TestServer {
     }
 
     /// The whole content of an object version.
-    pub(crate) async fn read_object(&self, bucket: &str, object: &str) -> Result<Vec<u8>> {
+    pub async fn read_object(&self, bucket: &str, object: &str) -> Result<Vec<u8>> {
         self.read_object_with(bucket, object, None, ObjectOptions::default()).await
     }
 
     /// The content of an object (version), or the given byte range of it.
-    pub(crate) async fn read_object_with(&self, bucket: &str, object: &str, range: Option<HTTPRangeSpec>, options: ObjectOptions) -> Result<Vec<u8>> {
+    pub async fn read_object_with(&self, bucket: &str, object: &str, range: Option<HTTPRangeSpec>, options: ObjectOptions) -> Result<Vec<u8>> {
         let request = ReadRequest { rs: range, headers: http::HeaderMap::new() };
         let mut reader = ObjectLayer::get_object_n_info(&*self.objects(), &Ctx::background(), ObjectRef::new(bucket, object), request, options).await?;
         let mut content = Vec::new();
@@ -147,7 +147,7 @@ impl TestServer {
 }
 
 /// The data of a write as the object layer takes it.
-pub(crate) fn put_reader(data: &[u8]) -> PutObjReader {
+pub fn put_reader(data: &[u8]) -> PutObjReader {
     let size = data.len() as i64;
     let source = Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec()))));
     let reader = hash::new_reader(&Ctx::background(), source, hash::Options { size, actual_size: size, ..Default::default() }).expect("reader");

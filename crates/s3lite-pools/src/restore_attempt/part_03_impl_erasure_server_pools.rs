@@ -69,7 +69,7 @@ impl ErasureServerPools {
     // show the version ongoing, and a retryable timeout otherwise, such as while
     // another POST of the version registers. ctx must outlive the request: a new
     // attempt keeps R in the returned status.
-    pub(crate) async fn restore_request(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, target: &ObjectInfo) -> Result<RestoreRequestStatus> {
+    pub async fn restore_request(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, target: &ObjectInfo) -> Result<RestoreRequestStatus> {
         let object = encode_dir_object(obj.object);
         let version_id = restore_version_id(&target.version_id);
         let version = VersionRef { bucket: obj.bucket, object: &object, version_id: &version_id };
@@ -139,7 +139,7 @@ impl ErasureServerPools {
     // restoreRunning reports, without the object lock and within the takeover
     // wait, whether the drives show a restore of the version ongoing in a pool.
     // An error means that this cannot be told.
-    pub(crate) async fn restore_running(&self, ctx: &Ctx, version: VersionRef<'_>) -> Result<bool> {
+    pub async fn restore_running(&self, ctx: &Ctx, version: VersionRef<'_>) -> Result<bool> {
         let ctx = ctx.with_timeout(RESTORE_TAKEOVER_WAIT);
         let running = self.restore_running_in_pools(&ctx, version).await;
         ctx.cancel();
@@ -163,7 +163,7 @@ impl ErasureServerPools {
 
     // restorePoolIdx returns the pool whose copy the restore rehydrates: the one
     // POST marked for its attempt, or for a direct caller the existing version.
-    pub(crate) async fn restore_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> (i64, Option<Error>) {
+    pub async fn restore_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> (i64, Option<Error>) {
         let Some(attempt) = options.transition.attempt.clone() else {
             // Restore an existing version, not the latest version's write location.
             let mut lookup_opts = options.clone();
@@ -197,7 +197,7 @@ impl ErasureServerPools {
     // ongoing marker that a failed restore left behind, so a later POST is not
     // refused. Each try takes the object lock afresh and clears the marker only
     // while it still belongs to this attempt.
-    pub(crate) fn recover_restore_status(&self, bucket: &str, object: &str, options: ObjectOptions) {
+    pub fn recover_restore_status(&self, bucket: &str, object: &str, options: ObjectOptions) {
         let pools = self.arc();
         let (bucket, object) = (bucket.to_string(), object.to_string());
         tokio::spawn(async move { pools.reset_restore_status_with_retries(&bucket, &object, &options).await });
@@ -219,14 +219,14 @@ impl ErasureServerPools {
     }
 
     // resetRestoreStatus is one try of recoverRestoreStatus.
-    pub(crate) async fn reset_restore_status(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
+    pub async fn reset_restore_status(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
         let ctx = GLOBAL_CONTEXT.with_timeout(*self.deps.ilm.restore_cleanup_timeout.read());
         let reset = self.reset_restore_status_with_context(&ctx, bucket, object, options).await;
         ctx.cancel();
         reset
     }
 
-    pub(crate) async fn reset_restore_status_with_context(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
+    pub async fn reset_restore_status_with_context(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
         let lock = self.restore_lock(bucket, object);
         let lock_context = lock.get_lock(ctx, &self.deps.operation_timeout).await?;
         // defer lk.Unlock(lkctx)

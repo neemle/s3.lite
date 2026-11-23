@@ -20,7 +20,7 @@ use std::ops::ControlFlow;
 use tokio::sync::mpsc;
 
 // Heals one version of an object, where the object lives in the pool this erasure set belongs to.
-type HealInPool = Arc<dyn Fn(Ctx, String, String, String, admin_types::HealOpts) -> BoxFuture<'static, Result<admin_types::HealResultItem>> + Send + Sync>;
+pub type HealInPool = Arc<dyn Fn(Ctx, String, String, String, admin_types::HealOpts) -> BoxFuture<'static, Result<admin_types::HealResultItem>> + Send + Sync>;
 
 // The function that heals objects in the pool of the erasure set: the set itself, or, with several pools, the pools
 // that look the object up in all of them.
@@ -72,7 +72,7 @@ async fn collect_results(tracker: Arc<SharedHealingTracker>, ctx: Ctx, mut resul
 
 // Hands the results of the heal entries to the collector of the tracker updates.
 #[derive(Clone)]
-struct ResultSink {
+pub struct ResultSink {
     ctx: Ctx,
     results: mpsc::Sender<HealEntryResult>,
     sequence: Arc<HealSequence>,
@@ -97,7 +97,7 @@ impl ResultSink {
 }
 
 // What the configuration of a bucket says about the versions healing finds in it.
-struct BucketRules {
+pub struct BucketRules {
     versioning: Option<Arc<versioning::Versioning>>,
     lifecycle: Option<Arc<lifecycle::Lifecycle>>,
     retention: objectlock::Retention,
@@ -128,7 +128,7 @@ impl BucketRules {
 
 // Schedules the lifecycle action that is due for a version healing found.
 #[derive(Clone)]
-struct LifecycleScheduler {
+pub struct LifecycleScheduler {
     deps: Arc<ObjectLayerDeps>,
     ctx: Ctx,
     rules: Arc<BucketRules>,
@@ -162,7 +162,7 @@ impl LifecycleScheduler {
 }
 
 // What became of one version of an entry.
-enum VersionOutcome {
+pub enum VersionOutcome {
     // The version was healed or failed to heal, and the result was reported.
     Reported,
     // The version was skipped, or no longer exists: queueing happens across namespace.
@@ -173,7 +173,7 @@ enum VersionOutcome {
 
 // Heals the entries of a bucket listing; cloned into every task that heals an entry.
 #[derive(Clone)]
-struct EntryHealer {
+pub struct EntryHealer {
     deps: Arc<ObjectLayerDeps>,
     ctx: Ctx,
     tracker: Arc<SharedHealingTracker>,
@@ -319,7 +319,7 @@ impl EntryHealer {
 
 // Starts the healing of the entries a bucket listing reports, one task per entry, as worker tickets are available.
 #[derive(Clone)]
-struct HealDispatcher {
+pub struct HealDispatcher {
     healer: EntryHealer,
     bucket: String,
 }
@@ -351,7 +351,7 @@ impl HealDispatcher {
 }
 
 // The healing of the objects of one drive of an erasure set, bucket by bucket.
-struct SetHealer<'set> {
+pub struct SetHealer<'set> {
     erasure_objects: &'set ErasureObjects,
     ctx: &'set Ctx,
     tracker: Arc<SharedHealingTracker>,
@@ -588,9 +588,16 @@ impl<'set> SetHealer<'set> {
     }
 }
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsGlobalHeal1 {
     // healErasureSet lists and heals all objects in a specific erasure set
-    pub(crate) async fn heal_erasure_set(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<SharedHealingTracker>) -> Result<()> {
+    async fn heal_erasure_set(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<SharedHealingTracker>) -> Result<()>;
+}
+
+impl ErasureObjectsGlobalHeal1 for ErasureObjects {
+    // healErasureSet lists and heals all objects in a specific erasure set
+    async fn heal_erasure_set(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<SharedHealingTracker>) -> Result<()> {
         // Results channel / collector
         let (results, results_receiver) = mpsc::channel::<HealEntryResult>(1000);
         let healer = SetHealer::new(self, ctx, tracker.clone(), results)?;

@@ -198,7 +198,7 @@ impl ErasureServerPools {
     }
 
     // body of MakeBucket after the (deferred) bucket-name lock was taken
-    pub(super) async fn make_bucket_locked(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket_locked(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let obj_api: Arc<dyn ObjectLayer> = self.arc();
         if let Err(error) = self.s3_peer.make_bucket(ctx, bucket, options.clone()).await {
             if s3lite_errkit::find::<_, BucketExists>(&error).is_none() {
