@@ -1,11 +1,5 @@
 //! How a manager dials: over TLS, to servers that do not answer, to addresses that cannot be dialled.
 use crate::support::{FakeServer, TIMEOUT, install_crypto_provider, options, read_head, should_connect};
-use s3lite_grid::internal::grid::{
-    ContextDialer, DEBUG_SHUTDOWN, FLAG_CR_CXXH3, FLAG_EOF, Flags, Message, NetConn, NetDialer,
-    OP_REQUEST, OP_RESPONSE, Receiver, STATE_CONNECTED, Sender, connect_ws, connection,
-    dummy_new_token, manager, new_manager, stream,
-};
-use s3lite_grid::internal::grid::handlers::{HANDLER_TEST, Requester};
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use std::sync::Arc;

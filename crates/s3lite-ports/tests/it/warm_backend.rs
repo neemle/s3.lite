@@ -1,8 +1,6 @@
 //! `checkWarmBackend`: the probe that decides whether a tier's credentials are good enough, and the error vocabulary
 //! around it.
-use anyhow::anyhow;
 use crate::common::FakeWarmBackend;
-use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

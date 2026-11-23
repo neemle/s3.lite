@@ -1,7 +1,5 @@
 //! The v2 request metrics of a node that served requests: per API and per bucket, with the latency distribution.
 use crate::support::{answered, bucket_scrape, cluster, node, node_scrape, refresh};
-use s3lite_config::internal::config::api;
-use s3lite_iam::IamStoreSlots;
 use s3lite_testkit::services_server::TestServer;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

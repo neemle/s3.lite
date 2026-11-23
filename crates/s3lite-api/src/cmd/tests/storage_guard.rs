@@ -1,10 +1,4 @@
 //! The path rules of the storage REST server: what an internode payload may name before it reaches a drive.
-use crate::cmd::storage_rest_server_guard::{
-    guard_erasure_params, guard_object_paths, guard_paths, guard_versions, is_volume_root_alias,
-};
-use s3lite_types::cmd::{DeleteOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::prelude::Result;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -26,6 +20,7 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
+use s3lite_service_core::prelude::Result;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

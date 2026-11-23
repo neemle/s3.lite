@@ -1,15 +1,6 @@
 //! Faults of the peer and of the network: silent peers, slow peers, peers that vanish, floods and a debug hook that
 //! holds back what the manager receives.
 use crate::support::{FakeServer, RawPeer, ServerUnderTest, TIMEOUT};
-use s3lite_grid::internal::grid::{
-    DEBUG_BLOCK_INBOUND_MESSAGES, DEBUG_KILL_INBOUND, DEBUG_KILL_OUTBOUND,
-    DEBUG_SET_CLIENT_PING_DURATION, DEBUG_SET_CONN_PING_DURATION, DEBUG_SHUTDOWN, DebugArg,
-    DebugMsg, FLAG_EOF, Manager, Message, OP_CONNECT_MUX, OP_PING, OP_RESPONSE, Receiver,
-    STATE_CONNECTED, Sender, connection, manager,
-};
-use s3lite_grid::internal::grid::handlers::{
-    HANDLER_TEST, HANDLER_TEST2, RemoteErr, Requester, StreamHandler, StreamHandlerFn,
-};
 use base64::Engine as _;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;

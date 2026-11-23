@@ -1,15 +1,5 @@
 //! The trace layer of the REST surfaces: byte counters for the internode statistics and the trace events that
 //! the trace stream shows (call type `internal`). The handler names its operation with [`named`].
-use s3lite_config::internal::config;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_services::cmd::{
-    AppState, AuthPorts, BucketMetadataRegistry, DataUsageCacheIO, LifecycleSysHandle,
-    PoolDecommissionControl, host, redact_ldap_pwd, tele,
-};
-use s3lite_types::prelude::Error;
-use s3lite_xl_storage::host::XlStorageHost;
-use std::sync::Arc;
-use std::time::Duration;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -33,6 +23,9 @@ use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::http::ConnMeta;
 use crate::admin_types;
+use s3lite_service_core::prelude::Error;
+use std::sync::Arc;
+use std::time::Duration;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

@@ -1,18 +1,6 @@
 //! PORT OF go-src/cmd/metrics-realtime.go (233 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use crate::metrics;
-use s3lite_grid::internal::grid;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_ports::hubs::iam::notify;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_service_core::cmd::{BucketMetadataRegistry, api, cfg, host, infra, rt, types};
-use s3lite_service_core::cmd::batch_types::BatchMetricsView;
-use s3lite_service_core::cmd::hub_ports::{ClusterHardwareInfo, ClusterMetricStreams, HostPorts, drive};
-use s3lite_service_core::cmd::peer_rest_client::PeerRESTClientRoot;
-use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

@@ -1,34 +1,8 @@
 //! Batch key rotation: the definition, the actions a rotation needs, and runs over objects whose keys are sealed by the KMS.
-use anyhow::{Result, anyhow};
 use crate::common::{
     Failure, RecordingTransport, allow, bare_state, install_transport, request_head,
     root_credentials, submitter_of,
 };
-use s3lite_batch::batch_authz::{BatchJobSubmitter, is_batch_job_authz_error};
-use s3lite_batch::batch_expire::is_err_object_locked;
-use s3lite_batch::batch_handlers::BatchJobRequest;
-use s3lite_batch::batch_job_info::BatchJobInfo;
-use s3lite_batch::batch_retry::BatchActor;
-use s3lite_batch::batch_rotate::{
-    BatchJobKeyRotateEncryption, BatchJobKeyRotateFlags, BatchJobKeyRotateV1, BatchKeyRotateFilter,
-    BatchKeyRotationJobError, BatchKeyRotationType, SSEKMS, SSES3, batch_key_rotate_context,
-    batch_rotate_read,
-};
-use s3lite_config::internal::config;
-use s3lite_config::internal::config::api;
-use s3lite_crypto::internal::crypto::Type;
-use s3lite_iam::AuthPorts;
-use s3lite_ilm::RestoreObjectRequestValidate;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{EncryptionError, ObjectIO, pools, set_encryption_metadata};
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use s3lite_service_core::cmd::hub_ports::{BatchRotatePools, KmsAccess};
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::domain::types::batch_job_common_types::{BatchJobKV, BatchJobNotification, BatchJobRetry};
-use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -39,6 +13,7 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use anyhow::{Result, anyhow};
 use crate::start_authorized::info_of;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::crypto::Type as _;

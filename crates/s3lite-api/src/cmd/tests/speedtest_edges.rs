@@ -4,24 +4,7 @@ use super::admin_support::admin_call;
 use super::faulty_objects::FaultyObjects;
 use super::server::TestServer;
 use crate::admin_types;
-use crate::cmd::admin_handlers::{is_allowed_rw_access, make_object_perf_bucket, validate_obj_perf_options};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use crate::cmd::peer_rest_server::reply;
-use s3lite_erasure::env::EngineHost;
-use s3lite_metacache::cmd::versioning;
-use s3lite_metacache::cmd::metacache_set::lock;
-use s3lite_metacache::host::MetacacheHost;
-use s3lite_policy::domain::policy;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::locking::{NetLocker, RWLocker};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_services::cmd::{
-    AuthPorts, BucketConfigRules, BucketVersioningQueries, ClusterStorageInfo,
-    GLOBAL_OBJECT_PERF_BUCKET, IamStoreSlots, PoolDecommissionControl, PoolInventory, SrDepsPorts,
-    get_total_usable_capacity_free, handlers, site_replication_system,
-};
+use s3lite_services::cmd::get_total_usable_capacity_free;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

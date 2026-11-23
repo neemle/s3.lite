@@ -3,16 +3,6 @@
 use super::server::TestServer;
 use crate::admin_types;
 use crate::admin_types::logger::log;
-use crate::cmd::admin_handlers::{console_log_kind, should_trace, spawn_console_encoder};
-use s3lite_metacache::cmd::console;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_services::cmd::{
-    AuthPorts, IamStoreSlots, LifecycleSysHandle, LogSubscription, PoolDecommissionControl,
-    TierConfigEditing, event, pools,
-};
-use s3lite_types::cmd::endpoint::{EndpointServerPools, Endpoints, PoolEndpoints, new_endpoint};
-use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

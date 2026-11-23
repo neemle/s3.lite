@@ -1,15 +1,7 @@
 //! Batch expire jobs over drives that refuse the deletes: what a job retries, what it counts as failed and what it leaves in place.
 use crate::fixture::{BUCKET, Cluster, V1, V3};
 use s3lite_ctx::Ctx;
-use anyhow::anyhow;
-use s3lite_batch::batch_authz::{BatchJobSubmitter, new_batch_job_submitter_with};
-use s3lite_batch::batch_expire::{BatchJobExpire, BatchJobExpireFilter, BatchJobExpirePurge, ExpireObjInfo};
-use s3lite_batch::batch_handlers::{BatchJobRequest, ObjTraceInfoer};
-use s3lite_batch::batch_job_info::BatchJobInfo;
-use s3lite_s3client::pkg::credentials;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::AuthCtx;
-use s3lite_types::domain::types::batch_job_common_types::BatchJobRetry;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

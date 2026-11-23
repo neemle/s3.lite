@@ -1,22 +1,7 @@
 //! PORT OF go-src/cmd/site-replication-metadata.go (191 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::site_replication::{SiteReplicationSys, SrStatusInfo};
-use crate::sr_deps_ports::SrDepsPorts;
-use s3lite_bucket_rules::domain::bucket_rules::replication;
-use s3lite_config::internal::config;
-use s3lite_iam::DataUsageCacheIO;
-use s3lite_service_core::cmd::{
-    BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
-    BUCKET_VERSIONING_CONFIG, BucketConfigChange, BucketConfigFile, BucketConfigState,
-    BucketConfigUpdates, BucketMetadata, BucketReplicationSources, OBJECT_LOCK_CONFIG,
-    compare_bucket_config_states, heal, log, new_bucket_config_state, replicated_bucket_config,
-};
-use s3lite_service_core::cmd::hub_ports::SiteReplicationDiagnostics;
-use s3lite_service_core::cmd::site_replication_types::{ReplicationNote, SrState, log_bucket_config_replication};
-use s3lite_service_core::internal::event;
-use s3lite_types::prelude::{Error, Result};
-use std::collections::HashMap;
+use crate::site_replication::SiteReplicationSys;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -39,6 +24,8 @@ use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReqInfoPtr as _;
 use s3lite_types::prelude::Store as _;
 use s3lite_types::prelude::Type as _;
+use s3lite_service_core::prelude::{Error, Result};
+use std::collections::HashMap;
 
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;

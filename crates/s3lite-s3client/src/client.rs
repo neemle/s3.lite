@@ -17,24 +17,22 @@ use base64::Engine as _;
 use reqwest::Method;
 use tokio::sync::mpsc;
 
-use crate::header::Header;
 use crate::object::Object;
+use super::pkg::tags::Tags;
 use crate::request::{
     ClientInner, ReqMeta, check_bucket, check_object, err_invalid_argument,
     err_invalid_object_name, err_unexpected_eof, expiry_date_of, format_rfc3339_nano, go_time0,
     header_str, new_http_client, parse_http_time, parse_iso_time, percent_decode, read_some,
     resp_to_error, to_object_info, trim_etag,
 };
-use crate::types::{
-    ABS_MIN_PART_SIZE, BucketInfo, BucketVersioningConfiguration, ClientOptions, CommonPrefix,
-    CompletePart, CopySrcOptions, ErrorResponse, GetObjectOptions, GetObjectTaggingOptions,
-    IntoOptions, ListBucketV2Result, ListObjectsOptions, MAX_MULTIPART_PUT_OBJECT_SIZE,
-    MAX_PARTS_COUNT, MIN_PART_SIZE, ObjectInfo, ObjectPart, PutObjectOptions, PutObjectPartOptions,
-    PutObjectTaggingOptions, RemoveObjectOptions, RemoveObjectTaggingOptions, RetentionMode,
-    StatObjectOptions, URL, UploadInfo, encode_user_tags, to_error_response,
-};
-use super::pkg::tags::Tags;
 use super::signer;
+use crate::header::Header;
+use crate::types::{
+    ABS_MIN_PART_SIZE, ClientOptions, ErrorResponse, GetObjectOptions, GetObjectTaggingOptions,
+    IntoOptions, ListObjectsOptions, MAX_MULTIPART_PUT_OBJECT_SIZE, MAX_PARTS_COUNT, MIN_PART_SIZE,
+    PutObjectOptions, PutObjectTaggingOptions, RemoveObjectOptions, RemoveObjectTaggingOptions,
+    RetentionMode, StatObjectOptions, URL, encode_user_tags, to_error_response,
+};
 use super::xml::{self, el, XML_HEADER};
 
 const S3_NAMESPACE: &str = "http://s3.amazonaws.com/doc/2006-03-01/";

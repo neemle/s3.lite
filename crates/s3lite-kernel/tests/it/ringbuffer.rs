@@ -1,6 +1,5 @@
 //! `ringbuffer`: the bounded blocking byte pipe between the bitrot writer and the reader that stores the shard.
 use s3lite_kernel::domain::kernel::ringbuffer::{RbErr, RingBuffer, new_buffer};
-use s3lite_rt::io::IoCloser;
 use base64::Engine as _;
 use std::io::Write;
 use std::time::Duration;

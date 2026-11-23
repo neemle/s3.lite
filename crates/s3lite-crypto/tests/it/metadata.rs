@@ -1,12 +1,5 @@
 //! Object metadata written by CreateMetadata (an on-disk contract) and read back by ParseMetadata.
 use crate::common::{ErrOf, b64, meta, text};
-use s3lite_crypto::internal::crypto::{
-    ARN_PREFIX, INSECURE_SEAL_ALGORITHM, KmsDataKey, META_ALGORITHM, META_CONTEXT,
-    META_DATA_ENCRYPTION_KEY, META_IV, META_KEY_ID, META_MULTIPART, META_SEALED_KEY_KMS,
-    META_SEALED_KEY_S3, META_SEALED_KEY_SSEC, META_SSEC_CRC, S3, S3KMS, SEAL_ALGORITHM, SSEC,
-    SealedKey, Type, error, is_encrypted, is_multi_part, is_source_encrypted, key,
-    remove_internal_entries, remove_sensitive_entries, remove_sse_headers,
-};
 use base64::Engine as _;
 use hmac::KeyInit as _;
 use md5::Digest as _;

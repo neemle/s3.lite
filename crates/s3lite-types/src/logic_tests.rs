@@ -5,7 +5,6 @@ use crate::reloc::iam::{
     get_mapped_policy_path, get_policy_doc_path, get_user_identity_path, iam_mapping_parent_path,
     mapped_policies_to_map, new_group_info, new_mapped_policy, new_policy_doc, new_user_identity,
 };
-use s3lite_policy::domain::policy;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
@@ -428,11 +427,7 @@ use s3lite_logger::internal::store::Store as _;
 // ---- xl.meta: a version chain written, loaded, listed and edited ----
 
 mod xl_meta_logic {
-    use crate::cmd::storage_datatypes::FileInfo;
-use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo};
-use crate::cmd::xl_storage_format_v2::{FileInfoRequest, XlMetaV2};
-use crate::reloc::erasure::HIGHWAY_HASH256_S;
-use base64::Engine as _;
+    use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
@@ -595,27 +590,19 @@ use s3lite_logger::internal::store::Store as _;
 // ---- erasure vocabulary: placement, bitrot algorithms, multipart ids, internal replication metadata ----
 
 mod erasure_logic {
-    use anyhow::anyhow;
-use crate::cmd::httprange::HTTPRangeSpecMethods;
-use crate::cmd::storage_datatypes::{
-    CHECK_PART_DISK_NOT_FOUND, CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND,
-    CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND,
-};
-use crate::cmd::storage_errors::StorageError;
-use crate::reloc::erasure::{
+    use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+    use crate::reloc::erasure::{
     BLAKE2B512, BitrotAlgorithm, DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
     HealthResult, HealthResultESHealth, SHA256, VERSION_PURGE_STATUS_KEY,
     bitrot_algorithm_from_string, bitrot_shard_file_size, conv_part_err_to_int, hash_order,
     multipart_marker_time, multipart_upload_time, new_bitrot_verifier,
     parse_internal_replication_state,
 };
-use s3lite_hash::internal::hash;
-use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-        use std::collections::HashMap;
+    use std::collections::HashMap;
 
     #[test]
     fn the_distribution_of_a_key_is_a_rotation_of_one_to_cardinality() {

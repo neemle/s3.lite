@@ -1,23 +1,16 @@
 //! The failed objects a node saved are healed from the file, and a resync decides per target whether a version is replicated
 //! again.
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::replication::target_reset_header;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_xl_storage::cmd::mod_time;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
-use s3lite_erasure::cmd::TIME_SENTINEL;
+use s3lite_types::reloc::replication::target_reset_header;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_metacache::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_replication::bucket_replication::{MustReplicateOptions, must_replicate, resync_target, schedule_replication};
-use s3lite_replication::bucket_replication_utils::MRFReplicateEntry;
-use s3lite_replication::replication_ports::ReplicationSlots;
 use super::repl_bed::{Replication, SOURCE};
 use s3lite_services::internal::bucket::replication;
 use s3lite_services::internal::http as xhttp;

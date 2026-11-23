@@ -1,27 +1,22 @@
 //! PORT OF go-src/cmd/metacache-manager.go (210 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use async_trait::async_trait;
 use crate::cmd::metacache::{
     METACACHE_MAX_RUNNING_AGE, SCAN_STATE_ERROR, SCAN_STATE_NONE, SCAN_STATE_STARTED,
     SCAN_STATE_SUCCESS,
 };
-use crate::cmd::metacache_bucket::{BucketMetacache, new_bucket_metacache};
-use crate::cmd::metacache_set::ListPathOptions;
 use crate::host::MetacacheHost;
 use crate::peer::MetacachePeerRef;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::prelude::Result;
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
 use super::metacache::Metacache;

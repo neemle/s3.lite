@@ -1,19 +1,13 @@
 //! PORT OF go-src/internal/http/transports.go (203 lines)
 #![warn(unused_must_use)]
-use anyhow::{anyhow, bail};
-use bytes::Bytes;
 use crate::internal::http::headers;
-use crate::internal::http::dial_dnscache::{Conn, LookupHost, dial_context_with_lookup_host, net_join_host_port};
-use crate::internal::http::dial_linux::{DialContext, new_internode_dial_context};
-use crate::internal::http::listener::TCPOptions;
-use crate::internal::http::tlsconf::new_client_config;
-use crate::internal::http::tlsverify::{go_dial_error, go_tls_connect_error};
-use crate::prelude::{Error, Result};
-use s3lite_tlskit::config::TlsConfig;
-use std::sync::Arc;
-use std::time::Duration;
 use base64::Engine as _;
 use http_body_util::BodyExt as _;
+use anyhow::{anyhow, bail};
+use bytes::Bytes;
+use crate::prelude::{Error, Result};
+use std::sync::Arc;
+use std::time::Duration;
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;

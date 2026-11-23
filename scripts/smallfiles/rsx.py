@@ -120,6 +120,7 @@ class Item:
         self.self_ty = None
         self.text = ""
         self.macro_export = False
+        self.macro_name = None
         self.toks = []
 
     def __repr__(self):
@@ -262,6 +263,8 @@ def parse_items(text, lo=0, hi=None, toks=None):
             it.name = nm.t if nm is not None and nm.k == "id" else None
             if kind == "const" and it.name == "_":
                 it.name = None
+        elif kind == "macro_call":
+            it.macro_name = ts[q].t
         elif kind == "macro_rules":
             it.name = ts[q + 2].t if q + 2 < n else None
         elif kind == "impl":

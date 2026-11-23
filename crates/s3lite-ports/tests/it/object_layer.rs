@@ -1,8 +1,5 @@
 //! The `ObjectLayer` contract through the blanket forwarding impls (`Arc<T>`, `&T`) and the `GetObject` adapter.
-use anyhow::anyhow;
 use crate::common::{FakeObjectLayer, ctx, unsupported};
-use s3lite_ports::ports::iam::IAMStorageAPI;
-use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

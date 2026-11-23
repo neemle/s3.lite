@@ -1,17 +1,4 @@
 //! The pool metadata (`pool.bin`): the decommission state of every pool, its buckets, its persisted form.
-use crate::env::msgp;
-use s3lite_kernel::domain::kernel::miscutil::utc_now;
-use s3lite_pool_admin::pool_decommission::ErasureServerPoolsPoolDecommission5;
-use s3lite_pools::HealingTrackerPersist;
-use s3lite_pools::erasure_server_pool_decom::{POOL_META_VERSION, PoolMeta, PoolMetaCorrupt};
-use s3lite_pools::pool_admin_types::PoolSpaceInfo;
-use s3lite_rpc_client::cmd::peer_rest_client::rest;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{BucketMetadataStore, PoolOpError, pools};
-use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, TierConfigEditing};
-use s3lite_service_core::cmd::pools_types::{DecomBucketInfo, PoolDecommissionInfo, PoolStatus};
-use s3lite_types::domain::types::typed_errors::RequestError;
-use std::time::Duration;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -22,6 +9,7 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use std::time::Duration;
 use s3lite_ctx::Ctx;
 
 fn meta(count: usize) -> PoolMeta {

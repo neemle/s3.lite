@@ -7,8 +7,6 @@ use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use crate::reloc::usage_cache::{scanner_log_if, scanner_log_once_if};
 use crate::reloc::usage_cache::part_00_vocabulary::DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS;
-use crate::reloc::usage_cache::part_01_data_usage_hash::{DataUsageCache, DataUsageEntry, DataUsageHash};
-use crate::reloc::usage_cache::part_04_impl_data_usage_cache::{DataUsageHashMap, hash_path};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 
 impl DataUsageEntry {

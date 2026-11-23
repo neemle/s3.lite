@@ -2,8 +2,7 @@
 use crate::common::{DIGITS, DIGITS_CRC32C_B64, DIGITS_CRC32_B64, headers};
 use s3lite_hash::internal::hash::{
     CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_FULL_OBJECT, CHECKSUM_INVALID, Checksum,
-    InvalidChecksumError, get_content_checksum, has_unsupported_checksum_header,
-    is_supported_checksum_header, new_checksum_from_data, new_checksum_header,
+    new_checksum_from_data, new_checksum_header,
 };
 use base64::Engine as _;
 

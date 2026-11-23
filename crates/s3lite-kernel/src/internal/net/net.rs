@@ -1,9 +1,8 @@
 //! PORT OF go-src/internal/net/net.go (41 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use crate::internal::net::netdev::NetDevLine;
-use crate::prelude::Result;
 use base64::Engine as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
 
 // GetInterfaceNetStats - get procfs.NetDevLine by interfaceName
 // (admin_types::NetDevLine mirrors procfs.NetDevLine)

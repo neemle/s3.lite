@@ -1,17 +1,5 @@
 //! A pull: a job that copies the objects of a remote S3 endpoint into a bucket of this cluster.
 use crate::common::{Env, Plan, entry_of, report, run, run_as, version};
-use s3lite_batch::batch_authz::new_batch_job_submitter_with;
-use s3lite_batch::batch_replicate::{
-    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3,
-    BatchJobReplicateResourceType, BatchReplicateFilter,
-};
-use s3lite_batch::batch_retry::is_batch_job_unavailable;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_service_core::cmd::{AuthCtx, BucketMetadataRegistry};
-use s3lite_types::cmd::env;
-use s3lite_types::domain::types::batch_job_common_types::BatchJobKV;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -22,6 +10,7 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_service_core::cmd::AuthCtx;
 use crate::memory_s3::{FailRule, ObjectSpec};
 
 const REMOTE_TYPE: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_REMOTE;

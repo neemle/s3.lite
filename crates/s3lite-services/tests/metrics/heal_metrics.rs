@@ -1,7 +1,6 @@
 //! What the background heal of a node reports: when it was last active and what it scanned, healed and failed to heal.
 use s3lite_services::cmd::HealSlots;
 use crate::support::{cluster, node, refresh};
-use s3lite_service_core::cmd::heal_types::BackgroundHealView;
 use s3lite_testkit::services_server::TestServer;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

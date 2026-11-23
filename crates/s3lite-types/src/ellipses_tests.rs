@@ -1,17 +1,11 @@
 //! The `s3lite server` arguments: ellipses and list expansion, the erasure set size, the pool layouts of the command line
 //! and of the config file.
-use crate::cmd::endpoint_ellipses::{
-    PoolArgs, build_disks_layout_from_conf_file, get_all_sets, get_divisible_size, get_set_indexes,
-    get_total_sizes, merge_disks_layout_from_args, parse_endpoint_set,
-};
-use crate::prelude::Result;
-use crate::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
-use s3lite_s3client::pkg::set;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use crate::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
 use s3lite_kernel::domain::kernel::ellipses;
 
 fn strings(values: &[&str]) -> Vec<String> {

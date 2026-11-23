@@ -1,6 +1,5 @@
 //! Timed replication counters (last minute / last hour / since uptime) shared by the bucket and site replication stats.
 #![warn(unused_must_use)]
-use crate::domain::types::last_minute::{AccElem, LastMinuteLatency};
 use crate::prelude::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -11,6 +10,7 @@ use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_s3client as s3c;
+use crate::domain::types::last_minute::{AccElem, LastMinuteLatency};
 
 /// ReplicationLastMinute has last minute replication counters
 #[derive(Clone, Default, Serialize, Deserialize)]

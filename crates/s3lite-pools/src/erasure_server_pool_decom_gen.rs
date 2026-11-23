@@ -1,9 +1,6 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/erasure-server-pool-decom_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
-use anyhow::Result;
-use crate::erasure_server_pool_decom::PoolMeta;
-use crate::pool_admin_types::PoolSpaceInfo;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -13,7 +10,6 @@ use s3lite_metacache::prelude::ReaderPtr as _;
 use s3lite_metacache::prelude::ReqInfoPtr as _;
 use s3lite_metacache::prelude::Store as _;
 use s3lite_metacache::prelude::Type as _;
-use s3lite_msgp as msgp;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;
@@ -32,6 +28,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use s3lite_service_core::prelude::Result;
 
 impl PoolMeta {
     /// MarshalMsg implements msgp.Marshaler

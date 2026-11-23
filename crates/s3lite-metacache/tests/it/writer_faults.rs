@@ -1,12 +1,6 @@
 //! The cache stream writer and the block writer against outputs that refuse to take data, writers that are used after
 //! their end, and entries that cannot be written.
-use anyhow::anyhow;
 use crate::common::{is_eof, live, names, reader};
-use s3lite_metacache::cmd::{
-    BytesBufferWriter, MetaCacheEntry, MetacacheBlock, MetacacheBlockWriter, ReadFilter,
-    new_metacache_block_writer, new_metacache_writer,
-};
-use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

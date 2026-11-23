@@ -1,26 +1,21 @@
-use anyhow::anyhow;
-use crate::cmd::xl_storage_disk_id_check::part_01_storage_metric::{DoneFunc, XlStorageDiskIDCheck, ctx_err, now_nano};
 use crate::host::XlStorageHost;
 use crate::support::context_canceled;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::{RenameMove, StorageAPI};
-use s3lite_types::cmd::{DiskInfo, DiskInfoOptions, EndpointsListExt, FileInfo, FileInfoVersions, HTTPRangeSpecMethods};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::prelude::{Error, Result};
-use s3lite_types::reloc::misc::EMPTY_DISK_ID;
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::{Error, Result};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::internal::ioutil as xioutil;
+use crate::cmd::xl_storage_disk_id_check::part_01_storage_metric::{DoneFunc, XlStorageDiskIDCheck, ctx_err, now_nano};
 
 /// The last success of the calls of a drive, shared with the calls through their context.
 pub(crate) struct HealthDiskCtxValue {

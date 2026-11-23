@@ -2,14 +2,7 @@
 //! name of the node as a peer reads it.
 use crate::admin_types;
 use crate::cmd::rest_kit;
-use crate::cmd::rest_kit::trace::named;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_services::cmd::{
-    AppState, AuthPorts, DataUsageCacheIO, IamStoreSlots, LifecycleSysHandle, TierLookup, event,
-    host, http_stats,
-};
-use s3lite_types::prelude::{Error, Result};
-use s3lite_xl_storage::host::XlStorageHost;
+use s3lite_services::cmd::http_stats;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

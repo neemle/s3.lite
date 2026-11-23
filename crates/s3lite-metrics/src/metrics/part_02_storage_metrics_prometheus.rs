@@ -1,12 +1,6 @@
 use s3lite_ctx::Ctx;
-use anyhow::anyhow;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_ports::hubs::iam::{RequestAuthorizer, groups};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_service_core::cmd::{BucketPolicyQueries, cfg, host};
-use s3lite_service_core::cmd::hub_ports::{ClusterStorageInfo, PoolInventory, RequestAuthorization};
-use s3lite_sysio::disk;
-use s3lite_xl_storage::host::XlStorageHost;
+use s3lite_ports::hubs::iam::RequestAuthorizer;
+use s3lite_service_core::cmd::hub_ports::RequestAuthorization;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

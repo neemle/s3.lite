@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/identity/openid/provider/keycloak.go (186 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
-use crate::internal::config::identity::openid::provider::provider::{User, err_access_token_expired};
 use crate::prelude::Result;
 use serde::Deserialize;
 

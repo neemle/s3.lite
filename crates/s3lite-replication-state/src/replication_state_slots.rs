@@ -1,10 +1,8 @@
 //! Typed access to the concrete bucket target registry and replication statistics behind the slots of the process state (`app.repl`):
 //! the slots hold the narrow-port handles so that the core never names the concrete types.
 #![warn(unused_must_use)]
-use crate::bucket_replication_stats::ReplicationStats;
 use crate::bucket_targets::BucketTargetSys;
-use s3lite_bucket_rules::domain::bucket_rules::replication;
-use s3lite_service_core::cmd::hub_ports::{BucketTargetsHandle, HubAny};
+use s3lite_service_core::cmd::hub_ports::HubAny;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

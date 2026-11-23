@@ -1,22 +1,16 @@
 //! PORT OF go-src/cmd/user-provider-utils.go (141 lines)
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::pathjoin::get_key_separator;
-use anyhow::{Result, anyhow};
-use crate::cmd::app_state::cfg;
 use crate::cmd::lowered::{AuthCtx, ROLE_ARN_CLAIM, SUB_CLAIM};
-use crate::internal::config;
-use s3lite_kernel::domain::kernel::arn;
-use s3lite_ports::cmd::iam_cache::IamMappingLoader;
 use s3lite_ports::hubs::iam::{CredentialLookup, IdentityProviderSettings, PolicyEntityQueries};
-use s3lite_s3client::pkg::credentials;
-use s3lite_types::domain::types::typed_errors::IamError;
-use s3lite_types::reloc::iam::{LDAP_USER, LDAP_USERS_SYS_TYPE};
-use std::collections::HashMap;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::collections::HashMap;
 use s3lite_ctx::Ctx;
 
 // Copyright (c) 2015-2023 MinIO, Inc.

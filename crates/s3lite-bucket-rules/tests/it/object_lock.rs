@@ -1,6 +1,5 @@
 //! Object lock: bucket configuration, object retention / legal hold documents and request headers.
 use crate::common::s3_doc;
-use anyhow::anyhow;
 use s3lite_bucket_rules::internal::bucket::object::lock::{
     AMZ_OBJECT_LOCK_BYPASS_RET_GOVERNANCE, AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE,
     AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, Config, LEGAL_HOLD_OFF, LEGAL_HOLD_ON, RET_COMPLIANCE,

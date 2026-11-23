@@ -1,12 +1,6 @@
 //! The adapters between the grid and the async handlers of the storage server, and the report of the errors of a drive at
 //! start-up (fatal when the server starts, logged once when a drive comes back).
-use anyhow::anyhow;
-use crate::cmd::peer_rest_server::no_payload;
-use crate::cmd::storage_rest_server::{grid_single, grid_stream, log_fatal_errs};
-use s3lite_services::cmd::{BucketMetadataStore, NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::{VolInfo, endpoint};
-use s3lite_types::cmd::endpoint::Endpoint;
-use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -30,6 +24,7 @@ use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::grid;
 use crate::internal::logger;
+use anyhow::anyhow;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

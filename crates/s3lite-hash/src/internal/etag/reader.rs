@@ -2,8 +2,8 @@
 #![warn(unused_must_use)]
 use crate::internal::etag::{etag, reader};
 use crate::internal::etag::etag::{ETag, equal};
-use std::sync::Arc;
 use base64::Engine as _;
+use std::sync::Arc;
 
 use md5::Digest;
 use std::pin::Pin;

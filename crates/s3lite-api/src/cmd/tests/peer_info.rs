@@ -2,11 +2,7 @@
 //! statistics, tier statistics, metrics and the heal status.
 use super::peer_calls::{message, parameters, peer_of, without_object_layer};
 use super::server::TestServer;
-use s3lite_ports::ports::locking::NetLocker;
-use s3lite_rpc_proto::cmd::{
-    PEER_REST_BUCKET, PEER_REST_DISK, PEER_REST_HOST, PEER_REST_METRICS, PEER_REST_METRICS_TYPES,
-};
-use s3lite_services::cmd::{RemoteTargetLocks, new_local_locker};
+use s3lite_services::cmd::new_local_locker;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

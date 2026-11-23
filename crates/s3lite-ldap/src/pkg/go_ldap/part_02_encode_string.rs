@@ -5,7 +5,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::fmt;
 use crate::pkg::go_ldap::part_01_scope_base_object::{AttributeTypeAndValue, DN, RelativeDN};
-use crate::pkg::go_ldap::part_03_dial_url::ConnStream;
 
 /// needsBackslash - whether the byte at `i` of an `n` byte string is escaped with a backslash.
 fn needs_backslash(byte: u8, i: usize, n: usize, is_value: bool) -> bool {

@@ -2,12 +2,12 @@
 //! record API). The whole object is read into memory. Every leaf column of the schema is a field of the record, named by its
 //! dotted path in the schema; a value is the plain value of the column, except for what the annotations of the column
 //! turn into a timestamp (a DATE, a TIMESTAMP in UTC); a column inside a LIST or a MAP is null, a repeated column is an array.
-use anyhow::anyhow;
 use crate::internal::s3select::parquet::reader;
 use crate::internal::s3select::parquet::errors::err_parquet_parsing_error;
-use crate::prelude::{Error, Result};
 use base64::Engine as _;
 use parquet::file::reader::FileReader as _;
+use anyhow::anyhow;
+use crate::prelude::{Error, Result};
 
 use crate::internal::s3select::json as jsonfmt;
 use crate::internal::s3select::jstream;

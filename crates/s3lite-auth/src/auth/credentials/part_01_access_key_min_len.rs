@@ -2,14 +2,13 @@
 use rand::TryRng as _;
 use subtle::ConstantTimeEq;
 use s3lite_time::Timestamp;
+use base64::Engine as _;
+use rand::TryRng as _;
 use anyhow::anyhow;
-use crate::auth::credentials::part_02_create_new_credentials_with_metadata::create_new_credentials_with_metadata;
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
-use base64::Engine as _;
-use rand::TryRng as _;
 use chrono::Utc;
 use std::io::Read;
 

@@ -1,11 +1,10 @@
 //! PORT OF go-src/internal/s3select/errors.go (147 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::message;
-use crate::internal::s3select::select::CompressionType;
-use crate::prelude::Error;
-use std::sync::Arc;
 use base64::Engine as _;
 use serde::de::Error as _;
+use crate::prelude::Error;
+use std::sync::Arc;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

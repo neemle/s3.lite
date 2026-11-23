@@ -1,18 +1,5 @@
 //! The validation of a replication job definition: what the definition names, how the buckets at both ends fit together.
-use anyhow::Result;
 use crate::common::{Env, Plan, remote_credentials, request_of};
-use s3lite_batch::batch_handlers::{BatchJobPrefix, BatchJobRequest};
-use s3lite_batch::batch_replicate::{
-    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3,
-    BatchJobReplicateCredentials, BatchJobReplicateResourceType, BatchJobReplicateV1,
-};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::batch_types::BatchReplicationJobError;
-use s3lite_types::cmd::env;
-use s3lite_types::domain::types::batch_job_common_types::{BatchJobKV, BatchJobYamlErr};
-use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -23,6 +10,7 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use anyhow::Result;
 use s3lite_ctx::Ctx;
 use crate::memory_s3::FailRule;
 

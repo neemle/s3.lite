@@ -1,7 +1,6 @@
 //! Bitrot protection: streaming (HighwayHash256S) and whole-file (SHA256) writers and readers over real drives, hash
 //! verification on read, the writer contract (chunk sizes, finished streams) and the start-up self tests.
 use crate::common::{Drive, ctx, open_drive, shard_io};
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_erasure::cmd::{
     bitrot_self_test, close_bitrot_readers, close_bitrot_writers, erasure_self_test, new_bitrot_reader, new_bitrot_writer,
     new_streaming_bitrot_writer_buffer, ShardFileSpec, ShardReadSpec, ShardWriter,

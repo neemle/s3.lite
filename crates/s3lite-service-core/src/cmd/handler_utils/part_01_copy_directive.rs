@@ -1,6 +1,3 @@
-use anyhow::anyhow;
-use crate::internal::config;
-use s3lite_host_ports::host::HostPorts;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

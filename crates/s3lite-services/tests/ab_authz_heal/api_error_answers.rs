@@ -2,16 +2,6 @@
 //! error mapped to InternalError tells about itself.
 use anyhow::{Error, anyhow};
 use s3lite_service_core::cmd::to_api_error;
-use s3lite_service_core::cmd::api_errors::{get_api_error, get_api_error_response};
-use s3lite_service_core::cmd::batch_types::BatchReplicationJobError;
-use s3lite_types::cmd::{
-    BackendDown, InvalidRange, NotImplemented, complete_multipart_checksum_mismatch,
-    complete_multipart_checksum_type_mismatch, missing_part_checksum,
-};
-use s3lite_types::reloc::api_errors::{
-    APIError, APIErrorCode, ERROR_CODES, ERR_CONTENT_CHECKSUM_MISMATCH, ERR_NO_SUCH_BUCKET,
-    ERR_NO_SUCH_KEY,
-};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

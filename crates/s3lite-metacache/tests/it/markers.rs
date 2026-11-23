@@ -1,8 +1,6 @@
 //! Listing continuation markers: `encodeMarker` appends a cache tag to the last returned name, `parseMarker` strips it and
 //! restores the cache id, pool and set. The marker travels through clients, so every malformed shape must be harmless.
 use crate::common::opts;
-use s3lite_metacache::cmd::MARKER_TAG_VERSION;
-use s3lite_metacache::cmd::metacache_set::ListPathOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

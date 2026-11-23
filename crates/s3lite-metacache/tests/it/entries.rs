@@ -1,7 +1,6 @@
 //! Sorted listing entries: ordering, forwarding, filtering, the two-way merge, entry classification and the quorum
 //! resolution of one name across several drives.
 use crate::common::{Ver, deleted, dir, file_info, live, names, obj, obj_edited, sorted, vid};
-use s3lite_metacache::cmd::{MatchSide, MetaCacheEntries, MetaCacheEntry, MetadataResolutionParams};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

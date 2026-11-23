@@ -5,7 +5,6 @@ use crate::common::{
 };
 use s3lite_hash::internal::hash::{
     CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_INVALID, CHECKSUM_NONE, CHECKSUM_SHA256, Checksum,
-    ChecksumMismatch, InvalidChecksumError, Options, Reader, new_reader,
 };
 use base64::Engine as _;
 

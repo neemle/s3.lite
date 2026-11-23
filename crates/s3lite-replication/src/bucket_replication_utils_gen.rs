@@ -1,15 +1,6 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/bucket-replication-utils_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
-use anyhow::Result;
-use crate::bucket_replication_utils::{
-    BucketReplicationResyncStatus, MRFReplicateEntries, MRFReplicateEntry, MRF_META_VERSION,
-    ResyncTarget, ResyncTargetsInfo,
-};
-use s3lite_kernel::domain::kernel::arn;
-use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
-use s3lite_service_core::cmd::cfg;
-use s3lite_service_core::cmd::hub_ports::NotificationTargets;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -19,7 +10,6 @@ use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
 use s3lite_erasure::prelude::Store as _;
 use s3lite_erasure::prelude::Type as _;
-use s3lite_msgp as msgp;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;
@@ -38,6 +28,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use s3lite_service_core::prelude::Result;
 
 impl BucketReplicationResyncStatus {
     /// MarshalMsg implements msgp.Marshaler

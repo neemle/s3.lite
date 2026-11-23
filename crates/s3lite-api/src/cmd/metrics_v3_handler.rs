@@ -1,12 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-handler.go (251 lines)
 #![warn(unused_must_use)]
-use s3lite_services::cmd::{
-    AppState, METRICS_CONTENT_TYPE, MetricsGroup, MetricsV3Collection, buckets, metric_type_string,
-    metrics, new_metric_groups,
-};
-use s3lite_xl_storage::cmd::rename;
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use s3lite_services::cmd::metrics;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -28,6 +22,8 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

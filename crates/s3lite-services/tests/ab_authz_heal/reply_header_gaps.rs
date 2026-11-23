@@ -1,10 +1,6 @@
 //! The reply headers of objects whose metadata is odd: sizes that cannot be told, tags that were not asked for, and the
 //! metadata the server never sends back.
 use anyhow::Result;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_service_core::cmd::{HeaderEnv, set_object_headers};
-use s3lite_types::cmd::{ObjectInfo, env};
-use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

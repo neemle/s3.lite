@@ -2,9 +2,6 @@
 
 use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
-use s3lite_ilm::ilm_ports::IlmSlots;
-use s3lite_service_core::cmd::BucketVersioningQueries;
-use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use crate::ReqInfoPtr as _;
 use crate::Store as _;

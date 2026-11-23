@@ -8,28 +8,14 @@ use s3lite_ports::cmd::HealingTracker;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::cmd::{MakeBucketOptions, ObjectLayer, ObjectOptions, ObjectRef};
-use anyhow::anyhow;
-use async_trait::async_trait;
 use s3lite_erasure::env::StorageOpts;
 use s3lite_ports::hubs::iam::{
     CredentialLookup, IamLifecycle, PolicyAdministration, PolicyAssignment, UserAdministration,
 };
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_s3client::pkg::credentials;
 use s3lite_services::cmd::{
-    AppState, AuthCtx, AuthPorts, BatchSlots, BucketMetadataRegistry, BucketQuotaQueries,
-    GLOBAL_CONTEXT, IamStoreSlots, IlmSlots, MetacacheHost, ObjectDeleter, ObjectIO,
-    ObjectLayerDeps, ObjectLayerDepsFromState, RenameMovePaths, RpcClientHost,
-    SiteReplicationStartup, SrDepsPorts, TierConfigReloading, XlStorageHost, bucket_metadata_sys,
-    drive, iam_sys, init_background_replication, init_help, init_metrics_resource, init_metrics_v2,
-    install_request_auth, install_site_replication, metacache_of, new_batch_job_pool,
-    new_bucket_metadata_sys, new_bucket_object_lock_sys_over, new_bucket_quota_sys_over,
-    new_bucket_sse_config_sys, new_bucket_target_sys, new_bucket_versioning_sys_over,
-    new_config_sys_with, new_console_logger, new_erasure_server_pools, new_event_notifier,
-    new_iam_handle, new_lifecycle_sys_over, new_notification_handle, new_policy_sys_over,
-    new_site_resync_metrics, new_tier_config_mgr, new_transition_state, pools, rename_all, tiers,
+    AuthCtx, BatchSlots, bucket_metadata_sys, install_request_auth, new_bucket_metadata_sys,
+    new_bucket_quota_sys_over, new_config_sys_with, new_policy_sys_over,
 };
-use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

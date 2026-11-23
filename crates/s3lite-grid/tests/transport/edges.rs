@@ -1,18 +1,8 @@
 //! Edges of the connection API: early refusals, mux clients that are closed or never used, queued messages that cannot
 //! be written, restarts with open calls, a jammed out queue and cut frames.
-use anyhow::anyhow;
 use crate::support::{
     FakeServer, RawPeer, ServerUnderTest, TIMEOUT, client_frame, eventually, eventually_within,
     options,
-};
-use s3lite_grid::internal::grid::{
-    DEBUG_SHUTDOWN, ERR_DISCONNECTED, FLAG_EOF, HandlerID, Manager, Message, MuxProtoError,
-    OP_ACK_MUX, OP_PONG, OP_REQUEST, OP_RESPONSE, Op, PongMsg, Receiver, STATE_CONNECTED, Sender,
-    connection, grid, manager, new_manager, setup_test_grid,
-};
-use s3lite_grid::internal::grid::handlers::{
-    HANDLER_STAT_VOL, HANDLER_TEST, HANDLER_TEST2, RemoteErr, Requester, StreamHandler,
-    StreamHandlerFn, Streamer,
 };
 use base64::Engine as _;
 use futures::future::BoxFuture;

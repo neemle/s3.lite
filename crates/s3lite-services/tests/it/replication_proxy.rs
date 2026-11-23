@@ -1,17 +1,5 @@
 //! Reading an object this node does not have from the replication target that has it (active-active replication).
-use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_ctx::Ctx;
-use s3lite_iam::IamStoreSlots;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_replication::ReplicationStateSlots;
-use s3lite_replication::bucket_replication::{
-    ProxyRequest, get_proxy_targets, proxy_get_to_replication_target,
-    proxy_head_to_replication_target,
-};
-use s3lite_service_core::cmd::hub_ports::NotificationTargets;
-use s3lite_types::cmd::HTTPRangeSpec;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

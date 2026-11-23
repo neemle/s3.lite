@@ -1,15 +1,7 @@
 //! The account information of the admin API (`/api/v1/account`): the effective policy and the buckets the caller may list or
 //! write, for local users and under a DNS federation or an authorization plugin, and the policies that the account calls
 //! read (`/api/v1/policies`).
-use anyhow::anyhow;
-use async_trait::async_trait;
-use crate::cmd::peer_rest_server::reply;
 use crate::cmd::tests::identity_world::{Who, add_user, assume_role, send_as, service_account, start_with_users};
-use s3lite_policy::domain::policy;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{ConfigStoreAccess, IamStoreSlots, PoolDecommissionControl, SrDepsPorts};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

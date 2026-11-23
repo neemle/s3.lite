@@ -1,17 +1,7 @@
 //! The metadata calls, the directory walk and the scan of a guarded storage: a payload that names a path outside the volume,
 //! or erasure parameters that cannot size a shard, is refused before the drive is asked.
 use super::server::TestServer;
-use crate::cmd::storage_rest_server_guard::GuardedStorage;
-use s3lite_config::internal::config::drive;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, StorageAPI, VersionLoc};
-use s3lite_services::cmd::{ErasureObjectsErasureMultipart4, target};
-use s3lite_types::cmd::{DeleteOptions, FileInfo, FileInfoVersions, ObjectPartInfo, RenameOptions, UpdateMetadataOpts};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::prelude::Result;
-use s3lite_types::reloc::xl_consts::ReadOptions;
-use s3lite_xl_storage::cmd::rename;
-use s3lite_xl_storage::host::XlStorageHost;
+use s3lite_services::cmd::ErasureObjectsErasureMultipart4;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -33,6 +23,7 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
+use s3lite_service_core::prelude::Result;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

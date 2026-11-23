@@ -1,10 +1,5 @@
 use s3lite_time::Timestamp;
 use chrono::{DateTime, Utc};
-use anyhow::Result;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::Type;
-use s3lite_types::cmd::HTTPRangeSpecMethods;
-use std::collections::HashMap;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -32,6 +27,8 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use s3lite_service_core::prelude::Result;
+use std::collections::HashMap;
 use crate::internal::http as xhttp;
 
 // Pass the stored tag value explicitly: ObjectInfo.UserDefined excludes it,

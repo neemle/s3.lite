@@ -1,14 +1,5 @@
 //! The scanner and the heal of objects: the objects it selects for a heal check, the deep scan, the folders a drive lost since
 //! the last cycle, and the report of folders with too many subfolders.
-use s3lite_config::internal::config::drive;
-use s3lite_heal::init_background_healing;
-use s3lite_iam::IamStoreSlots;
-use s3lite_logger::internal::logger::message::audit;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO, pools};
-use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -20,7 +11,6 @@ use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::support::{BUCKET, audited, normal_scan, scan, set_lifecycle};
-use s3lite_logger::internal::logger::LogSink;
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::{HEAL_DEEP_SCAN, HEAL_NORMAL_SCAN};
 use s3lite_testkit::services_server::TestServer;

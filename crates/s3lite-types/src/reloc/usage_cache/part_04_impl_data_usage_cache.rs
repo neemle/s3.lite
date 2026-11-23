@@ -12,15 +12,6 @@ use std::io::{Read, Write};
 use s3lite_kernel::domain::kernel::pathx;
 use crate::reloc::usage_cache::msgp;
 use crate::reloc::usage_cache::part_00_vocabulary::DATA_USAGE_ROOT;
-use crate::reloc::usage_cache::part_01_data_usage_hash::{
-    DataUsageCache, DataUsageCacheV2, DataUsageCacheV3, DataUsageCacheV4, DataUsageCacheV5,
-    DataUsageCacheV6, DataUsageCacheV7, DataUsageEntry, DataUsageHash, SizeHistogram,
-};
-use crate::reloc::usage_cache::part_03_impl_size_histogram::{
-    DATA_USAGE_CACHE_VER_CURRENT, DATA_USAGE_CACHE_VER_V1, DATA_USAGE_CACHE_VER_V2,
-    DATA_USAGE_CACHE_VER_V3, DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V5,
-    DATA_USAGE_CACHE_VER_V6, DATA_USAGE_CACHE_VER_V7, DATA_USAGE_CACHE_VER_V9,
-};
 
 impl DataUsageCache {
     // serialize the contents of the cache.

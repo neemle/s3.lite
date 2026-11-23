@@ -5,8 +5,6 @@
 mod golden_common;
 
 use golden_common::{read, testdata};
-use s3lite_types::reloc::usage_cache::DataUsageCache;
-use serde::Deserialize;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

@@ -1,14 +1,13 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/metacache-set_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
-use crate::cmd::metacache_set::ListPathOptions;
-use s3lite_types::prelude::Result;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_msgp as msgp;
+use crate::prelude::Result;
 
 impl ListPathOptions {
     /// EncodeMsg appends the encoding (it cannot fail)

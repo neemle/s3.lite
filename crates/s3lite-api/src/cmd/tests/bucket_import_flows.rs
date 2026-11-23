@@ -4,23 +4,7 @@ use super::bucket_metadata_edges::{S3_NS, accepted, archive, import, lock_xml, r
 use super::faulty_objects::FaultyObjects;
 use super::server::TestServer;
 use crate::admin_types;
-use anyhow::anyhow;
-use async_trait::async_trait;
-use crate::cmd::peer_rest_server::reply;
-use crate::cmd::rest_kit::trace::named;
-use s3lite_bucket_rules::internal::bucket::lifecycle;
-use s3lite_erasure::env::EngineHost;
-use s3lite_metacache::host::MetacacheHost;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{
-    AuthPorts, BucketMetadataRegistry, BucketReplicationSources, DataUsageCacheIO, EncryptionError,
-    IamStoreSlots, KmsAccess, ObjectDeleter, PoolDecommissionControl, SrDepsPorts,
-    TierConfigEditing, buckets, cors, notification, service,
-};
-use s3lite_sysio::disk;
+use s3lite_services::cmd::service;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

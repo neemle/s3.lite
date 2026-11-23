@@ -1,6 +1,6 @@
 //! Quorum arithmetic: how many lockers must grant a write / read lock for `n` configured lockers.
 use crate::common::{MemLocker, advance, dsync_of, dsync_slots, lockers, mutex, settle, slots, token, within};
-use s3lite_dsync::{DEFAULT_TIMEOUTS, LockOwner, NetLocker, locker};
+use s3lite_dsync::DEFAULT_TIMEOUTS;
 use s3lite_testkit::catch_panic;
 use std::sync::Arc;
 

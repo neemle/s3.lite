@@ -1,15 +1,11 @@
 //! PORT OF go-src/internal/bucket/replication/replication.go (294 lines)
 #![warn(unused_must_use)]
 use crate::domain::bucket_rules::replication::{error, filter, rule};
-use crate::domain::bucket_rules::replication::datatypes::Type;
-use crate::domain::bucket_rules::replication::error::err_clone;
-use crate::domain::bucket_rules::replication::rule::{DISABLED, DeleteReplication, ENABLED, Rule};
-use crate::domain::bucket_rules::replication::sourceselectioncriteria::{ReplicaModifications, SourceSelectionCriteria};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 use std::io::Read;
 

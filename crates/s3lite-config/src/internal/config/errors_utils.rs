@@ -1,11 +1,9 @@
 //! PORT OF go-src/internal/config/errors-utils.go (161 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use crate::internal::config::config::error;
-use crate::internal::config::errors::{err_port_access, err_port_already_in_use};
-use std::sync::Arc;
 use base64::Engine as _;
 use rustls::pki_types::pem::PemObject as _;
+use anyhow::anyhow;
+use std::sync::Arc;
 
 use crate::internal::color;
 

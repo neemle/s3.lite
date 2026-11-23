@@ -1,11 +1,6 @@
 //! PORT OF go-src/cmd/erasure-common.go (84 lines)
 #![warn(unused_must_use)]
 use crate::erasure::ErasureObjects;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::DiskInfoOptions;
-use s3lite_xl_storage::cmd::disk;
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -33,6 +28,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use std::sync::Arc;
 use s3lite_ctx::Ctx;
 use rand::seq::SliceRandom;
 

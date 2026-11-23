@@ -1,23 +1,8 @@
 //! The storage server of a drive in the cases the calls of a healthy peer do not reach: a token of another user, a drive that is
 //! gone, a scan that is refused, a rename of data that succeeds, the reader of a request body and the flags of a request.
 use super::server::TestServer;
-use crate::cmd::storage_rest_server::{
-    CloseNotifier, StorageRESTServer, strconv_parse_bool, validate_storage_request_token,
-};
-use s3lite_config::internal::config::drive;
 use s3lite_erasure::cmd::ReadAt;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::locking::NetLocker;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::{StorageAPI, VersionLoc};
-use s3lite_rpc_client::cmd::peer_rest_client::rest;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_rpc_proto::cmd::{AuthTokenError, NsScannerOptions};
-use s3lite_services::cmd::{ObjectIO, authenticate_node};
-use s3lite_types::cmd::{DiskInfoOptions, RenameDataHandlerParams, endpoint};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::reloc::xl_consts::ReadOptions;
-use s3lite_xl_storage::host::XlStorageHost;
+use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,10 +1,9 @@
 //! PORT OF go-src/internal/event/targetidset.go (67 lines)
 #![warn(unused_must_use)]
-use crate::internal::event::targetid::TargetID;
-use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 // TargetIDSet - Set representation of TargetIDs.
 // (Go: map[TargetID]struct{})

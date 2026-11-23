@@ -1,12 +1,4 @@
-use anyhow::Result;
-use crate::erasure_server_pool::ErasureServerPools;
-use s3lite_objects::replica_content::{IncomingReplica, lookup_options, verify_locked_replica};
 use s3lite_ports::cmd::engine_vocab::{ReplicaContentGuardFn, ReplicaContentOpenFn};
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
-use s3lite_service_core::cmd::{ObjectIO, pools};
-use s3lite_types::cmd::{ObjectInfo, is_err_object_not_found, is_err_version_not_found};
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -34,6 +26,8 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use s3lite_service_core::prelude::Result;
+use std::sync::Arc;
 use s3lite_ctx::Ctx;
 
 impl ErasureServerPools {

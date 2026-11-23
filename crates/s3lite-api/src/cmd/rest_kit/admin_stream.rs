@@ -5,7 +5,6 @@
 //! The task ends when the client goes away: the body is dropped, the context of the task is cancelled and [`StreamOut::send`]
 //! answers false. [`pump`] is the usual loop of such a task: it forwards what a channel yields, writes a filler when the
 //! channel is idle and stops when the client is gone.
-use s3lite_types::reloc::api_errors::ERR_INTERNAL_ERROR;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -3,14 +3,10 @@ use crate::common::env;
 use s3lite_ctx::Ctx;
 use s3lite_dsync::{LockArgs, LockResp, NetLocker};
 use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, TestGrid};
-use anyhow::anyhow;
-use s3lite_ports::ports::locking::RWLocker;
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_client::cmd::lock_rest_client::{
     LOCK_RPCR_LOCK, LOCK_RPCR_UNLOCK, LOCK_RPC_FORCE_UNLOCK, LOCK_RPC_LOCK, LOCK_RPC_REFRESH,
     LOCK_RPC_UNLOCK, LockRESTClient, newlock_rest_client,
 };
-use s3lite_types::cmd::HTTPRangeSpecMethods;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

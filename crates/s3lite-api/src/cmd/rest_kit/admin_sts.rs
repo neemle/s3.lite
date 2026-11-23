@@ -5,18 +5,7 @@ use super::admin::{AdminCall, AdminErr, AdminResult, audit, request_context, sta
 use super::reply::set_header;
 use super::req::RestReq;
 use super::routes::Native;
-use anyhow::anyhow;
-use crate::cmd::sts_errors::{
-    ERR_STS_INTERNAL_ERROR, ERR_STS_INVALID_PARAMETER_VALUE, ERR_STS_UPSTREAM_ERROR, STSErrorCode,
-    sts_error_body, sts_throttled_body,
-};
-use crate::cmd::sts_handlers::STS_LDAP_LOGIN_RETRY_AFTER_SEC;
-use s3lite_services::cmd::{AppState, LifecycleSysHandle, STS_REQUEST_BODY_LIMIT, api, must_get_request_id, sts_log_if};
-use s3lite_types::prelude::{Error, Result};
 use s3lite_types::reloc::api_shapes::MIME_XML;
-use s3lite_xl_storage::host::XlStorageHost;
-use std::collections::HashMap;
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -39,6 +28,10 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::logger;
+use anyhow::anyhow;
+use s3lite_service_core::prelude::{Error, Result};
+use std::collections::HashMap;
+use std::sync::Arc;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

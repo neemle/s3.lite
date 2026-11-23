@@ -1,8 +1,6 @@
 //! Who is let in: requests the validator refuses, requests that cannot be upgraded, peers that give up half way and
 //! peers whose clock is ahead.
-use anyhow::anyhow;
 use crate::support::{ConnectAs, RawPeer, ServerUnderTest};
-use s3lite_grid::internal::grid::{HttpRequest, UpgradeFn, dummy_request_validate};
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;

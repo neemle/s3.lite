@@ -1,10 +1,5 @@
 //! The v2 cluster and node endpoints of a node that serves nothing yet: capacity, drives, health, process and software.
 use crate::support::{Exposition, NODE_NAME, bucket_scrape, cluster, drives_of, node, node_scrape, refresh};
-use s3lite_config::internal::config::api;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::ObjectIO;
 use s3lite_testkit::services_server::TestServer;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

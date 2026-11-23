@@ -2,20 +2,7 @@
 //! on a loopback port. The remote target is set and checked against the live peer, and the reset, status, metrics and diff calls
 //! of the bucket run with a target that answers.
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
-use crate::cmd::peer_rest_server::reply;
-use s3lite_kernel::domain::kernel::arn;
-use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_s3client::pkg::set;
-use s3lite_services::cmd::{
-    ActiveWorkerStatUpdate, BUCKET_REPLICATION_CONFIG, BUCKET_VERSIONING_CONFIG,
-    BucketConfigUpdates, HealingTrackerPersist, ObjectIO, PoolDecommissionControl,
-    RemoteTargetAdministration, ReplicationStatsUpdates, SrDepsPorts, metrics, target,
-};
+use s3lite_services::cmd::metrics;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

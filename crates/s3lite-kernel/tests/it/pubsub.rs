@@ -1,5 +1,5 @@
 use tokio_util::task::TaskTracker;
-use s3lite_kernel::domain::kernel::pubsub::{MASK_ALL, Mask, Maskable, Result, SubFilter, SubscribeJSONOpts, mask, new};
+use s3lite_kernel::domain::kernel::pubsub::{MASK_ALL, Mask, Maskable, SubFilter, SubscribeJSONOpts, new};
 use base64::Engine as _;
 use serde::Serialize;
 use std::sync::Arc;

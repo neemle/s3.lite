@@ -1,19 +1,14 @@
 //! Contract tests of the type stems that moved into this crate in W3 phase 2, through the public API only: the range
 //! header parser, the setup type names, the digest helpers, the typed error texts that travel between nodes, the
 //! endpoint parser, the usage-info JSON shape and the restore attempt marker.
-use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, endpoint, get_divisible_size, parse_request_range_spec};
-use s3lite_types::cmd::data_usage_utils::BucketUsageInfo;
-use s3lite_types::cmd::endpoint::{EndpointType, new_endpoint};
-use s3lite_types::cmd::restore_attempt::{RESTORE_ATTEMPT_KEY, new_restore_attempt, restore_version_id};
-use s3lite_types::cmd::setup_type::{GLOBAL_SRV_MODE_DIST_ERASURE, SetupType};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::domain::types::erasure_errors::ErasureError;
-use s3lite_types::domain::types::hasher::{get_md5_hash, get_sha256_hash};
+use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::domain::types::hasher::{get_md5_hash, get_sha256_hash};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
 #[test]

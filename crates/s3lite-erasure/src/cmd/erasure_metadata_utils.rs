@@ -1,20 +1,15 @@
 //! PORT OF go-src/cmd/erasure-metadata-utils.go (381 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use crate::support::{context_canceled, is_err_ignored};
-use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
-use s3lite_types::cmd::FileInfo;
-use s3lite_types::cmd::storage_errors::{BASE_IGNORED_ERRS, StorageError};
-use s3lite_types::domain::types::erasure_errors::ErasureError;
-use s3lite_types::prelude::Error;
-use s3lite_types::reloc::xl_consts::ReadOptions;
-use std::collections::HashMap;
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::Error;
+use std::collections::HashMap;
+use std::sync::Arc;
 use s3lite_ctx::Ctx;
 
 // The signature of a drive's versions: its first 8 bytes, big endian (a drive that returned fewer has none).

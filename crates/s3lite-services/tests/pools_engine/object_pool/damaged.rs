@@ -1,12 +1,5 @@
 //! Reads and writes on drives that lost, damaged or hold stale data: quorum decisions of the erasure set.
 use super::fixture::TestServer;
-use anyhow::Result;
-use s3lite_config::internal::config::drive;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
-use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO};
-use s3lite_types::cmd::{HTTPRangeSpec, is_err_object_not_found};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

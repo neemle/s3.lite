@@ -1,24 +1,6 @@
 //! The MessagePack codecs of the batch job definitions, the job progress and the bucket metadata: a filled value
 //! survives a round trip, every truncation of its encoding is refused, and keys a newer writer added are skipped.
 use anyhow::Result;
-use s3lite_batch::batch_authz::BatchJobSubmitter;
-use s3lite_batch::batch_expire::{BatchJobExpire, BatchJobExpireFilter, BatchJobExpirePurge};
-use s3lite_batch::batch_handlers::{BatchJobPrefix, BatchJobRequest};
-use s3lite_batch::batch_job_info::BatchJobInfo;
-use s3lite_batch::batch_replicate::{
-    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3,
-    BatchJobReplicateCredentials, BatchJobReplicateFlags, BatchJobReplicateResourceType,
-    BatchJobReplicateSource, BatchJobReplicateTarget, BatchJobReplicateV1, BatchReplicateFilter,
-};
-use s3lite_batch::batch_rotate::{
-    BatchJobKeyRotateEncryption, BatchJobKeyRotateFlags, BatchJobKeyRotateV1, BatchKeyRotateFilter,
-    BatchKeyRotateNotification, SSEKMS,
-};
-use s3lite_rpc_client::cmd::peer_rest_client::rest;
-use s3lite_service_core::cmd::BucketMetadata;
-use s3lite_types::domain::types::batch_job_common_types::{
-    BatchJobKV, BatchJobNotification, BatchJobRetry, BatchJobSnowball,
-};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,16 +1,13 @@
 //! Directory reads and the other plain unix calls of the drive.
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use crate::cmd::os_instrumented::{fetch_stat, mkdir};
 use s3lite_sysio::fsmode::FileMode;
-use s3lite_types::cmd::{is_sys_err_path_not_found, is_sys_err_too_many_symlinks, os_is_exist, os_is_not_exist};
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
-use s3lite_types::prelude::Result;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
 use std::ops::ControlFlow;
 use std::os::unix::ffi::OsStrExt;
 use crate::host::XlStorageHost;

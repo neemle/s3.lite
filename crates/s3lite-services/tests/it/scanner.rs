@@ -3,25 +3,9 @@
 use crate::support::TestServer;
 use s3lite_admin_types::{HEAL_DEEP_SCAN, HEAL_NORMAL_SCAN, HealScanMode};
 use s3lite_ctx::Ctx;
-use s3lite_erasure::env::EngineHost;
-use s3lite_iam::IamStoreSlots;
-use s3lite_metacache::host::MetacacheHost;
-use s3lite_pools::HealingTrackerPersist;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_replication::ActiveWorkerStatUpdate;
 use s3lite_scanner::data_scanner::init_data_scanner;
-use s3lite_scanner::data_usage::load_prefix_usage_from_backend;
-use s3lite_service_core::cmd::{
-    BucketConfigUpdates, ObjectDeleter, ObjectIO, ScannerService, load_data_usage_from_backend,
-    read_config, save_config, scanner,
-};
-use s3lite_service_core::cmd::hub_ports::{ReplicationStatsUpdates, bitrot};
-use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
-use s3lite_types::reloc::usage_cache::CurrentScannerCycle;
-use s3lite_xl_storage::host::XlStorageHost;
+use s3lite_service_core::cmd::{ScannerService, load_data_usage_from_backend};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

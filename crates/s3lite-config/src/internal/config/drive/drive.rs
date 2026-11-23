@@ -1,10 +1,9 @@
 //! PORT OF go-src/internal/config/drive/drive.go (110 lines)
 #![warn(unused_must_use)]
-use crate::internal::config::drive::help::MAX_TIMEOUT;
+use base64::Engine as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-use base64::Engine as _;
 use crate::internal::config;
 use crate::pkg::env;
 

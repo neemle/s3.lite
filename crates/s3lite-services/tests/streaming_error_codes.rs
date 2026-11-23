@@ -5,12 +5,7 @@
 use s3lite_ctx::Ctx;
 use s3lite_errkit::Shared;
 use s3lite_kernel::internal::ioutil::HardLimitError;
-use anyhow::anyhow;
-use s3lite_service_core::cmd::{to_api_error, to_api_error_code};
-use s3lite_types::reloc::api_errors::{
-    APIErrorCode, ERR_ADMIN_INVALID_ARGUMENT, ERR_ADMIN_NO_SUCH_POLICY, ERR_ADMIN_NO_SUCH_USER,
-    ERR_ENTITY_TOO_LARGE, ERR_EXCESS_DATA, ERR_SIGNATURE_DOES_NOT_MATCH,
-};
+use s3lite_service_core::cmd::to_api_error;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

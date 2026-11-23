@@ -1,15 +1,13 @@
 //! The principal a batch job runs as and the session policy it carries (the IAM crate asks for them).
 #![warn(unused_must_use)]
-use anyhow::Result;
-use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_service_core::cmd::AuthCtx;
-use s3lite_service_core::cmd::iam_support::SESSION_POLICY_NAME_EXTRACTED;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use std::time::Duration;
+use s3lite_service_core::prelude::Result;
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use crate::pkg::policy;

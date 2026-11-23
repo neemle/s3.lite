@@ -1,10 +1,5 @@
 //! Replication configuration: AWS-shaped documents, defaults, validation and rule selection.
 use crate::common::s3_doc;
-use anyhow::anyhow;
-use s3lite_bucket_rules::domain::bucket_rules::replication::{
-    Config, DELETE_REPLICATION_TYPE, DISABLED, OBJECT_REPLICATION_TYPE, ObjectOpts, parse_config,
-};
-use s3lite_s3client::pkg::tags;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 

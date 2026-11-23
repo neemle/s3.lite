@@ -2,7 +2,6 @@
 //! created
 //! outside the drive, a panicking engine hook unwinds to the caller without damaging the drive.
 use crate::common::{Drive, TestEnv, ctx, open_drive, open_drive_on};
-use s3lite_xl_storage::host::XlStorageHost;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, RenameMove, StorageAPI, StoragePath, VersionLoc};
 use s3lite_testkit::catch_panic;
 use s3lite_types::cmd::{DeleteOptions, FileInfo};

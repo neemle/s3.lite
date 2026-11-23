@@ -2,7 +2,6 @@
 //! error mapping.
 use super::admin::{AdminCall, AdminErr, AdminResult};
 use super::reply::set_header;
-use anyhow::anyhow;
 use s3lite_services::cmd::to_api_error;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

@@ -2,32 +2,11 @@
 //! the policy of their parent, and temporary credentials with a session policy; the explicit deny that any of them
 //! carries, the candidate tags the unread-tags checks try and the claims of a session token.
 use anyhow::{Error, anyhow};
-use s3lite_iam::{AuthPorts, substitute_condition_variables};
-use s3lite_iam::auth_handler_unread_tags::{
-    MAX_EXISTING_TAG_CANDIDATES, authorize_request_with_tag_candidates,
-    authorize_request_with_unread_tags, can_return_object_tags_header,
-    combine_existing_object_tags, is_action_explicitly_denied_with,
-    policy_existing_object_tags_with, session_policy_of, unique_existing_object_tag_maps,
-};
-use s3lite_pools::HealingTrackerPersist;
 use s3lite_ports::hubs::iam::{
     CredentialLookup, GroupAdministration, PolicyAdministration, PolicyAssignment,
     RequestAuthorizer, ServiceAccountAdministration, TemporaryCredentials,
 };
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_replication::ActiveWorkerStatUpdate;
-use s3lite_request_auth::authorize_request_with;
-use s3lite_request_auth::auth_handler::get_claims_from_token_with;
-use s3lite_s3client::pkg::{credentials, tags};
-use s3lite_service_core::cmd::{AuthCtx, BUCKET_POLICY_CONFIG, BucketConfigUpdates, TagCtx, service};
-use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
-use s3lite_service_core::cmd::iam_support::SESSION_POLICY_NAME_EXTRACTED;
-use s3lite_service_core::cmd::request_auth_types::get_claims_from_token_with_secret_with;
-use s3lite_services::cmd::iam_sys;
-use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
-use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_NONE};
-use s3lite_types::reloc::iam::{NewServiceAccountOpts, REG_USER};
+use s3lite_service_core::cmd::{AuthCtx, TagCtx, service};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

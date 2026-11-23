@@ -1,20 +1,6 @@
 //! Rules that only show up on unusual input (one test per rule).
-use anyhow::anyhow;
-use s3lite_admin_types::{
-    AccountInfo, BucketQuota, BucketTarget, BucketTargets, CREDENTIALS_UPDATE_TYPE, Credentials,
-    HARD_QUOTA, IAMErrPolicyEntity, PATH_UPDATE_TYPE, RStat, SYNC_UPDATE_TYPE,
-    SiteNetPerfNodeResult, TimeDurations, WorkerStat, get_target_update_ops, metrics,
-};
+use s3lite_admin_types::{AccountInfo, metrics};
 use s3lite_admin_types::batch::BatchJobType;
-use s3lite_admin_types::gomap::GoMap;
-use s3lite_admin_types::info::{ERASURE_TYPE, ITEM_ONLINE, TimedAction};
-use s3lite_admin_types::metrics::ScannerMetrics;
-use s3lite_admin_types::tier::{
-    AZURE, GCS, S3, SRV, ServicePrincipalAuth, TIER_CONFIG_VER, TierAzure, TierConfig,
-    TierConfigError, TierCreds, TierGCS, TierS3, TierSrv, TierType,
-};
-use s3lite_admin_types::trace::{TraceInfo, TraceRequestInfo};
-use s3lite_s3client::pkg::set;
 use base64::Engine as _;
 use std::time::Duration;
 

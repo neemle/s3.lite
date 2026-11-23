@@ -1,10 +1,5 @@
 //! PORT OF go-src/internal/config/identity/openid/help.go (119 lines)
 #![warn(unused_must_use)]
-use crate::internal::config::identity::openid::openid::{
-    CLAIM_NAME, CLAIM_PREFIX, CLAIM_USERINFO, CLIENT_ID, CLIENT_SECRET, CONFIG_URL, DEFAULT_KVS,
-    DISPLAY_NAME, KEY_CLOAK_ADMIN_URL, KEY_CLOAK_REALM, REDIRECT_URI, REDIRECT_URI_DYNAMIC,
-    ROLE_POLICY, SCOPES, VENDOR,
-};
 use crate::internal::config;
 
 // Help template for OpenID identity feature.

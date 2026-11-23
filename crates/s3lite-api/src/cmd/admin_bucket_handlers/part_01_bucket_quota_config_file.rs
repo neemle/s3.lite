@@ -1,30 +1,8 @@
 //! The bucket quota and the remote replication targets of a bucket: `/api/v1/buckets/{bucket}/quota` and
 //! `/api/v1/buckets/{bucket}/replication-targets`.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use s3lite_config::internal::config;
-use s3lite_kernel::domain::kernel::objnames::path_clean;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_services::cmd::{
-    ActiveWorkerStatUpdate, AuthPorts, BUCKET_QUOTA_CONFIG_FILE, BUCKET_TARGETS_FILE,
-    BucketConfigRules, BucketConfigUpdates, BucketReplicationSources, ErrorCodeMapExt,
-    HealingTrackerPersist, RemoteTargetAdministration, RemoteTargetCatalog,
-    ReplicationStatsUpdates, SiteReplicationHooks, SiteReplicationState, SrDepsPorts, TierLookup,
-    parse_bucket_quota, repl_log_if, site_replication, target, to_api_error,
-};
-use s3lite_types::cmd::RemoteTargetConnectionErr;
+use s3lite_services::cmd::to_api_error;
 use s3lite_types::cmd::bucket_options::BucketOptions;
-use s3lite_types::prelude::Error;
-use s3lite_types::reloc::api_errors::{
-    ERROR_CODES, ERR_ADMIN_CONFIG_BAD_JSON, ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE,
-    ERR_REMOTE_TARGET_DENY_ADD_ERROR, ERR_REMOTE_TARGET_NOT_FOUND_ERROR,
-    ERR_REPLICATION_BANDWIDTH_LIMIT_ERROR, ERR_REPLICATION_REMOTE_CONNECTION_ERROR,
-};
-use s3lite_types::reloc::hostnet::is_local_host;
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -48,6 +26,8 @@ use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use crate::admin_types;
 use crate::pkg::policy;
+use s3lite_service_core::prelude::Error;
+use std::sync::Arc;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

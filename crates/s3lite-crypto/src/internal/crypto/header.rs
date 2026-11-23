@@ -1,16 +1,15 @@
 //! PORT OF go-src/internal/crypto/header.go (84 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use crate::internal::crypto::key;
 use crate::internal::crypto::error::SseError;
-use crate::internal::crypto::sse::{Type, is_requested};
-use crate::prelude::Result;
 use base64::Engine as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;
 use md5::Digest as _;
 use rand::TryRng as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
 use crate::internal::http as xhttp;
 use md5::{Digest as _, Md5};
 

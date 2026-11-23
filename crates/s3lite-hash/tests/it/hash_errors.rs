@@ -1,10 +1,5 @@
 //! The wording of the typed causes a verifying reader reports: clients and logs see these texts.
 use s3lite_hash::internal::etag::{ETag, VerifyError};
-use anyhow::anyhow;
-use s3lite_hash::internal::hash::{
-    BadDigest, ChecksumMismatch, InvalidChecksumError, SHA256Mismatch, SizeMismatch, SizeTooLarge,
-    SizeTooSmall, is_checksum_mismatch,
-};
 use base64::Engine as _;
 
 #[test]

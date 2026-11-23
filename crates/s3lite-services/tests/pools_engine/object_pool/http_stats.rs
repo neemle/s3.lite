@@ -1,18 +1,4 @@
 //! The request and traffic statistics of the server, in total and per bucket.
-use s3lite_iam::IamStoreSlots;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{
-    BucketConfigUpdates, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, HTTPAPIStats, ResponseClass,
-    new_bucket_conn_stats, new_bucket_http_stats, new_conn_stats, new_http_stats,
-};
-use s3lite_service_core::cmd::hub_ports::{
-    LifecycleSysHandle, RemoteTargetAdministration, ReplicationStatsReports,
-    ReplicationStatsUpdates,
-};
-use std::time::Duration;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -24,6 +10,7 @@ use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::http::ResponseStats;
+use std::time::Duration;
 
 fn response(status: u16) -> ResponseStats {
     ResponseStats::new(status, Duration::from_millis(3))

@@ -1,24 +1,10 @@
 //! PORT OF go-src/cmd/admin-handlers-idp-openid.go (248 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use crate::cmd::admin_handlers_users::{access_key_info, access_key_list_kinds};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use s3lite_config::internal::config;
-use s3lite_kernel::domain::kernel::arn;
 use s3lite_ports::hubs::iam::{
     CredentialLookup, IdentityProviderSettings, PolicyEntityQueries, RequestAuthorizer,
-    TemporaryCredentials, openid,
+    TemporaryCredentials,
 };
-use s3lite_s3client::pkg::credentials;
-use s3lite_services::cmd::{
-    AuthPorts, BucketPolicyQueries, BucketVersioningQueries, ErrorCodeMapExt, IamHandle,
-    ROLE_ARN_CLAIM, SUB_CLAIM, SrDepsPorts, iam,
-};
-use s3lite_types::reloc::api_errors::{
-    ERROR_CODES, ERR_ACCESS_DENIED, ERR_ADMIN_NO_SUCH_CONFIG_TARGET, ERR_ADMIN_OPEN_ID_NOT_ENABLED,
-    ERR_INVALID_REQUEST,
-};
-use std::collections::HashMap;
+use s3lite_services::cmd::{ROLE_ARN_CLAIM, SUB_CLAIM};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -44,6 +30,8 @@ use super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;
+use anyhow::anyhow;
+use std::collections::HashMap;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

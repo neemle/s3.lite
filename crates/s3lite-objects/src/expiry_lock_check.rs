@@ -1,7 +1,4 @@
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
-use s3lite_service_core::cmd::{ObjectLockStateOps, lock_revision_time};
-use s3lite_types::cmd::ObjectInfo;
-use std::collections::HashMap;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -29,6 +26,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use std::collections::HashMap;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;

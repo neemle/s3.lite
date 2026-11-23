@@ -1,15 +1,7 @@
 //! PORT OF go-src/cmd/lock-rest-client.go (111 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use async_trait::async_trait;
 use crate::env::RpcClientHost;
-use s3lite_ports::ports::locking::RWLocker;
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_proto::cmd::LockError;
-use s3lite_types::cmd::HTTPRangeSpecMethods;
-use s3lite_types::cmd::endpoint::Endpoint;
-use s3lite_types::prelude::Result;
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
@@ -17,6 +9,9 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::Type as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::Type as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::sync::Arc;
 
 use tokio_util::sync::CancellationToken;
 use std::sync::LazyLock;

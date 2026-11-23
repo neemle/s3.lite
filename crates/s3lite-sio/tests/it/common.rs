@@ -1,6 +1,5 @@
 //! Shared helpers: configs, data, failing readers/writers and a from-the-spec reference encoder.
 use aes_gcm::aead::{Aead, KeyInit, Payload};
-use s3lite_sio::{AES_GCM, Config, SioError, VERSION10, VERSION20, decrypt_buffer, decrypt_writer, encrypt};
 use std::io::{Read, Write};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};

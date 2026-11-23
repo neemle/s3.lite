@@ -1,14 +1,6 @@
 //! The request that starts a batch job: its signature is verified, the caller needs the permission to start batch jobs, and
 //! an outage of a dependency is a 503 and not a refusal.
-use anyhow::anyhow;
 use crate::common::{bare_state, root_credentials, signed_head};
-use s3lite_batch::batch_retry::{batch_service_unavailable, validate_batch_job_admin_req};
-use s3lite_config::internal::config::api;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_s3client::pkg::credentials;
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -19,6 +11,7 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use anyhow::anyhow;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;
 use s3lite_testkit::services_server::TestServer;

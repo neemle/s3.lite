@@ -5,12 +5,6 @@ use s3lite_pools::{
     ErasureObjectsErasureMultipart5, ErasureObjectsErasureMultipart6,
     ErasureObjectsErasureMultipart8,
 };
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{CopySpec, ListUploadsArgs, ObjectLayer, PartRef, PartsPage, UploadRef};
-use s3lite_rpc_client::cmd::peer_rest_client::rest;
-use s3lite_service_core::cmd::ObjectIO;
-use s3lite_types::cmd::{CompletePart, ObjectInfo};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

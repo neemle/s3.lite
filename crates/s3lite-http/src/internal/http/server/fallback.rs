@@ -8,8 +8,6 @@ use super::surface::{Admitted, admit, enter_gate, guarded, shutdown_reply};
 use crate::internal::http::headers;
 use crate::internal::http::server::{ConnInfo, GuardedBody, ReqGuard, RespBody};
 use crate::internal::http::server::surface::{ConnMeta, SurfaceGate};
-use crate::prelude::Error;
-use std::sync::Arc;
 use base64::Engine as _;
 use http_body_util::BodyExt as _;
 use axum::body::Body;

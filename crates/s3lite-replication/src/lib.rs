@@ -7,16 +7,11 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use anyhow::Result;
-use anyhow::anyhow;
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReqInfoPtr as _;
 use s3lite_types::prelude::Store as _;
 use s3lite_types::prelude::Type as _;
-use async_trait::async_trait;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;
@@ -35,7 +30,6 @@ pub use s3lite_request_auth::signed_header_names;
 pub use s3lite_heal::*;
 pub use s3lite_ilm::*;
 pub use s3lite_scanner::*;
-use s3lite_service_core::cmd::replication_types::{ObjectRetentionGetter, ReplicationAction};
 use s3lite_iam::ReaderPtr as _;
 use s3lite_iam::ReqInfoPtr as _;
 use s3lite_iam::Store as _;

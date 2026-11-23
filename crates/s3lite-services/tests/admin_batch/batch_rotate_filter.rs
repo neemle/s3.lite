@@ -1,9 +1,4 @@
 //! Which versions a batch key rotation job takes: age, creation dates, tags, metadata and the KMS key of the version.
-use s3lite_batch::batch_rotate::BatchKeyRotateFilter;
-use s3lite_service_core::cmd::older_than;
-use s3lite_types::cmd::FileInfo;
-use s3lite_types::domain::types::batch_job_common_types::BatchJobKV;
-use s3lite_xl_storage::cmd::mod_time;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

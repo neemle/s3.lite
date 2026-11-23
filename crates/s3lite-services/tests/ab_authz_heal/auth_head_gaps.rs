@@ -1,19 +1,8 @@
 //! The caller of an STS request that comes with temporary credentials, the source trust of a request head, retention
 //! requests without retention headers and the proxying of a request to another node.
-use s3lite_iam::AuthPorts;
 use s3lite_kernel::domain::kernel::pathjoin::get_key_separator;
 use s3lite_ports::hubs::iam::TemporaryCredentials;
-use s3lite_request_auth::auth_handler::{
-    PutCaller, is_put_action_allowed_caller_with, proxy_head_by_node_index, proxy_head_by_token,
-    signed_sts_caller,
-};
-use s3lite_service_core::cmd::{AuthCtx, ProxyCtx};
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
-use s3lite_services::cmd::iam_sys;
-use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
-use s3lite_types::cmd::endpoint::{ProxyEndpoint, new_endpoint};
-use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;
+use s3lite_service_core::cmd::AuthCtx;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

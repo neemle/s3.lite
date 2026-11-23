@@ -1,19 +1,6 @@
 //! The batch job pool beyond its ownership states (tests/admin_batch/batch_pool.rs): finding the stored jobs at start-up, the
 //! workers that run them, and the cleanup of old reports.
 use crate::common::{request, root_credentials, submitter_of};
-use s3lite_batch::batch_expire::{BatchJobExpire, BatchJobExpireFilter};
-use s3lite_batch::batch_handlers::{BatchJobPool, BatchJobRequest, new_batch_job_pool};
-use s3lite_batch::batch_job_info::BatchJobInfo;
-use s3lite_batch::batch_rotate::BatchJobKeyRotateV1;
-use s3lite_config::internal::config::api;
-use s3lite_kernel::domain::kernel::workers;
-use s3lite_pools::HealingTrackerPersist;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{BucketMetadataStore, ObjectIO, read_config, save_config};
-use s3lite_service_core::cmd::hub_ports::TierConfigEditing;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

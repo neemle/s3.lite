@@ -1,6 +1,5 @@
 //! `healingTracker`: the heal progress of a replaced drive that `StorageAPI::Healing` hands out.
 use crate::common::{FakeStorage, ctx};
-use s3lite_ports::ports::object::ObjectLayer;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

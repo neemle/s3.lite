@@ -1,7 +1,6 @@
 //! The data path: `Erasure::Encode` through bitrot writers onto real drives, `Decode` through bitrot readers (windows,
 //! lost and corrupted shards) and `Heal` of a lost shard.
 use crate::common::{Drive, ctx, open_drives, shard_io};
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_erasure::cmd::{
     close_bitrot_writers, new_bitrot_reader, new_bitrot_writer, new_streaming_bitrot_writer_buffer, DecodeRequest, EncodeSink, Erasure, new_erasure, ReadPlan, DecodeRange, ReaderAtShared, ShardFileSpec, ShardReadSpec, ShardWriter,
 };

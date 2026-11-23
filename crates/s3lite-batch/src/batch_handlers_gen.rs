@@ -1,15 +1,12 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/batch-handlers_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
-use anyhow::Result;
-use crate::batch_handlers::{BatchJobPrefix, BatchJobRequest};
-use crate::batch_job_info::BatchJobInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
-use s3lite_msgp as msgp;
+use s3lite_service_core::prelude::Result;
 
 impl BatchJobPrefix {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {

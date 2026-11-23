@@ -3,7 +3,6 @@ use crate::cmd::byte_pool::{
     BIGGER_BUF_MIN, DEFAULT_BUFFER_SIZE, MAX_BUFFER_SIZE, MIN_BUFFER_SIZE, get_byte_buffer,
     get_byte_buffer_cap, put_byte_buffer,
 };
-use crate::cmd::object_api_datatypes::{BucketInfo, ObjectInfo};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

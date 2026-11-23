@@ -1,21 +1,6 @@
 //! Restore requests of transitioned objects: the validation of the request, the version it names, and when the restored
 //! copy of a version has run out.
 use crate::common::{BUCKET, Failure, ctx, metadata_sys, server_with_bucket, versioning_document};
-use s3lite_config::internal::config;
-use s3lite_crypto::internal::crypto::Type;
-use s3lite_ilm::{RestoreObjectRequestValidate, restored_copy_expires};
-use s3lite_ilm::bucket_lifecycle::post_restore_opts;
-use s3lite_notify::internal::event::target;
-use s3lite_pools::HealingTrackerPersist;
-use s3lite_ports::ports::locking::NetLocker;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_replication::ActiveWorkerStatUpdate;
-use s3lite_service_core::cmd::{BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, buckets};
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, ReplicationStatsUpdates};
-use s3lite_types::cmd::{HTTPRangeSpecMethods, NotImplemented, ObjectInfo, TransitionedObject};
-use s3lite_types::reloc::ilm::{RestoreObjectRequest, completed_restore_obj, parse_restore_request};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

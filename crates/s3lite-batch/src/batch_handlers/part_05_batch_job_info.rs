@@ -7,7 +7,6 @@ use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use crate::batch_handlers::part_01_global_batch_config::BatchJobRequest;
-use crate::batch_job_info::{BatchJobInfo, BatchJobInfoRef};
 
 //go:generate msgp -file $GOFILE -unexported
 

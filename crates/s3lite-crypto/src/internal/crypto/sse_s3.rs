@@ -1,21 +1,17 @@
 //! PORT OF go-src/internal/crypto/sse-s3.go (221 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use crate::internal::crypto::{key, metadata};
 use crate::internal::crypto::error::{SseError, errorf};
 use crate::internal::crypto::header::header_get;
-use crate::internal::crypto::key::{ObjectKey, ObjectPath, SealedKey, path_join};
-use crate::internal::crypto::metadata::{META_SEALED_KEY_S3, is_encrypted};
-use crate::internal::crypto::sse::{Type, is_requested, parse_sealed_metadata, seal_metadata, unseal_stored_object_key};
-use crate::internal::crypto::sse_kms::KmsDataKey;
-use crate::prelude::Result;
-use std::collections::HashMap;
 use base64::Engine as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;
 use md5::Digest as _;
 use rand::TryRng as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::collections::HashMap;
 use crate::internal::http as xhttp;
 use crate::internal::kms;
 use tokio_util::sync::CancellationToken;

@@ -1,7 +1,5 @@
 //! Protocol switches: a handler that answered `101 Switching Protocols` takes the connection over.
-use crate::internal::http::dial_dnscache::Conn;
 use s3lite_ctx::Ctx;
-use std::sync::Arc;
 use base64::Engine as _;
 use http_body_util::BodyExt as _;
 use std::pin::Pin;

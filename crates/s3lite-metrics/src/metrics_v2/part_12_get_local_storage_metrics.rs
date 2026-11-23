@@ -1,7 +1,4 @@
 use crate::metrics;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_service_core::cmd::cfg;
-use s3lite_sysio::disk;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

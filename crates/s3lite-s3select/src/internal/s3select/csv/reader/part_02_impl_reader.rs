@@ -8,11 +8,9 @@ use crate::internal::s3select::csv::errors::{
 use crate::internal::s3select::csv::reader::part_01_io_eof::{
     BufioErr, BufioReader, QueueItem, Reader, SharedRC, bufio_new_reader_size, io_eof, is_eof,
 };
-use crate::internal::s3select::csv::record::Record;
-use crate::internal::s3select::csv::recordtransform::RecordTransform;
+use base64::Engine as _;
 use crate::prelude::{Error, Result};
 use std::collections::HashMap;
-use base64::Engine as _;
 use std::io::Read;
 use std::sync::Arc;
 use crossbeam_channel::{bounded, select, Receiver, Sender};

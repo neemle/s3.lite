@@ -35,17 +35,6 @@ pub use part_13_impl_replication_resyncer::*;
 pub use part_15_impl_replication_pool::*;
 pub use part_16_queue_replication_heal::*;
 pub use part_18_ilm_expiry_replication::*;
-use anyhow::{Result, anyhow};
-use async_trait::async_trait;
-use crate::bucket_replication::part_03_replicate_delete_to_target::REPLICATE_METADATA;
-use crate::bucket_replication::part_04_replicate_none::{
-    REPLICATE_ALL, REPLICATE_NONE, ReplicaComparison, retention_removed_at_source,
-    target_retention_confirmed_absent,
-};
-use s3lite_service_core::cmd::cfg;
-use s3lite_service_core::cmd::replication_types::{ObjectRetentionGetter, ReplicationAction};
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

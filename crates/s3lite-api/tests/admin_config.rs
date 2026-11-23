@@ -2,9 +2,7 @@
 //! answer without an object layer, and the helpers that parse their input.
 use axum::body::Body;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq};
-use s3lite_api::cmd::{config_body, parse_history_count, split_sub_sys_key};
 use s3lite_api::cmd::api_v1::admin_routes;
-use s3lite_services::cmd::{AppState, PoolDecommissionControl, TierLookup, target};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

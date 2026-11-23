@@ -6,20 +6,7 @@
 //! unsigned width, bin for []byte, str for string, time.Time as extension 5 with i64 seconds + u32 nanoseconds) and
 //! RFC 6455 for the websocket frame header and the opening handshake. The comments say which Go line each vector
 //! comes from. A capture from a real Go node can replace any of them without changing the tests.
-use s3lite_grid::internal::grid::{
-    CLIENT_PING_INTERVAL, CONN_PING_INTERVAL, CONN_WRITE_TIMEOUT, ConnectReq, ConnectResp,
-    DEFAULT_DIAL_TIMEOUT, FLAG_CR_CXXH3, FLAG_EOF, FLAG_PAYLOAD_IS_ERR, FLAG_PAYLOAD_IS_ZERO,
-    FLAG_STATELESS, FLAG_SUBROUTE, Flags, HandlerID, Message, MuxConnectError, OP_ACK_MUX,
-    OP_CONNECT, OP_CONNECT_MUX, OP_CONNECT_RESPONSE, OP_DISCONNECT, OP_DISCONNECT_CLIENT_MUX,
-    OP_DISCONNECT_SERVER_MUX, OP_MERGED, OP_MUX_CLIENT_MSG, OP_MUX_CONNECT_ERROR,
-    OP_MUX_SERVER_MSG, OP_PING, OP_PONG, OP_REQUEST, OP_RESPONSE, OP_UNBLOCK_CL_MUX,
-    OP_UNBLOCK_SRV_MUX, PingMsg, PongMsg, ROUTE_LOCK_PATH, ROUTE_PATH, Receiver, Sender,
-    WS_NONCE_SIZE, encoded, ws, ws_accept_key, ws_check_response, ws_client_request, ws_new_key,
-    ws_parse_response_head, ws_parse_url, ws_server_handshake, ws_server_response_headers, wsutil,
-};
-use s3lite_grid::internal::grid::handlers::{
-    HANDLER_LAST, HANDLER_TEST, HANDLER_TEST2, RoundTripper, make_sub_handler_id,
-};
+use s3lite_grid::internal::grid::ws;
 use base64::Engine as _;
 use s3lite_msgp as msgp;
 use std::collections::HashMap;

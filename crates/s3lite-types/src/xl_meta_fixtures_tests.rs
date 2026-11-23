@@ -1,13 +1,5 @@
 //! Shared builders of the xl.meta tests: versions of an object as the drive layer hands them to `XlMetaV2`, the encoded
 //! file and the older layouts of it (v1.0 to v1.2) that a drive may still hold.
-use crate::cmd::storage_datatypes::FileInfo;
-use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object};
-use crate::cmd::xl_storage_format_v2::{
-    FileInfoRequest, XL_HEADER, XL_VERSION_CURRENT, XlMetaBuf, XlMetaV2, XlMetaV2Version,
-    is_indexed_meta_v2,
-};
-use crate::cmd::xl_storage_meta_inline::XlMetaInlineData;
-use crate::reloc::erasure::HIGHWAY_HASH256_S;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

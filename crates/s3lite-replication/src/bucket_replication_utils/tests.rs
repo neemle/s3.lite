@@ -1,26 +1,6 @@
 //! The replication state bookkeeping: statuses of the targets of an object version, the decision strings and the resync
 //! status of a bucket.
 use super::*;
-use crate::bucket_replication_utils::part_01_t_is_zero::{
-    ReplicateDecisionError, ReplicatedInfos, parse_replicate_decision,
-};
-use crate::bucket_replication_utils::part_02_impl_replication_state::{
-    RESYNC_META_VERSION, ReplicationStateTargetState, get_replication_state,
-};
-use crate::bucket_replication_utils::part_03_impl_resync_status_type::{
-    new_bucket_resync_status, parse_size_from_content_range,
-};
-use s3lite_kernel::domain::kernel::arn;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
-use s3lite_service_core::cmd::Type;
-use s3lite_service_core::cmd::hub_ports::NotificationTargets;
-use s3lite_service_core::cmd::replication_types::{
-    NO_RESYNC, RESYNC_CANCELED, RESYNC_COMPLETED, RESYNC_FAILED, RESYNC_PENDING, RESYNC_STARTED,
-    ReplicatedTargetInfo, TargetReplicationResyncStatus,
-};
-use s3lite_types::cmd::HTTPRangeSpecMethods;
-use s3lite_types::reloc::replication::{ReplicationState, VersionPurgeStatusType};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

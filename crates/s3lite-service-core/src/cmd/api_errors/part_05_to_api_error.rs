@@ -1,4 +1,3 @@
-use crate::cmd::lowered::ErrorCodeMapExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

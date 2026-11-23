@@ -1,15 +1,7 @@
 //! The options of a multipart upload and of its completion: preconditions, versions, the ETag a caller keeps, the metadata a
 //! replica or a data movement carries and the locks a completion holds.
 use crate::drive_set::DriveSet;
-use s3lite_config::internal::config::drive;
 use s3lite_pools::{ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5};
-use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
-use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::BucketMetadataStore;
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::{CompletePart, InvalidPart, ObjectInfo, PreConditionFailed, is_err_object_not_found};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

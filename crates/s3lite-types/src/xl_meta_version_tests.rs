@@ -1,14 +1,5 @@
 //! One version of an xl.meta: the object, the delete marker and the legacy object, their validity, signature, header
 //! and conversion into the `FileInfo` the object layer works with.
-use crate::cmd::storage_errors::StorageError;
-use crate::cmd::xl_storage_format_v1::{ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object, XlMetaV1ObjectSrv};
-use crate::cmd::xl_storage_format_v2::{
-    DELETE_TYPE, HIGHWAY_HASH, INVALID_CHECKSUM_ALGO, INVALID_ERASURE_ALGO, LEGACY_TYPE,
-    META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, OBJECT_TYPE,
-    REED_SOLOMON, SIGNATURE_ERR, VersionType, XL_FLAG_INLINE_DATA, XlFlags, XlMetaV2DeleteMarker,
-    XlMetaV2Object, XlMetaV2Version,
-};
-use crate::reloc::erasure::VERSION_PURGE_STATUS_KEY;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

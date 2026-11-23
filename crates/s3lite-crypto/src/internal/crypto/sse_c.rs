@@ -1,17 +1,8 @@
 //! PORT OF go-src/internal/crypto/sse-c.go (158 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use crate::internal::crypto::metadata;
 use crate::internal::crypto::error::{SseError, errorf};
 use crate::internal::crypto::header::CUSTOMER_KEY_HEADERS;
-use crate::internal::crypto::key::{ObjectKey, SealedKey};
-use crate::internal::crypto::metadata::{META_ALGORITHM, META_IV, META_SEALED_KEY_SSEC, is_encrypted};
-use crate::internal::crypto::sse::{
-    INSECURE_SEAL_ALGORITHM, SEAL_ALGORITHM, Type, decode_sealed_key, is_requested,
-    unseal_stored_object_key,
-};
-use crate::prelude::Result;
-use std::collections::HashMap;
 use base64::Engine as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;
@@ -19,6 +10,9 @@ use md5::Digest as _;
 use rand::TryRng as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::collections::HashMap;
 use crate::internal::logger;
 
 pub struct Ssec {}

@@ -1,10 +1,8 @@
 //! PORT OF go-src/internal/s3select/json/preader.go (266 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::json::reader;
-use crate::internal::s3select::json::errors::{err_json_parsing_error, err_line_too_long, err_over_max_record_size};
-use crate::internal::s3select::json::record::Record;
-use crate::prelude::{Error, Result};
 use base64::Engine as _;
+use crate::prelude::{Error, Result};
 
 use std::io::Read;
 use std::sync::Arc;

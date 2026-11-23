@@ -1,13 +1,10 @@
 //! PORT OF go-src/internal/s3select/sql/jsonpath.go (129 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use crate::internal::s3select::sql::value;
-use crate::internal::s3select::sql::parser::JSONPathElement;
-use crate::internal::s3select::sql::record::Record;
-use crate::internal::s3select::sql::value::Value;
+use base64::Engine as _;
+use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
-use base64::Engine as _;
 
 use crate::internal::s3select::jstream;
 

@@ -1,13 +1,6 @@
 //! Drives that fail under a running node: the drive is gone from the host, and the metrics say so in every endpoint.
 use crate::support::{V3Scrape, cluster, drives_of, node, node_scrape, refresh};
-use s3lite_metrics::metrics_realtime::collect_local_metrics;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::{BucketMetadataRegistry, CollectMetricsOpts, ObjectIO};
-use s3lite_sysio::disk;
 use s3lite_testkit::services_server::TestServer;
-use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

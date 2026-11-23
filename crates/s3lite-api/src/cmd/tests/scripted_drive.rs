@@ -1,18 +1,6 @@
 //! A drive of a script: it is faulty (its disk info fails with `FaultyDisk`) or healthy, and a number of calls are waiting on
 //! it. Every other call is outside what the tests ask of a drive and ends the test.
-use anyhow::anyhow;
-use async_trait::async_trait;
-use s3lite_ports::cmd::healing_tracker::HealingTracker;
-use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, RenameMove, StorageAPI, VersionLoc};
-use s3lite_services::cmd::{read_parts, rename_data};
-use s3lite_types::cmd::{
-    CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions,
-    ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, UpdateMetadataOpts,
-    VolInfo, endpoint,
-};
-use s3lite_types::cmd::endpoint::Endpoint;
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::prelude::Result;
+use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -34,6 +22,8 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
+use anyhow::anyhow;
+use s3lite_service_core::prelude::Result;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

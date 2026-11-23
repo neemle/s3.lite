@@ -1,15 +1,6 @@
 //! Notification vocabulary: errors, the wire form of events, mutable access to the rule containers and ARN corner cases.
 use crate::common::{Targets, tid};
-use s3lite_bucket_rules::internal::event::{TargetID, TargetLookup};
-use anyhow::anyhow;
-use s3lite_bucket_rules::internal::event::{
-    ARN, ErrARNNotFound, ErrDuplicateEventName, ErrDuplicateQueueConfiguration,
-    ErrFilterNamePrefix, ErrFilterNameSuffix, ErrInvalidARN, ErrInvalidEventName,
-    ErrInvalidFilterName, ErrInvalidFilterValue, ErrUnknownRegion, ErrUnsupportedConfiguration,
-    Event, Log, Name, OBJECT_CREATED_ALL, OBJECT_CREATED_PUT, Queue, Rules, RulesMap, TargetIDSet,
-    arn, errors, event, is_event_error, name, new_target_id_set, parse_arn, parse_config,
-    parse_name, rules,
-};
+use s3lite_bucket_rules::internal::event::{ARN, parse_arn};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_bucket_rules::internal::pubsub::Maskable;

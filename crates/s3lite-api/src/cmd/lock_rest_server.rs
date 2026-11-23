@@ -1,16 +1,10 @@
 //! PORT OF go-src/cmd/lock-rest-server.go (190 lines)
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_ports::ports::locking::{NetLocker, RWLocker};
 use s3lite_rpc_client::cmd::lock_rest_client::{
     LOCK_RPCR_LOCK, LOCK_RPCR_UNLOCK, LOCK_RPC_FORCE_UNLOCK, LOCK_RPC_LOCK, LOCK_RPC_REFRESH,
     LOCK_RPC_UNLOCK,
 };
-use s3lite_rpc_proto::cmd::LockError;
-use s3lite_services::cmd::{AppState, LocalLocker, RemoteTargetLocks, new_local_locker};
-use s3lite_types::prelude::{Error, Result};
-use std::sync::Arc;
-use std::time::Duration;
+use s3lite_services::cmd::new_local_locker;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -32,6 +26,9 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
+use s3lite_service_core::prelude::{Error, Result};
+use std::sync::Arc;
+use std::time::Duration;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

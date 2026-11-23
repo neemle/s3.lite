@@ -1,10 +1,7 @@
 //! `list_path_raw`: the multi-drive listing that reads a walk stream from every drive, tells agreeing entries from
 //! disagreeing ones and ends on a quorum of failed drives. The drives are scripted doubles of the drive interface; the
 //! listing code, the pipes between walker and reader and the metacache stream reader are the real ones.
-use anyhow::anyhow;
 use crate::common::{ctx, dir, live, names, obj};
-use s3lite_metacache::cmd::{MetaCacheEntries, MetaCacheEntry};
-use s3lite_metacache::cmd::metacache_set::{ListPathRawOptions, list_path_raw};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

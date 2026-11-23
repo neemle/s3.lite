@@ -1,7 +1,4 @@
 use s3lite_ports::ports::locking::RWLocker;
-use crate::erasure_server_pool::ErasureServerPools;
-use s3lite_ports::ports::object::ObjectLayer;
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -29,6 +26,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use std::sync::Arc;
 
 impl ErasureServerPools {
     // restoreLock is the object lock that restores and their status updates

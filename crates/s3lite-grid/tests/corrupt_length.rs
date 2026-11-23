@@ -4,8 +4,7 @@
 //! process aborted with `memory allocation of 420906795024 bytes failed` (it only "worked" when the kernel
 //! overcommitted that much). These tests would abort the whole test binary again if the pattern came back, so a green
 //! run is the proof; the legitimate encodings are pinned next to them and must keep decoding.
-use s3lite_grid::internal::grid::{MSS, Receiver, Sender, URLValues, encoded, new_array_of, ws, wsutil};
-use s3lite_grid::internal::grid::handlers::RoundTripper;
+use s3lite_grid::internal::grid::ws;
 use base64::Engine as _;
 
 fn hostile_counts() -> Vec<Vec<u8>> {

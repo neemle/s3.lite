@@ -1,12 +1,6 @@
 //! The list quorum a client asks for and the choice of the drives whose counters of writes and deletes agree with most of the
 //! set, which a listing trusts.
 
-use crate::metacache_set::part_03_impl_erasure_objects::{
-    calc_common_counter, calc_common_writes_deletes, get_list_quorum, get_quorum_disk_infos,
-    get_quorum_disks,
-};
-use s3lite_ports::ports::storage::StorageAPI;
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -34,6 +28,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use std::sync::Arc;
 use s3lite_types::cmd::DiskInfo;
 fn info(writes: u64, deletes: u64, error: &str) -> DiskInfo {
     let mut info = DiskInfo::default();

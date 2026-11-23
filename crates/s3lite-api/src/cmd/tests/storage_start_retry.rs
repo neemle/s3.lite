@@ -1,13 +1,6 @@
 //! The drives of a node at its start: a drive that cannot be opened is asked again every three seconds and joins the node when
 //! it comes up.
 use super::storage_adapters::count_exits;
-use crate::cmd::storage_rest_server::{StorageRESTServer, register_storage_rest_handlers};
-use s3lite_config::internal::config::drive;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_services::cmd::{AppState, BucketMetadataRegistry, pools};
-use s3lite_types::cmd::endpoint::EndpointServerPools;
-use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

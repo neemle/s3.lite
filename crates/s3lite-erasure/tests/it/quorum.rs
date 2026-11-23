@@ -1,7 +1,6 @@
 //! Quorum arithmetic over per-drive answers: error reduction, common time / ETag / parity, the object quorum from
 //! xl.meta copies, the disk shuffle and the part-size helper.
 use crate::common::{apis, ctx, open_drives};
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_erasure::cmd::{
     common_e_tag, common_parity, common_time, disk_count, eval_disks, list_object_parities, OBJECT_OP_IGNORED_ERRS, object_quorum_from_meta,
     reduce_errs, reduce_read_quorum_errs, reduce_write_quorum_errs, shuffle_check_parts, shuffle_disks, shuffle_with_dist, TIME_SENTINEL,

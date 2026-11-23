@@ -3,7 +3,6 @@
 //! the canonical spellings: HTTP header names are case-insensitive, so two spellings go out as two values and the
 //! target refuses the request with `duplicate header: content-type`.
 use std::collections::HashMap;
-use s3lite_replication::bucket_replication::get_copy_obj_metadata;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

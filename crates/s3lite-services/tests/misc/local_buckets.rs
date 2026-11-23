@@ -3,17 +3,6 @@ use crate::node::drive_paths;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{DeleteBucketOptions, MakeBucketOptions};
 use s3lite_services::admin_types::{self, HealOpts};
-use anyhow::anyhow;
-use s3lite_config::internal::config::drive;
-use s3lite_erasure::env::EngineHost;
-use s3lite_metacache::host::MetacacheHost;
-use s3lite_pools::{
-    delete_bucket_local, get_bucket_info_local, heal_bucket_local, list_buckets_local,
-    make_bucket_local,
-};
-use s3lite_ports::cmd::engine_vocab::MARK_DELETE;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

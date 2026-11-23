@@ -1,15 +1,14 @@
 //! PORT OF go-src/internal/store/batch.go (140 lines)
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
-use anyhow::anyhow;
 use crate::internal::store::{batch, store};
-use crate::internal::store::store::{Logger, Store};
-use crate::prelude::Result;
-use std::sync::Arc;
-use std::time::Duration;
 use base64::Engine as _;
 use crate::internal::logger::ReqInfoPtr as _;
 use crate::internal::store::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::sync::Arc;
+use std::time::Duration;
 
 // ErrBatchFull indicates that the batch is full
 // (errors.New("batch is full"))

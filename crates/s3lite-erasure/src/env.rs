@@ -21,11 +21,6 @@ use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_config::internal::config::drive;
 use s3lite_ctx::Ctx;
-use async_trait::async_trait;
-use s3lite_ports::cmd::healing_tracker::HealingTracker;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::endpoint::Endpoint;
-use s3lite_types::cmd::storage_errors::StorageError;
 
 /// What the engine needs from the running server. Every method has the pre-start default documented on it.
 #[async_trait::async_trait]

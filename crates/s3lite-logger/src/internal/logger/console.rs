@@ -1,19 +1,13 @@
 //! PORT OF go-src/internal/logger/console.go (324 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use anyhow::anyhow;
 use crate::internal::logger::message;
-use crate::internal::logger::logger::{
-    DISABLE_LOG, ERROR_FMT_FUNC, ERROR_KIND, FATAL_KIND, INFO_KIND, JSON_FLAG, OUTPUT, QUIET_FLAG,
-    WARNING_KIND,
-};
-use crate::internal::logger::stack_trace::StackTrace;
-use crate::internal::logger::utils::{AsLogErr, BannerEscapes, fmt_sprint, fmt_sprintf};
-use crate::prelude::Error;
-use std::sync::Arc;
 use base64::Engine as _;
 use crate::internal::logger::reqinfo::ReqInfoPtr as _;
 use crate::internal::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::Error;
+use std::sync::Arc;
 
 use std::io::Write;
 use std::sync::atomic::Ordering;

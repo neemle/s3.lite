@@ -1,9 +1,5 @@
 //! The start-up registration of the buckets of a server in the DNS store of a federation: what is written, what is left alone,
 //! what is reported as taken by another deployment and what is removed.
-use anyhow::anyhow;
-use async_trait::async_trait;
-use crate::cmd::bucket_federation::init_federator_backend;
-use s3lite_services::cmd::{AppState, SrDepsPorts, buckets, get_hosts_slice, host};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

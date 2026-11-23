@@ -1,10 +1,5 @@
 //! The v3 groups of the system: drives, memory, CPU, process and the internode network of a node.
 use crate::support::{Exposition, NODE_NAME, V3Scrape, drives_of, node};
-use s3lite_iam::{AuthPorts, IamStoreSlots};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_service_core::cmd::ObjectIO;
 use s3lite_testkit::services_server::TestServer;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

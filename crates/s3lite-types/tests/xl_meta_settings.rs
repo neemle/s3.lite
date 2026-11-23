@@ -1,8 +1,6 @@
 //! The settings an `xl.meta` writer gets from its drive (`XlMetaSettings`): the release stamp every added version
 //! carries and the limit of versions per object. The default is what the server has before it starts.
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::{FileInfo, FileInfoRequest, ObjectPartInfo, XlMetaSettings, XlMetaV2, new_file_info};
-use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

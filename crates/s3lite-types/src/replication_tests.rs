@@ -1,5 +1,4 @@
 //! The timed replication counters: the last minute, the last hour and the time since the server started.
-use anyhow::anyhow;
 use crate::reloc::replication::{RTimedMetrics, ReplicationLastHour, ReplicationLastMinute};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

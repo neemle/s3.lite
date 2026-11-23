@@ -1,42 +1,6 @@
 //! The expiry side of the lifecycle: the traces of ILM operations, the workers that expire objects, versions, free versions
 //! and remote tier objects, and the immediate transition of an uploaded object.
-use anyhow::anyhow;
 use crate::common::{BUCKET, ctx, lifecycle_document, metadata_sys, server_with_bucket};
-use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
-use s3lite_config::internal::config;
-use s3lite_crypto::internal::crypto::Type;
-use s3lite_iam::{AuthPorts, IamStoreSlots};
-use s3lite_ilm::{
-    AuditTierOp, ExpiryOp, ExpiryState, ExpiryStats, ExpiryTask, FreeVersionTask,
-    NoncurrentVersionsTask, gen_transition_obj_name,
-};
-use s3lite_ilm::bucket_lifecycle::{enqueue_transition_immediate, init_background_expiry, new_expiry_state};
-use s3lite_ilm::ilm_ports::IlmSlots;
-use s3lite_kernel::domain::kernel::workers;
-use s3lite_notify::internal::event::target;
-use s3lite_pools::HealingTrackerPersist;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::iam::IAMStorageAPI;
-use s3lite_ports::ports::locking::NetLocker;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_replication::ActiveWorkerStatUpdate;
-use s3lite_replication::bucket_replication::ReplicationWorkerOperation;
-use s3lite_service_core::cmd::{
-    BUCKET_LIFECYCLE_CONFIG, BucketConfigRules, BucketConfigUpdates, BucketEncryptionQueries,
-    BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries,
-    BucketVersioningQueries, condition,
-};
-use s3lite_service_core::cmd::hub_ports::{
-    Jentry, LifecycleSysHandle, ReplicationStatsReports, ReplicationStatsUpdates,
-    TransitionStateHandle,
-};
-use s3lite_service_core::internal::event;
-use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, TransitionedObject};
-use s3lite_types::reloc::ilm::{LC_EVENT_SRC_S3_PUT_OBJECT, LC_EVENT_SRC_SCANNER};
-use s3lite_types::reloc::usage::{ObjectToDelete, ObjectV};
-use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -47,6 +11,7 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use anyhow::anyhow;
 use s3lite_services::internal::bucket::lifecycle;
 use s3lite_testkit::services_server::TestServer;
 use s3lite_time::Timestamp;

@@ -33,8 +33,9 @@ mod signer_vectors;
 mod types;
 
 use s3lite_time::Timestamp;
-use anyhow::anyhow;
 use crate::client::{check_part_number, drop_kms_key_for_amazon, optimal_part_info};
+use base64::Engine as _;
+use crate::pkg::credentials;
 use crate::request::{
     ClientInner, ReqMeta, Signing, canonical_header_key, check_bucket, check_object,
     err_invalid_argument, err_invalid_bucket_name, err_invalid_object_name, err_unexpected_eof,
@@ -46,8 +47,6 @@ use crate::types::{
     BUCKET_LOOKUP_AUTO, BUCKET_LOOKUP_DNS, BUCKET_LOOKUP_PATH, BucketLookupType, ClientOptions,
     ErrorResponse, MAX_MULTIPART_PUT_OBJECT_SIZE, MAX_PARTS_COUNT, URL, to_error_response,
 };
-use base64::Engine as _;
-use crate::pkg::credentials;
 use std::time::Duration;
 
 fn utc(text: &str) -> Timestamp {

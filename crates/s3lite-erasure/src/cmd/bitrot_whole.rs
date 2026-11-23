@@ -3,18 +3,14 @@
 //! Whole-file bitrot: one hash over the whole shard file, kept in xl.meta. Only the reader exists: the engine writes
 //! every new shard file with streaming bitrot, and objects written by older servers are verified here.
 #![warn(unused_must_use)]
-use async_trait::async_trait;
 use crate::cmd::bitrot::ReadAt;
-use s3lite_ports::ports::storage::{FileSlice, StorageAPI, StoragePath};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::prelude::Result;
-use s3lite_types::reloc::erasure::BitrotVerifier;
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use crate::prelude::Result;
+use std::sync::Arc;
 use s3lite_ctx::Ctx;
 
 // Implementation to verify bitrot for the whole file.

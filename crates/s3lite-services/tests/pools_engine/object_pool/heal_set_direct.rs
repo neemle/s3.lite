@@ -1,19 +1,9 @@
 //! The heal of the objects of one erasure set (`heal_erasure_set`) driven directly: what it does without a healing sequence,
 //! with buckets that cannot be healed, with buckets the tracker still queues, and with a bucket that is healed already.
 use super::fixture::TestServer;
-use anyhow::anyhow;
-use s3lite_heal::init_background_healing;
 use s3lite_heal::heal_ports::HealSlots;
 use s3lite_pool_admin::global_heal::ErasureObjectsGlobalHeal1;
-use s3lite_pools::{ErasureObjects, SharedHealingTracker};
-use s3lite_ports::cmd::healing_tracker::{HealingTracker, init_healing_tracker};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::{BucketMetadataStore, ObjectIO, buckets, heal};
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_sysio::disk;
-use s3lite_types::cmd::BucketInfo;
+use s3lite_pools::ErasureObjects;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

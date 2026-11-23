@@ -1,8 +1,6 @@
 //! PORT OF go-src/cmd/sts-errors.go (174 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use s3lite_services::cmd::encode_response;
-use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

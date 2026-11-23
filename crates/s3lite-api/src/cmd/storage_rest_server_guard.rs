@@ -1,30 +1,6 @@
 //! PORT OF go-src/cmd/storage-rest-server-guard.go (417 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use s3lite_crypto::internal::crypto::Type;
-use s3lite_errkit::WireCode;
-use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR_CHAR, has_bad_path_component};
-use s3lite_ports::ports::locking::NetLocker;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::{
-    DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath,
-    VersionLoc,
-};
-use s3lite_services::cmd::{
-    BucketConfigUpdates, ErasureObjectsErasureMultipart4, RemoteTargetAdministration,
-    ReplicationStatsUpdates, read_parts, rename_data, target,
-};
-use s3lite_types::cmd::{
-    CheckPartsResp, DeleteOptions, FileInfo, FileInfoVersions, HTTPRangeSpecMethods,
-    ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, UpdateMetadataOpts,
-};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::prelude::Result;
-use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
-use s3lite_types::reloc::usage_cache::DataUsageCache;
-use s3lite_types::reloc::xl_consts::ReadOptions;
-use s3lite_xl_storage::cmd::rename;
-use s3lite_xl_storage::host::XlStorageHost;
+use s3lite_services::cmd::ErasureObjectsErasureMultipart4;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -46,6 +22,8 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
+use anyhow::anyhow;
+use s3lite_service_core::prelude::Result;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

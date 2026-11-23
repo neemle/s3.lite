@@ -1,14 +1,5 @@
 //! JSON encoding and decoding of policies and their parts (Go encoding/json semantics).
 use crate::common::{policy, resource_strings, statement};
-use s3lite_kernel::domain::kernel::set;
-use s3lite_policy::domain::policy::{
-    ALLOW, ActionSet, BPStatement, BucketPolicy, DEFAULT_VERSION, Effect, GET_OBJECT_ACTION, ID,
-    PUT_OBJECT_ACTION, Policy, Principal, Resource, ResourceSet, Statement, action, new_action_set,
-    new_principal, new_resource, new_resource_set, resource,
-};
-use s3lite_policy::domain::policy::condition::{
-    AWS_SOURCE_IP, AWS_USERNAME, Functions, new_functions, new_ip_address_func, new_key,
-};
 use base64::Engine as _;
 use std::fmt::Write as _;
 use serde_json::json;

@@ -2,13 +2,6 @@
 use crate::memory_s3::MemoryS3;
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::{self, TierConfig, TierS3, TierSrv};
-use anyhow::anyhow;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::hub_ports::TierConfigEditing;
-use s3lite_tier::{TierConfigMgr, TierSlot};
-use s3lite_types::reloc::usage::AdminError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

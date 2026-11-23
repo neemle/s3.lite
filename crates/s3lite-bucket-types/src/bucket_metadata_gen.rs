@@ -2,7 +2,6 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 
-use anyhow::anyhow;
 use crate::bucket_meta_types::BucketMetadata;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_msgp as msgp;

@@ -1,5 +1,3 @@
-use anyhow::Result;
-use crate::erasure_server_pool::ErasureServerPools;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -27,6 +25,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use s3lite_service_core::prelude::Result;
 use s3lite_ctx::Ctx;
 
 impl ErasureServerPools {

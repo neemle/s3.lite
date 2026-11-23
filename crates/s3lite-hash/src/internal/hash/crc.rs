@@ -1,10 +1,10 @@
 //! PORT OF go-src/internal/hash/crc.go (223 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use crate::internal::hash::crc;
 use crate::internal::hash::checksum::{CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME, Checksum};
-use crate::prelude::Result;
 use base64::Engine as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
 
 
 // hash/crc32 constants

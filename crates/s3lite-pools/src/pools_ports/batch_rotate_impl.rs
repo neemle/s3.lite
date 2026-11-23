@@ -1,20 +1,6 @@
 //! The batch key rotation port on `ErasureServerPools`: the copies of a version in every pool, and the rewrite in one pool.
 #![warn(unused_must_use)]
-use anyhow::Result;
-use async_trait::async_trait;
-use crate::erasure_server_pool::ErasureServerPools;
-use s3lite_batch::batch_rotate::{batch_authoritative_read, batch_authoritative_version, batch_rotate_read};
-use s3lite_bucket_rules::internal::bucket::object::lock;
-use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
-use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
-use s3lite_ports::ports::locking::{NetLocker, RWLocker};
-use s3lite_ports::ports::object::{CopySpec, ObjectLayer, ObjectRef};
-use s3lite_service_core::cmd::{ObjectIO, check_get_obj_args};
-use s3lite_service_core::cmd::hub_ports::{BatchRotatePools, PoolInventory};
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::readers::GetObjectReader;
-use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
-use std::sync::Arc;
+use s3lite_service_core::cmd::check_get_obj_args;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -42,6 +28,8 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use s3lite_service_core::prelude::Result;
+use std::sync::Arc;
 use s3lite_ctx::Ctx;
 
 #[async_trait::async_trait]

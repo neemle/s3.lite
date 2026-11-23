@@ -3,26 +3,16 @@
 //! which is the crate `s3lite-iam`.
 #![warn(unused_must_use)]
 #![allow(unused_imports, reason = "a pull-back target: it keeps the broad name environment of the stems its items were cut from")]
-use anyhow::{Result, anyhow};
-use crate::cmd::hub_ports::SiteReplicationState;
 use crate::cmd::lowered::{AuthCtx, get_token_signing_key};
-use crate::cmd::request_auth_types::get_claims_from_token_with_secret_with;
-use s3lite_crypto::internal::crypto::Type;
-use s3lite_erasure::env::EngineHost;
-use s3lite_host_ports::access::KmsAccess;
-use s3lite_metacache::host::MetacacheHost;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::HTTPRangeSpecMethods;
-use s3lite_types::reloc::iam::UserIdentity;
-use s3lite_xl_storage::cmd::rename;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use crate::admin_types;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;

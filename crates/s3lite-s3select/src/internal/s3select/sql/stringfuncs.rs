@@ -1,9 +1,8 @@
 //! PORT OF go-src/internal/s3select/sql/stringfuncs.go (199 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use crate::internal::s3select::sql::parser::TrimWhere;
-use crate::prelude::{Error, Result};
 use base64::Engine as _;
+use anyhow::anyhow;
+use crate::prelude::{Error, Result};
 
 pub(crate) fn err_malformed_escape_sequence() -> Error { anyhow!("Malformed escape sequence in LIKE clause") }
 pub(crate) fn err_invalid_trim_arg() -> Error { anyhow!("Trim argument is invalid - this should not happen") }

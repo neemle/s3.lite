@@ -1,16 +1,14 @@
 //! PORT OF go-src/cmd/warm-backend.go (159 lines): the WarmBackend port and the probe that checks a tier's privileges.
 //! `newWarmBackend`, which instantiates the concrete tier adapters, stays in the root crate.
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use crate::ports::storage::StorageAPI;
-use s3lite_types::cmd::{BackendDown, HTTPRangeSpecMethods, is_err_bucket_not_found, is_err_signature_does_not_match};
-use s3lite_types::prelude::Result;
 use s3lite_types::reloc::usage::AdminError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
 use std::sync::LazyLock;
 
 /// WarmBackendGetOpts is used to express byte ranges within an object. The zero

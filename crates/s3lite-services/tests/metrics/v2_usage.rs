@@ -3,14 +3,7 @@ use crate::support::{
     Exposition, V3Scrape, bucket_scrape, cluster, node, refresh, scan_usage, store_raw_usage,
     store_usage,
 };
-use s3lite_metrics::lowered_metrics::DataUsageInfoTiers;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_service_core::cmd::{BucketVersioningQueries, ObjectIO};
-use s3lite_site_repl::site_replication::site_replication_system;
 use s3lite_testkit::services_server::TestServer;
-use s3lite_tier::TierSlot;
-use s3lite_types::reloc::usage_cache::{AllTierStats, TierStats};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

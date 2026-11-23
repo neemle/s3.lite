@@ -1,14 +1,12 @@
 //! The host and what the cache does through it: options without a host, deleting cache blocks.
 use crate::common::{ctx, deleted, env, opts};
-use s3lite_metacache::cmd::metacache;
-use s3lite_metacache::cmd::metacache_set::{ListPathOptions, metacache_prefix_for_id};
-use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_metacache::cmd::metacache::Metacache;
+use s3lite_metacache::cmd::metacache;
 use s3lite_metacache::{DefaultMetacacheHost, MetacacheHost};
 use std::sync::atomic::Ordering;
 

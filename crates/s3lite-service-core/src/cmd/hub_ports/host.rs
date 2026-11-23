@@ -1,8 +1,6 @@
 //! `HostPorts` lives in `s3lite-host-ports` (below the engine crates); this crate builds it over its owner cells
 //! ([`host_ports_over`], [`AppState::host_ports`]) and re-exports the names that the stems of the core use without a path.
 #![warn(unused_must_use)]
-use crate::cmd::app_state::AppState;
-use crate::cmd::app_state::host_cells::HostCells;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

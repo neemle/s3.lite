@@ -10,10 +10,10 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, ReadBuf};
 
-use crate::header::Header;
 use crate::request::{ClientInner, ReqMeta, check_bucket, check_object, header_map_of, to_object_info};
-use crate::types::{GetObjectOptions, ObjectInfo};
 use base64::Engine as _;
+use crate::header::Header;
+use crate::types::GetObjectOptions;
 
 type BodyStream = Pin<Box<dyn Stream<Item = std::result::Result<Bytes, std::io::Error>> + Send>>;
 

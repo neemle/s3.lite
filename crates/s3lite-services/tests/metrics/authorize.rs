@@ -1,12 +1,7 @@
 //! Who may scrape the metrics: a bearer token issued for prometheus, signed with the secret of its user, whose user IAM
 //! allows to scrape.
-use anyhow::Result;
 use crate::support::node;
-use s3lite_metrics::metrics::metrics_authorize;
-use s3lite_service_core::cmd::AuthCtx;
-use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_testkit::services_server::TestServer;
-use s3lite_types::reloc::api_errors::APIError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -19,6 +14,7 @@ use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use http::{HeaderMap, Method, Uri};
 use s3lite_ctx::Ctx;
+use s3lite_service_core::cmd::AuthCtx;
 use s3lite_testkit::services_server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY};
 use serde_json::json;
 

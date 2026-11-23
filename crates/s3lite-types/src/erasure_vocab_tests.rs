@@ -2,7 +2,6 @@
 //! other nodes, and the algorithm table.
 use crate::codec_check_tests::codec;
 use crate::cmd::StorageError;
-use anyhow::anyhow;
 use crate::reloc::erasure::{
     BLAKE2B512, BitrotAlgorithm, BitrotStreamSpec, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
     HighwayBitrot, SHA256, TIME_SENTINEL1970, WalkDirOptions, bitrot_shard_file_size,

@@ -3,15 +3,7 @@
 //! calls also check the action against the key name.
 use super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use s3lite_ports::hubs::iam::RequestAuthorizer;
-use s3lite_s3client::pkg::credentials;
-use s3lite_services::cmd::{
-    AppState, AuthPorts, BucketPolicyQueries, HostPorts, KmsAccess, PoolDecommissionControl,
-    ReqHead, SrDepsPorts, get_condition_values, metrics, validate_admin_signature_with,
-};
-use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_INTERNAL_ERROR, ERR_KMS_NOT_CONFIGURED};
-use s3lite_xl_storage::cmd::rename;
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use s3lite_services::cmd::metrics;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -37,6 +29,8 @@ use crate::internal::auth;
 use crate::internal::kms;
 use crate::admin_types;
 use crate::pkg::policy;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

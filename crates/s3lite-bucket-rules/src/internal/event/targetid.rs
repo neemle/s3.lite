@@ -1,11 +1,11 @@
 //! PORT OF go-src/internal/event/targetid.go (74 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use crate::internal::event::arn::ARN;
-use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
 
 // TargetID - holds identification and name strings of notification target.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]

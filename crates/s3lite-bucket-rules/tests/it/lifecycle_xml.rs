@@ -1,9 +1,5 @@
 //! Lifecycle configuration documents: AWS-shaped XML in, validation, XML out.
 use crate::common::s3_doc;
-use anyhow::anyhow;
-use s3lite_bucket_rules::internal::bucket::lifecycle::{
-    Lifecycle, error, parse_lifecycle_config, parse_lifecycle_config_with_id, rule,
-};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_bucket_rules::internal::bucket::object::lock;

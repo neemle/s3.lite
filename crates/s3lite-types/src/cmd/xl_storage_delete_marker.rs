@@ -1,15 +1,10 @@
 //! PORT OF go-src/cmd/xl-storage-delete-marker.go (67 lines)
 #![warn(unused_must_use)]
-use crate::cmd::storage_datatypes::FileInfo;
 use crate::reloc::erasure::{
     TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID, VERSION_PURGE_STATUS_KEY, X_SRV_DATA_MOV,
     X_SRV_HEALING,
 };
-use crate::reloc::replication::{
-    REPLICATION_RESET, REPLICATION_STATUS, REPLICATION_TIMESTAMP, REPLICA_STATUS,
-    REPLICA_TIMESTAMP, ReplicationState, target_reset_header,
-};
-use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
+use crate::reloc::replication::target_reset_header;
 use s3lite_kernel::domain::kernel::metaprefix::to_logical;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

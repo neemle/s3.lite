@@ -1,8 +1,4 @@
 //! Merging the version lists that the drives of a set hold into the list that a quorum of them agrees on.
-use crate::cmd::xl_storage_format_v2::{
-    DELETE_TYPE, OBJECT_TYPE, XL_FLAG_FREE_VERSION, XlMetaV2ShallowVersion, XlMetaV2VersionHeader,
-    count_xlv2_versions, merge_xlv2_versions, single_null_version_streams,
-};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

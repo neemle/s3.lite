@@ -9,8 +9,6 @@
 //!  * a quick request on the same connection is answered while all slow handlers are still running,
 //!  * the slow handlers really ran concurrently (total time of the batch is far below 8 x 600 ms / 2 workers).
 use s3lite_ctx::Ctx;
-use s3lite_grid::internal::grid::{Connection, Manager, grid, manager, setup_test_grid};
-use s3lite_grid::internal::grid::handlers::{HANDLER_TEST, Requester, SingleHandlerFn};
 use base64::Engine as _;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;

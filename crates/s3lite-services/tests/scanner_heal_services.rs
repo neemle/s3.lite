@@ -3,14 +3,7 @@
 use parking_lot::Mutex;
 use s3lite_ctx::Ctx;
 use s3lite_heal::heal_ports::HealSlots;
-use s3lite_heal::mrf::MrfQueue;
-use s3lite_iam::IamStoreSlots;
-use s3lite_kernel::domain::kernel::dynamic_sleeper::new_dynamic_sleeper;
-use s3lite_pools::{ObjectLayerDeps, ObjectLayerDepsFromState};
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{AppState, ScannerService, heal};
-use s3lite_service_core::cmd::heal_types::PartialOperation;
+use s3lite_service_core::cmd::ScannerService;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

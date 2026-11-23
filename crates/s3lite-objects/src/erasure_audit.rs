@@ -1,12 +1,4 @@
 use crate::erasure::ErasureObjects;
-use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::{BucketMetadataStore, Type, api};
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::HTTPRangeSpecMethods;
-use s3lite_xl_storage::cmd::rename;
-use serde::{Deserialize, Serialize};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -34,6 +26,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use serde::{Deserialize, Serialize};
 use s3lite_ctx::Ctx;
 use crate::internal::logger;
 

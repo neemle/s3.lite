@@ -1,14 +1,6 @@
 //! JSON encoding of Policy, BucketPolicy and their parts like Go's json.Marshal: field order, omitempty, the
 //! errors of the custom marshalers (wrapped the way encoding/json wraps them) and HTML-escaped strings.
 use crate::domain::policy::condition;
-use crate::domain::policy::actionset::ActionSet;
-use crate::domain::policy::bucket_policy::{BPStatement, BucketPolicy};
-use crate::domain::policy::gojson::{marshal_string, marshaler_err};
-use crate::domain::policy::policy::Policy;
-use crate::domain::policy::principal::Principal;
-use crate::domain::policy::resource::{Resource, ResourceSet};
-use crate::domain::policy::statement::Statement;
-use crate::domain::policy::types::Effect;
 use serde::Serialize;
 use base64::Engine as _;
 use std::fmt::Write as _;

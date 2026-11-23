@@ -2,9 +2,8 @@
 //! `/tier-stats`, `/batch/jobs`) as native handlers: their routes, the errors they answer without an object layer, and the
 //! helpers that parse their input.
 use axum::body::Body;
-use s3lite_api::cmd::{batch_request_of_id, fill_snowball_defaults, parse_batch_job};
 use s3lite_api::cmd::api_v1::admin_routes;
-use s3lite_services::cmd::{AppState, BatchJobReplicateV1, IamStoreSlots, PoolDecommissionControl, TierLookup, erasure};
+use s3lite_services::cmd::erasure;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -3,7 +3,6 @@
 use crate::tests::common::{AK, SK, client, client_with, constant};
 use super::fake::{Fake, Resp};
 use crate::credentials::{self, Provider, Value};
-use anyhow::anyhow;
 use crate::pkg::credentials::{EKSIdentity, IAM, IamEnvironment};
 use base64::Engine as _;
 use crate::request::{read_some, to_object_info};

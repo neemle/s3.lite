@@ -6,13 +6,12 @@ use crate::reloc::misc::{
     get_url_scheme, kms_key_id_from_metadata, must_get_uuid, must_get_uuid_bytes,
     remove_standard_storage_class,
 };
-use crate::reloc::replication::ReplicationState;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
-use crate::reloc::replication::{replication_statuses_map, version_purge_statuses_map};
+use crate::reloc::replication::{ReplicationState, replication_statuses_map, version_purge_statuses_map};
 use crate::reloc::usage::{
     AdminError, DeleteMarkerMTime, DeletedObject, ERR_TIER_BACKEND_IN_USE,
     ERR_TIER_BACKEND_NOT_EMPTY, ERR_TIER_INVALID_CONFIG, ERR_TIER_MISSING_CREDENTIALS,
@@ -294,7 +293,6 @@ use s3lite_logger::internal::store::Store as _;
 
 mod iam_documents {
     use crate::reloc::iam::{GroupInfo, MappedPolicy, PolicyDoc, default_policy_doc, new_group_info, new_mapped_policy};
-use s3lite_s3client::pkg::set;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
@@ -349,13 +347,11 @@ mod lifecycle_vocabulary {
     LC_EVENT_SRC_NONE, LC_EVENT_SRC_SCANNER, LcAuditEvent, MAX_RESTORE_OBJECT_REQUEST_SIZE,
     SELECT_RESTORE_REQUEST, SelectParameters, new_lifecycle_audit_event, parse_restore_request,
 };
-use s3lite_s3client::pkg::tags;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
-use s3lite_xmlio as xml;
     use s3lite_bucket_rules::internal::bucket::lifecycle;
     use s3lite_time::Timestamp;
 

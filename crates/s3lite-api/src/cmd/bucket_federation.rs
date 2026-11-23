@@ -1,17 +1,6 @@
 //! The bucket federation: at start-up the buckets of this server are registered in the DNS store of the deployment (etcd),
 //! and the registrations of buckets that no longer exist are removed.
-use anyhow::anyhow;
 use s3lite_erasure::cmd::ReadAt;
-use s3lite_erasure::support::is_err_ignored;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_ports::ports::locking::NetLocker;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{
-    AppState, BucketConfigUpdates, HostPorts, RemoteTargetAdministration, ReplicationStatsUpdates,
-    ServerOptions, buckets, dns_log_if, get_hosts_slice, host, records,
-};
-use std::collections::{HashMap, HashSet};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -36,6 +25,8 @@ use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::config::dns;
 use crate::pkg::set;
 use crate::pkg::sync::errgroup;
+use anyhow::anyhow;
+use std::collections::{HashMap, HashSet};
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

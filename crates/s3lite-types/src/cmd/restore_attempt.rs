@@ -4,13 +4,8 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::cmd::restore_attempt;
-use crate::cmd::object_api_datatypes::ObjectInfo;
-use crate::prelude::Error;
 use crate::reloc::misc::must_get_uuid;
-use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
-use serde::{Deserialize, Serialize};
-use std::time::Duration;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

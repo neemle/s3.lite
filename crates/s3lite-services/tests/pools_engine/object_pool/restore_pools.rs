@@ -1,14 +1,6 @@
 //! A native restore on pools of which the pool of the version is being decommissioned: nothing is restored into a pool
 //! that no longer takes writes.
 use super::fixture::TestServer;
-use s3lite_pools::pool_admin_types::PoolSpaceInfo;
-use s3lite_ports::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
-use s3lite_service_core::cmd::{ObjectIO, pools};
-use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
-use s3lite_tier::{CloudTier, TierSlot, WarmBackendAzure};
-use s3lite_types::cmd::ObjectInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

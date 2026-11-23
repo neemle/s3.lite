@@ -1,35 +1,6 @@
 //! Transition of objects to a tier and back: the transition itself, the read of a transitioned object, the workers of the
 //! transitions, the expiry of transitioned objects and the checks of the tiers a lifecycle names.
-use anyhow::Result;
 use crate::common::{BUCKET, Failure, ctx, lifecycle_document, metadata_sys, server_with_bucket, versioning_document};
-use s3lite_erasure::cmd::ReadAt;
-use s3lite_ilm::{TransitionState, expire_transitioned_object, transition_object};
-use s3lite_ilm::bucket_lifecycle::{new_expiry_state, new_transition_state, validate_transition_tier};
-use s3lite_pools::HealingTrackerPersist;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::hubs::iam::IamLifecycle;
-use s3lite_ports::ports::locking::NetLocker;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, ReadRequest};
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_replication::ActiveWorkerStatUpdate;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{
-    BUCKET_LIFECYCLE_CONFIG, BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, BucketMetadataRegistry,
-    BucketQuotaQueries, DailyAllTierStats, ObjectIO, condition, tier, tiers,
-};
-use s3lite_service_core::cmd::hub_ports::{
-    PoolDecommissionControl, RemoteTargetAdministration, ReplicationStatsUpdates,
-    SiteReplicationStartup, TierConfigReloading, TransitionStateHandle,
-};
-use s3lite_service_core::cmd::pools_types::LifecycleError;
-use s3lite_service_core::internal::event;
-use s3lite_tier::{CloudTier, TierSlot, WarmBackendGCS};
-use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo, TransitionedObject};
-use s3lite_types::reloc::ilm::{
-    LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD, LC_EVENT_SRC_S3_COPY_OBJECT,
-    LC_EVENT_SRC_S3_PUT_OBJECT, LC_EVENT_SRC_SCANNER, LcAuditEvent, new_lifecycle_audit_event,
-};
-use s3lite_types::reloc::usage_cache::TierStats;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -41,6 +12,8 @@ use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::common::S3_NAMESPACE;
+use anyhow::Result;
+use s3lite_ports::hubs::iam::IamLifecycle;
 use futures::TryStreamExt;
 use object_store::memory::InMemory;
 use s3lite_ctx::Ctx;

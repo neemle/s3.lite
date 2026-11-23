@@ -1,7 +1,6 @@
 //! Bucket versioning configuration, including the excluded-prefix extension.
 use crate::common::s3_doc;
-use anyhow::anyhow;
-use s3lite_bucket_rules::domain::bucket_rules::versioning::{Versioning, error, parse_config};
+use s3lite_bucket_rules::domain::bucket_rules::versioning::{Versioning, parse_config};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 

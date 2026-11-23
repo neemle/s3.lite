@@ -1,7 +1,6 @@
 //! Process-state context `cfg`: Reloadable configuration groups, KMS, DNS store, etcd client (design: ConfigHandles).
 #![warn(unused_must_use)]
 use crate::cmd::lowered::ApiConfig;
-use s3lite_state::Svc;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

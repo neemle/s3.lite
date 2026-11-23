@@ -3,9 +3,6 @@
 //! `serverMain` creates one [`RootHandles`] and passes clones to the tasks that need them (the signal handler and the
 //! logger start-up).
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use crate::cmd::server_main::{IoWriteCloser, OsStderr};
-use s3lite_services::cmd::cfg;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

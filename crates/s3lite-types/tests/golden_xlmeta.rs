@@ -7,10 +7,6 @@
 mod golden_common;
 
 use golden_common::{go_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
-use s3lite_types::cmd::{
-    DELETE_TYPE, OBJECT_TYPE, XlMetaV2, XlMetaV2ShallowVersion, XlMetaV2Version,
-    XlMetaV2VersionHeader,
-};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

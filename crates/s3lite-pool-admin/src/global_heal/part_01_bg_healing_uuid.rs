@@ -1,8 +1,3 @@
-use s3lite_heal::heal_ports::HealSlots;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::heal;
-use s3lite_xl_storage::cmd::disk;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

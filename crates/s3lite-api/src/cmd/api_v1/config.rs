@@ -1,7 +1,5 @@
 //! The `/api/v1` routes of the config family: the whole config, the key/value settings and their history.
 use super::super::rest_kit::{self, routes::RouteTable};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use s3lite_services::cmd::{AppState, api};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

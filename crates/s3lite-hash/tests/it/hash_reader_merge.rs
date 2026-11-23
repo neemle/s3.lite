@@ -1,11 +1,5 @@
 //! Wrapping a `hash::Reader` in another one merges the references instead of hashing twice.
 use crate::common::{ABC_SHA256, DIGITS, DIGITS_MD5, EMPTY_SHA256, HELLO_MD5, cause, ctx, read_all, src};
-use s3lite_hash::internal::hash::{AnyReader, PlainReader};
-use s3lite_hash::internal::hash::{
-    BadDigest, EtagReader, Options, Reader, ReaderPtr, SHA256Mismatch, SizeMismatch, SyncAdapter,
-    new_reader, reader,
-};
-use std::sync::Arc;
 use base64::Engine as _;
 use std::io::Read;
 

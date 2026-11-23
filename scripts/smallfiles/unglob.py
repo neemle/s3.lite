@@ -168,6 +168,37 @@ def path_of(x, d):
     return [d.crate.ident] + list(d.path)
 
 
+def visible_to(vis, mod, who):
+    v = vis.replace(" ", "")
+    if v == "":
+        return who.descends_from(mod)
+    if v == "pub(super)":
+        return who.descends_from(mod.parent or mod)
+    if v == "pub(self)":
+        return who.descends_from(mod)
+    if v == "pub":
+        return True
+    return who.crate is mod.crate  # pub(crate), pub(in path)
+
+
+def chain_visible(x, ent):
+    """could a glob import in module x bring this entity in: every re-export on the way must be visible to the next one"""
+    if ent.kind == "ext":
+        prev_mod = None
+        prev_vis = ""
+    elif ent.kind == "mod":
+        prev_mod, prev_vis = ent.mod.parent, ent.mod.vis
+    else:
+        prev_mod, prev_vis = ent.mod, ent.vis
+    for hop, uv in ent.chain:
+        if prev_mod is not None and not visible_to(prev_vis, prev_mod, hop):
+            return False
+        prev_mod, prev_vis = hop, uv
+    if prev_mod is None:
+        return True
+    return visible_to(prev_vis, prev_mod, x)
+
+
 class Tool:
     def __init__(self, repo, crates=None):
         self.ix = Index(repo)
@@ -215,7 +246,7 @@ class Tool:
             else:
                 ok = accessible_mod(self.ix, x, d) and vis_ok(x, d, ent.vis) and self.dep_ok(x, d)
                 if ok:
-                    out.append(path_of(x, d) + [name])
+                    out.append(path_of(x, d) + [ent.name])
         elif ent.kind == "mod":
             d = ent.mod
             if d.path and accessible_mod(self.ix, x, d) and self.dep_ok(x, d):
@@ -224,7 +255,7 @@ class Tool:
             out.append(list(ent.ext))
         if ent.kind in ("def", "mod"):
             for hop, uvis in ent.chain:
-                if uvis == "":
+                if uvis == "" or (ent.kind == "def" and ent.name != name):
                     continue
                 if scope is not None and not hop.descends_from(scope):
                     continue
@@ -237,9 +268,9 @@ class Tool:
                 out.append(path_of(x, hop) + [name])
         out += late
         if not out and ent.kind == "def" and scope is not None:
-            out.append(path_of(x, ent.mod) + [name])
+            out.append(path_of(x, ent.mod) + [ent.name])
         if not out and ent.kind in ("def", "mod"):
-            out.append(path_of(x, ent.mod) + ([name] if ent.kind == "def" else []))
+            out.append(path_of(x, ent.mod) + ([ent.name] if ent.kind == "def" else []))
         if not out and ent.kind == "ext":
             out.append(list(ent.ext))
         return out
@@ -340,6 +371,8 @@ class Tool:
                 take = []
                 for name, ent in sorted(ix.exports(t).items()):
                     if name in local or name in taken or ent.kind == "sub":
+                        continue
+                    if not chain_visible(m, ent):
                         continue
                     want = name in names
                     if ent.kind == "ext" and name in macros:

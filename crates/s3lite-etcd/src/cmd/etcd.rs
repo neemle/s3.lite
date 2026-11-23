@@ -1,9 +1,8 @@
 //! PORT OF go-src/cmd/etcd.go (91 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use crate::cmd::support::{ConfigError, DEFAULT_CONTEXT_TIMEOUT, Options, etcd_log_if, etcd_log_once_if};
-use crate::prelude::{Error, Result};
 use base64::Engine as _;
+use anyhow::anyhow;
+use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use crate::client::EtcdClient;
 

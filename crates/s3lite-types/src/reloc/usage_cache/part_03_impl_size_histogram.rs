@@ -9,11 +9,6 @@ use crate::reloc::usage_cache::part_00_vocabulary::{
     DATA_USAGE_BUCKET_LEN, DATA_USAGE_VERSION_LEN, OBJECTS_HISTOGRAM_INTERVALS,
     OBJECTS_HISTOGRAM_INTERVALS_V1, OBJECTS_VERSION_COUNT_INTERVALS,
 };
-use crate::reloc::usage_cache::part_01_data_usage_hash::{
-    DataUsageCache, DataUsageEntry, DataUsageHash, SizeHistogram, SizeHistogramV1,
-    VersionsHistogram,
-};
-use crate::reloc::usage_cache::part_04_impl_data_usage_cache::hash_path;
 
 impl SizeHistogram {
     // add a size to the histogram.

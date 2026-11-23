@@ -1,20 +1,7 @@
 //! Typed access to the lifecycle services behind the slots of the process state (`app.ilm`): the core only keeps the objects, this
 //! crate and the crates above it read the concrete types back here.
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use async_trait::async_trait;
-use crate::lowered::{ExpiryState, LifecycleSys, TransitionState};
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_service_core::cmd::{
-    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
-    BucketQuotaQueries, BucketVersioningQueries,
-};
-use s3lite_service_core::cmd::hub_ports::{
-    ExpiryFigures, ExpiryStateHandle, HubAny, LifecycleSysHandle, LifecycleTrace,
-    ReplicationStatsReports, TransitionStateHandle,
-};
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_xl_storage::host::XlStorageHost;
+use s3lite_service_core::cmd::hub_ports::HubAny;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

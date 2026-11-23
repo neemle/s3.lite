@@ -6,11 +6,9 @@ use s3lite_logger::internal::store::Store as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
-use s3lite_service_core::cmd::BucketMetadataRefresh;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_metacache::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_replication::replication_ports::ReplicationSlots;
 use s3lite_services::internal::config::api;
 use s3lite_testkit::services_server::TestServer;
 #[tokio::test(flavor = "multi_thread")]

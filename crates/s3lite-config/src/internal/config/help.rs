@@ -1,9 +1,8 @@
 //! PORT OF go-src/internal/config/help.go (102 lines)
 #![warn(unused_must_use)]
-use crate::internal::config::config::{COMMENT, KVS, NAME_KEY, REGION_KEY, REGION_NAME};
-use serde::{Deserialize, Serialize};
 use base64::Engine as _;
 use rustls::pki_types::pem::PemObject as _;
+use serde::{Deserialize, Serialize};
 
 use std::sync::LazyLock;
 

@@ -3,7 +3,7 @@ use crate::common::{
     MemLocker, advance, dsync_of, dsync_slots, lockers, lockers_ttl, mutex, settle, slots, token,
     within,
 };
-use s3lite_dsync::{DEFAULT_TIMEOUTS, LockArgs, LockOwner, NetLocker, force_unlock, locker, refresh_lock};
+use s3lite_dsync::DEFAULT_TIMEOUTS;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;

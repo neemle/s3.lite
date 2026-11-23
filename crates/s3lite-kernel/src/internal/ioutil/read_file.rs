@@ -1,8 +1,7 @@
 //! PORT OF go-src/internal/ioutil/read_file.go (79 lines)
 #![warn(unused_must_use)]
-use crate::internal::ioutil::read_file_noatime_supported::READ_MODE;
-use crate::prelude::Result;
 use base64::Engine as _;
+use crate::prelude::Result;
 use std::io::Read;
 
 

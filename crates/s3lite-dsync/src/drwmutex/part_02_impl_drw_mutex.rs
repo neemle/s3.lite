@@ -4,12 +4,6 @@ use crate::drwmutex::part_01_cancel_func::{
     CancelFunc, DRWMutex, DRW_MUTEX_INFINITE, DRW_MUTEX_UNLOCK_CALL_TIMEOUT, LOCK_RETRY_BACK_OFF,
     Options, is_locked, log, with_timeout,
 };
-use crate::drwmutex::part_03_refresh_lock::{
-    LockAttempt, LockOwner, LockRequest, ReleaseTarget, lock, refresh_lock, release_all,
-};
-use crate::dsync::Dsync;
-use crate::lock_args::LockArgs;
-use crate::locker::NetLocker;
 use std::sync::Arc;
 use std::time::Duration;
 use rand::RngExt;

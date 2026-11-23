@@ -1,19 +1,10 @@
 //! A batch job acts as its submitter: the submitter is resolved against the IAM state every time, and anything that no
 //! longer matches what was bound at submission ends the job.
-use anyhow::{Error, Result};
 use crate::common::{
     Failure, allow, auth_of, bare_state, delete_user, disable_user, job_user, request,
     root_credentials, service_account, submitter_of, temporary_credentials,
     temporary_credentials_for,
 };
-use s3lite_batch::batch_authz::{
-    BatchJobSubmitter, BatchJobSubmitterPtr, decode_batch_session_policy, is_batch_job_authz_error,
-};
-use s3lite_batch::batch_principal::BatchJobPrincipal;
-use s3lite_batch::batch_retry::is_batch_job_unavailable;
-use s3lite_iam::AuthPorts;
-use s3lite_service_core::cmd::{AuthCtx, service};
-use s3lite_service_core::cmd::iam_support::SESSION_POLICY_NAME_EXTRACTED;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -24,6 +15,8 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use anyhow::{Error, Result};
+use s3lite_service_core::cmd::{AuthCtx, service};
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;
 use s3lite_testkit::services_server::TestServer;

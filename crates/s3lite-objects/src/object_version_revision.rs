@@ -1,15 +1,4 @@
 use crate::erasure::ErasureObjects;
-use s3lite_erasure::cmd::object_quorum_from_meta;
-use s3lite_ports::ports::object::ObjectRef;
-use s3lite_service_core::cmd::BucketConfigUpdates;
-use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
-use s3lite_types::cmd::{
-    DELETE_TYPE, LEGACY_TYPE, OBJECT_TYPE, XL_FLAG_USES_DATA_DIR, XlFlags, XlMetaV1Object,
-    XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2ShallowVersion, XlMetaV2Version,
-    XlMetaV2VersionHeader,
-};
-use s3lite_types::prelude::Error;
-use std::collections::HashMap;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -37,6 +26,8 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use s3lite_service_core::prelude::Error;
+use std::collections::HashMap;
 use sha2::{Digest, Sha256};
 use s3lite_ctx::Ctx;
 

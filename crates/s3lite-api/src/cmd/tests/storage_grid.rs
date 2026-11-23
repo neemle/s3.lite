@@ -1,28 +1,6 @@
 //! The grid half of the storage REST server of a drive: every call answers DiskNotFound for a disk-id that is not the drive's,
 //! and does its work on the drive when the id is right.
 use super::server::TestServer;
-use crate::cmd::storage_rest_server::StorageRESTServer;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_rpc_proto::cmd::{
-    NsScannerOptions, STORAGE_REST_COUNT, STORAGE_REST_DIR_PATH, STORAGE_REST_DISK_ID,
-    STORAGE_REST_FILE_PATH, STORAGE_REST_HEALING, STORAGE_REST_INCL_FREE_VERSIONS,
-    STORAGE_REST_VOLUME,
-};
-use s3lite_services::cmd::{BucketMetadataStore, NotificationRules, ObjectIO, RemoteTargetAdministration};
-use s3lite_types::cmd::{
-    CheckPartsHandlerParams, DeleteFileHandlerParams, DeleteOptions, DeleteVersionHandlerParams,
-    DiskInfoOptions, MetadataHandlerParams, ReadAllHandlerParams, RenameDataHandlerParams,
-    RenameDataInlineHandlerParams, RenameFileHandlerParams, RenamePartHandlerParams,
-    WriteAllHandlerParams,
-};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::reloc::erasure::WalkDirOptions;
-use s3lite_types::reloc::usage_cache::DataUsageCache;
-use s3lite_xl_storage::cmd::rename;
-use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

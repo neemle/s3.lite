@@ -1,18 +1,7 @@
 //! `impl IAMSys` blocks that sat inside request-authentication and batch-authorization stems of the Go port (auth-handler-unread-tags, batch-authz); the type and its impl blocks live in one crate now.
 #![warn(unused_must_use)]
-use anyhow::Result;
-use crate::auth_handler_unread_tags::{UnreadTagMappings, session_policy_of};
 use crate::iam_sys::part_01_users_sys_type::IAMSys;
-use crate::iam_sys::part_10_impl_iam_sys::IamStoreSlots;
-use s3lite_batch::batch_principal::{BATCH_SUBMITTER_ROOT, BatchJobPrincipal, batch_session_policy};
-use s3lite_iam_store::auth_ports::AuthPorts;
-use s3lite_iam_store::batch_policy_reads::batch_policies_named;
-use s3lite_iam_store::batch_policy_snapshot::BatchPolicySnapshot;
-use s3lite_ports::hubs::iam::{CredentialLookup, IamLifecycle, PolicyAssignment, PolicyEntityQueries, groups};
-use s3lite_service_core::cmd::{BucketMetadataRegistry, iam_policy_claim_name_sa};
-use s3lite_service_core::cmd::iam_support::INHERITED_POLICY_TYPE;
-use s3lite_types::domain::types::typed_errors::{IamError, PeerError};
-use s3lite_types::reloc::iam::{UserIdentity, new_mapped_policy, snapshot};
+use s3lite_ports::hubs::iam::{CredentialLookup, IamLifecycle, PolicyAssignment, PolicyEntityQueries};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -36,6 +25,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
+use s3lite_service_core::prelude::Result;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::pkg::policy;

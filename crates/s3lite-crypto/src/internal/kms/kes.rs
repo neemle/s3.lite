@@ -1,19 +1,14 @@
 //! PORT OF go-src/internal/kms/kes.go (273 lines)
 #![warn(unused_must_use)]
-use crate::internal::kms::conn::{DEK, Kms};
-use crate::internal::kms::errors::{
-    ERR_DECRYPT, ERR_KEY_EXISTS, ERR_KEY_NOT_FOUND, ERR_NOT_SUPPORTED, ERR_PERMISSION,
-    err_decryption_failed, err_key_creation_failed, err_key_generation_failed,
-};
-use crate::internal::kms::kms::{CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
-use crate::prelude::Result;
-use std::collections::HashMap;
-use std::sync::Arc;
 use base64::Engine as _;
 use crate::internal::crypto::Type as _;
+use crate::internal::kms::conn::Conn as Kms;
 use rand::TryRng as _;
 use rustls_pki_types::pem::PemObject as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use crate::prelude::Result;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

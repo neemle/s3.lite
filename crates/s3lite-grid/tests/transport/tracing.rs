@@ -1,16 +1,5 @@
 //! Calls of a manager that is traced: what is published for single requests, with and without subroutes and parameters.
-use anyhow::anyhow;
-use bytes::Bytes;
 use crate::support::{FakeConnection, FakeServer, TIMEOUT, options};
-use s3lite_grid::internal::grid::{
-    Connection, DEBUG_SHUTDOWN, FLAG_EOF, FLAG_PAYLOAD_IS_ERR, FLAG_SUBROUTE, Flags, JSON, MSS,
-    Manager, Message, NoPayload, OP_REQUEST, OP_RESPONSE, Receiver, Sender, URLValues, connection,
-    manager, new_bytes, new_bytes_with, new_json_pool, new_mss, new_no_payload, new_url_values,
-    new_url_values_with, trace,
-};
-use s3lite_grid::internal::grid::handlers::{
-    HANDLER_READ_ALL, HANDLER_TEST, Requester, RoundTripper, SingleHandler, new_single_handler,
-};
 use base64::Engine as _;
 use s3lite_admin_types::{TraceInfo, TraceType, TRACE_INTERNAL};
 use s3lite_ctx::Ctx;

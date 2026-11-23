@@ -1,14 +1,4 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use anyhow::{Result, anyhow};
-use crate::xl_storage_host::RootXlStorageHost;
-use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
-use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use s3lite_metacache::cmd::metacache_set::metacache_prefix_for_id;
-use s3lite_service_core::cmd::{buckets, cfg, host};
-use s3lite_sysio::fsmode::FileMode;
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
-use s3lite_types::reloc::misc::{BUCKET_META_PREFIX, must_get_uuid};
-use s3lite_xl_storage::cmd::{read_dir_fn, rename_all};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -37,6 +27,9 @@ use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
 use crate::domain::kernel::pathx;
+use anyhow::anyhow;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_service_core::prelude::Result;
 
 pub fn rename_all_bucket_metacache(host: RootXlStorageHost, ep_path: &str, sys_dirs: &SysDirs) -> Result<()> {
     // Rename all previous listing caches of the buckets (`<bucket>/.metacache` below the meta directory)

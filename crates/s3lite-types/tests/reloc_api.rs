@@ -1,5 +1,4 @@
 //! Contract tests of the relocated S3 API vocabulary (R4 `api_shapes`, R8 `api_errors`), through the public paths.
-use anyhow::anyhow;
 use s3lite_types::reloc::api_errors::{
     APIErrorCode, APIErrorResponse, API_ERR_CODE_END, ERROR_CODES, ERR_ACCESS_DENIED,
     ERR_ADMIN_CONFIG_INVALID_IDP_TYPE, ERR_AUTHORIZATION_HEADER_MALFORMED, ERR_BAD_DIGEST,

@@ -1,11 +1,5 @@
 //! What a write checks before it stores: preconditions, sizes, the storage class, directory objects and replica state.
 use super::fixture::{PoolShape, TestServer, put_reader};
-use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, MakeBucketOptions, ObjectOptions};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{ListObjectsArgs, ObjectLayer, ObjectRef};
-use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO};
-use s3lite_types::cmd::{FileInfoRequest, ObjectInfo, PreConditionFailed, XlMetaV2, is_err_object_not_found};
-use s3lite_types::reloc::readers::new_put_obj_reader;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

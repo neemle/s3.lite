@@ -2,7 +2,6 @@
 use crate::tests::common::{AK, SK, client, client_with, constant, rd};
 use super::fake::{Fake, Resp};
 use crate::credentials::{self, Provider, Value};
-use anyhow::anyhow;
 use crate::request::{ClientInner, new_http_client};
 use base64::Engine as _;
 use crate::{ClientOptions, ObjectUpload, Options, PutObjectOptions, URL};

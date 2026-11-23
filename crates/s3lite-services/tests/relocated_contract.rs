@@ -3,14 +3,7 @@
 //! they are on-disk format), the object-layer accessor and the retry predicate used during start-up.
 
 use s3lite_ctx::Ctx;
-use anyhow::anyhow;
-use s3lite_service_core::cmd::{
-    AppState, BUCKET_LIFECYCLE_CONFIG, BUCKET_NOTIFICATION_CONFIG, BUCKET_POLICY_CONFIG,
-    BUCKET_QUOTA_CONFIG_FILE, BUCKET_REPLICATION_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
-    BUCKET_TARGETS_FILE, BUCKET_VERSIONING_CONFIG, OBJECT_LOCK_CONFIG, canonicalize_e_tag,
-    check_disk_fatal_errs, config_retriable_errors, context_canceled, parse_request_token,
-};
-use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_service_core::cmd::{check_disk_fatal_errs, config_retriable_errors, parse_request_token};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

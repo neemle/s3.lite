@@ -2,52 +2,20 @@
 //! makes of the answer, and what it does when the peer says no. The client is always used through the trait object the
 //! erasure sets hold.
 use crate::common::{FakeServer, Reply, Seen, dead_addr, env, rpc_host, storage_client, storage_client_at};
-use s3lite_rpc_client::cmd::storage_rest_client::{StorageRESTClient, new_storage_rest_client};
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, TestGrid};
-use anyhow::anyhow;
 use s3lite_ports::ports::storage::{
     DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath,
     VersionLoc,
-};
-use s3lite_types::cmd::{
-    CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions,
-    ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, UpdateMetadataOpts,
-    VolInfo,
 };
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::Type as _;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_rpc_client::cmd::storage_rest_client::{
-    MsgpType, STORAGE_CHECK_PARTS_RPC, STORAGE_DELETE_FILE_RPC, STORAGE_DELETE_VERSION_RPC,
-    STORAGE_DISK_INFO_RPC, STORAGE_LIST_DIR_RPC, STORAGE_NS_SCANNER_RPC, STORAGE_READ_ALL_RPC,
-    STORAGE_READ_VERSION_RPC, STORAGE_READ_XLRPC, STORAGE_RENAME_DATA_INLINE_RPC,
-    STORAGE_RENAME_DATA_RPC, STORAGE_RENAME_FILE_RPC, STORAGE_RENAME_PART_RPC,
-    STORAGE_STAT_VOL_RPC, STORAGE_UPDATE_METADATA_RPC, STORAGE_WRITE_ALL_RPC,
-    STORAGE_WRITE_METADATA_RPC, msgp_marshal,
-};
-use s3lite_rpc_proto::cmd::{
-    NsScannerOptions, NsScannerResp, STORAGE_REST_BITROT_HASH, STORAGE_REST_COUNT,
-    STORAGE_REST_GLOB, STORAGE_REST_METHOD_APPEND_FILE, STORAGE_REST_METHOD_CREATE_FILE,
-    STORAGE_REST_METHOD_DELETE_VERSIONS, STORAGE_REST_METHOD_READ_PARTS,
-    STORAGE_REST_METHOD_READ_VERSION, STORAGE_REST_METHOD_READ_XL,
-    STORAGE_REST_METHOD_STAT_INFO_FILE, STORAGE_REST_METHOD_VERIFY_FILE,
-    STORAGE_REST_TOTAL_VERSIONS, STORAGE_REST_VERSION_ID,
-};
-use s3lite_types::cmd::{
-    CheckPartsHandlerParams, DeleteFileHandlerParams, DeleteVersionHandlerParams,
-    DeleteVersionsErrsResp, HTTPRangeSpecMethods, ListDirResult, MetadataHandlerParams,
-    ReadAllHandlerParams, ReadPartsResp, RenameDataHandlerParams, RenameDataInlineHandlerParams,
-    RenameFileHandlerParams, RenamePartHandlerParams, WriteAllHandlerParams, endpoint,
-};
-use s3lite_types::cmd::endpoint::new_endpoint;
-use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::Type as _;
+use s3lite_types::cmd::endpoint;
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageCacheInfo, DataUsageEntry};

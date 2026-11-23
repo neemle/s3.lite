@@ -1,12 +1,5 @@
 //! The background routine of the shared lock (the leader lock of the server) when its context ends.
 use super::fixture::TestServer;
-use s3lite_bucket_rules::internal::bucket::object::lock;
-use s3lite_erasure::env::EngineHost;
-use s3lite_metacache::host::MetacacheHost;
-use s3lite_ports::ports::locking::{NetLocker, RWLocker};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_service_core::cmd::{SharedLock, runtime};
-use s3lite_service_core::cmd::pools_types::new_shared_lock_timeout;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

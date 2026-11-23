@@ -1,18 +1,5 @@
 //! What damaged or impossible input does to the xl.meta reads and edits: every step that can fail reports the failure, and
 //! the failure of the first step does not hide behind a later one.
-use anyhow::anyhow;
-use crate::cmd::storage_datatypes::FileInfo;
-use crate::cmd::storage_errors::StorageError;
-use crate::cmd::xl_storage_format_utils::{
-    FileInfoOpts, get_all_file_info_versions, get_file_info, get_file_info_versions,
-};
-use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
-use crate::cmd::xl_storage_format_v2::{
-    DELETE_TYPE, LEGACY_TYPE, META_DATA_READ_DEFAULT, OBJECT_TYPE, XL_HEADER_VERSION,
-    XL_META_VERSION, XlMetaBuf, XlMetaDataDirDecoder, XlMetaDataDirDecoderObjectV2, XlMetaV2,
-    XlMetaV2Object, XlMetaV2Version, decode_versions, decode_xl_headers, read_xl_meta_no_data,
-};
-use crate::cmd::xl_storage_meta_prefix::XlMetaSettings;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

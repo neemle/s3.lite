@@ -1,8 +1,6 @@
 //! Every identity call of the admin API refuses a caller that no policy covers, one that signs with a wrong secret and one that
 //! the server does not know: none of them reaches what the call does.
-use crate::cmd::peer_rest_server::reply;
 use crate::cmd::tests::identity_world::{READ_POLICY, Who, send_as, start_with_users};
-use s3lite_services::cmd::PoolDecommissionControl;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

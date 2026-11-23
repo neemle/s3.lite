@@ -1,16 +1,5 @@
 //! The progress record of a batch job: how it is counted, stored in the report of the job and read back.
 use crate::common::{Failure, request, root_credentials, submitter_of};
-use s3lite_batch::batch_expire::BatchJobExpire;
-use s3lite_batch::batch_handlers::{BATCH_AUTHORIZED_REPORT_VERSION, BatchJobRequest};
-use s3lite_batch::batch_job_info::BatchJobInfo;
-use s3lite_batch::batch_replicate::BatchJobReplicateV1;
-use s3lite_batch::batch_rotate::BatchJobKeyRotateV1;
-use s3lite_config::internal::config::api;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{read_config, save_config};
-use s3lite_service_core::cmd::batch_types::BatchError;
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

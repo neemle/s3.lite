@@ -1,15 +1,15 @@
 // The queue worker of one http target: it collects log entries into a batch and sends it, retrying failed sends.
-use anyhow::anyhow;
 use crate::internal::logger::target::http::http::part_01_log_chan::{
     LOG_CH_BUFFERS, LOG_CH_LOCK, LogChan, Payload, Target, block_on,
 };
 use crate::internal::logger::target::http::http::part_03_create_or_adjust_global_buffer::new;
-use crate::prelude::Result;
-use std::sync::Arc;
-use std::time::Duration;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::sync::Arc;
+use std::time::Duration;
 use crossbeam_channel::{Receiver, bounded, select, tick};
 use serde_json::Value;
 use std::sync::atomic::Ordering;

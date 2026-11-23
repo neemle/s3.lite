@@ -2,7 +2,6 @@
 use super::common::s3_doc;
 use http::HeaderMap;
 use s3lite_bucket_rules::domain::bucket_rules::{cors, versioning};
-use anyhow::anyhow;
 use s3lite_bucket_rules::internal::bucket::encryption::{
     Algorithm, ApplyOptions, BucketSSEConfig, parse_bucket_sse_config,
 };

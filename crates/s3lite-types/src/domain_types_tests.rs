@@ -1,20 +1,15 @@
 //! The batch job vocabulary (validation, wildcard matching, durations and sizes of a job description), the erasure
 //! errors, the last minute latency and the wrong-length arrays of the tuple encoded types.
-use anyhow::anyhow;
-use crate::cmd::object_api_datatypes::{BackendType, GetObjectAttributesResponse};
-use crate::cmd::object_api_datatypes_gen::{backend_type_marshal_msg, backend_type_unmarshal_msg};
-use crate::cmd::storage_datatypes::{DiskInfo, FileInfo, FileInfoVersions, VolInfo};
-use crate::cmd::storage_datatypes_gen::vols_info_unmarshal_msg;
-use crate::domain::types::batch_job_common_types::{
-    BatchJobKV, BatchJobRetry, BatchJobSize, BatchJobSizeFilter, BatchJobSnowball, BatchJobYamlErr,
-};
-use crate::domain::types::erasure_errors::ErasureError;
-use crate::domain::types::last_minute::{AccElem, LastMinuteHistogram, LastMinuteLatency};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use crate::domain::types::batch_job_common_types::{
+    BatchJobKV, BatchJobRetry, BatchJobSize, BatchJobSizeFilter, BatchJobSnowball, BatchJobYamlErr,
+};
+use crate::domain::types::erasure_errors::ErasureError;
+use crate::domain::types::last_minute::{AccElem, LastMinuteHistogram, LastMinuteLatency};
 use s3lite_msgp as msgp;
 use std::time::Duration;
 

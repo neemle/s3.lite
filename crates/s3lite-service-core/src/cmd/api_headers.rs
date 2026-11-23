@@ -1,19 +1,5 @@
 //! PORT OF go-src/cmd/api-headers.go (277 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use crate::cmd::hub_ports::{LifecycleSysHandle, NotificationRules, RemoteTargetAdministration, ReplicationStatsReports};
-use s3lite_bucket_rules::internal::bucket::lifecycle;
-use s3lite_bucket_types::bucket_meta_ports::{
-    BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
-};
-use s3lite_crypto::internal::crypto::Type;
-use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
-use s3lite_kernel::pkg::env;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_types::cmd::HTTPRangeSpecMethods;
-use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

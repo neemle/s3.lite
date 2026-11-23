@@ -1,9 +1,8 @@
 //! PORT OF go-src/internal/bucket/lifecycle/prefix.go (52 lines)
 #![warn(unused_must_use)]
-use crate::internal::bucket::lifecycle::error::{XmlEncoder, XmlMarshaler, XmlStartElement};
-use serde::{Deserialize, Serialize};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use serde::{Deserialize, Serialize};
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

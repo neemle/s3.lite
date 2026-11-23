@@ -2,9 +2,6 @@
 //! back. The pool has no workers here, so the tests move the jobs through the states themselves.
 use s3lite_ctx::Ctx;
 use anyhow::anyhow;
-use s3lite_batch::batch_handlers::{BatchJobPool, BatchJobRequest, new_batch_job_pool};
-use s3lite_batch::batch_retry::{batch_iam_ready, batch_unavailable};
-use s3lite_service_core::cmd::AppState;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

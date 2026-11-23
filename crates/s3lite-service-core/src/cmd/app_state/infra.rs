@@ -1,17 +1,5 @@
 //! Process-state context `infra`: Object layer slot, local drives, locks, grid, transports, operation timeouts, pool metrics.
 #![warn(unused_must_use)]
-use crate::cmd::hub_ports::PoolsHandle;
-use crate::cmd::pools_types::{
-    new_delete_operation_timeout, new_listing_operation_timeout, new_operation_timeout,
-    new_shared_lock_timeout,
-};
-use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
-use s3lite_locks::{LocalLocker, SharedLock};
-use s3lite_metacache::cmd::{MetacacheManager, metacache};
-use s3lite_metrics_types::netperf_rx::NetPerfRX;
-use s3lite_ports::cmd::LocalDrives;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_state::Svc;
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

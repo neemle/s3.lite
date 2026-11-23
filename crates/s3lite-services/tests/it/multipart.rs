@@ -2,21 +2,10 @@
 use crate::drive_set::DriveSet;
 use crate::support::reader_of;
 use crate::prelude::Result;
-use s3lite_config::internal::config::drive;
 use s3lite_pools::{
     ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart2,
     ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5,
     ErasureObjectsErasureMultipart6, ErasureObjectsErasureMultipart8,
-};
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ListUploadsArgs, ObjectLayer, PartRef, PartsPage, UploadRef};
-use s3lite_rpc_client::cmd::peer_rest_client::rest;
-use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::BucketMetadataStore;
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::{
-    CompletePart, InvalidPart, InvalidUploadID, MalformedUploadID, ObjectInfo, PartInfo,
-    PartTooSmall,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

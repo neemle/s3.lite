@@ -1,8 +1,6 @@
 //! The identity calls of the admin API one by one: what users, groups, temporary accounts and service accounts tell of
 //! themselves, which requests are refused for their content, and what a change leaves behind.
-use crate::cmd::peer_rest_server::reply;
 use crate::cmd::tests::identity_world::{READ_POLICY, Who, assume_role, send_as, service_account, start_with_users};
-use s3lite_services::cmd::{PoolDecommissionControl, account, service};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

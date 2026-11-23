@@ -1,8 +1,7 @@
 //! The IAM credentials provider (instance metadata, container credentials, web identity at STS) against scripted endpoints.
 //! The environment of the process is never touched: the provider is handed an `IamEnvironment`.
 use super::fake::{Fake, Resp};
-use anyhow::anyhow;
-use crate::pkg::credentials::{EKSIdentity, Expiry, IAM, IamEnvironment, Provider, Value, credentials, new};
+use crate::pkg::credentials::{EKSIdentity, Expiry, IAM, IamEnvironment, Provider, Value, new};
 use base64::Engine as _;
 use crate::ErrorResponse;
 use s3lite_time::Timestamp;

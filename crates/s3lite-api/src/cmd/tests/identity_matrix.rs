@@ -4,9 +4,6 @@
 //! administrator and of the user, each with and without a session policy. One row of a table is one call, the cells are the
 //! statuses the callers get, in the order of [`CALLERS`].
 use crate::cmd::tests::identity_world::{READ_POLICY, Who, assume_role, send_as, service_account, start_with_users};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{PoolDecommissionControl, target};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

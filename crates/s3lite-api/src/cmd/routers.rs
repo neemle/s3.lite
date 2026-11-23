@@ -1,24 +1,9 @@
 //! The surfaces served next to the S3 front: admin (`/api/v1`), STS, internode, health and metrics, each an axum router
 //! mounted by path prefix before the S3 front, which answers everything else.
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use axum::http::header;
 use crate::cmd::{console_router, metrics_router};
 use crate::cmd::api_v1::admin_routes;
-use crate::cmd::bootstrap_peer_server::register_bootstrap_rest_handlers;
-use crate::cmd::console_router::CONSOLE_PREFIX;
-use crate::cmd::healthcheck_router::health_check_router;
-use crate::cmd::lock_rest_server::register_lock_rest_handlers;
-use crate::cmd::peer_rest_server::{register_peer_rest_handlers, reply};
-use crate::cmd::storage_rest_server::{register_storage_rest_handlers, storage_request_validate};
-use crate::cmd::sts_handlers::sts_routes;
-use s3lite_rpc_client::env::RpcClientHost;
-use s3lite_rpc_proto::cmd::{PEER_REST_PREFIX, STORAGE_REST_PREFIX};
-use s3lite_services::cmd::{AppState, AuthPorts, HEALTH_CHECK_PATH_PREFIX, PoolDecommissionControl, host};
-use s3lite_types::cmd::endpoint::EndpointServerPools;
-use s3lite_types::prelude::Result;
-use std::collections::HashMap;
-use std::sync::Arc;
+use s3lite_services::cmd::HEALTH_CHECK_PATH_PREFIX;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -40,6 +25,10 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
+use anyhow::anyhow;
+use s3lite_service_core::prelude::Result;
+use std::collections::HashMap;
+use std::sync::Arc;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
 use s3lite_logger::internal::store::store::Store as _;

@@ -1,11 +1,5 @@
 //! The usage of the prefixes of a bucket, collected from the usage caches of the sets of all pools.
 #![warn(unused_must_use)]
-use anyhow::anyhow;
-use s3lite_s3client::pkg::set;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::BucketConfigUpdates;
-use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
-use s3lite_sets::HealingTrackerPersist;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

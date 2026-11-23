@@ -145,6 +145,7 @@ class Index:
         self._busy = set()
         self.missing = []
         self.load_all()
+        self.define_macro_items()
         self.settle()
 
     # ---- loading
@@ -263,6 +264,35 @@ class Index:
                 self.load_file_mod(m.crate, m.path + (it.name,), f, m, it.vis, it.cfg_test, it, it.name)
                 return
         self.missing.append((m.file, it.name))
+
+    def define_macro_items(self):
+        """items defined by macro invocations (`str_newtype!(Name)`): the macros whose body declares `struct $x` make the
+        first identifier of their invocation a type of the module that invokes them"""
+        defining = {}
+        for m in self.mods:
+            for it in m.items:
+                if it.kind == "macro_rules" and it.name:
+                    mm = re.search(r"(?:struct|enum|union|type|trait)\s+\$\s*([A-Za-z_]\w*)", it.text)
+                    if mm:
+                        vis = "pub" if re.search(r"pub\s+(?:struct|enum|union|type|trait)\s+\$", it.text) else ""
+                        defining[(m.crate.dir, it.name)] = vis
+        for m in self.mods:
+            for it in m.items:
+                if it.kind != "macro_call" or (m.crate.dir, it.macro_name) not in defining:
+                    continue
+                toks = [t for t in it.toks if t.k != "cm"]
+                i = 0
+                while i < len(toks) and toks[i].t != "(" and toks[i].t != "{" and toks[i].t != "[":
+                    i += 1
+                i += 1
+                while i < len(toks) and toks[i].t == "#":
+                    j = i + 1
+                    if j < len(toks) and toks[j].t == "[":
+                        i = match_close(toks, j) + 1
+                    else:
+                        break
+                if i < len(toks) and toks[i].k == "id":
+                    m.defs[toks[i].t] = ("struct", defining[(m.crate.dir, it.macro_name)], it)
 
     # ---- resolution
     def lookup(self, mod, name):

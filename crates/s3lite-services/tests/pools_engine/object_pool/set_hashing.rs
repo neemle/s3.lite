@@ -1,10 +1,4 @@
 //! Which erasure set an object name belongs to: the distribution algorithms of the format.
-use s3lite_erasure::cmd::{
-    FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2,
-    FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3,
-};
-use s3lite_pools::{crc_hash_mod, hash_key, sip_hash_mod};
-use s3lite_s3client::pkg::set;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -4,19 +4,14 @@
 //! reloadable), so one value serves every client. The clients keep the host they are built with; nothing is installed
 //! process-wide. Composition code passes [`rpcHostOf`]; tests build their own host.
 #![warn(unused_must_use)]
-use crate::cmd::app_state::AppState;
-use crate::cmd::request_auth_types::new_cached_auth_token;
-use s3lite_grid::internal::grid;
-use s3lite_host_ports::host::HostPorts;
-use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use s3lite_rpc_client::env::internode_transport;
 use s3lite_xl_storage::host::XlStorageHost;
-use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+use std::sync::Arc;
 use s3lite_rpc_client::RpcClientHost;
 use std::time::Duration;
 

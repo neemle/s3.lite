@@ -1,14 +1,6 @@
 //! The Object Lock and replication state of the copies of a version in several pools: which revision is the newest.
-use s3lite_pools::{lifecycle_lock_state, lock_revision_newer};
-use s3lite_pools::erasure_server_pool_lifecycle::{
-    lock_revisions_ordered, newest_lock_state, replication_states_agree, set_lifecycle_lock_state,
-};
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
 use s3lite_service_core::internal;
-use s3lite_service_core::cmd::{PoolObjInfo, lock_revision_time};
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP};
-use std::collections::HashMap;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -21,6 +13,7 @@ use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::bucket::replication::{StatusType, VersionPurgeStatusType};
+use std::collections::HashMap;
 
 fn copy(pool: usize, user_defined: &[(&str, &str)]) -> PoolObjInfo {
     PoolObjInfo { index: pool, obj_info: ObjectInfo { user_defined: user_defined.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect(), ..Default::default() }, err: None }

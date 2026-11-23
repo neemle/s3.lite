@@ -3,36 +3,12 @@
 //! its calls (SigV4) and sends them through the admin router. The integration tests of the handlers share it, so a handler is
 //! driven the way a caller drives it: signed request in, reply out.
 use axum::body::Body;
-use axum::routing::get;
 use crate::cmd::api_v1::admin_routes;
-use crate::cmd::routers::configure_surfaces;
-use crate::cmd::sts_handlers::sts_routes;
-use s3lite_config::internal::config;
-use s3lite_config::internal::config::drive;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
 use s3lite_ports::hubs::iam::IamLifecycle;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_services::cmd::{
-    AppState, AuthCtx, AuthPorts, BatchSlots, BucketMetadataRegistry, BucketQuotaQueries,
-    IamStoreSlots, IlmSlots, ObjectIO, ObjectLayerDeps, ObjectLayerDepsFromState,
-    PoolDecommissionControl, ServerOptions, SiteReplicationStartup, SrDepsPorts,
-    TierConfigReloading, TierLookup, authenticate_node, bucket_metadata_sys, iam_sys,
-    init_background_replication, init_help, init_metrics_resource, init_metrics_v2,
-    install_request_auth, install_site_replication, metacache_of, new_batch_job_pool,
-    new_bucket_metadata_sys, new_bucket_object_lock_sys_over, new_bucket_quota_sys_over,
-    new_bucket_sse_config_sys, new_bucket_target_sys, new_bucket_versioning_sys_over,
-    new_config_sys_with, new_console_logger, new_erasure_server_pools, new_event_notifier,
-    new_iam_handle, new_lifecycle_sys_over, new_notification_handle, new_policy_sys_over,
-    new_site_resync_metrics, new_tier_config_mgr, new_transition_state, payload_hash, pools,
-    s3_client, service, tiers,
+    AuthCtx, BatchSlots, bucket_metadata_sys, install_request_auth, new_bucket_metadata_sys,
+    new_bucket_quota_sys_over, new_config_sys_with, new_policy_sys_over, service,
 };
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::cmd::endpoint::{EndpointServerPools, url};
-use s3lite_types::reloc::readers::new_put_obj_reader;
-use s3lite_xl_storage::cmd::open;
-use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

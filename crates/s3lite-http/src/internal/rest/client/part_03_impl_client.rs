@@ -3,11 +3,10 @@ use s3lite_ctx::Ctx;
 use crate::internal::rest::client;
 use crate::internal::rest::client::part_01_log_subsys::{CLOSED, Client, OFFLINE, ONLINE, unix_nano};
 use crate::internal::rest::client::part_02_resp_body_monitor::exponential_backoff_wait;
-use crate::internal::rest::log_hook::rest_log_event;
+use base64::Engine as _;
 use crate::prelude::Error;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use base64::Engine as _;
 use std::sync::atomic::Ordering;
 use rand::SeedableRng;
 

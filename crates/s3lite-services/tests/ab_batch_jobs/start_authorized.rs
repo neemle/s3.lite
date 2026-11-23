@@ -1,18 +1,6 @@
 //! Before a batch job runs, its submitter is checked again: a refusal ends the job for good and is recorded in its report, an
 //! outage pauses it.
-use anyhow::anyhow;
 use crate::common::{Failure, allow, bare_state, root_credentials, submitter_of};
-use s3lite_batch::batch_authz::BatchJobSubmitter;
-use s3lite_batch::batch_expire::{BatchJobExpire, batch_load_and_authorize};
-use s3lite_batch::batch_handlers::BatchJobRequest;
-use s3lite_batch::batch_job_info::{BatchJobInfo, BatchJobInfoRef};
-use s3lite_batch::batch_retry::{BatchRun, is_batch_job_unavailable};
-use s3lite_batch::batch_rotate::BatchJobKeyRotateV1;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::save_config;
-use s3lite_service_core::cmd::batch_types::BatchMetricsView;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -23,6 +11,7 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use anyhow::anyhow;
 use s3lite_ctx::Ctx;
 use s3lite_testkit::services_server::TestServer;
 use std::sync::Arc;

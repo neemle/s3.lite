@@ -1,9 +1,6 @@
 //! The websocket layer on its own: the opening handshake texts, the frame reader over in-memory streams and the
 //! connection that replays what was read before the upgrade.
-use s3lite_grid::internal::grid::{
-    PrefixedConn, connection, ws, ws_accept_key, ws_check_response, ws_parse_response_head,
-    ws_parse_url, ws_server_handshake, wsutil,
-};
+use s3lite_grid::internal::grid::ws;
 use base64::Engine as _;
 use tokio::io::{duplex, AsyncReadExt, AsyncWriteExt};
 

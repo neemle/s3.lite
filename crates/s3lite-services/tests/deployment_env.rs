@@ -2,10 +2,9 @@
 //! the user agent, and prints its bootstrap events when the debug log is on. This binary has the one test, which sets the
 //! variables before anything reads them (the answers are kept for the life of the process).
 use s3lite_service_core::cmd::{
-    AppState, ORCHESTRATED, SERVER_DEBUG_LOG, bootstrap_trace, bootstrap_trace_msg, get_user_agent,
+    ORCHESTRATED, SERVER_DEBUG_LOG, bootstrap_trace, bootstrap_trace_msg, get_user_agent,
     is_kubernetes,
 };
-use s3lite_service_core::internal::event;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

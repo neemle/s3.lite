@@ -1,6 +1,4 @@
 //! Helpers of the authorization tests: request heads and the request context they run under.
-use s3lite_notify::internal::event::target;
-use s3lite_service_core::cmd::auth_types::ReqHead;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
