@@ -57,6 +57,9 @@ impl PoolInventory for ErasureServerPools {
     fn clear_upload_id(&self, upload_id: &str) -> Result<()> {
         ErasureServerPools::clear_upload_id(self, upload_id)
     }
+    fn locate_drive(&self, drive_id: &str) -> Option<(i32, i32, i32)> {
+        self.get_pool_and_set(drive_id).ok()
+    }
 }
 
 impl PoolRebalanceRunner for ErasureServerPools {

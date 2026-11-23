@@ -76,7 +76,7 @@ pub use s3lite_types::reloc::erasure::ObjectLockRequest;
 // or 0 where every set shares one local table or the pools lock
 // applies.
 #[derive(Clone)]
-struct LockEntry {
+pub struct LockEntry {
     object_lock_request: ObjectLockRequest,
     domain: i64,
     resource: String,
@@ -153,7 +153,7 @@ pub const NS_LOCK_TRY_TIMEOUT: Duration = Duration::from_secs(2);
 pub const NS_LOCK_RETRY_WAIT: Duration = Duration::from_millis(250);
 
 // A lock that an acquisition holds.
-struct Held {
+pub struct Held {
     lock: Arc<dyn RWLocker>,
     write: bool,
     lkctx: LockContext,
@@ -171,20 +171,20 @@ fn release_held(held: Vec<Held>) {
 }
 
 // All locks of an attempt, and the context that ends when any of their leases is lost.
-struct Attempt {
+pub struct Attempt {
     held: Vec<Held>,
     lock_ctx: Ctx,
 }
 
 // Why an attempt failed. The locks it took are released.
-struct AttemptFailure {
+pub struct AttemptFailure {
     err: Error,
     // The lock that timed out while others were held; it is waited for alone.
     blocked: Option<usize>,
 }
 
 // NsLockAcquisition takes the locks of one getNSLocks call.
-struct NsLockAcquisition<'a, 'b> {
+pub struct NsLockAcquisition<'a, 'b> {
     ctx: &'a Ctx,
     locks: &'a [NsLockRequest<'b>],
     timeout: &'a DynamicTimeout,
@@ -350,10 +350,18 @@ pub async fn get_ns_locks(ctx: &Ctx, locks: Vec<NsLockRequest<'_>>, timeout: &Dy
     NsLockAcquisition { ctx, locks: &locks, timeout, start, deadline: start + timeout.timeout() }.run().await
 }
 
-impl ErasureSets {
+/// Methods of `ErasureSets` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureSetsErasureServerPoolLocks1 {
     // sharesLocalNSLock reports whether every set of the pool uses one local lock
     // table, as a single node does: there all sets are one lock domain.
-    pub fn shares_local_ns_lock(&self) -> bool {
+    fn shares_local_ns_lock(&self) -> bool;
+}
+
+impl ErasureSetsErasureServerPoolLocks1 for ErasureSets {
+    // sharesLocalNSLock reports whether every set of the pool uses one local lock
+    // table, as a single node does: there all sets are one lock domain.
+    fn shares_local_ns_lock(&self) -> bool {
         let first = &self.sets[0].ns_mutex;
         !first.is_dist_erasure && self.sets[1..].iter().all(|set| Arc::ptr_eq(&set.ns_mutex, first))
     }

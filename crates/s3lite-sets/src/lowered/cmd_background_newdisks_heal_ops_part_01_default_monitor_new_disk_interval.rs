@@ -7,7 +7,7 @@ use s3lite_ports::ports::storage::StorageAPI;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
-use crate::cmd::ErasureServerPools;
+use crate::cmd::pool_layer;
 use s3lite_ports::cmd::HEALING_TRACKER_FILENAME;
 use s3lite_ports::cmd::HealingTracker;
 use anyhow::Result;
@@ -15,8 +15,6 @@ use anyhow::Result;
 use s3lite_time::Timestamp;
 use std::time::Duration;
 use s3lite_ctx::Ctx;
-
-pub const DEFAULT_MONITOR_NEW_DISK_INTERVAL: Duration = Duration::from_secs(10);
 
 // Go shares one *healingTracker between the heal loop and its workers (`healErasureSet`) and mutates it under `mu`.
 // sharedHealingTracker is that shared pointer: the tracker sits behind a lock, every method takes `&self`, and no
@@ -164,12 +162,9 @@ impl HealingTrackerPersist for HealingTracker {
 
 // Attempt to get the location of the tracker's drive in the pools.
 pub fn locate_in_pools(tracker: &mut HealingTracker, infra: &InfraState) {
-    let Some(api) = infra.objects.clone() else {
+    let Some(pools) = pool_layer(infra) else {
         return;
     };
-    let Some(pools) = api.as_any().downcast_ref::<ErasureServerPools>() else {
-        return;
-    };
-    let (pool_idx, set_idx, disk_idx) = pools.get_pool_and_set(&tracker.id).unwrap_or((-1, -1, -1));
+    let (pool_idx, set_idx, disk_idx) = pools.locate_drive(&tracker.id).unwrap_or((-1, -1, -1));
     (tracker.pool_index, tracker.set_index, tracker.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
 }

@@ -32,6 +32,8 @@ pub trait PoolInventory: Send + Sync {
     fn pool_count(&self) -> usize;
     async fn storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo;
     fn clear_upload_id(&self, upload_id: &str) -> Result<()>;
+    /// The pool, set and drive index of the drive with the given id, when it is in the pools.
+    fn locate_drive(&self, drive_id: &str) -> Option<(i32, i32, i32)>;
 }
 
 /// Run the rebalance loop in the background (what the peer handler does when the leader asks to start it).
