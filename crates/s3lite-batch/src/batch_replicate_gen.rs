@@ -2,7 +2,6 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use anyhow::Result;
-use crate::msgp;
 use crate::batch_replicate::{
     BatchJobReplicateCredentials, BatchJobReplicateFlags, BatchJobReplicateResourceType,
     BatchJobReplicateSource, BatchJobReplicateTarget, BatchJobReplicateV1, BatchReplicateFilter,
@@ -13,6 +12,7 @@ use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use s3lite_msgp as msgp;
 
 impl BatchJobReplicateCredentials {
     /// MarshalMsg implements msgp.Marshaler

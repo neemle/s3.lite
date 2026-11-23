@@ -1,7 +1,8 @@
 //! PORT OF go-src/cmd/tier-handlers.go (264 lines)
 #![warn(unused_must_use)]
-use crate::cmd::{config, rest_kit};
+use crate::cmd::rest_kit;
 use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_config::internal::config;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
@@ -35,9 +36,9 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use super::rest_kit::{AdminCall, AdminResult, set_header};
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use std::sync::LazyLock;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

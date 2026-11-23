@@ -1,9 +1,9 @@
 //! PORT OF go-src/cmd/admin-handlers-idp-openid.go (248 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
-use crate::cmd::config;
 use crate::cmd::admin_handlers_users::{access_key_info, access_key_list_kinds};
 use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_config::internal::config;
 use s3lite_kernel::domain::kernel::arn;
 use s3lite_ports::hubs::iam::{
     CredentialLookup, IdentityProviderSettings, PolicyEntityQueries, RequestAuthorizer,
@@ -44,9 +44,9 @@ use super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 
 pub(crate) const DUMMY_ROLE_ARN: &str = "dummy-internal";
 

@@ -32,9 +32,9 @@ use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 
 impl AdminCall {
     /// Authenticates the request (SigV4) for one action without asking for the object layer: the credentials of the caller

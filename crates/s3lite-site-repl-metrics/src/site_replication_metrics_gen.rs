@@ -4,8 +4,6 @@
 #[cfg(test)]
 use anyhow::anyhow;
 #[cfg(test)]
-use crate::msgp;
-#[cfg(test)]
 use s3lite_iam::IamStoreSlots;
 #[cfg(test)]
 use s3lite_ports::ports::storage::StorageAPI;
@@ -43,6 +41,8 @@ use s3lite_metacache::prelude::ReqInfoPtr as _;
 use s3lite_metacache::prelude::Store as _;
 #[cfg(test)]
 use s3lite_metacache::prelude::Type as _;
+#[cfg(test)]
+use s3lite_msgp as msgp;
 #[cfg(test)]
 use s3lite_ports::prelude::ReaderPtr as _;
 #[cfg(test)]

@@ -4,8 +4,9 @@
 //! subresource handlers asked for, on the bucket.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use anyhow::anyhow;
-use crate::cmd::{bucket, config};
+use crate::cmd::bucket;
 use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_config::internal::config;
 use s3lite_crypto::internal::crypto::Type;
 use s3lite_kernel::domain::kernel::arn;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
@@ -63,9 +64,9 @@ use crate::domain::kernel::pathx;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::replication;
 use crate::pkg::policy;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use crate::s3_client as s3c;
 use s3lite_kernel::domain::kernel::gojson;
 use s3lite_time::Timestamp;

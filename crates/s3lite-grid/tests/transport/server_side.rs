@@ -6,13 +6,12 @@ use s3lite_grid::internal::grid::{
     OP_CONNECT_MUX, OP_CONNECT_RESPONSE, OP_DISCONNECT_CLIENT_MUX, OP_DISCONNECT_SERVER_MUX,
     OP_MERGED, OP_MUX_CLIENT_MSG, OP_MUX_CONNECT_ERROR, OP_MUX_SERVER_MSG, OP_PING, OP_PONG,
     OP_REQUEST, OP_RESPONSE, OP_UNBLOCK_SRV_MUX, Op, PingMsg, PongMsg, Receiver, STATE_CONNECTED,
-    Sender, ws,
+    Sender, manager, stream, ws,
 };
 use s3lite_grid::internal::grid::handlers::{
     HANDLER_TEST, HANDLER_TEST2, RemoteErr, Requester, RoundTripper, StreamHandler,
     StreamHandlerFn, make_sub_handler_id,
 };
-use super::support::{manager, stream};
 use base64::Engine as _;
 use futures::future::BoxFuture;
 use std::sync::Arc;

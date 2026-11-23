@@ -8,7 +8,7 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 use std::time::Duration;
 
-use super::kes::{Client, ConnError};
+use crate::kms_go::part_01_api_error::kes::{Client, ConnError};
 use base64::Engine as _;
 use crate::internal::crypto::Type as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;

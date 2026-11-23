@@ -4,7 +4,6 @@ use s3lite_services::cmd::iam_system;
 use super::server::{Reply, TestServer};
 use crate::cmd::rest_kit::RestReq;
 use anyhow::anyhow;
-use crate::cmd::{config, policy};
 use crate::cmd::peer_rest_server::reply;
 use crate::cmd::sts_errors::{
     ERR_STS_ACCESS_DENIED, ERR_STS_CLIENT_GRANTS_EXPIRED_TOKEN, ERR_STS_INTERNAL_ERROR,
@@ -16,6 +15,8 @@ use crate::cmd::sts_handlers::{
     custom_token_expiry, get_stsldap_login_source_ip, new_stsldap_login_key_limiter_set,
     sso_token_err_code,
 };
+use s3lite_config::internal::config;
+use s3lite_policy::domain::policy;
 use s3lite_ports::hubs::iam::IdentityProviderSettings;
 use s3lite_services::cmd::{AuthPorts, IamStoreSlots, PoolDecommissionControl, SrDepsPorts, TierLookup};
 use s3lite_types::reloc::api_errors::{

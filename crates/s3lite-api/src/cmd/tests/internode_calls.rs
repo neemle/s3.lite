@@ -2,8 +2,9 @@
 //! meets the handler the boot registered for it.
 use super::internode_rig::Rig;
 use crate::admin_types;
-use crate::cmd::{bucket, drive};
+use crate::cmd::bucket;
 use crate::cmd::rest_kit::trace::named;
+use s3lite_config::internal::config::drive;
 use s3lite_metacache::cmd::console;
 use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_metacache::cmd::metacache_set::ListPathOptions;

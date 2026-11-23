@@ -2,8 +2,9 @@
 //! AssumeRole login (with and without a session policy) and service accounts of users, and a call signed as any of them.
 use s3lite_services::cmd::iam_system;
 use super::server::{Reply, ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
-use crate::cmd::{drive, policy};
 use crate::cmd::peer_rest_server::reply;
+use s3lite_config::internal::config::drive;
+use s3lite_policy::domain::policy;
 use s3lite_ports::hubs::iam::IdentityProviderSettings;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;

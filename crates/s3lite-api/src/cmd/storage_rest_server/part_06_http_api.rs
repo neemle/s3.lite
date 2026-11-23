@@ -3,7 +3,6 @@
 //! the drive is part of the path (`/minio/storage/<drive path>/v63/<method>`).
 use super::super::rest_kit::{RestReq, StorageErr, bytes_reply, empty_reply, keepalive_response, named};
 use anyhow::anyhow;
-use crate::cmd::{drive, hash, resolve, storage_log_if};
 use crate::cmd::peer_rest_server::reply;
 use crate::cmd::storage_rest_read_plan::{ReadRange, reserve_read_file_buffer};
 use crate::cmd::storage_rest_server::{
@@ -11,7 +10,10 @@ use crate::cmd::storage_rest_server::{
     strconv_parse_bool, validate_storage_request_token,
 };
 use crate::cmd::storage_rest_server_guard::GuardedStorage;
+use s3lite_config::internal::config::drive;
 use s3lite_erasure::cmd::ReadAt;
+use s3lite_hash::internal::hash;
+use s3lite_kernel::domain::kernel::hostaddr::resolve;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::ports::locking::NetLocker;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -36,6 +38,7 @@ use s3lite_types::cmd::{
     ReadPartsResp, meta_data_pool_put,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::cmd::subsys_log::storage_log_if;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::prelude::Result;
 use s3lite_types::reloc::erasure::{bitrot_algorithm_from_string, new_bitrot_verifier};
@@ -67,9 +70,9 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use crate::pkg::net as xnet;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use axum::body::Body;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};

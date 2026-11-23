@@ -3,7 +3,6 @@
 //! impl must sit in the crate of its type (W3 phase 2). The stems they came from keep only what needs services or globals.
 #![warn(unused_must_use)]
 use anyhow::anyhow;
-use crate::cmd::sio;
 use crate::cmd::erasure_metadata_impls::tier_refuses_delete_all;
 use crate::cmd::meta_decrypter::MetaDecrypter;
 use crate::cmd::object_api_datatypes::{MultipartInfo, ObjectInfo, ReplicateObjectInfo};
@@ -25,6 +24,7 @@ use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use s3lite_sio as sio;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;

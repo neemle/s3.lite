@@ -2,10 +2,10 @@
 #![warn(unused_must_use)]
 use anyhow::Result;
 use async_trait::async_trait;
-use crate::set;
 use crate::replication_destination_validation::validate_replication_destination_in;
 use s3lite_kernel::domain::kernel::arn;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_s3client::pkg::set;
 use s3lite_service_core::cmd::{BucketConfigUpdates, BucketMetadata, BucketMetadataStore};
 use s3lite_service_core::cmd::hub_ports::{
     NotificationRules, RemoteTargetAdministration, RemoteTargetCatalog, RemoteTargetHealth,

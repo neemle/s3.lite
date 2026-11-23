@@ -1,7 +1,6 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::locking::RWLocker;
 use anyhow::{Result, anyhow};
-use crate::{bug_log_if, internal_log_if, lookup};
 use crate::erasure_multipart::{
     ErasureObjectsErasureMultipart2, ErasureObjectsErasureMultipart4, MULTIPART_META_BUCKET,
     MULTIPART_META_OBJECT, obj_part_to_part_err, read_parts,
@@ -17,6 +16,7 @@ use s3lite_objects::erasure_object::{ObjectInfoGetFn, er_get_object_info_fn, ren
 use s3lite_objects::object_tag_revision::reconcile_stored_object_tags;
 use s3lite_objects::replica_content::StagedReplica;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::hubs::iam::lookup;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, UploadRef};
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
 use s3lite_rpc_proto::cmd::AuthTokenError;
@@ -35,11 +35,13 @@ use s3lite_types::cmd::{
     is_err_method_not_allowed, is_err_object_not_found, is_err_version_not_found,
     missing_part_checksum, to_object_err,
 };
+use s3lite_types::cmd::subsys_log::internal_log_if;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
 use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::disk;
+use s3lite_xl_storage::support::bug_log_if;
 use std::collections::HashMap;
 use std::sync::Arc;
 use base64::Engine as _;

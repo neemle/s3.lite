@@ -10,7 +10,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 use s3lite_admin_types::PeerSite;
 use s3lite_ctx::Ctx;
 use async_trait::async_trait;
-use s3lite_ports::cmd::config;
+use s3lite_config::internal::config;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;

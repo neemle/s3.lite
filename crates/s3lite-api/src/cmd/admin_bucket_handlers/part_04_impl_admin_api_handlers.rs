@@ -1,13 +1,15 @@
 //! The import of bucket metadata (`PUT /api/v1/bucket-metadata`) from the zip of the export.
 use super::super::rest_kit::{AdminCall, AdminResult};
 use anyhow::anyhow;
-use crate::cmd::{bucket, config, replication};
+use crate::cmd::bucket;
 use crate::cmd::admin_bucket_handlers::{
     ImportMetaReport, ImportMetadataFields, ImportedConfig, REPLICATED_IMPORTS,
     apply_imported_bucket_metadata, versioning_document,
 };
 use crate::cmd::admin_router::AdminAPIHandlers;
 use crate::cmd::kms_handlers::probe_kms_key;
+use s3lite_bucket_rules::domain::bucket_rules::replication;
+use s3lite_config::internal::config;
 use s3lite_crypto::internal::crypto::Type;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
@@ -67,9 +69,9 @@ use crate::internal::event;
 use crate::internal::kms;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use crate::s3_client::pkg::tags;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;

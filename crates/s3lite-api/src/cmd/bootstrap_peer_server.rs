@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/bootstrap-peer-server.go (288 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
-use crate::cmd::boot_log_once_if;
 use s3lite_crypto::internal::crypto::Type;
 use s3lite_erasure::env::EngineHost;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
@@ -21,6 +20,7 @@ use s3lite_services::cmd::{
 };
 use s3lite_types::cmd::{HTTPRangeSpecMethods, endpoint};
 use s3lite_types::cmd::endpoint::EndpointServerPools;
+use s3lite_types::cmd::subsys_log::boot_log_once_if;
 use s3lite_types::prelude::{Error, Result};
 use s3lite_xl_storage::cmd::rename;
 use s3lite_xl_storage::host::XlStorageHost;
@@ -49,9 +49,9 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use std::sync::LazyLock;
 use rand::RngExt;
 use md5::Digest;

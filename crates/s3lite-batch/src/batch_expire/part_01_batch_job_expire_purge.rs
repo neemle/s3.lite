@@ -2,10 +2,10 @@
 use s3lite_time::Timestamp;
 use anyhow::{Result, anyhow};
 use bytes::Bytes;
-use crate::notify;
 use crate::batch_handlers::BatchJobPrefix;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_kernel::domain::kernel::roundtrip::RoundTripper;
+use s3lite_ports::hubs::iam::notify;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{older_than, strings_has_prefix_fold};
 use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;

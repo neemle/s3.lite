@@ -1,7 +1,7 @@
-use crate::set;
 use crate::erasure::ErasureObjects;
 use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_s3client::pkg::set;
 use s3lite_service_core::cmd::{BucketMetadataStore, Type, api};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
 use s3lite_types::cmd::HTTPRangeSpecMethods;

@@ -6,10 +6,10 @@ use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, SingleHandler, TestGrid};
 use s3lite_http::internal::rest;
 use anyhow::anyhow;
+use s3lite_config::internal::config;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_rpc_client::cmd::config;
 use s3lite_rpc_client::cmd::peer_rest_client::{
     ADMIN_TYPES_BG_HEAL_STATE, ADMIN_TYPES_CP_US, ADMIN_TYPES_MEM_INFO, ADMIN_TYPES_NET_INFO,
     ADMIN_TYPES_OS_INFO, ADMIN_TYPES_PARTITIONS, ADMIN_TYPES_PROC_INFO,

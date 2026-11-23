@@ -1,7 +1,7 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::locking::RWLocker;
 use anyhow::{Result, anyhow};
-use crate::{drive, erasure, set};
+use crate::erasure;
 use crate::erasure::ErasureObjects;
 use crate::erasure_healing::{
     HEALING_METRIC_OBJECT, is_all_not_found, object_err_to_drive_state, should_heal_object_on_disk,
@@ -10,6 +10,7 @@ use crate::erasure_object::DanglingEvidence;
 use crate::metacache_set::Finished;
 use crate::object_layer_deps::ObjectLayerDeps;
 use crate::restore_generation_key::restore_heal_meta;
+use s3lite_config::internal::config::drive;
 use s3lite_erasure::cmd::{
     Erasure, PartsAudit, ReadAt, ReadPlan, ReaderAtShared, ShardFileSpec, ShardReadSpec,
     ShardWriter, VersionSource, check_object_with_all_parts, close_bitrot_readers,
@@ -27,6 +28,7 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
 use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_s3client::pkg::set;
 use s3lite_service_core::cmd::{BucketConfigUpdates, BucketMetadataStore, HostDecrypter, Type, namespace_lock};
 use s3lite_service_core::cmd::hub_ports::{
     LifecycleSysHandle, NotificationRules, PoolsMaintenance, RemoteTargetAdministration,

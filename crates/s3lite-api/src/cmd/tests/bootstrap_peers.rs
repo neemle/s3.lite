@@ -1,12 +1,13 @@
 //! The start-up check of a node against its peers: the clients it makes for the hosts of the other nodes, what a client says
 //! of its peer, and how long the verification keeps asking.
-use crate::cmd::{cluster, config};
+use crate::cmd::cluster;
 use crate::cmd::bootstrap_peer_server::{
     BootstrapRESTClient, get_server_system_cfg, new_bootstrap_rest_clients,
     verify_server_system_config,
 };
 use crate::cmd::grid::{init_global_grid, init_global_lock_grid};
 use crate::cmd::routers::{configure_surfaces, internode_surface};
+use s3lite_config::internal::config;
 use s3lite_crypto::internal::crypto::Type;
 use s3lite_erasure::env::EngineHost;
 use s3lite_metacache::host::MetacacheHost;

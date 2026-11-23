@@ -1,8 +1,9 @@
 //! The bucket federation: at start-up the buckets of this server are registered in the DNS store of the deployment (etcd),
 //! and the registrations of buckets that no longer exist are removed.
 use anyhow::anyhow;
-use crate::cmd::{bucket, is_err_ignored};
+use crate::cmd::bucket;
 use s3lite_erasure::cmd::ReadAt;
+use s3lite_erasure::support::is_err_ignored;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::locking::NetLocker;
 use s3lite_ports::ports::storage::StorageAPI;
@@ -36,9 +37,9 @@ use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::config::dns;
 use crate::pkg::set;
 use crate::pkg::sync::errgroup;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 
 // Check if there are buckets on server without corresponding entry in etcd backend and
 // make entries. Here is the general flow

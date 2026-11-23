@@ -1,10 +1,11 @@
 //! The storage server of a drive in the cases the calls of a healthy peer do not reach: a token of another user, a drive that is
 //! gone, a scan that is refused, a rename of data that succeeds, the reader of a request body and the flags of a request.
 use super::server::TestServer;
-use crate::cmd::{drive, node};
+use crate::cmd::node;
 use crate::cmd::storage_rest_server::{
     CloseNotifier, StorageRESTServer, strconv_parse_bool, validate_storage_request_token,
 };
+use s3lite_config::internal::config::drive;
 use s3lite_erasure::cmd::ReadAt;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::locking::NetLocker;

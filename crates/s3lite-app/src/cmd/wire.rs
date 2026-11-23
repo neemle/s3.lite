@@ -3,7 +3,8 @@
 //! Go order (a shell may read an earlier one). A service that takes dependencies gets them from `app` here, not from a
 //! process-wide accessor inside its constructor: the lane that owns the service edits its own line.
 #![warn(unused_must_use)]
-use crate::cmd::{App, versioning};
+use crate::cmd::App;
+use s3lite_bucket_rules::domain::bucket_rules::versioning;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_services::cmd::{
     AppState, AuthCtx, AuthPorts, BucketMetadataRefresh, IlmSlots, SrDepsPorts, cfg, install_batch,
@@ -16,14 +17,14 @@ use s3lite_services::cmd::{
 };
 use std::sync::Arc;
 use base64::Engine as _;
-use crate::cmd::ReaderPtr as _;
-use crate::cmd::ReqInfoPtr as _;
-use crate::cmd::Store as _;
-use crate::cmd::Type as _;
+use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
 use s3lite_erasure::prelude::Store as _;
 use s3lite_erasure::prelude::Type as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;
@@ -42,10 +43,6 @@ use s3lite_xl_storage::prelude::Store as _;
 use s3lite_xl_storage::prelude::Type as _;
 use std::io::Write as _;
 use s3lite_api::internal::bucket::bandwidth;
-use s3lite_api::prelude::ReaderPtr as _;
-use s3lite_api::prelude::ReqInfoPtr as _;
-use s3lite_api::prelude::Store as _;
-use s3lite_api::prelude::Type as _;
 use s3lite_ctx::Ctx;
 
 /// Creates every service shell of the process state (idempotent for the shells a test may have installed already).

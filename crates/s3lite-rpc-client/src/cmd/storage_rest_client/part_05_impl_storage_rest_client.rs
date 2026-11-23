@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use async_trait::async_trait;
-use crate::cmd::set;
 use crate::cmd::storage_rest_client::{
     MsgpReader, RestReq, STORAGE_RENAME_FILE_RPC, StorageRESTClient, context_with_timeout,
     msgp_decode, msgp_new_reader, to_storage_err, wait_for_http_response,
@@ -22,6 +21,7 @@ use s3lite_rpc_proto::cmd::{
     STORAGE_REST_METHOD_STAT_INFO_FILE, STORAGE_REST_METHOD_VERIFY_FILE, STORAGE_REST_PREFIX,
     STORAGE_REST_VERSION, STORAGE_REST_VOLUME,
 };
+use s3lite_s3client::pkg::set;
 use s3lite_types::cmd::{
     CheckPartsResp, DeleteBulkReq, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo,
     FileInfoVersions, HTTPRangeSpecMethods, ObjectPartInfo, RawFileInfo, RenameDataResp,

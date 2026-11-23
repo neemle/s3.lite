@@ -2,9 +2,10 @@
 //! arguments that do not parse, bodies that are not what the call reads, and a read that fails in the middle.
 use super::scripted_drive::ScriptedDrive;
 use super::server::TestServer;
-use crate::cmd::{drive, hash};
 use crate::cmd::storage_rest_server::{StorageHttp, StorageRESTServer, log_stream_error, storage_http_router};
+use s3lite_config::internal::config::drive;
 use s3lite_crypto::internal::crypto::Type;
+use s3lite_hash::internal::hash;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::locking::NetLocker;
 use s3lite_ports::ports::storage::StorageAPI;

@@ -1,12 +1,12 @@
 //! The LDAP login rate limiter of the STS API, the source address a login is limited by, and the STS error of a failed bind.
 use anyhow::anyhow;
-use crate::cmd::config;
 use crate::cmd::admin_handlers_site_replication::failed;
 use crate::cmd::sts_errors::ERR_STS_UPSTREAM_ERROR;
 use crate::cmd::sts_handlers::{
     get_stsldap_login_canonical_ip, get_stsldap_login_peer_addr, ldap_bind_error_to_sts,
     ldap_off_runtime, new_stsldap_login_key_limiter_set,
 };
+use s3lite_config::internal::config;
 use s3lite_services::cmd::BucketVersioningQueries;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

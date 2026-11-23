@@ -2,7 +2,7 @@
 use crate::common::{bool_func, cv};
 use s3lite_policy::domain::policy::condition::{
     AWS_CURRENT_TIME, AWS_SECURE_TRANSPORT, AWS_SOURCE_IP, AWS_USERNAME, FOR_ALL_VALUES,
-    FOR_ANY_VALUE, Function, Functions, Key, KeyName, Result, S3_MAX_KEYS, S3_PREFIX,
+    FOR_ANY_VALUE, Function, Functions, Key, KeyName, S3_MAX_KEYS, S3_PREFIX,
     S3_X_AMZ_CONTENT_SHA256, S3_X_AMZ_COPY_SOURCE, S3_X_AMZ_METADATA_DIRECTIVE,
     S3_X_AMZ_SERVER_SIDE_ENCRYPTION, S3_X_AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, Value,
     ValueSet, key, name, new_binary_equals_func, new_boolean_func, new_date_equals_func,
@@ -16,6 +16,7 @@ use s3lite_policy::domain::policy::condition::{
     parse_string_equals_ignore_case_func, parse_string_like_func, parse_string_not_equals_func,
     parse_string_not_equals_ignore_case_func, parse_string_not_like_func, value,
 };
+use s3lite_policy::prelude::Result;
 use base64::Engine as _;
 use std::fmt::Write as _;
 use std::collections::HashMap;

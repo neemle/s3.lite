@@ -1,8 +1,9 @@
 //! The operational calls of the admin API: the metrics stream, locks, heal and the speed tests.
 use super::server::TestServer;
-use crate::cmd::{policy, resource};
+use crate::cmd::resource;
 use crate::cmd::admin_handlers::{parse_metrics_params, top_lock_entries};
 use crate::cmd::peer_rest_server::reply;
+use s3lite_policy::domain::policy;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_rpc_client::env::RpcClientHost;

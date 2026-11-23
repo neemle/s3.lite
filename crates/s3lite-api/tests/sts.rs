@@ -13,11 +13,12 @@ use s3lite_api::cmd::{
     ERR_STS_INVALID_CLIENT_GRANTS_TOKEN, ERR_STS_INVALID_PARAMETER_VALUE,
     ERR_STS_MALFORMED_POLICY_DOCUMENT, ERR_STS_MISSING_PARAMETER, ERR_STS_NOT_INITIALIZED,
     ERR_STS_TOO_MANY_INTERMEDIATE_C_AS, ERR_STS_UPSTREAM_ERROR, ERR_STS_WEB_IDENTITY_EXPIRED_TOKEN,
-    StsAPIHandlers, StsClaims, api_to_sts_error, auth, cert_expiry, custom_token_expiry,
+    StsAPIHandlers, StsClaims, api_to_sts_error, cert_expiry, custom_token_expiry,
     get_stsldap_login_canonical_ip, get_stsldap_login_peer_addr, get_stsldap_login_source_ip,
     get_stsldap_trusted_proxy_source_ip, new_stsldap_login_rate_limiter, openid_parent_user, reply,
     sso_token_err_code, sts_error_body, sts_routes, sts_throttled_body,
 };
+use s3lite_auth::auth;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
     AppState, AuthCtx, AuthPorts, BucketEncryptionQueries, BucketMetadataStore,

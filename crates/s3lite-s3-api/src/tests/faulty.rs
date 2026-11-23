@@ -8,13 +8,13 @@ use async_trait::async_trait;
 use parking_lot::Mutex;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
-use s3lite_ports::cmd::tags;
 use s3lite_ports::cmd::engine_vocab::RestoreRequestStatus;
 use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions, ObjectOptions, WalkOptions};
 use s3lite_ports::ports::object::{
     BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
     ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
 };
+use s3lite_s3client::pkg::tags;
 use s3lite_types::cmd::{
     BucketInfo, CompletePart, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo,
     ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MultipartInfo, NewMultipartUploadResult,

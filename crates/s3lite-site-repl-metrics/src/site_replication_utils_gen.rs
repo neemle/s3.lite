@@ -2,8 +2,6 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 #[cfg(test)]
-use crate::msgp;
-#[cfg(test)]
 use s3lite_service_core::cmd::cfg;
 #[cfg(test)]
 use s3lite_service_core::cmd::replication_types::{RESYNC_COMPLETED, RESYNC_PENDING, RESYNC_STARTED};
@@ -27,6 +25,8 @@ use s3lite_metacache::prelude::ReqInfoPtr as _;
 use s3lite_metacache::prelude::Store as _;
 #[cfg(test)]
 use s3lite_metacache::prelude::Type as _;
+#[cfg(test)]
+use s3lite_msgp as msgp;
 #[cfg(test)]
 use s3lite_ports::prelude::ReaderPtr as _;
 #[cfg(test)]

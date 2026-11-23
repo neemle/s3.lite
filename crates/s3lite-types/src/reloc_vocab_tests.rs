@@ -348,7 +348,6 @@ mod lifecycle_vocabulary {
     use crate::reloc::ilm::{
     LC_EVENT_SRC_NONE, LC_EVENT_SRC_SCANNER, LcAuditEvent, MAX_RESTORE_OBJECT_REQUEST_SIZE,
     SELECT_RESTORE_REQUEST, SelectParameters, new_lifecycle_audit_event, parse_restore_request,
-    xml,
 };
 use s3lite_s3client::pkg::tags;
 use base64::Engine as _;
@@ -356,6 +355,7 @@ use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use s3lite_xmlio as xml;
     use s3lite_bucket_rules::internal::bucket::lifecycle;
     use s3lite_time::Timestamp;
 

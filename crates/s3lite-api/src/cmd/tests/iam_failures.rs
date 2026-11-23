@@ -1,6 +1,5 @@
 //! What the identity calls answer when the IAM cannot do its part: a node whose IAM did not finish its start, a node that lost
 //! the drives that hold the IAM documents, and documents that cannot be read.
-use crate::cmd::drive;
 use crate::cmd::admin_handlers_site_replication::failed;
 use crate::cmd::admin_handlers_users::{
     ALL_GROUPS_FILE, ALL_POLICIES_FILE, ALL_SVC_ACCTS_FILE, ALL_USERS_FILE,
@@ -12,6 +11,7 @@ use crate::cmd::tests::identity_world::{
     READ_POLICY, Who, assume_role, iam_without_documents, lose_drives, service_account,
     start_with_users,
 };
+use s3lite_config::internal::config::drive;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;

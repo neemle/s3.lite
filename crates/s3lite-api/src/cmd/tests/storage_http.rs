@@ -1,9 +1,9 @@
 //! The HTTP half of the storage REST server of a drive: authentication, the disk-id check and every call, against a real
 //! drive of the node.
 use super::server::TestServer;
-use crate::cmd::drive;
 use crate::cmd::peer_rest_server::reply;
 use crate::cmd::storage_rest_server::{StorageHttp, StorageRESTServer, storage_http_router};
+use s3lite_config::internal::config::drive;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -49,9 +49,9 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use axum::body::Body;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;

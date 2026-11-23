@@ -35,11 +35,11 @@ impl std::error::Error for ApiError {}
 
 pub mod kes {
     use anyhow::anyhow;
+use crate::kms_go::part_01_api_error::ApiError;
 use crate::prelude::Result;
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::Duration;
-use super::ApiError;
 use base64::Engine as _;
 use crate::internal::crypto::Type as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;

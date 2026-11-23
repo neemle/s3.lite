@@ -1,7 +1,7 @@
 //! The drives of this node that wait on a faulty drive, as the service calls and the peer report them.
 use super::scripted_drive::ScriptedDrive;
-use crate::cmd::drive;
 use crate::cmd::peer_rest_server::waiting_drives_node;
+use s3lite_config::internal::config::drive;
 use s3lite_crypto::internal::crypto::Type;
 use s3lite_ports::ports::locking::NetLocker;
 use s3lite_ports::ports::storage::StorageAPI;

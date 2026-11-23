@@ -14,8 +14,8 @@ use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
 use s3lite_erasure::prelude::Store as _;
-use s3lite_service_core::cmd::ReqInfoPtr as _;
-use s3lite_service_core::cmd::Store as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use s3lite_service_core::internal::logger::ReqInfoPtr as _;
 use s3lite_service_core::prelude::Store as _;
 

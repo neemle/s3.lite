@@ -1,8 +1,8 @@
 //! The router of the metrics endpoints (`/minio/v2/metrics/...`, `/minio/prometheus/metrics`, `/minio/metrics/v3/...`).
 //! The scrape needs a prometheus bearer token unless `S3LITE_PROMETHEUS_AUTH_TYPE` is `public`.
 use super::rest_kit::{RestReq, json_error, named, set_header};
-use crate::cmd::auth;
 use crate::cmd::metrics_v3_handler::{MetricsV3Server, new_metrics_v3_server};
+use s3lite_auth::auth;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
     AppState, AuthCtx, BatchJobSubmitterPtr, BucketEncryptionQueries, BucketMetadataStore,
@@ -34,9 +34,9 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use crate::pkg::env;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;

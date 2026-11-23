@@ -1,8 +1,9 @@
 //! The lock server of a node and the start-up check of a peer against it, over the grids of the node: the dsync client of a peer
 //! takes, refreshes and releases locks, and a node that has not started compares its configuration with the one of its peers.
 use super::internode_rig::{Rig, UNREACHABLE_HOST};
-use crate::cmd::{config, node, resource};
+use crate::cmd::{node, resource};
 use crate::cmd::bootstrap_peer_server::{BootstrapRESTClient, get_server_system_cfg, verify_server_system_config};
+use s3lite_config::internal::config;
 use s3lite_erasure::env::EngineHost;
 use s3lite_metacache::host::MetacacheHost;
 use s3lite_ports::ports::object::ObjectLayer;

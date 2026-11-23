@@ -2,10 +2,11 @@
 //! node that is not initialized, and on a node that lost its drives.
 use super::server::TestServer;
 use axum::http::header;
-use crate::cmd::{cluster, drive};
+use crate::cmd::cluster;
 use crate::cmd::healthcheck_handler::UNAVAILABLE;
 use crate::cmd::healthcheck_router::{HEALTH_CHECK_CLUSTER_PATH, HEALTH_CHECK_CLUSTER_READ_PATH, health_check_router};
 use crate::cmd::peer_rest_server::reply;
+use s3lite_config::internal::config::drive;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::cmd::{
     AppState, AuthPorts, HEALTH_CHECK_LIVENESS_PATH, HEALTH_CHECK_READINESS_PATH,

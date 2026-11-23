@@ -4,12 +4,12 @@
 
 
 
-use crate::msgp;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
 use crate::Store as _;
 use crate::Type as _;
+use s3lite_msgp as msgp;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;

@@ -3,12 +3,12 @@
 //! the crate `s3lite-site-repl`.
 #![warn(unused_must_use)]
 use anyhow::{Result, anyhow};
-use crate::cmd::{host, msgp};
+use crate::cmd::host;
 use crate::cmd::app_state::{AppState, iam, infra};
 use crate::cmd::hub_ports::{
     NotificationRules, PoolDecommissionControl, RemoteTargetAdministration, RemoteTargetHealth,
     ReplicationStatsUpdates, ReplicationWorkers, SiteReplicationDiagnostics, SiteReplicationState,
-    TierConfigEditing,
+    TierConfigEditing, msgp,
 };
 use crate::cmd::logging::{repl_log_if, repl_log_once_if};
 use crate::cmd::lowered::url;

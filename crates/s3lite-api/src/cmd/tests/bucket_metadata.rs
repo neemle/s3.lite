@@ -1,7 +1,8 @@
 //! The bucket metadata of the admin API: a bucket with every kind of config is exported as a zip, the zip is imported into
 //! another server, and the quota calls read what the import wrote.
 use super::server::TestServer;
-use crate::cmd::{lifecycle, rest_kit};
+use crate::cmd::rest_kit;
+use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;

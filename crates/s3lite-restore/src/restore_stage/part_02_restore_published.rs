@@ -4,7 +4,6 @@ use crate::cmd::RestoreConvergence::RestoreConverged;
 use crate::cmd::RestoreConvergence::RestoreCommitted;
 use crate::cmd::RestoreConvergence::RestoreStopped;
 use anyhow::{Result, anyhow};
-use crate::storage_log_if;
 use crate::restore_stage::{
     RESTORE_INLINE_KEY, RestorePublication, RestoreStage, file_info_revision, restore_same_content,
 };
@@ -26,6 +25,7 @@ use s3lite_service_core::prelude::default_vec;
 use s3lite_types::cmd::{FileInfo, HTTPRangeSpecMethods, RawFileInfo, RenameOptions, XlMetaV2, to_object_err};
 use s3lite_types::cmd::restore_attempt::RestoreError;
 use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::cmd::subsys_log::storage_log_if;
 use s3lite_types::domain::types::erasure_errors::ErasureError;
 use s3lite_types::prelude::Error;
 use s3lite_types::reloc::ilm::completed_restore_obj;

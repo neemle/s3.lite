@@ -1,5 +1,4 @@
 use anyhow::{Result, anyhow};
-use crate::set;
 use crate::erasure_multipart::{MULTIPART_META_BUCKET, MULTIPART_META_OBJECT, multipart_upload_info};
 use crate::erasure_multipart_listing::{
     ErasureObjectsErasureMultipartListing1, MultipartScan, MultipartScanSet,
@@ -14,6 +13,7 @@ use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
+use s3lite_s3client::pkg::set;
 use s3lite_service_core::cmd::{BucketMetadataStore, etag, timestamp_is_zero};
 use s3lite_service_core::cmd::batch_types::BatchMetricsView;
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration, SiteReplicationDiagnostics};

@@ -37,9 +37,9 @@ use super::admin::{AdminCall, AdminErr};
 use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 
 /// The user a credential acts for: its parent for derived credentials (service account, STS), else itself.
 pub fn parent_or_self(cred: &auth::Credentials) -> &str {

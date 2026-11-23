@@ -1,8 +1,8 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/storage-rest-common_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
-use crate::cmd::msgp;
 use crate::cmd::storage_rest_common::{NsScannerOptions, NsScannerResp};
+use s3lite_msgp as msgp;
 use crate::prelude::Result;
 
 impl NsScannerOptions {

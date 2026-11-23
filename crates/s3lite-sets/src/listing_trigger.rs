@@ -1,12 +1,12 @@
 //! The expiry and replication triggers of a listing (they reach the ILM and scanner crates, which sit below this one).
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::HostDecrypter;
-use crate::lifecycle;
 use s3lite_bucket_rules::domain::bucket_rules::versioning;
 use s3lite_ilm::ilm_ports::IlmSlots;
 use s3lite_ilm::lifecycle_actions::eval_action_from_lifecycle;
 use s3lite_metacache::cmd::MetaCacheEntry;
 use s3lite_metacache::cmd::metacache_set::ListPathOptions;
+use s3lite_ports::hubs::iam::lifecycle;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{AppState, BucketConfigUpdates, cfg, ilm};
 use s3lite_service_core::cmd::hub_ports::{

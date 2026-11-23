@@ -1,8 +1,9 @@
 //! The bucket quota and the remote replication targets of a bucket: `/api/v1/buckets/{bucket}/quota` and
 //! `/api/v1/buckets/{bucket}/replication-targets`.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use crate::cmd::{bucket, config};
+use crate::cmd::bucket;
 use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_config::internal::config;
 use s3lite_kernel::domain::kernel::objnames::path_clean;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -48,9 +49,9 @@ use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 
 /// The largest body of a quota or remote target document.
 const MAX_TARGET_BODY_SIZE: usize = 1 << 20;

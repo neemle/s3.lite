@@ -1,8 +1,8 @@
 //! The storage an internode call gets: every path of the payload is checked before the drive sees it, and a clean call
 //! reaches the drive of the node.
 use super::server::TestServer;
-use crate::cmd::drive;
 use crate::cmd::storage_rest_server_guard::GuardedStorage;
+use s3lite_config::internal::config::drive;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::cmd::{
     BucketConfigUpdates, ErasureObjectsErasureMultipart4, RemoteTargetAdministration,
@@ -32,9 +32,9 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, RenameMove, StoragePath};

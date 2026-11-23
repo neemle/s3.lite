@@ -1,7 +1,7 @@
 use anyhow::{Result, anyhow};
 use bytes::Bytes;
-use crate::config;
 use crate::replication_state_slots::ReplicationStateSlots;
+use s3lite_config::internal::config;
 use s3lite_kernel::domain::kernel::arn;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;

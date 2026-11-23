@@ -9,7 +9,8 @@
 // Name environment of the core `cmd` namespace.
 use anyhow::Result;
 use std::sync::Arc;
-use s3lite_types::cmd::{FileInfo, MultipartInfo, SlowDown, set};
+use s3lite_s3client::pkg::set;
+use s3lite_types::cmd::{FileInfo, MultipartInfo, SlowDown};
 use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_types::prelude::ReaderPtr as _;
@@ -33,7 +34,8 @@ use s3lite_metacache::prelude::ReqInfoPtr as _;
 use s3lite_metacache::prelude::Store as _;
 use s3lite_metacache::prelude::Type as _;
 use s3lite_rpc_client::prelude::ReqInfoPtr as _;
-use s3lite_erasure::cmd::{ReadAt, drive};
+use s3lite_config::internal::config::drive;
+use s3lite_erasure::cmd::ReadAt;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
 use s3lite_erasure::prelude::Store as _;

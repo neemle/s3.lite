@@ -7,14 +7,15 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
+use s3lite_config::internal::config;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
-use s3lite_types::cmd::{config, xml};
 use std::collections::HashMap;
 use base64::Engine as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReqInfoPtr as _;
 use s3lite_types::prelude::Store as _;
 use s3lite_types::prelude::Type as _;
+use s3lite_xmlio as xml;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
@@ -39,9 +40,10 @@ use s3lite_service_core::cmd::site_replication_types::{
     SiteResyncMetrics, SiteResyncMetricsState, SiteResyncStatus, enable_peer_bucket_versioning,
     site_resync_status,
 };
-use s3lite_service_core::cmd::ReaderPtr as _;
-use s3lite_service_core::cmd::ReqInfoPtr as _;
-use s3lite_service_core::cmd::Store as _;
+use s3lite_crypto::internal::crypto::sse::Type as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use s3lite_service_core::cmd::Type as _;
 use s3lite_service_core::internal::logger::ReqInfoPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;

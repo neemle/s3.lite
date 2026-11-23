@@ -1,9 +1,10 @@
 //! PORT OF go-src/cmd/site-replication-metadata.go (191 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::{config, replication};
 use crate::site_replication::{SiteReplicationSys, SrStatusInfo};
 use crate::sr_deps_ports::SrDepsPorts;
+use s3lite_bucket_rules::domain::bucket_rules::replication;
+use s3lite_config::internal::config;
 use s3lite_iam::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
     BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
@@ -18,14 +19,14 @@ use s3lite_types::prelude::{Error, Result};
 use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::collections::HashMap;
 use base64::Engine as _;
-use crate::ReaderPtr as _;
-use crate::ReqInfoPtr as _;
-use crate::Store as _;
-use crate::Type as _;
+use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
 use s3lite_erasure::prelude::Store as _;
 use s3lite_erasure::prelude::Type as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;

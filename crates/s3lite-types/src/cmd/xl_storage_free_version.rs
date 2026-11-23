@@ -1,6 +1,5 @@
 //! PORT OF go-src/cmd/xl-storage-free-version.go (110 lines)
 #![warn(unused_must_use)]
-use crate::cmd::msgp;
 use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::xl_storage_format_v2::{
     DELETE_TYPE, OBJECT_TYPE, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version,
@@ -15,6 +14,7 @@ use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
+use s3lite_msgp as msgp;
 use uuid::Uuid;
 use crate::internal::bucket::lifecycle;
 

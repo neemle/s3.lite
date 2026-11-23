@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
-use crate::{groups, policies};
 use crate::iam_revision_peer::peer_iam_revisions_of;
 use crate::iam_sys::IamStoreSlots;
 use s3lite_batch::{DataUsageCacheIO, ExpiryOp};
@@ -15,7 +14,7 @@ use s3lite_ports::hubs::iam::{
     IamPeerReload, IamRecordSnapshots, IamRefreshStatistics, IamRevocationRecords, IamSecretKeys,
     IdentityProviderSettings, LdapDirectory, PolicyAdministration, PolicyAssignment,
     PolicyEntityQueries, RequestAuthorizer, ServiceAccountAdministration, TemporaryCredentials,
-    UserAdministration,
+    UserAdministration, groups, policies,
 };
 use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_ports::ports::object::ObjectLayer;

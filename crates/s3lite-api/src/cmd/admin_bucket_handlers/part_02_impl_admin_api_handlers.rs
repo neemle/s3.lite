@@ -1,7 +1,8 @@
 //! The export of the bucket metadata (`GET /api/v1/bucket-metadata`) as a zip, and the types of the import report.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, ZipBuf};
-use crate::cmd::{bucket, config};
+use crate::cmd::bucket;
 use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_config::internal::config;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_kernel::domain::kernel::objnames::path_clean;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
@@ -42,9 +43,9 @@ use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::bucket::versioning;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::ReaderPtr as _;
-use crate::prelude::ReqInfoPtr as _;
-use crate::prelude::Store as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_xmlio as xml;

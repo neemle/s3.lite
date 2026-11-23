@@ -3,12 +3,11 @@
 use crate::support::{RawPeer, ServerUnderTest};
 use s3lite_grid::internal::grid::{
     ERR_DISCONNECTED, FLAG_EOF, Manager, Message, OP_REQUEST, OP_RESPONSE, Receiver, Sender,
-    setup_test_grid,
+    connection, grid, manager, setup_test_grid, stream,
 };
 use s3lite_grid::internal::grid::handlers::{
     HANDLER_TEST, HANDLER_TEST2, RemoteErr, Requester, StreamHandler, StreamHandlerFn,
 };
-use super::support::{connection, grid, manager, stream};
 use base64::Engine as _;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;

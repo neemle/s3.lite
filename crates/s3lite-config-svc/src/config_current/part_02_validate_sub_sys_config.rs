@@ -1,6 +1,6 @@
-use crate::HostPorts;
 use s3lite_bucket_types::bucket_meta_ports::BucketVersioningQueries;
 use s3lite_erasure::cmd::ReadAt;
+use s3lite_host_ports::host::HostPorts;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;

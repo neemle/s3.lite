@@ -1,6 +1,5 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::{Result, anyhow};
-use crate::bug_log_if;
 use crate::erasure_multipart::{
     ErasureObjectsErasureMultipart2, ErasureObjectsErasureMultipart4, PartRename, part_info_of,
 };
@@ -43,6 +42,7 @@ use s3lite_types::reloc::readers::PutObjReader;
 use s3lite_xl_storage::cmd::{disk, rename};
 use s3lite_xl_storage::cmd::xl_storage::BIG_FILE_THRESHOLD;
 use s3lite_xl_storage::host::XlStorageHost;
+use s3lite_xl_storage::support::bug_log_if;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use base64::Engine as _;

@@ -1,8 +1,8 @@
 //! The HTTP half of the peer REST server: the calls that stream or run long (speed tests,
 //! replication backlog, network sink), against a running node.
 use super::server::TestServer;
-use crate::cmd::drive;
 use crate::cmd::peer_rest_server::{PeerRESTServer, peer_http_router, reply};
+use s3lite_config::internal::config::drive;
 use s3lite_rpc_proto::cmd::{
     PEER_RESTURL, PEER_REST_ACCESS_KEY, PEER_REST_BUCKET, PEER_REST_DURATION,
     PEER_REST_METHOD_COMMIT_BINARY, PEER_REST_METHOD_DEV_NULL, PEER_REST_METHOD_DRIVE_SPEED_TEST,

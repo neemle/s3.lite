@@ -1,10 +1,11 @@
 //! PORT OF go-src/cmd/erasure-server-pool-tier-ownership.go (210 lines)
 #![warn(unused_must_use)]
 use anyhow::{Result, anyhow};
-use crate::{drive, records};
 use crate::erasure_server_pool::ErasureServerPools;
+use s3lite_config::internal::config::drive;
 use s3lite_kernel::domain::kernel::objnames::{decode_dir_object, encode_dir_object};
 use s3lite_objects::erasure_object::read_all_raw_file_info;
+use s3lite_ports::hubs::iam::records;
 use s3lite_ports::ports::locking::{NetLocker, RWLocker};
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, StorageAPI, StoragePath};

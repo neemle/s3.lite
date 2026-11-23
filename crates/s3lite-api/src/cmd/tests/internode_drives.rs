@@ -1,7 +1,7 @@
 //! The drives of a node as a peer uses them: the storage client of the product over the grid and HTTP of the node reads and
 //! writes volumes, files and object metadata, lists and walks directories and scans a drive.
 use super::internode_rig::Rig;
-use crate::cmd::drive;
+use s3lite_config::internal::config::drive;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, StorageAPI, VersionLoc};

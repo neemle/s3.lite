@@ -3,8 +3,9 @@
 //! lacks, and the replication that stands in the way of a versioning change.
 use super::faulty_objects::FaultyObjects;
 use super::server::{Reply, TestServer};
-use crate::cmd::{bucket, config, rest_kit};
+use crate::cmd::{bucket, rest_kit};
 use crate::cmd::peer_rest_server::reply;
+use s3lite_config::internal::config;
 use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;

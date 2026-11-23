@@ -13,10 +13,10 @@ use s3lite_service_core::cmd::hub_ports::{
 use s3lite_service_core::cmd::peer_rest_client::PeerRESTClientRoot;
 use s3lite_types::reloc::iam::IAMUserType;
 use base64::Engine as _;
-use crate::ReaderPtr as _;
-use crate::ReqInfoPtr as _;
-use crate::Store as _;
-use crate::Type as _;
+use s3lite_crypto::internal::crypto::sse::Type as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;
@@ -33,6 +33,10 @@ use s3lite_types::prelude::Store as _;
 use s3lite_types::prelude::Type as _;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
+use crate::notification::ReaderPtr as _;
+use crate::notification::ReqInfoPtr as _;
+use crate::notification::Store as _;
+use crate::notification::Type as _;
 
 impl NotificationSys {
     // DeletePolicy - deletes policy across all peers.

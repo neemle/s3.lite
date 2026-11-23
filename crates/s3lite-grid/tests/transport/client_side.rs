@@ -8,13 +8,12 @@ use s3lite_grid::internal::grid::{
     MuxConnectError, MuxProtoError, OP_ACK_MUX, OP_CONNECT_MUX, OP_CONNECT_RESPONSE,
     OP_DISCONNECT_CLIENT_MUX, OP_DISCONNECT_SERVER_MUX, OP_MUX_CONNECT_ERROR, OP_MUX_SERVER_MSG,
     OP_PING, OP_PONG, OP_REQUEST, OP_RESPONSE, OP_UNBLOCK_SRV_MUX, PingMsg, PongMsg, Receiver,
-    STATE_CONNECTED, Sender, Stream,
+    STATE_CONNECTED, Sender, Stream, connection, manager, stream,
 };
 use s3lite_grid::internal::grid::handlers::{
     HANDLER_TEST, RemoteErr, Requester, RoundTripper, StreamHandler, StreamHandlerFn, Streamer,
     is_remote_err,
 };
-use super::support::{connection, manager, stream};
 use base64::Engine as _;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;

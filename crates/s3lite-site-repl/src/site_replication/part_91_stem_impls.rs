@@ -1,6 +1,5 @@
 //! `impl SiteReplicationSys` blocks that sat inside the IAM revision and site-peer stems of the Go port; the type and its impl blocks live in one crate now.
 #![warn(unused_must_use)]
-use crate::policy;
 use crate::site_replication::SiteReplicationSys;
 use s3lite_erasure::cmd::TIME_SENTINEL;
 use s3lite_iam::{AuthPorts, IamStoreSlots, deletion_replication_items, iam_replication_marker};
@@ -8,6 +7,7 @@ use s3lite_iam::iam_replication_protocol::{
     IamRevisionBatchError, IamRevisionProgress, ReplicationItemBuilder,
     execute_iam_revision_request,
 };
+use s3lite_policy::domain::policy;
 use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions};
 use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -29,14 +29,14 @@ use s3lite_types::reloc::iam::{IamRevision, snapshot};
 use std::collections::HashMap;
 use std::sync::Arc;
 use base64::Engine as _;
-use crate::ReaderPtr as _;
-use crate::ReqInfoPtr as _;
-use crate::Store as _;
-use crate::Type as _;
+use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
 use s3lite_erasure::prelude::Store as _;
 use s3lite_erasure::prelude::Type as _;
+use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
+use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
+use s3lite_logger::internal::store::store::Store as _;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;
@@ -50,6 +50,10 @@ use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReqInfoPtr as _;
 use s3lite_types::prelude::Store as _;
 use s3lite_types::prelude::Type as _;
+use crate::site_replication::ReaderPtr as _;
+use crate::site_replication::ReqInfoPtr as _;
+use crate::site_replication::Store as _;
+use crate::site_replication::Type as _;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;

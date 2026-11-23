@@ -3,8 +3,8 @@
 use super::bucket_metadata_edges::{S3_NS, accepted, archive};
 use super::faulty_objects::FaultyObjects;
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
-use crate::cmd::config;
 use crate::cmd::admin_bucket_handlers::ExportedConfig;
+use s3lite_config::internal::config;
 use s3lite_kernel::domain::kernel::arn;
 use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
 use s3lite_ports::ports::cluster::PeerS3Client;

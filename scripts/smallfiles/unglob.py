@@ -166,36 +166,46 @@ class Tool:
         return d.crate.ident in self.deps.get(x.crate.dir, set())
 
     def candidates(self, x, ent, glob_segs, name):
-        """import paths for an entity in preference order"""
+        """import paths for an entity in preference order: the defining module, then the public re-exports that stay (a private
+        `use` of an intermediate module is rewritten by this very run, so it is never named), then the slice paths"""
         out = []
+        late = []
         if ent.kind == "def":
             d = ent.mod
             if ent.dkind == "macro":
                 if ent.vis == "pub" and self.dep_ok(x, d):
-                    out.append([ "crate" if x.crate is d.crate else d.crate.ident, name])
-            elif accessible_mod(self.ix, x, d) and vis_ok(x, d, ent.vis) and self.dep_ok(x, d) and not sliced(d):
-                out.append(path_of(x, d) + [name])
+                    out.append(["crate" if x.crate is d.crate else d.crate.ident, name])
+            else:
+                ok = accessible_mod(self.ix, x, d) and vis_ok(x, d, ent.vis) and self.dep_ok(x, d)
+                if ok and not sliced(d):
+                    out.append(path_of(x, d) + [name])
+                elif ok:
+                    late.append(path_of(x, d) + [name])
         elif ent.kind == "mod":
             d = ent.mod
-            if d.path and accessible_mod(self.ix, x, d) and self.dep_ok(x, d) and not sliced(d):
-                out.append(path_of(x, d))
+            if d.path and accessible_mod(self.ix, x, d) and self.dep_ok(x, d):
+                (late if sliced(d) else out).append(path_of(x, d))
         elif ent.kind == "ext":
             out.append(list(ent.ext))
         if ent.kind in ("def", "mod"):
             for hop, uvis in ent.chain:
-                if not hop.path and hop.parent is None:
-                    base_ok = True
-                else:
-                    base_ok = accessible_mod(self.ix, x, hop)
+                if uvis == "":
+                    continue
+                base_ok = (not hop.path and hop.parent is None) or accessible_mod(self.ix, x, hop)
                 same = x.crate is hop.crate
                 if not (base_ok and self.dep_ok(x, hop)) or sliced(hop):
-                    continue
-                if same and uvis == "" and not x.descends_from(hop):
                     continue
                 if not same and uvis != "pub":
                     continue
                 out.append(path_of(x, hop) + [name])
-        out.append(list(glob_segs) + [name])
+        out += late
+        if not out:
+            if ent.kind == "def":
+                out.append(path_of(x, ent.mod) + [name])
+            elif ent.kind == "mod":
+                out.append(path_of(x, ent.mod))
+            else:
+                out.append(list(glob_segs) + [name])
         return out
 
     def run(self):

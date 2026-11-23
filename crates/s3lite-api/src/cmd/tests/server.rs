@@ -4,10 +4,12 @@
 //! driven the way a caller drives it: signed request in, reply out.
 use axum::body::Body;
 use axum::routing::get;
-use crate::cmd::{bucket, config, content_type, drive, serve};
+use crate::cmd::{bucket, content_type, serve};
 use crate::cmd::api_v1::admin_routes;
 use crate::cmd::routers::configure_surfaces;
 use crate::cmd::sts_handlers::sts_routes;
+use s3lite_config::internal::config;
+use s3lite_config::internal::config::drive;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
 use s3lite_ports::hubs::iam::IamLifecycle;

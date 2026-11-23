@@ -2,7 +2,6 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use anyhow::Result;
-use crate::msgp;
 use crate::erasure_server_pool_rebalance::{RebalanceInfo, RebalanceMeta, RebalanceStats, Rstats};
 use crate::pool_admin_types::RebalanceMetrics;
 use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
@@ -15,6 +14,7 @@ use s3lite_metacache::prelude::ReaderPtr as _;
 use s3lite_metacache::prelude::ReqInfoPtr as _;
 use s3lite_metacache::prelude::Store as _;
 use s3lite_metacache::prelude::Type as _;
+use s3lite_msgp as msgp;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;

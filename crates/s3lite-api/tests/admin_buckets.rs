@@ -6,10 +6,11 @@ use axum::body::Body;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, Frame, RestReq};
 use anyhow::anyhow;
 use s3lite_api::cmd::{
-    AdminAPIHandlers, ExportedConfig, ImportMetaReport, apply_target_update, config, json_lines,
-    or_absent, query_values,
+    AdminAPIHandlers, ExportedConfig, ImportMetaReport, apply_target_update, json_lines, or_absent,
+    query_values,
 };
 use s3lite_api::cmd::api_v1::admin_routes;
+use s3lite_config::internal::config;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::cmd::{
     AppState, BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE,

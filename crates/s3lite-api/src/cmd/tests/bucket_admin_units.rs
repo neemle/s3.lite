@@ -3,11 +3,11 @@
 use crate::admin_types;
 use crate::cmd::rest_kit::Frame;
 use anyhow::anyhow;
-use crate::cmd::config;
 use crate::cmd::admin_bucket_handlers::{
     ExportedConfig, ImportMetadataFields, ImportedConfig, REPLICATED_IMPORTS,
     apply_imported_bucket_metadata, apply_target_update, json_lines, or_absent,
 };
+use s3lite_config::internal::config;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::cmd::{BUCKET_REPLICATION_CONFIG, BucketMetadata, REPLICATED_BUCKET_CONFIGS, target};
 use s3lite_types::cmd::EndpointsListExt;

@@ -2,7 +2,10 @@
 //! delete), the process manager (buckets, trash) and the remote state check. Disk deletes go through the fake env.
 use anyhow::anyhow;
 use crate::common::{DebugHost, FakePeer, ctx, env, host, manager, opts};
-use s3lite_metacache::cmd::{METACACHE_MAX_ENTRIES, METACACHE_STREAM_VERSION, metacache, new_bucket_metacache};
+use s3lite_metacache::cmd::{
+    METACACHE_MAX_ENTRIES, METACACHE_STREAM_VERSION, metacache, metacache_manager,
+    new_bucket_metacache,
+};
 use s3lite_metacache::cmd::metacache::{
     METACACHE_BLOCK_SIZE, METACACHE_MAX_CLIENT_WAIT, METACACHE_MAX_RUNNING_AGE, SCAN_STATE_ERROR,
     SCAN_STATE_NONE, SCAN_STATE_STARTED, SCAN_STATE_SUCCESS,
@@ -10,7 +13,6 @@ use s3lite_metacache::cmd::metacache::{
 use s3lite_metacache::cmd::metacache_set::metacache_prefix_for_id;
 use s3lite_metacache::host::MetacacheHost;
 use s3lite_metacache::peer::MetacachePeer;
-use super::common::metacache_manager;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

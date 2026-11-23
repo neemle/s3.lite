@@ -1,5 +1,4 @@
 use anyhow::{Result, anyhow};
-use crate::set;
 use crate::erasure_server_pool::ErasureServerPools;
 use s3lite_bucket_rules::internal::bucket::object::lock;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
@@ -15,6 +14,7 @@ use s3lite_restore::restore_stage::{
     ErasureObjectsRestoreStage4, RestoreHooks, RestoreLockFn, RestorePlacedFn, restore_lock_fn,
     restore_owner_resource,
 };
+use s3lite_s3client::pkg::set;
 use s3lite_service_core::cmd::{ObjRef, native_restore_available, pools};
 use s3lite_types::cmd::{OperationTimedOut, is_err_object_not_found};
 use s3lite_types::cmd::restore_attempt::{
