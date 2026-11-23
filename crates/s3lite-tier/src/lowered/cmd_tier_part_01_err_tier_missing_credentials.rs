@@ -3,7 +3,7 @@
 use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::tier::WarmBackend;
-use crate::cmd::AppState;
+use crate::cmd::ReplState;
 use std::sync::Arc;
 use std::time::Duration;
 use std::collections::HashMap;
@@ -33,8 +33,8 @@ pub struct TierConfigMgr {
 
     pub tiers: PLRwLock<HashMap<String, admin_types::TierConfig>>, // `json:"tiers"`
     pub last_refreshed_at: PLRwLock<Timestamp>, // `msg:"-"`
-    /// The process state the manager reads: the replication transport of the remote tiers, the KMS and the mode flags.
-    pub app: &'static AppState,
+    /// The replication state whose transport the remote tiers dial.
+    pub repl: &'static ReplState,
     pub host: HostPorts<'static>,
 }
 

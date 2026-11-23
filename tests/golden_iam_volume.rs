@@ -589,7 +589,7 @@ fn check_tier_config_volume(name: &str) {
     eprintln!("{}: tier-config.bin {} bytes, head {:02x?}", name, data.len(), &data[..data.len().min(24)]);
     assert_eq!(u16::from_le_bytes([data[0], data[1]]), 1, "tier format");
     assert_eq!(u16::from_le_bytes([data[2], data[3]]), 2, "tier version");
-    let mgr = new_tier_config_mgr(own_state());
+    let mgr = tier_manager_over(own_state());
     let rest = mgr.unmarshal_msg(&data[4..]).unwrap_or_else(|error| panic!("{name}: {error:#}"));
     assert!(rest.is_empty());
     assert_warm_tier(&mgr);
@@ -762,4 +762,8 @@ fn check_legacy_server_config(vol: &Vol) {
     assert_eq!(config.version, "33");
     assert_eq!(config.region, "us-legacy-1");
     assert_eq!(config.credential.access_key, "rootuser");
+}
+
+fn tier_manager_over(app: &'static AppState) -> TierConfigMgr {
+    new_tier_config_mgr(&app.repl, app.host_ports())
 }

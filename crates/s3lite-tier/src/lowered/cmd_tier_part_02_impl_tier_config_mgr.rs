@@ -10,7 +10,7 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::object::ObjectRef;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_types::reloc::usage::AdminError;
-use crate::cmd::AppState;
+use crate::cmd::{HostPorts, ReplState};
 use s3lite_etcd::cmd::ConfigError;
 use crate::cmd::ERR_TIER_ALREADY_EXISTS;
 use s3lite_types::reloc::usage::ERR_TIER_BACKEND_IN_USE;
@@ -101,7 +101,7 @@ impl TierConfigMgr {
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let (enc_br, oek) = new_encrypt_reader(self.app.host_ports(), &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), SealRequest { kind: Some(&crypto::S3 as &'static dyn crypto::Type), key_id: "", key: &[], bucket: sys_dirs.meta(), object: &TIER_CONFIG_PATH, crypto_ctx: kms::Context::default() }, &mut metadata).await?;
+        let (enc_br, oek) = new_encrypt_reader(self.host, &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), SealRequest { kind: Some(&crypto::S3 as &'static dyn crypto::Type), key_id: "", key: &[], bucket: sys_dirs.meta(), object: &TIER_CONFIG_PATH, crypto_ctx: kms::Context::default() }, &mut metadata).await?;
 
         let info = ObjectInfo {
             size: payload_size,
@@ -205,7 +205,7 @@ impl TierLookup for TierConfigMgr {
         // Initialize driver from tier config matching tierName
         let tier_config = self.tiers.read().get(tier_name).cloned();
         let Some(tier_config) = tier_config else { return Err(Error::new(ERR_TIER_NOT_FOUND.clone())) };
-        let driver: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, tier_config, false).await?);
+        let driver: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(self.repl, tier_config, false).await?);
         self.drivercache.write().insert(tier_name.to_string(), driver.clone());
         Ok(driver)
     }
@@ -233,7 +233,7 @@ impl TierConfigEditing for TierConfigMgr {
             return Err(Error::new(ERR_TIER_ALREADY_EXISTS.clone()));
         }
 
-        let driver: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, tier.clone(), true).await?);
+        let driver: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(self.repl, tier.clone(), true).await?);
 
         if !ignore_in_use {
             // Check if warmbackend is in use by other s3.lite tenants
@@ -262,7 +262,7 @@ impl TierConfigEditing for TierConfigMgr {
         let mut config = self.tiers.read().get(tier_name).cloned().unwrap_or_default();
         apply_new_credentials(&mut config, tier_type, &creds)?;
 
-        let driver: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, config.clone(), true).await?);
+        let driver: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(self.repl, config.clone(), true).await?);
         self.tiers.write().insert(tier_name.to_string(), config);
         self.drivercache.write().insert(tier_name.to_string(), driver);
         Ok(())
@@ -307,7 +307,7 @@ impl TierConfigEditing for TierConfigMgr {
 impl TierConfigReloading for TierConfigMgr {
     // Reload updates config by reloading remote tier config from config store.
     async fn reload(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<()> {
-        let new_config = load_tier_config(self.app, ctx, obj_api).await;
+        let new_config = load_tier_config(self.repl, self.host, ctx, obj_api).await;
 
         let _g = self.rw_mutex.write();
 
@@ -409,9 +409,9 @@ pub fn apply_azure_credentials(azure: &mut admin_types::TierAzure, creds: &admin
 }
 
 // NewTierConfigMgr - creates new tier configuration manager,
-pub fn new_tier_config_mgr(app: &'static AppState) -> TierConfigMgr {
-    TierConfigMgr { host: app.host_ports(), 
-        app,
+pub fn new_tier_config_mgr(repl: &'static ReplState, host: HostPorts<'static>) -> TierConfigMgr {
+    TierConfigMgr { host,
+        repl,
         rw_mutex: PLRwLock::new(()),
         drivercache: PLRwLock::new(HashMap::new()),
         tiers: PLRwLock::new(HashMap::new()),

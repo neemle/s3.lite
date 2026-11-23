@@ -89,7 +89,7 @@ fn wire_replication_and_ilm(app: App) {
     *app.repl.bucket_target_sys.write() = Some(new_bucket_target_sys(GLOBAL_CONTEXT.clone(), app));
 
     // Create new ILM tier configuration subsystem
-    *app.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(app)));
+    *app.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(&app.repl, app.host_ports())));
 
     app.ilm.set_transition_state(new_transition_state(GLOBAL_CONTEXT.clone(), app));
     *app.repl.site_resync_metrics.write() = Some(new_site_resync_metrics(&app.repl, &app.infra, &GLOBAL_CONTEXT));

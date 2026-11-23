@@ -334,7 +334,7 @@ fn metrics_v2_types() {
 }
 
 fn encode_warm_tier_mgr() -> Vec<u8> {
-    let mgr = new_tier_config_mgr(own_state());
+    let mgr = tier_manager_over(own_state());
     let mut tc = s3lite_admin_types::TierConfig::default();
     tc.version = "v1".into();
     tc.type_ = s3lite_admin_types::TierType(1);
@@ -348,7 +348,7 @@ fn encode_warm_tier_mgr() -> Vec<u8> {
 }
 
 fn assert_warm_tier_decodes(encoded: &[u8]) {
-    let other = new_tier_config_mgr(own_state());
+    let other = tier_manager_over(own_state());
     assert!(other.unmarshal_msg(encoded).unwrap().is_empty());
     let tiers = other.tiers.read();
     let got = &tiers["WARM"];
@@ -368,7 +368,7 @@ fn assert_go_spelled_tier_config_decodes() {
         &msgp_str("S3"), &[0xc0], &msgp_str("Azure"), &[0x82], &msgp_str("Name"), &msgp_str("COLD"), &msgp_str("Bucket"), &msgp_str("c"),
         &msgp_str("GCS"), &[0xc0], &msgp_str("MinIO"), &[0xc0],
     ]);
-    let tier_config_mgr = new_tier_config_mgr(own_state());
+    let tier_config_mgr = tier_manager_over(own_state());
     assert!(tier_config_mgr.unmarshal_msg(&full).unwrap().is_empty());
     let tiers = tier_config_mgr.tiers.read();
     assert_eq!(tiers["COLD"].type_.0, 2);
@@ -380,9 +380,9 @@ fn assert_go_spelled_tier_config_decodes() {
 fn assert_tier_config_hostile_input_is_an_error(encoded: &[u8]) {
     // truncated and hostile input: an error, never a panic
     for cut in 0..encoded.len() {
-        let _ = new_tier_config_mgr(own_state()).unmarshal_msg(&encoded[..cut]);
+        let _ = tier_manager_over(own_state()).unmarshal_msg(&encoded[..cut]);
     }
-    assert!(new_tier_config_mgr(own_state()).unmarshal_msg(&cat(&[&[0x81], &msgp_str("Tiers"), &[0xdf, 0xff, 0xff, 0xff, 0xff]])).is_err());
+    assert!(tier_manager_over(own_state()).unmarshal_msg(&cat(&[&[0x81], &msgp_str("Tiers"), &[0xdf, 0xff, 0xff, 0xff, 0xff]])).is_err());
 }
 
 #[test]
@@ -522,4 +522,8 @@ fn unset_time_reads_like_go_zero_time() {
     assert!(msgp::time_is_go_zero(&Timestamp::default()));
     assert!(!msgp::time_is_go_zero(&Timestamp::epoch()));
     assert!(!msgp::time_is_go_zero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
+}
+
+fn tier_manager_over(app: &'static AppState) -> TierConfigMgr {
+    new_tier_config_mgr(&app.repl, app.host_ports())
 }

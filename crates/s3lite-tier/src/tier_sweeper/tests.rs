@@ -99,7 +99,7 @@ fn the_journal_entry_names_the_remote_object_and_where_it_came_from() {
 #[tokio::test]
 async fn a_remote_copy_of_an_unknown_tier_cannot_be_deleted() {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    app.tiers.tier_config_mgr.write().replace(Arc::new(new_tier_config_mgr(app)));
+    app.tiers.tier_config_mgr.write().replace(Arc::new(new_tier_config_mgr(&app.repl, app.host_ports())));
     let error = delete_object_from_remote_tier(&app.tiers, &Ctx::background(), "remote-name", "remote-version", "GONE").await.unwrap_err();
     assert!(error.to_string().contains("not found"), "{error:#}");
 }

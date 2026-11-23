@@ -317,7 +317,7 @@ async fn a_distributed_node_refreshes_its_tiers_in_the_background() {
     let bed = TierBed::start("tiers-initialize").await;
     bed.server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let ctx = bed.ctx();
-    let manager = std::sync::Arc::new(new_tier_config_mgr(bed.server.app));
+    let manager = std::sync::Arc::new(new_tier_config_mgr(&bed.server.app.repl, bed.server.app.host_ports()));
     manager.clone().initialize(&ctx, bed.server.objects()).await.unwrap();
     assert!(manager.empty());
     ctx.cancel();

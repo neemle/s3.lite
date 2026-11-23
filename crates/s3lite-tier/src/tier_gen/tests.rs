@@ -7,7 +7,8 @@ use s3lite_admin_types::{self, TierConfig, TierS3};
 use s3lite_service_core::cmd::AppState;
 
 fn manager() -> TierConfigMgr {
-    new_tier_config_mgr(Box::leak(Box::new(AppState::new())))
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    new_tier_config_mgr(&app.repl, app.host_ports())
 }
 
 fn s3_tier(name: &str) -> TierConfig {

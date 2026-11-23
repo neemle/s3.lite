@@ -151,7 +151,7 @@ impl Gateway {
         *state.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&state.buckets.bucket_metadata_sys, state.host_ports())));
         install_site_replication(state);
         *state.repl.bucket_target_sys.write() = Some(new_bucket_target_sys(Ctx::background(), state));
-        *state.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(state)));
+        *state.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(&state.repl, state.host_ports())));
         state.ilm.set_transition_state(new_transition_state(Ctx::background(), state));
         *state.repl.site_resync_metrics.write() = Some(new_site_resync_metrics(&state.repl, &state.infra, &Ctx::background()));
     }

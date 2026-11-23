@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/tier/part_03_load_tier_config` so that the crates form a DAG (services split, phase A).
 
 use s3lite_ports::ports::object::ObjectLayer;
-use crate::cmd::AppState;
+use crate::cmd::{HostPorts, ReplState};
 use anyhow::Result;
 use crate::cmd::TIER_CONFIG_FORMAT;
 use crate::cmd::TIER_CONFIG_PATH;
@@ -14,7 +14,7 @@ use crate::cmd::read_config;
 use s3lite_ctx::Ctx;
 
 // loadTierConfig loads remote tier configuration from objAPI.
-pub async fn load_tier_config(app: &'static AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<TierConfigMgr> {
+pub async fn load_tier_config(repl: &'static ReplState, host: HostPorts<'static>, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<TierConfigMgr> {
     // if objAPI == nil { return nil, PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
     let data = read_config(ctx, &obj_api, &TIER_CONFIG_PATH).await?;
@@ -30,7 +30,7 @@ pub async fn load_tier_config(app: &'static AppState, ctx: &Ctx, obj_api: &dyn O
         _ => return Err(anyhow!("tierConfigInit: unknown format: {format}")),
     }
 
-    let config = new_tier_config_mgr(app);
+    let config = new_tier_config_mgr(repl, host);
     let version = u16::from_le_bytes([data[2], data[3]]);
     match version {
         TIER_CONFIG_V1 | TIER_CONFIG_VERSION => {
