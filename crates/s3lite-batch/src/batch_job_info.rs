@@ -81,7 +81,9 @@ pub struct BatchJobInfo {
 pub struct BatchJobInfoRef(pub *mut BatchJobInfo);
 
 impl BatchJobInfoRef {
-    pub fn get(&self) -> &mut BatchJobInfo {
+    // The pointer is the Go shared pointer: its owner (the job box or `OwnedProgress`) outlives every
+    // use, so the reference is not tied to a borrow of this handle (clippy::mut_from_ref).
+    pub fn get<'a>(self) -> &'a mut BatchJobInfo {
         unsafe { &mut *self.0 }
     }
 }

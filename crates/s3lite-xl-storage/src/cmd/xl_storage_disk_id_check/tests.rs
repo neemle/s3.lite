@@ -237,7 +237,7 @@ fn readers_and_writers_of_a_tracked_call_mark_the_drive_alive_on_progress_only()
     let tracked = Ctx::background().with_value(tracker.clone());
     let plain = Ctx::background();
     let read_one = |ctx: &Ctx, data: Vec<u8>| {
-        disk_health_reader(ctx, std::io::Cursor::new(data)).read(&mut [0u8; 4]).unwrap();
+        let _amount = disk_health_reader(ctx, std::io::Cursor::new(data)).read(&mut [0u8; 4]).unwrap();
     };
 
     assert!(marked(&tracker, &|| read_one(&tracked, vec![1u8; 8])));
@@ -246,7 +246,7 @@ fn readers_and_writers_of_a_tracked_call_mark_the_drive_alive_on_progress_only()
 
     assert!(marked(&tracker, &|| disk_health_writer(&tracked, Vec::new()).write_all(b"data").unwrap()));
     assert!(!marked(&tracker, &|| {
-        disk_health_writer(&tracked, OneByteWriter(Vec::new())).write(b"data").unwrap();
+        let _amount = disk_health_writer(&tracked, OneByteWriter(Vec::new())).write(b"data").unwrap();
     }), "a short write is no progress");
     assert!(!marked(&tracker, &|| disk_health_writer(&plain, Vec::new()).write_all(b"data").unwrap()));
     disk_health_writer(&tracked, Vec::new()).flush().unwrap();
