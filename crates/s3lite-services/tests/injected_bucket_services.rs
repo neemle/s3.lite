@@ -37,7 +37,7 @@ fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
     let versioning = new_bucket_versioning_sys_over(&other.buckets.bucket_metadata_sys, &other.rt);
     let payload = catch_unwind(AssertUnwindSafe(|| run(versioning.get_value("a-bucket")))).unwrap_err();
     let ni = NotInitialized::from_payload(payload.as_ref()).expect("a typed NotInitialized payload");
-    assert!(ni.service.contains("BucketMetadataSys"), "{}", ni.service);
+    assert!(ni.service.contains("BucketMetadataHandle"), "{}", ni.service);
 }
 
 #[test]
