@@ -197,19 +197,3 @@ async fn a_configuration_is_applied_and_a_changed_cleanup_interval_is_signaled_o
     app.cfg.api_config.init(app, changed, &[4], false);
     assert!(receiver.lock().await.try_recv().is_err(), "an unchanged interval is not signaled again");
 }
-
-// DEBT(DOS-102, stage 2): needs the replication service (crate s3lite-replication), which the core cannot build; port to the services test bed
-#[cfg(any())]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_running_replication_pool_and_transition_workers_follow_the_configuration() {
-    let server = TestServer::start("api-config").await;
-    let app = server.app;
-    let pool = app.repl.pool_now().expect("the server runs a replication pool");
-    let before = pool.priority.read().clone();
-    let next = api::Config { requests_max: 10, replication_priority: "slow".to_string(), replication_max_workers: 3, replication_max_l_workers: 1, transition_workers: 2, ..Default::default() };
-    app.cfg.api_config.init(app, next.clone(), &[4], false);
-    assert_ne!(pool.priority.read().clone(), before);
-    assert_eq!(pool.priority.read().clone(), "slow");
-    app.cfg.api_config.init(app, next, &[4], false);
-    assert_eq!(pool.priority.read().clone(), "slow", "an unchanged replication setting leaves the pool alone");
-}

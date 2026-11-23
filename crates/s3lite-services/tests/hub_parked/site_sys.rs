@@ -1,6 +1,15 @@
 //! The credential of the site replicator and the metrics of a site, on a running server.
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
 use super::fixture::{ROOT_ACCESS_KEY, TestServer};
-use crate::cmd::*;
+use s3lite_services::cmd::*;
 use s3lite_ctx::Ctx;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -21,7 +30,7 @@ async fn the_secret_of_the_site_replicator_is_loaded_once_and_then_kept() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_metrics_of_the_site_need_a_setup_and_report_the_uptime() {
     let server = TestServer::start("sr-metrics").await;
-    let site = &server.app.repl.site_replication_sys;
+    let site = site_replication_system(&server.app.repl);
     assert_eq!(site.get_site_metrics().await.unwrap_err().to_string(), ERR_SR_NOT_ENABLED.to_string());
     *site.enabled.write() = true;
     let summary = site.get_site_metrics().await.expect("metrics of the node");

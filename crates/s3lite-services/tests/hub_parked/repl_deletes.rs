@@ -1,8 +1,17 @@
 //! The replication of deletes, called the way the pool calls it: what a delete marker and a version purge do at the target, what
 //! is left out and why, and what the decision of a delete rests on.
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
 use super::repl_bed::{Replication, SOURCE};
-use crate::cmd::*;
-use crate::internal::bucket::replication;
+use s3lite_services::cmd::*;
+use s3lite_services::internal::bucket::replication;
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::usage::{ObjectToDelete, ObjectV};
 use std::time::Duration;

@@ -1,15 +1,24 @@
 //! What the replication tests of the crate share: a versioned source bucket on the server of the object pool tests, a scripted
 //! remote S3 endpoint as its replication target, and a rule that replicates everything to it. The calls under test are made
 //! directly, so their answers are read back and not waited for.
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
 use super::fixture::TestServer;
-use crate::admin_types;
-use crate::cmd::*;
-use crate::internal::bucket::replication;
+use s3lite_services::admin_types;
+use s3lite_services::cmd::*;
+use s3lite_services::internal::bucket::replication;
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject, ObjectToDelete, ObjectV};
 use std::sync::Arc;
 
-#[path = "../../../../../s3lite-services/tests/it/remote_s3.rs"]
+#[path = "../it/remote_s3.rs"]
 #[allow(dead_code)]
 pub(crate) mod remote_s3;
 

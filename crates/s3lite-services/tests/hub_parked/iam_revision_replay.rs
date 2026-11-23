@@ -1,7 +1,16 @@
 //! The IAM revision helpers that need a running server: the healing of the deletions on a site that is no part of a setup,
 //! and the cleanup of expired session identities when the context is over or a cleanup failed earlier.
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
 use super::fixture::TestServer;
-use crate::cmd::*;
+use s3lite_services::cmd::*;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::Ordering;
 

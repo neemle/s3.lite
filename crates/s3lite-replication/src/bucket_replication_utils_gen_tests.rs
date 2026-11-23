@@ -10,7 +10,7 @@ fn entry(bucket: &str, object: &str, retry_count: i32) -> MRFReplicateEntry {
     MRFReplicateEntry { bucket: bucket.to_string(), object: object.to_string(), retry_count, ..Default::default() }
 }
 
-fn resync_target(arn: &str, status: &str) -> ResyncTarget {
+pub fn resync_target(arn: &str, status: &str) -> ResyncTarget {
     ResyncTarget {
         arn: arn.to_string(),
         reset_id: "reset-1".to_string(),

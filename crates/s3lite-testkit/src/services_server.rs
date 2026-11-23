@@ -120,6 +120,16 @@ impl TestServer {
         self.put_object_with(bucket, object, data, ObjectOptions::default()).await
     }
 
+    /// The object info of a version.
+    pub async fn stat_object(&self, bucket: &str, object: &str, options: ObjectOptions) -> anyhow::Result<ObjectInfo> {
+        self.objects().get_object_info(&Ctx::background(), bucket, object, options).await
+    }
+
+    /// Deletes an object (version).
+    pub async fn delete_object(&self, bucket: &str, object: &str, options: ObjectOptions) -> anyhow::Result<ObjectInfo> {
+        ObjectLayer::delete_object(&*self.objects(), &Ctx::background(), bucket, object, options).await
+    }
+
     /// Stores an object with the given options (user metadata, versioning, ...).
     pub async fn put_object_with(&self, bucket: &str, object: &str, data: &[u8], options: ObjectOptions) -> ObjectInfo {
         ObjectLayer::put_object(&*self.objects(), &Ctx::background(), ObjectRef::new(bucket, object), reader_of(data), options).await.expect("object")

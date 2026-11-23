@@ -1,8 +1,23 @@
 //! The rewrite of a version whose data is encrypted with the legacy scheme: the data is read, encrypted with a new key and
 //! written again. The steps are driven one by one on a running server, because only a version on a legacy drive format
 //! reaches them through a rotation job.
-use super::*;
-use crate::cmd::batch_rotate::test_fixture::TestServer;
+use super::fixture::TestServer;
+use s3lite_services::cmd::*;
+use s3lite_services::internal::kms;
+use s3lite_batch::*;
+use std::collections::HashMap;
+use std::sync::Arc;
+use anyhow::Result;
+use s3lite_services::internal::crypto;
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_services::admin_types;
+use s3lite_services::cmd::*;
+use s3lite_services::internal::bucket::replication;
+use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject, ObjectToDelete, ObjectV};
 use s3lite_ctx::Ctx;
 
 const KEY_ID: &str = "key-1";

@@ -82,10 +82,10 @@ impl BatchJobKeyRotateV1 {
 }
 
 /// How a rotation encrypts an object again.
-struct NewEncryption {
+pub struct NewEncryption {
     kms_target: bool,
     key_id: String,
-    context: kms::Context,
+    pub context: kms::Context,
     replace_context: bool,
 }
 
@@ -97,22 +97,22 @@ impl NewEncryption {
 
 /// An object on its way to the copy that holds the new key: the object as it will be written, how, and the pool of the
 /// copy that was read (-1 with a single pool).
-struct RewritePlan {
-    object: ObjectInfo,
-    destination: ObjectOptions,
-    pool: i64,
-    encryption: NewEncryption,
+pub struct RewritePlan {
+    pub object: ObjectInfo,
+    pub destination: ObjectOptions,
+    pub pool: i64,
+    pub encryption: NewEncryption,
 }
 
 /// The rewrite of one object, under its write lock, with the new key of a rotation job.
-struct ObjectRewrite<'a> {
-    rotate: &'a BatchJobKeyRotateV1,
-    ctx: &'a Ctx,
-    api: &'a dyn ObjectLayer,
-    app: &'static AppState,
-    sse_kms: bool,
-    versioned: bool,
-    version_suspended: bool,
+pub struct ObjectRewrite<'a> {
+    pub rotate: &'a BatchJobKeyRotateV1,
+    pub ctx: &'a Ctx,
+    pub api: &'a dyn ObjectLayer,
+    pub app: &'static AppState,
+    pub sse_kms: bool,
+    pub versioned: bool,
+    pub version_suspended: bool,
 }
 
 impl ObjectRewrite<'_> {
@@ -136,7 +136,7 @@ impl ObjectRewrite<'_> {
         self.copy_over(plan).await
     }
 
-    fn options_of(&self, version_id: &str) -> ObjectOptions {
+    pub fn options_of(&self, version_id: &str) -> ObjectOptions {
         ObjectOptions { version_id: version_id.to_string(), versioned: self.versioned, version_suspended: self.version_suspended, no_lock: true, ..Default::default() }
     }
 
@@ -151,7 +151,7 @@ impl ObjectRewrite<'_> {
         Ok(())
     }
 
-    async fn new_encryption(&self) -> Result<NewEncryption> {
+    pub async fn new_encryption(&self) -> Result<NewEncryption> {
         let requested = &self.rotate.encryption;
         let kms_target = self.sse_kms || requested.type_ == SSEKMS;
         if requested.type_ != SSEKMS {
@@ -163,7 +163,7 @@ impl ObjectRewrite<'_> {
     }
 
     /// Rotates a version whose data is encrypted with the legacy scheme: its data is read and written again.
-    async fn reencrypt_data(&self, plan: &mut RewritePlan) -> Result<()> {
+    pub async fn reencrypt_data(&self, plan: &mut RewritePlan) -> Result<()> {
         self.carry_over_kms_context(plan)?;
         let source = self.open_source(plan).await?;
         let actual_size = source.obj_info.get_actual_size()?;
@@ -200,7 +200,7 @@ impl ObjectRewrite<'_> {
     }
 
     /// An SSE-KMS version that is not given a context keeps the one it has.
-    fn carry_over_kms_context(&self, plan: &mut RewritePlan) -> Result<()> {
+    pub fn carry_over_kms_context(&self, plan: &mut RewritePlan) -> Result<()> {
         let encryption = &mut plan.encryption;
         if encryption.kms_target && !encryption.replace_context && encryption.context.0.is_empty() && self.sse_kms {
             let (_, _, _, context) = crypto::S3KMS.parse_metadata(&plan.object.user_defined)?;
@@ -251,7 +251,7 @@ impl ObjectRewrite<'_> {
         Ok(())
     }
 
-    async fn copy_over(&self, plan: RewritePlan) -> Result<()> {
+    pub async fn copy_over(&self, plan: RewritePlan) -> Result<()> {
         match self.pools() {
             Some(pools) if plan.pool >= 0 => self.copy_in_pool(pools.as_ref(), plan).await,
             _ => {
@@ -291,7 +291,7 @@ fn replace_encryption_metadata(user_defined: &mut HashMap<String, String>, seale
 
 /// The rewrite replaces the stored metadata with UserDefined, which a read returns without the tags and the expiry: keep
 /// them.
-fn keep_tags_and_expiry(object: &mut ObjectInfo) {
+pub fn keep_tags_and_expiry(object: &mut ObjectInfo) {
     if !object.user_tags.is_empty() {
         object.user_defined.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), object.user_tags.clone());
     }
@@ -365,11 +365,6 @@ impl hash::AnyReader for BatchRotateTagged {
         Some(self.tag.e_tag())
     }
 }
-
-// DEBT(DOS-104, stage 2): needs the fixture of the object tests (crate s3lite-pools); port to the pools test tree
-#[cfg(any())]
-#[path = "part_02_tests.rs"]
-mod part_02_tests;
 
 // batchRotateRead reads the version that a rotation rewrites, as GetObjectInfo does. With several pools it also returns the
 // pool of the copy it read, otherwise -1. The caller holds the object lock.

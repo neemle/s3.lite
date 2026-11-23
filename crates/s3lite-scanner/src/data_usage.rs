@@ -23,7 +23,7 @@ pub(crate) const BACKGROUND_HEAL_INFO_PATH: &str = const_format::concatcp!(BUCKE
 
 
 // storeDataUsageInBackend will store all objects sent on the dui channel until closed.
-pub(crate) async fn store_data_usage_in_backend(ctx: &CancellationToken, obj_api: Arc<dyn ObjectLayer>, mut dui: tokio::sync::mpsc::Receiver<DataUsageInfo>) {
+pub async fn store_data_usage_in_backend(ctx: &CancellationToken, obj_api: Arc<dyn ObjectLayer>, mut dui: tokio::sync::mpsc::Receiver<DataUsageInfo>) {
     let mut attempts = 1;
     let cctx = Ctx::from(ctx);
     while let Some(data_usage_info) = dui.recv().await {

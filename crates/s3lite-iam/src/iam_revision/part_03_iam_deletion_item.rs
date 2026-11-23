@@ -208,7 +208,7 @@ impl IAMStoreSys {
 // Called under the identity's distributed revision lock, after verifying that
 // its immutable STS token (or early-revocation retention) has expired. Only the
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
-pub(crate) async fn expire_iamsts_config(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
+pub async fn expire_iamsts_config(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
     let key = trim_iam_key(path, IAM_CONFIG_STS_PREFIX, &format!("/{IAM_IDENTITY_FILE}"));
     if let Err(error) = store.delete_iam_config(ctx, &get_mapped_policy_path(key, STS_USER, false)).await
         && !s3lite_errkit::has(&error, &ConfigError::NotFound) {
@@ -218,18 +218,18 @@ pub(crate) async fn expire_iamsts_config(ctx: &Ctx, store: &dyn IAMStorageAPI, p
 }
 
 #[derive(Default)]
-pub(crate) struct IamExpirationCleanupState {
+pub struct IamExpirationCleanupState {
     pub failed: AtomicBool,
 }
 
-pub(crate) fn with_iam_expiration_cleanup(ctx: &Ctx) -> Ctx {
+pub fn with_iam_expiration_cleanup(ctx: &Ctx) -> Ctx {
     if ctx.value::<Arc<IamExpirationCleanupState>>().is_some() {
         return ctx.clone();
     }
     ctx.with_value(Arc::new(IamExpirationCleanupState::default()))
 }
 
-pub(crate) async fn best_effort_iam_expiration(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) {
+pub async fn best_effort_iam_expiration(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) {
     let state = ctx.value::<Arc<IamExpirationCleanupState>>();
     if ctx.err().is_some() || (state.is_some() && state.as_ref().unwrap().failed.load(Ordering::SeqCst)) {
         return;

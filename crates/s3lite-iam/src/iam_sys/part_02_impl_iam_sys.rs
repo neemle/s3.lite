@@ -64,7 +64,7 @@ impl IAMSys {
     }
 
     // initStore initializes IAM stores
-    pub(crate) fn init_store(&self, obj_api: Arc<dyn ObjectLayer>, etcd_client: Option<Arc<EtcdClient>>) {
+    pub fn init_store(&self, obj_api: Arc<dyn ObjectLayer>, etcd_client: Option<Arc<EtcdClient>>) {
         if self.ldap_config.read().enabled() {
             self.set_users_sys_type(LDAP_USERS_SYS_TYPE.to_string());
         }

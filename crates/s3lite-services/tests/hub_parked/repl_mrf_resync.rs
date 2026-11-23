@@ -1,9 +1,19 @@
 //! The failed objects a node saved are healed from the file, and a resync decides per target whether a version is replicated
 //! again.
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
+use s3lite_erasure::cmd::*;
 use super::repl_bed::{Replication, SOURCE};
-use crate::cmd::*;
-use crate::internal::bucket::replication;
-use crate::internal::http as xhttp;
+use s3lite_services::cmd::*;
+use s3lite_services::internal::bucket::replication;
+use s3lite_services::internal::http as xhttp;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;

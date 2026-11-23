@@ -10,7 +10,7 @@ pub use s3lite_types::reloc::replication::{REPL_STATUS_REGEX, ReplicateTargetDec
 //go:generate msgp -file=$GOFILE
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ReplicatedInfos {
+pub struct ReplicatedInfos {
     pub replication_time_stamp: Timestamp,
     pub targets: Vec<ReplicatedTargetInfo>,
 }

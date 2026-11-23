@@ -137,7 +137,7 @@ impl ReplicationPool {
     }
 
     /// save mrf entries to nodenamehex.bin
-    pub(crate) async fn save_mrf_entries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
+    pub async fn save_mrf_entries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
         self.stats.mrf_stats.last_failed_count.store(entries.len() as u64, Ordering::SeqCst);
         if entries.is_empty() {
             return;
@@ -152,7 +152,7 @@ impl ReplicationPool {
     }
 
     /// load mrf entries from disk
-    pub(crate) async fn load_mrf(&self) -> Result<MRFReplicateEntries> {
+    pub async fn load_mrf(&self) -> Result<MRFReplicateEntries> {
         let local_drives = self.app.infra.drives.snapshot();
         let (meta_dir, file_path) = self.mrf_location();
 
@@ -234,7 +234,7 @@ impl ReplicationPool {
     }
 
     /// process sends error logs to the heal channel for an attempt to heal replication.
-    pub(crate) async fn queue_mrf_heal(self: &Arc<Self>) -> Result<()> {
+    pub async fn queue_mrf_heal(self: &Arc<Self>) -> Result<()> {
         let _g = self.mrf_mu.lock().await;
 
         let mrf_rec = self.load_mrf().await?;

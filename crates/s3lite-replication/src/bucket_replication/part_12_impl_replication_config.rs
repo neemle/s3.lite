@@ -77,7 +77,7 @@ impl ReplicationConfigResync for ReplicationConfig {
 
 pub use s3lite_types::reloc::replication::target_reset_header;
 
-pub(crate) fn resync_target(oi: &ObjectInfo, arn: &str, reset_id: &str, reset_before_date: Timestamp, tgt_status: &replication::StatusType) -> ResyncTargetDecision {
+pub fn resync_target(oi: &ObjectInfo, arn: &str, reset_id: &str, reset_before_date: Timestamp, tgt_status: &replication::StatusType) -> ResyncTargetDecision {
     let mut reader = ResyncTargetDecision {
         reset_id: reset_id.to_string(),
         reset_before_date: reset_before_date,

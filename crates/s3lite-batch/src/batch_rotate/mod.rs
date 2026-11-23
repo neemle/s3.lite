@@ -7,9 +7,4 @@ mod part_03_impl_batch_job_key_rotate_v1;
 pub use part_01_batch_key_rotation_type::*;
 pub use part_02_impl_batch_job_key_rotate_v1::*;
 pub use part_03_impl_batch_job_key_rotate_v1::*;
-// DEBT(DOS-104, stage 2): the fixture of the object tests is in the crate s3lite-pools now; the tests of this stem (part_02_tests.rs) need it: port them to the pools test tree
-#[cfg(any())]
-#[path = "../../../../s3lite-pools/src/tests/object_pool/fixture.rs"]
-pub(crate) mod test_fixture;
-
 pub use crate::batch_job_info::*;

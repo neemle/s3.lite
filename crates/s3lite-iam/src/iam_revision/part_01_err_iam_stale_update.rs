@@ -10,13 +10,13 @@ use super::*;
 // A revocation advances the boundary even when a newer identity already
 // exists. Keep this operation distinct from replacing/deleting that identity.
 #[derive(Default, Clone)]
-pub(crate) struct IamUserRevocation {
+pub struct IamUserRevocation {
     pub user_identity: UserIdentity, // embedded
     pub retained: bool,
 }
 
 #[derive(Default, Clone)]
-pub(crate) struct IamGroupRevocation {
+pub struct IamGroupRevocation {
     pub group_info: GroupInfo, // embedded
     pub retained: bool,
     pub require_empty: bool,
@@ -26,7 +26,7 @@ pub(crate) struct IamGroupRevocation {
 // immutable STS token can be removed; a reusable service-account key retains
 // its revision so an older non-expiring credential cannot return.
 #[derive(Default, Clone)]
-pub(crate) struct IamExpireIdentity {}
+pub struct IamExpireIdentity {}
 
 // An edit of an identity applies to the identity as it is stored now, under
 // its revision lock, not to a server's cached copy. A copy written back
@@ -36,7 +36,7 @@ pub(crate) struct IamExpireIdentity {}
 // changes it in place; it returns IamRevisionError::IdentityUnchanged to write nothing,
 // or any other error to refuse. An identity that is absent or deleted is
 // refused with IamRevisionError::IdentityGone.
-pub(crate) struct IamIdentityEdit {
+pub struct IamIdentityEdit {
     pub user_identity: UserIdentity, // the record written, or found unchanged
     pub access_key: String,
     pub edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>,
@@ -49,7 +49,7 @@ pub(crate) struct IamIdentityEdit {
 // Replicated creates retain the normal revision ordering below and may replace
 // an older live snapshot when their source revision wins.
 #[derive(Default, Clone)]
-pub(crate) struct IamIdentityCreate {
+pub struct IamIdentityCreate {
     pub user_identity: UserIdentity, // embedded
 }
 
@@ -175,7 +175,7 @@ pub(crate) async fn check_iam_parent_revision(auth: &AuthCtx<'_>, ctx: &Ctx, sto
 }
 
 /// Where an IAM record is persisted and how (Go's `path` and `opts ...options` arguments of `saveIAMRevision`).
-pub(crate) struct IamRevisionTarget<'a> {
+pub struct IamRevisionTarget<'a> {
     pub path: &'a str,
     pub opts: Vec<Options>,
 }
@@ -199,7 +199,7 @@ impl IAMStoreSys {
         res
     }
 
-    pub(crate) async fn save_iam_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, target: IamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
+    pub async fn save_iam_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, target: IamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
         self.with_iam_storage(ctx, cache, |ctx| async move {
             save_iam_revision(&self.auth, &ctx, self.iam_storage_api.as_ref(), target, item).await
         }).await

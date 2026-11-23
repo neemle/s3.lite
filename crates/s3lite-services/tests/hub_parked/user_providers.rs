@@ -1,7 +1,16 @@
 //! The internal name of a user by the provider that knows it, and what the claims of an access key say about its provider.
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
 use super::fixture::TestServer;
-use crate::admin_types;
-use crate::cmd::*;
+use s3lite_services::admin_types;
+use s3lite_services::cmd::*;
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 
@@ -9,7 +18,7 @@ use std::collections::HashMap;
 async fn a_user_is_named_by_its_provider_and_a_provider_that_does_not_know_it_refuses() {
     let server = TestServer::start("user-providers").await;
     let (auth, ctx) = (AuthCtx::of(server.app), Ctx::background());
-    let iam_sys = server.app.iam.iam_sys.read().clone().expect("iam system");
+    let iam_sys = iam_system(&server.app.iam);
     let request = admin_types::AddOrUpdateUserReq { secret_key: "usersecretkey12345".to_string(), policy: String::new(), status: admin_types::ACCOUNT_ENABLED };
     iam_sys.create_user(&ctx, "known-user", request).await.expect("user");
 

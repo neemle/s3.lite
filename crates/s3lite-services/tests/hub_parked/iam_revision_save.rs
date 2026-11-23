@@ -1,8 +1,17 @@
 //! The revision-checked write of IAM records (`save_iam_revision`): creates, edits, expiries and revocations ordered against
 //! the record stored now, replicated events that arrive late, tombstones, and the checks of the parent of a mapping.
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
 use super::fixture::TestServer;
-use crate::cmd::*;
-use crate::internal::auth;
+use s3lite_services::cmd::*;
+use s3lite_services::internal::auth;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use std::any::Any;

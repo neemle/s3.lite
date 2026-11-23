@@ -38,7 +38,7 @@ fn mrf_entries() -> MRFReplicateEntries {
     MRFReplicateEntries { entries: HashMap::from([("bucket/dir/object".to_string(), entry)]), version: 1 }
 }
 
-fn resync_target() -> ResyncTarget {
+pub fn resync_target() -> ResyncTarget {
     ResyncTarget {
         arn: "arn:target".to_string(),
         reset_id: "reset".to_string(),
