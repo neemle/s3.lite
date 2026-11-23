@@ -113,7 +113,7 @@ impl LocalCollector<'_> {
     fn collect_state(&mut self, types: admin_types::MetricType) {
         let app = self.app;
         if types.includes(admin_types::METRICS_SCANNER) {
-            self.report.aggregated.metrics.scanner = Some(app.scanner.scanner_metrics.report(&app.cells.rt));
+            self.report.aggregated.metrics.scanner = Some(app.scanner.scanner_metrics.report(HostPorts::of(app)));
         }
         if types.includes(admin_types::METRICS_OS) {
             self.report.aggregated.metrics.os = Some(app.tele.os_metrics.report());
@@ -225,8 +225,8 @@ pub async fn collect_local_disks_metrics(infra: &InfraState, disks: &HashSet<Str
     metrics
 }
 
-pub async fn collect_remote_metrics(notify: &NotifyState, rt: &RuntimeState, ctx: &Ctx, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
-    if !rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+pub async fn collect_remote_metrics(notify: &NotifyState, rt: HostPorts<'_>, ctx: &Ctx, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
+    if !rt.node.is_dist_erasure() {
         return RealtimeMetrics::default();
     }
     let all = notify.notification_sys.get_metrics(ctx, types, options.clone()).await;

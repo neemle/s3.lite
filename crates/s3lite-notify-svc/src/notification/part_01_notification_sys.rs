@@ -28,7 +28,7 @@ pub struct NotificationSys {
 /// The slices of the process state the notification system reads and acts on (named here instead of the whole state).
 #[derive(Clone, Copy)]
 pub struct NotificationDeps {
-    pub runtime: &'static RuntimeState,
+    pub runtime: HostPorts<'static>,
     pub infrastructure: &'static InfraState,
     pub bucket_systems: &'static BucketsState,
     pub replication: &'static ReplState,
@@ -42,7 +42,7 @@ pub struct NotificationDeps {
 
 impl NotificationDeps {
     pub fn of(app: &'static AppState) -> Self {
-        NotificationDeps { runtime: &app.cells.rt, infrastructure: &app.infra, bucket_systems: &app.buckets, replication: &app.repl, notifications: &app.notify, telemetry: &app.tele, process_life: &app.life, lifecycle_services: &app.ilm, process: app }
+        NotificationDeps { runtime: HostPorts::of(app), infrastructure: &app.infra, bucket_systems: &app.buckets, replication: &app.repl, notifications: &app.notify, telemetry: &app.tele, process_life: &app.life, lifecycle_services: &app.ilm, process: app }
     }
 }
 

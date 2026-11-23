@@ -251,10 +251,10 @@ impl<'a> StagePlan<'a> {
         // The tier copy is the encoded stream of the parts, encrypted or
         // compressed as stored: the parts get exactly these bytes back.
         let deps = &self.erasure_objects.deps;
-        let object_info = self.file_info.to_object_info(deps.cfg, self.bucket, self.object, options.versioned || options.version_suspended);
+        let object_info = self.file_info.to_object_info(&deps.host, self.bucket, self.object, options.versioned || options.version_suspended);
         let no_headers = ::http::HeaderMap::default();
         let read = TransitionedObjectRead {
-            config: deps.cfg,
+            config: deps.host,
             tiers: deps.tiers,
             ctx: self.ctx,
             object: ObjectRef::new(self.bucket, self.object),

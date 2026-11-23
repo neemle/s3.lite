@@ -109,8 +109,8 @@ pub(crate) struct BackgroundHealInfo {
     pub current_scan_mode: admin_types::HealScanMode,
 }
 
-pub(crate) async fn read_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> BackgroundHealInfo {
-    if runtime.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
+pub(crate) async fn read_background_heal_info(runtime: HostPorts<'_>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> BackgroundHealInfo {
+    if runtime.node.is_erasure_sd() {
         return BackgroundHealInfo::default();
     }
 
@@ -134,8 +134,8 @@ pub(crate) async fn read_background_heal_info(runtime: &RuntimeState, ctx: &Ctx,
     info
 }
 
-pub(crate) async fn save_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, info: BackgroundHealInfo) {
-    if runtime.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
+pub(crate) async fn save_background_heal_info(runtime: HostPorts<'_>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, info: BackgroundHealInfo) {
+    if runtime.node.is_erasure_sd() {
         return;
     }
 

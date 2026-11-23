@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/speedtest.go (308 lines)
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::HostPorts;
-use s3lite_service_core::cmd::RuntimeState;
 use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::SpeedTestOpts;
 use s3lite_service_core::cmd::SpeedTestResult;
@@ -16,9 +15,9 @@ use s3lite_admin_types as admin_types;
 
 
 /// The concurrency an autotuned run of the object speed test starts with.
-fn autotuned_start_concurrency(rt: &RuntimeState, start: isize) -> isize {
+fn autotuned_start_concurrency(rt: HostPorts<'_>, start: isize) -> isize {
     let mut concurrency = start;
-    let endpoints = rt.endpoints.read();
+    let endpoints = rt.node.endpoints();
     // if we have less drives than concurrency then choose
     // only the concurrency to be number of drives to start
     // with - since default '32' might be big and may not
@@ -59,7 +58,7 @@ struct ObjectSpeedTest {
 
 impl ObjectSpeedTest {
     fn new(app: &'static AppState, ctx: CancellationToken, options: SpeedTestOpts, sender: mpsc::Sender<admin_types::SpeedTestResult>) -> Self {
-        let concurrency = if options.autotune { autotuned_start_concurrency(&app.cells.rt, options.concurrency_start) } else { options.concurrency_start };
+        let concurrency = if options.autotune { autotuned_start_concurrency(HostPorts::of(app), options.concurrency_start) } else { options.concurrency_start };
         Self { app, host: HostPorts::of(app), options, ctx, sender, concurrency, throughput_highest_get: 0, throughput_highest_put: 0, throughput_highest_results: Vec::new() }
     }
 

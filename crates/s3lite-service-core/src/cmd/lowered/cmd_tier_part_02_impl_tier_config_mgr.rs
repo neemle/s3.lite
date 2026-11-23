@@ -230,7 +230,7 @@ impl TierConfigMgr {
         let payload_size = data.len() as i64;
         let br = std::io::Cursor::new(data);
         let hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), hash::Options { size: payload_size, actual_size: payload_size, ..Default::default() })?);
-        if self.host.kms.read().is_none() {
+        if self.host.kms.kms().is_none() {
             return Ok((new_put_obj_reader(hr), ObjectOptions { max_parity: true, ..Default::default() }));
         }
 
@@ -240,7 +240,7 @@ impl TierConfigMgr {
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let (enc_br, oek) = new_encrypt_reader(&self.app.cells.cfg, &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), SealRequest { kind: Some(&crypto::S3 as &'static dyn crypto::Type), key_id: "", key: &[], bucket: sys_dirs.meta(), object: &TIER_CONFIG_PATH, crypto_ctx: kms::Context::default() }, &mut metadata).await?;
+        let (enc_br, oek) = new_encrypt_reader(HostPorts::of(self.app), &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), SealRequest { kind: Some(&crypto::S3 as &'static dyn crypto::Type), key_id: "", key: &[], bucket: sys_dirs.meta(), object: &TIER_CONFIG_PATH, crypto_ctx: kms::Context::default() }, &mut metadata).await?;
 
         let info = ObjectInfo {
             size: payload_size,

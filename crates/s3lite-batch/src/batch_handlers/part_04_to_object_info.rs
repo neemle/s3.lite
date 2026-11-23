@@ -162,13 +162,13 @@ impl PushCopy<'_> {
         authorize_all(&self.principal, requests).await?;
 
         let size = opened.get_actual_size()?;
-        let (mut options, is_multipart) = batch_replication_opts(&app.cells.cfg, ctx, &opened).await?;
+        let (mut options, is_multipart) = batch_replication_opts(HostPorts::of(app), ctx, &opened).await?;
         if self.replication.involves_s3() {
             options.internal = s3c::AdvancedPutOptions::default();
         }
         let key = self.target_key(&opened.name);
         if is_multipart {
-            let target = UploadTarget { config: &app.cells.cfg, ctx, core: self.env.core, bucket: self.target_bucket(), object: &key };
+            let target = UploadTarget { config: HostPorts::of(app), ctx, core: self.env.core, bucket: self.target_bucket(), object: &key };
             return MultipartReplication::new(target, &opened, options).replicate(reader).await;
         }
         let upload = s3c::ObjectUpload::new(self.target_bucket(), &key, reader, size);

@@ -66,7 +66,7 @@ pub fn decrypt_e_tag(key: &crypto::ObjectKey, object: &ObjectInfo) -> Result<Str
 // decryption succeeded.
 //
 // DecryptObjectInfo also returns whether the object is encrypted or not.
-pub async fn decrypt_object_info(env: (&ConfigState, &Ctx), info: &mut ObjectInfo, request_head: Option<&ReqHead>) -> (bool, Option<Error>) {
+pub async fn decrypt_object_info(env: (HostPorts<'_>, &Ctx), info: &mut ObjectInfo, request_head: Option<&ReqHead>) -> (bool, Option<Error>) {
     let (config, ctx) = env;
     // Directories are never encrypted.
     if info.is_dir {

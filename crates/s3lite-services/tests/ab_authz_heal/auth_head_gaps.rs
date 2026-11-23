@@ -61,7 +61,7 @@ async fn a_request_is_proxied_to_the_node_a_token_or_an_index_names() {
     let server = TestServer::start("headgaps-proxy").await;
     server.app.cells.rt.proxy_endpoints.write().push(ProxyEndpoint { endpoint: new_endpoint(&format!("http://{address}/drive")).unwrap(), transport: None });
     let ctx = Ctx::background();
-    let pc = ProxyCtx { rt: &server.app.cells.rt, ctx: &ctx };
+    let pc = ProxyCtx { rt: HostPorts::of(server.app), ctx: &ctx };
     let head = request_head("GET", "/minio/admin/v3/heal");
     let body = Bytes::new();
 

@@ -496,7 +496,7 @@ impl PutObject<'_> {
         file_info.replication_state = self.options.put_replication_state();
         // we are adding a new version to this object under the namespace lock, so this is the latest version.
         file_info.is_latest = true;
-        Ok(file_info.to_object_info(self.erasure_objects.deps.cfg, self.bucket, self.object, self.options.versioned || self.options.version_suspended))
+        Ok(file_info.to_object_info(&self.erasure_objects.deps.host, self.bucket, self.object, self.options.versioned || self.options.version_suspended))
     }
 
     // A locked object or version is not overwritten.

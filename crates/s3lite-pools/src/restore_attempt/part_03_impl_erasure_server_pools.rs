@@ -153,7 +153,7 @@ impl ErasureServerPools {
                 Ok(generation) => generation,
             };
             // A generation whose drives disagree has no restore fields in fi: its markers are the ongoing ones.
-            if !generation.ongoing.is_empty() || generation.fi.to_object_info(self.deps.cfg, version.bucket, version.object, false).restore_ongoing {
+            if !generation.ongoing.is_empty() || generation.fi.to_object_info(&self.deps.host, version.bucket, version.object, false).restore_ongoing {
                 return Ok(true);
             }
         }

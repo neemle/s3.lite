@@ -60,7 +60,7 @@ async fn with_a_kms_the_config_and_its_history_are_sealed_and_read_back() {
     let (ctx, objects) = (Ctx::background(), server.objects());
     let auth = AuthCtx::of(server.app);
 
-    save_server_config_history_with(&server.app.cells.cfg, &ctx, &*objects, b"first".to_vec()).await.expect("sealed history");
+    save_server_config_history_with(HostPorts::of(server.app), &ctx, &*objects, b"first".to_vec()).await.expect("sealed history");
     let history = list_server_config_history(&auth, &ctx, &*objects, true, 10).await.unwrap();
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].data, "first");
@@ -70,12 +70,12 @@ async fn with_a_kms_the_config_and_its_history_are_sealed_and_read_back() {
     assert!(meta.len() > 0);
 
     let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("a config");
-    save_server_config_with(&server.app.cells.cfg, &ctx, &*objects, &current).await.expect("sealed config");
+    save_server_config_with(HostPorts::of(server.app), &ctx, &*objects, &current).await.expect("sealed config");
     read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("the sealed config is read back");
 
     // a history file the KMS of today cannot open is left out of the listing with data and kept in the one without
     *server.app.cells.cfg.kms.write() = Some(Arc::from(s3lite_services::internal::kms::new_builtin("test-key", &[9u8; 32]).unwrap()));
-    save_server_config_history_with(&server.app.cells.cfg, &ctx, &*objects, b"second".to_vec()).await.expect("sealed history");
+    save_server_config_history_with(HostPorts::of(server.app), &ctx, &*objects, b"second".to_vec()).await.expect("sealed history");
     let with_data = list_server_config_history(&auth, &ctx, &*objects, true, 10).await.unwrap();
     assert_eq!(with_data.iter().map(|entry| entry.data.as_str()).collect::<Vec<_>>(), ["second"], "{with_data:?}");
     assert_eq!(list_server_config_history(&auth, &ctx, &*objects, false, 10).await.unwrap().len(), 2);
@@ -87,7 +87,7 @@ async fn a_stored_config_the_kms_cannot_open_is_an_error_and_a_broken_store_is_r
     let (ctx, objects) = (Ctx::background(), server.objects());
     *server.app.cells.cfg.kms.write() = Some(kms());
     let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("a config");
-    save_server_config_with(&server.app.cells.cfg, &ctx, &*objects, &current).await.expect("sealed config");
+    save_server_config_with(HostPorts::of(server.app), &ctx, &*objects, &current).await.expect("sealed config");
     *server.app.cells.cfg.kms.write() = Some(Arc::from(s3lite_services::internal::kms::new_builtin("test-key", &[9u8; 32]).unwrap()));
     assert!(read_server_config_with(server.app, &ctx, &*objects, &[]).await.is_err(), "another key does not open what the first one sealed");
 
@@ -99,7 +99,7 @@ async fn a_long_history_is_listed_page_by_page_and_stops_at_the_count() {
     let (ctx, objects) = (Ctx::background(), server.objects());
     let indexes: Vec<usize> = (0..1005).collect();
     for chunk in indexes.chunks(50) {
-        let saves = chunk.iter().map(|index| save_server_config_history_with(&server.app.cells.cfg, &ctx, &*objects, format!("kv {index}").into_bytes()));
+        let saves = chunk.iter().map(|index| save_server_config_history_with(HostPorts::of(server.app), &ctx, &*objects, format!("kv {index}").into_bytes()));
         for result in futures::future::join_all(saves).await {
             result.expect("save");
         }

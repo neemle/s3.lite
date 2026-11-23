@@ -2,7 +2,6 @@
 
 use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use crate::cmd::RuntimeState;
 use s3lite_types::domain::types::AccElem;
 use crate::cmd::AppState;
 use std::sync::Arc;
@@ -239,9 +238,9 @@ impl ScannerMetrics {
     }
 
     /// getCurrentPaths returns the paths currently being processed.
-    pub fn get_current_paths(&self, runtime: &RuntimeState) -> Vec<String> {
+    pub fn get_current_paths(&self, runtime: HostPorts<'_>) -> Vec<String> {
         let mut res: Vec<String> = Vec::new();
-        let prefix = format!("{}/", runtime.local_node_name.read());
+        let prefix = format!("{}/", runtime.node.local_node_name());
         for (name, object) in self.current_paths.lock().iter() {
             // We are a bit paranoid, but better miss an entry than crash.
             let strptr = object.name.load_full();
@@ -311,7 +310,7 @@ impl ScannerMetrics {
         (*self.cycle_info.lock()).as_ref().map(|ci| ci.clone())
     }
 
-    pub fn report(&self, runtime: &RuntimeState) -> admin_types::ScannerMetrics {
+    pub fn report(&self, runtime: HostPorts<'_>) -> admin_types::ScannerMetrics {
         let mut metrics = admin_types::ScannerMetrics::default();
         if let Some(cycle) = &self.get_cycle() {
             metrics.current_cycle = cycle.current;

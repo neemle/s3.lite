@@ -202,7 +202,7 @@ impl StagedContent {
             self.check_declared_size()?;
         }
         let read_options = ObjectOptions { no_decryption: crypto::SSEC.is_encrypted(&self.incoming.user_defined), ..Default::default() };
-        let (mut wrap_reader, offset, length) = new_get_object_reader(self.erasure_objects.deps.cfg, None, self.incoming.clone(), &read_options, &::http::HeaderMap::default()).await?;
+        let (mut wrap_reader, offset, length) = new_get_object_reader(self.erasure_objects.deps.host, None, self.incoming.clone(), &read_options, &::http::HeaderMap::default()).await?;
         let (read_disks, read_metadata) = self.drive_order();
         // the decode runs on a task and ends the pipe with its result (the error reaches the reader)
         let (erasure_objects, stage_bucket, stage_object, file_info) = (self.erasure_objects.clone(), self.stage_bucket.clone(), self.stage_object.clone(), self.file_info.clone());
@@ -241,7 +241,7 @@ impl ErasureObjects {
             return Ok(());
         }
         let file_info = staged.disks.iter().zip(staged.metadata).find(|(disk, _)| disk.is_some()).map(|(_, metadata)| metadata.clone()).unwrap_or_default();
-        let incoming = file_info.to_object_info(self.deps.cfg, staged.bucket, staged.object, options.versioned || options.version_suspended);
+        let incoming = file_info.to_object_info(&self.deps.host, staged.bucket, staged.object, options.versioned || options.version_suspended);
         let guard = options.replica_content_guard.clone().unwrap_or_else(|| self.default_replica_guard());
         let content = Arc::new(StagedContent {
             erasure_objects: self.clone(),

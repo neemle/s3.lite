@@ -5,7 +5,6 @@ use crate::stats::Ended;
 use http::HeaderMap;
 use s3lite_services::admin_types;
 use s3lite_services::internal::{handlers, http as xhttp};
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// Is anybody tracing S3 calls?
@@ -84,8 +83,8 @@ fn header_bytes(headers: &HeaderMap) -> isize {
 
 /// The node the request arrived at: the host of the request, the local node name in a distributed deployment.
 fn node_name(call: &Call) -> String {
-    let runtime = &call.state.cells.rt;
-    let name = if runtime.is_dist_erasure.load(Ordering::SeqCst) { runtime.local_node_name.read().clone() } else { call.head.host.clone() };
+    let runtime = call.host;
+    let name = if runtime.node.is_dist_erasure() { runtime.node.local_node_name() } else { call.head.host.clone() };
     match name.rsplit_once(':') {
         Some((host, "443" | "80")) if !host.contains(':') || (host.starts_with('[') && host.ends_with(']')) => {
             host.trim_start_matches('[').trim_end_matches(']').to_string()

@@ -115,7 +115,7 @@ pub fn parse_sse_customer_request(request_head: &ReqHead) -> Result<Vec<u8>> {
 
 
 // This function rotates old to new key.
-pub async fn rotate_key(config: &ConfigState, ctx: &Ctx, request: RotateKeyRequest<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
+pub async fn rotate_key(config: HostPorts<'_>, ctx: &Ctx, request: RotateKeyRequest<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
     let RotateKeyRequest { old_key, new_key_id, new_key, bucket, object, crypto_ctx } = request;
     let (kind, _) = crypto::is_encrypted(metadata);
     let replace_context = !crypto_ctx.is_empty();

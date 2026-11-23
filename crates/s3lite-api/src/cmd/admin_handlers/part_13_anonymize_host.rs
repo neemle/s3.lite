@@ -36,7 +36,7 @@ impl HostAnonymizer {
 
     fn of_single_server(app: &'static AppState) -> HostAnonymizer {
         let mut names = HashMap::from([(app.cells.rt.local_node_name.read().clone(), "server1".to_string())]);
-        for endpoint in get_api_endpoints(&app.cells.rt).iter().filter(|endpoint| !endpoint.is_empty()) {
+        for endpoint in get_api_endpoints(HostPorts::of(app)).iter().filter(|endpoint| !endpoint.is_empty()) {
             if let Ok(url) = xnet::parse_httpurl(endpoint) {
                 // In FS mode the drive names don't include the host.
                 // So mapping just the host should be sufficient.

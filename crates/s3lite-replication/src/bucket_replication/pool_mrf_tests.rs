@@ -55,9 +55,9 @@ fn stored(algorithm: hash::ChecksumType, kind: hash::ChecksumType, parts: i64) -
     ObjectInfo { bucket: "bucket".to_string(), name: "object".to_string(), checksum: checksum.append_to(Vec::new(), None), ..Default::default() }
 }
 
-fn config() -> &'static ConfigState {
+fn config() -> HostPorts<'static> {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    &app.cells.cfg
+    HostPorts::of(app)
 }
 
 #[tokio::test]

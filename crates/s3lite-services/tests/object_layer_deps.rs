@@ -84,7 +84,7 @@ fn the_host_ports_of_a_state_are_copies_of_references_that_see_the_state_change(
     state.cells.rt.is_tls.store(true, Ordering::SeqCst);
     *state.cells.rt.srv_port.write() = "9443".to_string();
     assert_eq!((copy.region(), copy.node.is_tls(), copy.node.srv_port()), ("eu-west-1".to_string(), true, "9443".to_string()));
-    assert!(copy.kms.is_none() && copy.dns.is_none(), "the slots are empty until the boot code installs them");
+    assert!(copy.kms.kms().is_none() && copy.dns.is_none(), "the slots are empty until the boot code installs them");
     assert!(copy.api.snapshot().permit_root_access(), "the API configuration starts with root access permitted");
 }
 

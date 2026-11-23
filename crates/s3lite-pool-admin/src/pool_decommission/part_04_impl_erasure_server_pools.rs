@@ -221,7 +221,7 @@ impl PoolWalk {
             Err(count_err) => self.record_unverified(entry, count_err, &mut err),
         }
         stop_fn(0, err.as_ref());
-        audit_log_decom(&self.pools.deps.rt, ctx, MovementAudit { api_name: "DecomDeleteObject", bucket, object: &entry.name, version_id: "" }, err.as_ref()).await;
+        audit_log_decom(self.pools.deps.host, ctx, MovementAudit { api_name: "DecomDeleteObject", bucket, object: &entry.name, version_id: "" }, err.as_ref()).await;
         if err.is_some() {
             decom_log_if(ctx, err.as_ref(), &[]);
         }
@@ -348,7 +348,7 @@ impl DecommissionEntryMove<'_> {
         if err.is_none() {
             self.candidates.push(version.clone());
         }
-        audit_log_decom(&pools.deps.rt, ctx, MovementAudit { api_name: "DecomCopyDeleteMarker", bucket, object: &version.name, version_id: &version_id }, err.as_ref()).await;
+        audit_log_decom(pools.deps.host, ctx, MovementAudit { api_name: "DecomCopyDeleteMarker", bucket, object: &version.name, version_id: &version_id }, err.as_ref()).await;
     }
 
     // Moves the data of the version, up to three times. Returns false when it failed.

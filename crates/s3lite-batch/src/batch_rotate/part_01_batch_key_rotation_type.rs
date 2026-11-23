@@ -79,14 +79,14 @@ pub fn batch_key_rotate_context(encoded: &str) -> Result<kms::Context> {
 
 impl BatchJobKeyRotateEncryption {
     // Validate validates input key rotation encryption options.
-    pub async fn ensure_valid(&self, config: &ConfigState) -> Result<()> {
+    pub async fn ensure_valid(&self, config: HostPorts<'_>) -> Result<()> {
         self.validate(config).await?;
         Ok(())
     }
 
     // validate also returns a fresh context for the actual rotation. Validation's
     // probe entry is added to a separate map, never to the object's context.
-    pub async fn validate(&self, config: &ConfigState) -> Result<kms::Context> {
+    pub async fn validate(&self, config: HostPorts<'_>) -> Result<kms::Context> {
         if self.type_ != SSES3 && self.type_ != SSEKMS {
             return Err(RequestError::InvalidArgument.into());
         }
@@ -98,7 +98,7 @@ impl BatchJobKeyRotateEncryption {
             return Ok(kms::Context::default());
         }
         let context = batch_key_rotate_context(&self.context)?;
-        if let Some(kms_client) = config.kms.as_ref() {
+        if let Some(kms_client) = config.kms.kms() {
             let mut probe = context.0.clone();
             probe.insert("s3.lite batch API".to_string(), "batchrotate".to_string()); // Context for a test key operation
             kms_client.generate_key(&mut kms::GenerateKeyRequest { name: self.key.clone(), associated_data: kms::Context(probe), ..Default::default() }).await?;

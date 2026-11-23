@@ -217,7 +217,7 @@ async fn no_drive_of_a_fresh_server_needs_healing() {
     let server = TestServer::start("bgheal-fresh").await;
     let objects = pools_of(&server);
     let pools = erasure_pools(&objects);
-    let to_heal = get_local_disks_to_heal(&pools.deps.drives, pools.deps.rt).await;
+    let to_heal = get_local_disks_to_heal(&pools.deps.drives, pools.deps.host).await;
     assert!(to_heal.is_empty());
 }
 

@@ -311,7 +311,7 @@ fn signed_request(call: Call<'_>) -> http::Request<Body> {
 /// The service shells of the boot (`wire`): created empty, filled by [`initialize`].
 fn wire(app: &'static AppState) {
     let ctx = Ctx::background();
-    init_help(&app.cells.rt);
+    init_help(HostPorts::of(app));
     metacache_of(app);
     *app.notify.notification_sys.write() = Some(new_notification_handle(app.cells.rt.endpoints.read().clone(), app));
     *app.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&ctx, app)));
@@ -320,12 +320,12 @@ fn wire(app: &'static AppState) {
     *app.cells.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
     *app.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(app)));
     *app.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&app.buckets.bucket_metadata_sys)));
-    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.cells.rt)));
+    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, HostPorts::of(app))));
     *app.buckets.bucket_sse_config_sys.write() = Some(Arc::new(*new_bucket_sse_config_sys(&app.buckets.bucket_metadata_sys)));
     install_request_auth(&app.iam);
     *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(new_bucket_object_lock_sys_over(&app.buckets.bucket_metadata_sys)));
     *app.buckets.bucket_quota_sys.write() = Some(Arc::new(new_bucket_quota_sys_over(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone(), &app.infra)));
-    *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, &app.cells.rt)));
+    *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, HostPorts::of(app))));
     init_metrics_resource(app);
     init_metrics_v2(app);
     *app.tele.console_sys.write() = Some(new_console_logger(&ctx, Box::new(std::io::sink())));

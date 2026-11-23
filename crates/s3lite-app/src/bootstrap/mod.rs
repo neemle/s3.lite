@@ -7,6 +7,7 @@
 //! fills a variable are forced here so a bad env value fails at boot, not later.
 #![warn(unused_must_use)]
 
+use s3lite_services::cmd::HostPorts;
 use s3lite_api::internal;
 use s3lite_api::prelude::Error;
 use s3lite_ctx::Ctx;
@@ -67,7 +68,7 @@ fn install_log_sinks(app: App) {
     // s3lite-hash sits at the logger's rank: hand it the sink for its internal errors.
     internal::hash::set_log_if_hook(log_hash_error);
     // s3lite-logger cannot see the HTTP layer: hand it the deployment ID, source IP and response statistics readers.
-    internal::logger::install_hooks(&app.cells.rt);
+    internal::logger::install_hooks(HostPorts::of(app));
 }
 
 /// The Go `init()` of every package and of the `cmd` files, in the order Go runs them.

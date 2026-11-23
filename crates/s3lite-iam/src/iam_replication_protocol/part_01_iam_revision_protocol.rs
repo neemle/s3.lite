@@ -50,7 +50,7 @@ pub trait IAMStoreSysIamReplicationProtocol1 {
 
 impl IAMStoreSysIamReplicationProtocol1 for IAMStoreSys {
     fn iam_revision_status(&self) -> IamRevisionStatus {
-        let mut node = self.auth.local_node_name().read().clone();
+        let mut node = self.auth.local_node_name();
         if node.is_empty() {
             node = "local".to_string();
         }

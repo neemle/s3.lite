@@ -168,7 +168,7 @@ impl RebalanceWalk {
         let moved = MovedVersions { object: ObjectRef::new(&self.bucket, &entry.name), source: self.pool_idx, versions: &moves.candidates };
         let err = self.pools.remove_moved_versions(&self.ctx, moved, &moves.expired).await.err();
         stop_fn(0, err.as_ref());
-        audit_log_rebalance(&self.pools.deps.rt, &self.ctx, MovementAudit { api_name: "Rebalance:DeleteObject", bucket: &self.bucket, object: &entry.name, version_id: "" }, err.as_ref()).await;
+        audit_log_rebalance(self.pools.deps.host, &self.ctx, MovementAudit { api_name: "Rebalance:DeleteObject", bucket: &self.bucket, object: &entry.name, version_id: "" }, err.as_ref()).await;
         if err.is_some() {
             rebalance_log_if(&self.ctx, err.as_ref(), &[]);
         }
@@ -266,7 +266,7 @@ impl RebalanceEntryMove<'_> {
             pools.update_pool_stats(self.walk.pool_idx, bucket, version);
             self.candidates.push(version.clone());
         }
-        audit_log_rebalance(&pools.deps.rt, ctx, MovementAudit { api_name: "Rebalance:DeleteMarker", bucket, object: &version.name, version_id: &version_id }, err.as_ref()).await;
+        audit_log_rebalance(pools.deps.host, ctx, MovementAudit { api_name: "Rebalance:DeleteMarker", bucket, object: &version.name, version_id: &version_id }, err.as_ref()).await;
     }
 
     // Moves the data of the version, up to three times. Returns false when it failed.

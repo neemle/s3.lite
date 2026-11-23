@@ -307,7 +307,7 @@ impl<'a> CompleteUpload<'a> {
         if kind == crypto::SSEC && checksum.checksum_type.is_set() {
             object_key = self.customer_object_key(file_info).await?;
         } else if kind == crypto::S3 || kind == crypto::S3KMS {
-            object_key = decrypt_object_meta_with(self.set.deps.cfg, &[], bucket, object, &file_info.metadata).await?;
+            object_key = decrypt_object_meta_with(self.set.deps.host, &[], bucket, object, &file_info.metadata).await?;
         }
         if object_key.len() == 32 {
             let mut key = crypto::ObjectKey::default();
@@ -326,7 +326,7 @@ impl<'a> CompleteUpload<'a> {
         if base_key.len() != 32 {
             return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey));
         }
-        decrypt_object_meta_with(self.set.deps.cfg, &base_key, self.upload.bucket, self.upload.object, &file_info.metadata).await
+        decrypt_object_meta_with(self.set.deps.host, &base_key, self.upload.bucket, self.upload.object, &file_info.metadata).await
     }
 
     /// Adds the stored parts to the file info.
@@ -534,7 +534,7 @@ impl<'a> CompleteUpload<'a> {
         stored.file_info.is_latest = true;
 
         // Success, return object info.
-        Ok(stored.file_info.to_object_info(self.set.deps.cfg, bucket, object, self.options.versioned || self.options.version_suspended))
+        Ok(stored.file_info.to_object_info(&self.set.deps.host, bucket, object, self.options.versioned || self.options.version_suspended))
     }
 
     /// Queues a heal of the object when some drives missed the rename.

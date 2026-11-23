@@ -1,8 +1,8 @@
 //! Items lowered out of `cmd/config` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
-use crate::cmd::ConfigState;
 use crate::cmd::AppState;
 use crate::cmd::AuthCtx;
 use crate::cmd::ConfigApplier;
@@ -24,11 +24,11 @@ pub use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
 // s3.lite configuration file.
 pub const SYS_CONFIG_FILE: &str = "config.json";
 
-pub async fn save_server_config_with<T: Serialize + ?Sized>(state: &ConfigState, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T) -> Result<()> {
+pub async fn save_server_config_with<T: Serialize + ?Sized>(state: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T) -> Result<()> {
     let mut data = serde_json::to_vec(cfg)?;
 
     let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
-    if let Some(kms_inst) = state.kms.read().clone() {
+    if let Some(kms_inst) = state.kms.kms() {
         data = config::encrypt_bytes(&kms_inst, &data, &kms::Context::from([
             (obj_api.sys_dirs().meta().to_string(), pathx::join(&[obj_api.sys_dirs().meta(), &config_file])),
         ])).await?;

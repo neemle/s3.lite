@@ -1,12 +1,12 @@
 //! Items lowered out of `cmd/config_current/part_02_validate_sub_sys_config` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::RuntimeState;
+use crate::cmd::HostPorts;
 use std::sync::Arc;
 use std::time::Duration;
 
 // globalRootCertStore converts globalRootCAs (DER list) into a rustls root store.
-pub fn global_root_cert_store(runtime: &RuntimeState) -> Option<Arc<rustls::RootCertStore>> {
-    let cas = runtime.root_c_as.read().clone()?;
+pub fn global_root_cert_store(runtime: HostPorts<'_>) -> Option<Arc<rustls::RootCertStore>> {
+    let cas = runtime.tls.root_cas().clone()?;
     let mut store = rustls::RootCertStore::empty();
     let ders: Vec<rustls::pki_types::CertificateDer<'static>> = cas.iter().map(|der| rustls::pki_types::CertificateDer::from(der.clone())).collect();
     store.add_parsable_certificates(ders);
@@ -14,14 +14,14 @@ pub fn global_root_cert_store(runtime: &RuntimeState) -> Option<Arc<rustls::Root
 }
 
 // globalRootCADers is globalRootCAs: the DER certificates of the trusted roots (what the etcd client verifies against).
-pub fn global_root_ca_ders(runtime: &RuntimeState) -> Option<Vec<Vec<u8>>> {
-    runtime.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
+pub fn global_root_ca_ders(runtime: HostPorts<'_>) -> Option<Vec<Vec<u8>>> {
+    runtime.tls.root_cas().clone().map(|cas| cas.iter().cloned().collect())
 }
 
 // cfgHTTPClient is the HTTP client (Go: NewHTTPTransport()) handed to config lookups.
-pub fn cfg_http_client(runtime: &RuntimeState) -> Option<reqwest::Client> {
+pub fn cfg_http_client(runtime: HostPorts<'_>) -> Option<reqwest::Client> {
     let mut builder = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).pool_idle_timeout(Duration::from_secs(60));
-    if let Some(cas) = runtime.root_c_as.read().as_ref() {
+    if let Some(cas) = runtime.tls.root_cas().as_ref() {
         for der in cas.iter() {
             if let Ok(certificate) = reqwest::Certificate::from_der(der) {
                 builder = builder.add_root_certificate(certificate);

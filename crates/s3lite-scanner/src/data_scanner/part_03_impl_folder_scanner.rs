@@ -324,7 +324,7 @@ impl<'a> FolderScan<'a> {
 
     fn audit_many_folders(&self, prefix_name: String, total_folders: usize) {
         audit_log_internal(
-            &self.scanner.svc.rt,
+            self.scanner.svc.rt,
             &Ctx::default(),
             AuditLogOptions {
                 event: "scanner:manyprefixes".to_string(),

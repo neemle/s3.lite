@@ -162,7 +162,7 @@ impl<'a> ConfigApplier<'a> {
         if error.is_none() && !dns_url.is_empty() {
             bootstrap_trace_msg(self.app, "initialize remote bucket DNS store");
             let mut options = vec![dns::authentication(dns_user, dns_pass)];
-            if let Some(rc) = global_root_cert_store(&self.app.cells.rt) {
+            if let Some(rc) = global_root_cert_store(HostPorts::of(self.app)) {
                 options.push(dns::root_c_as(rc));
             }
             match dns::new_operator_dns(&dns_url, options) {
@@ -178,7 +178,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> etcd::Config {
-        let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(&self.app.cells.rt)) {
+        let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(HostPorts::of(self.app))) {
             Ok(etcd_config) => etcd_config,
             Err(err) => {
                 config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {err}")), &[]);
@@ -202,20 +202,20 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub async fn lookup_core_dns(&self, ctx: &Ctx, etcd_cfg: &etcd::Config) {
-        let runtime = &self.app.cells.rt;
+        let host = self.host;
         let cfg = &self.app.cells.cfg;
-        if !(!runtime.domain_names.read().is_empty() && !runtime.domain_i_ps.read().is_blank() && cfg.etcd_client.read().is_some()) {
+        if !(!host.node.domain_names().is_empty() && !host.options.domain_ips().is_blank() && host.etcd.etcd_client().is_some()) {
             return;
         }
-        if cfg.dns_config.read().is_some() {
+        if host.dns.is_some() {
             // if global DNS is already configured, indicate with a warning, in case
             // users are confused.
-            config_log_if(ctx, Some(&anyhow!("DNS store is already configured with {:?}, etcd is not used for DNS store", cfg.dns_config.read().as_ref().map(|_d| "<dns store>"))), &[]);
+            config_log_if(ctx, Some(&anyhow!("DNS store is already configured with {:?}, etcd is not used for DNS store", host.dns.as_ref().map(|_d| "<dns store>"))), &[]);
             return;
         }
-        let domain_names = runtime.domain_names.read().clone();
-        let domain_i_ps: std::collections::HashSet<String> = runtime.domain_i_ps.read().iter().cloned().collect();
-        let srv_port = runtime.srv_port.read().clone();
+        let domain_names = host.node.domain_names();
+        let domain_i_ps: std::collections::HashSet<String> = host.options.domain_ips().iter().cloned().collect();
+        let srv_port = host.node.srv_port();
         let options = vec![
             dns::domain_names(domain_names.clone()),
             dns::domain_i_ps(domain_i_ps),
@@ -244,13 +244,13 @@ impl<'a> ConfigApplier<'a> {
         self.app.cells.cfg.site.write().update(site_cfg);
 
         self.app.cells.cfg.auto_encryption.store(crypto::lookup_auto_encryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
-        if self.app.cells.cfg.auto_encryption.load(Ordering::SeqCst) && self.host.kms.read().is_none() {
+        if self.app.cells.cfg.auto_encryption.load(Ordering::SeqCst) && self.host.kms.kms().is_none() {
             logger::log_fatal(&anyhow!("no KMS configured"), "S3LITE_KMS_AUTO_ENCRYPTION requires a valid KMS configuration", &[]);
         }
     }
 
     pub async fn lookup_targets(&self, ctx: &Ctx, server_config: &config::Config) {
-        let transport = cfg_http_client(&self.app.cells.rt);
+        let transport = cfg_http_client(HostPorts::of(self.app));
 
         bootstrap_trace_msg(self.app, "initialize the event notification targets");
         match notify::fetch_enabled_targets(&GLOBAL_CONTEXT.to_token(), server_config, transport.clone()).await {
@@ -280,7 +280,7 @@ impl<'a> ConfigApplier<'a> {
         };
         let counts: Vec<isize> = apply_args.drive_counts.iter().map(|x| *x as isize).collect();
         self.app.cells.cfg.api_config.init(self.app, api_config.clone(), &counts, apply_args.legacy);
-        self.app.repl.set_instance_transport(Arc::new(new_http_transport_with_timeout(&self.app.cells.rt, api_config.remote_transport_deadline.to_std_deadline())));
+        self.app.repl.set_instance_transport(Arc::new(new_http_transport_with_timeout(HostPorts::of(self.app), api_config.remote_transport_deadline.to_std_deadline())));
     }
 
     pub fn apply_compress(&self, apply_args: &ApplyArgs<'_>) -> Result<()> {
@@ -380,12 +380,12 @@ pub async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let user_agent = get_user_agent(get_srv_mode(&app.cells.rt));
+    let user_agent = get_user_agent(get_srv_mode(HostPorts::of(app)));
     for (_n, target) in logger_cfg.http.iter_mut() {
         if target.enabled {
             target.log_once_if = Some(config_log_once_console_fn());
             target.user_agent = user_agent.clone();
-            target.transport = Some(new_http_transport_with_client_certs(&app.cells.rt, &target.client_cert, &target.client_key).await);
+            target.transport = Some(new_http_transport_with_client_certs(HostPorts::of(app), &target.client_cert, &target.client_key).await);
         }
     }
     // Webhook workers outlive the bounded configuration reload.
@@ -403,12 +403,12 @@ pub async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let user_agent = get_user_agent(get_srv_mode(&app.cells.rt));
+    let user_agent = get_user_agent(get_srv_mode(HostPorts::of(app)));
     for (_n, target) in logger_cfg.audit_webhook.iter_mut() {
         if target.enabled {
             target.log_once_if = Some(config_log_once_console_fn());
             target.user_agent = user_agent.clone();
-            target.transport = Some(new_http_transport_with_client_certs(&app.cells.rt, &target.client_cert, &target.client_key).await);
+            target.transport = Some(new_http_transport_with_client_certs(HostPorts::of(app), &target.client_cert, &target.client_key).await);
         }
     }
 
@@ -430,7 +430,7 @@ pub async fn apply_audit_kafka(app: &AppState, apply_args: &ApplyArgs<'_>) {
     for (_n, target) in logger_cfg.audit_kafka.iter_mut() {
         if target.enabled {
             if target.tls.enable {
-                target.tls.root_c_as = global_root_cert_store(&app.cells.rt).map(|apply_args| (*apply_args).clone());
+                target.tls.root_c_as = global_root_cert_store(HostPorts::of(app)).map(|apply_args| (*apply_args).clone());
             }
             target.log_once = Some(config_log_once_fn());
         }

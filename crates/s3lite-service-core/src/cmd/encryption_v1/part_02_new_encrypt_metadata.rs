@@ -20,7 +20,7 @@ use s3lite_crypto::internal::kms;
 
 // set new encryption metadata from http request headers for SSE-C and generated key from KMS in the case of
 // SSE-S3
-pub async fn set_encryption_metadata(config: &ConfigState, request_head: &ReqHead, bucket: &str, object: &str, metadata: &mut HashMap<String, String>) -> Result<()> {
+pub async fn set_encryption_metadata(config: HostPorts<'_>, request_head: &ReqHead, bucket: &str, object: &str, metadata: &mut HashMap<String, String>) -> Result<()> {
     let mut key: Vec<u8> = Vec::new();
     let mut key_id = String::new();
     let mut kms_ctx = kms::Context::default();
@@ -39,7 +39,7 @@ pub async fn set_encryption_metadata(config: &ConfigState, request_head: &ReqHea
 // EncryptRequest takes the client provided content and encrypts the data
 // with the client provided key. It also marks the object as client-side-encrypted
 // and sets the correct headers.
-pub async fn encrypt_request(env: (&ConfigState, &Ctx), content: Box<dyn Read + Send>, request_head: &ReqHead, target: ObjRef<'_>, metadata: &mut HashMap<String, String>) -> Result<(Box<dyn Read + Send>, crypto::ObjectKey)> {
+pub async fn encrypt_request(env: (HostPorts<'_>, &Ctx), content: Box<dyn Read + Send>, request_head: &ReqHead, target: ObjRef<'_>, metadata: &mut HashMap<String, String>) -> Result<(Box<dyn Read + Send>, crypto::ObjectKey)> {
     let mut content = content;
     if request_head.content_length > ENCRYPT_BUFFER_THRESHOLD {
         // The encryption reads in blocks of 64KB.

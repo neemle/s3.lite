@@ -225,7 +225,7 @@ pub struct MovementAudit<'a> {
 }
 
 // Reports a call of a data movement, decommission or rebalance, to the audit log.
-pub fn audit_log_movement(runtime: &RuntimeState, ctx: &Ctx, event: &str, audit: MovementAudit<'_>, err: Option<&Error>) {
+pub fn audit_log_movement(runtime: HostPorts<'_>, ctx: &Ctx, event: &str, audit: MovementAudit<'_>, err: Option<&Error>) {
     audit_log_internal(runtime, ctx, AuditLogOptions {
         event: event.to_string(),
         api_name: audit.api_name.to_string(),
@@ -237,6 +237,6 @@ pub fn audit_log_movement(runtime: &RuntimeState, ctx: &Ctx, event: &str, audit:
     });
 }
 
-pub async fn audit_log_decom(runtime: &RuntimeState, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
+pub async fn audit_log_decom(runtime: HostPorts<'_>, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
     audit_log_movement(runtime, ctx, "decommission", audit, err);
 }

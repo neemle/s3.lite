@@ -21,8 +21,8 @@ pub const REPLACE_DIRECTIVE: &str = "REPLACE";
 
 // Validates input location is same as configured region
 // of s3.lite server.
-pub fn is_valid_location(config: &ConfigState, location: &str) -> bool {
-    let region = config.site.read().region();
+pub fn is_valid_location(config: HostPorts<'_>, location: &str) -> bool {
+    let region = config.site.snapshot().region();
     region.is_empty() || region == location
 }
 

@@ -226,7 +226,7 @@ impl ErasureObjects {
     }
 }
 
-pub fn audit_dangling_object_deletion(runtime: &RuntimeState, bucket: &str, object: &str, version_id: &str, tags: &HashMap<String, String>) {
+pub fn audit_dangling_object_deletion(runtime: HostPorts<'_>, bucket: &str, object: &str, version_id: &str, tags: &HashMap<String, String>) {
     if logger::audit_targets().is_empty() {
         return;
     }
@@ -278,7 +278,7 @@ impl ErasureObjects {
         for (index, error) in self.delete_version_on_all_disks(bucket, object, file_info).await.iter().enumerate() {
             tags.insert(format!("ddisk-{index}"), error.as_ref().map_or_else(|| "<nil>".to_string(), ToString::to_string));
         }
-        audit_dangling_object_deletion(&self.deps.rt, bucket, object, &meta.version_id, &tags);
+        audit_dangling_object_deletion(self.deps.host, bucket, object, &meta.version_id, &tags);
         Ok(meta)
     }
 

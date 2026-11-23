@@ -1,9 +1,9 @@
 //! Items lowered out of `cmd/prepare_storage` so that the crates form a DAG (services split, phase A).
 
+use s3lite_service_core::cmd::HostPorts;
 use s3lite_erasure::env::StorageOpts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::storage::StorageAPI;
-use crate::cmd::RuntimeState;
 use std::sync::Arc;
 use std::time::Duration;
 use s3lite_types::cmd::Endpoint;
@@ -33,11 +33,11 @@ use s3lite_kernel::domain::kernel::units;
 use crate::internal::logger;
 
 // var printEndpointError = func() func(Endpoint, error, bool) { ... }()
-pub fn print_endpoint_error(runtime: &RuntimeState, endpoint: &Endpoint, err: &Error, once: bool) {
+pub fn print_endpoint_error(runtime: HostPorts<'_>, endpoint: &Endpoint, err: &Error, once: bool) {
     let req_info = Arc::new(logger::ReqInfo::default());
     req_info.append_tags("endpoint", &endpoint.string());
     let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
-    let mut print_once = runtime.print_endpoint_error_state.lock();
+    let mut print_once = runtime.options.endpoint_errors().lock();
 
     let endpoint_key = endpoint.string();
     let seen_before = print_once.contains_key(&endpoint_key);

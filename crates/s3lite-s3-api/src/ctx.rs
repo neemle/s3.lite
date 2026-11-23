@@ -6,8 +6,6 @@
 //! info and parks it in the request extensions as `Prepared`; `Cx::of` picks it up so an operation sees the identity
 //! the hook resolved.
 use s3lite_services::cmd::HostPorts;
-use s3lite_services::cmd::RuntimeState;
-use s3lite_services::cmd::ConfigState;
 use crate::errors::{from_code, from_err};
 use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::ConnMeta;
@@ -94,9 +92,9 @@ impl Cx {
 
 /// The request params of an event notification: the caller the access hook recorded in the request info, the region of the
 /// site and the source of the request.
-pub(crate) fn event_params(cfg: &ConfigState, ctx: &Ctx, head: &ReqHead) -> HashMap<String, String> {
+pub(crate) fn event_params(cfg: HostPorts<'_>, ctx: &Ctx, head: &ReqHead) -> HashMap<String, String> {
     let credentials = logger::request_info(ctx).cred.get();
-    extract_req_params(&credentials, cfg.site.read().region(), head, ctx)
+    extract_req_params(&credentials, cfg.site.snapshot().region(), head, ctx)
 }
 
 /// The facts of the connection a request arrived on (peer address, TLS state), as the server put them into the request
@@ -113,10 +111,10 @@ pub(crate) fn head_of(method: &http::Method, uri: &http::Uri, headers: &http::He
     ReqHead::new(method, uri, &headers, &connection.remote, connection.tls.is_some()).with_source_trust(connection.source_trust.clone())
 }
 
-pub(crate) fn new_ctx(cfg: &ConfigState, rt: &RuntimeState, api: &str, target: (&str, &str), head: &ReqHead, id: Option<String>) -> Ctx {
+pub(crate) fn new_ctx(cfg: HostPorts<'_>, rt: HostPorts<'_>, api: &str, target: (&str, &str), head: &ReqHead, id: Option<String>) -> Ctx {
     let info = logger::ReqInfo {
-        deployment_id: rt.deployment_id(),
-        site_region: cfg.site.read().region(),
+        deployment_id: rt.node.deployment_id(),
+        site_region: cfg.site.snapshot().region(),
         request_id: id.unwrap_or_else(|| must_get_request_id(utc_now())),
         remote_host: head.remote_addr.rsplit_once(':').map(|(host, _)| host.to_string()).unwrap_or_default(),
         host: head.host.clone(),

@@ -21,7 +21,7 @@ use s3lite_hash::internal::hash;
 #[async_trait::async_trait]
 impl ObjectInfoMetaCrypt for ObjectInfo {
     // metadataDecrypter reverses metadataEncrypter.
-    fn metadata_decrypter(&self, config: &'static ConfigState, headers: &::http::HeaderMap) -> ObjectMetaDecryptFn {
+    fn metadata_decrypter(&self, config: HostPorts<'static>, headers: &::http::HeaderMap) -> ObjectMetaDecryptFn {
         let object_info = self.clone();
         let headers = headers.clone();
         Arc::new(move |base_key: String, input: Vec<u8>| {
@@ -34,7 +34,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     // decryptPartsChecksums will attempt to decrypt and decode part checksums, and save
     // only the decrypted part checksum values on ObjectInfo directly.
     // if part > 0, and we have the checksum for the part that will be returned.
-    async fn decrypt_parts_checksums(&mut self, config: &'static ConfigState, headers: &::http::HeaderMap) {
+    async fn decrypt_parts_checksums(&mut self, config: HostPorts<'static>, headers: &::http::HeaderMap) {
         let mut data = self.checksum.clone();
         if data.is_empty() {
             return;
@@ -62,7 +62,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
 
     // decryptChecksum will attempt to decrypt the ObjectInfo.Checksum, returns the decrypted value
     // An error is only returned if it was encrypted and the decryption failed.
-    async fn decrypt_checksum(&self, config: &'static ConfigState, headers: &::http::HeaderMap) -> Result<Vec<u8>> {
+    async fn decrypt_checksum(&self, config: HostPorts<'static>, headers: &::http::HeaderMap) -> Result<Vec<u8>> {
         let mut data = self.checksum.clone();
         if data.is_empty() {
             return Ok(data);
@@ -77,7 +77,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
 
     // metadataEncryptFn provides an encryption function for metadata.
     // Will return nil, nil if unencrypted.
-    async fn metadata_encrypt_fn(&self, config: &ConfigState, headers: &::http::HeaderMap) -> Result<Option<ObjectMetaEncryptFn>> {
+    async fn metadata_encrypt_fn(&self, config: HostPorts<'_>, headers: &::http::HeaderMap) -> Result<Option<ObjectMetaEncryptFn>> {
         let (kind, _) = crypto::is_encrypted(&self.user_defined);
         if kind_is(kind, &crypto::SSEC) {
             if crypto::SSE_COPY.is_requested(headers) {
@@ -106,7 +106,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     // decryptChecksums will attempt to decode checksums and return it/them if set.
     // if part > 0, and we have the checksum for the part that will be returned.
     // Returns whether the checksum (main part 0) is a multipart checksum.
-    async fn decrypt_checksums(&self, config: &'static ConfigState, part: i32, headers: &::http::HeaderMap) -> (Option<HashMap<String, String>>, bool) {
+    async fn decrypt_checksums(&self, config: HostPorts<'static>, part: i32, headers: &::http::HeaderMap) -> (Option<HashMap<String, String>>, bool) {
         let mut data = self.checksum.clone();
         if data.is_empty() {
             return (None, false);
@@ -138,7 +138,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
 
 // decryptSealedMetaWith unseals the object key of `o` (with the SSE-C customer key `key`, empty for the other kinds) and
 // decrypts `input`, which was sealed by `metadataEncrypter` under `baseKey`; `cfg` holds the KMS it unseals with.
-async fn decrypt_sealed_meta_with(config: &ConfigState, object_info: &ObjectInfo, key: &[u8], base_key: &str, input: &[u8]) -> Result<Vec<u8>> {
+async fn decrypt_sealed_meta_with(config: HostPorts<'_>, object_info: &ObjectInfo, key: &[u8], base_key: &str, input: &[u8]) -> Result<Vec<u8>> {
     let key = decrypt_object_meta_with(config, key, &object_info.bucket, &object_info.name, &object_info.user_defined).await?;
     open_sealed_meta(&key, base_key, input)
 }
@@ -151,7 +151,7 @@ fn open_sealed_meta(key: &[u8], base_key: &str, input: &[u8]) -> Result<Vec<u8>>
 // decryptObjectMetaNoHeader: `ObjectInfo::metadataDecrypter` for a caller that holds no request header, run to completion
 // (the port `MetaDecrypter` of s3lite-types is synchronous, see `ObjectInfo::decryptStoredPartsChecksumsWith`).
 // `ssecKey` is the customer key of an SSE-C object or empty.
-pub fn decrypt_object_meta_no_header(config: &ConfigState, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> Result<Vec<u8>> {
+pub fn decrypt_object_meta_no_header(config: HostPorts<'_>, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> Result<Vec<u8>> {
     if input.is_empty() {
         return Ok(input);
     }
@@ -159,14 +159,14 @@ pub fn decrypt_object_meta_no_header(config: &ConfigState, oi: &ObjectInfo, ssec
 }
 
 // The configuration state (it owns the KMS) opens the sealed checksums of the objects `ToObjectInfo` converts.
-impl s3lite_types::cmd::MetaDecrypter for ConfigState {
+impl s3lite_types::cmd::MetaDecrypter for HostPorts<'_> {
     fn decrypt_object_meta(&self, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> Result<Vec<u8>> {
-        decrypt_object_meta_no_header(self, oi, ssec_key, base_key, input)
+        decrypt_object_meta_no_header(*self, oi, ssec_key, base_key, input)
     }
 }
 
 /// Decrypts the sealed metadata `input` of the object with the key of the client; empty input stays empty.
-async fn decrypt_meta(config: &'static ConfigState, object_info: &ObjectInfo, headers: &::http::HeaderMap, (base_key, input): (&str, Vec<u8>)) -> Result<Vec<u8>> {
+async fn decrypt_meta(config: HostPorts<'static>, object_info: &ObjectInfo, headers: &::http::HeaderMap, (base_key, input): (&str, Vec<u8>)) -> Result<Vec<u8>> {
     if input.is_empty() {
         return Ok(input);
     }

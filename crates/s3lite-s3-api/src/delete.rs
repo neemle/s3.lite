@@ -2,6 +2,7 @@
 //! options (versioning, force delete, If-Match), the callbacks the object layer evaluates under its lock (replication
 //! decision, retention and governance bypass, tier sweeper), the delete itself, then the event, the replication of the
 //! delete and the sweep of the tiered copy.
+use s3lite_services::cmd::HostPorts;
 use http::HeaderMap;
 use crate::ctx::Cx;
 use crate::delete_scope::Scope;
@@ -10,7 +11,7 @@ use crate::read::access_event;
 use crate::reply::Sink;
 use anyhow::Error;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
-use s3lite_services::cmd::{ AppState, ConfigState, ObjRef,
+use s3lite_services::cmd::{ AppState, ObjRef,
     apply_replication_trust, authorize_replication_delete_with, authorize_request_with, canonicalize_e_tag, check_bucket_delete_metadata,
     del_opts, delete_object_action, evaluate_replication_trust, get_decrypted_e_tag, has_replication_request_headers, new_obj_sweeper,
     ObjSweeper, schedule_replication_delete, DeleteMarkerMTime, send_event_to, to_api_error, AuthCtx, DeletedObject, DeletedObjectReplicationInfo,
@@ -124,14 +125,14 @@ fn install_if_match(options: &mut ObjectOptions, (state, header): (&'static AppS
     let header = header.clone();
     let check: CheckPreconditionFn = Arc::new(move |oi: ObjectInfo| {
         let (header, wanted) = (header.clone(), wanted.clone());
-        Box::pin(async move { if_match_failed(&state.cells.cfg, &header, &wanted, &oi).await })
+        Box::pin(async move { if_match_failed(HostPorts::of(state), &header, &wanted, &oi).await })
     });
     options.check_precond_fn = Some(check);
 }
 
 /// A delete marker has no ETag to match, `*` needs a live object, a concrete ETag is compared with the public one (derived
 /// from the stored suffix for SSE-C/KMS objects, so a satisfiable condition is never refused for a missing key).
-pub(crate) async fn if_match_failed(config: &'static ConfigState, header: &HeaderMap, wanted: &str, oi: &ObjectInfo) -> bool {
+pub(crate) async fn if_match_failed(config: HostPorts<'static>, header: &HeaderMap, wanted: &str, oi: &ObjectInfo) -> bool {
     if oi.delete_marker {
         return true;
     }

@@ -155,8 +155,8 @@ fn require_fixed_port(dynamic_port: bool, distributed: bool, address: &str) -> B
 /// The transports to the other nodes and to the remote targets, the proxy endpoints and the forwarder over them.
 fn setup_transports(app: App, ctxt: &ServerCtxt) {
     // allow transport to be HTTP/1.1 for proxying.
-    *app.infra.internode_transport.write() = Some(new_internode_http_transport(&app.cells.rt, ctxt.max_idle_conns_per_host as i32)());
-    *app.repl.remote_target_transport.write() = Some(new_remote_target_http_transport(&app.cells.rt, false)());
+    *app.infra.internode_transport.write() = Some(new_internode_http_transport(HostPorts::of(app), ctxt.max_idle_conns_per_host as i32)());
+    *app.repl.remote_target_transport.write() = Some(new_remote_target_http_transport(HostPorts::of(app), false)());
     *app.cells.rt.proxy_endpoints.write() = get_proxy_endpoints(&app.cells.rt.endpoints.read(), app.repl.remote_target_transport.read().clone());
 
     *app.infra.forwarder.write() = Some(Arc::new(handlers::new_forwarder(handlers::Forwarder {

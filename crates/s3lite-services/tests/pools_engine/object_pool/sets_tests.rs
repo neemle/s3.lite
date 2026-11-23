@@ -38,7 +38,7 @@ fn queued_for_heal(sets: &ErasureSets, endpoint: &Endpoint) -> bool {
 
 /// What was printed about the endpoint: the errors and how many times each was counted.
 fn printed(sets: &ErasureSets, endpoint: &Endpoint) -> Option<HashMap<String, i64>> {
-    sets.deps.rt.print_endpoint_error_state.lock().get(&endpoint.string()).cloned()
+    sets.deps.host.options.endpoint_errors().lock().get(&endpoint.string()).cloned()
 }
 
 /// `names` of the objects that hash to the set.

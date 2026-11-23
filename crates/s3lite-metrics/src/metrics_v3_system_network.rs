@@ -1,8 +1,8 @@
 //! PORT OF go-src/cmd/metrics-v3-system-network.go (61 lines)
 #![warn(unused_must_use)]
 
+use s3lite_service_core::cmd::HostPorts;
 use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::RuntimeState;
 use s3lite_service_core::cmd::TeleState;
 use s3lite_service_core::cmd::MetricValues;
 use s3lite_service_core::cmd::MetricsCache;
@@ -38,10 +38,10 @@ pub(crate) static INTERNODE_RECV_BYTES_TOTAL_MD: LazyLock<MetricDescriptor> = La
 /// loadNetworkInternodeMetrics - reads internode network metrics.
 ///
 /// This is a `MetricsLoaderFn`.
-pub(crate) fn load_network_internode_metrics(rt: &RuntimeState, tele: &TeleState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_network_internode_metrics(rt: HostPorts<'_>, tele: &TeleState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let conn_stats = tele.conn_stats.to_server_conn_stats();
     let rpc_stats = rest::get_rpc_stats();
-    if rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if rt.node.is_dist_erasure() {
         metrics.set(INTERNODE_ERRORS_TOTAL, rpc_stats.errs as f64, &[]);
         metrics.set(INTERNODE_DIAL_ERRORS_TOTAL, rpc_stats.dial_errs as f64, &[]);
         metrics.set(INTERNODE_DIAL_AVG_TIME_NANOS, rpc_stats.dial_avg_duration as f64, &[]);

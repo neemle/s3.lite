@@ -7,7 +7,7 @@ use crate::cmd::BucketVersioningSys;
 
 
 /// NewBucketVersioningSys - creates new versioning system.
-pub fn new_bucket_versioning_sys_over(metadata: BucketMetaSlot, runtime: &'static RuntimeState) -> BucketVersioningSys {
+pub fn new_bucket_versioning_sys_over(metadata: BucketMetaSlot, runtime: HostPorts<'static>) -> BucketVersioningSys {
     BucketVersioningSys { meta: metadata, rt: runtime }
 }
 

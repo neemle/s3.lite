@@ -146,7 +146,7 @@ pub(crate) fn internode_surface(app: &'static AppState, endpoint_server_pools: E
 
     let storage = register_storage_rest_handlers(app, endpoint_server_pools, &common_grid);
     let peer = register_peer_rest_handlers(app, &common_grid);
-    register_bootstrap_rest_handlers(&app.cells.rt, &common_grid);
+    register_bootstrap_rest_handlers(HostPorts::of(app), &common_grid);
     register_lock_rest_handlers(app, &lock_grid);
     let router = storage
         .merge(peer)

@@ -14,7 +14,7 @@ impl NotificationSys {
             Box::pin(async move {
                 match client.local_storage_info(&ctx, metrics).await {
                     Ok(info) => info,
-                    Err(_) => StorageInfo { disks: get_offline_disks(&client.host.string(), &deps.runtime.endpoints.read()), ..Default::default() },
+                    Err(_) => StorageInfo { disks: get_offline_disks(&client.host.string(), &deps.runtime.node.endpoints()), ..Default::default() },
                 }
             })
         }).await;
@@ -37,7 +37,7 @@ impl NotificationSys {
             Box::pin(async move {
                 let info = match client.server_info(&ctx, metrics).await {
                     Ok(info) => info,
-                    Err(_) => offline_server_properties(&deps.runtime.endpoints.read(), client.host.string()),
+                    Err(_) => offline_server_properties(&deps.runtime.node.endpoints(), client.host.string()),
                 };
                 ctx.cancel();
                 info

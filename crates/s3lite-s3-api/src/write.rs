@@ -2,7 +2,6 @@
 //! the legacy helpers read it, the caller, the replication trust of the request, the PUT-style authorization (request tags,
 //! retention and legal-hold permissions) and the default bucket encryption.
 use s3lite_services::cmd::HostPorts;
-use s3lite_services::cmd::RuntimeState;
 use s3lite_services::cmd::ReqHead;
 use crate::access::Caller;
 use crate::ctx::Cx;
@@ -48,9 +47,9 @@ pub(crate) struct Write {
 }
 
 /// SSE-C keys travel in request headers: they are accepted over TLS only.
-fn refuse_insecure_ssec(rt: &RuntimeState, head: &ReqHead) -> S3Result<()> {
+fn refuse_insecure_ssec(rt: HostPorts<'_>, head: &ReqHead) -> S3Result<()> {
     let ssec = crypto::SSEC.is_requested(&head.headers) || crypto::SSE_COPY.is_requested(&head.headers);
-    if ssec && !rt.is_tls.load(Ordering::SeqCst) {
+    if ssec && !rt.node.is_tls() {
         return Err(from_code(ERR_INSECURE_SSE_CUSTOMER_REQUEST));
     }
     Ok(())
@@ -61,7 +60,7 @@ impl Write {
         let context = Cx::of(request);
         let head = (*context.head).clone();
         let state = context.state;
-        refuse_insecure_ssec(&state.cells.rt, &head)?;
+        refuse_insecure_ssec(HostPorts::of(state), &head)?;
         let caller = request.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
         Ok(Write { host: context.host, cx: context, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
     }

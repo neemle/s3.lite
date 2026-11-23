@@ -107,10 +107,10 @@ fn a_path_is_a_file_only_when_it_names_one() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_transports_of_a_configuration_are_built_with_or_without_a_client_certificate() {
     let app = AppState::new();
-    let _internode = new_internode_http_transport(&app.cells.rt, 4)();
-    let _plain = new_http_transport_with_client_certs(&app.cells.rt, "", "").await;
-    let _half = new_http_transport_with_client_certs(&app.cells.rt, "/no/such/cert.pem", "").await;
-    let _unreadable = new_http_transport_with_client_certs(&app.cells.rt, "/no/such/cert.pem", "/no/such/key.pem").await;
+    let _internode = new_internode_http_transport(HostPorts::of(&app), 4)();
+    let _plain = new_http_transport_with_client_certs(HostPorts::of(&app), "", "").await;
+    let _half = new_http_transport_with_client_certs(HostPorts::of(&app), "/no/such/cert.pem", "").await;
+    let _unreadable = new_http_transport_with_client_certs(HostPorts::of(&app), "/no/such/cert.pem", "/no/such/key.pem").await;
 }
 
 #[test]

@@ -66,15 +66,15 @@ impl AdminAPIHandlers {
     }
 }
 
-pub(crate) fn get_tls_info(rt: &'static RuntimeState) -> admin_types::TLSInfo {
+pub(crate) fn get_tls_info(rt: HostPorts<'static>) -> admin_types::TLSInfo {
     let mut tls_info = admin_types::TLSInfo {
-        tls_enabled: rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
+        tls_enabled: rt.node.is_tls(),
         certs: Vec::new(),
         ..Default::default()
     };
 
-    if rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
-        for der in rt.public_certs.read().iter() {
+    if rt.node.is_tls() {
+        for der in rt.tls.public_certs().iter() {
             let summary = match s3lite_tlskit::summarize(der) {
                 Ok(summary) => summary,
                 Err(_) => continue,
@@ -139,8 +139,8 @@ pub(crate) fn fetch_lambda_info(notify: &'static NotifyState) -> Vec<HashMap<Str
 }
 
 // fetchKMSStatus fetches KMS-related status information for all instances
-pub(crate) async fn fetch_kms_status(cfg: &'static ConfigState, ctx: &Ctx) -> Vec<admin_types::KMS> {
-    let Some(kms) = cfg.kms.read().clone() else {
+pub(crate) async fn fetch_kms_status(cfg: HostPorts<'static>, ctx: &Ctx) -> Vec<admin_types::KMS> {
+    let Some(kms) = cfg.kms.kms() else {
         return Vec::new();
     };
     let stat = match kms.status().await {

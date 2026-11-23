@@ -1,5 +1,6 @@
 //! The counters and latencies of the data scanner: what each kind of measurement adds, what the report of the admin API shows,
 //! and the bounds of the lookups.
+use s3lite_service_core::cmd::HostPorts;
 use s3lite_time::Timestamp;
 use crate::cmd::AppState;
 use s3lite_types::reloc::usage_cache::CurrentScannerCycle;
@@ -80,7 +81,7 @@ fn the_paths_the_drives_are_scanning_come_and_go_with_their_updaters() {
     let (other_update, other_finish) = metrics.current_path_updater("/drive2", "other");
     assert_eq!(metrics.active_drives(), 2);
     update("bucket/dir");
-    let mut paths = metrics.get_current_paths(&app.cells.rt);
+    let mut paths = metrics.get_current_paths(HostPorts::of(&app));
     paths.sort();
     assert_eq!(paths, ["node1/drive1/bucket/dir", "node1/drive2/other"]);
     other_update("other/x");
@@ -94,13 +95,13 @@ fn the_report_lists_the_cycle() {
     let app = AppState::new();
     let metrics = ScannerMetrics::default();
     assert!(metrics.get_cycle().is_none());
-    assert_eq!(metrics.report(&app.cells.rt).current_cycle, 0);
+    assert_eq!(metrics.report(HostPorts::of(&app)).current_cycle, 0);
 
     let cycle = CurrentScannerCycle { current: 4, next: 5, started: Timestamp::now(), cycle_completed: vec![Timestamp::now()] };
     metrics.set_cycle(Some(&cycle));
     assert_eq!(metrics.get_cycle().unwrap().current, 4);
 
-    let report = metrics.report(&app.cells.rt);
+    let report = metrics.report(HostPorts::of(&app));
     assert_eq!(report.current_cycle, 4);
     assert_eq!(report.cycles_completed_at.len(), 1);
     metrics.set_cycle(None);
@@ -116,7 +117,7 @@ fn the_report_lists_the_active_paths_and_the_operations_that_happened() {
     let (update, _finish) = metrics.current_path_updater("/drive1", "bucket");
     update("bucket/dir");
 
-    let report = metrics.report(&app.cells.rt);
+    let report = metrics.report(HostPorts::of(&app));
     assert_eq!(report.life_time_ops.get("ApplyAll"), Some(&1));
     assert!(report.last_minute.actions.contains_key("ApplyAll"));
     assert_eq!(report.life_time_ilm.values().copied().sum::<u64>(), 3);

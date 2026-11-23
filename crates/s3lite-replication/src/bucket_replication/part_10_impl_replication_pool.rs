@@ -186,7 +186,7 @@ pub struct ProxyResult {
 
 /// get Reader from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxy_get_to_replication_target(config: &'static ConfigState, replication: &ReplState, request: &ProxyRequest<'_>, range: Option<&HTTPRangeSpec>, headers: ::http::HeaderMap) -> (Option<GetObjectReader>, ProxyResult, Option<Error>) {
+pub async fn proxy_get_to_replication_target(config: HostPorts<'static>, replication: &ReplState, request: &ProxyRequest<'_>, range: Option<&HTTPRangeSpec>, headers: ::http::HeaderMap) -> (Option<GetObjectReader>, ProxyResult, Option<Error>) {
     let (client, object_info, proxy) = proxy_head_to_rep_target(replication, request, range).await;
     if !proxy.proxy {
         return (None, proxy, None);
@@ -200,7 +200,7 @@ pub async fn proxy_get_to_replication_target(config: &'static ConfigState, repli
 
 /// The read of an object from the replication target that has it.
 struct ProxiedRead<'a> {
-    config: &'static ConfigState,
+    config: HostPorts<'static>,
     request: &'a ProxyRequest<'a>,
     range: Option<&'a HTTPRangeSpec>,
     headers: ::http::HeaderMap,

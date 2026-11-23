@@ -215,7 +215,7 @@ impl ErasureServerPools {
         if self.sys().is_meta_bucket(bucket) {
             let mut metadata = new_bucket_metadata(bucket);
             metadata.set_created_at(options.created_at);
-            if let Err(error) = metadata.save(self.deps.cfg, &Ctx::background(), &obj_api).await {
+            if let Err(error) = metadata.save(self.deps.host, &Ctx::background(), &obj_api).await {
                 return Err(to_object_err(error, &[bucket]));
             }
             self.deps.buckets.bucket_metadata_sys.set(bucket, metadata);
@@ -254,7 +254,7 @@ impl ErasureServerPools {
         if options.versioning_enabled {
             enable_peer_bucket_versioning(&mut metadata, options.lock_enabled)?;
         }
-        metadata.save(self.deps.cfg, &bg_context(&ctx), &obj_api).await?;
+        metadata.save(self.deps.host, &bg_context(&ctx), &obj_api).await?;
         self.deps.buckets.bucket_metadata_sys.set(&bucket, metadata);
         Ok(())
     }

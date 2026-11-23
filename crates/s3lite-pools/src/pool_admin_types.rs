@@ -19,7 +19,7 @@ impl RebalanceMetrics {
     pub fn log(&self, deps: &ObjectLayerDeps, metric: RebalanceMetric, pool_idx: usize, paths: &[String]) -> StopFn {
         let start_time = Timestamp::now();
         let paths: Vec<String> = paths.to_vec();
-        let (runtime, tele) = (deps.rt, deps.tele);
+        let (runtime, tele) = (deps.host, deps.tele);
         Box::new(move |size: i64, err: Option<&Error>| {
             let duration = (Timestamp::now() - start_time).to_std().unwrap_or_default();
             if tele.trace.num_subscribers(admin_types::TRACE_REBALANCE) > 0 {
@@ -93,11 +93,11 @@ pub struct RebalanceStep<'a> {
     size: i64,
 }
 
-fn rebalance_trace(runtime: &RuntimeState, step: RebalanceStep<'_>) -> admin_types::TraceInfo {
+fn rebalance_trace(runtime: HostPorts<'_>, step: RebalanceStep<'_>) -> admin_types::TraceInfo {
     admin_types::TraceInfo {
         trace_type: admin_types::TRACE_REBALANCE,
         time: step.start_time,
-        node_name: runtime.local_node_name.read().clone(),
+        node_name: runtime.node.local_node_name(),
         func_name: format!("rebalance.{} (pool-id={})", step.metric.string(), step.pool_idx),
         duration: step.duration,
         path: step.path.to_string(),

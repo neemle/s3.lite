@@ -59,9 +59,7 @@ pub struct ObjectLayerDeps {
     /// The replication state (bucket targets).
     pub repl: &'static ReplState,
     /// Topology and mode flags of the node (endpoints, node name, distributed / erasure switches).
-    pub rt: &'static RuntimeState,
-    /// The reloadable configuration the engine reads (storage class, api, drive config).
-    pub cfg: &'static ConfigState,
+    pub host: HostPorts<'static>,
     /// The process facts of the node the engine reads (name, deployment id, mode, endpoints), as the narrow ports.
     pub node: &'static dyn s3lite_ports::hubs::node::NodeFacts,
     /// Where the engine records the deployment id it reads from the format of the drives.
@@ -135,7 +133,7 @@ impl ObjectLayerDeps {
             shared_lock_timeout: new_shared_lock_timeout(),
             xl: Arc::new(DefaultXlStorageHost::new()),
             metacache: MetacacheManager::new(Arc::new(DefaultMetacacheHost)),
-            rt: &a.cells.rt, cfg: &a.cells.cfg, node: &a.cells.rt, deployment: &a.cells.rt, storage_class: a.cells.cfg.storage_class.view(), drive_config: a.cells.cfg.drive_config.view(), api_config: a.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &a.tele, life: &a.life, infra: &a.infra,
+            host: HostPorts::of(a), node: &a.cells.rt, deployment: &a.cells.rt, storage_class: a.cells.cfg.storage_class.view(), drive_config: a.cells.cfg.drive_config.view(), api_config: a.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &a.tele, life: &a.life, infra: &a.infra,
             buckets: &a.buckets, ilm: &a.ilm, notify: &a.notify, tiers: &a.tiers, repl: &a.repl,
             sys: sys_dirs,
             app: a,
@@ -145,6 +143,6 @@ impl ObjectLayerDeps {
 
 impl<'a> From<&'a ObjectLayerDeps> for BootTrace<'a> {
     fn from(deps: &'a ObjectLayerDeps) -> Self {
-        Self { tele: deps.tele, rt: deps.rt }
+        Self { tele: deps.tele, rt: deps.host }
     }
 }

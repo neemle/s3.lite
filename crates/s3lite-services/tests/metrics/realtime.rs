@@ -123,7 +123,7 @@ async fn the_report_has_a_json_form_that_reads_back_and_a_legacy_form_for_the_ad
 #[tokio::test(flavor = "multi_thread")]
 async fn a_single_node_has_no_remote_metrics_and_merging_reports_adds_the_hosts() {
     let server = node("metrics-rt-remote").await;
-    let remote = collect_remote_metrics(&server.app.notify, &server.app.cells.rt, &Ctx::background(), admin_types::METRICS_DISK, &CollectMetricsOpts::default()).await;
+    let remote = collect_remote_metrics(&server.app.notify, HostPorts::of(server.app), &Ctx::background(), admin_types::METRICS_DISK, &CollectMetricsOpts::default()).await;
     assert!(remote.by_host.is_empty() && remote.realtime_metrics.by_disk.is_empty());
     let mut all = collect(&server, admin_types::METRICS_DISK, &CollectMetricsOpts::default()).await;
     let mut other = RealtimeMetrics::default();
@@ -144,7 +144,7 @@ async fn a_server_that_listens_on_all_interfaces_reports_under_the_name_of_its_n
 async fn a_distributed_node_without_peers_has_no_remote_metrics() {
     let server = node("metrics-rt-dist").await;
     server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
-    let remote = collect_remote_metrics(&server.app.notify, &server.app.cells.rt, &Ctx::background(), admin_types::METRICS_DISK, &CollectMetricsOpts::default()).await;
+    let remote = collect_remote_metrics(&server.app.notify, HostPorts::of(server.app), &Ctx::background(), admin_types::METRICS_DISK, &CollectMetricsOpts::default()).await;
     server.app.cells.rt.is_dist_erasure.store(false, std::sync::atomic::Ordering::SeqCst);
     assert!(remote.by_host.is_empty());
 }

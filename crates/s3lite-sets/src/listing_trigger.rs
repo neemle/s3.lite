@@ -7,13 +7,13 @@ use s3lite_ctx::Ctx;
 // It returns true if the listing is non-versioned and the given object is expired.
 pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
     let versioned = options.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&entry.name));
-    let Some(skip) = latest_is_expired(&app.cells.cfg, ctx, options, entry, versioned) else { return false };
+    let Some(skip) = latest_is_expired(HostPorts::of(app), ctx, options, entry, versioned) else { return false };
 
     let Ok(file_versions) = entry.file_info_versions(&options.bucket) else { return skip };
 
     // Expire all versions if needed, if not attempt to queue for replication.
     for version in file_versions.versions.iter() {
-        let object_info = version.to_object_info(&app.cells.cfg, &options.bucket, &entry.name, versioned);
+        let object_info = version.to_object_info(&HostPorts::of(app), &options.bucket, &entry.name, versioned);
 
         if queue_expiry(&app.ilm, ctx, options, &object_info) {
             continue;
@@ -26,7 +26,7 @@ pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, options: &List
 
 // Whether the lifecycle rules delete the latest version of a listed entry (a restored copy aside): such an entry is
 // left out of a regular, unversioned listing. None when the entry cannot be decoded, which ends the whole trigger.
-fn latest_is_expired(cfg: &ConfigState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry, versioned: bool) -> Option<bool> {
+fn latest_is_expired(cfg: HostPorts<'_>, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry, versioned: bool) -> Option<bool> {
     // skip latest object from listing only for regular
     // listObjects calls, versioned based listing cannot
     // filter out between versions 'obj' cannot be truncated
@@ -36,7 +36,7 @@ fn latest_is_expired(cfg: &ConfigState, ctx: &Ctx, options: &ListPathOptions, en
         return Some(false);
     }
     let file_info = entry.file_info(&options.bucket).ok()?;
-    let object_info = file_info.to_object_info(cfg, &options.bucket, &entry.name, versioned);
+    let object_info = file_info.to_object_info(&cfg, &options.bucket, &entry.name, versioned);
     let Some(lifecycle) = &options.lifecycle else { return Some(false) };
     let action = trigger_block_on(eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), object_info)).action;
     Some(action.delete() && !action.delete_restored())

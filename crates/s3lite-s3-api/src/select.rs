@@ -2,6 +2,7 @@
 //! policies could depend on), the read lock the engine keeps for the whole evaluation, the stored info with its tags, the
 //! request handed to the engine (the typed request of s3s is serialized back to the XML the engine parses), the SSE
 //! headers, and the evaluation on its own task whose frames reach the client as typed events.
+use s3lite_services::cmd::HostPorts;
 use http::HeaderMap;
 use crate::errors::from_err;
 use crate::frames::FrameDecoder;
@@ -49,7 +50,7 @@ pub(crate) async fn select_object_content(
     let mut object_info = stat(&reader, &held.ctx()).await?;
     reader.authorize_existing(&object_info.user_tags).await?;
     reader.filter_lock(&mut object_info).await;
-    if let (_, Some(error)) = decrypt_object_info((&reader.cx.state.cells.cfg, &reader.cx.ctx), &mut object_info, Some(&reader.cx.head)).await {
+    if let (_, Some(error)) = decrypt_object_info((HostPorts::of(reader.cx.state), &reader.cx.ctx), &mut object_info, Some(&reader.cx.head)).await {
         return Err(reader.cx.fail(&error));
     }
     let mut sink = Sink::default();

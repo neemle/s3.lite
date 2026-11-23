@@ -247,7 +247,7 @@ impl ErasureServerPools {
         let mut copies: Vec<PoolObjInfo> = Vec::new();
         for (pool, versions) in pool_versions.iter().enumerate() {
             for file_info in versions {
-                copies.push(PoolObjInfo { index: pool, obj_info: file_info.to_object_info(self.deps.cfg, bucket, object, versioned), ..Default::default() });
+                copies.push(PoolObjInfo { index: pool, obj_info: file_info.to_object_info(&self.deps.host, bucket, object, versioned), ..Default::default() });
             }
         }
         // Each pool lists its versions newest first. On equal times the lower

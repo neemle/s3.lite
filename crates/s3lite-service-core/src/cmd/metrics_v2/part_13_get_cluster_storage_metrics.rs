@@ -90,7 +90,7 @@ pub fn get_kms_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -
 
     mg.register_read(app, move |_ctx: Ctx| async move {
         let desc = MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_ONLINE, "Reports whether the KMS is online (1) or offline (0)".to_string(), GAUGE_METRIC);
-        let kms = host.kms.read().clone().unwrap();
+        let kms = host.kms.kms().unwrap();
         // The KMS answers its metrics from its own counters: a KMS that answers is online.
         let online = kms.metrics().await.is_ok();
         vec![MetricV2::of(desc, f64::from(u8::from(online)))]
@@ -132,7 +132,7 @@ pub fn get_kms_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc
 
     mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(4);
-        let kms = host.kms.read().clone().unwrap();
+        let kms = host.kms.kms().unwrap();
         let metric = kms.metrics().await.unwrap_or_default();
         metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_SUCCESS, "Number of KMS requests that succeeded".to_string(), COUNTER_METRIC), metric.req_ok as f64));
         metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_ERROR, "Number of KMS requests that failed due to some error. (HTTP 4xx status code)".to_string(), COUNTER_METRIC), metric.req_err as f64));

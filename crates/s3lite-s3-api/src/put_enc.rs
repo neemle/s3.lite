@@ -1,5 +1,6 @@
 //! Server-side encryption of a PutObject: SSE-S3 / SSE-KMS / SSE-C wraps the hash reader into the encrypting reader, seals
 //! the key into the metadata and the ETag; the reply echoes the SSE parameters.
+use s3lite_services::cmd::HostPorts;
 use http::HeaderMap;
 use crate::chain::{seal_options_index, ArcHashRead, Chain};
 use crate::put::Pipeline;
@@ -28,7 +29,7 @@ pub(crate) async fn encrypt(
     }
     check_combination(writer)?;
     let content = Box::new(ArcHashRead(pipe.hash.clone()));
-    let (reader, key) = encrypt_request((&writer.state.cells.cfg, &writer.cx.ctx), content, &writer.head, ObjRef { bucket: &writer.bucket, object: &writer.key }, metadata).await.map_err(|error| writer.fail(&error))?;
+    let (reader, key) = encrypt_request((HostPorts::of(writer.state), &writer.cx.ctx), content, &writer.head, ObjRef { bucket: &writer.bucket, object: &writer.key }, metadata).await.map_err(|error| writer.fail(&error))?;
     let sealed_size = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
     // the encrypted bytes are not verified: the content was, one stage earlier
     let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();

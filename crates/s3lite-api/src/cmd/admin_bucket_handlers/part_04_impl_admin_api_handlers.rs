@@ -297,7 +297,7 @@ impl BucketMetadataImport {
     /// Checks that the KMS is there and, when a key is named, that it can be used.
     async fn probe_kms_key(&self, key_name: String) -> Result<()> {
         // Return error if KMS is not initialized
-        let Some(kms_service) = self.host.kms.as_ref() else {
+        let Some(kms_service) = self.host.kms.kms() else {
             return Err(anyhow!("{}", ERROR_CODES[&ERR_KMS_NOT_CONFIGURED].description));
         };
         if key_name.is_empty() {

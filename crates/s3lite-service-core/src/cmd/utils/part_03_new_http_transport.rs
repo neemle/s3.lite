@@ -23,7 +23,7 @@ use super::*;
 pub const DEFAULT_DIAL_TIMEOUT: Duration = Duration::from_secs(5);
 
 // NewHTTPTransportWithTimeout allows setting a timeout.
-pub fn new_http_transport_with_timeout(runtime: &RuntimeState, timeout: Duration) -> xhttp::Transport {
+pub fn new_http_transport_with_timeout(runtime: HostPorts<'_>, timeout: Duration) -> xhttp::Transport {
     xhttp::ConnSettings {
         dial_timeout: DEFAULT_DIAL_TIMEOUT,
         cipher_suites: crypto::tls_ciphers_backward_compatible(),
@@ -35,7 +35,7 @@ pub fn new_http_transport_with_timeout(runtime: &RuntimeState, timeout: Duration
 
 // NewRemoteTargetHTTPTransport returns a new http configuration
 // used while communicating with the remote replication targets.
-pub fn new_remote_target_http_transport(runtime: &RuntimeState, insecure: bool) -> Box<dyn Fn() -> Arc<xhttp::Transport> + Send + Sync> {
+pub fn new_remote_target_http_transport(runtime: HostPorts<'_>, insecure: bool) -> Box<dyn Fn() -> Arc<xhttp::Transport> + Send + Sync> {
     xhttp::ConnSettings {
         cipher_suites: crypto::tls_ciphers_backward_compatible(),
         enable_http2: false,
@@ -102,7 +102,7 @@ pub fn new_context(app: &AppState, base: &Ctx, head: &ReqHead, vars: &HashMap<St
         deployment_id: app.cells.rt.deployment_id(),
         request_id: req_id.to_string(),
         remote_host: handlers::get_source_ip(&head.source()),
-        host: get_host_name(&app.cells.rt, &head.host),
+        host: get_host_name(HostPorts::of(app), &head.host),
         site_region: app.cells.cfg.site.read().region(),
         user_agent: head.value("User-Agent"),
         api: api.to_string(),
@@ -158,13 +158,13 @@ pub fn lcp(strs: &[String], pre: bool) -> String {
 }
 
 // Returns the mode in which s3.lite is running
-pub fn get_srv_mode(runtime: &RuntimeState) -> String {
-    use std::sync::atomic::Ordering::SeqCst;
-    if runtime.is_dist_erasure.load(SeqCst) {
+pub fn get_srv_mode(runtime: HostPorts<'_>) -> String {
+    
+    if runtime.node.is_dist_erasure() {
         GLOBAL_SRV_MODE_DIST_ERASURE.to_string()
-    } else if runtime.is_erasure.load(SeqCst) {
+    } else if runtime.node.is_erasure() {
         GLOBAL_SRV_MODE_ERASURE.to_string()
-    } else if runtime.is_erasure_sd.load(SeqCst) {
+    } else if runtime.node.is_erasure_sd() {
         GLOBAL_SRV_MODE_ERASURE_SD.to_string()
     } else {
         GLOBAL_SRV_MODE_FS.to_string()
@@ -176,8 +176,8 @@ pub fn iam_policy_claim_name_sa() -> String {
 }
 
 // Helper method to return total number of nodes in cluster
-pub fn total_node_count(runtime: &RuntimeState) -> usize {
-    let mut total_nodes_count = runtime.endpoints.read().hostnames().len();
+pub fn total_node_count(runtime: HostPorts<'_>) -> usize {
+    let mut total_nodes_count = runtime.node.endpoints().hostnames().len();
     if total_nodes_count == 0 {
         total_nodes_count = 1; // For standalone erasure coding
     }
@@ -198,14 +198,14 @@ pub struct AuditLogOptions {
 }
 
 // sends audit logs for internal subsystem activity
-pub fn audit_log_internal(runtime: &RuntimeState, ctx: &Ctx, mut options: AuditLogOptions) {
+pub fn audit_log_internal(runtime: HostPorts<'_>, ctx: &Ctx, mut options: AuditLogOptions) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if logger::audit_targets().is_empty() {
         return;
     }
 
-    let mut entry = audit::new_entry(&runtime.deployment_id());
+    let mut entry = audit::new_entry(&runtime.node.deployment_id());
     entry.trigger = options.event.clone();
     entry.event = options.event.clone();
     entry.error = options.error.clone();

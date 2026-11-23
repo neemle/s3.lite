@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/consolelogger` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::cmd::RuntimeState;
 use std::sync::Arc;
 use anyhow::Result;
 use s3lite_ctx::Ctx;
@@ -76,13 +76,13 @@ impl HTTPConsoleLoggerSys {
     }
 
     /// SetNodeName - sets the node name if any after distributed setup has initialized
-    pub fn set_node_name(&self, runtime: &RuntimeState) -> Result<()> {
-        if !runtime.is_dist_erasure.load(Ordering::SeqCst) {
+    pub fn set_node_name(&self, runtime: HostPorts<'_>) -> Result<()> {
+        if !runtime.node.is_dist_erasure() {
             *self.node_name.lock() = String::new();
             return Ok(());
         }
 
-        *self.node_name.lock() = xnet::parse_host(&runtime.local_node_name.read())?.name;
+        *self.node_name.lock() = xnet::parse_host(&runtime.node.local_node_name())?.name;
         Ok(())
     }
 

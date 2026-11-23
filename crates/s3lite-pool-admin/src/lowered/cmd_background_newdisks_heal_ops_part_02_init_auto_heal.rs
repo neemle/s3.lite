@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/background_newdisks_heal_ops/part_02_init_auto_heal` so that the crates form a DAG (services split, phase A).
 
+use s3lite_service_core::cmd::HostPorts;
 use crate::global_heal::ErasureObjectsGlobalHeal1;
 use s3lite_heal::HealSlots;
 use crate::cmd::{DataUsageCacheIO, DataUsageCacheUsage};
@@ -7,7 +8,6 @@ use crate::cmd::HealingTrackerPersist;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
-use crate::cmd::RuntimeState;
 use std::sync::Arc;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_types::cmd::BucketInfo;
@@ -59,7 +59,7 @@ pub async fn init_auto_heal(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
     let heal = pools.deps.heal;
     init_background_healing(pools.deps.app, ctx, obj_api.clone()).await; // start quick background healing
     if env::get_value("_S3LITE_AUTO_DRIVE_HEALING", config::ENABLE_ON) == config::ENABLE_ON {
-        heal.background_heal_state().push_heal_local_disks(&get_local_disks_to_heal(&pools.deps.drives, pools.deps.rt).await);
+        heal.background_heal_state().push_heal_local_disks(&get_local_disks_to_heal(&pools.deps.drives, pools.deps.host).await);
         spawn_disk_monitor(ctx, obj_api.clone());
     }
     spawn_mrf_routines(ctx, obj_api.clone(), pools);
@@ -90,7 +90,7 @@ pub fn spawn_mrf_routines(ctx: &Ctx, _obj_api: Arc<dyn ObjectLayer>, pools: &Era
     });
 }
 
-pub async fn get_local_disks_to_heal(drives: &LocalDrives, runtime: &RuntimeState) -> Endpoints {
+pub async fn get_local_disks_to_heal(drives: &LocalDrives, runtime: HostPorts<'_>) -> Endpoints {
     let mut disks_to_heal: Vec<Endpoint> = Vec::new();
     let local_drives = drives.snapshot();
     for disk in local_drives.iter().flatten() {
@@ -105,7 +105,7 @@ pub async fn get_local_disks_to_heal(drives: &LocalDrives, runtime: &RuntimeStat
                 disks_to_heal.push(disk.endpoint());
             }
     }
-    if disks_to_heal.len() == runtime.endpoints.read().n_endpoints() {
+    if disks_to_heal.len() == runtime.node.endpoints().n_endpoints() {
         // When all disks == all command line endpoints
         // this is a fresh setup, no need to trigger healing.
         return Endpoints::default();
@@ -334,7 +334,7 @@ pub fn spawn_fresh_disk_healing(ctx: Ctx, erasure_server_pools: Arc<ErasureServe
                 let timed_out = s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some();
                 let canceled = error_chain_has(&error, "context canceled");
                 if !canceled && !timed_out && !s3lite_errkit::has(&error, &AutoHealError::RetryHealing) {
-                    print_endpoint_error(erasure_server_pools.deps.rt, &disk, &error, false);
+                    print_endpoint_error(erasure_server_pools.deps.host, &disk, &error, false);
                 }
             }
         }

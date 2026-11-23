@@ -134,7 +134,7 @@ async fn a_call_without_reply_statistics_reports_unknown_output() {
 fn the_logger_reads_the_deployment_id_and_the_version_of_the_node() {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     app.cells.rt.deployment_id_ptr.store(Some(Arc::new("deployment-7".to_string())));
-    logger::install_hooks(&app.cells.rt);
+    logger::install_hooks(HostPorts::of(app));
     assert_eq!(logger::deployment_id(), "deployment-7");
     assert_eq!(logger::server_version(), VERSION);
 }

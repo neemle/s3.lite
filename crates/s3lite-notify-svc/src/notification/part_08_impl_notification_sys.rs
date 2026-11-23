@@ -48,15 +48,15 @@ impl NotificationSys {
 
         let (sender, receiver) = mpsc::channel::<admin_types::ReplicationMRF>(4000);
         let mut forwarders = self.forward_peer_streams(ctx, peer_channels, &errs, &sender);
-        forwarders.spawn(local_replication_mrf(&self.deps.replication, &self.deps.runtime, ctx.clone(), bucket.to_string(), node.to_string(), sender.clone()));
+        forwarders.spawn(local_replication_mrf(&self.deps.replication, self.deps.runtime, ctx.clone(), bucket.to_string(), node.to_string(), sender.clone()));
         close_when_done(forwarders, sender);
         receiver
     }
 }
 
 /// Sends the replication MRF of this node, when the node filter asks for it.
-async fn local_replication_mrf(repl: &'static ReplState, rt: &'static RuntimeState, ctx: Ctx, bucket: String, node: String, sender: mpsc::Sender<admin_types::ReplicationMRF>) {
-    if node != "all" && node != rt.local_node_name.read().as_str() {
+async fn local_replication_mrf(repl: &'static ReplState, rt: HostPorts<'static>, ctx: Ctx, bucket: String, node: String, sender: mpsc::Sender<admin_types::ReplicationMRF>) {
+    if node != "all" && node != rt.node.local_node_name().as_str() {
         return;
     }
     let Ok(mut mrf) = repl.replication_pool.get_value().await.unwrap().get_mrf(&ctx, &bucket).await else {

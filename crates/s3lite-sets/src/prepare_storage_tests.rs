@@ -1,6 +1,7 @@
 //! The start of the storage: what is reported about the endpoints that fail, the wait for the formats of the drives (the
 //! first server formats them, the others wait for it, a lost quorum is waited for), the cleanup of a drive at start, and
 //! the check that a peer answers.
+use s3lite_service_core::cmd::HostPorts;
 use anyhow::Error;
 use crate::internal::logger;
 use crate::cmd::AppState;
@@ -135,7 +136,7 @@ async fn an_error_of_an_endpoint_is_printed_once_when_asked_once_and_again_after
     let (app, endpoint) = (node.deps.app, node.pools[0].endpoints[0].clone());
     let other = node.pools[0].endpoints[1].clone();
     let error = anyhow!("the drive does not answer");
-    let call = |endpoint: &Endpoint, once: bool| print_endpoint_error(&app.cells.rt, endpoint, &error, once);
+    let call = |endpoint: &Endpoint, once: bool| print_endpoint_error(HostPorts::of(app), endpoint, &error, once);
     let count = || counts(app, &endpoint).get("the drive does not answer").copied();
 
     call(&endpoint, true);
@@ -154,7 +155,7 @@ async fn an_error_of_an_endpoint_is_printed_once_when_asked_once_and_again_after
     // an endpoint that was not reported before starts to count at one, and another error of an endpoint is counted apart
     call(&other, false);
     assert_eq!(counts(app, &other).get("the drive does not answer"), Some(&1));
-    print_endpoint_error(&app.cells.rt, &endpoint, &anyhow!("another error"), false);
+    print_endpoint_error(HostPorts::of(app), &endpoint, &anyhow!("another error"), false);
     assert_eq!(counts(app, &endpoint).get("another error"), Some(&1));
     assert_eq!(counts(app, &endpoint).get("the drive does not answer"), Some(&3));
 }
@@ -269,7 +270,7 @@ async fn the_first_server_formats_the_drives_and_a_later_start_reads_the_same_fo
     assert!(disks.iter().all(Option::is_some) && disks.len() == 4);
     assert_eq!((format.erasure.sets.len(), format.erasure.sets[0].len()), (1, 4));
     assert!(!format.format_meta_v1.id.is_empty());
-    assert_eq!(node.deps.rt.deployment_id(), format.format_meta_v1.id, "the deployment ID is taken from the format");
+    assert_eq!(node.deps.host.node.deployment_id(), format.format_meta_v1.id, "the deployment ID is taken from the format");
     for drive in 0..4 {
         assert!(dirs.format_file(drive, &node.deps).exists(), "the format of drive {drive}");
     }

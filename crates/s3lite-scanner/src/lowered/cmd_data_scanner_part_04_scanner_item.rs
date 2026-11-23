@@ -133,7 +133,7 @@ impl ScannerItem {
         });
 
         audit_log_internal(
-            &svc.rt,
+            svc.rt,
             &Ctx::default(),
             AuditLogOptions {
                 event: audit_event.to_string(),

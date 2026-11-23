@@ -28,11 +28,8 @@ pub fn get_hosts_slice(records: &[dns::SrvRecord]) -> Vec<String> {
 // Disabling compression for encrypted enabled requests.
 // Using compression and encryption together enables room for side channel attacks.
 // Eliminate non-compressible objects by extensions/content-types.
-pub fn is_compressible(config: &ConfigState, header: &::http::HeaderMap, object: &str) -> bool {
-    let compress = {
-        let _g = config.compress_config_mu.lock();
-        config.compress_config.read().clone()
-    };
+pub fn is_compressible(config: HostPorts<'_>, header: &::http::HeaderMap, object: &str) -> bool {
+    let compress = config.compress.snapshot().clone();
 
     !exclude_for_compression(header, object, &compress)
 }

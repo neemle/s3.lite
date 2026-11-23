@@ -15,7 +15,6 @@ use s3lite_types::reloc::api_errors::http_status;
 use crate::cmd::proxy_log_if;
 use crate::cmd::set_common_headers;
 use crate::cmd::to_api_error;
-use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
@@ -83,7 +82,7 @@ fn proxy_error_reply(ctx: &Ctx, error: APIError, req_path: &str) -> ProxiedReply
 // failed proxying is a reply as well).
 pub async fn proxy_request(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, endpoint: ProxyEndpoint, return_err: bool) -> (bool, Option<ProxiedReply>) {
     let ctx = pc.ctx;
-    let scheme = if pc.rt.is_tls.load(Ordering::SeqCst) { "https" } else { "http" };
+    let scheme = if pc.rt.node.is_tls() { "https" } else { "http" };
     // handlers::Forwarder (reqwest/http-crate based) is not used: the reverse proxy (PassHost: true, ErrorHandler below)
     // is done directly over ep.Transport.
     let transport = endpoint.transport.clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());

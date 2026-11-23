@@ -245,7 +245,7 @@ impl<'a> ObjectDeletion<'a> {
         let Some(rules) = &self.rules else {
             return Err(lifecycle_not_applicable());
         };
-        let restored = generation.fi.to_object_info(self.erasure_objects.deps.cfg, self.bucket, self.object, self.versioning());
+        let restored = generation.fi.to_object_info(&self.erasure_objects.deps.host, self.bucket, self.object, self.versioning());
         if rules.restored_copy_expires(&restored).await { Ok(()) } else { Err(lifecycle_not_applicable()) }
     }
 
@@ -388,7 +388,7 @@ impl<'a> ObjectDeletion<'a> {
         let file_info = self.removal_file_info(&mode, creates_marker);
         // Add a delete marker, or delete the object version on all disks.
         self.erasure_objects.delete_object_version(ObjectRef::new(self.bucket, self.object), &file_info, options.delete_marker, purge).await.map_err(|error| self.object_error(error))?;
-        let mut info = file_info.to_object_info(self.erasure_objects.deps.cfg, self.bucket, self.object, self.versioning());
+        let mut info = file_info.to_object_info(&self.erasure_objects.deps.host, self.bucket, self.object, self.versioning());
         if creates_marker {
             info.replication_decision = target.info.replication_decision.clone();
         } else if purge {

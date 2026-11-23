@@ -1,9 +1,9 @@
 //! Items lowered out of `cmd/object_api_utils/part_03_get_compressed_offsets` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use crate::cmd::lowered::cmd_encryption_v1_part_03_impl_object_info::ObjectInfoEncRange;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
 use crate::cmd::lowered::cmd_object_api_utils_part_04_impl_get_object_reader::ObjectInfoCompressionIndex;
-use crate::cmd::ConfigState;
 use std::sync::Arc;
 use crate::cmd::BlocksRequest;
 use crate::cmd::COMP_READ_AHEAD_BUFFERS;
@@ -49,7 +49,7 @@ impl CompressedStart {
     // Since de-compression is after decryption encryption overhead is only added to compressedOffset.
     // `decrypt_headers` is Some(request headers) when the stored part index is encrypted and must be decrypted
     // (awaited) before use, None when the index is stored in the clear.
-    pub async fn locate(config: &'static ConfigState, oi: &ObjectInfo, offset: i64, decrypt_headers: Option<&::http::HeaderMap>) -> CompressedStart {
+    pub async fn locate(config: HostPorts<'static>, oi: &ObjectInfo, offset: i64, decrypt_headers: Option<&::http::HeaderMap>) -> CompressedStart {
         let mut start = CompressedStart::default();
         let mut cumulative_actual_size: i64 = 0;
         let mut skip_length: i64 = 0;
@@ -75,7 +75,7 @@ impl CompressedStart {
     }
 
     /// Moves the start to the compression block that holds the part skip, as far as the stored index tells.
-    pub async fn skip_with_index(&mut self, config: &'static ConfigState, oi: &ObjectInfo, stored_index: &[u8], decrypt_headers: Option<&::http::HeaderMap>) {
+    pub async fn skip_with_index(&mut self, config: HostPorts<'static>, oi: &ObjectInfo, stored_index: &[u8], decrypt_headers: Option<&::http::HeaderMap>) {
         let (_, is_encrypted) = crypto::is_encrypted(&oi.user_defined);
         if !is_encrypted {
             if let Some((compressed_block, uncompressed_block)) = locate_in_index(stored_index, self.part_skip) {
@@ -178,7 +178,7 @@ impl std::io::Read for SyncIoReader {
 
 /// What a read of one object needs to know to pick its reader.
 pub struct ObjectReadRequest<'a> {
-    pub config: &'static ConfigState,
+    pub config: HostPorts<'static>,
     pub object_info: &'a ObjectInfo,
     pub range: &'a Option<HTTPRangeSpec>,
     pub headers: &'a ::http::HeaderMap,
@@ -195,7 +195,7 @@ pub struct DecryptStart {
 
 impl DecryptStart {
     /// Attaches the decrypter on the reader of the stored stream.
-    pub async fn attach(self, config: &'static ConfigState, input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, oi: &ObjectInfo) -> Result<Box<dyn std::io::Read + Send>> {
+    pub async fn attach(self, config: HostPorts<'static>, input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, oi: &ObjectInfo) -> Result<Box<dyn std::io::Read + Send>> {
         let copy_source = !headers
             .get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM)
             .and_then(|value| value.to_str().ok())
@@ -206,7 +206,7 @@ impl DecryptStart {
 
 /// The read of a compressed object (decrypting first when it is encrypted as well).
 pub struct CompressedRead {
-    pub config: &'static ConfigState,
+    pub config: HostPorts<'static>,
     pub object_info: ObjectInfo,
     pub is_encrypted: bool,
     pub decrypt_start: DecryptStart,
@@ -308,7 +308,7 @@ impl CompressedRead {
 
 /// The read of an encrypted object that is not compressed.
 pub struct EncryptedRead {
-    pub config: &'static ConfigState,
+    pub config: HostPorts<'static>,
     pub object_info: ObjectInfo,
     pub decrypt_start: DecryptStart,
     pub skip_length: i64,
@@ -389,7 +389,7 @@ pub fn stored_form(oi: &ObjectInfo, options: &ObjectOptions) -> Result<(bool, bo
 // NOTE: `rs` is Option<HTTPRangeSpec>; the HTTPRangeSpec methods are assumed
 // callable on the Option (nil-receiver semantics of Go).
 pub async fn new_get_object_reader(
-    config: &'static ConfigState,
+    config: HostPorts<'static>,
     mut rs: Option<HTTPRangeSpec>,
     oi: ObjectInfo,
     options: &ObjectOptions,

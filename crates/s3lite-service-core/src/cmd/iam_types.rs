@@ -71,7 +71,7 @@ pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_p
         Ok(plain) => return Ok(plain),
         Err(error) => error,
     };
-    let Some(gkms) = auth.host.kms.read().clone() else {
+    let Some(gkms) = auth.host.kms.kms() else {
         return Err(legacy_error);
     };
     let sys = auth.host.node.sys_dirs();

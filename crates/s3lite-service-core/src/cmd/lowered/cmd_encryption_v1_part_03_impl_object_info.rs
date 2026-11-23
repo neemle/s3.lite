@@ -1,9 +1,9 @@
 //! Items lowered out of `cmd/encryption_v1/part_03_impl_object_info` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
 use s3lite_crypto::internal::crypto::Type;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::cmd::ConfigState;
 use std::sync::Arc;
 use anyhow::Error;
 use s3lite_types::cmd::HTTPRangeSpec;
@@ -24,7 +24,7 @@ use s3lite_ports::cmd::engine_vocab::ObjectMetaEncryptFn;
 // For encrypted objects, the ETag sent by client if available
 // is stored in encrypted form in the backend. Decrypt the ETag
 // if ETag was previously encrypted.
-pub async fn get_decrypted_e_tag(config: &ConfigState, headers: &::http::HeaderMap, obj_info: &ObjectInfo, copy_source: bool) -> String {
+pub async fn get_decrypted_e_tag(config: HostPorts<'_>, headers: &::http::HeaderMap, obj_info: &ObjectInfo, copy_source: bool) -> String {
     let mut key: [u8; 32] = [0u8; 32];
     // If ETag is contentMD5Sum return it as is.
     if obj_info.e_tag.len() == 32 {

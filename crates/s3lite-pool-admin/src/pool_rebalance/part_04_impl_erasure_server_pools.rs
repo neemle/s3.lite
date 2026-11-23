@@ -66,7 +66,7 @@ impl ErasureServerPoolsPoolRebalance3 for ErasureServerPools {
 }
 
 // Reports a call of a rebalance to the audit log.
-pub async fn audit_log_rebalance(runtime: &RuntimeState, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
+pub async fn audit_log_rebalance(runtime: HostPorts<'_>, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
     audit_log_movement(runtime, ctx, "rebalance", audit, err);
 }
 
@@ -91,7 +91,7 @@ impl ErasureServerPoolsPoolRebalance4 for ErasureServerPools {
         // defer func() { gr.Close(); auditLogRebalance(...) }()
         let _ = reader.close(); // Go ignores the returned error
         let audit = MovementAudit { api_name: "RebalanceCopyData", bucket: &object_info.bucket, object: &object_info.name, version_id: &object_info.version_id };
-        audit_log_rebalance(&self.deps.rt, ctx, audit, error.as_ref().err()).await;
+        audit_log_rebalance(self.deps.host, ctx, audit, error.as_ref().err()).await;
         error
     }
 

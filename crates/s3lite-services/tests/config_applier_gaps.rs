@@ -11,7 +11,7 @@ static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const DNS_ENV: &str = "S3LITE_DNS_WEBHOOK_ENDPOINT";
 
 fn parsed(lines: &[&str]) -> config::Config {
-    init_help(&AppState::new().cells.rt);
+    init_help(HostPorts::of(&AppState::new()));
     let defaults = config::DEFAULT_KVS.read().clone();
     let mut test_config = config::new();
     for line in lines {
@@ -27,7 +27,7 @@ fn apply<'a>(ctx: &'a Ctx, server_config: &'a config::Config) -> ApplyArgs<'a> {
 /// The server loads the stored configuration `lines` describe, as at boot.
 async fn reload_with(server: &TestServer, lines: &[&str]) -> anyhow::Result<()> {
     let objects = server.objects();
-    save_server_config_with(&server.app.cells.cfg, &Ctx::background(), &*objects, &parsed(lines)).await?;
+    save_server_config_with(HostPorts::of(server.app), &Ctx::background(), &*objects, &parsed(lines)).await?;
     new_config_sys_with(server.app).initialize(&*objects).await
 }
 

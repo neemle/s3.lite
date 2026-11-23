@@ -12,7 +12,7 @@ async fn the_dialer_resolves_the_name_of_a_host_before_it_connects() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let accepted = tokio::spawn(async move { listener.accept().await.is_ok() });
-    let dialer = grid_context_dialer(&fresh().cells.rt);
+    let dialer = grid_context_dialer(HostPorts::of(fresh()));
     dialer.dial_context(Ctx::background(), "tcp".to_string(), format!("localhost:{port}")).await.expect("a connection by name");
     assert!(accepted.await.unwrap());
 }

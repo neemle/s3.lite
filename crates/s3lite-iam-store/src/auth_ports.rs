@@ -3,7 +3,6 @@
 #![warn(unused_must_use)]
 use super::*;
 use parking_lot::RwLock as PLRwLock;
-use std::sync::atomic::AtomicBool;
 use std::sync::LazyLock;
 use crate::internal::config::identity::plugin as idplugin;
 use crate::internal::config::policy::plugin as polplugin;
@@ -17,9 +16,9 @@ pub trait AuthPorts<'a> {
     fn site_replication_sys(&self) -> &'a LazyLock<Svc<dyn SiteReplicationHandle>>;
     fn site_replicator_cred(&self) -> &'a LazyLock<SiteReplicatorCred>;
     fn policy_sys(&self) -> &'a Svc<dyn PolicySysHandle>;
-    fn local_node_name(&self) -> &'a LazyLock<PLRwLock<String>>;
-    fn is_dist_erasure(&self) -> &'a AtomicBool;
-    fn kms(&self) -> &'a Svc<crate::internal::kms::KMS>;
+    fn local_node_name(&self) -> String;
+    fn is_dist_erasure(&self) -> bool;
+    fn kms(&self) -> Option<std::sync::Arc<crate::internal::kms::KMS>>;
 }
 
 impl<'a> AuthPorts<'a> for AuthCtx<'a> {
@@ -47,13 +46,13 @@ impl<'a> AuthPorts<'a> for AuthCtx<'a> {
     fn policy_sys(&self) -> &'a Svc<dyn PolicySysHandle> {
         &self.buckets.policy_sys
     }
-    fn local_node_name(&self) -> &'a LazyLock<PLRwLock<String>> {
-        &self.rt.local_node_name
+    fn local_node_name(&self) -> String {
+        self.host.node.local_node_name()
     }
-    fn is_dist_erasure(&self) -> &'a AtomicBool {
-        &self.rt.is_dist_erasure
+    fn is_dist_erasure(&self) -> bool {
+        self.host.node.is_dist_erasure()
     }
-    fn kms(&self) -> &'a Svc<crate::internal::kms::KMS> {
-        &self.cfg.kms
+    fn kms(&self) -> Option<std::sync::Arc<crate::internal::kms::KMS>> {
+        self.host.kms.kms()
     }
 }

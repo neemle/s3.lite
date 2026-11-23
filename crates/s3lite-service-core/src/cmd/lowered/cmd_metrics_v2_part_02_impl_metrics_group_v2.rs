@@ -23,7 +23,7 @@ impl MetricsGroupOpts {
             && (!self.depend_global_auth_n_plugin || app.iam.auth_n_plugin.read().is_some())
             && (!self.depend_global_site_replication_sys || app.repl.site_replication_sys.is_enabled())
             && (!self.depend_global_notification_sys || app.notify.notification_sys.read().is_some())
-            && (!self.depend_global_kms || host.kms.read().is_some())
+            && (!self.depend_global_kms || host.kms.kms().is_some())
             && (!self.depend_global_iam_sys || app.iam.iam_sys.read().is_some())
             && (!self.depend_global_lock_server || app.infra.lock_server.read().is_some())
             && (!self.depend_global_is_dist_erasure || host.node.is_dist_erasure())

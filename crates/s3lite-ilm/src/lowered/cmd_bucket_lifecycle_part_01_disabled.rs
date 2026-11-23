@@ -1,8 +1,8 @@
 //! Items lowered out of `cmd/bucket_lifecycle/part_01_disabled` so that the crates form a DAG (services split, phase A).
 
+use s3lite_service_core::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
-use crate::cmd::RuntimeState;
 use crate::cmd::TeleState;
 use crate::cmd::AppState;
 use std::sync::Arc;
@@ -34,7 +34,7 @@ pub struct LifecycleSys {
     /// The trace bus the ILM events are published on.
     pub tele: &'static TeleState,
     /// The node name of the trace entries.
-    pub rt: &'static RuntimeState,
+    pub rt: HostPorts<'static>,
 }
 
 impl LifecycleSys {
@@ -51,7 +51,7 @@ pub(crate) struct IlmTracer {
     pub start_time: Timestamp,
     pub object: ObjectInfo,
     pub tele: &'static TeleState,
-    pub runtime: &'static RuntimeState,
+    pub runtime: HostPorts<'static>,
 }
 
 impl IlmTracer {
@@ -62,7 +62,7 @@ impl IlmTracer {
         }
         let error_text = error.map_or_else(String::new, ToString::to_string);
         let mut info = self.trace_info(duration, event, metadata, error_text);
-        info.node_name = self.runtime.local_node_name.read().clone();
+        info.node_name = self.runtime.node.local_node_name();
         self.tele.trace.publish(info);
     }
 

@@ -16,7 +16,7 @@ impl NotificationSys {
         }).await;
         log_peer_errors(ctx, &errs);
         locks_resp.push(Some(PeerLocks {
-            addr: get_host_name(&self.deps.runtime, host),
+            addr: get_host_name(self.deps.runtime, host),
             locks: self.deps.infrastructure.lock_server.dup_lock_map(),
         }));
         locks_resp

@@ -506,10 +506,10 @@ fn assert_kms_bucket_targets(bm: &BucketMetadata) {
     let state = own_state();
     *state.cells.cfg.kms.write() = Some(std::sync::Arc::from(k));
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let dec = rt.block_on(decrypt_bucket_metadata(&state.cells.cfg, &bm.bucket_targets_config_json, "data1", &metadata, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
+    let dec = rt.block_on(decrypt_bucket_metadata(HostPorts::of(state), &bm.bucket_targets_config_json, "data1", &metadata, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
     eprintln!("decrypted targets: {}", String::from_utf8_lossy(&dec));
     let targets = rt
-        .block_on(parse_bucket_target_config(&state.cells.cfg, "data1", &bm.bucket_targets_config_json, &bm.bucket_targets_config_meta_json))
+        .block_on(parse_bucket_target_config(HostPorts::of(state), "data1", &bm.bucket_targets_config_json, &bm.bucket_targets_config_meta_json))
         .unwrap_or_else(|error| panic!("decrypt bucket targets: {error:#}"))
         .expect("targets");
     assert_eq!(targets.targets.len(), 1);

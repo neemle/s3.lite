@@ -1,5 +1,6 @@
 //! Bucket operations: CreateBucket, HeadBucket and DeleteBucket (the namespace lifecycle with its site replication hooks and
 //! notification events). ListBuckets lives in `bucket_list`, the bucket configuration in `bucket_cfg`.
+use s3lite_services::cmd::HostPorts;
 use crate::convert::non_empty;
 use crate::ctx::{event_params, Cx};
 use crate::reply::Sink;
@@ -54,7 +55,7 @@ fn check_location(context: &Cx, input: &CreateBucketInput) -> S3Result<()> {
         .map(|location| location.as_str().to_string())
         .unwrap_or_default();
     let location = if wanted.is_empty() { context.host.site.snapshot().region() } else { wanted };
-    if is_valid_location(&context.state.cells.cfg, &location) { Ok(()) } else { Err(context.deny(ERR_INVALID_REGION)) }
+    if is_valid_location(HostPorts::of(context.state), &location) { Ok(()) } else { Err(context.deny(ERR_INVALID_REGION)) }
 }
 
 /// A bucket with object locking needs more permissions than a plain one: the lock configuration and the versioning it
@@ -78,7 +79,7 @@ async fn announce(context: &Cx, bucket: &str, name: event::Name) {
     send_event_to(context.state, EventArgs {
         event_name: name,
         bucket_name: bucket.to_string(),
-        req_params: event_params(&context.state.cells.cfg, &context.ctx, &context.head),
+        req_params: event_params(HostPorts::of(context.state), &context.ctx, &context.head),
         resp_elements: extract_resp_elements(w),
         user_agent: context.head.value("User-Agent"),
         host: handlers::get_source_ip(&context.head.source()),

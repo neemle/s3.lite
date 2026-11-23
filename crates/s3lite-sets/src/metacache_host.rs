@@ -26,7 +26,7 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     fn decrypter(&self) -> &dyn s3lite_types::cmd::MetaDecrypter {
-        &self.app.cells.cfg
+        &self.host
     }
 
     fn debug_log(&self) -> bool {

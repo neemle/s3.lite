@@ -46,7 +46,7 @@ fn sts_handler(app: &'static AppState, (name, api, filter): (&'static str, &'sta
             let mut response = match result {
                 Ok(response) | Err(AdminErr(response)) => response,
             };
-            standard_headers(&mut response, &app.cells.rt, &request_id);
+            standard_headers(&mut response, HostPorts::of(app), &request_id);
             let response = super::trace::named(name, response);
             audit(&ctx, &head, (claims, filter), &response, (started, clock));
             response

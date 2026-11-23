@@ -87,7 +87,7 @@ async fn the_activity_of_a_subsystem_is_audited_with_its_event_object_and_tags()
         error: "no error".to_string(),
         tags: HashMap::from([("pool".to_string(), "1".to_string()), ("set".to_string(), "3".to_string())]),
     };
-    let entries = captured_by(|| audit_log_internal(&app.cells.rt, &Ctx::background(), options)).await;
+    let entries = captured_by(|| audit_log_internal(HostPorts::of(app), &Ctx::background(), options)).await;
     assert_eq!(entries.len(), 1);
     let entry = &entries[0];
     assert_eq!((entry.trigger.as_str(), entry.event.as_str(), entry.error.as_str()), ("decommission", "decommission", "no error"));
@@ -103,7 +103,7 @@ async fn the_activity_of_a_subsystem_is_audited_with_its_event_object_and_tags()
 #[tokio::test(flavor = "multi_thread")]
 async fn an_audited_activity_without_tags_carries_an_empty_tag_map() {
     let app = node();
-    let entries = captured_by(|| audit_log_internal(&app.cells.rt, &Ctx::background(), AuditLogOptions { event: "heal".to_string(), ..Default::default() })).await;
+    let entries = captured_by(|| audit_log_internal(HostPorts::of(app), &Ctx::background(), AuditLogOptions { event: "heal".to_string(), ..Default::default() })).await;
     assert_eq!(entries.len(), 1);
     assert!(entries[0].tags.is_empty());
     assert_eq!(entries[0].api.objects.len(), 1, "the object of the call is listed even when it is empty");
@@ -114,5 +114,5 @@ async fn without_an_audit_target_an_activity_is_not_audited() {
     let _serial = SERIAL.lock().await;
     AUDIT_TARGETS.set(Vec::new());
     assert!(logger::audit_targets().is_empty());
-    audit_log_internal(&node().cells.rt, &Ctx::background(), AuditLogOptions { event: "nowhere".to_string(), ..Default::default() });
+    audit_log_internal(HostPorts::of(node()), &Ctx::background(), AuditLogOptions { event: "nowhere".to_string(), ..Default::default() });
 }

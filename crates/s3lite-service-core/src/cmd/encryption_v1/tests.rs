@@ -55,15 +55,15 @@ const BUCKET: &str = "bkt";
 const OBJECT: &str = "dir/obj";
 const KEY_ID: &str = "test-key";
 
-fn config() -> &'static ConfigState {
+fn config() -> HostPorts<'static> {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     *app.cells.cfg.kms.write() = Some(Arc::from(kms::new_builtin(KEY_ID, &[7u8; 32]).expect("a builtin key")));
-    &app.cells.cfg
+    HostPorts::of(app)
 }
 
-fn config_without_kms() -> &'static ConfigState {
+fn config_without_kms() -> HostPorts<'static> {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    &app.cells.cfg
+    HostPorts::of(app)
 }
 
 fn headers_of(pairs: &[(&str, &str)]) -> ::http::HeaderMap {
@@ -114,14 +114,14 @@ fn read_all(mut reader: Box<dyn Read + Send>) -> std::io::Result<Vec<u8>> {
 }
 
 /// The object a PUT with these headers stores: its metadata and the encrypted bytes.
-async fn stored(config: &'static ConfigState, headers: ::http::HeaderMap, plain: &[u8]) -> (HashMap<String, String>, Vec<u8>) {
+async fn stored(config: HostPorts<'static>, headers: ::http::HeaderMap, plain: &[u8]) -> (HashMap<String, String>, Vec<u8>) {
     let mut metadata = HashMap::new();
     let head = request(::http::Method::PUT, headers, plain.len() as i64);
     let (reader, _) = encrypt_request((config, &Ctx::background()), Box::new(Cursor::new(plain.to_vec())), &head, ObjRef { bucket: BUCKET, object: OBJECT }, &mut metadata).await.expect("encrypt");
     (metadata, read_all(reader).unwrap())
 }
 
-async fn stored_error(config: &'static ConfigState, headers: ::http::HeaderMap) -> Error {
+async fn stored_error(config: HostPorts<'static>, headers: ::http::HeaderMap) -> Error {
     let mut metadata = HashMap::new();
     let head = request(::http::Method::PUT, headers, 10);
     encrypt_request((config, &Ctx::background()), Box::new(Cursor::new(vec![1u8; 10])), &head, ObjRef { bucket: BUCKET, object: OBJECT }, &mut metadata).await.err().expect("the object cannot be sealed")
@@ -139,7 +139,7 @@ fn no_headers() -> ::http::HeaderMap {
     ::http::HeaderMap::new()
 }
 
-async fn sealing_key(config: &'static ConfigState, kind: &'static dyn crypto::Type, metadata: &mut HashMap<String, String>) -> crypto::ObjectKey {
+async fn sealing_key(config: HostPorts<'static>, kind: &'static dyn crypto::Type, metadata: &mut HashMap<String, String>) -> crypto::ObjectKey {
     new_encrypt_metadata_with(config, SealRequest { kind: Some(kind), key_id: "", key: &[4u8; 32], bucket: BUCKET, object: OBJECT, crypto_ctx: kms::Context::default() }, metadata).await.unwrap()
 }
 
@@ -358,7 +358,7 @@ async fn the_etags_and_sizes_of_a_listing_of_encrypted_objects_are_made_readable
 
     let mut objects = vec![sealed.clone(), plain.clone(), by_customer];
     let cancel = tokio_util::sync::CancellationToken::new();
-    decrypt_e_tags(&cancel, config.kms.as_ref().as_deref(), &mut objects).await.expect("decrypt the ETags");
+    decrypt_e_tags(&cancel, config.kms.kms().as_deref(), &mut objects).await.expect("decrypt the ETags");
     assert_eq!(objects[0].e_tag, hex::encode(md5));
     assert_eq!(objects[0].size, 100);
     assert_eq!((objects[1].e_tag.as_str(), objects[1].size), (plain.e_tag.as_str(), 7), "a plain object is left as it is");
@@ -373,7 +373,7 @@ async fn the_etags_and_sizes_of_a_listing_of_encrypted_objects_are_made_readable
 }
 
 /// A multipart object sealed by the KMS: its info, the encrypted stream of all parts and the plain content.
-async fn sealed_object(config: &'static ConfigState, plain_sizes: &[usize]) -> (ObjectInfo, Vec<u8>, Vec<u8>) {
+async fn sealed_object(config: HostPorts<'static>, plain_sizes: &[usize]) -> (ObjectInfo, Vec<u8>, Vec<u8>) {
     let mut metadata = HashMap::new();
     let key = sealing_key(config, &crypto::S3, &mut metadata).await;
     let (mut parts, mut stream, mut plain) = (Vec::new(), Vec::new(), Vec::new());

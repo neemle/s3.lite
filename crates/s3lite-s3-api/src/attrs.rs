@@ -1,6 +1,7 @@
 //! GetObjectAttributes, step by step like the old `getObjectAttributesHandler`: the options and the requested attributes
 //! are validated, the caller is authorized for the attribute action and the read action with the stored tags, then the
 //! requested attributes (checksum, ETag, size, storage class, parts) are reported.
+use s3lite_services::cmd::HostPorts;
 use crate::convert::{etag, ts};
 use crate::ctx::Cx;
 use crate::errors::{from_api, from_code};
@@ -140,7 +141,7 @@ impl AttributesRead<'_> {
     /// object may read SSE-C attributes without presenting the customer key).
     async fn check_object(&self, object_info: &mut ObjectInfo, options: &ObjectOptions) -> S3Result<()> {
         let (context, input) = (&self.context, self.input);
-        if let (_, Some(error)) = decrypt_object_info((&context.state.cells.cfg, &context.ctx), object_info, Some(&context.head)).await {
+        if let (_, Some(error)) = decrypt_object_info((HostPorts::of(context.state), &context.ctx), object_info, Some(&context.head)).await {
             return Err(context.fail(&error));
         }
         if let Some(verdict) = precond::verdict(context, object_info, options) {
@@ -163,7 +164,7 @@ impl AttributesRead<'_> {
         out.e_tag = if has(ObjectAttributes::ETAG) { etag(&object_info.e_tag) } else { None };
         out.object_size = has(ObjectAttributes::OBJECT_SIZE).then(|| object_info.get_actual_size().unwrap_or_default());
         out.storage_class = has(ObjectAttributes::STORAGE_CLASS).then(|| StorageClass::from(filter_storage_class(&context.state.life, &context.ctx, &object_info.storage_class)));
-        object_info.decrypt_parts_checksums(&context.state.cells.cfg, &context.head.headers).await;
+        object_info.decrypt_parts_checksums(HostPorts::of(context.state), &context.head.headers).await;
         if has(ObjectAttributes::OBJECT_PARTS) {
             out.object_parts = Some(self.parts_attr(&object_info, &options)?);
         }
@@ -174,7 +175,7 @@ impl AttributesRead<'_> {
     /// AWS reports the checksum without the "-<parts>" suffix of multipart objects.
     async fn checksum_attr(&self, object_info: &ObjectInfo) -> Option<Checksum> {
         let context = &self.context;
-        let sums = object_info.decrypt_checksums(&context.state.cells.cfg, 0, &context.head.headers).await.0.unwrap_or_default();
+        let sums = object_info.decrypt_checksums(HostPorts::of(context.state), 0, &context.head.headers).await.0.unwrap_or_default();
         if sums.is_empty() {
             return None;
         }

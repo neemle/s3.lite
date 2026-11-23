@@ -1,9 +1,9 @@
 //! Items lowered out of `cmd/scanner_service` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_xl_storage::host::XlStorageHost;
 use s3lite_state::Svc;
 use crate::cmd::TeleState;
-use crate::cmd::RuntimeState;
 use crate::cmd::HealState;
 use crate::cmd::ScannerState;
 use crate::cmd::AppState;
@@ -25,7 +25,7 @@ pub struct ScannerService {
     /// The host of the local drives, for the directory reads of the scan.
     pub host: &'static Svc<dyn XlStorageHost>,
     /// The topology and mode flags of the node (erasure mode, node name, host).
-    pub rt: &'static RuntimeState,
+    pub rt: HostPorts<'static>,
     /// The facts of the node the scan reads (erasure mode, node name, host) as the narrow ports.
     pub node: &'static dyn s3lite_ports::hubs::node::NodeFacts,
     /// The trace bus the scan publishes to.
@@ -38,7 +38,7 @@ impl ScannerService {
     /// The service over a process state.
     pub fn of(app: &'static AppState) -> Self {
         Self { scanner: &app.scanner, heal: &app.heal, leader_lock: &app.infra.leader_lock,
-            host: &app.infra.xl_host, rt: &app.cells.rt, node: &app.cells.rt, tele: &app.tele, app }
+            host: &app.infra.xl_host, rt: HostPorts::of(app), node: &app.cells.rt, tele: &app.tele, app }
     }
 
     /// Sleeps `base` times the scanner sleeper factor and records the time the scanner yielded.

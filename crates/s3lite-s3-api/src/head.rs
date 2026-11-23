@@ -1,5 +1,6 @@
 //! HeadObject, step by step like the old `headObjectHandler`: stat the object (a replication target may answer for a
 //! missing one), authorize with the stored tags, apply the expiry rule, check the conditional headers, build the headers.
+use s3lite_services::cmd::HostPorts;
 use crate::convert::non_empty;
 use crate::precond;
 use crate::read::{put, sse_headers, Read};
@@ -116,7 +117,7 @@ async fn replication_ready(reader: &Read) -> bool {
 /// The success path: conditional headers, SSE and object headers, the status and the access event.
 async fn respond(mut reader: Read, mut oi: ObjectInfo) -> S3Result<S3Response<HeadObjectOutput>> {
     reader.filter_lock(&mut oi).await;
-    if let (_, Some(error)) = decrypt_object_info((&reader.cx.state.cells.cfg, &reader.cx.ctx), &mut oi, Some(&reader.cx.head)).await {
+    if let (_, Some(error)) = decrypt_object_info((HostPorts::of(reader.cx.state), &reader.cx.ctx), &mut oi, Some(&reader.cx.head)).await {
         return Err(reader.cx.fail(&error));
     }
     if let Some(verdict) = precond::verdict(&reader.cx, &oi, &reader.opts) {

@@ -103,8 +103,8 @@ impl AdminAPIHandlers {
         call.or_fail(config.read_config(&mut std::io::Cursor::new(cfg_data.as_bytes())))?;
         self.validate_idp_config(&call, &config, sub_sys).await?;
         // Update the actual server config on disk, and write the config input to the history.
-        call.or_fail(save_server_config_with(&self.app.cells.cfg, &call.ctx, &*object_api, &config).await)?;
-        call.or_fail(save_server_config_history_with(&self.app.cells.cfg, &call.ctx, &*object_api, cfg_data.into_bytes()).await)?;
+        call.or_fail(save_server_config_with(HostPorts::of(self.app), &call.ctx, &*object_api, &config).await)?;
+        call.or_fail(save_server_config_history_with(HostPorts::of(self.app), &call.ctx, &*object_api, cfg_data.into_bytes()).await)?;
         call.ok_json(&serde_json::json!({ "restart": true }))
     }
 

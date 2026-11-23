@@ -36,7 +36,7 @@ fn part_crc(oi: &ObjectInfo, i: usize) -> Option<String> {
 fn the_header_less_conversion_keeps_the_checksum_sealed_for_the_request_path() {
     let app = AppState::new();
     let file_info = ssec_object();
-    let object_info = file_info.to_object_info(&app.cells.cfg, BUCKET, OBJECT, false);
+    let object_info = file_info.to_object_info(&HostPorts::of(&app), BUCKET, OBJECT, false);
     assert_eq!(part_crc(&object_info, 0), None, "no customer key: nothing to show");
     assert_eq!(part_crc(&object_info, 1), None);
     assert_eq!(object_info.checksum, file_info.checksum.clone().unwrap(), "the sealed checksum stays on the object");

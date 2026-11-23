@@ -88,12 +88,12 @@ pub async fn read_server_config_history(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: 
     decrypt_data_with(auth, ctx, &data, &history_file).await
 }
 
-pub async fn save_server_config_history_with(cfg: &ConfigState, ctx: &Ctx, obj_api: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
+pub async fn save_server_config_history_with(cfg: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
     let mut kv = kv;
     let uuid_kv = format!("{}{}", must_get_uuid(), KV_PREFIX);
     let history_file = path_join(&[SYS_CONFIG_HISTORY_PREFIX, &uuid_kv]);
 
-    if let Some(kms_inst) = cfg.kms.read().clone() {
+    if let Some(kms_inst) = cfg.kms.kms() {
         kv = config::encrypt_bytes(&kms_inst, &kv, &kms::Context::from([
             (obj_api.sys_dirs().meta().to_string(), pathx::join(&[obj_api.sys_dirs().meta(), &history_file])),
         ])).await?;

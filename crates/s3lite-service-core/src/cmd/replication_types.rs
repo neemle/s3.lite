@@ -293,7 +293,7 @@ impl<'a> CaseInsensitiveMap<'a> {
 
 /// Where a multipart replication writes to: the client of the target, and the bucket and object on it.
 pub struct UploadTarget<'a> {
-    pub config: &'static ConfigState,
+    pub config: HostPorts<'static>,
     pub ctx: &'a Ctx,
     pub core: &'a s3c::Core,
     pub bucket: &'a str,
@@ -442,7 +442,7 @@ impl<'a> MultipartReplication<'a> {
     }
 }
 
-pub async fn put_replication_opts(config: &'static ConfigState, _ctx: &Ctx, storage_class: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub async fn put_replication_opts(config: HostPorts<'static>, _ctx: &Ctx, storage_class: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     ReplicaPutOptions::new(obj_info)?.build(config, storage_class).await
 }
 
@@ -471,7 +471,7 @@ pub async fn get_replication_config(buckets: &BucketsState, ctx: &Ctx, bucket_na
 }
 
 /// Returns parsed target config. If KMS is configured, remote target is decrypted
-pub async fn parse_bucket_target_config(config: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
+pub async fn parse_bucket_target_config(config: HostPorts<'_>, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
     let mut data: Vec<u8>;
     if cdata.is_empty() {
         return Ok(None);
@@ -550,7 +550,7 @@ impl<'a> ReplicaPutOptions<'a> {
     }
 
     /// The options and whether the replica is written as a multipart upload.
-    async fn build(mut self, config: &'static ConfigState, storage_class: &str) -> Result<(s3c::PutObjectOptions, bool)> {
+    async fn build(mut self, config: HostPorts<'static>, storage_class: &str) -> Result<(s3c::PutObjectOptions, bool)> {
         self.copy_user_metadata();
         let multipart = self.add_checksum(config).await;
         self.set_base_options(storage_class);
@@ -574,7 +574,7 @@ impl<'a> ReplicaPutOptions<'a> {
         }
     }
 
-    async fn add_checksum(&mut self, config: &'static ConfigState) -> bool {
+    async fn add_checksum(&mut self, config: HostPorts<'static>) -> bool {
         let source = self.source;
         let multipart = source.is_multipart();
         if source.checksum.is_empty() {
@@ -693,7 +693,7 @@ async fn retry_pause() {
     tokio::time::sleep(Duration::from_nanos(jitter_nanos)).await;
 }
 
-pub async fn get_crc_meta(config: &'static ConfigState, oi: &ObjectInfo, part_num: i32, headers: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
+pub async fn get_crc_meta(config: HostPorts<'static>, oi: &ObjectInfo, part_num: i32, headers: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
     let mut metadata: HashMap<String, String> = HashMap::new();
     let hdr = headers.cloned().unwrap_or_default();
     let (cs, is_mp) = oi.decrypt_checksums(config, part_num, &hdr).await;

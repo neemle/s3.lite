@@ -22,7 +22,7 @@ impl SrDepsPorts for SrDeps {
         &self.notify.notification_sys
     }
     fn dns_config(&self) -> &'static Svc<dyn crate::internal::config::dns::Store> {
-        &self.cfg.dns_config
+        self.cfg.dns
     }
     fn object_layer(&self) -> Option<Arc<dyn s3lite_ports::ports::object::ObjectLayer>> {
         self.infra.object_layer()

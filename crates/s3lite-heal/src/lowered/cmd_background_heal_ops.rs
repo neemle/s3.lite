@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/background_heal_ops` so that the crates form a DAG (services split, phase A).
 
+use s3lite_service_core::cmd::HostPorts;
 use crate::cmd::TeleState;
 use crate::heal_ports::HealSlots;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -93,7 +94,7 @@ pub async fn wait_for_low_http_req(app: &AppState) {
 }
 
 pub async fn init_background_healing(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
-    let (heal, runtime) = (&app.heal, &app.cells.rt);
+    let (heal, runtime) = (&app.heal, HostPorts::of(app));
     let bg_seq = new_bg_heal_sequence(app);
     // Run the background healer
     for _ in 0..heal.background_heal_routine().workers {

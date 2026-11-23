@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/bucket_versioning` so that the crates form a DAG (services split, phase A).
 
+use s3lite_service_core::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::cmd::RuntimeState;
 use crate::cmd::BucketMetaSlot;
 use anyhow::Result;
 use s3lite_bucket_rules::internal::bucket::versioning;
@@ -11,7 +11,7 @@ use crate::internal::logger;
 pub struct BucketVersioningSys {
     pub meta: BucketMetaSlot,
     /// The runtime facts (the system directory name: its volumes have a fixed versioning configuration).
-    pub rt: &'static RuntimeState,
+    pub rt: HostPorts<'static>,
 }
 
 impl BucketVersioningSys {
@@ -75,7 +75,7 @@ impl BucketVersioningSys {
     /// Get returns stored bucket policy
     pub async fn get_value(&self, bucket: &str) -> Result<versioning::Versioning> {
         let _sys = self;
-        if self.rt.sys_dirs().is_meta_bucket(bucket) {
+        if self.rt.node.sys_dirs().is_meta_bucket(bucket) {
             return Ok(versioning::Versioning {
                 xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),
                 ..Default::default()

@@ -135,7 +135,7 @@ impl NotificationSys {
 
     /// The scheme the nodes of the cluster speak.
     fn node_scheme(&self) -> &'static str {
-        if self.deps.runtime.is_tls.load(std::sync::atomic::Ordering::SeqCst) { "https" } else { "http" }
+        if self.deps.runtime.node.is_tls() { "https" } else { "http" }
     }
 
     // Netperf - perform mesh style network throughput test
@@ -155,7 +155,7 @@ impl NotificationSys {
         });
         let local = async {
             let mut result = netperf(deps.process, ctx, duration).await;
-            result.endpoint = node_url(scheme, deps.runtime.local_node_name.read().clone());
+            result.endpoint = node_url(scheme, deps.runtime.node.local_node_name());
             result
         };
         let (mut results, local) = tokio::join!(peers, local);
@@ -177,7 +177,7 @@ impl NotificationSys {
         });
         let local = async {
             let mut result = self_speed_test(deps.process, ctx, sopts).await.unwrap_or_else(speed_test_failure);
-            result.endpoint = node_url(scheme, deps.runtime.local_node_name.read().clone());
+            result.endpoint = node_url(scheme, deps.runtime.node.local_node_name());
             result
         };
         let (mut results, local) = tokio::join!(peers, local);

@@ -10,7 +10,6 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use crate::cmd::host_stats;
-use crate::cmd::RuntimeState;
 use crate::cmd::TeleState;
 use s3lite_types::reloc::usage::AdminError;
 use crate::cmd::AppState;
@@ -117,18 +116,18 @@ pub static SERVER_DEBUG_LOG: LazyLock<bool> = LazyLock::new(|| env::get_value("_
 #[derive(Clone, Copy)]
 pub struct BootTrace<'a> {
     pub tele: &'a TeleState,
-    pub rt: &'a RuntimeState,
+    pub rt: HostPorts<'a>,
 }
 
 impl<'a> From<&'a AppState> for BootTrace<'a> {
     fn from(app: &'a AppState) -> Self {
-        Self { tele: &app.tele, rt: &app.cells.rt }
+        Self { tele: &app.tele, rt: HostPorts::of(app) }
     }
 }
 
 impl<'a> From<&AuthCtx<'a>> for BootTrace<'a> {
     fn from(auth: &AuthCtx<'a>) -> Self {
-        Self { tele: auth.tele, rt: auth.rt }
+        Self { tele: auth.tele, rt: auth.host }
     }
 }
 
@@ -137,7 +136,7 @@ pub fn bootstrap_trace_msg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
     let info = admin_types::TraceInfo {
         trace_type: admin_types::TRACE_BOOTSTRAP,
         time: utc_now(),
-        node_name: app.rt.local_node_name.read().clone(),
+        node_name: app.rt.node.local_node_name(),
         func_name: "BOOTSTRAP".to_string(),
         message: format!("{} {}", logger::get_source(2), msg),
         ..Default::default()
@@ -169,7 +168,7 @@ pub async fn bootstrap_trace<'a, T>(bt: impl Into<BootTrace<'a>>, msg: &str, wor
     let info = admin_types::TraceInfo {
         trace_type: admin_types::TRACE_BOOTSTRAP,
         time: utc_now(),
-        node_name: app.rt.local_node_name.read().clone(),
+        node_name: app.rt.node.local_node_name(),
         func_name: "BOOTSTRAP".to_string(),
         message: format!("{} {} (duration: {:?})", logger::get_source(2), msg, dur),
         ..Default::default()
@@ -408,7 +407,7 @@ impl ExpiryBatch<'_> {
         let tags = new_lifecycle_audit_event(LC_EVENT_SRC_SCANNER, self.events[index].clone()).tags();
 
         // Send audit for the lifecycle delete operation
-        audit_log_lifecycle(&self.app.cells.rt, &GLOBAL_CONTEXT, object_info, (ILM_EXPIRY, tags), trace_fn);
+        audit_log_lifecycle(HostPorts::of(self.app), &GLOBAL_CONTEXT, object_info, (ILM_EXPIRY, tags), trace_fn);
 
         let mut event_args = EventArgs {
             event_name: event::OBJECT_REMOVED_DELETE,

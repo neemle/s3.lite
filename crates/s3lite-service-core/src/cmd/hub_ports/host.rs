@@ -5,9 +5,8 @@
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::internal::config;
-use crate::internal::config::{drive, storageclass};
+use crate::internal::config::{compress, drive, storageclass};
 use crate::internal::config::dns;
-use crate::internal::kms;
 use s3lite_ports::hubs::node::NodeFacts;
 use s3lite_ports::hubs::runtime::ConfigView;
 use s3lite_state::Svc;
@@ -27,19 +26,24 @@ pub struct HostPorts<'a> {
     pub drive_config: &'a ConfigView<drive::Config>,
     /// The server configuration as the config applier last stored it.
     pub server_config: &'a ConfigView<Option<config::Config>>,
-    /// The KMS slot (empty until the boot code installs one).
-    pub kms: &'a Svc<kms::KMS>,
+    /// The KMS (none until the boot code installs one).
+    pub kms: &'a dyn KmsAccess,
+    /// The compression configuration.
+    pub compress: &'a ConfigView<compress::Config>,
+    /// The certificates the server presents and trusts.
+    pub tls: &'a dyn TlsMaterial,
+    /// The directories of the configuration and the certificates.
+    pub dirs: &'a dyn ConfigDirectories,
+    /// The listener options and the command line the server was started with.
+    pub options: &'a dyn ServerOptions,
+    /// The etcd client of the configuration store.
+    pub etcd: &'a dyn ConfigStoreAccess,
     /// The bucket DNS store slot (set by the config applier when federation is configured).
     pub dns: &'a Svc<dyn dns::Store>,
 }
 
 impl<'a> HostPorts<'a> {
-    /// The ports over a process state (the composition root and the constructors of the handler sets).
-    pub fn of(app: &'a AppState) -> Self {
-        Self::over(app.cells)
-    }
-
-    /// The ports over the owner cells (the composition root and the test beds).
+    /// The ports over the owner cells.
     pub fn over(cells: &'a HostCells) -> Self {
         Self {
             node: &cells.rt,
@@ -49,6 +53,11 @@ impl<'a> HostPorts<'a> {
             drive_config: cells.cfg.drive_config.view_ref(),
             server_config: cells.cfg.server_config.view_ref(),
             kms: &cells.cfg.kms,
+            compress: cells.cfg.compress_config.view_ref(),
+            tls: &cells.rt,
+            dirs: &cells.rt,
+            options: &cells.rt,
+            etcd: &cells.cfg,
             dns: &cells.cfg.dns_config,
         }
     }
@@ -56,5 +65,12 @@ impl<'a> HostPorts<'a> {
     /// The region of the site ("" until configured).
     pub fn region(&self) -> String {
         self.site.snapshot().region()
+    }
+}
+
+impl HostPorts<'static> {
+    /// The ports of the node a process state was built over (the cells live as long as the process).
+    pub fn of(app: &AppState) -> Self {
+        Self::over(app.cells)
     }
 }

@@ -100,16 +100,16 @@ pub fn mkdir_all_ignore_perm(path: &str) -> Result<()> {
     error
 }
 
-pub fn get_config_file(runtime: &RuntimeState) -> String {
-    filepath_join(&runtime.config_dir.read().get_value(), SYS_CONFIG_FILE)
+pub fn get_config_file(runtime: HostPorts<'_>) -> String {
+    filepath_join(&runtime.dirs.config_dir().get_value(), SYS_CONFIG_FILE)
 }
 
-pub fn get_public_cert_file(runtime: &RuntimeState) -> String {
-    filepath_join(&runtime.certs_dir.read().get_value(), PUBLIC_CERT_FILE)
+pub fn get_public_cert_file(runtime: HostPorts<'_>) -> String {
+    filepath_join(&runtime.dirs.certs_dir().get_value(), PUBLIC_CERT_FILE)
 }
 
-pub fn get_private_key_file(runtime: &RuntimeState) -> String {
-    filepath_join(&runtime.certs_dir.read().get_value(), PRIVATE_KEY_FILE)
+pub fn get_private_key_file(runtime: HostPorts<'_>) -> String {
+    filepath_join(&runtime.dirs.certs_dir().get_value(), PRIVATE_KEY_FILE)
 }
 
 #[cfg(test)]

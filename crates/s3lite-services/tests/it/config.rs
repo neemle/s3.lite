@@ -82,7 +82,7 @@ async fn the_history_of_the_config_lists_reads_and_deletes_entries() {
     let (ctx, objects) = (Ctx::background(), server.objects());
     let auth = AuthCtx::of(server.app);
     for text in ["first", "second", "third"] {
-        save_server_config_history_with(&server.app.cells.cfg, &ctx, &*objects, text.as_bytes().to_vec()).await.expect("save");
+        save_server_config_history_with(HostPorts::of(server.app), &ctx, &*objects, text.as_bytes().to_vec()).await.expect("save");
     }
     let all = list_server_config_history(&auth, &ctx, &*objects, true, 10).await.expect("list");
     let mut texts: Vec<String> = all.iter().map(|entry| entry.data.clone()).collect();
@@ -106,7 +106,7 @@ async fn the_server_config_is_saved_and_read_back_and_a_missing_one_gives_the_de
     let server = TestServer::start("config-save").await;
     let (ctx, objects) = (Ctx::background(), server.objects());
     let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("stored config");
-    save_server_config_with(&server.app.cells.cfg, &ctx, &*objects, &current).await.expect("save");
+    save_server_config_with(HostPorts::of(server.app), &ctx, &*objects, &current).await.expect("save");
     let again = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("read back");
     assert_eq!(serde_json::to_value(&again).unwrap(), serde_json::to_value(&current).unwrap());
 

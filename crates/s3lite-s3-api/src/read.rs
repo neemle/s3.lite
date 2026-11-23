@@ -1,6 +1,7 @@
 //! What GetObject and HeadObject share: the request context, the authorization with the stored tags of the object, the
 //! replication trust, the range, the expiry rule applied on read, the object lock filter and the response headers.
 //! The old handlers `getObjectHandler` and `headObjectHandler` did these steps inline; here each is a function.
+use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::IlmSlots;
 use crate::ctx::{event_params, Cx};
 use anyhow::Error;
@@ -203,7 +204,7 @@ impl Read {
         let context = &self.cx;
         if context.head.value(xhttp::AMZ_CHECKSUM_MODE) == "ENABLED" && self.rs.is_none() {
             // S3 silently drops checksums on range requests.
-            let checksums = oi.decrypt_checksums(&context.state.cells.cfg, self.opts.part_number, &context.head.headers).await.0.unwrap_or_default();
+            let checksums = oi.decrypt_checksums(HostPorts::of(context.state), self.opts.part_number, &context.head.headers).await.0.unwrap_or_default();
             { let headers = &mut *w; hash::add_checksum_header(headers, &checksums); }
         }
         let tagged = !oi.user_tags.is_empty();
@@ -258,7 +259,7 @@ pub(crate) async fn access_event(context: &Cx, bucket: &str, name: event::Name, 
         event_name: name,
         bucket_name: bucket.to_string(),
         object: oi.clone(),
-        req_params: event_params(&context.state.cells.cfg, &context.ctx, &context.head),
+        req_params: event_params(HostPorts::of(context.state), &context.ctx, &context.head),
         resp_elements: extract_resp_elements(w),
         user_agent: context.head.value("User-Agent"),
         host: handlers::get_source_ip(&context.head.source()),

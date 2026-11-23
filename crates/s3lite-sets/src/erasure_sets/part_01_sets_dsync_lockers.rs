@@ -187,7 +187,7 @@ impl DriveConnector {
         if self.endpoint.is_local && unformatted {
             deps.heal.background_heal_state().push_heal_local_disks(&[self.endpoint.clone()]);
         } else if !s3lite_errkit::has(error, &StorageError::DriveIsRoot) && self.log {
-            print_endpoint_error(deps.rt, &self.endpoint, error, true);
+            print_endpoint_error(deps.host, &self.endpoint, error, true);
         }
     }
 
@@ -224,7 +224,7 @@ impl DriveConnector {
     }
 
     fn refuse(&self, disk: &Arc<dyn StorageAPI>, error: &Error) {
-        print_endpoint_error(self.erasure_sets.deps.rt, &self.endpoint, error, false);
+        print_endpoint_error(self.erasure_sets.deps.host, &self.endpoint, error, false);
         let _ = disk.close(); // Go ignores the returned error
     }
 }

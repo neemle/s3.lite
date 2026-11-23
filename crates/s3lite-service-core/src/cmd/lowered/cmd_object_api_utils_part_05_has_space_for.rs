@@ -2,8 +2,8 @@
 
 
 
+use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::cmd::RuntimeState;
 use crate::cmd::DISK_ASSUME_UNKNOWN_SIZE;
 use crate::cmd::DISK_FILL_FRACTION;
 use crate::cmd::DISK_MIN_INODES;
@@ -34,8 +34,8 @@ pub fn log_unusable_disks(disks: &[Option<DiskInfo>]) {
 }
 
 /// Whether every drive has `per_disk` bytes free, ignoring diskFillFraction (and enough inodes where they are counted).
-pub fn each_disk_fits(runtime: &RuntimeState, usable: &[&DiskInfo], per_disk: i64) -> bool {
-    let counts_inodes = !runtime.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst);
+pub fn each_disk_fits(runtime: HostPorts<'_>, usable: &[&DiskInfo], per_disk: i64) -> bool {
+    let counts_inodes = !runtime.node.is_erasure_sd();
     usable.iter().all(|disk| {
         // We have an inode count, but not enough inodes.
         let short_of_inodes = counts_inodes && disk.free_inodes < DISK_MIN_INODES as u64 && disk.used_inodes > 0;
@@ -44,7 +44,7 @@ pub fn each_disk_fits(runtime: &RuntimeState, usable: &[&DiskInfo], per_disk: i6
 }
 
 // hasSpaceFor returns whether the disks have space for and object of a given size.
-pub fn has_space_for(runtime: &RuntimeState, disks: &[Option<DiskInfo>], size: i64) -> Result<bool> {
+pub fn has_space_for(runtime: HostPorts<'_>, disks: &[Option<DiskInfo>], size: i64) -> Result<bool> {
     // We multiply the size by 2 to account for erasure coding.
     // If no size, assume diskAssumeUnknownSize.
     let size = if size * 2 < 0 { DISK_ASSUME_UNKNOWN_SIZE } else { size * 2 };

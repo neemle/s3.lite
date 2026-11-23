@@ -314,7 +314,7 @@ impl<'a> ObjectHeal<'a> {
             erasure = new_erasure(ctx, latest_meta.erasure.data_blocks, latest_meta.erasure.parity_blocks, latest_meta.erasure.block_size)?.with_pool(self.set.deps.byte_pool.clone());
         }
         let object = self.subject.object;
-        self.result.object_size = latest_meta.to_object_info(self.set.deps.cfg, object.bucket, object.object, true).get_actual_size()?;
+        self.result.object_size = latest_meta.to_object_info(&self.set.deps.host, object.bucket, object.object, true).get_actual_size()?;
         Ok(erasure)
     }
 

@@ -16,9 +16,9 @@ use s3lite_services::internal::http as xhttp;
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 
-fn config() -> &'static ConfigState {
+fn config() -> HostPorts<'static> {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    &app.cells.cfg
+    HostPorts::of(app)
 }
 
 fn version_with(user_defined: &[(&str, &str)]) -> ObjectInfo {

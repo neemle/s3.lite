@@ -9,8 +9,8 @@ use crate::new_s2_compress_stream;
 use s3lite_crypto::internal::crypto;
 use s3lite_types::cmd::ObjectPartInfo;
 
-fn config() -> &'static ConfigState {
-    &Box::leak(Box::new(AppState::new())).cells.cfg
+fn config() -> HostPorts<'static> {
+    HostPorts::of(Box::leak(Box::new(AppState::new())))
 }
 
 fn part(size: i64, actual_size: i64, index: Vec<u8>) -> ObjectPartInfo {

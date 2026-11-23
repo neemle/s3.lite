@@ -113,7 +113,7 @@ impl IAMSys {
 
         if first_time {
             bootstrap_trace_msg(&self.auth, &format!("globalIAMSys.Load(): (duration: {load_duration:?})"));
-            if self.auth.is_dist_erasure().load(std::sync::atomic::Ordering::SeqCst) {
+            if self.auth.is_dist_erasure() {
                 logger::info("IAM load(startup) finished. (duration: %s)", &[&format!("{load_duration:?}")]);
             }
         }
@@ -263,7 +263,7 @@ struct ProviderInit<'a> {
 impl<'a> ProviderInit<'a> {
     fn new(iam: &'a IAMSys, ctx: &'a Ctx) -> Self {
         let server_config = {
-            let _guard = iam.auth.cfg.server_config_mu.read();
+            let _guard = iam.auth.host.etcd.server_config_lock().read();
             (*iam.auth.host.server_config.snapshot()).clone().unwrap_or_default()
         };
         Self { iam, ctx, server_config, openid_ready: false, ldap_ready: false, authn_ready: false, authz_ready: false }
@@ -310,9 +310,9 @@ impl<'a> ProviderInit<'a> {
             return;
         }
         // TODO(compile): Go passes xhttp.WithUserAgent(NewHTTPTransport(), getUserAgent(mode)); the config lookups take a
-        // reqwest::Client, so cfgHTTPClient(self.auth.rt) (config_current) is used and the User-Agent is not applied.
+        // reqwest::Client, so cfgHTTPClient(self.auth.host) (config_current) is used and the User-Agent is not applied.
         let site_region = self.iam.auth.host.site.snapshot().region(); // do not hold the lock guard across the await
-        match openid::lookup_config(&mut self.server_config, cfg_http_client(self.iam.auth.rt), Some(Arc::new(|| {})), &site_region).await {
+        match openid::lookup_config(&mut self.server_config, cfg_http_client(self.iam.auth.host), Some(Arc::new(|| {})), &site_region).await {
             Err(error) => self.warn(format!("Unable to initialize OpenID: {error}")),
             Ok(openid_config) => {
                 self.openid_ready = true;
@@ -327,7 +327,7 @@ impl<'a> ProviderInit<'a> {
         if self.ldap_ready {
             return;
         }
-        let (ldap_config, error) = xldap::lookup(&mut self.server_config, global_root_cert_store(self.iam.auth.rt));
+        let (ldap_config, error) = xldap::lookup(&mut self.server_config, global_root_cert_store(self.iam.auth.host));
         if let Some(error) = error {
             self.warn(format!("Unable to load LDAP configuration (LDAP configuration will be disabled!): {error}"));
             return;
@@ -342,7 +342,7 @@ impl<'a> ProviderInit<'a> {
             return;
         }
         let site_region = self.iam.auth.host.site.snapshot().region(); // do not hold the lock guard across the await
-        let (plugin_config, lookup) = idplugin::lookup_config(self.server_config.kv(config::IDENTITY_PLUGIN_SUB_SYS, config::DEFAULT), cfg_http_client(self.iam.auth.rt), drain_resp_fn(), &site_region).await;
+        let (plugin_config, lookup) = idplugin::lookup_config(self.server_config.kv(config::IDENTITY_PLUGIN_SUB_SYS, config::DEFAULT), cfg_http_client(self.iam.auth.host), drain_resp_fn(), &site_region).await;
         match lookup {
             Err(error) => self.warn(format!("Unable to initialize AuthNPlugin: {error}")),
             Ok(()) => {
@@ -376,7 +376,7 @@ impl<'a> ProviderInit<'a> {
 
     // Copies the legacy OPA settings into the plugin arguments; true when they were found.
     async fn adopt_legacy_opa(&self, plugin_args: &mut polplugin::Args) -> bool {
-        match opa::lookup_config(self.server_config.kv(config::POLICY_OPA_SUB_SYS, config::DEFAULT), cfg_http_client(self.iam.auth.rt), drain_resp_fn()).await {
+        match opa::lookup_config(self.server_config.kv(config::POLICY_OPA_SUB_SYS, config::DEFAULT), cfg_http_client(self.iam.auth.host), drain_resp_fn()).await {
             Err(error) => {
                 iam_log_if(self.ctx, Some(&anyhow!("Unable to initialize AuthZPlugin from legacy OPA config: {error}")), &[]);
                 false

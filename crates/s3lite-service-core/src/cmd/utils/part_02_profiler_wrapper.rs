@@ -30,11 +30,11 @@ pub(super) fn global_dns_cache_lookup_host() -> Option<xhttp::LookupHost> {
 
 // connSettingsOf returns the connection settings every transport of the node starts from: the DNS cache, the
 // trusted roots and the TCP options of the runtime state.
-pub fn conn_settings_of(runtime: &RuntimeState) -> xhttp::ConnSettings {
+pub fn conn_settings_of(runtime: HostPorts<'_>) -> xhttp::ConnSettings {
     xhttp::ConnSettings {
         lookup_host: global_dns_cache_lookup_host(),
         root_c_as: global_root_cert_store(runtime).map(|store| (*store).clone()),
-        tcp_options: runtime.tcp_options.read().clone(),
+        tcp_options: runtime.options.tcp_options(),
         ..Default::default()
     }
 }
@@ -42,7 +42,7 @@ pub fn conn_settings_of(runtime: &RuntimeState) -> xhttp::ConnSettings {
 
 // NewInternodeHTTPTransport returns a transport for internode s3.lite
 // connections.
-pub fn new_internode_http_transport(runtime: &RuntimeState, max_idle_conns_per_host: i32) -> Box<dyn Fn() -> Arc<dyn xhttp::RoundTripper> + Send + Sync> {
+pub fn new_internode_http_transport(runtime: HostPorts<'_>, max_idle_conns_per_host: i32) -> Box<dyn Fn() -> Arc<dyn xhttp::RoundTripper> + Send + Sync> {
     xhttp::ConnSettings {
         dial_timeout: rest::DEFAULT_TIMEOUT,
         cipher_suites: crypto::tls_ciphers(),
@@ -54,7 +54,7 @@ pub fn new_internode_http_transport(runtime: &RuntimeState, max_idle_conns_per_h
 
 // NewHTTPTransportWithClientCerts returns a new http configuration
 // used while communicating with the cloud backends.
-pub async fn new_http_transport_with_client_certs(runtime: &RuntimeState, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
+pub async fn new_http_transport_with_client_certs(runtime: HostPorts<'_>, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
     let settings = xhttp::ConnSettings {
         dial_timeout: DEFAULT_DIAL_TIMEOUT,
         cipher_suites: crypto::tls_ciphers_backward_compatible(),

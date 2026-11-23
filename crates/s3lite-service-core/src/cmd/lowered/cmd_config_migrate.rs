@@ -1,8 +1,8 @@
 //! Items lowered out of `cmd/config_migrate` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
-use crate::cmd::ConfigState;
 use crate::cmd::AppState;
 use crate::cmd::AuthCtx;
 use s3lite_etcd::cmd::ConfigError;
@@ -36,8 +36,8 @@ use s3lite_kernel::domain::kernel::net as xnet;
 use s3lite_config::pkg::quick;
 use s3lite_kernel::domain::kernel::pathx;
 
-pub fn load_with<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, config_file: &str, data: &mut T) -> Result<()> {
-    quick::load_config(config_file, &cfg.etcd_client.read().clone(), data)
+pub fn load_with<T: Serialize + serde::de::DeserializeOwned>(cfg: HostPorts<'_>, config_file: &str, data: &mut T) -> Result<()> {
+    quick::load_config(config_file, &cfg.etcd.etcd_client().clone(), data)
 }
 
 pub async fn read_config_without_migrate_with(app: &AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<config::Config> {
@@ -89,14 +89,14 @@ impl LegacyConfigReader<'_> {
 
     /// The first legacy config file that loads: its config, its data and the error of the last file that was tried.
     pub fn load_from_legacy_files(&self, config_file: &str) -> Result<(ServerConfigV33, Vec<u8>, Option<Error>)> {
-        let config_files: Vec<String> = vec![get_config_file(&self.app.cells.rt), get_config_file(&self.app.cells.rt) + ".deprecated", config_file.to_string()];
+        let config_files: Vec<String> = vec![get_config_file(HostPorts::of(self.app)), get_config_file(HostPorts::of(self.app)) + ".deprecated", config_file.to_string()];
 
         let mut data: Vec<u8> = Vec::new();
         let mut err: Option<Error> = None;
         let mut old_config = ServerConfigV33::default();
         for legacy_file in &config_files {
             err = None;
-            let Err(load_err) = load_with(self.auth.cfg, legacy_file, &mut old_config) else {
+            let Err(load_err) = load_with(self.auth.host, legacy_file, &mut old_config) else {
                 data = serde_json::to_vec(&old_config).unwrap_or_default();
                 break;
             };
@@ -140,7 +140,7 @@ impl LegacyConfigReader<'_> {
     /// Initializes and saves a fresh server config.
     pub async fn fresh_config(&self) -> Result<LegacyConfig> {
         let fresh = new_server_config();
-        save_server_config_with(&self.auth.cfg, self.ctx, self.obj_api, &fresh).await?;
+        save_server_config_with(self.auth.host, self.ctx, self.obj_api, &fresh).await?;
         Ok(LegacyConfig::Current(fresh))
     }
 }

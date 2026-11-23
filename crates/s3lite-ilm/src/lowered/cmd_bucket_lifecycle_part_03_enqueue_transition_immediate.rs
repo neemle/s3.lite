@@ -6,7 +6,6 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::object::ObjectRef;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
-use crate::cmd::ConfigState;
 use crate::cmd::TiersState;
 use crate::cmd::AppState;
 use std::sync::Arc;
@@ -181,7 +180,7 @@ impl TransitionedExpiry<'_> {
     }
 
     pub fn audit(&self) {
-        audit_log_lifecycle(&self.app.cells.rt, self.ctx, self.object.clone(), (ILM_EXPIRY, self.audit_event.tags()), self.trace.clone());
+        audit_log_lifecycle(HostPorts::of(self.app), self.ctx, self.object.clone(), (ILM_EXPIRY, self.audit_event.tags()), self.trace.clone());
     }
 }
 
@@ -274,7 +273,7 @@ pub fn audit_tier_actions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, byt
 
 // The read of a transitioned object from its tier.
 pub struct TransitionedObjectRead<'a> {
-    pub config: &'static ConfigState,
+    pub config: HostPorts<'static>,
     pub tiers: &'static TiersState,
     pub ctx: &'a Ctx,
     pub object: ObjectRef<'a>,

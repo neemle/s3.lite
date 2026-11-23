@@ -1,7 +1,6 @@
 //! The hooks of our IAM: the secret key of an access key (`S3Auth`, s3s verifies the signature with it) and the
 //! authorization of the operation (`S3Access`: session token, IAM and bucket policy through the existing functions).
 use s3lite_services::cmd::HostPorts;
-use s3lite_services::cmd::ConfigState;
 use s3lite_types::reloc::api_errors::{
     ERR_ACCESS_DENIED, ERR_ACCESS_KEY_DISABLED, ERR_AUTHORIZATION_HEADER_MALFORMED, ERR_IAM_NOT_INITIALIZED, ERR_INVALID_ACCESS_KEY_ID, ERR_NONE,
     ERR_SERVER_NOT_INITIALIZED,
@@ -89,7 +88,7 @@ impl S3Access for IamAccess {
         let (bucket, key) = split(context.s3_path());
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);
-        check_region(&self.state.cells.cfg, &prepared.head, &op)?;
+        check_region(HostPorts::of(self.state), &prepared.head, &op)?;
         let access_key = context.credentials().map(|credentials| credentials.access_key.clone());
         let caller = identify(self.state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
         if op == "ListBuckets" && caller.cred.access_key.is_empty() {
@@ -106,7 +105,7 @@ impl S3Access for IamAccess {
 
 /// The context of the operation: the request info carries the API name of the old handlers, the request id and the target.
 fn prepare(call: &Call, op: &str, target: (&str, &str)) -> Prepared {
-    let ctx = new_ctx(&call.state.cells.cfg, &call.state.cells.rt, api_name(op), target, &call.head, Some(call.id.clone()));
+    let ctx = new_ctx(HostPorts::of(call.state), HostPorts::of(call.state), api_name(op), target, &call.head, Some(call.id.clone()));
     Prepared { ctx, head: call.head.clone(), state: call.state, host: call.host }
 }
 
@@ -151,8 +150,8 @@ async fn authorize(state: &AppState, ctx: &Ctx, head: &ReqHead, op: &str) -> S3R
 }
 
 /// The credential of a browser form (`x-amz-credential`) is in the region of the site as well.
-pub(crate) fn check_form_region(cfg: &ConfigState, credential: &str) -> S3Result<()> {
-    let site = cfg.site.read().region();
+pub(crate) fn check_form_region(cfg: HostPorts<'_>, credential: &str) -> S3Result<()> {
+    let site = cfg.site.snapshot().region();
     match sigv4_verify::credential_region(credential) {
         Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code_in(&site, ERR_AUTHORIZATION_HEADER_MALFORMED)),
         _ => Ok(()),
@@ -161,8 +160,8 @@ pub(crate) fn check_form_region(cfg: &ConfigState, credential: &str) -> S3Result
 
 /// The signing region must be the one of the site (an empty site region accepts any); ListBuckets and GetBucketLocation take
 /// a signature of any region, as the clients that look the region up sign with a default.
-fn check_region(cfg: &ConfigState, head: &ReqHead, op: &str) -> S3Result<()> {
-    let site = if matches!(op, "ListBuckets" | "GetBucketLocation") { String::new() } else { cfg.site.read().region() };
+fn check_region(cfg: HostPorts<'_>, head: &ReqHead, op: &str) -> S3Result<()> {
+    let site = if matches!(op, "ListBuckets" | "GetBucketLocation") { String::new() } else { cfg.site.snapshot().region() };
     match sigv4_verify::signed_region(head) {
         Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code_in(&site, ERR_AUTHORIZATION_HEADER_MALFORMED)),
         _ => Ok(()),

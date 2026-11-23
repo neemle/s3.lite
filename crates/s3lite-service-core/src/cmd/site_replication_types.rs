@@ -120,7 +120,7 @@ pub type SrState = SrStateV1;
 #[derive(Clone, Copy)]
 pub struct SrDeps {
     pub iam: &'static IamState,
-    pub cfg: &'static ConfigState,
+    pub cfg: HostPorts<'static>,
     pub buckets: &'static BucketsState,
     pub notify: &'static NotifyState,
     pub repl: &'static ReplState,
@@ -131,7 +131,7 @@ pub struct SrDeps {
 
 impl SrDeps {
     pub fn of(app: &'static AppState) -> SrDeps {
-        SrDeps { iam: &app.iam, cfg: &app.cells.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, infra: &app.infra, app }
+        SrDeps { iam: &app.iam, cfg: HostPorts::of(app), buckets: &app.buckets, notify: &app.notify, repl: &app.repl, infra: &app.infra, app }
     }
 }
 

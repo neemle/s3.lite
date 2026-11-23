@@ -13,10 +13,10 @@ use futures::future::BoxFuture;
 
 
 // &tls.Config{RootCAs: globalRootCAs, CipherSuites: crypto.TLSCiphers()}
-pub(crate) fn grid_tls_config(rt: &'static RuntimeState) -> Option<Arc<rustls::ClientConfig>> {
+pub(crate) fn grid_tls_config(rt: HostPorts<'static>) -> Option<Arc<rustls::ClientConfig>> {
     // TODO(port): CipherSuites: crypto::TLSCiphers() has no direct rustls equivalent here
     let mut roots = rustls::RootCertStore::empty();
-    if let Some(cas) = rt.root_c_as.read().clone() {
+    if let Some(cas) = rt.tls.root_cas().clone() {
         for der in cas.iter() {
             let _ = roots.add(rustls::pki_types::CertificateDer::from(der.clone()));
         }
@@ -59,10 +59,10 @@ fn grid_lookup_host() -> xhttp::LookupHost {
 }
 
 // grid.ContextDialer(xhttp.DialContextWithLookupHost(lookupHost, xhttp.NewInternodeDialContext(..)))
-pub(crate) fn grid_context_dialer(rt: &'static RuntimeState) -> grid::ContextDialer {
+pub(crate) fn grid_context_dialer(rt: HostPorts<'static>) -> grid::ContextDialer {
     let dc = xhttp::dial_context_with_lookup_host(
         Some(grid_lookup_host()),
-        Some(xhttp::new_internode_dial_context(rest::DEFAULT_TIMEOUT, rt.tcp_options.read().for_websocket())),
+        Some(xhttp::new_internode_dial_context(rest::DEFAULT_TIMEOUT, rt.options.tcp_options().for_websocket())),
     );
     grid::ContextDialer(Arc::new(move |ctx: Ctx, network: String, address: String| {
         let dc = dc.clone();
@@ -94,10 +94,10 @@ pub async fn init_global_grid(app: &'static AppState, ctx: &Ctx, eps: &EndpointS
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
         dialer: Some(grid::connect_ws(
-            Some(grid_context_dialer(&app.cells.rt)),
+            Some(grid_context_dialer(HostPorts::of(app))),
             auth_fn.clone(),
             // TODO(port): &tls.Config{RootCAs: globalRootCAs, CipherSuites: crypto.TLSCiphers()}
-            grid_tls_config(&app.cells.rt))),
+            grid_tls_config(HostPorts::of(app)))),
         local: local,
         hosts: hosts,
         auth_token: Some(Arc::new(move |token: &str| validate_storage_request_token(&app.iam, token))),
@@ -123,9 +123,9 @@ pub async fn init_global_lock_grid(app: &'static AppState, ctx: &Ctx, eps: &Endp
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
         dialer: Some(grid::connect_ws_with_route_path(
-            Some(grid_context_dialer(&app.cells.rt)),
+            Some(grid_context_dialer(HostPorts::of(app))),
             auth_fn.clone(),
-            grid_tls_config(&app.cells.rt),
+            grid_tls_config(HostPorts::of(app)),
             grid::ROUTE_LOCK_PATH)),
         local: local,
         hosts: hosts,

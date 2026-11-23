@@ -1,11 +1,11 @@
 //! Items lowered out of `cmd/admin_heal_ops/part_02_impl_all_heal_state` so that the crates form a DAG (services split, phase A).
 
+use s3lite_service_core::cmd::HostPorts;
 use crate::cmd::ErrorCodeMapExt;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::HealState;
-use crate::cmd::RuntimeState;
 use s3lite_types::reloc::api_errors::APIError;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use crate::cmd::AllHealState;
@@ -136,14 +136,14 @@ impl AllHealState {
     }
 
     // The client token a client of a heal sequence presents: in a distributed setup it names the node that runs the sequence.
-    pub(crate) fn client_token_for(runtime: &RuntimeState, sequence: &HealSequence) -> String {
-        if runtime.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            return format!("{}{}{}", sequence.client_token, get_key_separator(), get_proxy_endpoint_local_index(&runtime.proxy_endpoints.read()));
+    pub(crate) fn client_token_for(runtime: HostPorts<'_>, sequence: &HealSequence) -> String {
+        if runtime.node.is_dist_erasure() {
+            return format!("{}{}{}", sequence.client_token, get_key_separator(), get_proxy_endpoint_local_index(&runtime.node.proxy_endpoints()));
         }
         sequence.client_token.clone()
     }
 
-    pub async fn stop_heal_sequence(&self, runtime: &RuntimeState, path: &str) -> (Vec<u8>, APIError) {
+    pub async fn stop_heal_sequence(&self, runtime: HostPorts<'_>, path: &str) -> (Vec<u8>, APIError) {
         let stopped = match self.get_heal_sequence(path).0 {
             None => admin_types::HealStopSuccess {
                 client_token: "unknown".to_string(),
@@ -175,7 +175,7 @@ impl AllHealState {
     }
 
     // Stops the sequence that a force-start replaces; the answer to give when that failed.
-    pub(crate) async fn stop_for_force_start(&self, runtime: &RuntimeState, sequence: &HealSequence) -> Option<HealLaunchResponse> {
+    pub(crate) async fn stop_for_force_start(&self, runtime: HostPorts<'_>, sequence: &HealSequence) -> Option<HealLaunchResponse> {
         let (_, api_err) = self.stop_heal_sequence(runtime, &path_join(&[&sequence.bucket, &sequence.object])).await;
         (!api_err.code.is_empty()).then(|| (Vec::new(), api_err, String::new()))
     }
@@ -219,7 +219,7 @@ impl AllHealState {
     // `keepHealSeqStateDuration`. This function also launches a
     // background routine to clean up heal results after the
     // aforementioned duration.
-    pub async fn launch_new_heal_sequence(&self, runtime: &RuntimeState, sequence: Arc<HealSequence>, obj_api: Arc<dyn ObjectLayer>) -> HealLaunchResponse {
+    pub async fn launch_new_heal_sequence(&self, runtime: HostPorts<'_>, sequence: Arc<HealSequence>, obj_api: Arc<dyn ObjectLayer>) -> HealLaunchResponse {
         let refusal = if sequence.force_started {
             self.stop_for_force_start(runtime, &sequence).await
         } else {

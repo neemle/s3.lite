@@ -34,7 +34,7 @@ impl Transition<'_> {
     }
 
     fn object_info(&self, file_info: &FileInfo) -> ObjectInfo {
-        file_info.to_object_info(self.erasure_objects.deps.cfg, self.bucket, self.object, self.options.versioned || self.options.version_suspended)
+        file_info.to_object_info(&self.erasure_objects.deps.host, self.bucket, self.object, self.options.versioned || self.options.version_suspended)
     }
 
     async fn run(&self) -> Result<()> {
@@ -56,7 +56,7 @@ impl Transition<'_> {
         let object_info = self.object_info(&file_info);
         self.send_event(object_info.clone(), result.is_ok());
         let lifecycle_tags = self.options.lifecycle_audit_event.tags();
-        audit_log_lifecycle(&self.erasure_objects.deps.rt, &GLOBAL_CONTEXT, object_info, (ILM_TRANSITION, lifecycle_tags), Arc::from(trace_fn));
+        audit_log_lifecycle(self.erasure_objects.deps.host, &GLOBAL_CONTEXT, object_info, (ILM_TRANSITION, lifecycle_tags), Arc::from(trace_fn));
         result
     }
 
@@ -211,7 +211,7 @@ impl ErasureObjects {
             options.version_id = file_info.version_id.clone();
         }
         let versioning = options.versioned || options.version_suspended;
-        let mut object_info = file_info.to_object_info(self.deps.cfg, bucket, object, versioning);
+        let mut object_info = file_info.to_object_info(&self.deps.host, bucket, object, versioning);
         if let Some(eval_fn) = &options.eval_metadata_fn {
             let (updated, _, eval_error) = eval_fn(std::mem::take(&mut object_info), None).await;
             object_info = updated;
@@ -223,7 +223,7 @@ impl ErasureObjects {
         file_info.mod_time = options.m_time;
         file_info.version_id = options.version_id.clone();
         self.update_object_meta(bucket, object, &file_info, &online_disks).await.map_err(|error| to_object_err(error, &[bucket, object]))?;
-        Ok(file_info.to_object_info(self.deps.cfg, bucket, object, versioning))
+        Ok(file_info.to_object_info(&self.deps.host, bucket, object, versioning))
     }
 
     // PutObjectTags - replace or add tags to an existing object
@@ -249,7 +249,7 @@ impl ErasureObjects {
             file_info.metadata.insert(timestamp_key, stamp);
         }
         self.update_object_meta(bucket, object, &file_info, &online_disks).await.map_err(|error| to_object_err(error, &[bucket, object]))?;
-        Ok(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended))
+        Ok(file_info.to_object_info(&self.deps.host, bucket, object, options.versioned || options.version_suspended))
     }
 
     pub async fn update_object_meta_with_opts(&self, object: ObjectRef<'_>, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, options: UpdateMetadataOpts) -> Result<()> {

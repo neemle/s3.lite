@@ -537,7 +537,7 @@ async fn a_sequence_is_launched_once_per_path_and_refused_when_paths_overlap() {
     let state = new_heal_state(Ctx::background(), false);
     let launch = |sequence: Arc<HealSequence>| {
         let (state, objects) = (state.clone(), server.objects());
-        async move { state.launch_new_heal_sequence(&server.app.cells.rt, sequence, objects).await }
+        async move { state.launch_new_heal_sequence(HostPorts::of(server.app), sequence, objects).await }
     };
 
     // a sequence that is stopped at once still occupies its path until it has ended
@@ -585,7 +585,7 @@ async fn a_force_started_sequence_replaces_a_running_one() {
     let worker = serve_heal_tasks(server.app, healed);
     let replacement = new_heal_sequence(server.app, Ctx::background(), request("alpha", "", true));
     let replacement_token = replacement.client_token.clone();
-    let (body, error, _) = tokio::time::timeout(Duration::from_secs(30), state.launch_new_heal_sequence(&server.app.cells.rt, replacement.clone(), server.objects())).await.unwrap();
+    let (body, error, _) = tokio::time::timeout(Duration::from_secs(30), state.launch_new_heal_sequence(HostPorts::of(server.app), replacement.clone(), server.objects())).await.unwrap();
     assert!(error.code.is_empty(), "{}", error.code);
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap()["clientToken"], replacement_token);
     assert!(running.is_quitting(), "the old sequence was stopped");
@@ -602,7 +602,7 @@ async fn a_distributed_server_names_its_node_in_the_client_token() {
     let worker = serve_heal_tasks(server.app, healed);
     let sequence = new_heal_sequence(server.app, Ctx::background(), request("", "", false));
     let plain_token = sequence.client_token.clone();
-    let (body, error, _) = state.launch_new_heal_sequence(&server.app.cells.rt, sequence.clone(), server.objects()).await;
+    let (body, error, _) = state.launch_new_heal_sequence(HostPorts::of(server.app), sequence.clone(), server.objects()).await;
     assert!(error.code.is_empty());
     let token = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["clientToken"].as_str().unwrap().to_string();
     assert!(token.starts_with(&plain_token) && token.len() > plain_token.len(), "{token}");
@@ -616,7 +616,7 @@ async fn the_background_sequence_is_launched_without_a_traversal() {
     let server = TestServer::start("heal-launch-bg").await;
     let state = new_heal_state(Ctx::background(), false);
     let background = sequence_of(server.app, "", "", BACKGROUND_HEAL_TOKEN, true);
-    let (_, error, _) = state.launch_new_heal_sequence(&server.app.cells.rt, background.clone(), server.objects()).await;
+    let (_, error, _) = state.launch_new_heal_sequence(HostPorts::of(server.app), background.clone(), server.objects()).await;
     assert!(error.code.is_empty());
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(status_of(&background).summary, "", "nothing runs for the background sequence");
@@ -627,7 +627,7 @@ async fn the_background_sequence_is_launched_without_a_traversal() {
 async fn a_sequence_is_stopped_by_its_path_and_an_unknown_path_is_reported_as_such() {
     let server = TestServer::start("heal-stop-path").await;
     let state = new_heal_state(Ctx::background(), false);
-    let (body, error) = state.stop_heal_sequence(&server.app.cells.rt, "nothing/here").await;
+    let (body, error) = state.stop_heal_sequence(HostPorts::of(server.app), "nothing/here").await;
     assert!(error.code.is_empty());
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap()["clientToken"], "unknown");
 
@@ -640,7 +640,7 @@ async fn a_sequence_is_stopped_by_its_path_and_an_unknown_path_is_reported_as_su
             sequence.mutex.write().end_time = Some(Timestamp::now());
         }
     });
-    let (body, error) = tokio::time::timeout(Duration::from_secs(30), state.stop_heal_sequence(&server.app.cells.rt, "alpha")).await.unwrap();
+    let (body, error) = tokio::time::timeout(Duration::from_secs(30), state.stop_heal_sequence(HostPorts::of(server.app), "alpha")).await.unwrap();
     assert!(error.code.is_empty());
     let stopped: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!((stopped["clientToken"].as_str(), stopped["clientAddress"].as_str()), (Some("token-stop"), Some("10.1.2.3")));

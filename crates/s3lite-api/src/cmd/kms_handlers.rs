@@ -29,7 +29,7 @@ impl KmsAPIHandlers {
 impl KmsAPIHandlers {
     /// The KMS of the server, or the reply that says there is none.
     fn kms(&self, call: &AdminCall) -> std::result::Result<Arc<kms::KMS>, AdminErr> {
-        self.host.kms.read().clone().ok_or_else(|| call.fail(ERR_KMS_NOT_CONFIGURED))
+        self.host.kms.kms().ok_or_else(|| call.fail(ERR_KMS_NOT_CONFIGURED))
     }
 
     /// The caller of a request for which the action was already checked, and whether it is the owner: what the checks of

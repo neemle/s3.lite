@@ -220,7 +220,7 @@ pub fn prepare_multipart_checksum_reader(reader: &hash::Reader, metadata: &HashM
 
 /// What a proxied request needs from the node it runs on: the proxy endpoints (`rt`) and the context of the request.
 pub struct ProxyCtx<'a> {
-    pub rt: &'a RuntimeState,
+    pub rt: HostPorts<'a>,
     pub ctx: &'a Ctx,
 }
 
@@ -258,7 +258,7 @@ pub async fn proxy_request_by_token(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes),
 
 
 pub async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, return_err: bool) -> Proxied {
-    let endpoint = usize::try_from(index).ok().and_then(|i| pc.rt.proxy_endpoints.read().get(i).cloned());
+    let endpoint = usize::try_from(index).ok().and_then(|i| pc.rt.node.proxy_endpoints().get(i).cloned());
     let Some(ep) = endpoint.filter(|ep| !ep.is_local) else {
         return Proxied::default();
     };

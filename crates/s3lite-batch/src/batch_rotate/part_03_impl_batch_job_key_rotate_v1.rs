@@ -234,7 +234,7 @@ impl RotateRun {
             error: error.to_string(),
             ..Default::default()
         };
-        audit_log_internal(&self.app.cells.rt, &self.ctx, audit_options);
+        audit_log_internal(HostPorts::of(self.app), &self.ctx, audit_options);
     }
 
     /// Records the object as done, saves the progress and waits as long as the configuration asks for.
@@ -331,7 +331,7 @@ impl std::error::Error for BatchKeyRotationJobError {}
 
 impl BatchJobKeyRotateV1 {
     // Validate validates the job definition input
-    pub async fn ensure_valid(&self, config: &ConfigState, ctx: &Ctx, _job: &BatchJobRequest, object_layer: &dyn ObjectLayer) -> Result<()> {
+    pub async fn ensure_valid(&self, config: HostPorts<'_>, ctx: &Ctx, _job: &BatchJobRequest, object_layer: &dyn ObjectLayer) -> Result<()> {
         // if r == nil { return nil } -- receiver is never nil in Rust
         if self.api_version != BATCH_KEY_ROTATE_API_VERSION || self.bucket.is_empty() {
             return Err(RequestError::InvalidArgument.into());
@@ -342,7 +342,7 @@ impl BatchJobKeyRotateV1 {
             }
             return Err(error);
         }
-        if config.kms.is_none() {
+        if config.kms.kms().is_none() {
             return Err(EncryptionError::KMSNotConfigured.into());
         }
         self.encryption.ensure_valid(config).await?;

@@ -267,7 +267,7 @@ impl EntryConverter {
             return true;
         }
         let versioned = self.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&file_info.name));
-        self.results.send(file_info.to_object_info(self.deps.cfg, &self.bucket, &file_info.name, versioned)).await
+        self.results.send(file_info.to_object_info(&self.deps.host, &self.bucket, &file_info.name, versioned)).await
     }
 }
 

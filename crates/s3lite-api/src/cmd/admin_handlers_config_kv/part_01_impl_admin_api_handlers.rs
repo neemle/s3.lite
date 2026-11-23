@@ -31,7 +31,7 @@ impl AdminAPIHandlers {
         let mut cfg = read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await.map_err(|error| call.fail_err(&error))?;
         cfg.del_from(&mut std::io::Cursor::new(&kv_bytes)).map_err(|error| call.fail_err(&error))?;
         // A key that is reset has its default again: what was valid stays valid, so there is nothing to validate.
-        save_server_config_with(&self.app.cells.cfg, &call.ctx, &*object_api, &cfg).await.map_err(|error| call.fail_err(&error))?;
+        save_server_config_with(HostPorts::of(self.app), &call.ctx, &*object_api, &cfg).await.map_err(|error| call.fail_err(&error))?;
         // freshly retrieve the config so that default values are loaded for reset config
         let cfg = get_valid_config_with(self.app, &*object_api).await.map_err(|error| call.fail_err(&error))?;
         let dynamic = config::SUB_SYSTEMS_DYNAMIC.includes(&sub_sys);
@@ -116,9 +116,9 @@ pub(crate) async fn set_config_kv(app: &AppState, ctx: &Ctx, object_api: &dyn Ob
     }
 
     // Update the actual server config on disk.
-    save_server_config_with(&app.cells.cfg, &ctx, object_api, &result.cfg).await?;
+    save_server_config_with(HostPorts::of(app), &ctx, object_api, &result.cfg).await?;
 
     // Write the config input KV to history.
-    save_server_config_history_with(&app.cells.cfg, &ctx, object_api, kv_bytes.to_vec()).await?;
+    save_server_config_history_with(HostPorts::of(app), &ctx, object_api, kv_bytes.to_vec()).await?;
     Ok(result)
 }

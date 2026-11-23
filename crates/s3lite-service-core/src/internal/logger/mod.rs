@@ -7,6 +7,7 @@
 //! adapters over the core's `AuditLogWith`.
 #![warn(unused_must_use)]
 
+use crate::cmd::HostPorts;
 use crate::cmd::ReqHead;
 use crate::internal::handlers;
 use s3lite_logger::internal::logger as core;
@@ -17,9 +18,9 @@ pub use s3lite_logsink::internal::logger::*;
 /// s3lite-logger cannot see the HTTP layer (it sits beside it): hand it the deployment ID and server version readers
 /// (called once from `bootstrap::init_all`): the deployment ID is read from the runtime state of the process, the
 /// version is the build's.
-pub fn install_hooks(runtime: &'static crate::cmd::RuntimeState) {
+pub fn install_hooks(runtime: HostPorts<'static>) {
     core::set_http_hooks(core::HttpHooks {
-        deployment_id: std::sync::Arc::new(move || runtime.deployment_id()),
+        deployment_id: std::sync::Arc::new(move || runtime.node.deployment_id()),
         server_version: std::sync::Arc::new(|| crate::cmd::VERSION.to_string()),
     });
 }

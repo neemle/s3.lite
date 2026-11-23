@@ -99,7 +99,7 @@ impl ErasureServerPools {
         let Some(infos) = infos else {
             return unavailable;
         };
-        if !self.sys().is_meta_bucket(bucket) && !matches!(has_space_for(self.deps.rt, infos, size), Ok(true)) {
+        if !self.sys().is_meta_bucket(bucket) && !matches!(has_space_for(self.deps.host, infos, size), Ok(true)) {
             return unavailable;
         }
         let mut available = 0u64;

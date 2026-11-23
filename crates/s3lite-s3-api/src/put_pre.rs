@@ -1,12 +1,13 @@
 //! The preconditions of a write, evaluated by the object layer under its lock against the stored object
 //! (`checkPreconditionsPUT`): If-Match, If-None-Match and the replica "this version is already stored" check. The old
 //! helper wrote the 412 itself; this one returns it as the verdict of the request.
+use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::ReqHead;
 use crate::errors::{from_code, from_err};
 use crate::write::Write;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
-use s3lite_services::cmd::{ConfigState, canonicalize_e_tag, is_replica_trusted, older_than, decrypt_object_info};
+use s3lite_services::cmd::{canonicalize_e_tag, is_replica_trusted, older_than, decrypt_object_info};
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, http as xhttp};
 use s3lite_types::cmd::ObjectInfo;
@@ -30,7 +31,7 @@ pub(crate) enum Mode {
 }
 
 /// `None` lets the write go on; `Some` is the refusal to send.
-pub(crate) async fn check(config: &'static ConfigState, ctx: &Ctx, head: &ReqHead, mut oi: ObjectInfo, (options, mode): (&ObjectOptions, Mode)) -> Option<S3Error> {
+pub(crate) async fn check(config: HostPorts<'static>, ctx: &Ctx, head: &ReqHead, mut oi: ObjectInfo, (options, mode): (&ObjectOptions, Mode)) -> Option<S3Error> {
     let conditional = !head.value(xhttp::IF_MATCH).is_empty() || !head.value(xhttp::IF_NONE_MATCH).is_empty();
     let ssec_replica = is_replica_trusted(ctx) && crypto::SSEC.is_encrypted(&options.user_defined);
     if (mode == Mode::Decrypt || !ssec_replica || conditional)
@@ -98,7 +99,7 @@ pub(crate) fn install(writer: &Write, options: &mut ObjectOptions, mode: Mode) -
 }
 
 fn callback(writer: &Write, options: &ObjectOptions, mode: Mode, verdict: Verdict) -> CheckPreconditionFn {
-    let (head, ctx, options, config) = (Arc::new(writer.head.clone()), writer.cx.ctx.clone(), options.clone(), &writer.state.cells.cfg);
+    let (head, ctx, options, config) = (Arc::new(writer.head.clone()), writer.cx.ctx.clone(), options.clone(), HostPorts::of(writer.state));
     Arc::new(move |oi: ObjectInfo| {
         let (head, ctx, options, verdict) = (head.clone(), ctx.clone(), options.clone(), verdict.clone());
         Box::pin(async move {

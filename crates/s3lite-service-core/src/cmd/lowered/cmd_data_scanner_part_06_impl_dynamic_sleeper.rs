@@ -1,6 +1,6 @@
 //! Items lowered out of `cmd/data_scanner/part_06_impl_dynamic_sleeper` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::RuntimeState;
+use crate::cmd::HostPorts;
 use std::sync::Arc;
 use crate::cmd::AuditLogOptions;
 use std::time::Duration;
@@ -89,7 +89,7 @@ pub const ILM_FREE_VERSION_DELETE: &str = "ilm:free-version-delete";
 // ILMTransition - audit trail for ILM transitioning.
 pub const ILM_TRANSITION: &str = " ilm:transition";
 
-pub fn audit_log_lifecycle(runtime: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
+pub fn audit_log_lifecycle(runtime: HostPorts<'_>, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
     let mut api_name = String::new();
     match event {
         ILM_EXPIRY => {

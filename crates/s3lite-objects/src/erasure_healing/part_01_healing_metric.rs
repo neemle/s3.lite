@@ -173,7 +173,7 @@ impl ErasureObjects {
             set: (self.set_index + 1) as i32,
         }.string());
 
-        audit_log_internal(&self.deps.rt, ctx, options);
+        audit_log_internal(self.deps.host, ctx, options);
     }
 }
 

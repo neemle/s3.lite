@@ -123,7 +123,7 @@ impl BatchJobRequest {
             return replicate.ensure_valid(&app.repl, ctx, &job, object_layer).await;
         }
         if let Some(key_rotate) = self.key_rotate.as_ref() {
-            return key_rotate.ensure_valid(&app.cells.cfg, ctx, &job, object_layer).await;
+            return key_rotate.ensure_valid(HostPorts::of(app), ctx, &job, object_layer).await;
         }
         if let Some(expire) = self.expire.as_ref() {
             return expire.ensure_valid(ctx, &job, object_layer).await;
@@ -202,7 +202,7 @@ fn invalid_manifest(detail: impl std::fmt::Display) -> Error {
     Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: {}", BatchError::InvalidBatchJobManifest, detail))
 }
 
-pub(crate) async fn batch_replication_opts(config: &'static ConfigState, ctx: &Ctx, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub(crate) async fn batch_replication_opts(config: HostPorts<'static>, ctx: &Ctx, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     // TODO: support custom storage class for remote replication
     let (mut put_opts, is_mp) = put_replication_opts(config, ctx, "", obj_info).await?;
     put_opts.internal = s3c::AdvancedPutOptions {

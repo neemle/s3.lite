@@ -23,7 +23,7 @@ impl ObjectLayerDepsFromState for ObjectLayerDeps {
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
     fn from_state(app: &'static AppState) -> Arc<Self> {
         let host = HostPorts::of(app);
-        let byte_pool = shard_buffer_pool_for(&app.cells.rt);
+        let byte_pool = shard_buffer_pool_for(HostPorts::of(app));
         Arc::new(Self {
             drives: app.infra.drives.clone(),
             operation_timeout: app.infra.operation_timeout.clone(),
@@ -39,7 +39,7 @@ impl ObjectLayerDepsFromState for ObjectLayerDeps {
             shared_lock_timeout: app.infra.shared_lock_timeout.clone(),
             xl: Arc::new(RootXlStorageHost::of(app)),
             metacache: metacache_of(app),
-            rt: &app.cells.rt, cfg: &app.cells.cfg, node: &app.cells.rt, deployment: &app.cells.rt, storage_class: app.cells.cfg.storage_class.view(), drive_config: app.cells.cfg.drive_config.view(), api_config: app.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &app.tele, life: &app.life, infra: &app.infra,
+            host: HostPorts::of(app), node: &app.cells.rt, deployment: &app.cells.rt, storage_class: app.cells.cfg.storage_class.view(), drive_config: app.cells.cfg.drive_config.view(), api_config: app.cells.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &app.tele, life: &app.life, infra: &app.infra,
             buckets: &app.buckets, ilm: &app.ilm, notify: &app.notify, tiers: &app.tiers, repl: &app.repl,
             sys: host.node.sys_dirs(),
             app,
@@ -90,10 +90,10 @@ impl EngineHost for RootEngineHost {
 }
 
 /// The shard buffer pool sized for the node described by `rt` (distributed mode, CI flag, available memory).
-fn shard_buffer_pool_for(runtime: &RuntimeState) -> Arc<bpool::BytePoolCap> {
+fn shard_buffer_pool_for(runtime: HostPorts<'_>) -> Arc<bpool::BytePoolCap> {
     let n = shard_buffer_count(
-        runtime.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
-        runtime.is_cicd.load(std::sync::atomic::Ordering::SeqCst),
+        runtime.node.is_dist_erasure(),
+        runtime.node.is_cicd(),
         available_memory(),
     );
     new_shard_buffer_pool(n)

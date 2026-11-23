@@ -1,5 +1,6 @@
 //! ListParts and ListMultipartUploads: the paging (markers, limits, prefix and delimiter) is the object layer's; this
 //! module validates the limits, undoes the encryption overhead of the part sizes and ETags and shapes the answer.
+use s3lite_services::cmd::HostPorts;
 use crate::convert::{etag, non_empty, ts};
 use crate::ctx::Cx;
 use crate::errors::from_code;
@@ -57,7 +58,7 @@ async fn reveal_parts(context: &Cx, info: &mut ListPartsInfo) -> S3Result<()> {
 }
 
 async fn object_key(context: &Cx, info: &ListPartsInfo) -> S3Result<Vec<u8>> {
-    decrypt_object_meta_with(&context.state.cells.cfg, &[], &info.bucket, &info.object, &info.user_defined).await.map_err(|error| context.fail(&error))
+    decrypt_object_meta_with(HostPorts::of(context.state), &[], &info.bucket, &info.object, &info.user_defined).await.map_err(|error| context.fail(&error))
 }
 
 fn owner() -> Owner {

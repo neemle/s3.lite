@@ -1,6 +1,5 @@
 use super::super::*;
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use crate::internal::config;
 use s3lite_config::internal::config::api;
 use s3lite_config::internal::config::batch;
@@ -22,7 +21,7 @@ use crate::internal::logger;
 
  // Go stdlib errors: Is / Join
 
-pub fn init_help(runtime: &RuntimeState) {
+pub fn init_help(runtime: HostPorts<'_>) {
     config::register_default_kvs(default_kvs(runtime));
     config::register_help_sub_sys(help_by_sub_sys(runtime));
 
@@ -35,7 +34,7 @@ pub fn init_help(runtime: &RuntimeState) {
     config::register_help_deprecated_sub_sys(deprecated_help_kv_map);
 }
 
-fn default_kvs(runtime: &RuntimeState) -> HashMap<String, config::KVS> {
+fn default_kvs(runtime: HostPorts<'_>) -> HashMap<String, config::KVS> {
     let mut kvs: HashMap<String, config::KVS> = HashMap::from([
         (config::ETCD_SUB_SYS.to_string(), etcd::DEFAULT_KVS.clone()),
         (config::COMPRESSION_SUB_SYS.to_string(), compress::DEFAULT_KVS.clone()),
@@ -58,7 +57,7 @@ fn default_kvs(runtime: &RuntimeState) -> HashMap<String, config::KVS> {
     ]);
     // maps.Copy(kvs, notify.DefaultNotificationKVS)
     kvs.extend(notify::DEFAULT_NOTIFICATION_KVS.iter().map(|(sub_sys, defaults)| (sub_sys.clone(), defaults.clone())));
-    if runtime.is_erasure.load(Ordering::SeqCst) {
+    if runtime.node.is_erasure() {
         kvs.insert(config::STORAGE_CLASS_SUB_SYS.to_string(), storageclass::DEFAULT_KVS.clone());
         kvs.insert(config::HEAL_SUB_SYS.to_string(), heal::DEFAULT_KVS.clone());
     }
@@ -106,20 +105,20 @@ fn target_help() -> [(&'static str, &'static str); 13] {
 }
 
 /// The top-level help: one line for each sub-system.
-fn top_level_help(runtime: &RuntimeState) -> config::HelpKVS {
+fn top_level_help(runtime: HostPorts<'_>) -> config::HelpKVS {
     // Captures help for each sub-system
     let mut entries: Vec<config::HelpKV> = feature_help().into_iter().map(|(key, description, multiple_targets)| help_entry(key, description, multiple_targets)).collect();
     entries.extend(target_help().into_iter().map(|(key, description)| help_entry(key, description, true)));
     entries.push(help_entry(config::ETCD_SUB_SYS, "persist IAM assets externally to etcd", false));
     entries.push(config::HelpKV { optional: true, ..help_entry(config::ILM_SUB_SYS, "manage ILM settings for expiration and transition workers", false) });
-    if runtime.is_erasure.load(Ordering::SeqCst) {
+    if runtime.node.is_erasure() {
         entries.push(help_entry(config::STORAGE_CLASS_SUB_SYS, "define object level redundancy", false));
         entries.push(help_entry(config::HEAL_SUB_SYS, "manage object healing frequency and bitrot verification checks", false));
     }
     config::HelpKVS(entries)
 }
 
-fn help_by_sub_sys(runtime: &RuntimeState) -> HashMap<String, config::HelpKVS> {
+fn help_by_sub_sys(runtime: HostPorts<'_>) -> HashMap<String, config::HelpKVS> {
     let mut help_map: HashMap<String, config::HelpKVS> = feature_sub_sys_help();
     help_map.extend(target_sub_sys_help());
     help_map.insert(String::new(), top_level_help(runtime)); // Help for all sub-systems.

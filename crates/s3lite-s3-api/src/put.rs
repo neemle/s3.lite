@@ -1,6 +1,6 @@
 //! PutObject: validation, authorization with the request tags, replication trust, default bucket encryption, the
 //! compress/hash/encrypt reader chain, preconditions, object lock, replication scheduling, the write and its reply.
-use s3lite_services::cmd::RuntimeState;
+use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::ReqHead;
 use http::HeaderMap;
 use crate::chain::{Chain, CloseGuard, IndexFn, index_fn};
@@ -115,7 +115,7 @@ impl Job {
 
     /// The body through the optional compressor and the hash reader that verifies size, MD5, SHA-256 and checksums.
     fn pipeline(&mut self, body: Box<dyn hash::AnyReader>) -> S3Result<Pipeline> {
-        let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256: payload_sha256(&self.w.state.cells.rt, &self.w.head) };
+        let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256: payload_sha256(HostPorts::of(self.w.state), &self.w.head) };
         let (input, comp) = if self.compress() { compress(&self.w, input, &mut self.metadata, &self.trailers)? } else { (input, Compression::none()) };
         self.opts.index_cb = comp.index;
         self.opts.want_checksum = comp.checksum;
@@ -129,7 +129,7 @@ impl Job {
     }
 
     fn compress(&self) -> bool {
-        !self.raw_ssec && is_compressible(&self.w.state.cells.cfg, &self.w.head.headers, &self.w.key) && self.size > MIN_COMPRESSIBLE_SIZE
+        !self.raw_ssec && is_compressible(HostPorts::of(self.w.state), &self.w.head.headers, &self.w.key) && self.size > MIN_COMPRESSIBLE_SIZE
     }
 
     /// If-Match / If-None-Match and the replica "already stored" check, evaluated by the object layer under its lock.
@@ -322,7 +322,7 @@ pub(crate) fn hashed(writer: &Write, input: Input, mode: HashMode, trailers: &Tr
         md5_hex: input.md5,
         sha256_hex: input.sha256,
         actual_size: input.actual,
-        force_md5: force_md5(&writer.state.cells.rt, &writer.head.headers, mode.kms),
+        force_md5: force_md5(HostPorts::of(writer.state), &writer.head.headers, mode.kms),
         ..Default::default()
     };
     let reader = hash::new_reader(&writer.cx.ctx, input.reader, opts).map_err(|error| writer.fail(&error))?;
@@ -334,8 +334,8 @@ pub(crate) fn hashed(writer: &Write, input: Input, mode: HashMode, trailers: &Tr
 
 /// A random UUID replaces the MD5 ETag for SSE-KMS and SSE-C requests (and outside strict S3 compatibility) unless the
 /// client asked for MD5 verification.
-fn force_md5(rt: &RuntimeState, headers: &HeaderMap, kms: bool) -> Vec<u8> {
-    let random = kms || crypto::SSEC.is_requested(headers) || !rt.server_ctxt.read().strict_s3_compat;
+fn force_md5(rt: HostPorts<'_>, headers: &HeaderMap, kms: bool) -> Vec<u8> {
+    let random = kms || crypto::SSEC.is_requested(headers) || !rt.options.server_ctxt().strict_s3_compat;
     if !etagpkg::content_md5_requested(headers) && random { must_get_uuid_bytes() } else { Vec::new() }
 }
 
@@ -345,10 +345,10 @@ const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 /// The SHA-256 the client declared for the payload (the query of a presigned request first, then the header); none when it
 /// declared none, an unsigned or a streaming payload (s3s verifies the chunk signatures itself), or the hash of the empty
 /// body with a body, which a deployment without strict S3 compatibility lets pass.
-pub(crate) fn payload_sha256(rt: &RuntimeState, head: &ReqHead) -> String {
+pub(crate) fn payload_sha256(rt: HostPorts<'_>, head: &ReqHead) -> String {
     let queried = head.form().contains_key("X-Amz-Credential").then(|| head.form().get_value("X-Amz-Content-Sha256")).filter(|value| !value.is_empty());
     let declared = queried.unwrap_or_else(|| head.value("X-Amz-Content-Sha256"));
-    let broken_client = declared == EMPTY_SHA256 && head.content_length > 0 && !rt.server_ctxt.read().strict_s3_compat;
+    let broken_client = declared == EMPTY_SHA256 && head.content_length > 0 && !rt.options.server_ctxt().strict_s3_compat;
     if declared.starts_with("STREAMING-") || declared == "UNSIGNED-PAYLOAD" || broken_client { String::new() } else { declared }
 }
 

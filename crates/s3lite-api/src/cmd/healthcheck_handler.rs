@@ -95,8 +95,8 @@ pub(crate) async fn cluster_read_check_handler(app: &AppState, rest_request: Res
 }
 
 /// 503 when the request queue is over capacity.
-fn busy(cfg: &ConfigState, tele: &TeleState, rest_request: &RestReq) -> Option<Response> {
-    ((tele.http_stats.load_requests_in_queue() as isize) > cfg.api_config.get_requests_pool_capacity()).then(|| failed(rest_request, get_api_error(ERR_BUSY)))
+fn busy(cfg: HostPorts<'_>, tele: &TeleState, rest_request: &RestReq) -> Option<Response> {
+    ((tele.http_stats.load_requests_in_queue() as isize) > cfg.api.snapshot().get_requests_pool_capacity()).then(|| failed(rest_request, get_api_error(ERR_BUSY)))
 }
 
 /// A reply that says the server is not initialized yet (the probes still answer).
@@ -108,8 +108,8 @@ fn flag_offline(infra: &InfraState, mut resp: Response) -> Response {
 }
 
 /// Whether the dependencies the server is configured with answer: KMS and etcd.
-async fn dependencies_ready(cfg: &ConfigState, rest_request: &RestReq) -> std::result::Result<(), Response> {
-    let gkms = cfg.kms.read().clone();
+async fn dependencies_ready(cfg: HostPorts<'_>, rest_request: &RestReq) -> std::result::Result<(), Response> {
+    let gkms = cfg.kms.kms();
     if let Some(gkms) = gkms {
         let ctx = rest_request.ctx.with_timeout(Duration::from_secs(60));
         let request = &mut kms::GenerateKeyRequest { associated_data: kms::Context::from([("healthcheck".to_string(), String::new())]), ..Default::default() };
@@ -119,7 +119,7 @@ async fn dependencies_ready(cfg: &ConfigState, rest_request: &RestReq) -> std::r
             return Err(failed(rest_request, to_api_error(&rest_request.ctx, &error)));
         }
     }
-    let etcd_client = cfg.etcd_client.read().clone();
+    let etcd_client = cfg.etcd.etcd_client().clone();
     if let Some(etcd_client) = etcd_client {
         // Borrowed from https://github.com/etcd-io/etcd/blob/main/etcdctl/ctlv3/command/ep_command.go#L118
         let ctx = rest_request.ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
@@ -137,10 +137,10 @@ async fn dependencies_ready(cfg: &ConfigState, rest_request: &RestReq) -> std::r
 pub(crate) async fn readiness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
     let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" {
         status_reply(200)
-    } else if let Some(resp) = busy(&app.cells.cfg, &app.tele, &rest_request) {
+    } else if let Some(resp) = busy(HostPorts::of(app), &app.tele, &rest_request) {
         resp
     } else {
-        dependencies_ready(&app.cells.cfg, &rest_request).await.map_or_else(|resp| resp, |()| status_reply(200))
+        dependencies_ready(HostPorts::of(app), &rest_request).await.map_or_else(|resp| resp, |()| status_reply(200))
     };
     named("health.Readiness", flag_offline(&app.infra, resp))
 }
@@ -148,6 +148,6 @@ pub(crate) async fn readiness_check_handler(app: &AppState, rest_request: RestRe
 // LivenessCheckHandler checks whether s3.lite is up. It differs from the readiness handler since a failing liveness
 // check causes pod restarts in K8S environments. Therefore, it does not contact external systems.
 pub(crate) async fn liveness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
-    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(&app.cells.cfg, &app.tele, &rest_request).unwrap_or_else(|| status_reply(200)) };
+    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(HostPorts::of(app), &app.tele, &rest_request).unwrap_or_else(|| status_reply(200)) };
     named("health.Liveness", flag_offline(&app.infra, resp))
 }

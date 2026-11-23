@@ -146,7 +146,7 @@ async fn all_server_properties(app: &'static AppState, ctx: &Ctx, host: Option<&
 
 async fn kms_status_within_timeout(app: &'static AppState, ctx: &Ctx) -> Vec<admin_types::KMS> {
     let kms_ctx = ctx.with_timeout(OPERATION_TIMEOUT);
-    let kms_status = fetch_kms_status(&app.cells.cfg, &kms_ctx).await;
+    let kms_status = fetch_kms_status(HostPorts::of(app), &kms_ctx).await;
     kms_ctx.cancel();
     kms_status
 }

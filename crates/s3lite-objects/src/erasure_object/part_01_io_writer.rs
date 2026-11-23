@@ -195,7 +195,7 @@ impl MetadataCopy<'_> {
         let stored = if spec.src_info.version_only || spec.dst_opts.replica_object_info.is_some() {
             self.stored_replica_info().await?
         } else {
-            file_info.to_object_info(self.objects.deps.cfg, spec.dst_bucket, spec.dst_object, spec.dst_opts.versioned || spec.dst_opts.version_suspended)
+            file_info.to_object_info(&self.objects.deps.host, spec.dst_bucket, spec.dst_object, spec.dst_opts.versioned || spec.dst_opts.version_suspended)
         };
         let tagging_timestamp = stored.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default();
         let user_defined = &mut self.spec.src_info.user_defined;
@@ -263,7 +263,7 @@ impl MetadataCopy<'_> {
         if let Some(error) = error {
             return Err(to_object_err(error, &[spec.src_bucket, spec.src_object]));
         }
-        Ok(source.file_info.to_object_info(self.objects.deps.cfg, spec.src_bucket, spec.src_object, spec.src_opts.versioned || spec.src_opts.version_suspended))
+        Ok(source.file_info.to_object_info(&self.objects.deps.host, spec.src_bucket, spec.src_object, spec.src_opts.versioned || spec.src_opts.version_suspended))
     }
 }
 
@@ -309,7 +309,7 @@ impl ObjectReadSession<'_> {
     async fn open(&mut self) -> Result<GetObjectReader> {
         let ObjectRef { bucket, object } = self.object;
         let (file_info, meta_arr, online_disks) = self.objects.get_object_file_info(bucket, object, &self.options, true).await.map_err(|error| to_object_err(error, &[bucket, object]))?;
-        let obj_info = file_info.to_object_info(self.objects.deps.cfg, bucket, object, self.options.versioned || self.options.version_suspended);
+        let obj_info = file_info.to_object_info(&self.objects.deps.host, bucket, object, self.options.versioned || self.options.version_suspended);
         if obj_info.delete_marker {
             // Make sure to return object info to provide extra information.
             return Err(with_object_info(obj_info.clone(), delete_marker_error(bucket, object, self.options.version_id.is_empty())));
@@ -344,7 +344,7 @@ impl ObjectReadSession<'_> {
     async fn open_remote(&mut self, obj_info: &ObjectInfo) -> Result<GetObjectReader> {
         let deps = &self.objects.deps;
         let read = TransitionedObjectRead {
-            config: deps.cfg,
+            config: deps.host,
             tiers: deps.tiers,
             ctx: &GLOBAL_CONTEXT,
             object: self.object,
@@ -359,7 +359,7 @@ impl ObjectReadSession<'_> {
     }
 
     async fn open_streaming(&mut self, obj_info: ObjectInfo, snapshot: ObjectSnapshot<'_>) -> Result<GetObjectReader> {
-        let (mut reader_builder, start_offset, length) = new_get_object_reader(self.objects.deps.cfg, self.range.cloned(), obj_info, &self.options, self.headers).await?;
+        let (mut reader_builder, start_offset, length) = new_get_object_reader(self.objects.deps.host, self.range.cloned(), obj_info, &self.options, self.headers).await?;
         let in_memory = holds_inline_data(snapshot.file_info);
         let objects = self.objects.clone();
         let (bucket, object) = (self.object.bucket.to_string(), self.object.object.to_string());

@@ -15,7 +15,7 @@ use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 
 // To abstract a node over network.
 pub(crate) struct BootstrapRESTServer {
-    pub rt: &'static RuntimeState,
+    pub rt: HostPorts<'static>,
 }
 
 //go:generate msgp -file=$GOFILE
@@ -154,7 +154,7 @@ pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys_dirs: &SysDirs
 
 impl BootstrapRESTServer {
     pub(crate) fn verify_handler(&self, _params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
-        (get_server_system_cfg(&self.rt.endpoints.read(), &self.rt.sys_dirs(), self.rt.meta_prefix()), None)
+        (get_server_system_cfg(&self.rt.node.endpoints(), &self.rt.node.sys_dirs(), self.rt.node.meta_prefix()), None)
     }
 }
 
@@ -167,7 +167,7 @@ pub(crate) static SERVER_VERIFY_HANDLER: LazyLock<grid::SingleHandler<grid::MSS,
 });
 
 // registerBootstrapRESTHandlers - register bootstrap rest router.
-pub(crate) fn register_bootstrap_rest_handlers(runtime: &'static RuntimeState, gm: &grid::Manager) {
+pub(crate) fn register_bootstrap_rest_handlers(runtime: HostPorts<'static>, gm: &grid::Manager) {
     let server = Arc::new(BootstrapRESTServer { rt: runtime });
     logger::fatal_if(
         SERVER_VERIFY_HANDLER.register_handler(gm, Arc::new(move |parameters: &mut grid::MSS| server.verify_handler(parameters)), &[]),

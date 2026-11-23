@@ -49,7 +49,6 @@ use crate::internal::event;
 use crate::internal::logger;
 use s3lite_policy::domain::policy;
 use s3lite_crypto::internal::crypto::Type;
-use crate::cmd::ConfigState;
 use crate::cmd::BUCKET_TARGETS_FILE;
 use crate::cmd::EncryptionError;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
@@ -282,8 +281,8 @@ pub async fn read_bucket_metadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &
 }
 
 // decrypt bucket metadata if kms is configured.
-pub async fn decrypt_bucket_metadata(cfg: &ConfigState, input: &[u8], bucket: &str, metadata: &HashMap<String, String>, kms_context: kms::Context) -> Result<Vec<u8>> {
-    let Some(kms_service) = cfg.kms.as_ref() else {
+pub async fn decrypt_bucket_metadata(cfg: HostPorts<'_>, input: &[u8], bucket: &str, metadata: &HashMap<String, String>, kms_context: kms::Context) -> Result<Vec<u8>> {
+    let Some(kms_service) = cfg.kms.kms() else {
         return Err(EncryptionError::KMSNotConfigured.into());
     };
     // the map was persisted with whichever prefix of internal keys its writer used
@@ -747,7 +746,7 @@ pub const INTERNAL_CONDITION_KEY_PREFIXES: [&str; 2] = ["ExistingObjectTag/", "R
 impl BucketMetadata {
     // parseAllConfigs will parse all configs and populate the private fields.
     // The first error encountered is returned.
-    pub async fn parse_all_configs(&mut self, cfg: &ConfigState) -> Result<()> {
+    pub async fn parse_all_configs(&mut self, cfg: HostPorts<'_>) -> Result<()> {
         self.parse_policy_to_cors()?;
         self.parse_object_lock_to_replication()?;
 
@@ -819,7 +818,7 @@ impl BucketMetadata {
     // Whether the remote targets are stored without encryption although a key service is configured.
     pub fn targets_need_encryption(&self, app: &AppState) -> bool {
         let host = HostPorts::of(app);
-        !self.bucket_targets_config_json.is_empty() && host.kms.is_some() && self.bucket_targets_config_meta_json.is_empty()
+        !self.bucket_targets_config_json.is_empty() && host.kms.kms().is_some() && self.bucket_targets_config_meta_json.is_empty()
     }
 
     pub async fn get_all_legacy_configs(&mut self, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<HashMap<String, Vec<u8>>> {
@@ -876,7 +875,7 @@ impl BucketMetadata {
         self.default_timestamps();
     }
 
-    pub async fn convert_legacy_configs(&mut self, config: &ConfigState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
+    pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
         self.apply_legacy_configs(configs);
 
         self.save(config, ctx, object_api).await?;
@@ -917,7 +916,7 @@ impl BucketMetadata {
     }
 
     // Save config to supplied ObjectLayer api.
-    pub async fn save(&mut self, config: &ConfigState, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn save(&mut self, config: HostPorts<'_>, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
         self.parse_all_configs(config).await?;
         if let Some(error) = &self.cors_config_err {
             return Err(error.error());
@@ -943,11 +942,11 @@ impl BucketMetadata {
         }
 
         let kms_context = bucket_targets_kms_context(&self.name);
-        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(&app.cells.cfg, &app.cells.rt, &self.name, &self.bucket_targets_config_json, kms_context).await?;
+        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(HostPorts::of(app), HostPorts::of(app), &self.name, &self.bucket_targets_config_json, kms_context).await?;
 
         self.bucket_targets_config_json = encrypted;
         self.bucket_targets_config_meta_json = encrypted_meta;
-        self.save(&app.cells.cfg, ctx, object_api).await
+        self.save(HostPorts::of(app), ctx, object_api).await
     }
 }
 
@@ -985,8 +984,8 @@ pub fn effective_bucket_versioning(data: &[u8], lock_enabled: bool) -> Vec<u8> {
 }
 
 // encrypt bucket metadata if kms is configured.
-pub async fn encrypt_bucket_metadata(cfg: &ConfigState, rt: &RuntimeState, bucket: &str, input: &[u8], kms_context: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
-    let Some(kms_service) = cfg.kms.as_ref() else {
+pub async fn encrypt_bucket_metadata(cfg: HostPorts<'_>, rt: HostPorts<'_>, bucket: &str, input: &[u8], kms_context: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
+    let Some(kms_service) = cfg.kms.kms() else {
         return Ok((input.to_vec(), Vec::new()));
     };
 
@@ -999,7 +998,7 @@ pub async fn encrypt_bucket_metadata(cfg: &ConfigState, rt: &RuntimeState, bucke
     let sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), crypto::ObjectPath { bucket, object: "" });
     let mut metadata = crypto::S3.create_metadata(Some(metadata), &key.key_id, &key.ciphertext, &sealed_key);
     // persisted in the bucket metadata outside xl.meta: stored with the configured prefix of internal keys
-    rekey_metadata(&mut metadata, rt.meta_prefix());
+    rekey_metadata(&mut metadata, rt.node.meta_prefix());
     sio::encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { key: object_key.0.to_vec(), min_version: sio::VERSION20, ..Default::default() })?;
     let metabytes = gojson::to_vec(&metadata)?;
     Ok((outbuf, metabytes))
@@ -1141,7 +1140,7 @@ impl BucketMetadataLoad<'_> {
 
         if self.parse {
             // nothing to update, parse and proceed.
-            metadata.parse_all_configs(&self.app.cells.cfg).await?;
+            metadata.parse_all_configs(HostPorts::of(self.app)).await?;
         }
         if metadata.cors_config_err.is_some() {
             // Keep the rest of the bucket metadata available so an operator can
@@ -1167,7 +1166,7 @@ impl BucketMetadataLoad<'_> {
             return Ok(None);
         }
         if bucket_metadata_lock_held(self.ctx, self.bucket) {
-            metadata.convert_legacy_configs(&self.app.cells.cfg, self.ctx, self.object_api, &configs).await?;
+            metadata.convert_legacy_configs(HostPorts::of(self.app), self.ctx, self.object_api, &configs).await?;
             return Ok(None);
         }
         let note = format!("unable to persist bucket metadata migration for {}, using the legacy configuration in memory", self.bucket);
