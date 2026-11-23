@@ -109,6 +109,8 @@ pub fn ilm_trace_adapter<'a>(trace_fn: &'a (dyn Fn(&str, Option<HashMap<String, 
 /// versions), the audit and the event of it.
 pub struct NonTransitionedExpiry<'a> {
     pub app: &'static AppState,
+
+    pub host: HostPorts<'static>,
     pub ctx: &'a Ctx,
     pub obj_layer: Arc<dyn ObjectLayer>,
     pub obj: ObjectInfo,
@@ -125,7 +127,7 @@ impl<'a> NonTransitionedExpiry<'a> {
         let trace_fn: IlmTrace = Arc::from(app.ilm.lifecycle_sys().trace(obj.clone()));
         let purge = Arc::new(parking_lot::Mutex::new(DeleteAllResult::default()));
         let options = Self::delete_options(app, ctx, &obj, &event, &purge).await;
-        Self { app, ctx, obj_layer, obj, event, source, trace_fn, options, purge }
+        Self { app, host: HostPorts::of(app), ctx, obj_layer, obj, event, source, trace_fn, options, purge }
     }
 
     pub(crate) async fn delete_options(app: &'static AppState, ctx: &Ctx, obj: &ObjectInfo, event: &lifecycle::Event, purge: &Arc<parking_lot::Mutex<DeleteAllResult>>) -> ObjectOptions {
@@ -211,7 +213,7 @@ impl<'a> NonTransitionedExpiry<'a> {
             bucket_name: deleted.bucket.clone(),
             object: deleted,
             user_agent: "Internal: [ILM-Expiry]".to_string(),
-            host: self.app.rt.local_node_name.read().clone(),
+            host: self.host.node.local_node_name(),
             ..Default::default()
         });
     }

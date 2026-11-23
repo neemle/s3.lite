@@ -264,7 +264,7 @@ impl<'a> ProviderInit<'a> {
     fn new(iam: &'a IAMSys, ctx: &'a Ctx) -> Self {
         let server_config = {
             let _guard = iam.auth.cfg.server_config_mu.read();
-            iam.auth.cfg.server_config.read().clone().unwrap_or_default()
+            (*iam.auth.host.server_config.snapshot()).clone().unwrap_or_default()
         };
         Self { iam, ctx, server_config, openid_ready: false, ldap_ready: false, authn_ready: false, authz_ready: false }
     }
@@ -311,7 +311,7 @@ impl<'a> ProviderInit<'a> {
         }
         // TODO(compile): Go passes xhttp.WithUserAgent(NewHTTPTransport(), getUserAgent(mode)); the config lookups take a
         // reqwest::Client, so cfgHTTPClient(self.auth.rt) (config_current) is used and the User-Agent is not applied.
-        let site_region = self.iam.auth.cfg.site.read().region(); // do not hold the lock guard across the await
+        let site_region = self.iam.auth.host.site.snapshot().region(); // do not hold the lock guard across the await
         match openid::lookup_config(&mut self.server_config, cfg_http_client(self.iam.auth.rt), Some(Arc::new(|| {})), &site_region).await {
             Err(error) => self.warn(format!("Unable to initialize OpenID: {error}")),
             Ok(openid_config) => {
@@ -341,7 +341,7 @@ impl<'a> ProviderInit<'a> {
         if self.authn_ready {
             return;
         }
-        let site_region = self.iam.auth.cfg.site.read().region(); // do not hold the lock guard across the await
+        let site_region = self.iam.auth.host.site.snapshot().region(); // do not hold the lock guard across the await
         let (plugin_config, lookup) = idplugin::lookup_config(self.server_config.kv(config::IDENTITY_PLUGIN_SUB_SYS, config::DEFAULT), cfg_http_client(self.iam.auth.rt), drain_resp_fn(), &site_region).await;
         match lookup {
             Err(error) => self.warn(format!("Unable to initialize AuthNPlugin: {error}")),

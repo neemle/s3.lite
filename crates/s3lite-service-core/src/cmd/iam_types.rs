@@ -71,10 +71,10 @@ pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_p
         Ok(plain) => return Ok(plain),
         Err(error) => error,
     };
-    let Some(gkms) = auth.cfg.kms.read().clone() else {
+    let Some(gkms) = auth.host.kms.read().clone() else {
         return Err(legacy_error);
     };
-    let sys = auth.rt.sys_dirs();
+    let sys = auth.host.node.sys_dirs();
     let context = kms::Context::from([(sys.meta().to_string(), pathx::join(&[sys.meta(), obj_path]))]);
     if let Ok(plain) = config::decrypt_bytes(&gkms, data, &context).await {
         return Ok(plain);

@@ -87,7 +87,7 @@ pub fn populate_provider_info_from_claims(auth: &AuthCtx<'_>, claims: &HashMap<S
 }
 
 pub fn get_open_id_cfg_name_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
-    let server_config = auth.cfg.server_config.read().clone().unwrap_or_default();
+    let server_config = (*auth.host.server_config.snapshot()).clone().unwrap_or_default();
     let configs = auth.iam.iam_sys.open_id_config().read().get_config_list(&server_config).unwrap_or_default();
     match config_name_of_role(&configs, claims.get(ROLE_ARN_CLAIM)) {
         Some(name) => (name, true),

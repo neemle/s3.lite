@@ -67,7 +67,7 @@ async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) ->
         access_key = peek.lookup("sub").0;
     }
     if access_key == auth.iam.active_cred.read().access_key {
-        if !auth.cfg.api_config.permit_root_access() {
+        if !auth.host.api.snapshot().permit_root_access() {
             // if root access is disabled, fail this request.
             return Err(AuthTokenError::AccessKeyDisabled.into());
         }
@@ -122,7 +122,7 @@ async fn session_identity(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead, clai
     }
 
     // if root access is disabled, disable all its service accounts and temporary credentials.
-    if user_credentials.parent_user == auth.iam.active_cred.read().access_key && !auth.cfg.api_config.permit_root_access() {
+    if user_credentials.parent_user == auth.iam.active_cred.read().access_key && !auth.host.api.snapshot().permit_root_access() {
         return Err(AuthTokenError::AccessKeyDisabled.into());
     }
 

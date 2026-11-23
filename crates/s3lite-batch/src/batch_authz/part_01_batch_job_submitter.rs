@@ -282,7 +282,7 @@ impl SubmitterResolution<'_> {
             principal.claims = self.token_claims(identity)?;
         }
         principal.owner = cred.parent_user == self.root.access_key && cred.access_key != SITE_REPLICATOR_SVC_ACC;
-        if principal.owner && !self.auth.cfg.api_config.permit_root_access() {
+        if principal.owner && !self.auth.host.api.snapshot().permit_root_access() {
             return Err(Self::invalid());
         }
         if principal.claims.contains_key(policy::SESSION_POLICY_NAME) {
@@ -297,7 +297,7 @@ impl SubmitterResolution<'_> {
         if self.submitter.access_key != self.root.access_key || !hmac_equal(&self.submitter.binding, &binding) {
             return Err(Self::changed());
         }
-        if !self.auth.cfg.api_config.permit_root_access() {
+        if !self.auth.host.api.snapshot().permit_root_access() {
             return Err(Self::invalid());
         }
         Ok(BatchJobPrincipal { ctx: Some(self.ctx), auth: Some(self.auth), typ: BATCH_SUBMITTER_ROOT.to_string(), access_key: self.root.access_key.clone(), owner: true, ..Default::default() })

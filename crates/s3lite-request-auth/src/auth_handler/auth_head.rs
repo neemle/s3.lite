@@ -27,7 +27,7 @@ pub fn must_get_claims_from_head_with(auth: &AuthCtx<'_>, head: &ReqHead) -> Has
 /// The caller of an STS request signed with SigV4 (AssumeRole): the signature is checked against the body that was read,
 /// the caller must not be a temporary account or a service account, and the request must not bring a session token.
 pub async fn signed_sts_caller(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, body: &Bytes) -> (auth::Credentials, APIErrorCode) {
-    let region = auth.cfg.site.read().region();
+    let region = auth.host.site.snapshot().region();
     let what = (Scope { service: "sts", region: &region }, Payload::Body(body));
     let (user, _, s3_err) = verify_header_v4(auth, ctx, head, what).await;
     if s3_err != ERR_NONE {

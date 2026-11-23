@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/shared_with_handlers` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use crate::cmd::InfraState;
 use crate::cmd::LifeState;
 use s3lite_types::cmd::InsufficientWriteQuorum;
@@ -364,6 +365,8 @@ pub fn canonicalize_e_tag(etag: &str) -> String {
 /// One batch of noncurrent-version expiries of a bucket: the lifecycle events that decided them and where the outcome goes.
 pub struct ExpiryBatch<'a> {
     pub app: &'a AppState,
+
+    pub host: HostPorts<'a>,
     pub bucket: &'a str,
     pub events: &'a [lifecycle::Event],
 }
@@ -416,7 +419,7 @@ impl ExpiryBatch<'_> {
                 ..Default::default()
             },
             user_agent: "Internal: [ILM-Expiry]".to_string(),
-            host: self.app.rt.local_node_name.read().clone(),
+            host: self.host.node.local_node_name(),
             ..Default::default()
         };
         if let Some(error) = error {
@@ -461,7 +464,7 @@ pub async fn delete_object_versions(
     targets: Vec<ObjectToDelete>,
     lc_event: &[lifecycle::Event],
 ) {
-    let batch = ExpiryBatch { app, bucket, events: lc_event };
+    let batch = ExpiryBatch {host: HostPorts::of(app),  app, bucket, events: lc_event };
     for chunk in targets.chunks(MAX_DELETE_LIST as usize) {
         batch.delete_chunk(object_layer, chunk).await;
     }

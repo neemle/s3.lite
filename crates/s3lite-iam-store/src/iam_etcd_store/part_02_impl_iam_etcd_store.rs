@@ -36,7 +36,7 @@ impl IAMEtcdStore {
         let gkms = self.auth.kms().read().clone();
         if let Some(gkms) = gkms {
             data = config::encrypt_bytes(&gkms, &data, &kms::Context::from([
-                (self.auth.rt.sys_dirs().meta().to_string(), pathx::join(&[self.auth.rt.sys_dirs().meta(), item_path])),
+                (self.auth.host.node.sys_dirs().meta().to_string(), pathx::join(&[self.auth.host.node.sys_dirs().meta(), item_path])),
             ])).await?;
         }
         save_key_etcd(ctx, &self.client, item_path, &data, &opts).await?;

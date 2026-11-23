@@ -180,7 +180,7 @@ pub fn get_claims_from_token_with_secret_with(auth: &AuthCtx<'_>, token: &str, s
 pub fn owner_of(auth: &AuthCtx<'_>, cred: &auth::Credentials, claims: Option<&HashMap<String, serde_json::Value>>) -> Verdict<bool> {
     let root = auth.iam.active_cred.read().access_key.clone();
     let owner = cred.access_key == root || (cred.parent_user == root && cred.access_key != SITE_REPLICATOR_SVC_ACC);
-    if owner && !auth.cfg.api_config.permit_root_access() {
+    if owner && !auth.host.api.snapshot().permit_root_access() {
         return Err(ERR_ACCESS_KEY_DISABLED);
     }
     Ok(owner && !claims.is_some_and(|c| c.contains_key(policy::SESSION_POLICY_NAME)))

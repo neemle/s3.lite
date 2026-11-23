@@ -21,7 +21,7 @@ impl IAMObjectStore {
     }
 
     pub async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), obj_path: &str, _opts: Vec<Options>) -> Result<()> {
-        let sys_dirs = self.auth.rt.sys_dirs();
+        let sys_dirs = self.auth.host.node.sys_dirs();
         if iam_config_name_unstorable(obj_path, &sys_dirs) {
             // What a single drive reports for the same key.
             return Err(ObjectNameInvalid { bucket: sys_dirs.meta().to_string(), object: obj_path.to_string(), ..Default::default() }.into());
@@ -40,7 +40,7 @@ impl IAMObjectStore {
     }
 
     pub async fn load_iam_config_bytes_with_metadata(&self, ctx: &Ctx, obj_path: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
-        if iam_config_name_unstorable(obj_path, &self.auth.rt.sys_dirs()) {
+        if iam_config_name_unstorable(obj_path, &self.auth.host.node.sys_dirs()) {
             // A missing record, not a storage failure: lookups of the
             // identity proceed, while saving its record still fails.
             return (Vec::new(), ObjectInfo::default(), Err(anyhow::Error::new(ConfigError::NotFound)));

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_lifecycle/part_03_enqueue_transition_immediate` so that the crates form a DAG (services split, phase A).
 
+use s3lite_service_core::cmd::HostPorts;
 use crate::ilm_ports::IlmSlots;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -50,7 +51,7 @@ use crate::internal::logger;
 // 2. when a transitioned object expires (based on an ILM rule).
 pub async fn expire_transitioned_object(app: &'static AppState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: LcAuditEvent) -> Result<()> {
     let trace: IlmTraceFn = Arc::from(app.ilm.lifecycle_sys().trace(oi.clone()));
-    TransitionedExpiry { app, ctx, object_api, object: oi, audit_event: lae, trace }.run().await
+    TransitionedExpiry {host: HostPorts::of(app),  app, ctx, object_api, object: oi, audit_event: lae, trace }.run().await
 }
 
 pub(crate) type IlmTraceFn = Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>;
@@ -58,6 +59,8 @@ pub(crate) type IlmTraceFn = Arc<dyn Fn(&str, Option<HashMap<String, String>>, O
 // The expiry of one transitioned or restored object version.
 pub(crate) struct TransitionedExpiry<'a> {
     pub app: &'static AppState,
+
+    pub host: HostPorts<'static>,
     pub ctx: &'a Ctx,
     pub object_api: Arc<dyn ObjectLayer>,
     pub object: &'a ObjectInfo,
@@ -172,7 +175,7 @@ impl TransitionedExpiry<'_> {
             bucket_name: self.object.bucket.clone(),
             object: object_info,
             user_agent: "Internal: [ILM-Expiry]".to_string(),
-            host: self.app.rt.local_node_name.read().clone(),
+            host: self.host.node.local_node_name(),
             ..Default::default()
         });
     }

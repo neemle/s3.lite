@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/config_current/config_applier` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::AppState;
@@ -51,11 +52,13 @@ pub type Applied = Result<Option<Error>>;
 
 pub struct ConfigApplier<'a> {
     pub app: &'a AppState,
+
+    pub host: HostPorts<'a>,
 }
 
 impl<'a> ConfigApplier<'a> {
     pub fn new(app: &'a AppState) -> Self {
-        ConfigApplier { app }
+        ConfigApplier {host: HostPorts::of(app),  app }
     }
 
     /// applyDynamicConfig will apply dynamic config values.
@@ -241,7 +244,7 @@ impl<'a> ConfigApplier<'a> {
         self.app.cfg.site.write().update(site_cfg);
 
         self.app.cfg.auto_encryption.store(crypto::lookup_auto_encryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
-        if self.app.cfg.auto_encryption.load(Ordering::SeqCst) && self.app.cfg.kms.read().is_none() {
+        if self.app.cfg.auto_encryption.load(Ordering::SeqCst) && self.host.kms.read().is_none() {
             logger::log_fatal(&anyhow!("no KMS configured"), "S3LITE_KMS_AUTO_ENCRYPTION requires a valid KMS configuration", &[]);
         }
     }

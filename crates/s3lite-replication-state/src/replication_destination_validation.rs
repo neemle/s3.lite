@@ -11,7 +11,7 @@ use crate::internal::http as xhttp;
 /// It also returns true if replication destination is same as this server.
 pub async fn validate_replication_destination_in(app: &'static AppState, ctx: &Ctx, bucket: &str, r_cfg: &replication::Config, options: Option<&ValidateReplicationDestinationOptions>) -> (bool, APIError) {
     let default_options = ValidateReplicationDestinationOptions::default();
-    let mut validation = DestinationValidation { app, ctx, bucket, options: options.unwrap_or(&default_options), same_target: false };
+    let mut validation = DestinationValidation { app, host: HostPorts::of(app), ctx, bucket, options: options.unwrap_or(&default_options), same_target: false };
     let arns: Vec<String> = if r_cfg.role_arn.is_empty() { r_cfg.rules.iter().map(|rule| rule.destination.string()).collect() } else { vec![r_cfg.role_arn.clone()] };
     if arns.is_empty() {
         return (false, validation.target_not_found());
@@ -27,6 +27,7 @@ pub async fn validate_replication_destination_in(app: &'static AppState, ctx: &C
 /// Checks the destinations of a replication config one ARN after the other and remembers whether one of them is this server.
 struct DestinationValidation<'a> {
     app: &'static AppState,
+    host: HostPorts<'static>,
     ctx: &'a Ctx,
     bucket: &'a str,
     options: &'a ValidateReplicationDestinationOptions,
@@ -54,7 +55,7 @@ impl DestinationValidation<'_> {
         }
         // validate replication ARN against target endpoint
         let endpoint = client.endpoint_url();
-        let self_target = is_local_host(&endpoint.hostname(), &endpoint.port(), &self.app.rt.srv_port.read()).unwrap_or(false);
+        let self_target = is_local_host(&endpoint.hostname(), &endpoint.port(), &self.host.node.srv_port()).unwrap_or(false);
         self.same_target = self.same_target || self_target;
         Ok(())
     }

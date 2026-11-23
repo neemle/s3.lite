@@ -26,12 +26,14 @@ pub struct AuthCtx<'a> {
     pub infra: &'a InfraState,
     /// The trace bus and counters (bootstrap trace messages).
     pub tele: &'a TeleState,
+    /// The node facts and configuration snapshots the authorization reads (DOS-106).
+    pub host: crate::cmd::HostPorts<'a>,
 }
 
 impl<'a> AuthCtx<'a> {
     /// The three contexts of one state.
     pub fn of(app: &'a AppState) -> Self {
-        AuthCtx { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, rt: &app.rt, infra: &app.infra, tele: &app.tele }
+        AuthCtx { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, rt: &app.rt, infra: &app.infra, tele: &app.tele, host: crate::cmd::HostPorts::of(app) }
     }
 }
 

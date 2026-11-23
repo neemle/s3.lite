@@ -23,6 +23,6 @@ pub async fn validate_admin_signature_with(auth: &AuthCtx<'_>, ctx: &Ctx, head: 
     let info = logger::request_info(ctx);
     info.set_cred(cred.clone());
     info.set_owner(owner);
-    info.set_region(auth.cfg.site.read().region());
+    info.set_region(auth.host.site.snapshot().region());
     (cred, owner, ERR_NONE)
 }
