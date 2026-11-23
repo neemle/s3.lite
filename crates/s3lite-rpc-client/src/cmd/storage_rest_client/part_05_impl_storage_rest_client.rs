@@ -232,7 +232,7 @@ impl Values {
 // NOTE(port): impl StorageAPI for storageRESTClient delegating to the inherent methods above (inherent methods win method
 // resolution inside this impl, so the calls below do not recurse).
 #[async_trait::async_trait]
-impl crate::cmd::storage_interface::StorageAPI for StorageRESTClient {
+impl s3lite_ports::cmd::storage_interface::StorageAPI for StorageRESTClient {
     fn string(&self) -> String {
         self.string()
     }
