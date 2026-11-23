@@ -8,20 +8,20 @@
  "measured": "2026-11-21",
  "gated_files": [],
  "lines": {
-  "covered": 4839,
-  "total": 5187
+  "covered": 4286,
+  "total": 4619
  },
  "functions": {
-  "covered": 854,
-  "total": 901
+  "covered": 745,
+  "total": 791
  },
  "regions": {
-  "covered": 6797,
-  "total": 7541
+  "covered": 5932,
+  "total": 6641
  },
  "branches": {
-  "covered": 1034,
-  "total": 1316
+  "covered": 971,
+  "total": 1242
  },
  "files": {
   "crates/s3lite-site-repl/src/site_replication/part_01_macro_sentinel.rs": {
@@ -454,96 +454,6 @@
    "branches": [
     32,
     52
-   ]
-  },
-  "crates/s3lite-site-repl/src/site_replication_metrics.rs": {
-   "lines": [
-    90,
-    92
-   ],
-   "functions": [
-    12,
-    13
-   ],
-   "regions": [
-    105,
-    110
-   ],
-   "branches": [
-    10,
-    12
-   ]
-  },
-  "crates/s3lite-site-repl/src/site_replication_metrics_gen.rs": {
-   "lines": [
-    194,
-    194
-   ],
-   "functions": [
-    50,
-    50
-   ],
-   "regions": [
-    409,
-    410
-   ],
-   "branches": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-site-repl/src/site_replication_utils/part_01_site_resync_status.rs": {
-   "lines": [
-    195,
-    206
-   ],
-   "functions": [
-    29,
-    29
-   ],
-   "regions": [
-    228,
-    252
-   ],
-   "branches": [
-    39,
-    46
-   ]
-  },
-  "crates/s3lite-site-repl/src/site_replication_utils/part_02_impl_site_resync_metrics.rs": {
-   "lines": [
-    33,
-    35
-   ],
-   "functions": [
-    6,
-    6
-   ],
-   "regions": [
-    35,
-    37
-   ],
-   "branches": [
-    8,
-    10
-   ]
-  },
-  "crates/s3lite-site-repl/src/site_replication_utils_gen.rs": {
-   "lines": [
-    41,
-    41
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "regions": [
-    88,
-    91
-   ],
-   "branches": [
-    0,
-    0
    ]
   }
  },

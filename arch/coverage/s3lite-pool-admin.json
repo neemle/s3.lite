@@ -1,0 +1,192 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-pool-admin",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 1632,
+  "total": 1735
+ },
+ "functions": {
+  "covered": 259,
+  "total": 268
+ },
+ "regions": {
+  "covered": 2403,
+  "total": 2592
+ },
+ "branches": {
+  "covered": 324,
+  "total": 422
+ },
+ "files": {
+  "crates/s3lite-pool-admin/src/global_heal/part_01_bg_healing_uuid.rs": {
+   "lines": [
+    97,
+    101
+   ],
+   "functions": [
+    11,
+    13
+   ],
+   "regions": [
+    94,
+    98
+   ],
+   "branches": [
+    5,
+    6
+   ]
+  },
+  "crates/s3lite-pool-admin/src/global_heal/part_02_impl_erasure_objects.rs": {
+   "lines": [
+    354,
+    385
+   ],
+   "functions": [
+    55,
+    58
+   ],
+   "regions": [
+    515,
+    584
+   ],
+   "branches": [
+    75,
+    104
+   ]
+  },
+  "crates/s3lite-pool-admin/src/pool_decommission/part_03_impl_erasure_server_pools.rs": {
+   "lines": [
+    41,
+    42
+   ],
+   "functions": [
+    11,
+    11
+   ],
+   "regions": [
+    71,
+    72
+   ],
+   "branches": [
+    10,
+    12
+   ]
+  },
+  "crates/s3lite-pool-admin/src/pool_decommission/part_04_impl_erasure_server_pools.rs": {
+   "lines": [
+    292,
+    312
+   ],
+   "functions": [
+    45,
+    46
+   ],
+   "regions": [
+    461,
+    502
+   ],
+   "branches": [
+    59,
+    78
+   ]
+  },
+  "crates/s3lite-pool-admin/src/pool_decommission/part_05_decom_metrics.rs": {
+   "lines": [
+    214,
+    231
+   ],
+   "functions": [
+    34,
+    35
+   ],
+   "regions": [
+    335,
+    361
+   ],
+   "branches": [
+    47,
+    66
+   ]
+  },
+  "crates/s3lite-pool-admin/src/pool_decommission/part_06_impl_erasure_server_pools.rs": {
+   "lines": [
+    158,
+    164
+   ],
+   "functions": [
+    27,
+    27
+   ],
+   "regions": [
+    197,
+    209
+   ],
+   "branches": [
+    25,
+    32
+   ]
+  },
+  "crates/s3lite-pool-admin/src/pool_rebalance/part_02_impl_erasure_server_pools.rs": {
+   "lines": [
+    132,
+    138
+   ],
+   "functions": [
+    21,
+    22
+   ],
+   "regions": [
+    203,
+    212
+   ],
+   "branches": [
+    35,
+    42
+   ]
+  },
+  "crates/s3lite-pool-admin/src/pool_rebalance/part_03_impl_erasure_server_pools.rs": {
+   "lines": [
+    216,
+    227
+   ],
+   "functions": [
+    34,
+    35
+   ],
+   "regions": [
+    344,
+    359
+   ],
+   "branches": [
+    46,
+    56
+   ]
+  },
+  "crates/s3lite-pool-admin/src/pool_rebalance/part_04_impl_erasure_server_pools.rs": {
+   "lines": [
+    128,
+    135
+   ],
+   "functions": [
+    21,
+    21
+   ],
+   "regions": [
+    183,
+    195
+   ],
+   "branches": [
+    22,
+    26
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}

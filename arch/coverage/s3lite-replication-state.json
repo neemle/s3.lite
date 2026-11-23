@@ -1,0 +1,174 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-replication-state",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 1067,
+  "total": 1127
+ },
+ "functions": {
+  "covered": 162,
+  "total": 165
+ },
+ "regions": {
+  "covered": 1357,
+  "total": 1457
+ },
+ "branches": {
+  "covered": 181,
+  "total": 236
+ },
+ "files": {
+  "crates/s3lite-replication-state/src/bucket_replication_metrics/part_01_time_is_zero.rs": {
+   "lines": [
+    50,
+    50
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "regions": [
+    44,
+    44
+   ],
+   "branches": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-replication-state/src/bucket_replication_metrics/part_02_sma.rs": {
+   "lines": [
+    66,
+    66
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "regions": [
+    63,
+    63
+   ],
+   "branches": [
+    16,
+    16
+   ]
+  },
+  "crates/s3lite-replication-state/src/bucket_replication_stats/part_01_clone_err.rs": {
+   "lines": [
+    211,
+    217
+   ],
+   "functions": [
+    31,
+    32
+   ],
+   "regions": [
+    240,
+    254
+   ],
+   "branches": [
+    25,
+    38
+   ]
+  },
+  "crates/s3lite-replication-state/src/bucket_replication_stats/part_02_impl_replication_stats.rs": {
+   "lines": [
+    169,
+    185
+   ],
+   "functions": [
+    24,
+    25
+   ],
+   "regions": [
+    226,
+    252
+   ],
+   "branches": [
+    9,
+    14
+   ]
+  },
+  "crates/s3lite-replication-state/src/bucket_targets/part_01_default_health_check_duration.rs": {
+   "lines": [
+    42,
+    44
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "regions": [
+    53,
+    55
+   ],
+   "branches": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-replication-state/src/bucket_targets/part_02_impl_bucket_target_sys.rs": {
+   "lines": [
+    212,
+    220
+   ],
+   "functions": [
+    30,
+    30
+   ],
+   "regions": [
+    292,
+    307
+   ],
+   "branches": [
+    59,
+    68
+   ]
+  },
+  "crates/s3lite-replication-state/src/bucket_targets/part_03_impl_bucket_target_sys.rs": {
+   "lines": [
+    223,
+    250
+   ],
+   "functions": [
+    33,
+    34
+   ],
+   "regions": [
+    262,
+    303
+   ],
+   "branches": [
+    51,
+    68
+   ]
+  },
+  "crates/s3lite-replication-state/src/bucket_targets/part_05_health_probe.rs": {
+   "lines": [
+    94,
+    95
+   ],
+   "functions": [
+    23,
+    23
+   ],
+   "regions": [
+    177,
+    179
+   ],
+   "branches": [
+    13,
+    24
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}

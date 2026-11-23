@@ -257,6 +257,48 @@ wave = "W5"
 status = "extracted"
 paths = []
 
+# Engine crates cut (DOS-111, 2026-11-23): the object engine, the sets, the pool administration and the three context crates were cut
+# into smaller crates; their per-file baselines were re-keyed mechanically (same numbers).
+[crates.s3lite-objects]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-multipart]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-sets]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-restore]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-pool-admin]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-iam-store]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-replication-state]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-site-repl-metrics]
+wave = "W5"
+status = "extracted"
+paths = []
+
 # ----------------------------------------------------------------------------- W6: the inbound layer
 # crates/s3lite-api holds the S3/admin/STS handlers, routers and middleware, the internode REST servers, the health and
 # metrics endpoints and the update helpers (62 stems of src/cmd); coverage: arch/coverage/s3lite-api.json.

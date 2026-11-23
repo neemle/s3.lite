@@ -1,0 +1,192 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-sets",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 1343,
+  "total": 1449
+ },
+ "functions": {
+  "covered": 319,
+  "total": 335
+ },
+ "regions": {
+  "covered": 1878,
+  "total": 2037
+ },
+ "branches": {
+  "covered": 188,
+  "total": 228
+ },
+ "files": {
+  "crates/s3lite-sets/src/background_newdisks_heal_ops/part_01_default_monitor_new_disk_interval.rs": {
+   "lines": [
+    93,
+    94
+   ],
+   "functions": [
+    28,
+    28
+   ],
+   "regions": [
+    119,
+    123
+   ],
+   "branches": [
+    7,
+    10
+   ]
+  },
+  "crates/s3lite-sets/src/erasure_sets/part_01_sets_dsync_lockers.rs": {
+   "lines": [
+    186,
+    193
+   ],
+   "functions": [
+    37,
+    38
+   ],
+   "regions": [
+    238,
+    247
+   ],
+   "branches": [
+    28,
+    36
+   ]
+  },
+  "crates/s3lite-sets/src/erasure_sets/part_02_new_erasure_sets.rs": {
+   "lines": [
+    198,
+    238
+   ],
+   "functions": [
+    49,
+    56
+   ],
+   "regions": [
+    263,
+    321
+   ],
+   "branches": [
+    16,
+    20
+   ]
+  },
+  "crates/s3lite-sets/src/erasure_sets/part_03_list_deleted_buckets.rs": {
+   "lines": [
+    212,
+    214
+   ],
+   "functions": [
+    52,
+    52
+   ],
+   "regions": [
+    324,
+    327
+   ],
+   "branches": [
+    42,
+    44
+   ]
+  },
+  "crates/s3lite-sets/src/erasure_sets/part_04_impl_erasure_sets.rs": {
+   "lines": [
+    124,
+    157
+   ],
+   "functions": [
+    25,
+    30
+   ],
+   "regions": [
+    187,
+    241
+   ],
+   "branches": [
+    19,
+    32
+   ]
+  },
+  "crates/s3lite-sets/src/metacache_host.rs": {
+   "lines": [
+    35,
+    37
+   ],
+   "functions": [
+    12,
+    13
+   ],
+   "regions": [
+    40,
+    42
+   ],
+   "branches": [
+    1,
+    2
+   ]
+  },
+  "crates/s3lite-sets/src/peer_s3_client.rs": {
+   "lines": [
+    232,
+    252
+   ],
+   "functions": [
+    65,
+    67
+   ],
+   "regions": [
+    322,
+    348
+   ],
+   "branches": [
+    14,
+    22
+   ]
+  },
+  "crates/s3lite-sets/src/prepare_storage.rs": {
+   "lines": [
+    198,
+    199
+   ],
+   "functions": [
+    30,
+    30
+   ],
+   "regions": [
+    319,
+    322
+   ],
+   "branches": [
+    61,
+    62
+   ]
+  },
+  "crates/s3lite-sets/src/xl_storage_host.rs": {
+   "lines": [
+    65,
+    65
+   ],
+   "functions": [
+    21,
+    21
+   ],
+   "regions": [
+    66,
+    66
+   ],
+   "branches": [
+    0,
+    0
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}

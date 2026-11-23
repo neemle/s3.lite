@@ -1,0 +1,66 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-restore",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 457,
+  "total": 457
+ },
+ "functions": {
+  "covered": 79,
+  "total": 79
+ },
+ "regions": {
+  "covered": 736,
+  "total": 748
+ },
+ "branches": {
+  "covered": 112,
+  "total": 112
+ },
+ "files": {
+  "crates/s3lite-restore/src/restore_stage/part_01_restore_owner_prefix.rs": {
+   "lines": [
+    198,
+    198
+   ],
+   "functions": [
+    39,
+    39
+   ],
+   "regions": [
+    336,
+    341
+   ],
+   "branches": [
+    74,
+    74
+   ]
+  },
+  "crates/s3lite-restore/src/restore_stage/part_02_restore_published.rs": {
+   "lines": [
+    259,
+    259
+   ],
+   "functions": [
+    40,
+    40
+   ],
+   "regions": [
+    400,
+    407
+   ],
+   "branches": [
+    38,
+    38
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}
