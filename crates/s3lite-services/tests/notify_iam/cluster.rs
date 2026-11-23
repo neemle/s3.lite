@@ -5,7 +5,7 @@ use crate::server::{Setup, TestServer};
 use s3lite_grid::internal::grid::{self, RemoteErr, RoundTripper, SingleHandler, TestGrid, setup_test_grid};
 use s3lite_kernel::domain::kernel::net::must_parse_host;
 use s3lite_rpc_client::RpcClientHost;
-use s3lite_services::cmd::{LocalLocker, NotificationSys, new_peer_rest_client};
+use s3lite_services::cmd::{NotificationSys, new_local_locker, new_peer_rest_client};
 use s3lite_testkit::http_server::{HttpServer, Req, Resp};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -90,7 +90,7 @@ impl Cluster {
 
     pub async fn start_with(tag: &str, peer_count: usize, setup: Setup) -> Cluster {
         let server = TestServer::start_with(tag, setup).await;
-        *server.app.infra.lock_server.write() = Some(Arc::new(LocalLocker::new(server.app)));
+        *server.app.infra.lock_server.write() = Some(Arc::new(new_local_locker(server.app)));
         let grid = setup_test_grid(peer_count + 1).await.expect("a grid of the node and its peers");
         let host = Arc::new(Host(grid.managers[0].clone()));
         let mut peers = Vec::new();

@@ -9,7 +9,7 @@ use std::sync::Arc;
 #[tokio::test(flavor = "multi_thread")]
 async fn the_locks_of_the_node_are_listed() {
     let server = TestServer::start("peer-locks").await;
-    let locker = Arc::new(LocalLocker::new(server.app));
+    let locker = Arc::new(new_local_locker(server.app));
     *server.app.infra.lock_server.write() = Some(locker.clone());
     let args = crate::internal::dsync::LockArgs { uid: "u1".to_string(), resources: vec!["bucket/object".to_string()], owner: "o".to_string(), ..Default::default() };
     assert!(locker.lock_exclusive(Default::default(), args).await.unwrap());

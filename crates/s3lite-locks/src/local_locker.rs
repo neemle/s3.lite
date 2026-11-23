@@ -1,14 +1,13 @@
 //! Items lowered out of `cmd/local_locker/part_01_lock_mutex_wait_limit` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::HostPorts;
+use s3lite_host_ports::HostPorts;
 use s3lite_dsync as dsync;
-use crate::cmd::AppState;
 use serde::Deserialize;
 use std::time::Duration;
 use anyhow::Error;
 use std::collections::HashMap;
 use std::collections::HashSet;
-use crate::cmd::MAX_DELETE_LIST;
+use s3lite_types::reloc::misc::MAX_DELETE_LIST;
 use anyhow::Result;
 use serde::Serialize;
 use anyhow::anyhow;
@@ -371,21 +370,22 @@ pub struct LocalLocker {
     pub readers: AtomicI32,
     pub writers: AtomicI32,
     pub last_cleanup: PLMutex<Option<Timestamp>>, // atomic.Pointer[time.Time]
-    // The state the locker names itself from (`String()` is the local endpoint host).
-    pub app: &'static AppState,
+    /// The name of this node as the locker reports it (`String()` is the local endpoint host); the composition code reads it from
+    /// the process state.
+    pub name: Box<dyn Fn() -> String + Send + Sync>,
     pub host: HostPorts<'static>,
 }
 
 impl LocalLocker {
-    pub fn new(app: &'static AppState) -> Self {
+    pub fn new(host: HostPorts<'static>, name: Box<dyn Fn() -> String + Send + Sync>) -> Self {
         Self {
-            host: app.host_ports(),
+            host,
             mutex: PLMutex::new(LocalLockerState::with_capacity(1000)),
             wait_queue: WaitQueue::default(),
             readers: AtomicI32::new(0),
             writers: AtomicI32::new(0),
             last_cleanup: PLMutex::new(None),
-            app,
+            name,
         }
     }
 
@@ -402,7 +402,7 @@ impl LocalLocker {
     }
 
     pub fn string(&self) -> String {
-        crate::envs::types_env::with_endpoint_ctx(&self.app.life, &self.app.cells.rt, |server| self.host.node.endpoints().localhost(server))
+        (self.name)()
     }
 
     // Waits the bounded listing recovery interval (or a cancel), then takes the mutex again and gives back this

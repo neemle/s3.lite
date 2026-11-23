@@ -12,7 +12,7 @@ async fn user_without_rights(server: &TestServer) {
 async fn the_locks_that_are_held_are_listed_and_released() {
     let server = TestServer::start("locks-held").await;
     server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
-    let locker = Arc::new(LocalLocker::new(server.app));
+    let locker = Arc::new(new_local_locker(server.app));
     *server.app.infra.lock_server.write() = Some(locker.clone());
     let args = LockArgs { uid: "uid-1".to_string(), resources: vec!["bucket/object".to_string()], owner: "owner".to_string(), ..Default::default() };
     assert!(locker.lock_exclusive(Default::default(), args).await.unwrap());

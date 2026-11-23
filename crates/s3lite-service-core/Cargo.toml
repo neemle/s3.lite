@@ -44,6 +44,7 @@ s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-state = { path = "../s3lite-state" }
 s3lite-host-ports = { path = "../s3lite-host-ports" }
+s3lite-locks = { path = "../s3lite-locks" }
 s3lite-bucket-types = { path = "../s3lite-bucket-types" }
 s3lite-metrics-types = { path = "../s3lite-metrics-types" }
 s3lite-grid = { path = "../s3lite-grid" }

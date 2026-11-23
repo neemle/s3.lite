@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 fn server() -> LockRESTServer {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    LockRESTServer { ll: Arc::new(LocalLocker::new(state)) }
+    LockRESTServer { ll: Arc::new(new_local_locker(state)) }
 }
 
 fn lock_args(uid: &str, resource: &str) -> LockArgs {

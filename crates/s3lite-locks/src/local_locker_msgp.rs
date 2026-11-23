@@ -3,7 +3,7 @@
 #![warn(unused_must_use)]
 
 use s3lite_msgp as msgp;
-use crate::cmd::LocalLockMap;
+use crate::cmd::{LocalLockMap, LockRequesterInfo};
 use anyhow::Result;
 pub fn local_lock_map_marshal_msg(value: &LocalLockMap, bytes: Vec<u8>) -> Result<Vec<u8>> {
     let output = bytes;
@@ -17,3 +17,5 @@ pub fn local_lock_map_unmarshal_msg<'a>(value: &mut LocalLockMap, bytes: &'a [u8
 
 
 
+
+s3lite_grid::impl_round_tripper_msgp!(LockRequesterInfo);

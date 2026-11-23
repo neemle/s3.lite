@@ -155,3 +155,9 @@ pub const EMPTY_DISK_ID: &str = "";
 // this value is kept here to calculate the max API
 // requests based on RAM size for existing content.
 pub const BLOCK_SIZE_V1: i64 = 10 * units::MIB;
+
+pub const MAX_OBJECT_LIST: i64 = 1000; // Limit number of objects in a listObjectsResponse/listObjectsVersionsResponse.
+
+pub const MAX_DELETE_LIST: i64 = 1000; // Limit number of objects deleted in a delete call.
+
+pub const MAX_UPLOADS_LIST: i64 = 1000; // Limit number of uploads in a listUploadsResponse.

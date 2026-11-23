@@ -10,7 +10,7 @@ fn app() -> &'static AppState {
 }
 
 fn locker() -> LocalLocker {
-    LocalLocker::new(app())
+    new_local_locker(app())
 }
 
 fn args(uid: &str, resources: &[&str]) -> LockArgs {
@@ -240,7 +240,7 @@ async fn expiry_drops_the_entries_that_were_not_refreshed_and_counts_the_rest() 
 async fn the_locker_names_itself_by_the_local_endpoint_and_is_always_online() {
     let state = app();
     *state.cells.rt.srv_host.write() = "127.0.0.1".to_string();
-    let locker: Box<dyn NetLocker> = Box::new(LocalLocker::new(state));
+    let locker: Box<dyn NetLocker> = Box::new(new_local_locker(state));
     assert_eq!(locker.string(), "http://127.0.0.1:9000");
     assert!(locker.is_online() && locker.is_local());
     assert!(locker.close().is_ok());

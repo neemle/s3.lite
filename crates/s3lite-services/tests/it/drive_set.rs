@@ -41,7 +41,7 @@ impl DriveSet {
 
     /// The set again over the same drives, with the namespace locks of a distributed deployment: taken at one locker.
     pub fn with_distributed_locks(&self) -> Arc<ErasureObjects> {
-        let locker: Arc<dyn s3lite_services::internal::dsync::NetLocker> = Arc::new(LocalLocker::new(self.server.app));
+        let locker: Arc<dyn s3lite_services::internal::dsync::NetLocker> = Arc::new(new_local_locker(self.server.app));
         let mut set = (*self.set).clone();
         set.ns_mutex = new_ns_lock(true);
         set.get_lockers = Arc::new(move || (vec![locker.clone()], "owner".to_string()));

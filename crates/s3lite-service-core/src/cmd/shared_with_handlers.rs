@@ -4,7 +4,6 @@
 use bytes::Bytes;
 use super::*;
 use serde::Deserialize;
-use crate::cmd::LockRequesterInfo;
 use crate::cmd::RealtimeMetrics;
 use crate::cmd::ReqHead;
 use anyhow::Result;
@@ -287,7 +286,6 @@ pub async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHead, &By
 
 // Grid payload codecs of the service types (the transport crate owns `RoundTripper` but must not name these types).
 s3lite_grid::impl_round_tripper_msgp!(
-    LockRequesterInfo,
     SRMetricsSummary,
 );
 

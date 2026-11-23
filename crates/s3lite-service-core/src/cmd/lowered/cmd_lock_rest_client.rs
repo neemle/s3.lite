@@ -15,7 +15,13 @@ pub fn new_lock_api(app: &'static AppState, endpoint: Endpoint, rpc: &dyn RpcCli
         // Go returns the (typed-nil in non-distributed mode) globalLockServer; Rust has no typed nil, so hand out
         // a private local locker when registerLockRESTHandlers never ran (single node, non-distributed).
         let ll = lock_server.read().clone();
-        return ll.unwrap_or_else(|| Arc::new(LocalLocker::new(app)));
+        return ll.unwrap_or_else(|| Arc::new(new_local_locker(app)));
     }
     Arc::new(newlock_rest_client(endpoint, rpc))
+}
+
+/// A lock table that names itself after the local endpoint of the process state (what `String()` of the Go locker answers).
+pub fn new_local_locker(app: &'static AppState) -> LocalLocker {
+    let name = move || crate::envs::types_env::with_endpoint_ctx(&app.life, &app.cells.rt, |server| app.host_ports().node.endpoints().localhost(server));
+    LocalLocker::new(app.host_ports(), Box::new(name))
 }

@@ -37,7 +37,7 @@ async fn a_distributed_node_reports_its_locks_and_its_internode_traffic() {
     let server = node("metrics-dep-dist").await;
     let app = server.app;
     app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
-    *app.infra.lock_server.write() = Some(Arc::new(LocalLocker::new(app)));
+    *app.infra.lock_server.write() = Some(Arc::new(new_local_locker(app)));
     app.tele.conn_stats.inc_internode_input_bytes(33);
     app.tele.conn_stats.inc_internode_output_bytes(44);
     refresh(&server);
@@ -187,7 +187,7 @@ async fn a_batch_job_is_reported_with_the_objects_it_completed_and_failed() {
 async fn a_distributed_node_reports_the_locks_of_the_process_in_the_v3_group() {
     let server = node("metrics-dep-locks-v3").await;
     server.app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
-    *server.app.infra.lock_server.write() = Some(Arc::new(LocalLocker::new(server.app)));
+    *server.app.infra.lock_server.write() = Some(Arc::new(new_local_locker(server.app)));
     let exposition = V3Scrape::of(&server).scrape("/system/process", &[]).expect("the process group");
     *server.app.infra.lock_server.write() = None;
     let without_lock_server = V3Scrape::of(&server).scrape("/system/process", &[]).expect("the process group");

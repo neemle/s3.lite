@@ -71,7 +71,7 @@ async fn the_locks_are_listed_and_released_only_by_a_distributed_server() {
     let server = TestServer::start("ops-locks").await;
     assert_eq!(server.get("/api/v1/locks").await.status, 404, "a server of one node has no lock table to show");
     server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
-    *server.app.infra.lock_server.write() = Some(std::sync::Arc::new(LocalLocker::new(server.app)));
+    *server.app.infra.lock_server.write() = Some(std::sync::Arc::new(new_local_locker(server.app)));
     let listed = server.get("/api/v1/locks").await;
     assert_eq!((listed.status, listed.text().as_str()), (200, "null"));
     assert_eq!(server.get("/api/v1/locks?count=2&stale=true").await.status, 200);
