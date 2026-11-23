@@ -10,7 +10,7 @@ s3lite_state::state_struct! {
     /// Tier configuration manager and metrics.
     pub struct TiersState {
         /// Was `static globalTierConfigMgr`.
-        pub tier_config_mgr: Svc<TierConfigMgr> = Svc::new();
+        pub tier_config_mgr: Svc<dyn TierManagerHandle> = Svc::new();
         /// Was `static globalTierMetrics`.
         pub tier_metrics: LazyLock<TierMetrics> = LazyLock::new(|| TierMetrics {
     rw_mutex: PLRwLock::new(()),

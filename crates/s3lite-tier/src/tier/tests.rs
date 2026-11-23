@@ -1,7 +1,7 @@
 //! The counters of the downloads from a warm tier and the schedule of the configuration refresh.
 use std::time::Duration;
 use std::collections::HashMap;
-use s3lite_service_core::cmd::RefreshSchedule;
+use crate::cmd::RefreshSchedule;
 use s3lite_service_core::cmd::TIER_REQUESTS_FAILURE_MD;
 use s3lite_service_core::cmd::TIER_REQUESTS_SUCCESS_MD;
 use s3lite_service_core::cmd::TIER_TTLBMD;

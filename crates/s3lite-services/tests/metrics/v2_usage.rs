@@ -86,7 +86,7 @@ async fn the_cluster_endpoint_reports_what_was_moved_to_each_tier() {
     usage.tier_stats = Some(stats.into());
     store_usage(&server, &usage).await;
     assert!(!cluster(&server).await.has("minio_cluster_ilm_transitioned_bytes"), "no tier is configured yet");
-    server.app.tiers.tier_config_mgr.read().clone().expect("the tier manager").tiers.write().insert("COLD".to_string(), TierConfig { name: "COLD".to_string(), ..Default::default() });
+    server.app.tiers.tier_config_mgr.concrete_manager().tiers.write().insert("COLD".to_string(), TierConfig { name: "COLD".to_string(), ..Default::default() });
     refresh(&server);
     let exposition = cluster(&server).await;
     assert_eq!(exposition.value("minio_cluster_ilm_transitioned_bytes", &[("tier", "COLD")]), 4_096.0);
@@ -108,7 +108,7 @@ async fn an_unreadable_usage_file_leaves_the_usage_metrics_out() {
 async fn an_unreadable_usage_file_leaves_the_tier_metrics_out_too() {
     let server = node("metrics-usage-corrupt-tier").await;
     store_raw_usage(&server, b"not json").await;
-    server.app.tiers.tier_config_mgr.read().clone().expect("the tier manager").tiers.write().insert("COLD".to_string(), TierConfig { name: "COLD".to_string(), ..Default::default() });
+    server.app.tiers.tier_config_mgr.concrete_manager().tiers.write().insert("COLD".to_string(), TierConfig { name: "COLD".to_string(), ..Default::default() });
     refresh(&server);
     assert!(!cluster(&server).await.has("minio_cluster_ilm_transitioned_bytes"));
 }
@@ -118,7 +118,7 @@ async fn a_tier_that_nothing_moved_to_has_no_tier_metrics() {
     let server = node("metrics-usage-tier-idle").await;
     server.make_bucket("alpha").await;
     scan_usage(&server).await;
-    server.app.tiers.tier_config_mgr.read().clone().expect("the tier manager").tiers.write().insert("COLD".to_string(), TierConfig { name: "COLD".to_string(), ..Default::default() });
+    server.app.tiers.tier_config_mgr.concrete_manager().tiers.write().insert("COLD".to_string(), TierConfig { name: "COLD".to_string(), ..Default::default() });
     refresh(&server);
     assert!(!cluster(&server).await.has("minio_cluster_ilm_transitioned_bytes"));
 }

@@ -299,7 +299,8 @@ async fn the_refresh_loop_reloads_until_it_is_stopped() {
     let ctx = bed.ctx();
     let objects = bed.server.objects();
     let schedule = RefreshSchedule { period: std::time::Duration::from_millis(50), jitter: std::time::Duration::from_millis(5) };
-    let refresh = bed.manager().refresh_tier_config(&ctx, &*objects, schedule);
+    let manager = bed.manager();
+    let refresh = manager.refresh_tier_config(&ctx, &*objects, schedule);
     let stopper = async {
         tokio::time::sleep(std::time::Duration::from_millis(400)).await;
         assert_eq!(bed.manager().list_tiers().len(), 1, "the loop brought the tier back");
@@ -317,7 +318,7 @@ async fn a_distributed_node_refreshes_its_tiers_in_the_background() {
     bed.server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let ctx = bed.ctx();
     let manager = std::sync::Arc::new(new_tier_config_mgr(bed.server.app));
-    manager.initialize(&ctx, bed.server.objects()).await.unwrap();
+    manager.clone().initialize(&ctx, bed.server.objects()).await.unwrap();
     assert!(manager.empty());
     ctx.cancel();
 }

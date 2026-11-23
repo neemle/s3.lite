@@ -13,7 +13,7 @@ const TIER: &str = "COLD";
 fn install_tier(server: &TestServer) {
     let store = Arc::new(InMemory::new());
     let driver = WarmBackendAzure { tier: CloudTier { store, bucket: "remote".into(), prefix: "tier".into(), storage_class: String::new() } };
-    server.app.tiers.tier_config_mgr.read().clone().expect("tier manager").drivercache.write().insert(TIER.to_string(), Arc::new(driver));
+    server.app.tiers.tier_config_mgr.concrete_manager().drivercache.write().insert(TIER.to_string(), Arc::new(driver));
 }
 
 /// A transitioned object on two pools; the index of the pool that holds it.

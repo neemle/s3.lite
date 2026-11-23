@@ -125,12 +125,6 @@ pub(crate) mod encryption_v1;
 pub use encryption_v1::*;
 pub mod metacache_peer;
 pub use metacache_peer::*;
-pub(crate) mod warm_backend_azure;
-pub(crate) mod warm_backend_gcs;
-pub(crate) mod warm_backend_remote;
-#[cfg(test)]
-pub(crate) use warm_backend_remote::*;
-pub(crate) mod warm_backend_s3;
 pub(crate) mod lowered_metrics_types;
 pub use lowered_metrics_types::*;
 pub use s3lite_metrics_types::*;

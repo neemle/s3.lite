@@ -8,10 +8,10 @@ use object_store::{
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use s3lite_service_core::cmd::CHUNK;
-use s3lite_service_core::cmd::CloudTier;
+use crate::cmd::CHUNK;
+use crate::cmd::CloudTier;
 use std::time::Duration;
-use s3lite_service_core::cmd::tier_retry_config;
+use crate::cmd::tier_retry_config;
 use async_trait::async_trait;
 use futures::stream::BoxStream;
 use object_store::memory::InMemory;

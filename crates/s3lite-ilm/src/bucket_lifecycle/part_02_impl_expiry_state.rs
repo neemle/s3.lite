@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::collections::HashMap;
 use crate::cmd::LifecycleError;
 use anyhow::Result;
-use crate::cmd::TierConfigMgr;
+use crate::cmd::TierManagerHandle;
 use crate::cmd::TransitionState;
 use crate::cmd::TransitionTask;
 use crate::cmd::new_expiry_state;
@@ -47,7 +47,7 @@ pub fn new_transition_state(ctx: Ctx, app: &'static AppState) -> Arc<TransitionS
 
 
 
-pub async fn validate_transition_tier(tiers: &Svc<TierConfigMgr>, lc: &lifecycle::Lifecycle) -> Result<()> {
+pub async fn validate_transition_tier(tiers: &Svc<dyn TierManagerHandle>, lc: &lifecycle::Lifecycle) -> Result<()> {
     for rule in lc.rules.iter() {
         for storage_class in [&rule.transition.storage_class, &rule.noncurrent_version_transition.storage_class] {
             if !storage_class.is_empty() && !tiers.is_tier_valid(storage_class) {

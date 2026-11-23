@@ -17,7 +17,7 @@ fn data(length: usize) -> Vec<u8> {
 fn install_tier(server: &TestServer) -> Arc<InMemory> {
     let store = Arc::new(InMemory::new());
     let driver = WarmBackendAzure { tier: CloudTier { store: store.clone(), bucket: "remote".into(), prefix: "tier".into(), storage_class: String::new() } };
-    server.app.tiers.tier_config_mgr.read().clone().expect("tier manager").drivercache.write().insert(TIER.to_string(), Arc::new(driver));
+    server.app.tiers.tier_config_mgr.concrete_manager().drivercache.write().insert(TIER.to_string(), Arc::new(driver));
     store
 }
 

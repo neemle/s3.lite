@@ -1,4 +1,5 @@
 //! The decommission of the first pool of a node: what it moves, what it cannot move and how the failures read to an admin.
+use s3lite_services::cmd::TierSlot;
 use s3lite_services::cmd::PoolDecommissionControl;
 use crate::fixture::{BUCKET, Cluster, DRIVES, V1, V2, committed_in, delete_of, delete_v1_from_first_pool, once, once_when, payload};
 use crate::warm::{Removal, TIER, register_tier, transition_in};
@@ -269,7 +270,7 @@ async fn node_with_a_free_version(tag: &str) -> (Cluster, Arc<crate::warm::Memor
 #[tokio::test(flavor = "multi_thread")]
 async fn a_free_version_whose_tier_is_gone_keeps_the_pool_until_the_tier_is_configured_again() {
     let (cluster, _tier) = node_with_a_free_version("pg-decom-free-no-tier").await;
-    cluster.server.app.tiers.tier_config_mgr.read().clone().expect("tier manager").drivercache.write().remove(TIER);
+    cluster.server.app.tiers.tier_config_mgr.concrete_manager().drivercache.write().remove(TIER);
 
     let info = decommission_first_pool(&cluster).await;
 

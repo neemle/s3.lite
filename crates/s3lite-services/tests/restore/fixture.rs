@@ -1,4 +1,5 @@
 //! What the restore tests share: a node with a fake warm tier, transitioned objects and the two calls of a POST restore.
+use s3lite_services::cmd::TierSlot;
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{ObjectLayer, ObjectOptions, ObjectRef, RestoreRequestStatus, TransitionOptions};
@@ -107,7 +108,7 @@ impl Node {
         server.objects().make_bucket(&Ctx::background(), BUCKET, options).await.expect("bucket");
         let tier = Arc::new(FakeTier::default());
         let driver: Arc<dyn WarmBackend> = tier.clone();
-        server.app.tiers.tier_config_mgr.read().clone().expect("tier manager").drivercache.write().insert(TIER.to_string(), driver);
+        server.app.tiers.tier_config_mgr.concrete_manager().drivercache.write().insert(TIER.to_string(), driver);
         Node { server, tier, faults, versioned }
     }
 

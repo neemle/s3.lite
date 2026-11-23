@@ -20,8 +20,8 @@ impl TierBed {
         TierBed { server, remote }
     }
 
-    pub fn manager(&self) -> &TierConfigMgr {
-        &self.server.app.tiers.tier_config_mgr
+    pub fn manager(&self) -> std::sync::Arc<TierConfigMgr> {
+        self.server.app.tiers.tier_config_mgr.concrete_manager()
     }
 
     pub fn ctx(&self) -> Ctx {

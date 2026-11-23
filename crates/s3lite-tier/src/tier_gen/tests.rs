@@ -1,8 +1,8 @@
 //! The tier configuration as it is stored in tier-config.bin: a map of the tiers by name.
 use s3lite_msgp as msgp;
-use s3lite_service_core::cmd::TierConfigMgr;
+use crate::cmd::TierConfigMgr;
 use s3lite_admin_types as admin_types;
-use s3lite_service_core::cmd::new_tier_config_mgr;
+use crate::cmd::new_tier_config_mgr;
 use s3lite_admin_types::{self, TierConfig, TierS3};
 use s3lite_service_core::cmd::AppState;
 

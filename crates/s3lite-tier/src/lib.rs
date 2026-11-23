@@ -6,7 +6,12 @@
 use s3lite_ports::cmd::*;
 use s3lite_xl_storage::cmd::*;
 use s3lite_types::reloc::usage::*;
-use s3lite_service_core::cmd::*;
+pub use s3lite_service_core::cmd::*;
+pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
+/// The old `crate::cmd::...` paths of the moved stems.
+pub(crate) mod cmd {
+    pub use super::*;
+}
 
 mod tier;
 pub use tier::*;
@@ -18,3 +23,11 @@ pub use tier_sweeper::*;
 mod warm_backend;
 pub use warm_backend::*;
 mod warm_backend_objstore;
+
+pub(crate) mod lowered;
+pub use lowered::*;
+pub mod warm_backend_azure;
+pub mod warm_backend_gcs;
+pub mod warm_backend_remote;
+pub use warm_backend_remote::*;
+pub mod warm_backend_s3;

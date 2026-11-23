@@ -10,7 +10,7 @@ use crate::ObjSweeper;
 use s3lite_types::cmd::TransitionedObject;
 use s3lite_service_core::cmd::delete_object_from_remote_tier;
 use crate::new_obj_sweeper;
-use s3lite_service_core::cmd::new_tier_config_mgr;
+use crate::cmd::new_tier_config_mgr;
 fn transitioned(status: &str) -> TransitionedObject {
     TransitionedObject {
         name: "remote-name".to_string(),

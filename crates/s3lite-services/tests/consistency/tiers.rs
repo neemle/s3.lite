@@ -1,5 +1,6 @@
 //! Copies of a transitioned version in several pools: the object in the warm tier is owned by its last copy, so a copy
 //! that shares it with another copy must not leave a free version behind for the removal of the tier object.
+use s3lite_services::cmd::TierSlot;
 use crate::fixture::{BUCKET, Cluster, DRIVES, V1, V2, delete_of, expire_noncurrent_after_a_day};
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
@@ -49,7 +50,7 @@ impl WarmBackend for MemoryTier {
 
 pub(crate) fn register_tier(cluster: &Cluster) {
     let driver: Arc<dyn WarmBackend> = Arc::new(MemoryTier::default());
-    cluster.server.app.tiers.tier_config_mgr.read().clone().expect("tier manager").drivercache.write().insert(TIER.to_string(), driver);
+    cluster.server.app.tiers.tier_config_mgr.concrete_manager().drivercache.write().insert(TIER.to_string(), driver);
 }
 
 /// Moves the copy of the version in one pool to the tier, as an object of its own there.

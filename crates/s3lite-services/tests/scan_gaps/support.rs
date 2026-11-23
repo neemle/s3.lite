@@ -137,7 +137,7 @@ impl Workers {
 pub fn warm_tier(server: &TestServer) -> Arc<object_store::memory::InMemory> {
     let store = Arc::new(object_store::memory::InMemory::new());
     let tier = CloudTier { store: store.clone(), bucket: "tier".into(), prefix: "p".into(), storage_class: String::new() };
-    let manager = &server.app.tiers.tier_config_mgr;
+    let manager = server.app.tiers.tier_config_mgr.concrete_manager();
     manager.drivercache.write().insert("WARM".to_string(), Arc::new(WarmBackendGCS { tier }));
     manager.tiers.write().insert("WARM".to_string(), admin_types::TierConfig { name: "WARM".into(), ..Default::default() });
     store

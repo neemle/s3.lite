@@ -19,7 +19,7 @@ async fn tiered_server(tag: &str) -> (TestServer, Arc<InMemory>) {
     let server = server_with_bucket(tag).await;
     let store = Arc::new(InMemory::new());
     let tier = CloudTier { store: store.clone(), bucket: "tier".into(), prefix: "p".into(), storage_class: String::new() };
-    let manager = &server.app.tiers.tier_config_mgr;
+    let manager = server.app.tiers.tier_config_mgr.concrete_manager();
     manager.drivercache.write().insert("WARM".to_string(), Arc::new(WarmBackendGCS { tier }));
     manager.tiers.write().insert("WARM".to_string(), admin_types::TierConfig { name: "WARM".into(), ..Default::default() });
     (server, store)
@@ -96,8 +96,8 @@ async fn a_transitioned_object_keeps_its_metadata_and_is_read_from_its_tier() {
     assert_eq!(read_object(&server, "cold", Some(range)).await.unwrap(), body[10..100].to_vec());
 
     // the tier is gone from the configuration: the object cannot be read
-    server.app.tiers.tier_config_mgr.drivercache.write().clear();
-    server.app.tiers.tier_config_mgr.tiers.write().clear();
+    server.app.tiers.tier_config_mgr.concrete_manager().drivercache.write().clear();
+    server.app.tiers.tier_config_mgr.concrete_manager().tiers.write().clear();
     let error = read_object(&server, "cold", None).await.failure();
     assert!(format!("{error:#}").contains("transition storage class not configured"), "{error:#}");
 }
@@ -306,7 +306,7 @@ async fn an_expiry_that_cannot_reach_the_tier_still_succeeds_and_the_free_versio
     let (server, store) = tiered_server("lct-free-version").await;
     expire_after_a_day(&server).await;
     let info = transitioned(&server, "cold", &data(50_000)).await;
-    let manager = &server.app.tiers.tier_config_mgr;
+    let manager = server.app.tiers.tier_config_mgr.concrete_manager();
     let driver = manager.drivercache.write().remove("WARM").unwrap();
     let tier = manager.tiers.write().remove("WARM").unwrap();
 

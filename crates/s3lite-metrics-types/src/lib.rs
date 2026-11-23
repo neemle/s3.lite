@@ -63,3 +63,5 @@ pub use metrics_group_v2::*;
 s3lite_grid::impl_round_tripper_msgp!(MetricV2, DailyAllTierStats);
 pub mod resource_metric_types;
 pub use resource_metric_types::*;
+pub mod tier_metrics;
+pub use tier_metrics::*;

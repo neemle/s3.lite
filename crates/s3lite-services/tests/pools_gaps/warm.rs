@@ -1,4 +1,5 @@
 //! A warm tier in memory, and the transition of a version of one pool into it.
+use s3lite_services::cmd::TierSlot;
 use crate::fixture::{BUCKET, Cluster};
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
@@ -76,7 +77,7 @@ impl WarmBackend for MemoryTier {
 pub fn register_tier(cluster: &Cluster) -> Arc<MemoryTier> {
     let tier = Arc::new(MemoryTier::default());
     let driver: Arc<dyn WarmBackend> = tier.clone();
-    cluster.server.app.tiers.tier_config_mgr.read().clone().expect("tier manager").drivercache.write().insert(TIER.to_string(), driver);
+    cluster.server.app.tiers.tier_config_mgr.concrete_manager().drivercache.write().insert(TIER.to_string(), driver);
     tier
 }
 

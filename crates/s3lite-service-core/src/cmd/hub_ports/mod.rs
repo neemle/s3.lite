@@ -30,6 +30,8 @@ mod pools;
 pub use pools::*;
 mod ilm;
 pub use ilm::*;
+mod tier;
+pub use tier::*;
 mod host;
 pub use host::*;
 mod host_access;
