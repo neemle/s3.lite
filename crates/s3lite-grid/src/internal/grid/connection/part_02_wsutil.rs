@@ -20,9 +20,7 @@ use tokio::sync::mpsc;
 
 // github.com/gobwas/ws/wsutil (only what is used here)
 pub mod wsutil {
-    use tokio::io::AsyncReadExt;
-use tokio::io::AsyncWriteExt;
-use crate::internal::grid::connection::part_01_grid_err::{ConnWriterRef, ws};
+    use crate::internal::grid::connection::part_01_grid_err::{ConnWriterRef, ws};
 use crate::internal::grid::connection::part_07_impl_connection::WsWriter;
 use crate::prelude::Result;
 use base64::Engine as _;

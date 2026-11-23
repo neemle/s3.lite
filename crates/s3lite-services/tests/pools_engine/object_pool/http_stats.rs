@@ -14,7 +14,7 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use base64::Engine as _;
 use s3lite_services::internal::http::ResponseStats;
-use std::time::Duration;
+use s3lite_services::prelude::*;
 
 fn response(status: u16) -> ResponseStats {
     ResponseStats::new(status, Duration::from_millis(3))

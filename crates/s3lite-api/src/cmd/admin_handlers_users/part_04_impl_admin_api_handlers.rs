@@ -30,7 +30,7 @@ use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use s3lite_service_core::prelude::Error;
+use crate::prelude::*;
 use s3lite_time::Timestamp;
 
 type Failable<T> = std::result::Result<T, AdminErr>;

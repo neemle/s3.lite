@@ -8,8 +8,7 @@ use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_services::cmd::{NotificationRules, cfg, new_console_logger};
 use base64::Engine as _;
 use std::io::Write as _;
-use anyhow::anyhow;
-use s3lite_service_core::prelude::Error;
+use s3lite_api::prelude::*;
 
 use s3lite_api::internal::color;
 use s3lite_api::internal::logger;

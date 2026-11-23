@@ -1,6 +1,5 @@
 //! The msgp codecs of the xl.meta types: every codec encodes, decodes to the same bytes, leaves what follows its value,
 //! rejects every strict prefix of its encoding, and the map codecs skip fields they do not know.
-use crate::cmd::HIGHWAY_HASH256_S;
 use crate::cmd::xl_storage_format_v1::{
     ChecksumInfo, ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object, XlMetaV1ObjectSrv,
 };

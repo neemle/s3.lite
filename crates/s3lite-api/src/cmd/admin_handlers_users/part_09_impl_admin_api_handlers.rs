@@ -24,8 +24,7 @@ use s3lite_types::reloc::api_errors::{
     ERR_INVALID_REQUEST, ERR_NO_TOKEN_REVOKE_TYPE, MAX_E_CONFIG_JSON_SIZE,
 };
 use base64::Engine as _;
-use anyhow::anyhow;
-use s3lite_service_core::prelude::Result;
+use crate::prelude::*;
 use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;

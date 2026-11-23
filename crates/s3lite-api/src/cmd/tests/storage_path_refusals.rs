@@ -10,7 +10,7 @@ use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
-use s3lite_service_core::prelude::Result;
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::storage::{RenameMove, StoragePath};

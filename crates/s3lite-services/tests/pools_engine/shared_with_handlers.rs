@@ -17,7 +17,7 @@ use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_services::internal::hash;
 use s3lite_time::Timestamp;
-use s3lite_service_core::prelude::Result;
+use s3lite_services::prelude::*;
 use s3lite_services::cmd::host_stats;
 use s3lite_services::cmd::AppState;
 use std::sync::Arc;

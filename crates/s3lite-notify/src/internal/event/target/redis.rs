@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/event/target/redis.go (382 lines)
 #![warn(unused_must_use)]
-use s3lite_logger::internal::store::Store;
 use s3lite_ctx::Ctx;
 use crate::internal::event::target::format;
 use crate::internal::event::target::format::{EventFormat, json_bytes};

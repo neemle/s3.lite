@@ -16,7 +16,7 @@ use super::admin::{AdminCall, AdminErr};
 use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;
-use s3lite_service_core::prelude::{Error, Result};
+use crate::prelude::*;
 
 /// The user a credential acts for: its parent for derived credentials (service account, STS), else itself.
 pub fn parent_or_self(cred: &auth::Credentials) -> &str {

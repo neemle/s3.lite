@@ -19,6 +19,9 @@ from rsx import scan, parse_use, fmt_idents  # noqa: E402
 
 REPO = os.environ.get("HUBS_REPO", os.getcwd()).replace(chr(92), "/")
 LINE = 120
+# globs of these crates' facades stay in their dependents: the process-state slice types are defined by macros and the slice
+# accessors share names with private modules (DEBT of DOS-94)
+KEEP_TARGETS = set(x for x in os.environ.get("KEEP_TARGETS", "s3lite_service_core").split(",") if x)
 
 
 def crate_deps(ix):
@@ -376,6 +379,8 @@ class Tool:
                     verdicts.append("test-super")
                 elif self.target(m, u) is None:
                     verdicts.append("external-or-enum")
+                elif self.target(m, u).crate.ident in KEEP_TARGETS and m.crate.ident != self.target(m, u).crate.ident:
+                    verdicts.append("kept-facade")
                 else:
                     verdicts.append(None)
             if any(v is not None for v in verdicts):

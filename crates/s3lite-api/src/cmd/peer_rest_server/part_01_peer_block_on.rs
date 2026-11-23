@@ -9,9 +9,7 @@ use s3lite_services::cmd::{
 use s3lite_types::domain::types::typed_errors::PeerError;
 use base64::Engine as _;
 use crate::internal::grid;
-use anyhow::anyhow;
-use s3lite_service_core::prelude::Result;
-use std::sync::Arc;
+use crate::prelude::*;
 
  // Go stdlib errors: Is
  // encoding/gob

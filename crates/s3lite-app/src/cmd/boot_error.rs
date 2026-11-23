@@ -3,9 +3,7 @@
 //! binary) and every refusal of the boot is an ordinary value a test can look at.
 #![warn(unused_must_use)]
 use s3lite_api::internal::logger;
-use anyhow::anyhow;
-use s3lite_service_core::prelude::Error;
-use base64::Engine as _;
+use s3lite_api::prelude::*;
 
 /// The reason the boot stopped.
 #[derive(Debug)]

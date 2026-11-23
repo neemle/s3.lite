@@ -10,8 +10,7 @@ use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use crate::admin_types;
 use crate::pkg::policy;
-use anyhow::anyhow;
-use s3lite_service_core::prelude::Error;
+use crate::prelude::*;
 
 /// The largest body of an operator call.
 const MAX_BODY: usize = 4 << 20;

@@ -9,7 +9,7 @@ use s3lite_services::cmd::{
 use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_INVALID_REQUEST};
 use base64::Engine as _;
 use crate::pkg::policy;
-use anyhow::anyhow;
+use crate::prelude::*;
 use bytes::Bytes;
 use std::time::Duration;
 

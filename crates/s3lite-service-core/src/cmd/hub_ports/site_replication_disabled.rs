@@ -1,6 +1,5 @@
 //! The answers of the hub while it is not configured (a deployment without it, a bare test state).
 #![warn(unused_must_use)]
-use crate::cmd::ReplState;
 use crate::cmd::hub_ports::site_replication::{
     SiteIamRevisionMetrics, SitePeerCredentialHandlers, SitePeerIamHandlers,
     SitePeerReplicationOperations, SitePeerRpcOperations, SiteReplicationAdministration,

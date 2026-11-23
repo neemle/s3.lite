@@ -8,6 +8,7 @@
 
 // Name environment of the core `cmd` namespace.
 use base64::Engine as _;
+use s3lite_service_core::cmd::*;
 use s3lite_service_core::{admin_types, internal, pkg};
 mod prelude {
     pub use s3lite_service_core::prelude::*;

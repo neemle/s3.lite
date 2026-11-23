@@ -9,9 +9,7 @@ use s3lite_services::cmd::{
 };
 use base64::Engine as _;
 use std::io::Write as _;
-use anyhow::anyhow;
-use s3lite_service_core::prelude::{Error, Result};
-use std::sync::Arc;
+use s3lite_api::prelude::*;
 use std::io::IsTerminal;
 use std::sync::atomic::Ordering;
 use s3lite_api::internal::color;

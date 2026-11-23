@@ -10,7 +10,7 @@ use base64::Engine as _;
 use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;
-use std::sync::Arc;
+use crate::prelude::*;
 
 impl AdminCall {
     /// Authenticates the request (SigV4) for one action without asking for the object layer: the credentials of the caller

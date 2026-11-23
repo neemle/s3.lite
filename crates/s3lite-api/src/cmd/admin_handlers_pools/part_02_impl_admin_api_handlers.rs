@@ -18,7 +18,7 @@ use s3lite_types::reloc::api_errors::{
 };
 use base64::Engine as _;
 use super::super::rest_kit::{AdminCall, AdminResult};
-use anyhow::anyhow;
+use crate::prelude::*;
 use crate::pkg::policy;
 use axum::response::Response;
 

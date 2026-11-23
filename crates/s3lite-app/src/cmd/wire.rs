@@ -17,7 +17,7 @@ use s3lite_services::cmd::{
 use base64::Engine as _;
 use std::io::Write as _;
 use s3lite_api::internal::bucket::bandwidth;
-use std::sync::Arc;
+use s3lite_api::prelude::*;
 use s3lite_ctx::Ctx;
 
 /// Creates every service shell of the process state (idempotent for the shells a test may have installed already).

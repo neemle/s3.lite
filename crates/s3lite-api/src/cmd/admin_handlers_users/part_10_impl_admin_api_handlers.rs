@@ -20,9 +20,7 @@ use s3lite_types::reloc::iam::{
     UserIdentity, mapped_policies_to_map, snapshot,
 };
 use base64::Engine as _;
-use s3lite_service_core::prelude::Result;
-use serde::Serialize;
-use std::collections::HashMap;
+use crate::prelude::*;
 use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;

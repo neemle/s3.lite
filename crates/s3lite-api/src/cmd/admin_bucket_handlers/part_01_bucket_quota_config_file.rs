@@ -24,8 +24,7 @@ use s3lite_types::reloc::hostnet::is_local_host;
 use base64::Engine as _;
 use crate::admin_types;
 use crate::pkg::policy;
-use s3lite_service_core::prelude::Error;
-use std::sync::Arc;
+use crate::prelude::*;
 
 /// The largest body of a quota or remote target document.
 const MAX_TARGET_BODY_SIZE: usize = 1 << 20;

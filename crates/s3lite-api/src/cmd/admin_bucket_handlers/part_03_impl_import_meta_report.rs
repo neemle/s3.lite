@@ -6,7 +6,7 @@ use s3lite_services::cmd::{
     OBJECT_LOCK_CONFIG,
 };
 use base64::Engine as _;
-use s3lite_service_core::prelude::Error;
+use crate::prelude::*;
 use crate::admin_types;
 
 impl ImportMetaReport {

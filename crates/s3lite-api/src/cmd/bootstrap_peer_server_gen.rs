@@ -3,7 +3,7 @@
 #![warn(unused_must_use)]
 use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
 use base64::Engine as _;
-use s3lite_service_core::prelude::Result;
+use crate::prelude::*;
 
 impl ServerSystemConfig {
     /// MarshalMsg implements msgp.Marshaler

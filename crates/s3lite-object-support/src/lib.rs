@@ -4,6 +4,7 @@
 
 // Name environment of the core `cmd` namespace (services split).
 use base64::Engine as _;
+use s3lite_service_core::cmd::*;
 
 mod object_api_common;
 pub use object_api_common::*;

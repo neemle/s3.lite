@@ -1,6 +1,5 @@
 //! The metadata of delete markers, the prefix of internal keys at the xl.meta boundary, the decrypter port and the pool of
 //! metadata buffers.
-use crate::cmd::VERSION_PURGE_STATUS_KEY;
 use crate::cmd::meta_decrypter::{MetaDecrypter, NoDecrypter};
 use crate::cmd::object_api_datatypes::ObjectInfo;
 use crate::cmd::storage_datatypes::{FileInfo, FileInfoVersions};

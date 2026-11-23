@@ -10,8 +10,7 @@ use s3lite_services::cmd::{
 use s3lite_types::reloc::api_errors::{ERR_ADMIN_CONFIG_BAD_JSON, ERR_ADMIN_CONFIG_TOO_LARGE, MAX_E_CONFIG_JSON_SIZE};
 use base64::Engine as _;
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use anyhow::anyhow;
-use s3lite_service_core::prelude::{Error, Result};
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::pkg::policy;

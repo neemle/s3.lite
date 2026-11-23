@@ -6,7 +6,7 @@ use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_services::cmd::{AppState, AuthPorts, get_storage_via_endpoint, iam};
 use s3lite_types::cmd::endpoint::Endpoint;
 use base64::Engine as _;
-use s3lite_service_core::prelude::Result;
+use crate::prelude::*;
 use std::sync::Arc;
 use std::time::Duration;
 use crate::internal::jwt as xjwt;

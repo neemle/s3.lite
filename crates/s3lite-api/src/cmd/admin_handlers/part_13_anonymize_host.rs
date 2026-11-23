@@ -4,7 +4,7 @@ use s3lite_services::cmd::{AuthPorts, HostPorts, TierConfigEditing, get_api_endp
 use s3lite_types::cmd::{HTTPRangeSpecMethods, endpoint};
 use s3lite_types::cmd::endpoint::Endpoint;
 use base64::Engine as _;
-use std::collections::HashMap;
+use crate::prelude::*;
 use crate::pkg::net as xnet;
 use crate::s3_client::pkg::set;
 

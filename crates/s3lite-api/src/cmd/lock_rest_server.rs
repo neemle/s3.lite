@@ -9,9 +9,7 @@ use s3lite_rpc_client::cmd::lock_rest_client::{
 use s3lite_rpc_proto::cmd::LockError;
 use s3lite_services::cmd::{AppState, LocalLocker, RemoteTargetLocks, new_local_locker};
 use base64::Engine as _;
-use s3lite_service_core::prelude::{Error, Result};
-use std::sync::Arc;
-use std::time::Duration;
+use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 
 use tokio_util::sync::CancellationToken;

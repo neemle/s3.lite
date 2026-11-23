@@ -14,7 +14,7 @@ use s3lite_types::reloc::api_errors::MAX_E_CONFIG_JSON_SIZE;
 use s3lite_types::reloc::usage::AdminError;
 use base64::Engine as _;
 use super::rest_kit::{AdminCall, AdminResult, set_header};
-use s3lite_service_core::prelude::Error;
+use crate::prelude::*;
 use std::sync::LazyLock;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

@@ -5,7 +5,7 @@ use crate::cmd::storage_rest_server_guard::{
 use s3lite_types::cmd::{DeleteOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
 use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
-use s3lite_service_core::prelude::Result;
+use crate::prelude::*;
 
 fn denied(result: Result<()>) -> bool {
     result.err().is_some_and(|error| s3lite_errkit::has(&error, &StorageError::FileAccessDenied))

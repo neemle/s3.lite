@@ -22,7 +22,7 @@ use s3lite_services::cmd::{
 };
 use s3lite_types::domain::types::typed_errors::PeerError;
 use base64::Engine as _;
-use anyhow::anyhow;
+use crate::prelude::*;
 use axum::body::Body;
 use bytes::Bytes;
 use std::sync::Arc;

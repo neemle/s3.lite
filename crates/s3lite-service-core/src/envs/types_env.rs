@@ -2,8 +2,6 @@
 //! [`withEndpointCtx`] from a process state. (The xl.meta writers get their stamp and version limit from the drive host,
 //! `XlStorageHost::xl_meta_settings`, and the object-info stems their decrypter as a parameter, `MetaDecrypter`.)
 #![warn(unused_must_use)]
-use crate::cmd::LifeState;
-use crate::cmd::RuntimeState;
 use crate::cmd::app_state::{life, rt};
 use crate::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
 use crate::cmd::lowered::ORCHESTRATED;

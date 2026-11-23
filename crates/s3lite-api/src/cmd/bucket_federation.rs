@@ -12,8 +12,7 @@ use base64::Engine as _;
 use crate::internal::config::dns;
 use crate::pkg::set;
 use crate::pkg::sync::errgroup;
-use anyhow::anyhow;
-use std::collections::{HashMap, HashSet};
+use crate::prelude::*;
 
 // Check if there are buckets on server without corresponding entry in etcd backend and
 // make entries. Here is the general flow

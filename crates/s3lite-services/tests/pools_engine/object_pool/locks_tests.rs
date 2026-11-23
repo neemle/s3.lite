@@ -14,11 +14,7 @@ use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use base64::Engine as _;
 use super::fixture::{PoolShape, TestServer};
-use anyhow::anyhow;
-use s3lite_service_core::prelude::{Error, Result};
-use std::collections::{HashMap, VecDeque};
-use std::sync::Arc;
-use std::time::Duration;
+use s3lite_services::prelude::*;
 use s3lite_ctx::{Ctx, CtxError};
 
 const BUCKET: &str = "locks-bucket";

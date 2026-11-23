@@ -23,7 +23,7 @@ use base64::Engine as _;
 use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;
-use s3lite_service_core::prelude::Error;
+use crate::prelude::*;
 
 impl AdminAPIHandlers {
     // SetGroupStatus - PUT /api/v1/groups/{group}/status?status=enabled

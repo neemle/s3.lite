@@ -12,7 +12,7 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use base64::Engine as _;
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::bucket::replication::{StatusType, VersionPurgeStatusType};
-use std::collections::HashMap;
+use s3lite_services::prelude::*;
 
 fn copy(pool: usize, user_defined: &[(&str, &str)]) -> PoolObjInfo {
     PoolObjInfo { index: pool, obj_info: ObjectInfo { user_defined: user_defined.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect(), ..Default::default() }, err: None }

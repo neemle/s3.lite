@@ -158,8 +158,7 @@ pub(crate) use s3lite_msgp as msgp;
 
 // github.com/gobwas/ws (only what is used here)
 pub mod ws {
-    use tokio::io::AsyncReadExt;
-use base64::Engine as _;
+    use base64::Engine as _;
 
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub struct State(pub u8);
