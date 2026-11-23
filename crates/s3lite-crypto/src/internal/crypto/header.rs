@@ -4,7 +4,7 @@ use crate::internal::crypto::key;
 use crate::internal::crypto::error::SseError;
 use crate::internal::crypto::sse::{Type, is_requested};
 use base64::Engine as _;
-use crate::internal::crypto::Digest as _;
+use sha2::Digest as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;
 use rand::TryRng as _;

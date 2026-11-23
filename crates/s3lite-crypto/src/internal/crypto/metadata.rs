@@ -6,7 +6,7 @@ use crate::internal::crypto::sse_c::SSEC;
 use crate::internal::crypto::sse_kms::S3KMS;
 use crate::internal::crypto::sse_s3::S3;
 use base64::Engine as _;
-use crate::internal::crypto::Digest as _;
+use sha2::Digest as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;
 use rand::TryRng as _;

@@ -8,7 +8,7 @@ use crate::internal::crypto::metadata::{META_SEALED_KEY_S3, is_encrypted};
 use crate::internal::crypto::sse::{Type, is_requested, parse_sealed_metadata, seal_metadata, unseal_stored_object_key};
 use crate::internal::crypto::sse_kms::KmsDataKey;
 use base64::Engine as _;
-use crate::internal::crypto::Digest as _;
+use sha2::Digest as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;
 use rand::TryRng as _;

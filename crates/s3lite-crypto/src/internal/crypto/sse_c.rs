@@ -10,7 +10,7 @@ use crate::internal::crypto::sse::{
     unseal_stored_object_key,
 };
 use base64::Engine as _;
-use crate::internal::crypto::Digest as _;
+use sha2::Digest as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;
 use rand::TryRng as _;
