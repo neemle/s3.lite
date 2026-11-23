@@ -27,7 +27,7 @@ impl ErasureInfo {
         // A zero BlockSize would panic with an integer divide-by-zero, and
         // CheckParts evaluates this inside xioutil.WithDeadline - a bare goroutine
         // whose panic no recover() can reach, taking the whole process down.
-        if self.block_size <= 0 || self.data_blocks <= 0 {
+        if self.block_size <= 0 || self.data_blocks == 0 {
             return 0;
         }
         let num_shards = total_length / self.block_size;

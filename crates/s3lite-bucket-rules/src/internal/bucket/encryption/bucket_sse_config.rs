@@ -172,20 +172,22 @@ impl BucketSSEConfig {
 
     /// Algo returns the SSE algorithm specified by the SSE configuration.
     pub fn algo(&self) -> Algorithm {
-        for rule in &self.rules {
-            return rule.default_encryption_action.algorithm.clone();
+        match self.rules.first() {
+            Some(rule) => rule.default_encryption_action.algorithm.clone(),
+            None => Algorithm(String::new()),
         }
-        Algorithm(String::new())
     }
 
     /// KeyID returns the KMS key ID specified by the SSE configuration.
     /// If the SSE configuration does not specify SSE-KMS it returns an
     /// empty key ID.
     pub fn key_id(&self) -> String {
-        for rule in &self.rules {
-            let k = &rule.default_encryption_action.master_key_id;
-            return k.strip_prefix(crypto::ARN_PREFIX).unwrap_or(k).to_string();
+        match self.rules.first() {
+            Some(rule) => {
+                let k = &rule.default_encryption_action.master_key_id;
+                k.strip_prefix(crypto::ARN_PREFIX).unwrap_or(k).to_string()
+            }
+            None => String::new(),
         }
-        String::new()
     }
 }
