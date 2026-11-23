@@ -1,6 +1,7 @@
 //! JSON decoding of Policy, BucketPolicy and their parts the way Go's encoding/json does it: case-insensitive
 //! field names, null values, the first error reported while decoding goes on, the lenient StringSet and the custom
 //! unmarshalers (see gojson.rs for the Go version this follows).
+use crate::domain::policy::Action;
 use crate::domain::policy::{bucket_policy, condition, decode, policy, principal, statement};
 use crate::domain::policy::actionset::ActionSet;
 use crate::domain::policy::bucket_policy::{BPStatement, BucketPolicy};

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use base64::Engine as _;
 use super::users::str_newtype;
+use serde::{Deserialize, Serialize};
 
 
 // ---------------------------------------------------------------------------------------------

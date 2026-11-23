@@ -105,7 +105,7 @@ def used_names(m, ix):
     MB = getattr(ix, "macro_bodies", None)
     if MB is not None:
         for mname in list(macros):
-            b = MB.get(mname)
+            b = MB.get((m.crate.dir, mname))
             if b:
                 names |= b[0]
                 tails |= b[1]
@@ -176,7 +176,8 @@ class Tool:
             for it in m.items:
                 if it.kind == "macro_rules" and it.name:
                     a, b, c = names_of_text(it.text)
-                    self.ix.macro_bodies[it.name] = (a, b)
+                    old = self.ix.macro_bodies.get((m.crate.dir, it.name), (set(), set()))
+                    self.ix.macro_bodies[(m.crate.dir, it.name)] = (old[0] | a, old[1] | b)
         self.deps = crate_deps(self.ix)
         self.only = set(crates) if crates else None
         self.stats = collections.Counter()
