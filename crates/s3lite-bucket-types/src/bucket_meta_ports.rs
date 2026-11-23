@@ -114,6 +114,16 @@ pub trait BucketObjectLockQueries: Send + Sync {
     async fn get_value(&self, bucket_name: &str) -> Result<objectlock::Retention>;
 }
 
+/// The slot of the object lock system answers like the system it holds, and reads the slot only when asked: a caller that
+/// is handed the slot (the overwrite checks of the write paths) does not fail before it needs the answer.
+#[async_trait::async_trait]
+impl BucketObjectLockQueries for Svc<dyn BucketObjectLockHandle> {
+    async fn get_value(&self, bucket_name: &str) -> Result<objectlock::Retention> {
+        let system: &dyn BucketObjectLockHandle = std::ops::Deref::deref(self);
+        system.get_value(bucket_name).await
+    }
+}
+
 /// The object lock system of the buckets.
 pub trait BucketObjectLockHandle: HubAny + BucketObjectLockQueries + Send + Sync {}
 impl<T: HubAny + BucketObjectLockQueries + Send + Sync> BucketObjectLockHandle for T {}

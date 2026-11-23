@@ -107,7 +107,7 @@ pub fn new_shard_buffer_pool(n: u64) -> Arc<bpool::BytePoolCap> {
 impl ObjectLayerDeps {
     /// The default object lock rules of the buckets, as the overwrite checks of the write paths ask for them.
     pub fn object_lock(&self) -> &dyn BucketObjectLockQueries {
-        &*self.buckets.bucket_object_lock_sys
+        &self.buckets.bucket_object_lock_sys
     }
 
 
