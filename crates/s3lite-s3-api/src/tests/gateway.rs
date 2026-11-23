@@ -96,7 +96,7 @@ impl Gateway {
         Self::wire(state);
         init_help(state.host_ports());
         let ctx = Ctx::background();
-        let config = state.cells.cfg.config_sys.read().clone().expect("config system");
+        let config = new_config_sys_with(state);
         config.initialize(&*objects).await.expect("server config");
         state.cells.cfg.site.write().region = setup.region.to_string();
         {
@@ -140,7 +140,6 @@ impl Gateway {
         *state.notify.notification_sys.write() = Some(new_notification_handle(state.cells.rt.endpoints.read().clone(), state));
         *state.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&Ctx::background(), state)));
         *state.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(state)));
-        *state.cells.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(state)));
         *state.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(state)));
         *state.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&state.buckets.bucket_metadata_sys)));
         state.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&state.buckets.bucket_metadata_sys, &state.tele, state.host_ports())));

@@ -133,10 +133,6 @@ pub use lowered_object_support::*;
 // Pulled back down from the peeled crates (services split): the core needs them.
 
 // Pulled back down from the peeled crates (services split): the core needs them.
-pub mod config;
-pub use config::*;
-pub(crate) mod config_current;
-pub use config_current::*;
 pub mod etcd;
 pub use etcd::*;
 // Pulled back down from the peeled crates (services split): the core needs them.

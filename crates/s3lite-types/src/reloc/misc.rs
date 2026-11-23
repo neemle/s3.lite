@@ -161,3 +161,6 @@ pub const MAX_OBJECT_LIST: i64 = 1000; // Limit number of objects in a listObjec
 pub const MAX_DELETE_LIST: i64 = 1000; // Limit number of objects deleted in a delete call.
 
 pub const MAX_UPLOADS_LIST: i64 = 1000; // Limit number of uploads in a listUploadsResponse.
+
+// s3.lite configuration file (the object under `SYS_CONFIG_PREFIX`).
+pub const SYS_CONFIG_FILE: &str = "config.json";

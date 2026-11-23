@@ -11,7 +11,7 @@ fn config_object() -> &'static str {
 }
 
 async fn initialize(server: &TestServer) -> Result<()> {
-    let config_sys = server.app.cells.cfg.config_sys.read().clone().expect("config sys");
+    let config_sys = new_config_sys_with(server.app);
     config_sys.initialize(&*server.objects()).await
 }
 

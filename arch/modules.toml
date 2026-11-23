@@ -1374,7 +1374,7 @@ R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
 R4 = ["s3lite-logsink", "s3lite-crypto", "s3lite-bucket-rules", "s3lite-etcd", "s3lite-idp", "s3lite-notify"]
 R5 = ["s3lite-types", "s3lite-ports", "s3lite-rpc-proto", "s3lite-state", "s3lite-host-ports", "s3lite-bucket-types"]
 R6 = ["s3lite-metacache", "s3lite-xl-storage", "s3lite-grid", "s3lite-metrics-types", "s3lite-rpc-client", "s3lite-erasure", "s3lite-locks", "s3lite-service-core"]
-R7 = ["s3lite-request-auth", "s3lite-bucket-meta", "s3lite-object-support", "s3lite-heal", "s3lite-ilm", "s3lite-scanner", "s3lite-tier", "s3lite-metrics", "s3lite-batch", "s3lite-objects", "s3lite-multipart", "s3lite-sets", "s3lite-restore", "s3lite-pools", "s3lite-pool-listing", "s3lite-pool-admin", "s3lite-iam-store", "s3lite-iam", "s3lite-notify-svc", "s3lite-replication-state", "s3lite-replication", "s3lite-site-repl-metrics", "s3lite-site-repl", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc", "s3lite-services"]
+R7 = ["s3lite-request-auth", "s3lite-bucket-meta", "s3lite-object-support", "s3lite-heal", "s3lite-ilm", "s3lite-scanner", "s3lite-tier", "s3lite-metrics", "s3lite-batch", "s3lite-objects", "s3lite-multipart", "s3lite-sets", "s3lite-restore", "s3lite-pools", "s3lite-pool-listing", "s3lite-pool-admin", "s3lite-iam-store", "s3lite-iam", "s3lite-notify-svc", "s3lite-config-svc", "s3lite-replication-state", "s3lite-replication", "s3lite-site-repl-metrics", "s3lite-site-repl", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc", "s3lite-services"]
 R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api"]
 R9 = ["s3lite-app", "s3lite"]
 
@@ -1518,9 +1518,19 @@ s3lite-site-repl-metrics = [
 ]
 s3lite-notify-svc = [
   "cmd::notification",
+  "cmd::event_notification",
 ]
 s3lite-site-repl = [
   "cmd::site_replication", "cmd::site_replication_metadata", 
+]
+s3lite-config-svc = [
+  "cmd::config", "cmd::config_current", "cmd::config_migrate", "cmd::config_versions",
+]
+s3lite-locks = [
+  "cmd::local_locker", "cmd::local_locker_gen", "cmd::namespace_lock", "cmd::shared_lock",
+]
+s3lite-metrics-types = [
+  "cmd::consolelogger", "cmd::bootstrap_messages", "cmd::scannermetric_string", "cmd::data_scanner_metric",
 ]
 s3lite-service-core = [
   "cmd::admin_handler_utils", "cmd::admin_heal_ops", "cmd::admin_server_info", "cmd::api_datatypes",
@@ -1528,25 +1538,25 @@ s3lite-service-core = [
   "cmd::background_heal_ops", "cmd::background_newdisks_heal_ops", "cmd::batch_authz", "cmd::batch_authz_gen",
   "cmd::batch_expire", "cmd::batch_expire_gen", "cmd::batch_handlers", "cmd::batch_handlers_gen",
   "cmd::batch_progress", "cmd::batch_replicate", "cmd::batch_replicate_gen", "cmd::batch_retry", "cmd::batch_rotate",
-  "cmd::batch_rotate_gen", "cmd::batchjobmetric_string", "cmd::bootstrap_messages", "cmd::bucket_encryption",
+  "cmd::batch_rotate_gen", "cmd::batchjobmetric_string", "cmd::bucket_encryption",
   "cmd::bucket_lifecycle", "cmd::bucket_lifecycle_audit", "cmd::bucket_lifecycle_incomplete", "cmd::bucket_metadata",
   "cmd::bucket_metadata_gen", "cmd::bucket_metadata_replication", "cmd::bucket_metadata_sys",
   "cmd::bucket_object_lock", "cmd::bucket_policy", "cmd::bucket_quota", "cmd::bucket_replication",
-  "cmd::bucket_replication_metrics_gen", "cmd::bucket_replication_utils", "cmd::bucket_replication_utils_gen", "cmd::bucket_versioning", "cmd::build_constants", "cmd::config", "cmd::config_common", "cmd::config_current",
-  "cmd::config_dir", "cmd::config_migrate", "cmd::config_versions", "cmd::consolelogger", "cmd::data_scanner",
-  "cmd::data_scanner_metric", "cmd::data_usage", "cmd::data_usage_cache", "cmd::data_usage_cache_gen",
-  "cmd::data_usage_utils", "cmd::decommetric_string", "cmd::encryption_v1", "cmd::etcd", "cmd::event_notification", "cmd::globals",
+  "cmd::bucket_replication_metrics_gen", "cmd::bucket_replication_utils", "cmd::bucket_replication_utils_gen", "cmd::bucket_versioning", "cmd::build_constants", "cmd::config_common",
+  "cmd::config_dir", "cmd::data_scanner",
+  "cmd::data_usage", "cmd::data_usage_cache", "cmd::data_usage_cache_gen",
+  "cmd::data_usage_utils", "cmd::decommetric_string", "cmd::encryption_v1", "cmd::etcd", "cmd::globals",
   "cmd::handler_api", "cmd::handler_utils", "cmd::healingmetric_string", "cmd::http_stats", "cmd::http_tracer",
-  "cmd::iam_replication_protocol", "cmd::ilm_config", "cmd::jwt", "cmd::lceventsrc_string", "cmd::local_locker", "cmd::local_locker_gen",
+  "cmd::iam_replication_protocol", "cmd::ilm_config", "cmd::jwt", "cmd::lceventsrc_string",
   "cmd::lock_rest_client", "cmd::logging", "cmd::metacache_peer", "cmd::metacache_walk_gen", "cmd::metrics", "cmd::metrics_batch", "cmd::metrics_realtime",
   "cmd::metrics_resource", "cmd::metrics_v2", "cmd::metrics_v3_cache", "cmd::metrics_v3_ilm",
   "cmd::metrics_v3_logger_webhook", "cmd::metrics_v3_system_drive", "cmd::metrics_v3_types", "cmd::mrf",
-  "cmd::mrf_gen", "cmd::namespace_lock", "cmd::net", "cmd::notification_summary",
-  "cmd::peer_rest_client", "cmd::policy_strict", "cmd::rebalancemetric_string", "cmd::rebalstatus_string", "cmd::restore_capability", "cmd::scannermetric_string",
-  "cmd::service", "cmd::shared_lock", "cmd::sigv4_verify",
+  "cmd::mrf_gen", "cmd::net", "cmd::notification_summary",
+  "cmd::peer_rest_client", "cmd::policy_strict", "cmd::rebalancemetric_string", "cmd::rebalstatus_string", "cmd::restore_capability",
+  "cmd::service", "cmd::sigv4_verify",
   "cmd::storage_rest_client", "cmd::user_provider_utils", "cmd::utils",
-  "cmd::veeam_sos_api", "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_remote",
-  "cmd::warm_backend_s3", "cmd::xl_storage", "cmd::xl_storage_disk_id_check", "cmd::shared_with_handlers",
+  "cmd::veeam_sos_api",
+  "cmd::xl_storage", "cmd::xl_storage_disk_id_check", "cmd::shared_with_handlers",
 ]
 s3lite-metrics = [
   "cmd::metrics_v2_gen", "cmd::metrics_v3", "cmd::metrics_v3_api", "cmd::metrics_v3_audit",
@@ -1562,6 +1572,7 @@ s3lite-object-support = [
 s3lite-tier = [
   "cmd::tier", "cmd::tier_gen", "cmd::tier_last_day_stats", "cmd::tier_last_day_stats_gen", "cmd::tier_sweeper",
   "cmd::warm_backend",
+  "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_remote", "cmd::warm_backend_s3",
 ]
 s3lite-sio = [
   "sio",

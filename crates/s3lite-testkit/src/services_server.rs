@@ -197,7 +197,6 @@ fn wire(app: &'static AppState) {
     *app.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&ctx, app)));
     *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(app)));
     *app.repl.bucket_monitor.write() = Some(s3lite_services::internal::bucket::bandwidth::new_monitor(ctx.to_token(), 1));
-    *app.cells.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
     *app.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(app)));
     *app.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&app.buckets.bucket_metadata_sys)));
     app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, app.host_ports())));
@@ -218,7 +217,7 @@ fn wire(app: &'static AppState) {
 
 /// The stages of the boot after the object layer exists: configuration, IAM, bucket metadata, tiers, site replication.
 async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>) {
-    let config_sys = app.cells.cfg.config_sys.read().clone().unwrap();
+    let config_sys = new_config_sys_with(app);
     config_sys.initialize(&*objects).await.expect("config");
     let iam_sys = app.iam.iam_sys.read().clone().unwrap();
     iam_sys.initialize(ctx, objects.clone(), None, Duration::from_secs(3600)).await;

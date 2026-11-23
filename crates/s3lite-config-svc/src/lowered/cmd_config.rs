@@ -19,10 +19,8 @@ use crate::internal::config;
 use s3lite_crypto::internal::kms;
 use s3lite_kernel::domain::kernel::pathx;
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
-pub use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
+pub use s3lite_types::reloc::misc::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX};
 
-// s3.lite configuration file.
-pub const SYS_CONFIG_FILE: &str = "config.json";
 
 pub async fn save_server_config_with<T: Serialize + ?Sized>(state: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T) -> Result<()> {
     let mut data = serde_json::to_vec(cfg)?;

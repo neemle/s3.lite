@@ -38,9 +38,6 @@ s3lite_state::state_struct! {
         /// and is 'true' when etcdConfig.PathPrefix is empty
         /// Was `static globalBucketFederation`.
         pub bucket_federation: AtomicBool = AtomicBool::new(false);
-        /// globalConfigSys server config system.
-        /// Was `static globalConfigSys`.
-        pub config_sys: Svc<ConfigSys> = Svc::new();
         /// The global drive config
         /// Was `static globalDriveConfig`.
         pub drive_config: SettingCell<drive::Config> = SettingCell::new(Default::default);

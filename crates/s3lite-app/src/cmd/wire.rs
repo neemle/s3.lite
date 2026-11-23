@@ -47,7 +47,6 @@ fn wire_cluster_systems(app: App, ctx: &Ctx) {
     *app.repl.bucket_monitor.write() = Some(bandwidth::new_monitor(ctx.to_token(), total_node_count(app.host_ports()) as u64));
 
     // Create a new config system.
-    *app.cells.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
 
     // Create new IAM system.
     *app.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(app)));

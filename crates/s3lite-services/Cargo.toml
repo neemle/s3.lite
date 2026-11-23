@@ -12,6 +12,7 @@ s3lite-service-core = { path = "../s3lite-service-core" }
 s3lite-object-support = { path = "../s3lite-object-support" }
 s3lite-metrics = { path = "../s3lite-metrics" }
 s3lite-tier = { path = "../s3lite-tier" }
+s3lite-config-svc = { path = "../s3lite-config-svc" }
 s3lite-iam = { path = "../s3lite-iam" }
 s3lite-bucket-meta = { path = "../s3lite-bucket-meta" }
 s3lite-request-auth = { path = "../s3lite-request-auth" }

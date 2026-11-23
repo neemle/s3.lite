@@ -21,7 +21,6 @@ use s3lite_types::reloc::erasure::ObjectLockRequest;
 use s3s::dto::{CopyObjectInput, CopyObjectOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 
 pub(crate) async fn copy_object(request: S3Request<CopyObjectInput>) -> S3Result<S3Response<CopyObjectOutput>> {

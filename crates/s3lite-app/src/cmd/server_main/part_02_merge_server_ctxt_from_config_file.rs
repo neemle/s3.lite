@@ -230,7 +230,7 @@ pub(crate) async fn init_config_subsystem(app: App, ctx: Ctx, new_object: Arc<dy
     // ensures top level retry works accordingly.
 
     // Initialize config system.
-    let cfg_sys = app.cells.cfg.config_sys.read().clone().unwrap();
+    let cfg_sys = new_config_sys_with(app);
     if let Err(error) = cfg_sys.initialize(&*new_object).await {
         // Do not use fatalServerConfigError here: existing config.Err values
         // retain the historical log-and-continue behavior at this boundary.
