@@ -1,18 +1,11 @@
-//! Grid payloads CAPTURED from a live Go node pair (DOS-83 mixed cluster).
-//!
-//! tests/fixtures/go_oracle/grid_go_payloads.json holds the request / response / stream payloads of every grid handler
-//! seen on the wire between two Go (go-src build) nodes of a 2 x 2 drive erasure set: `.check/mixed_docker/wsdump.py
-//! <pcap> --fixtures=...` decodes a tcpdump of node1 (scripts/mixed_cluster_smoke.sh --capture, Go,Go) into websocket
-//! frames and grid messages and keeps up to a few distinct payloads per handler.
-//! For every payload the Rust type the handler is registered with must decode it completely, and encode it back to the
-//! SAME bytes (map entries compared as a set: Go writes maps in random order; JSON payloads compared as JSON values).
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use s3lite_rpc_proto::cmd::*;
 use s3lite_api::internal::dsync::{LockArgs, LockResp};
-use s3lite_api::internal::grid::{Array, Bytes, RoundTripper, MSS};
-
-const FIXTURES: &str = include_str!("fixtures/go_oracle/grid_go_payloads.json");
+use s3lite_api::internal::grid::{Array, Bytes, MSS, RoundTripper};
+use crate::constants::FIXTURES;
+use crate::check::Check;
+use crate::tally::Tally;
 
 fn need(bytes: &[u8], pos: usize, n: usize) -> Result<(), String> {
     if pos + n > bytes.len() {
@@ -189,14 +182,12 @@ fn decodes<T: RoundTripper>(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-type Check = fn(&[u8]) -> Result<(), String>;
-
 fn none(_: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
 /// (handler, request check, response check, stream message check)
-fn table(name: &str) -> Option<(Check, Check, Check)> {
+pub(super) fn table(name: &str) -> Option<(Check, Check, Check)> {
     Some(match name {
         "LockLock" | "LockRLock" | "LockUnlock" | "LockRUnlock" | "LockRefresh" | "LockForceUnlock" => (roundtrip::<LockArgs>, roundtrip::<LockResp>, none),
         "WalkDir" => (walkdir_opts, none, none),
@@ -236,65 +227,6 @@ fn walkdir_opts(bytes: &[u8]) -> Result<(), String> {
         return Err(format!("re-encoded bytes differ\n rust {}\n go   {}", hex::encode(&out), hex::encode(bytes)));
     }
     Ok(())
-}
-
-/// What the captured payloads of every handler gave: payloads checked, failure texts, handlers without a Rust mapping.
-#[derive(Default)]
-struct Tally {
-    checked: usize,
-    failures: Vec<String>,
-    unmapped: Vec<String>,
-}
-
-impl Tally {
-    fn check_frame(&mut self, name: &str, kind: &str, frame: &[u8], check: Check) {
-        self.checked += 1;
-        if let Err(error) = check(frame) {
-            self.failures.push(format!("{} {}: {}\n   {}", name, kind, error, hex::encode(frame)));
-        }
-    }
-
-    fn check_requests(&mut self, name: &str, entry: &serde_json::Value, request: Check) {
-        for req_hex in entry["req"].as_array().unwrap() {
-            let frame = hex::decode(req_hex.as_str().unwrap()).unwrap();
-            self.check_frame(name, "request", &frame, request);
-        }
-    }
-
-    fn check_responses(&mut self, name: &str, entry: &serde_json::Value, response: Check) {
-        for req_hex in entry["resp"].as_array().unwrap() {
-            let flags = req_hex["flags"].as_u64().unwrap();
-            if flags & 8 != 0 {
-                continue; // PayloadIsErr: an error string, not a typed payload
-            }
-            let frame = hex::decode(req_hex["payload"].as_str().unwrap()).unwrap();
-            if frame.is_empty() {
-                continue;
-            }
-            self.check_frame(name, "response", &frame, response);
-        }
-    }
-
-    fn check_streams(&mut self, name: &str, entry: &serde_json::Value, stream: Check) {
-        for req_hex in entry["stream"].as_array().unwrap() {
-            let frame = hex::decode(req_hex["payload"].as_str().unwrap()).unwrap();
-            if frame.is_empty() || req_hex["flags"].as_u64().unwrap() & 8 != 0 {
-                continue;
-            }
-            self.check_frame(name, "stream message", &frame, stream);
-        }
-    }
-
-    fn check_handler(&mut self, entry: &serde_json::Value) {
-        let name = entry["handler"].as_str().unwrap();
-        let Some((request, response, stream)) = table(name) else {
-            self.unmapped.push(name.to_string());
-            return;
-        };
-        self.check_requests(name, entry, request);
-        self.check_responses(name, entry, response);
-        self.check_streams(name, entry, stream);
-    }
 }
 
 #[test]

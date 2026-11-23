@@ -1,21 +1,13 @@
-//! DOS-83: volumes written by old s3.lite releases. The expected values in tests/fixtures/go_legacy/vectors.json come from the
-//! real Go code (scripts/go_oracle/legacy_vectors.sh, scratch test zz_oracle_legacyvec_test.go compiled into package cmd of
-//! go-src with `go test -overlay`):
-//!   * xl.json (pre-2020 object metadata): how getFileInfo / getAllFileInfoVersions decode the document written by the
-//!     legacy conversion of the oracle volume, what Go answers for invalid documents (StorageError::FileCorrupt), and the xl.meta bytes Go
-//!     persists for it;
-//!   * format.json V1 -> V2 -> V3 migration (formatErasureMigrate), including what it refuses (the "fs" backend);
-//! plus the Rust side of the legacy xl.json file layout (readers for a volume whose format.json has the CRCMOD algorithm are
-//! covered end to end by scripts/go_oracle/oracle_run.sh legacy-ops / rust-on-go, which need Docker).
-use s3lite_time::Timestamp;
-use chrono::DateTime;
-use serde_json::Value;
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use s3lite_erasure::cmd::*;
+use s3lite_time::Timestamp;
+use chrono::DateTime;
+use serde_json::Value;
 use std::path::PathBuf;
-
-const VECTORS: &str = include_str!("fixtures/go_legacy/vectors.json");
+use crate::constants::VECTORS;
+use crate::drive::Drive;
+use crate::legacy_host::LegacyHost;
 
 fn vectors() -> Value {
     serde_json::from_str(VECTORS).unwrap()
@@ -212,32 +204,7 @@ fn first_diff(rust: &[u8], go: &[u8]) -> String {
     format!("len {} vs {}, first difference at {}: rust ..{} | go ..{}", rust.len(), go.len(), n, around(rust), around(go))
 }
 
-struct Drive(PathBuf);
-
-impl Drive {
-    fn new(tag: &str, format: &str) -> Drive {
-        let directory = std::env::temp_dir().join(format!("s3lite-legacy-{}-{}-{}", tag, std::process::id(), rand_suffix()));
-        std::fs::create_dir_all(directory.join(".minio.sys").join("multipart").join("bkt").join("obj")).unwrap();
-        std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
-        Drive(directory)
-    }
-}
-
-impl Drop for Drive {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// The engine host of these tests: the defaults, with the upstream system directory of the Go volumes they migrate.
-struct LegacyHost;
-impl s3lite_erasure::env::EngineHost for LegacyHost {
-    fn sys_dirs(&self) -> s3lite_kernel::domain::kernel::sysdirs::SysDirs {
-        s3lite_kernel::domain::kernel::sysdirs::SysDirs::new(".minio.sys").unwrap()
-    }
-}
-
-fn rand_suffix() -> u128 {
+pub(super) fn rand_suffix() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
 }
 
@@ -274,55 +241,11 @@ fn format_json_migration_matches_go() {
 }
 
 /// The names of the notify targets of the config document that do not decode on their own.
-fn undecodable_notify_targets(notify: &serde_json::Value, bad: &mut Vec<String>) {
+pub(super) fn undecodable_notify_targets(notify: &serde_json::Value, bad: &mut Vec<String>) {
     for (nk, nv) in notify.as_object().unwrap() {
         let doc = serde_json::json!({"version": "33", "notify": {nk.clone(): nv.clone()}});
         if let Err(error) = serde_json::from_value::<ServerConfigV33>(doc) {
             bad.push(format!("notify.{nk}: {error}"));
         }
     }
-}
-
-/// The sections of the config document that do not decode on their own (the whole document fails with one message).
-fn undecodable_sections(parsed: &serde_json::Value) -> Vec<String> {
-    let mut bad = Vec::new();
-    for (k, val) in parsed.as_object().unwrap() {
-        if k == "notify" {
-            undecodable_notify_targets(val, &mut bad);
-            continue;
-        }
-        let doc = serde_json::json!({"version": "33", k.clone(): val.clone()});
-        if let Err(error) = serde_json::from_value::<ServerConfigV33>(doc) {
-            bad.push(format!("{k}: {error}"));
-        }
-    }
-    bad
-}
-
-fn assert_compression_section(config: &ServerConfigV33) {
-    assert!(config.compression.enabled);
-    assert_eq!(config.compression.extensions, vec![".txt".to_string(), ".log".to_string()]);
-    assert_eq!(config.compression.mime_types, vec!["text/*".to_string(), "application/json".to_string()]);
-}
-
-/// The pre-KV server config (.minio.sys/config/config.json of releases before 2020) as the real Go struct serverConfigV33
-/// marshals it (scripts/go_oracle/go/zz_oracle_legacysys_test.go): readConfigWithoutMigrate must be able to decode it, or the
-/// whole persisted configuration is silently re-initialised.
-#[test]
-fn legacy_config_json_v33_written_by_go_decodes() {
-    let raw = include_str!("fixtures/go_legacy/config_v33.json");
-    let mut parsed: serde_json::Value = serde_json::from_str(raw).unwrap();
-    strip_json_nulls(&mut parsed);
-    // find the sections that do not decode (the whole document fails with one message)
-    let bad = undecodable_sections(&parsed);
-    assert!(bad.is_empty(), "sections of the Go-written config.json that serverConfigV33 cannot decode: {bad:?}");
-    let config: ServerConfigV33 = serde_json::from_value(parsed).unwrap_or_else(|error| panic!("serverConfigV33: {error}"));
-    assert_eq!(config.version, "33");
-    assert_eq!(config.region, "eu-west-1");
-    assert_eq!(config.storage_class.standard.parity, 2);
-    assert_eq!(config.storage_class.rrs.parity, 1);
-    assert_compression_section(&config);
-    let hook = config.notify.webhook.get("legacy").expect("webhook target legacy");
-    assert!(hook.enable);
-    assert_eq!(hook.auth_token, "legacy-token");
 }
