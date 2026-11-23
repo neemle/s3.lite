@@ -8,6 +8,11 @@ use s3lite_ctx::Ctx;
 use s3lite_services::admin_types;
 use std::time::Duration;
 
+/// How long a test waits for the asynchronous replication of the source to show on the target. The wait ends the moment the
+/// condition holds, so only a failing test pays the whole limit. It is a wall-clock limit: a count of polls is no bound in time,
+/// because under the load of a full workspace run one poll takes far longer than its sleep.
+const WAIT_LIMIT: Duration = Duration::from_secs(120);
+
 const VERSIONING_ON: &str = "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>";
 
 /// A server that other servers talk to.
@@ -105,7 +110,8 @@ impl Pair {
     /// Waits until the source says the replication status of the object is `wanted` (at most twenty seconds).
     pub(crate) async fn wait_for_status(&self, object: &str, wanted: &str) {
         let mut last = String::new();
-        for _ in 0..400 {
+        let deadline = std::time::Instant::now() + WAIT_LIMIT;
+        while std::time::Instant::now() < deadline {
             last = Req::head(&self.key(object)).send(self.source).await.header("x-amz-replication-status").to_string();
             if last == wanted {
                 return;
@@ -195,11 +201,12 @@ where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    for _ in 0..400 {
+    let deadline = std::time::Instant::now() + WAIT_LIMIT;
+    while std::time::Instant::now() < deadline {
         if condition().await {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("{what}: still not so after twenty seconds");
+    panic!("{what}: still not so after {WAIT_LIMIT:?}");
 }
