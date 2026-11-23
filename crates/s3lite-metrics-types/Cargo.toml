@@ -18,7 +18,6 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-logger = { path = "../s3lite-logger" }
 s3lite-http = { path = "../s3lite-http" }
-s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-xl-storage = { path = "../s3lite-xl-storage" }
@@ -30,14 +29,12 @@ bytes = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 http = { workspace = true }
-base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 arc-swap = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 async-trait = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-which = { workspace = true }
 
 [lints]
 workspace = true

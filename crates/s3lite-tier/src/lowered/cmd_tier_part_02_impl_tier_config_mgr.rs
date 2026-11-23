@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/tier/part_02_impl_tier_config_mgr` so that the crates form a DAG (services split, phase A).
 
 use std::sync::Arc;
-use crate::cmd::{HubAny, TierConfigEditing, TierConfigReloading, TierLookup, TierManagerHandle};
+use crate::cmd::{TierConfigEditing, TierConfigReloading, TierLookup, TierManagerHandle};
 use base64::Engine;
 use s3lite_service_core::cmd::ObjectInfoEncRange;
 use anyhow::Error;

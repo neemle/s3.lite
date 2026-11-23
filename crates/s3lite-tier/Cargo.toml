@@ -13,7 +13,6 @@ s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-service-core = { path = "../s3lite-service-core" }
 s3lite-ctx = { path = "../s3lite-ctx" }
-s3lite-heal = { path = "../s3lite-heal" }
 s3lite-ilm = { path = "../s3lite-ilm" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-types = { path = "../s3lite-types" }
@@ -25,11 +24,8 @@ s3lite-hash = { path = "../s3lite-hash" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-etcd = { path = "../s3lite-etcd" }
-s3lite-promkit = { path = "../s3lite-promkit" }
 s3lite-state = { path = "../s3lite-state" }
-s3lite-host-ports = { path = "../s3lite-host-ports" }
 s3lite-msgp = { path = "../s3lite-msgp" }
-s3lite-metrics-types = { path = "../s3lite-metrics-types" }
 
 tokio = { workspace = true, features = ["full"] }
 futures = { workspace = true }

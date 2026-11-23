@@ -18,10 +18,8 @@ s3lite-sio = { path = "../s3lite-sio" }
 s3lite-xmlio = { path = "../s3lite-xmlio" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-s3client = { path = "../s3lite-s3client" }
-s3lite-auth = { path = "../s3lite-auth" }
 s3lite-policy = { path = "../s3lite-policy" }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
-s3lite-config = { path = "../s3lite-config" }
 s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-hash = { path = "../s3lite-hash" }
 s3lite-logger = { path = "../s3lite-logger" }
@@ -43,7 +41,6 @@ serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 http = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-which = { workspace = true }
 
 [lints]
 workspace = true
