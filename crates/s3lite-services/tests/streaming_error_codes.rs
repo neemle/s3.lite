@@ -5,8 +5,7 @@
 use s3lite_ctx::Ctx;
 use s3lite_errkit::Shared;
 use s3lite_kernel::internal::ioutil::HardLimitError;
-use s3lite_service_core::cmd::{to_api_error, to_api_error_code};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_types::domain::types::{IamError, RequestError};
 
 fn as_read_error(err: anyhow::Error) -> anyhow::Error {

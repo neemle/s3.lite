@@ -2,31 +2,7 @@
 //! [`ErasureObjects`] over the same drives, locks and services as the server, whose drives can be made to fail one call at a
 //! time, go offline or report themselves as healing.
 use crate::faulty_drive::FaultyDrive;
-use crate::prelude::Result;
-use s3lite_pools::ErasureObjects;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::{BucketMetadataStore, ObjectIO, new_local_locker, new_ns_lock};
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::ObjectInfo;
-use base64::Engine as _;sult;
-use s3lite_pools::ErasureObjects;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::{BucketMetadataStore, ObjectIO, new_local_locker, new_ns_lock};
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::ObjectInfo;
-use base64::Engine as _;sult;
-use s3lite_pools::ErasureObjects;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::{BucketMetadataStore, ObjectIO, new_local_locker, new_ns_lock};
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::ObjectInfo;
-use base64::Engine as _;
+use crate::prelude::*;
 use crate::support::{TestServer, reader_of};
 use std::path::PathBuf;
 use std::sync::Arc;

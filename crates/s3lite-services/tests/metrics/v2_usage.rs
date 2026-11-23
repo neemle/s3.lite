@@ -1,15 +1,7 @@
 //! The v2 usage metrics once the scanner has measured the namespace of a node that holds some buckets and objects.
-use crate::support::{
-    Exposition, V3Scrape, bucket_scrape, cluster, node, refresh, scan_usage, store_raw_usage,
-    store_usage,
-};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
+use crate::support::*;
 use s3lite_services::admin_types::TierConfig;
-use s3lite_metrics::lowered_metrics::DataUsageInfoTiers;
-use s3lite_service_core::cmd::{BucketVersioningQueries, ObjectIO};
-use s3lite_site_repl::site_replication::site_replication_system;
-use s3lite_tier::TierSlot;
+use s3lite_services::cmd::*;
 
 async fn filled_node(tag: &str) -> TestServer {
     let server = node(tag).await;

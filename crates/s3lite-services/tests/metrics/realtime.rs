@@ -1,15 +1,9 @@
 //! The realtime metrics a node collects about itself for the admin API: the drives, the host, the services and their
 //! JSON form.
-use crate::support::{NODE_NAME, node};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
+use crate::support::*;
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types;
-use s3lite_iam::{AuthPorts, IamStoreSlots};
-use s3lite_metrics::metrics;
-use s3lite_metrics::metrics_realtime::{collect_local_metrics, collect_remote_metrics};
-use s3lite_service_core::cmd::{CollectMetricsOpts, ObjectIO, get_local_server_property};
-use s3lite_service_core::cmd::batch_types::RealtimeMetrics;
+use s3lite_services::cmd::*;
 use std::collections::HashSet;
 
 async fn collect(server: &TestServer, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {

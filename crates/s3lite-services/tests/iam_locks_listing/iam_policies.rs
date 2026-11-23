@@ -3,15 +3,7 @@
 use crate::common::{DENY_SECRET_POLICY, READ_DATA_POLICY, WRITE_DATA_POLICY, ctx, get_object, policy_of, put_object, text, user_request};
 use crate::server::TestServer;
 use s3lite_services::admin_types::PolicyAssociationReq;
-use s3lite_iam::IamStoreSlots;
-use s3lite_ports::hubs::iam::{
-    GroupAdministration, IamPeerReload, PolicyAdministration, PolicyAssignment, RequestAuthorizer,
-    UserAdministration,
-};
-use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
-use s3lite_service_core::cmd::{BucketPolicyQueries, iam};
-use s3lite_service_core::cmd::hub_ports::IamPeerBroadcast;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|name| name.to_string()).collect()

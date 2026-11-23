@@ -3,27 +3,7 @@
 use crate::common::{READ_DATA_POLICY, ctx, policy_of, text, user_request};
 use crate::server::TestServer;
 use s3lite_services::admin_types::{self, GroupAddRemove, SRGroupInfo, SRIAMItem, SRIAMUser, SRPolicyMapping};
-use s3lite_iam::{
-    AuthPorts, IAM_GROUP_BOUNDARY_TYPE, IAM_STS_DELETE_TYPE, IAM_USER_BOUNDARY_TYPE,
-    deletion_replication_items, iam_deletion_item, iam_deletion_path, iam_replication_marker,
-};
-use s3lite_iam::iam_replication_protocol::apply_iam_replication_item;
-use s3lite_ports::hubs::iam::{
-    CredentialLookup, GroupAdministration, PolicyAdministration, PolicyAssignment,
-    ServiceAccountAdministration, UserAdministration,
-};
-use s3lite_service_core::cmd::{AuthCtx, BucketConfigUpdates, iam, peer_iam_revisions};
-use s3lite_service_core::cmd::hub_ports::{
-    IamAccountPeerBroadcast, RemoteTargetAdministration, ReplicationStatsUpdates,
-    SitePeerCredentialHandlers,
-};
-use s3lite_service_core::cmd::iam_types::{
-    IAM_REVISION_PROTOCOL, IamGroupBoundary, IamReplicationItem, IamRevisionBatch, IamUserBoundary,
-    MAX_IAM_REVISION_BATCH,
-};
-use s3lite_service_core::cmd::request_auth_types::account;
-use s3lite_service_core::cmd::site_replication_types::SITE_REPLICATOR_SVC_ACC;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
 use std::time::Duration;

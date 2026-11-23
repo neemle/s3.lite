@@ -3,21 +3,9 @@
 use crate::cluster::Cluster;
 use crate::common::ctx;
 use s3lite_grid::internal::grid;
-use s3lite_rpc_proto::cmd::{
-    PEER_REST_BUCKET, PEER_REST_METHOD_DRIVE_SPEED_TEST, PEER_REST_METHOD_NETPERF,
-    PEER_REST_METHOD_SPEED_TEST, PEER_REST_SIZE,
-};
+use s3lite_rpc_proto::cmd::*;
 use s3lite_services::admin_types;
-use s3lite_iam::{AuthPorts, IamStoreSlots};
-use s3lite_service_core::cmd::{
-    BucketMetadataRegistry, GET_PEER_BUCKET_METRICS_RPC, GET_PEER_METRICS_RPC,
-    GET_RESOURCE_METRICS_RPC, MetricDescription, MetricV2, SpeedTestOpts, SpeedTestResult, buckets,
-};
-use s3lite_service_core::cmd::hub_ports::{
-    ClusterDiagnostics, ClusterMetricStreams, ServerOptions, SiteReplicationStartup,
-};
-use s3lite_service_core::cmd::peer_rest_client::PeerRESTClientRoot;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_services::s3_client as s3c;
 use s3lite_services::s3_client::pkg::credentials;
 use std::sync::Arc;

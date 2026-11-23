@@ -7,7 +7,21 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use base64::Engine as _;
+use s3lite_ports::hubs::iam::*;
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_rpc_client::cmd::*;
+use s3lite_rpc_proto::cmd::*;
+use s3lite_etcd::cmd::*;
+use s3lite_types::reloc::{
+    api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, reserved::*, usage::*, usage_cache::*,
+};
+use s3lite_kernel::domain::kernel::hostaddr::*;
+use s3lite_kernel::domain::kernel::miscutil::*;
+use s3lite_kernel::domain::kernel::objnames::*;
+use s3lite_service_core::domain::kernel::dynamic_timeouts::*;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_request_auth::{authorize_request_with, signed_header_names, validate_admin_signature_with};
 pub use s3lite_heal::*;

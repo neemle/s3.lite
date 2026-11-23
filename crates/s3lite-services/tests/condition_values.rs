@@ -1,16 +1,7 @@
 //! The policy condition values of a request given as plain data (`ReqHead`): what a policy condition can read of the
 //! request, the credentials and the tags, and what a client cannot make it read.
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
-use s3lite_bucket_meta::bucket_policy::get_sts_condition_values;
-use s3lite_iam::AuthPorts;
-use s3lite_request_auth::req_head;
-use s3lite_service_core::cmd::{AppState, BucketMetadataStore, TagCtx};
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use s3lite_service_core::cmd::condition_values::{
-    get_condition_values, get_condition_values_with_existing_tags, get_condition_values_with_tags,
-};
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_services::internal::auth;
 use std::collections::HashMap;
 

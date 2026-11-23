@@ -1,15 +1,7 @@
 //! The folder scanner of a drive over real drives of an object layer: what it does with a folder that the previous cycle
 //! knew and this cycle did not find on the drive, when the other drives of the set still have it.
 use super::fixture::TestServer;
-use s3lite_heal::init_background_healing;
-use s3lite_heal::heal_ports::HealSlots;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_scanner::data_scanner::{CachedFolder, FolderScanner, GetSizeFn};
-use s3lite_service_core::cmd::{ObjectIO, ScannerService, scanner};
-use s3lite_types::cmd::HTTPRangeSpecMethods;
-use s3lite_types::reloc::usage_cache::SizeSummary;
-use base64::Engine as _;
+use crate::env::*;
 use s3lite_services::prelude::Result;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;

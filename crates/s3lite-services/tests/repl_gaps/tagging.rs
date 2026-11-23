@@ -1,18 +1,7 @@
 //! Tag reads and writes proxied to the targets of the replication: every replica that holds the object is authorized
 //! before any tag is returned or changed, and a replica that cannot be read fails closed.
 use crate::bed::{Pair, request_ctx, request_head, root_credentials, target_system, user_without_rights};
-use s3lite_ctx::Ctx;
-use s3lite_iam::IamStoreSlots;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_replication::ReplicationStateSlots;
-use s3lite_replication::bucket_replication::{
-    ProxyRequest, get_proxy_targets, proxy_get_tagging_to_rep_target, proxy_tagging_to_rep_target,
-};
-use s3lite_service_core::cmd::AuthCtx;
-use s3lite_service_core::cmd::hub_ports::{NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog};
-use s3lite_types::cmd::HTTPRangeSpecMethods;
-use base64::Engine as _;
+use crate::prelude::*;
 use crate::replication::{Replication, SOURCE};
 use crate::support::TestServer;
 use s3lite_admin_types as admin_types;

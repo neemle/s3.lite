@@ -1,13 +1,8 @@
 //! The completion of an upload that was opened with a checksum: the checksum of every part, the checksum of the whole
 //! object (a composite one, or one of the full object), and what a request that asks for another checksum is told.
 use crate::drive_set::DriveSet;
-use crate::parts::{BUCKET, MIB, checksum_of, complete, named, open_upload, pattern, put_part, rewrite_uploads};
-use base64::Engine as _;
-use crate::prelude::Error;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_service_core::cmd::BucketMetadataStore;
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::{CompletePart, InvalidArgument, InvalidPart, MultipartChecksumError, PartInfo};
+use crate::parts::*;
+use crate::prelude::*;
 use s3lite_services::internal::hash;
 
 /// The options of the opening of an upload for the checksum: a request marks the algorithm as one of a multipart upload.

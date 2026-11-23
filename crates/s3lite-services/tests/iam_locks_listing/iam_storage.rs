@@ -3,15 +3,7 @@
 use crate::common::{READ_DATA_POLICY, WRITE_DATA_POLICY, ctx, policy_of, text, user_request};
 use crate::memory_etcd::MemoryEtcd;
 use crate::server::TestServer;
-use s3lite_iam::{IAMSys, IamStoreSlots};
-use s3lite_ports::hubs::iam::{
-    GroupAdministration, IamGroupReload, IamSecretKeys, PolicyAdministration, PolicyAssignment,
-    PolicyEntityQueries, ServiceAccountAdministration, UserAdministration,
-};
-use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
-use s3lite_service_core::cmd::{etcd, iam};
-use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_types::reloc::iam::MappedPolicyMap;
 use std::collections::HashMap;
 use std::sync::Arc;

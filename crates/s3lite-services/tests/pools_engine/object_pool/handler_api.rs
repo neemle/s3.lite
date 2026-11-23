@@ -1,16 +1,5 @@
 //! The API configuration: defaults, the request pool, memory based limits and what a changed configuration does.
-use s3lite_iam::{AuthPorts, IamStoreSlots};
-use s3lite_service_core::cmd::{
-    ApiConfig, AppState, BucketMetadataRefresh, available_memory, available_memory_of,
-    cgroup_limit_of, cgroup_mem_limit,
-};
-use s3lite_service_core::cmd::hub_ports::{
-    ApiBackgroundSettings, ApiRequestLimits, ApiStorageSettings, LARGE_WORKER_COUNT, RequestsPool,
-    ServerOptions, WORKER_MAX_LIMIT,
-};
-use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
-use s3lite_xl_storage::host::XlStorageHost;
-use base64::Engine as _;
+use crate::env::*;
 use s3lite_services::internal::config::api;
 use s3lite_services::prelude::*;
 use s3lite_time::SignedDuration;

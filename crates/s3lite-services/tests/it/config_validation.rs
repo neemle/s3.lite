@@ -1,11 +1,6 @@
 //! The help of the configuration and the check of a configuration before it is applied: every sub-system accepts its defaults and
 //! refuses a setting that cannot be used.
-use crate::prelude::Error;
-use s3lite_config_svc::new_server_config;
-use s3lite_config_svc::config_current::{get_help, validate_config};
-use s3lite_ctx::Ctx;
-use s3lite_service_core::cmd::AppState;
-use base64::Engine as _;
+use crate::prelude::*;
 use crate::support::TestServer;
 use s3lite_services::internal::config;
 

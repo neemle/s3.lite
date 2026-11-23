@@ -1,27 +1,9 @@
 //! PORT OF go-src/cmd/site-replication-metrics.go (288 lines)
 #![warn(unused_must_use)]
 #[cfg(test)]
-use s3lite_ports::ports::storage::StorageAPI;
+use super::*;
 #[cfg(test)]
-use s3lite_service_core::cmd::{BucketConfigUpdates, BucketMetadataRegistry, cfg};
-#[cfg(test)]
-use s3lite_service_core::cmd::hub_ports::{ReplicationStatsUpdates, SiteReplicationDiagnostics};
-#[cfg(test)]
-use s3lite_service_core::cmd::replication_types::{EpHealth, ReplStat};
-#[cfg(test)]
-use s3lite_service_core::cmd::site_replication_types::SRStats;
-#[cfg(test)]
-use s3lite_types::cmd::{LARGE, SMALL, TOTAL, endpoint};
-#[cfg(test)]
-use base64::Engine as _;
-#[cfg(test)]
-use anyhow::anyhow;
-#[cfg(test)]
-use std::collections::HashMap;
-#[cfg(test)]
-use std::sync::Arc;
-#[cfg(test)]
-use std::time::Duration;
+use crate::prelude::*;
 
 #[cfg(test)]
 use std::sync::atomic::AtomicI64;

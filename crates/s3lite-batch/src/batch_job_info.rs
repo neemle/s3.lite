@@ -1,9 +1,7 @@
 //! The persisted record of a batch job and the metrics that collect them (the types stay with their impl blocks).
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use base64::Engine as _;
+use crate::prelude::*;
 use std::collections::HashMap;
 
 //msgp:ignore batchJobMetrics

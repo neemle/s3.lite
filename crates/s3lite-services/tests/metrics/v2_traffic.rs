@@ -1,7 +1,5 @@
 //! The v2 request metrics of a node that served requests: per API and per bucket, with the latency distribution.
-use crate::support::{answered, bucket_scrape, cluster, node, node_scrape, refresh};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
+use crate::support::*;
 use std::sync::atomic::Ordering;
 
 /// What the S3 front records for a few requests: a read, a missing key, a failure, a cancelled upload and one in flight.

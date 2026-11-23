@@ -4,16 +4,7 @@ use crate::common::{READ_DATA_POLICY, WRITE_DATA_POLICY, ctx, get_object, policy
 use crate::memory_etcd::MemoryEtcd;
 use crate::server::TestServer;
 use s3lite_services::admin_types::{ACCOUNT_DISABLED, PolicyAssociationReq};
-use s3lite_ports::hubs::iam::{
-    CredentialLookup, GroupAdministration, PolicyAdministration, PolicyAssignment,
-    RequestAuthorizer, ServiceAccountAdministration, TemporaryCredentials, UserAdministration,
-};
-use s3lite_ports::ports::iam::MappedPolicyKey;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{BucketPolicyQueries, etcd, iam};
-use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast};
-use s3lite_service_core::cmd::request_auth_types::account;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use std::time::Duration;
 
 fn names(list: &[&str]) -> Vec<String> {

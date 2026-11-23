@@ -3,7 +3,12 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace (services split).
-use base64::Engine as _;
+use s3lite_types::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{
+    misc::*, readers::*, reserved::*,
+};
+use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_service_core::cmd::*;
 
 mod object_api_common;

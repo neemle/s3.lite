@@ -1,10 +1,7 @@
 //! Drives that fail under a running node: the drive is gone from the host, and the metrics say so in every endpoint.
-use crate::support::{V3Scrape, cluster, drives_of, node, node_scrape, refresh};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
+use crate::support::*;
 use s3lite_services::admin_types;
-use s3lite_metrics::metrics_realtime::collect_local_metrics;
-use s3lite_service_core::cmd::{BucketMetadataRegistry, CollectMetricsOpts, ObjectIO};
+use s3lite_services::cmd::*;
 
 /// The drives of the node, as the metrics name them.
 async fn drive_paths(server: &TestServer) -> Vec<String> {

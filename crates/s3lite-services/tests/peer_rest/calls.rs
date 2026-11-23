@@ -1,25 +1,9 @@
 use crate::bed::{Bed, client_without_grid, start};
 use s3lite_grid::internal::grid;
 use s3lite_metacache::cmd::metacache::Metacache;
-use s3lite_rpc_proto::cmd::{
-    PEER_REST_DEP_ID, PEER_REST_DISK, PEER_REST_DRY_RUN, PEER_REST_EXEC_AT, PEER_REST_HOST,
-    PEER_REST_JOB_ID, PEER_REST_METRICS_TYPES, PEER_REST_SIGNAL, PEER_REST_SUB_SYS,
-};
+use s3lite_rpc_proto::cmd::*;
 use s3lite_services::admin_types;
-use s3lite_metacache::peer::MetacachePeer;
-use s3lite_service_core::cmd::{
-    ADMIN_TYPES_REALTIME_METRICS, CollectMetricsOpts, DailyAllTierStats,
-    GET_LAST_DAY_TIER_STATS_RPC, GET_LOCKS_RPC, GET_METACACHE_LISTING_RPC, GET_METRICS_RPC,
-    GET_PEER_BUCKET_METRICS_RPC, GET_PEER_METRICS_RPC, GET_RESOURCE_METRICS_RPC,
-    GET_SR_METRICS_RPC, LastDayTierStats, LocalLockMap, LockRequesterInfo, MetricDescription,
-    MetricV2, UPDATE_METACACHE_LISTING_RPC, tiers,
-};
-use s3lite_service_core::cmd::batch_types::RealtimeMetrics;
-use s3lite_service_core::cmd::hub_ports::{ClusterMetricStreams, ClusterStorageInfo, ClusterUsageReports};
-use s3lite_service_core::cmd::peer_rest_client::PeerRESTClientRoot;
-use s3lite_service_core::cmd::service::ServiceSignal;
-use s3lite_service_core::cmd::site_replication_types::SRMetricsSummary;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 

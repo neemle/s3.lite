@@ -1,22 +1,7 @@
 //! The headers of an object reply and the encoding of replies: what a client reads of an object, which metadata is kept
 //! back, how non-ASCII metadata is encoded, and the namespace of the STS answers.
 use s3lite_ctx::Ctx;
-use anyhow::Result;
-use s3lite_bucket_meta::bucket_metadata_sys::new_bucket_metadata_sys;
-use s3lite_ilm::bucket_lifecycle::new_lifecycle_sys_over;
-use s3lite_ilm::ilm_ports::IlmSlots;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_service_core::internal;
-use s3lite_service_core::cmd::{
-    AppState, HeaderEnv, add_stsxmlns, encode_response, encode_response_json, must_get_request_id,
-    needs_mime_encoding, set_common_headers, set_object_headers, set_parts_count_headers,
-};
-use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
-use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
-use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo, ObjectPartInfo};
-use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
-use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
-use base64::Engine as _;
+use crate::prelude::*;
 use s3lite_services::internal::http as xhttp;
 use s3lite_time::Timestamp;
 use serde::Serialize;

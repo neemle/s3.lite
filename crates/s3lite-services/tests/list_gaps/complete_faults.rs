@@ -1,18 +1,8 @@
 //! The completion of an upload under the conditions of a replica, of a data movement and of a speed test, and with drives
 //! that fail at the rename: what the caller is told and what is left on the drives.
 use crate::drive_set::DriveSet;
-use crate::parts::{BUCKET, complete, named, open_upload, pattern, put_part, upload_candidates};
-use base64::Engine as _;
-use crate::prelude::Result;
-use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::engine_vocab::ReplicaContentGuardFn;
-use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_types::cmd::{
-    CompletePart, InsufficientWriteQuorum, MethodNotAllowed, ObjectInfo, ObjectNotFound,
-    VersionNotFound,
-};
-use s3lite_types::cmd::storage_errors::StorageError;
+use crate::parts::*;
+use crate::prelude::*;
 use futures::FutureExt as _;
 use std::collections::HashMap;
 use std::sync::Arc;

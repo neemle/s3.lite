@@ -2,17 +2,8 @@
 //! deployment, the log targets.
 use s3lite_services::cmd::iam_system;
 use crate::fake_target::{self, FakeTarget};
-use crate::support::{V3Scrape, cluster, node, node_scrape, refresh};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
-use s3lite_batch::batch_job_info::BatchJobInfo;
-use s3lite_batch::batch_ports::BatchSlots;
-use s3lite_iam::{AuthPorts, IamStoreSlots};
-use s3lite_ilm::bucket_lifecycle::init_background_expiry;
-use s3lite_ports::hubs::iam::IamRefreshStatistics;
-use s3lite_service_core::cmd::{BucketVersioningQueries, new_local_locker};
-use s3lite_service_core::cmd::hub_ports::{KmsAccess, NotificationTargets, TierConfigEditing};
-use s3lite_site_repl::site_replication::site_replication_system;
+use crate::support::*;
+use s3lite_services::cmd::*;
 use s3lite_services::internal::config::identity::plugin as idplugin;
 use s3lite_bucket_rules::internal::event::{Event, TargetID};
 use s3lite_notify::internal::event::EventTarget;

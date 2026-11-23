@@ -1,9 +1,7 @@
 //! The v3 groups of the cluster and of the services of a node: health, erasure sets, configuration, IAM, usage, scanner,
 //! lifecycle, replication, notifications and the log targets.
 use crate::fake_target::{self, FakeTarget};
-use crate::support::{Exposition, NODE_NAME, V3Scrape, node, scan_usage};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
+use crate::support::*;
 
 fn scrape(server: &TestServer, path: &str) -> Exposition {
     V3Scrape::of(server).scrape(path, &[]).unwrap_or_else(|| panic!("a group below {path}"))

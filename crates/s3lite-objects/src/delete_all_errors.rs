@@ -1,6 +1,5 @@
-use s3lite_types::cmd::{InsufficientWriteQuorum, NotImplemented};
-use base64::Engine as _;
-use s3lite_service_core::prelude::Error;
+use super::*;
+use crate::prelude::*;
 
 // errDeleteAllUnsupported: only a single-object delete of the pools
 // purges all versions. Any other layer would turn the request into

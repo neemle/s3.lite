@@ -3,11 +3,7 @@ use crate::node::drive_paths;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{DeleteBucketOptions, MakeBucketOptions};
 use s3lite_services::admin_types::{self, HealOpts};
-use s3lite_pools::{
-    delete_bucket_local, get_bucket_info_local, heal_bucket_local, list_buckets_local,
-    make_bucket_local,
-};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_testkit::services_server::TestServer;
 use s3lite_types::cmd::{BucketInfo, BucketOptions};
 

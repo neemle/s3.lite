@@ -1,10 +1,7 @@
 //! The request authentication as the narrow ports of the core see it: forwards to the free functions of this crate.
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::{AuthCtx, iam};
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use s3lite_service_core::cmd::hub_ports::RequestAuthorization;
-use base64::Engine as _;
-use s3lite_service_core::prelude::Result;
+use crate::cmd::*;
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_policy::domain::policy;
 use s3lite_types::reloc::api_errors::APIErrorCode;

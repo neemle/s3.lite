@@ -1,7 +1,5 @@
 //! The v2 cluster and node endpoints of a node that serves nothing yet: capacity, drives, health, process and software.
-use crate::support::{Exposition, NODE_NAME, bucket_scrape, cluster, drives_of, node, node_scrape, refresh};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
+use crate::support::*;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_cluster_endpoint_reports_the_capacity_the_drives_and_the_health_of_the_cluster() {

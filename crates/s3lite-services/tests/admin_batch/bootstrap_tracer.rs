@@ -1,8 +1,7 @@
 //! The events of the start of the node: they are kept up to a limit and published to a trace subscriber on request.
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::{TraceInfo, TraceType, TRACE_BOOTSTRAP};
-use s3lite_service_core::cmd::{BOOTSTRAP_TRACE_LIMIT, BootstrapTracer};
-use base64::Engine as _;
+use crate::prelude::*;
 use s3lite_services::internal::pubsub;
 
 fn event(message: &str) -> TraceInfo {

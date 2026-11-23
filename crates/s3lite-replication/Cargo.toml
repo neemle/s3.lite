@@ -8,7 +8,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-base64 = { workspace = true }
 s3lite-replication-state = { path = "../s3lite-replication-state" }
 s3lite-service-core = { path = "../s3lite-service-core" }
 s3lite-request-auth = { path = "../s3lite-request-auth" }

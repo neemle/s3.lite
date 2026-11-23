@@ -1,15 +1,6 @@
 //! The validation of a replication job definition: what the definition names, how the buckets at both ends fit together.
-use crate::common::{Env, Plan, remote_credentials, request_of};
-use base64::Engine as _;
-use anyhow::Result;
-use s3lite_batch::batch_handlers::{BatchJobPrefix, BatchJobRequest};
-use s3lite_batch::batch_replicate::{
-    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3,
-    BatchJobReplicateCredentials, BatchJobReplicateResourceType, BatchJobReplicateV1,
-};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::batch_types::BatchReplicationJobError;
+use crate::common::*;
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::memory_s3::FailRule;
 

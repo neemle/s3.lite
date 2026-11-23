@@ -2,12 +2,7 @@
 //! which requests the barrier can reject, which results it records, the record layout and when the sweeper
 //! verifies, keeps or reclaims a record.
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_pools::erasure_purge_records::{
-    PurgeRecord, SweepAction, creation_barred, keeps_barrier, purge_record_path,
-    purge_record_prefix, records_purge,
-};
-use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_services::internal::bucket::replication;
 

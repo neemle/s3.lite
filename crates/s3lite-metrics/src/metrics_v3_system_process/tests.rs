@@ -3,9 +3,7 @@
 
 use s3lite_ctx::Ctx;
 use crate::metrics_v3_system_process::load_or_log;
-use crate::metrics;
-use s3lite_service_core::cmd::proc_self;
-use base64::Engine as _;
+use crate::*;
 use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::MetricValues;
 use crate::SYSTEM_PROCESS_COLLECTOR_PATH;

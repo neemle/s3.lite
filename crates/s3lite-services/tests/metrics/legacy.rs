@@ -1,9 +1,7 @@
 //! The legacy endpoint (`/minio/prometheus/metrics`): the default registry with the collectors `init_metrics` registers.
 //! The registry is process wide and takes the collectors once, so one node serves the whole scrape.
-use crate::support::{Exposition, answered, node, scan_usage, store_raw_usage};
-use base64::Engine as _;
-use s3lite_metrics::metrics::{METRICS_CONTENT_TYPE, init_metrics, metrics_legacy_scrape};
-use s3lite_service_core::cmd::{ObjectIO, tele};
+use crate::support::*;
+use s3lite_services::cmd::*;
 
 fn assert_capacity_and_drives(exposition: &Exposition) {
     assert!(exposition.value("minio_capacity_raw_total", &[]) > 0.0);

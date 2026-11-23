@@ -2,9 +2,7 @@
 use crate::memory_s3::MemoryS3;
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::{self, TierConfig, TierS3, TierSrv};
-use s3lite_service_core::cmd::hub_ports::TierConfigEditing;
-use s3lite_tier::{TierConfigMgr, TierSlot};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_testkit::services_server::TestServer;
 
 pub const TIER_BUCKET: &str = "cold";

@@ -1,13 +1,6 @@
 //! PORT OF go-src/cmd/warm-backend-azure.go (249 lines), on the `object_store` crate (see `warm_backend_objstore`).
 #![warn(unused_must_use)]
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_service_core::cmd::{
-    BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, cfg,
-};
-use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports, TierConfigEditing};
-use s3lite_xl_storage::cmd::remove_entries;
-use base64::Engine as _;
+use super::*;
 use s3lite_types::cmd::InvalidRange;
 use s3lite_ports::cmd::RemoteVersionID;
 use anyhow::Result;

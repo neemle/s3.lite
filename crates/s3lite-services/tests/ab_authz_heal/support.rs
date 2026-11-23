@@ -1,8 +1,5 @@
 //! Helpers of the authorization tests: request heads (signed or not) and a context that carries the request info.
-use s3lite_request_auth::payload_hash;
-use s3lite_service_core::cmd::service;
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use base64::Engine as _;
+use crate::prelude::*;
 use s3lite_s3client::signer::{SignParams, SignRequest, sign_v4_with};
 use s3lite_time::Timestamp;
 

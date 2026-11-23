@@ -35,7 +35,7 @@ pub use part_13_impl_replication_resyncer::*;
 pub use part_15_impl_replication_pool::*;
 pub use part_16_queue_replication_heal::*;
 pub use part_18_ilm_expiry_replication::*;
-use base64::Engine as _;
+use part_17_impl_replication_pool::*;
 
 #[cfg(test)]
 mod tests;

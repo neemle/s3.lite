@@ -1,10 +1,6 @@
 //! The collaborators site replication reads from its `SrDeps` (the context slices it was built over), named by what they are.
 #![warn(unused_must_use)]
-use s3lite_iam::AuthPorts;
-use s3lite_service_core::cmd::{BucketMetadataHandle, IamHandle, Svc};
-use s3lite_service_core::cmd::hub_ports::NotificationHandle;
-use s3lite_service_core::cmd::site_replication_types::SrDeps;
-use base64::Engine as _;
+use super::*;
 use std::sync::Arc;
 
 pub trait SrDepsPorts {

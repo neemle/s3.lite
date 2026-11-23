@@ -1,13 +1,6 @@
 //! A request as plain data: where it points, who it claims to be and how it authenticates.
 use ::http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_service_core::cmd::{
-    AuthType, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
-};
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
-use base64::Engine as _;
+use crate::prelude::*;
 
 fn head(method: &str, target: &str, headers: &[(&str, &str)]) -> ReqHead {
     let mut map = HeaderMap::new();

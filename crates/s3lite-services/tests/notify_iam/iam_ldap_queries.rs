@@ -4,11 +4,7 @@
 use crate::common::ctx;
 use crate::server::{Setup, TestServer};
 use s3lite_services::admin_types::{ACCOUNT_ENABLED, AddOrUpdateUserReq, PolicyAssociationReq, PolicyEntitiesQuery};
-use s3lite_iam::{IAMSys, new_iam_sys_with};
-use s3lite_ports::hubs::iam::{LdapDirectory, PolicyAssignment, PolicyEntityQueries, UserAdministration};
-use s3lite_ports::ports::iam::MappedPolicyKey;
-use s3lite_service_core::cmd::{AuthCtx, iam};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
 use s3lite_testkit::ldap_server::standard_directory::{self, ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};
 use std::sync::Arc;

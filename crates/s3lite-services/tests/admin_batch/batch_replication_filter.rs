@@ -1,9 +1,7 @@
 //! Which objects a batch replication job takes along. The pull and the push direction share one verdict of the tag and
 //! metadata filters: an object is replicated when it matches them, and left out when it does not.
 use s3lite_services::cmd::batch_handlers::replication_filter::ObjectFilter;
-use s3lite_batch::batch_replicate::BatchReplicateFilter;
-use s3lite_types::cmd::{FileInfo, ObjectInfo};
-use base64::Engine as _;
+use crate::prelude::*;
 use s3lite_services::pkg::xtime;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;

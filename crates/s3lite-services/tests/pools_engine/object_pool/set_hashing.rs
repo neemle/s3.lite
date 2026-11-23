@@ -1,10 +1,5 @@
 //! Which erasure set an object name belongs to: the distribution algorithms of the format.
-use s3lite_erasure::cmd::{
-    FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2,
-    FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3,
-};
-use s3lite_pools::{crc_hash_mod, hash_key, sip_hash_mod};
-use base64::Engine as _;
+use crate::env::*;
 
 fn deployment_id() -> [u8; 16] {
     std::array::from_fn(|index| index as u8)

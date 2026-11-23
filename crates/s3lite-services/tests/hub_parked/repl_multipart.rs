@@ -1,14 +1,17 @@
 //! The replication of an object that was uploaded in parts: it goes to the target as a multipart upload, part by part, and an
 //! upload that cannot start, finish or be aborted at the target is reported as it is.
-use s3lite_types::cmd::{CompletePart, ObjectInfo};
-use base64::Engine as _;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
-use s3lite_service_core::cmd::BucketMetadataRegistry;
-use s3lite_replication::bucket_replication::{MustReplicateOptions, must_replicate, schedule_replication};
-use s3lite_pools::{ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5};
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
 use super::fixture::put_reader;
 use super::repl_bed::{Replication, SOURCE};
+use s3lite_services::cmd::*;
 use s3lite_services::internal::bucket::replication;
 use s3lite_ctx::Ctx;
 

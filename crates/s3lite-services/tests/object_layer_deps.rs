@@ -1,13 +1,7 @@
 //! `ObjectLayerDeps`: the handles an object layer is built from. The constructor `newErasureServerPools` used to write
 //! another state itself (object layer, leader lock, shard buffer pool, local drive map); now it reads these deps and
 //! returns what it built, and `ObjectLayerParts::install` is the one place that publishes it.
-use s3lite_iam::{AuthPorts, IamStoreSlots};
-use s3lite_pools::{ObjectLayerDeps, ObjectLayerDepsFromState, erasure, shard_buffer_count};
-use s3lite_replication::replication_ports::ReplicationSlots;
-use s3lite_service_core::cmd::AppState;
-use s3lite_service_core::cmd::hub_ports::{ApiRequestLimits, KmsAccess, SiteReplicationDiagnostics};
-use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use std::sync::Arc;
 
 const GIB: u64 = 1 << 30;

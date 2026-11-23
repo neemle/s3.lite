@@ -1,8 +1,7 @@
 //! The system directory name is explicit state: the runtime state records it once at boot (default `.s3lite.sys`), the
 //! object layer dependencies carry it, and the volume names derived from it follow.
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use s3lite_pools::ObjectLayerDeps;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 
 #[test]
 fn the_runtime_state_records_the_system_directory_once() {

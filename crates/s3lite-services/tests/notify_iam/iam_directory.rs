@@ -6,13 +6,7 @@ use crate::common::ctx;
 use crate::memory_etcd::MemoryEtcd;
 use crate::server::{Setup, TestServer};
 use s3lite_services::admin_types::SRSvcAccCreate;
-use s3lite_iam::IAMSys;
-use s3lite_ports::hubs::iam::{
-    CredentialLookup, GroupAdministration, IdentityProviderSettings, LdapDirectory,
-    ServiceAccountAdministration, TemporaryCredentials,
-};
-use s3lite_service_core::cmd::{etcd, iam};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_services::internal::auth;
 use s3lite_testkit::ldap_server::fake::{Dir, Op, Server as LdapServer};
 use s3lite_testkit::ldap_server::standard_directory::{self, ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};

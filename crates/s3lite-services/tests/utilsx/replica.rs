@@ -1,17 +1,7 @@
 //! A replicated version that wants to replace a protected stored one on a real node: the guard reads the data of both and
 //! refuses a replacement that is not a byte-for-byte retransmit, through the object layer over pools and through a bare
 //! erasure set.
-use anyhow::Result;
-use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
-use s3lite_ilm::ExpiryOp;
-use s3lite_pools::erasure_server_pool::ErasureServerPools;
-use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
-use s3lite_ports::ports::iam::IAMStorageAPI;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, ReadRequest};
-use s3lite_replication::bucket_replication::ReplicationWorkerOperation;
-use s3lite_service_core::cmd::ObjectIO;
-use s3lite_types::cmd::{ObjectInfo, ObjectLocked};
-use base64::Engine as _;
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_testkit::services_server::{reader_of, TestServer};
 use std::collections::HashMap;

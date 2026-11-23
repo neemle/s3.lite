@@ -1,9 +1,7 @@
 //! The v2 resource endpoint: the resource metrics the collection loop of a node records about its drives, interface,
 //! memory and CPU.
-use crate::support::{V3Scrape, drives_of, node, node_scrape, resource_scrape};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
-use s3lite_metrics::metrics_resource::{collect_resource_metrics_every, init_metrics_resource};
+use crate::support::*;
+use s3lite_services::cmd::*;
 use s3lite_ctx::Ctx;
 use std::time::Duration;
 

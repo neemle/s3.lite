@@ -1,18 +1,16 @@
 //! The check of the destinations of a replication configuration: the ARN of a target must be one of a replication target the
 //! server knows, its bucket must be there (with Object Lock when the source has it), and it must not be this server.
-use base64::Engine as _;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::reloc::api_errors::{
-    APIError, APIErrorCode, ERROR_CODES, ERR_BUCKET_REMOTE_ARN_INVALID,
-    ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR,
-};
-use s3lite_service_core::cmd::ErrorCodeMapExt;
-use s3lite_service_core::cmd::replication_types::{
-    ValidateReplicationDestinationOptions, get_replication_config,
-    validate_replication_destination,
-};
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
 use super::repl_bed::{Replication, SOURCE};
-use s3lite_config_svc::config;
+use s3lite_services::cmd::*;
 use s3lite_services::internal::bucket::replication;
 use s3lite_ctx::Ctx;
 

@@ -2,28 +2,9 @@
 //! service signals): what each peer is asked, which failures are reported and how a failing call is retried.
 use crate::cluster::Cluster;
 use crate::common::{accepted, ctx, failures, hosts};
-use s3lite_rpc_proto::cmd::{
-    PEER_REST_BUCKET, PEER_REST_DRY_RUN, PEER_REST_EXEC_AT, PEER_REST_GROUP, PEER_REST_IS_GROUP,
-    PEER_REST_POLICY, PEER_REST_SIGNAL, PEER_REST_START_REBALANCE, PEER_REST_SUB_SYS,
-    PEER_REST_UPLOAD_ID, PEER_REST_USER, PEER_REST_USER_OR_GROUP, PEER_REST_USER_TEMP,
-    PEER_REST_USER_TYPE,
-};
+use s3lite_rpc_proto::cmd::*;
 use s3lite_services::admin_types;
-use s3lite_notify_svc::notification::NotificationSys;
-use s3lite_ports::hubs::iam::{
-    IamGroupReload, IamPeerReload, PolicyAdministration, ServiceAccountAdministration,
-    UserAdministration,
-};
-use s3lite_ports::ports::iam::IAMStorageAPI;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{AppState, BucketMetadataRegistry};
-use s3lite_service_core::cmd::hub_ports::{
-    BucketMetadataBroadcast, ClusterDiagnostics, ClusterStorageInfo, ClusterUsageReports,
-    IamAccountPeerBroadcast, IamPeerBroadcast, PoolDecommissionControl, PoolRebalanceControl,
-    PoolTopologyBroadcast, ServiceControlBroadcast, SiteReplicationStartup,
-};
-use s3lite_service_core::cmd::service::ServiceSignal;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

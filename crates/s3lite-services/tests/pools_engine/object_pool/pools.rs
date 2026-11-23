@@ -1,15 +1,7 @@
 //! Objects over several erasure sets and several pools: placement, reads from the pool that holds the object, listings that
 //! merge the pools, batch deletes that group by set.
 use super::fixture::{PoolShape, TestServer};
-use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions, ObjectOptions};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{ListObjectsArgs, ListVersionsArgs, ObjectLayer};
-use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO};
-use s3lite_service_core::cmd::hub_ports::{ClusterStorageInfo, PoolInventory};
-use s3lite_types::cmd::is_err_object_not_found;
-use s3lite_types::cmd::bucket_options::BucketOptions;
-use s3lite_types::reloc::usage::{ObjectToDelete, ObjectV};
-use base64::Engine as _;
+use crate::env::*;
 use s3lite_ctx::Ctx;
 use std::path::Path;
 

@@ -1,19 +1,15 @@
 //! The options a replica is written with, built from the metadata of the version it copies, and the small types of the
 //! replication of deletes and of multipart uploads.
-use s3lite_types::cmd::ObjectInfo;
-use base64::Engine as _;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
-use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
-use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
-use s3lite_ilm::ExpiryOp;
-use s3lite_ports::ports::iam::IAMStorageAPI;
-use s3lite_service_core::cmd::AppState;
-use s3lite_service_core::cmd::hub_ports::HostPorts;
-use s3lite_service_core::cmd::replication_types::{PartReader, put_replication_opts};
-use s3lite_replication::bucket_replication::{
-    DeletedObjectReplicationInfo, ReplicationWorkerOperation, filter_replication_status_metadata,
-};
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
+use s3lite_services::cmd::*;
 use s3lite_services::internal::crypto;
 use s3lite_services::internal::hash;
 use s3lite_services::internal::http as xhttp;

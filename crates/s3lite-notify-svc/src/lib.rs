@@ -7,7 +7,12 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use base64::Engine as _;
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_rpc_client::cmd::*;
+use s3lite_types::reloc::iam::*;
+use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_service_core::cmd::*;
 use s3lite_service_core::{admin_types, internal, pkg};
 mod prelude {

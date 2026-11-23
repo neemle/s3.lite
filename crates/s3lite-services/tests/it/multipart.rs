@@ -1,21 +1,7 @@
 //! Multipart uploads on a set of real drives: the parts, the completion and the listings, with drives that vanish.
 use crate::drive_set::DriveSet;
 use crate::support::reader_of;
-use crate::prelude::Result;
-use s3lite_pools::{
-    ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart2,
-    ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5,
-    ErasureObjectsErasureMultipart6, ErasureObjectsErasureMultipart8,
-};
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ListUploadsArgs, ObjectLayer, PartRef, PartsPage, UploadRef};
-use s3lite_service_core::cmd::BucketMetadataStore;
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::{
-    CompletePart, InsufficientWriteQuorum, InvalidPart, InvalidUploadID, MalformedUploadID,
-    ObjectInfo, PartInfo, PartTooSmall,
-};
-use base64::Engine as _;
+use crate::prelude::*;
 
 const BUCKET: &str = "bkt";
 const MIB: usize = 1 << 20;

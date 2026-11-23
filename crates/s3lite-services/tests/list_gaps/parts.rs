@@ -1,27 +1,7 @@
 //! What the completion tests share: the bodies of parts (with the checksum header a client sends), the calls that open an upload,
 //! upload a part and complete it, and a rewrite of the metadata of an open upload on the drives.
 use crate::drive_set::DriveSet;
-use crate::prelude::Result;
-use s3lite_ctx::Ctx;
-use s3lite_pools::{ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5};
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
-use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
-use s3lite_service_core::cmd::BucketMetadataStore;
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::{CompletePart, FileInfo, ObjectInfo, PartInfo};
-use s3lite_types::reloc::readers::{PutObjReader, new_put_obj_reader};
-use base64::Engine as _;sult;
-use s3lite_ctx::Ctx;
-use s3lite_pools::{ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5};
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
-use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
-use s3lite_service_core::cmd::BucketMetadataStore;
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use s3lite_types::cmd::{CompletePart, FileInfo, ObjectInfo, PartInfo};
-use s3lite_types::reloc::readers::{PutObjReader, new_put_obj_reader};
-use base64::Engine as _;
+use crate::prelude::*;
 use s3lite_services::internal::hash;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use std::sync::Arc;

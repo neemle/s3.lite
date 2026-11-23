@@ -1,16 +1,4 @@
-use crate::metrics;
-use crate::metrics_v3_api::{load_api_requests_ttfb_metrics, load_bucket_apittfb_metrics};
-use crate::metrics_v3_cluster_config::load_cluster_config_metrics;
-use crate::metrics_v3_cluster_erasure_set::load_cluster_erasure_set_metrics;
-use crate::metrics_v3_cluster_health::{
-    load_cluster_health_capacity_metrics, load_cluster_health_drive_metrics,
-    load_cluster_health_node_metrics,
-};
-use crate::metrics_v3_cluster_usage::load_cluster_usage_object_metrics;
-use crate::metrics_v3_logger_webhook::load_logger_webhook_metrics;
-use crate::metrics_v3_system_drive::load_drive_metrics;
-use s3lite_service_core::cmd::{buckets, load_memory_metrics, tele};
-use base64::Engine as _;
+use crate::*;
 use crate::API_REJECTED_AUTH_TOTAL_MD;
 use crate::API_REJECTED_HEADER_TOTAL_MD;
 use crate::API_REJECTED_INVALID_TOTAL_MD;

@@ -1,31 +1,7 @@
 //! The S3 error code of every error the layers below report: one row per entry of the sentinel and typed tables, the order
 //! of the tables, the time-out and cancellation rules and the answers an `InternalError` is interpreted into.
 use s3lite_ctx::Ctx;
-use anyhow::{Error, anyhow};
-use s3lite_rpc_proto::cmd::AuthTokenError;
-use s3lite_service_core::cmd::{BucketMetadataError, EncryptionError, to_api_error_code};
-use s3lite_service_core::cmd::batch_types::BatchError;
-use s3lite_service_core::cmd::pools_types::{LifecycleError, MultipartListingError};
-use s3lite_types::cmd::{
-    AllAccessDisabled, BackendDown, BucketAlreadyExists, BucketAlreadyOwnedByYou, BucketExists,
-    BucketLifecycleNotFound, BucketNameInvalid, BucketNotEmpty, BucketNotFound,
-    BucketObjectLockConfigNotFound, BucketPolicyNotFound, BucketQuotaConfigNotFound,
-    BucketQuotaExceeded, BucketRemoteAlreadyExists, BucketRemoteArnInvalid,
-    BucketRemoteArnTypeInvalid, BucketRemoteDestinationNotFound, BucketRemoteLabelInUse,
-    BucketRemoteRemoveDisallowed, BucketRemoteTargetNotFound, BucketRemoteTargetNotVersioned,
-    BucketReplicationConfigNotFound, BucketReplicationSourceNotVersioned, BucketSSEConfigNotFound,
-    BucketTaggingNotFound, IncompleteBody, InsufficientReadQuorum, InsufficientWriteQuorum,
-    InvalidObjectState, InvalidPart, InvalidUploadID, InvalidUploadIDKeyCombination,
-    InvalidVersionID, MalformedUploadID, MethodNotAllowed, MultipartChecksumError, NotImplemented,
-    ObjectAlreadyExists, ObjectExistsAsDirectory, ObjectLocked, ObjectNameInvalid,
-    ObjectNamePrefixAsSlash, ObjectNameTooLong, ObjectNotFound, OperationTimedOut, PartTooBig,
-    PartTooSmall, PreConditionFailed, PrefixAccessDenied, RemoteTargetConnectionErr,
-    SignatureDoesNotMatch, SlowDown, StorageFull, TransitionStorageClassNotFound,
-    UnsupportedMetadata, VersionNotFound,
-};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::reloc::api_errors::TamperError;
-use base64::Engine as _;
+use crate::prelude::*;
 use s3lite_services::internal::auth;
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::config::dns;

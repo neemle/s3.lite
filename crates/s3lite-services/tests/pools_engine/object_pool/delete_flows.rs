@@ -1,14 +1,7 @@
 //! Deletes over several pools: copies of one object in more than one pool, delete markers, conditional deletes and the purge
 //! of all versions.
 use super::fixture::{TestServer, put_reader};
-use s3lite_ports::cmd::engine_vocab::{DeleteAllMatch, DeleteAllResult};
-use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, MakeBucketOptions, ObjectOptions};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{ListVersionsArgs, ObjectLayer, ObjectRef};
-use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO, batch};
-use s3lite_service_core::cmd::pools_types::DeleteAllError;
-use s3lite_types::cmd::{ObjectInfo, PreConditionFailed, is_err_object_not_found};
-use base64::Engine as _;
+use crate::env::*;
 use futures::FutureExt;
 use s3lite_ctx::Ctx;
 use std::path::Path;

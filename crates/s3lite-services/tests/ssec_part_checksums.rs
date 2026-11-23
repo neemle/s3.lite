@@ -1,8 +1,7 @@
 //! SSE-C part checksums at `FileInfo::ToObjectInfo`. The multipart checksum of an SSE-C object is sealed under its object
 //! key, which only the customer key opens, so the header-less `ToObjectInfo` cannot show it: the parts carry no checksum
 //! and the sealed value stays on the object; the request path fills them with the client's key.
-use s3lite_service_core::cmd::{AppState, HostDecrypter, metadata_encrypter};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_types::cmd::{FileInfo, ObjectInfo, ObjectPartInfo};
 use s3lite_services::internal::crypto::{self, Type};
 use s3lite_services::internal::hash;

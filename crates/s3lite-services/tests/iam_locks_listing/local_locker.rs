@@ -1,11 +1,6 @@
 //! The node-local lock table: grants, refusals, unlocks, refresh, forced unlocks, expiry, the bounded wait for a
 //! listing recovery and the queue limit.
-use s3lite_ports::ports::locking::RWLocker;
-use s3lite_service_core::cmd::{
-    AppState, BucketMetadataRegistry, LocalLockMap, LocalLocker, QueueTicket, new_local_locker,
-};
-use s3lite_service_core::cmd::hub_ports::RemoteTargetLocks;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_services::internal::dsync::{LockArgs, NetLocker};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;

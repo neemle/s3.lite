@@ -4,7 +4,7 @@
 
 
 
-use base64::Engine as _;
+use crate::*;
 use s3lite_service_core::cmd::MetricName;
 use anyhow::Result;
 pub fn metric_name_marshal_msg(value: &MetricName, bytes: Vec<u8>) -> Result<Vec<u8>> {

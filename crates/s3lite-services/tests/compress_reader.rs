@@ -2,8 +2,7 @@
 //! round trip through the S2 reader, the index of large inputs, the client that sends fewer bytes than announced, a
 //! failing source, and closing the stream before its end.
 use s3lite_s2 as s2;
-use s3lite_object_support::{COMP_MIN_INDEX_SIZE, new_s2_compress_reader, new_s2_compress_stream};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_types::cmd::IncompleteBody;
 use std::io::Cursor;
 use tokio::io::{AsyncRead, AsyncReadExt};

@@ -1,9 +1,6 @@
 //! Applying the dynamic configuration to a running server: what a valid setting changes, and what happens to the settings that
 //! cannot be used.
-use s3lite_config_svc::{ConfigApplier, new_server_config};
-use s3lite_ctx::Ctx;
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use base64::Engine as _;
+use crate::prelude::*;
 use crate::support::TestServer;
 use s3lite_services::internal::config;
 use std::sync::atomic::Ordering;

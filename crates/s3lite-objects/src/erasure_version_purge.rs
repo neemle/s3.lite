@@ -1,12 +1,7 @@
 //! PORT OF go-src/cmd/erasure-version-purge.go (87 lines)
 #![warn(unused_must_use)]
-use crate::erasure::ErasureObjects;
-use s3lite_erasure::cmd::{VersionSource, read_all_file_info};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_types::cmd::InsufficientWriteQuorum;
-use s3lite_types::cmd::storage_errors::StorageError;
-use base64::Engine as _;
-use s3lite_service_core::prelude::{Error, Result};
+use super::*;
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
 impl ErasureObjects {

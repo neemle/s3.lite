@@ -5,11 +5,7 @@ use ::http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
 use s3lite_ctx::Ctx;
 use s3lite_s3client::signer::{SignParams, SignRequest, EMPTY_SHA256, sign_v4_with};
 use s3lite_services::cmd::sigv4_verify::{Payload, Scope, signed_region, verify_header_v4};
-use s3lite_iam::AuthPorts;
-use s3lite_request_auth::sigv4_verify::region;
-use s3lite_service_core::cmd::{AppState, AuthCtx};
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_services::internal::auth;
 use s3lite_time::Timestamp;
 

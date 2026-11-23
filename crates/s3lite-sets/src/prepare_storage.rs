@@ -1,10 +1,7 @@
 //! PORT OF go-src/cmd/prepare-storage.go (327 lines)
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_service_core::cmd::cfg;
-use base64::Engine as _;
+use super::*;
 use s3lite_sysio::fsmode::FileMode;
 use crate::cmd::RootXlStorageHost;
 use s3lite_types::cmd::StorageError;

@@ -1,14 +1,16 @@
 //! The internal name of a user by the provider that knows it, and what the claims of an access key say about its provider.
-use base64::Engine as _;
-use s3lite_types::domain::types::typed_errors::IamError;
-use s3lite_types::reloc::iam::LDAP_USER;
-use s3lite_iam::iam_system;
-use s3lite_service_core::cmd::{
-    AuthCtx, ROLE_ARN_CLAIM, get_user_with_provider_with, populate_provider_info_from_claims,
-};
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
+use s3lite_iam::*;
+use s3lite_replication::*;
+use s3lite_site_repl::*;
+use s3lite_pools::*;
 use super::fixture::TestServer;
 use s3lite_services::admin_types;
-use s3lite_ports::hubs::iam::UserAdministration;
+use s3lite_services::cmd::*;
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 

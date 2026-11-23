@@ -2,23 +2,9 @@
 //! the answer of the node itself: locks, bucket statistics, site metrics, realtime metrics, bandwidth and node information.
 use crate::cluster::Cluster;
 use crate::common::{accepted, ctx};
-use s3lite_rpc_proto::cmd::{PEER_REST_BUCKET, PEER_REST_BUCKETS};
+use s3lite_rpc_proto::cmd::*;
 use s3lite_services::admin_types;
-use s3lite_metrics::metrics;
-use s3lite_service_core::cmd::{
-    ADMIN_TYPES_REALTIME_METRICS, AppState, BucketMetadataRefresh, CollectMetricsOpts,
-    GET_LOCKS_RPC, GET_METRICS_RPC, GET_SR_METRICS_RPC, LocalLockMap, LockRequesterInfo,
-    get_local_server_property,
-};
-use s3lite_service_core::cmd::batch_types::RealtimeMetrics;
-use s3lite_service_core::cmd::hub_ports::{
-    ClusterMetricStreams, ClusterStorageInfo, ClusterSystemInfo, ClusterUsageReports,
-    ReplicationStatsUpdates, ServiceControlBroadcast,
-};
-use s3lite_service_core::cmd::peer_rest_client::PeerRESTClientRoot;
-use s3lite_service_core::cmd::replication_types::current_replication_stats;
-use s3lite_service_core::cmd::site_replication_types::SRMetricsSummary;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_types::cmd::{BucketStats, BucketStatsMap, Endpoint, EndpointServerPools, Endpoints, PoolEndpoints};
 use s3lite_services::internal::bucket::bandwidth::{BucketBandwidthReport, BucketOptions, Details};
 use std::collections::{HashMap, HashSet};

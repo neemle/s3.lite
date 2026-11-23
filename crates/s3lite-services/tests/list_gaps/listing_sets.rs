@@ -1,20 +1,7 @@
 //! The listing of one erasure set: which drives it asks (all of a small set, some of a large one with the others kept as
 //! a fallback) and what it does when no drive is left.
 use crate::drive_set::DriveSet;
-use crate::prelude::Result;
-use s3lite_ctx::Ctx;
-use s3lite_iam::IamStoreSlots;
-use s3lite_metacache::cmd::MetaCacheEntry;
-use s3lite_pool_listing::metacache_server_pool::ErasureServerPoolsMetacacheServerPool1;
-use s3lite_pools::{ErasureObjects, ObjectLayerDeps, RootXlStorageHost};
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
-use s3lite_service_core::cmd::{AppState, BucketMetadataStore, ObjectIO, new_ns_lock};
-use s3lite_service_core::cmd::hub_ports::{NotificationRules, PoolListing, RemoteTargetAdministration};
-use s3lite_types::cmd::{endpoint, new_file_info};
-use s3lite_types::cmd::endpoint::new_endpoint;
-use base64::Engine as _;
+use crate::prelude::*;
 use crate::support::reader_of;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_xl_storage::cmd::{new_xl_storage, new_xl_storage_disk_id_check};

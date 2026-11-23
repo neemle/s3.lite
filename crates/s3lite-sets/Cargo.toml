@@ -8,7 +8,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-base64 = { workspace = true }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 dashmap = { workspace = true }
 s3lite-multipart = { path = "../s3lite-multipart" }

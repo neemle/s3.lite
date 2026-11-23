@@ -1,11 +1,7 @@
 //! What the environment of the process decides once: a process that runs in a pod is orchestrated, names its orchestration in
 //! the user agent, and prints its bootstrap events when the debug log is on. This binary has the one test, which sets the
 //! variables before anything reads them (the answers are kept for the life of the process).
-use s3lite_service_core::cmd::{
-    AppState, ORCHESTRATED, SERVER_DEBUG_LOG, bootstrap_trace, bootstrap_trace_msg, get_user_agent,
-    is_kubernetes,
-};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 
 #[tokio::test]
 async fn a_process_in_a_pod_with_the_debug_log_on_is_orchestrated_and_prints_its_start() {

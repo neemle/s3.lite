@@ -1,7 +1,5 @@
 //! The v3 groups of the system: drives, memory, CPU, process and the internode network of a node.
-use crate::support::{Exposition, NODE_NAME, V3Scrape, drives_of, node};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
+use crate::support::*;
 use std::sync::atomic::Ordering;
 
 fn scrape(server: &TestServer, path: &str) -> Exposition {

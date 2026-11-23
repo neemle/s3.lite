@@ -4,15 +4,7 @@ use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{ObjectLayer, ObjectOptions};
 use s3lite_promkit as prom;
 use s3lite_services::admin_types;
-use s3lite_iam::AuthPorts;
-use s3lite_metrics::{MetricsV3Collection, new_metric_groups};
-use s3lite_metrics::metrics_resource::metrics_resource_handler;
-use s3lite_metrics::metrics_v2::{
-    ScrapeSource, init_metrics_v2, metrics_bucket_handler, metrics_node_handler,
-    metrics_server_handler,
-};
-use s3lite_service_core::cmd::{AppState, buckets};
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 use s3lite_services::internal::http::ResponseStats;
 pub use s3lite_testkit::services_server::TestServer;
 use std::collections::BTreeMap;

@@ -1,45 +1,7 @@
 //! PORT OF go-src/cmd/erasure-server-pool-migration.go (173 lines)
 #![warn(unused_must_use)]
-use crate::erasure_server_pool::ErasureServerPools;
-use crate::erasure_server_pool_lifecycle::MigrationHistory;
-use crate::pool_admin_types::RebalanceSrcReader;
-use s3lite_erasure::cmd::disk_count;
-use s3lite_ilm::lifecycle_actions::eval_action_from_lifecycle;
-use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
-use s3lite_metacache::cmd::{MetaCacheEntries, MetaCacheEntry, MetadataResolutionParams};
-use s3lite_metacache::cmd::metacache_set::ListPathRawOptions;
-use s3lite_multipart::erasure_multipart::{
-    ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5,
-    ErasureObjectsErasureMultipart8,
-};
-use s3lite_multipart::erasure_multipart::complete_upload::ErasureObjectsErasureMultipart1;
-use s3lite_objects::erasure::ErasureObjects;
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::locking::RWLocker;
-use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, PartRef, UploadRef};
-use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_service_core::cmd::{
-    BucketConfigRules, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, HostDecrypter, ObjectIO,
-    clone_mss,
-};
-use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
-use s3lite_service_core::cmd::replication_types::get_replication_config;
-use s3lite_types::cmd::{
-    BucketLifecycleNotFound, CompletePart, FileInfo, ObjectInfo, ObjectPartInfo, PartInfo,
-    XL_STORAGE_FORMAT_FILE_V1, get_all_file_info_versions, is_data_movement_over_write_err,
-    is_err_object_not_found, is_err_version_not_found, to_object_err,
-};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::domain::types::erasure_errors::ErasureError;
-use s3lite_types::reloc::readers::{GetObjectReader, new_put_obj_reader};
-use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, XL_STORAGE_FORMAT_FILE};
-use base64::Engine as _;
-use anyhow::anyhow;
-use s3lite_service_core::prelude::{Error, Result};
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use super::*;
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use crate::internal::bucket::lifecycle;

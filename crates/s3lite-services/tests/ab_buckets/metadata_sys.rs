@@ -1,43 +1,7 @@
 //! The bucket metadata system: reading and changing the configuration of a bucket, the order in which replicated changes
 //! apply, the load at start and the refresh, and what it answers before the server is up.
-use crate::common::{
-    BUCKET, Failure, POLICY_DOCUMENT, QUOTA_DOCUMENT, ctx, encoded_metadata, lifecycle_document,
-    lock_document, metadata_file, metadata_sys, put_system_file, server_with_bucket, sse_document,
-    tagging_document, transition_only_document, versioning_document,
-};
-use base64::Engine as _;
-use anyhow::Error;
-use s3lite_bucket_meta::{BucketMetadataSys, lifecycle_delete_config, load_bucket_metadata};
-use s3lite_bucket_meta::bucket_metadata_sys::new_bucket_metadata_sys;
-use s3lite_bucket_meta::bucket_quota::enforce_bucket_quota_hard;
-use s3lite_config_svc::config;
-use s3lite_etcd::cmd::ConfigError;
-use s3lite_iam::{AuthPorts, IamStoreSlots};
-use s3lite_pools::{HealingTrackerPersist, erasure};
-use s3lite_ports::hubs::iam::IamLifecycle;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_replication::{ActiveWorkerStatUpdate, ReplicationStateSlots};
-use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{
-    AppState, BUCKET_LIFECYCLE_CONFIG, BUCKET_NOTIFICATION_CONFIG, BUCKET_POLICY_CONFIG,
-    BUCKET_QUOTA_CONFIG_FILE, BUCKET_REPLICATION_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
-    BUCKET_TARGETS_FILE, BUCKET_VERSIONING_CONFIG, BucketConfigChange, BucketConfigDocuments,
-    BucketConfigRules, BucketConfigUpdates, BucketEncryptionQueries, BucketMetadata,
-    BucketMetadataError, BucketMetadataRefresh, BucketMetadataRegistry, BucketMetadataStore,
-    BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketReplicationSources,
-    BucketVersioningQueries, OBJECT_LOCK_CONFIG,
-};
-use s3lite_service_core::cmd::hub_ports::{
-    LifecycleSysHandle, NotificationRules, NotificationTargets, RemoteTargetAdministration,
-    ReplicationStatsReports, ReplicationStatsUpdates, SiteReplicationStartup, TierConfigEditing,
-    TierConfigReloading,
-};
-use s3lite_types::cmd::{
-    BucketLifecycleNotFound, BucketNotFound, BucketObjectLockConfigNotFound, BucketPolicyNotFound,
-    BucketReplicationConfigNotFound, BucketSSEConfigNotFound, BucketTaggingNotFound,
-};
+use crate::common::*;
+use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_services::s3_client::pkg::set;
 use s3lite_testkit::services_server::TestServer;

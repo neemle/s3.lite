@@ -1,14 +1,8 @@
 //! A node whose services are not up: every scrape entry point answers with what is known without them, and the realtime
 //! report is empty instead of failing.
-use crate::support::{NODE_NAME, V3Scrape, bucket_scrape, cluster, node, refresh, scrape_source};
-use s3lite_testkit::services_server::TestServer;
-use base64::Engine as _;
+use crate::support::*;
 use s3lite_services::admin_types;
-use s3lite_iam::AuthPorts;
-use s3lite_metrics::metrics_realtime::collect_local_metrics;
-use s3lite_metrics::metrics_resource::{init_metrics_resource, metrics_resource_handler};
-use s3lite_metrics::metrics_v2::{init_metrics_v2, metrics_bucket_handler, metrics_node_handler, metrics_server_handler};
-use s3lite_service_core::cmd::{AppState, CollectMetricsOpts};
+use s3lite_services::cmd::*;
 
 fn bare() -> &'static AppState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));

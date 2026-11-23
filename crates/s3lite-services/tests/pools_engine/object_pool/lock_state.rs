@@ -1,15 +1,5 @@
 //! The Object Lock and replication state of the copies of a version in several pools: which revision is the newest.
-use s3lite_pools::{lifecycle_lock_state, lock_revision_newer};
-use s3lite_pools::erasure_server_pool_lifecycle::{
-    lock_revisions_ordered, newest_lock_state, replication_states_agree, set_lifecycle_lock_state,
-};
-use s3lite_ports::cmd::engine_vocab::ObjectLockState;
-use s3lite_service_core::internal;
-use s3lite_service_core::cmd::{PoolObjInfo, lock_revision_time};
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP};
-use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
-use base64::Engine as _;
+use crate::env::*;
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::bucket::replication::{StatusType, VersionPurgeStatusType};
 use s3lite_services::prelude::*;

@@ -1,6 +1,5 @@
 //! Helpers of the authorization tests: request heads and the request context they run under.
-use s3lite_service_core::cmd::auth_types::ReqHead;
-use base64::Engine as _;
+use crate::prelude::*;
 
 /// The head of a request with no signature: method and target as the request line carries them.
 pub fn request_head(method: &str, target: &str) -> ReqHead {

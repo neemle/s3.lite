@@ -2,15 +2,7 @@
 use crate::common::{READ_DATA_POLICY, WRITE_DATA_POLICY, ctx, policy_of, user_request};
 use crate::server::TestServer;
 use s3lite_services::admin_types::PolicyEntitiesQuery;
-use s3lite_ports::hubs::iam::{
-    GroupAdministration, PolicyAdministration, PolicyAssignment, PolicyEntityQueries,
-    ServiceAccountAdministration, TemporaryCredentials, UserAdministration,
-};
-use s3lite_ports::ports::iam::MappedPolicyKey;
-use s3lite_service_core::cmd::{ObjectIO, iam};
-use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
-use s3lite_service_core::cmd::request_auth_types::account;
-use base64::Engine as _;
+use s3lite_services::cmd::*;
 
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|name| name.to_string()).collect()

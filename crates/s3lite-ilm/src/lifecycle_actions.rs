@@ -1,15 +1,7 @@
 //! The evaluation of lifecycle rules against an object and the expiry actions (they were scanner code of the Go port; the scanner applies them).
 #![warn(unused_must_use)]
 
-use crate::ilm_ports::IlmSlots;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::{BucketConfigUpdates, BucketVersioningQueries, ObjectDeleter, ilm};
-use s3lite_service_core::cmd::hub_ports::{
-    HostPorts, LifecycleSysHandle, PoolsMaintenance, RemoteTargetAdministration,
-    ReplicationStatsUpdates, TierLookup,
-};
-use s3lite_types::cmd::EndpointsListExt;
-use base64::Engine as _;
+use super::*;
 use s3lite_kernel::domain::kernel::color;
 use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::IlmState;

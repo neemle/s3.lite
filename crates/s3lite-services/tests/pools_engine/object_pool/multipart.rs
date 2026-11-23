@@ -1,16 +1,6 @@
 //! Multipart uploads and server side copies through the pool layer.
 use super::fixture::{PoolShape, TestServer, put_reader};
-use s3lite_pools::{
-    ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart4,
-    ErasureObjectsErasureMultipart5, ErasureObjectsErasureMultipart6,
-    ErasureObjectsErasureMultipart8,
-};
-use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{CopySpec, ListUploadsArgs, ObjectLayer, PartRef, PartsPage, UploadRef};
-use s3lite_service_core::cmd::ObjectIO;
-use s3lite_types::cmd::{CompletePart, ObjectInfo};
-use base64::Engine as _;
+use crate::env::*;
 use s3lite_ctx::Ctx;
 
 const MIB: usize = 1024 * 1024;
