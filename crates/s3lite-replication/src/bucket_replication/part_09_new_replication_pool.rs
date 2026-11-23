@@ -9,8 +9,8 @@ use super::*;
 
 /// A bounded queue of the pool. The receiving end is shared: a supervised worker that restarts takes it up again.
 pub struct SharedQueue<T> {
-    pub(super) sender: tokio::sync::mpsc::Sender<T>,
-    pub(super) receiver: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<T>>>,
+    pub sender: tokio::sync::mpsc::Sender<T>,
+    pub receiver: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<T>>>,
 }
 
 impl<T> SharedQueue<T> {
@@ -22,7 +22,7 @@ impl<T> SharedQueue<T> {
 
 /// The kinds of workers of the pool.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum WorkerKind {
+pub enum WorkerKind {
     /// The workers of the objects and deletes of the regular queue.
     Standard,
     /// The static workers of the large objects.
@@ -75,7 +75,7 @@ fn capped(workers: usize, max_workers: usize) -> usize {
 }
 
 /// NewReplicationPool creates a pool of replication workers of specified size
-pub(crate) fn new_replication_pool(ctx: Ctx, object_layer: Arc<dyn ObjectLayer>, options: ReplicationPoolOpts, stats: Arc<ReplicationStats>, app: &'static AppState) -> Arc<ReplicationPool> {
+pub fn new_replication_pool(ctx: Ctx, object_layer: Arc<dyn ObjectLayer>, options: ReplicationPoolOpts, stats: Arc<ReplicationStats>, app: &'static AppState) -> Arc<ReplicationPool> {
     let sizing = PoolSizing::of(&options);
     let pool = Arc::new_cyclic(|me| ReplicationPool::new(ctx.clone(), object_layer.clone(), &sizing, stats, app, me.clone()));
     pool.resize_lrg_workers(sizing.max_l_workers, 0);
@@ -127,7 +127,7 @@ impl ReplicationPool {
 
     /// AddMRFWorker adds a pending/failed replication worker to handle requests that could not be queued
     /// to the other workers
-    pub(crate) async fn add_mrf_worker(self: Arc<Self>) {
+    pub async fn add_mrf_worker(self: Arc<Self>) {
         let (input, tracker) = (self.mrf_replica.receiver.clone(), self.active_mrf_workers.clone());
         self.run_worker(WorkerKind::Mrf, input, tracker).await;
     }
@@ -177,22 +177,22 @@ impl ReplicationPool {
     /// ResizeLrgWorkers sets replication workers pool for large transfers(>=128MiB) to new size.
     /// checkOld can be set to an expected value.
     /// If the worker count changed
-    pub(crate) fn resize_lrg_workers(self: &Arc<Self>, size: usize, check_old: usize) {
+    pub fn resize_lrg_workers(self: &Arc<Self>, size: usize, check_old: usize) {
         self.resize_pool(WorkerKind::Large, size, check_old);
     }
 
     /// ActiveWorkers returns the number of active workers handling replication traffic.
-    pub(crate) fn active_workers(&self) -> usize {
+    pub fn active_workers(&self) -> usize {
         self.active_workers.load(Ordering::SeqCst) as usize
     }
 
     /// ActiveMRFWorkers returns the number of active workers handling replication failures.
-    pub(crate) fn active_mrf_workers(&self) -> usize {
+    pub fn active_mrf_workers(&self) -> usize {
         self.active_mrf_workers.load(Ordering::SeqCst) as usize
     }
 
     /// ActiveLrgWorkers returns the number of active workers handling traffic > 128MiB object size.
-    pub(crate) fn active_lrg_workers(&self) -> usize {
+    pub fn active_lrg_workers(&self) -> usize {
         self.active_lrg_workers.load(Ordering::SeqCst) as usize
     }
 
@@ -230,7 +230,7 @@ impl ReplicationPool {
     }
 
     /// ResizeWorkerPriority sets replication failed workers pool size
-    pub(crate) fn resize_worker_priority(self: &Arc<Self>, pri: &str, max_workers: usize, max_l_workers: usize) {
+    pub fn resize_worker_priority(self: &Arc<Self>, pri: &str, max_workers: usize, max_l_workers: usize) {
         let (workers, mrf_workers) = {
             let _mu = self.mu.write();
             *self.priority.write() = pri.to_string();
@@ -260,7 +260,7 @@ impl ReplicationPool {
     }
 
     /// ResizeFailedWorkers sets replication failed workers pool size
-    pub(crate) fn resize_failed_workers(self: &Arc<Self>, n: usize) {
+    pub fn resize_failed_workers(self: &Arc<Self>, n: usize) {
         let _mu = self.mu.write();
 
         while self.mrf_worker_size.load(Ordering::SeqCst) < n {
@@ -277,6 +277,6 @@ impl ReplicationPool {
 }
 
 /// Receiver of one worker queue, shared between the restarts of a supervised worker.
-pub(crate) type ReplWorkerRx = Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>;
+pub type ReplWorkerRx = Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>;
 
 pub use s3lite_types::reloc::replication::MIN_LARGE_OBJ_SIZE;

@@ -15,7 +15,7 @@ pub trait ActiveWorkerStatUpdate {
 
 impl ActiveWorkerStatUpdate for ActiveWorkerStat {
     fn update(&mut self, replication: &ReplState) {
-        let curr = replication.pool_now().map_or(0, |pool| pool.active_workers() as i32);
+        let curr = replication.replication_pool.get_non_blocking().map_or(0, |pool| pool.active_workers() as i32);
         self.update_from(curr);
     }
 }
@@ -36,7 +36,7 @@ pub struct QueueCache {
     pub rw_mutex: RWMutex<QueueCacheData>, // mutex for queue stats
 }
 
-pub(crate) fn new_queue_cache() -> QueueCache {
+pub fn new_queue_cache() -> QueueCache {
     QueueCache {
         rw_mutex: RWMutex::new(QueueCacheData {
             bucket_stats: HashMap::new(),
@@ -66,7 +66,7 @@ impl QueueCache {
         }
     }
 
-    pub(crate) fn get_site_stats(&self) -> InQueueMetric {
+    pub fn get_site_stats(&self) -> InQueueMetric {
         let queue_cache = self.rw_mutex.read();
         let site_stats = &queue_cache.sr_queue_stats;
         InQueueMetric {
@@ -85,7 +85,7 @@ pub struct InQueueStats {
     pub hist_bytes: RunningStat,
 }
 
-pub(crate) fn new_in_queue_stats() -> InQueueStats {
+pub fn new_in_queue_stats() -> InQueueStats {
     InQueueStats {
         now_bytes: AtomicI64::new(0),
         now_count: AtomicI64::new(0),

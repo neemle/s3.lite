@@ -18,7 +18,7 @@ enum MrfEvent {
 }
 
 /// Sends the item unless the context is canceled first. Returns whether it was sent.
-pub(super) async fn send_unless_canceled<T>(channel: &tokio::sync::mpsc::Sender<T>, item: T, ctx: &Ctx) -> bool {
+pub async fn send_unless_canceled<T>(channel: &tokio::sync::mpsc::Sender<T>, item: T, ctx: &Ctx) -> bool {
     tokio::select! {
         _ = channel.send(item) => true,
         _ = ctx.cancelled() => false,
@@ -26,7 +26,7 @@ pub(super) async fn send_unless_canceled<T>(channel: &tokio::sync::mpsc::Sender<
 }
 
 impl ReplicationPool {
-    pub(crate) async fn persist_mrf(self: Arc<Self>) {
+    pub async fn persist_mrf(self: Arc<Self>) {
         let mut entries: HashMap<String, MRFReplicateEntry> = HashMap::new();
         let save_timer = tokio::time::sleep(MRF_SAVE_INTERVAL);
         tokio::pin!(save_timer);
@@ -82,7 +82,7 @@ impl ReplicationPool {
         *entries = HashMap::new();
     }
 
-    pub(crate) fn queue_mrf_save(&self, entry: MRFReplicateEntry) {
+    pub fn queue_mrf_save(&self, entry: MRFReplicateEntry) {
         if entry.retry_count > MRF_RETRY_LIMIT {
             // let scanner catch up if retry count exceeded
             self.stats.mrf_stats.total_dropped_count.fetch_add(1, Ordering::SeqCst);
@@ -112,7 +112,7 @@ impl ReplicationPool {
         (self.obj_layer.sys_dirs().meta().to_string(), path_join(&[&REPLICATION_MRF_DIR, &file]))
     }
 
-    pub(crate) async fn persist_to_drive(&self, ctx: &Ctx, entries: MRFReplicateEntries) {
+    pub async fn persist_to_drive(&self, ctx: &Ctx, entries: MRFReplicateEntries) {
         // TODO(port): io.Pipe + msgp.Writer goroutine replaced by an in-memory buffer (4-byte header + msgpack body).
         let new_reader = || -> std::io::Cursor<Vec<u8>> {
             // Initialize MRF meta header.
@@ -201,7 +201,7 @@ impl ReplicationPool {
         Ok(parsed)
     }
 
-    pub(crate) async fn process_mrf(self: Arc<Self>) {
+    pub async fn process_mrf(self: Arc<Self>) {
         let queue_timer = tokio::time::sleep(MRF_QUEUE_INTERVAL);
         tokio::pin!(queue_timer);
         loop {

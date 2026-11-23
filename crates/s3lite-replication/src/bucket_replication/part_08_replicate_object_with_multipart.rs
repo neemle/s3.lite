@@ -43,13 +43,13 @@ impl DeletedObjectReplicationInfo {
     }
 
     /// The version the delete is about: the delete marker it creates, else the version it purges.
-    pub(crate) fn version_id(&self) -> String {
+    pub fn version_id(&self) -> String {
         let removed = &self.deleted_object;
         if removed.delete_marker_version_id.is_empty() { removed.version_id.clone() } else { removed.delete_marker_version_id.clone() }
     }
 
     /// The object as the notifications about the delete name it.
-    pub(crate) fn marker_info(&self) -> ObjectInfo {
+    pub fn marker_info(&self) -> ObjectInfo {
         ObjectInfo {
             bucket: self.bucket.clone(),
             name: self.deleted_object.object_name.clone(),
@@ -63,17 +63,17 @@ impl DeletedObjectReplicationInfo {
 /// creationState is the outcome of re-reading a queued delete-marker creation
 /// against the source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) struct CreationState(pub i32);
+pub struct CreationState(pub i32);
 
-pub(crate) const CREATION_CURRENT: CreationState = CreationState(0);
-pub(crate) const CREATION_STALE: CreationState = CreationState(1);
-pub(crate) const CREATION_UNVERIFIED: CreationState = CreationState(2);
+pub const CREATION_CURRENT: CreationState = CreationState(0);
+pub const CREATION_STALE: CreationState = CreationState(1);
+pub const CREATION_UNVERIFIED: CreationState = CreationState(2);
 
 /// deleteMarkerCreationState re-reads the marker a queued creation task refers
 /// to. The version being absent, no longer a marker, or under a version purge
 /// makes the creation stale. A failed read is not absence: the caller retries
 /// later instead of guessing.
-pub(crate) async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> CreationState {
+pub async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> CreationState {
     let res = object_api.get_object_info(ctx, &dobj.bucket, &dobj.deleted_object.object_name, ObjectOptions {
         version_id: dobj.deleted_object.delete_marker_version_id.clone(),
         versioned: buckets.bucket_versioning_sys.prefix_enabled(&dobj.bucket, &dobj.deleted_object.object_name).await,
@@ -99,7 +99,7 @@ pub(crate) async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &C
 }
 
 /// Purge metadata uses COMPLETE; operation statistics and audit use COMPLETED.
-pub(crate) fn purge_replication_status(status: VersionPurgeStatusType) -> replication::StatusType {
+pub fn purge_replication_status(status: VersionPurgeStatusType) -> replication::StatusType {
     if replication::StatusType(status.0.clone()) == *replication::COMPLETED_LEGACY {
         return replication::COMPLETED.clone();
     }
@@ -108,7 +108,7 @@ pub(crate) fn purge_replication_status(status: VersionPurgeStatusType) -> replic
 
 impl DeletedObjectReplicationInfo {
     /// ToMRFEntry returns the relevant info needed by MRF
-    pub(crate) fn to_mrf_entry(&self) -> MRFReplicateEntry {
+    pub fn to_mrf_entry(&self) -> MRFReplicateEntry {
         MRFReplicateEntry {
             bucket: self.bucket.clone(),
             object: self.deleted_object.object_name.clone(),
@@ -120,23 +120,23 @@ impl DeletedObjectReplicationInfo {
 }
 
 // Replication specific APIName
-pub(crate) const REPLICATE_OBJECT_API: &str = "ReplicateObject";
-pub(crate) const REPLICATE_DELETE_API: &str = "ReplicateDelete";
+pub const REPLICATE_OBJECT_API: &str = "ReplicateObject";
+pub const REPLICATE_DELETE_API: &str = "ReplicateDelete";
 
 /// ReplicateExisting - audit trail for existing objects replication
-pub(crate) const REPLICATE_EXISTING: &str = "replicate:existing";
+pub const REPLICATE_EXISTING: &str = "replicate:existing";
 /// ReplicateExistingDelete - audit trail for delete replication triggered for existing delete markers
-pub(crate) const REPLICATE_EXISTING_DELETE: &str = "replicate:existing:delete";
+pub const REPLICATE_EXISTING_DELETE: &str = "replicate:existing:delete";
 
 /// ReplicateMRF - audit trail for replication from Most Recent Failures (MRF) queue
-pub(crate) const REPLICATE_MRF: &str = "replicate:mrf";
+pub const REPLICATE_MRF: &str = "replicate:mrf";
 /// ReplicateIncomingDelete - audit trail of inline replication of deletes.
 pub const REPLICATE_INCOMING_DELETE: &str = "replicate:incoming:delete";
 
 /// ReplicateHeal - audit trail for healing of failed/pending replications
-pub(crate) const REPLICATE_HEAL: &str = "replicate:heal";
+pub const REPLICATE_HEAL: &str = "replicate:heal";
 /// ReplicateHealDelete - audit trail of healing of failed/pending delete replications.
-pub(crate) const REPLICATE_HEAL_DELETE: &str = "replicate:heal:delete";
+pub const REPLICATE_HEAL_DELETE: &str = "replicate:heal:delete";
 
 
 
@@ -210,19 +210,19 @@ impl ReplicationWorkerOperation for DeletedObjectReplicationInfo {
 }
 
 /// WorkerMinLimit min number of workers per node for "slow" mode
-pub(crate) const WORKER_MIN_LIMIT: usize = 50;
+pub const WORKER_MIN_LIMIT: usize = 50;
 
 /// WorkerAutoDefault is default number of workers for "auto" mode
-pub(crate) const WORKER_AUTO_DEFAULT: usize = 100;
+pub const WORKER_AUTO_DEFAULT: usize = 100;
 
 /// MRFWorkerMaxLimit max number of mrf workers per node for "fast" mode
-pub(crate) const MRF_WORKER_MAX_LIMIT: usize = 8;
+pub const MRF_WORKER_MAX_LIMIT: usize = 8;
 
 /// MRFWorkerMinLimit min number of mrf workers per node for "slow" mode
-pub(crate) const MRF_WORKER_MIN_LIMIT: usize = 2;
+pub const MRF_WORKER_MIN_LIMIT: usize = 2;
 
 /// MRFWorkerAutoDefault is default number of mrf workers for "auto" mode
-pub(crate) const MRF_WORKER_AUTO_DEFAULT: usize = 4;
+pub const MRF_WORKER_AUTO_DEFAULT: usize = 4;
 
 
 

@@ -24,14 +24,14 @@ pub struct BucketReplicationResyncStatus {
 }
 
 impl BucketReplicationResyncStatus {
-    pub(crate) fn clone_tgt_stats(&self) -> HashMap<String, TargetReplicationResyncStatus> {
+    pub fn clone_tgt_stats(&self) -> HashMap<String, TargetReplicationResyncStatus> {
         let mut statuses: HashMap<String, TargetReplicationResyncStatus> = HashMap::new();
         statuses.extend(self.targets_map.iter().map(|(k, status)| (k.clone(), status.clone())));
         statuses
     }
 }
 
-pub(crate) fn new_bucket_resync_status(_bucket: &str) -> BucketReplicationResyncStatus {
+pub fn new_bucket_resync_status(_bucket: &str) -> BucketReplicationResyncStatus {
     BucketReplicationResyncStatus {
         targets_map: HashMap::new(),
         version: RESYNC_META_VERSION,
@@ -39,10 +39,10 @@ pub(crate) fn new_bucket_resync_status(_bucket: &str) -> BucketReplicationResync
     }
 }
 
-pub(crate) static CONTENT_RANGE_REGEXP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\*)").unwrap());
+pub static CONTENT_RANGE_REGEXP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\*)").unwrap());
 
 /// parse size from content-range header
-pub(crate) fn parse_size_from_content_range(headers: &::http::HeaderMap) -> Result<i64> {
+pub fn parse_size_from_content_range(headers: &::http::HeaderMap) -> Result<i64> {
     let cr = xhttp::hdr::get(headers, xhttp::CONTENT_RANGE);
     if cr.is_empty() {
         return Err(anyhow!("Content-Range not set"));
@@ -65,10 +65,10 @@ pub fn extract_replicate_diff_opts(query: &url::Values) -> admin_types::ReplDiff
     options
 }
 
-pub(crate) static REPLICATION_MRF_DIR: LazyLock<String> = LazyLock::new(|| format!("{}{}{}{}{}", BUCKET_META_PREFIX, SLASH_SEPARATOR, REPLICATION_DIR, SLASH_SEPARATOR, "mrf"));
-pub(crate) const MRF_META_FORMAT: i32 = 1;
-pub(crate) const MRF_META_VERSION_V1: i32 = 1;
-pub(crate) const MRF_META_VERSION: i32 = MRF_META_VERSION_V1;
+pub static REPLICATION_MRF_DIR: LazyLock<String> = LazyLock::new(|| format!("{}{}{}{}{}", BUCKET_META_PREFIX, SLASH_SEPARATOR, REPLICATION_DIR, SLASH_SEPARATOR, "mrf"));
+pub const MRF_META_FORMAT: i32 = 1;
+pub const MRF_META_VERSION_V1: i32 = 1;
+pub const MRF_META_VERSION: i32 = MRF_META_VERSION_V1;
 
 /// MRFReplicateEntry mrf entry to save to disk
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

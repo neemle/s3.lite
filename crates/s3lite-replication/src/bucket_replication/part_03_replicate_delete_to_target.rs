@@ -10,7 +10,7 @@ use crate::internal::http as xhttp;
 use super::*;
 
 /// Replication of one delete (a delete marker or a version purge) to one remote target.
-pub(crate) struct TargetDeletion<'a> {
+pub struct TargetDeletion<'a> {
     app: &'static AppState,
     ctx: &'a Ctx,
     deletion: &'a DeletedObjectReplicationInfo,
@@ -158,7 +158,7 @@ impl<'a> TargetDeletion<'a> {
 }
 
 /// Whether the target answered that the version is missing, or that its drives are short of quorum; the replication goes on all the same.
-pub(super) fn target_lacks_version(error: &Error) -> bool {
+pub fn target_lacks_version(error: &Error) -> bool {
     is_err_object_not_found(error) || is_err_version_not_found(error) || is_err_read_quorum(error) || is_err_write_quorum(error)
 }
 
@@ -166,7 +166,7 @@ pub(super) fn target_lacks_version(error: &Error) -> bool {
 /// case (the object keeps `content-type`, the replication code writes `Content-Type`) goes first. HTTP header names
 /// are case-insensitive, so two spellings would be sent as two values and the target refuses the request with
 /// `duplicate header: content-type`.
-pub(super) fn set_header_once(metadata: &mut HashMap<String, String>, name: &str, value: String) {
+pub fn set_header_once(metadata: &mut HashMap<String, String>, name: &str, value: String) {
     metadata.retain(|k, _| !k.eq_ignore_ascii_case(name));
     metadata.insert(name.to_string(), value);
 }
@@ -204,7 +204,7 @@ fn is_copied_metadata(key: &str) -> bool {
 }
 
 // time.RFC3339Nano formatting (UTC) helper
-pub(super) fn rfc3339_nano(timestamp: &Timestamp) -> String {
+pub fn rfc3339_nano(timestamp: &Timestamp) -> String {
     // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
     let formatted = timestamp.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
     match formatted.find('.') {
@@ -216,4 +216,4 @@ pub(super) fn rfc3339_nano(timestamp: &Timestamp) -> String {
     }
 }
 
-pub(crate) const REPLICATE_METADATA: ReplicationAction = ReplicationAction("metadata");
+pub const REPLICATE_METADATA: ReplicationAction = ReplicationAction("metadata");

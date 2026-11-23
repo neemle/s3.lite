@@ -318,7 +318,7 @@ impl DeleteReplication {
 }
 
 // Adapter for Go's nil-tolerant isErrXxx(err) helpers: applies the Rust `fn(&Error) -> bool` predicate to an optional error.
-pub(super) fn serr_is(f: fn(&Error) -> bool, serr: &Option<Error>) -> bool {
+pub fn serr_is(f: fn(&Error) -> bool, serr: &Option<Error>) -> bool {
     match serr {
         Some(error) => f(error),
         None => false,

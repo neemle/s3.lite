@@ -19,7 +19,7 @@ impl ReplicatedInfos {
 
     /// ReplicationAttempted returns true if replication was attempted on any of the targets for the object version
     /// queued
-    pub(crate) fn replication_resynced(&self) -> bool {
+    pub fn replication_resynced(&self) -> bool {
         for target in self.targets.iter() {
             if target.empty() || !target.replication_resynced {
                 continue;
@@ -29,7 +29,7 @@ impl ReplicatedInfos {
         false
     }
 
-    pub(crate) fn replication_status_internal(&self) -> String {
+    pub fn replication_status_internal(&self) -> String {
         let mut status = String::new();
         for target in self.targets.iter() {
             if target.empty() {
@@ -40,7 +40,7 @@ impl ReplicatedInfos {
         status
     }
 
-    pub(crate) fn replication_status(&self) -> replication::StatusType {
+    pub fn replication_status(&self) -> replication::StatusType {
         if self.targets.is_empty() {
             return replication::StatusType("".to_string());
         }
@@ -76,7 +76,7 @@ impl ReplicatedInfos {
         replication::VERSION_PURGE_PENDING.clone()
     }
 
-    pub(crate) fn version_purge_status_internal(&self) -> String {
+    pub fn version_purge_status_internal(&self) -> String {
         let mut status = String::new();
         for target in self.targets.iter() {
             if target.empty() {
@@ -106,7 +106,7 @@ impl ReplicatedInfos {
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
 /// ReplicateDecision struct
-pub(crate) fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) -> (ReplicateDecision, Option<Error>) {
+pub fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) -> (ReplicateDecision, Option<Error>) {
     let mut decision = ReplicateDecision {
         targets_map: HashMap::new(),
     };
@@ -134,7 +134,7 @@ pub(crate) fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) ->
 
 // Replicate decision failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum ReplicateDecisionError {
+pub enum ReplicateDecisionError {
     #[error("ReplicateDecision has invalid format")]
     InvalidFormat,
 }

@@ -30,7 +30,7 @@ impl ReplicationStateTargetState for ReplicationState {
 }
 
 /// getReplicationState returns replication state using target replicated info for the targets
-pub(crate) fn get_replication_state(rinfos: &ReplicatedInfos, prev_state: &ReplicationState, _v_id: &str) -> ReplicationState {
+pub fn get_replication_state(rinfos: &ReplicatedInfos, prev_state: &ReplicationState, _v_id: &str) -> ReplicationState {
     let mut rs = ReplicationState {
         replicate_decision_str: prev_state.replicate_decision_str.clone(),
         reset_statuses_map: prev_state.reset_statuses_map.clone(),
@@ -59,7 +59,7 @@ pub(crate) fn get_replication_state(rinfos: &ReplicatedInfos, prev_state: &Repli
 }
 
 /// getHealReplicateObjectInfo returns info needed by heal replication in ReplicateObjectInfo
-pub(crate) async fn get_heal_replicate_object_info(app: &'static AppState, oi: ObjectInfo, rcfg: &ReplicationConfig) -> ReplicateObjectInfo {
+pub async fn get_heal_replicate_object_info(app: &'static AppState, oi: ObjectInfo, rcfg: &ReplicationConfig) -> ReplicateObjectInfo {
     HealCandidate::new(app, oi, rcfg).info().await
 }
 
@@ -226,9 +226,9 @@ pub struct ReplicationResyncer {
     pub app: &'static AppState,
 }
 
-pub(crate) const REPLICATION_DIR: &str = ".replication";
-pub(crate) const RESYNC_FILE_NAME: &str = "resync.bin";
-pub(crate) const RESYNC_META_FORMAT: i32 = 1;
-pub(crate) const RESYNC_META_VERSION_V1: i32 = 1;
-pub(crate) const RESYNC_META_VERSION: i32 = RESYNC_META_VERSION_V1;
+pub const REPLICATION_DIR: &str = ".replication";
+pub const RESYNC_FILE_NAME: &str = "resync.bin";
+pub const RESYNC_META_FORMAT: i32 = 1;
+pub const RESYNC_META_VERSION_V1: i32 = 1;
+pub const RESYNC_META_VERSION: i32 = RESYNC_META_VERSION_V1;
 

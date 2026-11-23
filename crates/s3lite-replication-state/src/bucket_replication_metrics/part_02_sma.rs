@@ -18,7 +18,7 @@ pub struct ProxyStatsCache {
     pub rw_mutex: RWMutex<ProxyStatsCacheData>, // mutex for proxy stats
 }
 
-pub(crate) fn new_proxy_stats_cache() -> ProxyStatsCache {
+pub fn new_proxy_stats_cache() -> ProxyStatsCache {
     ProxyStatsCache {
         rw_mutex: RWMutex::new(ProxyStatsCacheData {
             bucket_stats: HashMap::new(),
@@ -77,7 +77,7 @@ impl ProxyStatsCache {
         }
     }
 
-    pub(crate) fn get_site_stats(&self) -> ProxyMetric {
+    pub fn get_site_stats(&self) -> ProxyMetric {
         let proxy_cache = self.rw_mutex.read();
         let site_stats = &proxy_cache.sr_proxy_stats;
         ProxyMetric {

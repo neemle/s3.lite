@@ -60,7 +60,7 @@ impl BucketTargetSys {
         Ok(())
     }
 
-    pub(crate) fn mark_refresh_in_progress(&self, _bucket: &str, arn: &str) {
+    pub fn mark_refresh_in_progress(&self, _bucket: &str, arn: &str) {
         let _guard = self.a_mutex.write();
         let mut errs_map = self.arn_errs_map.lock();
         if !errs_map.contains_key(arn) {
@@ -68,19 +68,19 @@ impl BucketTargetSys {
         }
     }
 
-    pub(crate) fn mark_refresh_done(&self, _bucket: &str, arn: &str) {
+    pub fn mark_refresh_done(&self, _bucket: &str, arn: &str) {
         let _guard = self.a_mutex.write();
         if let Some(errs) = self.arn_errs_map.lock().get_mut(arn) {
             errs.update_in_progress = false;
         }
     }
 
-    pub(crate) fn is_reloading_target(&self, _bucket: &str, arn: &str) -> bool {
+    pub fn is_reloading_target(&self, _bucket: &str, arn: &str) -> bool {
         let _guard = self.a_mutex.read();
         self.arn_errs_map.lock().get(arn).is_some_and(|errs| errs.update_in_progress)
     }
 
-    pub(crate) fn inc_target_err(&self, _bucket: &str, arn: &str) {
+    pub fn inc_target_err(&self, _bucket: &str, arn: &str) {
         let _guard = self.a_mutex.write();
         if let Some(errs) = self.arn_errs_map.lock().get_mut(arn) {
             errs.count += 1;
@@ -234,7 +234,7 @@ impl BucketTargetSys {
     }
 
     /// Returns a S3 client Client configured to access remote host described in replication target config.
-    pub(crate) fn build_remote_target_client(&self, target_config: &admin_types::BucketTarget) -> Result<TargetClient> {
+    pub fn build_remote_target_client(&self, target_config: &admin_types::BucketTarget) -> Result<TargetClient> {
         let config = target_config.credentials.clone();
         let creds = credentials::new_static_v4(&config.access_key, &config.secret_key, "");
 
@@ -310,7 +310,7 @@ impl BucketTargetSys {
 }
 
 /// generate ARN that is unique to this target type
-pub(crate) fn generate_arn(target: &admin_types::BucketTarget, depl_id: &str) -> String {
+pub fn generate_arn(target: &admin_types::BucketTarget, depl_id: &str) -> String {
     let uuid = if depl_id.is_empty() { must_get_uuid() } else { depl_id.to_string() };
     let arn = admin_types::ARN {
         type_: target.type_.clone(),

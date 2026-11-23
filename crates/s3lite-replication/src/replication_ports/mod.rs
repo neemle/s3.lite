@@ -4,10 +4,8 @@
 #![warn(unused_must_use)]
 use super::*;
 
-mod bucket_targets_impl;
 mod replication_pool_impl;
-mod replication_stats_impl;
 mod slots;
 pub use slots::*;
 
-s3lite_service_core::impl_hub_any!(BucketTargetSys, ReplicationStats, ReplicationPool);
+s3lite_service_core::impl_hub_any!(ReplicationPool);

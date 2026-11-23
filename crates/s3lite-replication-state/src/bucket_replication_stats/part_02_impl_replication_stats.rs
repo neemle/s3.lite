@@ -56,7 +56,7 @@ impl ReplicationStats {
         Some(buckets_replication_stats)
     }
 
-    pub(crate) fn calculate_bucket_replication_stats(&self, bucket: &str, bucket_stats: Vec<BucketStats>) -> BucketStats {
+    pub fn calculate_bucket_replication_stats(&self, bucket: &str, bucket_stats: Vec<BucketStats>) -> BucketStats {
         // if r == nil { return BucketStats{ReplicationStats: BucketReplicationStats{Stats: make(..)}, QueueStats: ReplicationQueueStats{}, ProxyStats: ProxyMetric{}} }
         let mut queue_stats = ReplicationQueueStats::default();
         for stat in &bucket_stats {
@@ -125,7 +125,7 @@ impl ReplicationStats {
         self.calculate_bucket_replication_stats(bucket, bucket_stats)
     }
 
-    pub(crate) fn inc_q(&self, bucket: &str, size: i64, _is_delete_repl: bool, _op_type: replication::Type) {
+    pub fn inc_q(&self, bucket: &str, size: i64, _is_delete_repl: bool, _op_type: replication::Type) {
         let mut queue = self.q_cache.rw_mutex.write();
         {
             let stats = queue.bucket_stats.entry(bucket.to_string()).or_insert_with(new_in_queue_stats);
@@ -136,7 +136,7 @@ impl ReplicationStats {
         queue.sr_queue_stats.now_count.fetch_add(1, Ordering::SeqCst);
     }
 
-    pub(crate) fn dec_q(&self, bucket: &str, size: i64, _is_del_marker: bool, _op_type: replication::Type) {
+    pub fn dec_q(&self, bucket: &str, size: i64, _is_del_marker: bool, _op_type: replication::Type) {
         let mut queue = self.q_cache.rw_mutex.write();
         {
             let stats = queue.bucket_stats.entry(bucket.to_string()).or_insert_with(new_in_queue_stats);

@@ -90,7 +90,7 @@ impl ReplicationStats {
     }
 
     // ActiveWorkers returns worker stats
-    pub(crate) fn active_workers(&self) -> ActiveWorkerStat {
+    pub fn active_workers(&self) -> ActiveWorkerStat {
         // if r == nil { return ActiveWorkerStat{} }
         let _g = self.wlock.read();
         let w = self.workers.lock().get();
@@ -102,7 +102,7 @@ impl ReplicationStats {
         }
     }
 
-    pub(crate) async fn collect_worker_metrics(&self, ctx: &Ctx) {
+    pub async fn collect_worker_metrics(&self, ctx: &Ctx) {
         // if r == nil { return }
         loop {
             let mut timer = self.w_timer.lock().await;
@@ -118,7 +118,7 @@ impl ReplicationStats {
         }
     }
 
-    pub(crate) async fn collect_queue_metrics(&self, ctx: &Ctx) {
+    pub async fn collect_queue_metrics(&self, ctx: &Ctx) {
         // if r == nil { return }
 
         loop {
@@ -153,13 +153,13 @@ impl ReplicationStats {
         self.sr_update_replica_stat(n);
     }
 
-    pub(crate) fn sr_update_replica_stat(&self, size: i64) {
+    pub fn sr_update_replica_stat(&self, size: i64) {
         // if r == nil { return }
         self.sr_stats.replica_size.fetch_add(size, Ordering::SeqCst);
         self.sr_stats.replica_count.fetch_add(1, Ordering::SeqCst);
     }
 
-    pub(crate) async fn sr_update(&self, sr: ReplStat) {
+    pub async fn sr_update(&self, sr: ReplStat) {
         if let Ok(d_id) = self.app.repl.site_replication_sys.get_depl_id_for_endpoint(&sr.endpoint()) {
             self.sr_stats.update(&sr, &d_id);
         }
@@ -250,7 +250,7 @@ impl ReplicationStats {
 }
 
 // NewReplicationStats initialize in-memory replication statistics
-pub(crate) fn new_replication_stats(app: &'static AppState, ctx: &Ctx, _object_api: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
+pub fn new_replication_stats(app: &'static AppState, ctx: &Ctx, _object_api: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
     let rs = ReplicationStats {
         app,
         cache: (),
