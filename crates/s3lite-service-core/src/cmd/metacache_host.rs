@@ -57,7 +57,7 @@ impl MetacacheHost for RootMetacacheHost {
         // Check if bucket is object locked.
         let rcfg = self.app.buckets.bucket_object_lock_sys.get_value(bucket).await.ok();
         let repl_cfg = self.app.buckets.bucket_metadata_sys.get_replication_config(ctx, bucket).await.ok().map(|r| (*r.0).clone());
-        let tgts = self.app.repl.bucket_target_sys.list_bucket_targets(ctx, bucket).ok();
+        let tgts = self.app.repl.bucket_target_sys.clone().and_then(|registry| registry.list_bucket_targets(ctx, bucket).ok());
         BucketListingMeta {
             lifecycle: lc,
             versioning: vc,

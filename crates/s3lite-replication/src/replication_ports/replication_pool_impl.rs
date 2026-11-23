@@ -7,15 +7,15 @@ use s3lite_ctx::Ctx;
 use std::sync::Arc;
 
 #[async_trait::async_trait]
-impl ReplicationScheduling for ReplicationPool {
+impl ReplicationScheduling for ReplicationSchedulingService {
     async fn enqueue_replication_heal(&self, ctx: &Ctx, oi: ObjectInfo, rcfg: ReplicationConfig, retry_count: i32) -> ReplicateObjectInfo {
-        enqueue_replication_heal_in(self.app, ctx, oi, rcfg, retry_count).await
+        enqueue_replication_heal_in(self.0, ctx, oi, rcfg, retry_count).await
     }
     fn with_ilm_expiry_replication(&self, ctx: &Ctx, options: &mut ObjectOptions, bucket: &str, object: &str) {
-        with_ilm_expiry_replication_in(self.app, ctx, options, bucket, object)
+        with_ilm_expiry_replication_in(self.0, ctx, options, bucket, object)
     }
     fn schedule_ilm_expiry_replication(&self, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, source: &ObjectInfo, dobj: &ObjectInfo) {
-        schedule_ilm_expiry_replication_task(self.app, ctx, obj_api, source, dobj)
+        schedule_ilm_expiry_replication_task(self.0, ctx, obj_api, source, dobj)
     }
 }
 

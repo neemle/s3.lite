@@ -56,7 +56,7 @@ async fn attach_replication(app: &'static AppState, ctx: &Ctx, cache: &mut DataU
     if !replication_config.has_active_rules("", true) {
         return;
     }
-    if let Ok(targets) = app.repl.bucket_target_sys.list_bucket_targets(ctx, &cache.info.name) {
+    if let Some(targets) = app.repl.bucket_target_sys.clone().and_then(|registry| registry.list_bucket_targets(ctx, &cache.info.name).ok()) {
         cache.info.replication = ReplicationConfig { config: Some((*replication_config).clone()), remotes: Some(targets) };
     }
 }

@@ -57,6 +57,7 @@ fn the_expiry_options_carry_the_replication_evaluator_of_the_delete() {
     let mut options = ObjectOptions { versioned: true, ..Default::default() };
     assert!(options.eval_metadata_fn.is_none());
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    install_replication_scheduling(app);
     with_ilm_expiry_replication(app, &Ctx::background(), &mut options, "b", "k");
     assert!(options.eval_metadata_fn.is_some(), "DeleteObject decides the replication of the expiry under the object lock");
 }

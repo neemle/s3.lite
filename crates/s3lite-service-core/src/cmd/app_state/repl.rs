@@ -27,6 +27,8 @@ s3lite_state::state_struct! {
         /// Was `static globalReplicationStats`.
         pub replication_stats: Svc<dyn ReplicationStatsHandle> = Svc::new();
         /// Was `static globalBucketMonitor`.
+        /// The decisions of the ILM expiry paths and the queueing of the heal: installed with the replication background.
+        pub scheduling: Svc<dyn ReplicationScheduling> = Svc::new();
         pub bucket_monitor: Svc<bandwidth::Monitor> = Svc::new();
         /// Was `static globalBucketTargetSys`.
         pub bucket_target_sys: Svc<dyn BucketTargetsHandle> = Svc::new();

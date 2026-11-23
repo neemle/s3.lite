@@ -167,6 +167,7 @@ impl ReplicationPool {
 
 pub fn init_background_replication(app: &'static AppState, ctx: Ctx, object_api: Arc<dyn ObjectLayer>) {
     let stats = new_replication_stats(app, &ctx, object_api.clone());
+    install_replication_scheduling(app);
     let replication = &app.repl;
     let pool: Arc<dyn ReplicationPoolHandle> = new_replication_pool(ctx.clone(), object_api, app.cfg.api_config.get_replication_opts(), stats.clone(), app);
     replication.replication_pool.set(Some(pool));

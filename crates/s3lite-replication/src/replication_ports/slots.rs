@@ -41,3 +41,11 @@ impl ReplicationSlots for ReplState {
 pub fn concrete_replication_stats(replication: &ReplState) -> Arc<ReplicationStats> {
     replication.stats_now().expect("replication stats not initialised")
 }
+
+/// The ILM and heal hooks of the replication over a process state.
+pub struct ReplicationSchedulingService(pub &'static AppState);
+
+/// Installs the hooks the ILM expiry paths and the heal call (the replication background installs them too).
+pub fn install_replication_scheduling(app: &'static AppState) {
+    app.repl.scheduling.svc_set(Some(Arc::new(ReplicationSchedulingService(app))));
+}

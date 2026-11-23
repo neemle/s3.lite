@@ -40,28 +40,28 @@ pub trait ReplicationWorkers: Send + Sync {
 }
 
 /// Everything the pool offers, as the one object the process state holds; consumers upcast it to the narrow trait they need.
-pub trait ReplicationPoolHandle: HubAny + ReplicationScheduling + ReplicationResync + ReplicationBacklog + ReplicationWorkers + Send + Sync {}
+pub trait ReplicationPoolHandle: HubAny + ReplicationResync + ReplicationBacklog + ReplicationWorkers + Send + Sync {}
 
-impl<T: HubAny + ReplicationScheduling + ReplicationResync + ReplicationBacklog + ReplicationWorkers + Send + Sync> ReplicationPoolHandle for T {}
+impl<T: HubAny + ReplicationResync + ReplicationBacklog + ReplicationWorkers + Send + Sync> ReplicationPoolHandle for T {}
 
 /// queueReplicationHeal through the pool of the process state; a process without replication background answers the empty info.
 pub async fn enqueue_replication_heal(app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, rcfg: ReplicationConfig, retry_count: i32) -> ReplicateObjectInfo {
-    match app.repl.replication_pool.get_non_blocking() {
-        Some(pool) => pool.enqueue_replication_heal(ctx, oi, rcfg, retry_count).await,
+    match app.repl.scheduling.clone() {
+        Some(scheduling) => scheduling.enqueue_replication_heal(ctx, oi, rcfg, retry_count).await,
         None => ReplicateObjectInfo::default(),
     }
 }
 
 /// withILMExpiryReplication through the pool of the process state (nothing to decide without replication background).
 pub fn with_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, options: &mut ObjectOptions, bucket: &str, object: &str) {
-    if let Some(pool) = app.repl.replication_pool.get_non_blocking() {
-        pool.with_ilm_expiry_replication(ctx, options, bucket, object);
+    if let Some(scheduling) = app.repl.scheduling.clone() {
+        scheduling.with_ilm_expiry_replication(ctx, options, bucket, object);
     }
 }
 
 /// scheduleILMExpiryReplication through the pool of the process state (nothing to queue without replication background).
 pub fn schedule_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, source: &ObjectInfo, dobj: &ObjectInfo) {
-    if let Some(pool) = app.repl.replication_pool.get_non_blocking() {
-        pool.schedule_ilm_expiry_replication(ctx, obj_api, source, dobj);
+    if let Some(scheduling) = app.repl.scheduling.clone() {
+        scheduling.schedule_ilm_expiry_replication(ctx, obj_api, source, dobj);
     }
 }
