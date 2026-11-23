@@ -3,7 +3,14 @@ use std::collections::HashMap;
 use serde::Serialize;
 use crate::info::sys_config_procinfo_mem_info::mem_info;
 
-use super::*;
+use crate::info::collectors::get_cpu_freq_stats;
+use crate::info::impl_timed_action::NodeInfo;
+use crate::info::impl_timed_action_nodecommon::NodeCommon;
+use crate::info::proc_info::{
+    IOCountersStat, MemoryInfoStat, MemoryMapsStat, NumCtxSwitchesStat, PageFaultsStat,
+    ProcTimesStat,
+};
+use crate::info::sys_config::{CPU, CPUs, HostInfoStat, MemInfo, OSInfo};
 use super::sysroot::sys_path;
 /// ProcInfo contains current process's information.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -132,6 +132,24 @@
     9
    ]
   },
+  "crates/s3lite-replication-state/src/bucket_replication_metrics/queue_cache_constructors.rs": {
+   "branches": [
+    7,
+    7
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    13,
+    13
+   ],
+   "regions": [
+    13,
+    13
+   ]
+  },
   "crates/s3lite-replication-state/src/bucket_replication_metrics/queue_cache_data.rs": {
    "branches": [
     0,
@@ -148,24 +166,6 @@
    "regions": [
     3,
     3
-   ]
-  },
-  "crates/s3lite-replication-state/src/bucket_replication_metrics\\queue_cache_constructors.rs": {
-   "branches": [
-    7,
-    7
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    13,
-    13
-   ],
-   "regions": [
-    13,
-    13
    ]
   },
   "crates/s3lite-replication-state/src/bucket_replication_stats/mod.rs": {
@@ -258,6 +258,24 @@
     95
    ]
   },
+  "crates/s3lite-replication-state/src/bucket_replication_stats/replication_stats_construction.rs": {
+   "branches": [
+    4,
+    5
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "lines": [
+    21,
+    22
+   ],
+   "regions": [
+    25,
+    26
+   ]
+  },
   "crates/s3lite-replication-state/src/bucket_replication_stats/replication_stats_get_merge.rs": {
    "branches": [
     2,
@@ -292,24 +310,6 @@
    "regions": [
     12,
     14
-   ]
-  },
-  "crates/s3lite-replication-state/src/bucket_replication_stats\\replication_stats_construction.rs": {
-   "branches": [
-    4,
-    5
-   ],
-   "functions": [
-    6,
-    6
-   ],
-   "lines": [
-    21,
-    22
-   ],
-   "regions": [
-    25,
-    26
    ]
   },
   "crates/s3lite-replication-state/src/bucket_targets/arn_errs.rs": {
@@ -492,6 +492,24 @@
     1
    ]
   },
+  "crates/s3lite-replication-state/src/bucket_targets/target_probe_tests.rs": {
+   "branches": [
+    5,
+    8
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    13,
+    14
+   ],
+   "regions": [
+    21,
+    22
+   ]
+  },
   "crates/s3lite-replication-state/src/bucket_targets/url_health.rs": {
    "branches": [
     1,
@@ -508,24 +526,6 @@
    "regions": [
     19,
     19
-   ]
-  },
-  "crates/s3lite-replication-state/src/bucket_targets\\target_probe_tests.rs": {
-   "branches": [
-    5,
-    8
-   ],
-   "functions": [
-    7,
-    7
-   ],
-   "lines": [
-    13,
-    14
-   ],
-   "regions": [
-    21,
-    22
    ]
   }
  },

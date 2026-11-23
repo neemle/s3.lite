@@ -10,7 +10,13 @@ use crate::info::collectors_kauditd_running::cstr;
 use crate::info::collectors_kauditd_running::ethtool_ioctl;
 use std::io;
 
-use super::*;
+use crate::info::collectors::{
+    Res, SRV_NOT_INSTALLED, SRV_SE_LINUX, SYS_ERR_AUDIT_ENABLED, SYS_ERR_UPDATEDB_INSTALLED,
+    get_cpu_freq_stats, get_sys_config, get_sys_services, go_errno_text,
+};
+use crate::info::collectors_kauditd_running::{get_partitions, get_sys_errors};
+use crate::info::sys_config::{CPUFreqStats, Partition};
+use crate::info::sys_config_procinfo::{NetInfo, NetSettings, get_cp_us};
 impl Ethtool for IoctlSocket {
     fn drvinfo(&self, iface: &str) -> Res<EthtoolDrvinfo> {
         let mut di: EthtoolDrvinfo = unsafe { std::mem::zeroed() };

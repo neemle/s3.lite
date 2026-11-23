@@ -708,24 +708,6 @@
     45
    ]
   },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/multipart_scan_2.rs": {
-   "branches": [
-    9,
-    10
-   ],
-   "functions": [
-    3,
-    3
-   ],
-   "lines": [
-    24,
-    24
-   ],
-   "regions": [
-    39,
-    41
-   ]
-  },
   "crates/s3lite-multipart/src/erasure_multipart_listing/multipart_scan_set.rs": {
    "branches": [
     4,
@@ -742,6 +724,24 @@
    "regions": [
     18,
     19
+   ]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart_listing/multipart_scan_start.rs": {
+   "branches": [
+    9,
+    10
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    24,
+    24
+   ],
+   "regions": [
+    39,
+    41
    ]
   },
   "crates/s3lite-multipart/src/erasure_multipart_listing/scan_candidate.rs": {

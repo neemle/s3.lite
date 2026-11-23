@@ -352,20 +352,20 @@
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/target.rs": {
    "branches": [
-    4,
-    4
-   ],
-   "functions": [
     2,
     2
    ],
+   "functions": [
+    1,
+    1
+   ],
    "lines": [
-    24,
-    24
+    13,
+    13
    ],
    "regions": [
-    28,
-    28
+    15,
+    15
    ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/target_start_log.rs": {
@@ -384,6 +384,24 @@
    "regions": [
     11,
     11
+   ]
+  },
+  "crates/s3lite-logsink/src/internal/logger/target/http/http/target_stores.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    11,
+    11
+   ],
+   "regions": [
+    13,
+    13
    ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/kafka/kafka/config.rs": {

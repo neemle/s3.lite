@@ -1302,22 +1302,40 @@
     36
    ]
   },
-  "crates/s3lite-batch/src/batch_replicate_gen.rs": {
+  "crates/s3lite-batch/src/batch_replicate_gen/batch_job_replicate_credentials_gen.rs": {
    "branches": [
     0,
     0
    ],
    "functions": [
-    49,
-    49
+    39,
+    39
    ],
    "lines": [
-    200,
-    200
+    160,
+    160
    ],
    "regions": [
-    405,
-    414
+    325,
+    332
+   ]
+  },
+  "crates/s3lite-batch/src/batch_replicate_gen/batch_replicate_filter_gen.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    40,
+    40
+   ],
+   "regions": [
+    80,
+    82
    ]
   },
   "crates/s3lite-batch/src/batch_retry.rs": {

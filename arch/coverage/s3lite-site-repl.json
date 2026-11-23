@@ -654,7 +654,7 @@
     1
    ]
   },
-  "crates/s3lite-site-repl/src/site_replication/site_replication_sys_heal_2.rs": {
+  "crates/s3lite-site-repl/src/site_replication/site_replication_sys_heal_buckets.rs": {
    "branches": [
     0,
     0
@@ -672,7 +672,7 @@
     0
    ]
   },
-  "crates/s3lite-site-repl/src/site_replication/site_replication_sys_heal_3.rs": {
+  "crates/s3lite-site-repl/src/site_replication/site_replication_sys_heal_iam.rs": {
    "branches": [
     0,
     0
@@ -744,7 +744,7 @@
     1
    ]
   },
-  "crates/s3lite-site-repl/src/site_replication/site_replication_sys_peer_2.rs": {
+  "crates/s3lite-site-repl/src/site_replication/site_replication_sys_peer_items.rs": {
    "branches": [
     0,
     0

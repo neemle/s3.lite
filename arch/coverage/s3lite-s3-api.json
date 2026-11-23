@@ -1664,6 +1664,24 @@
     60
    ]
   },
+  "crates/s3lite-s3-api/src/s3/adapter_s3_post_object.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    32,
+    32
+   ],
+   "lines": [
+    64,
+    64
+   ],
+   "regions": [
+    64,
+    64
+   ]
+  },
   "crates/s3lite-s3-api/src/s3/mod.rs": {
    "branches": [
     0,
@@ -1680,24 +1698,6 @@
    "regions": [
     4,
     4
-   ]
-  },
-  "crates/s3lite-s3-api/src/s3\\adapter_s3_post_object.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    32,
-    32
-   ],
-   "lines": [
-    64,
-    64
-   ],
-   "regions": [
-    64,
-    64
    ]
   },
   "crates/s3lite-s3-api/src/s3conf.rs": {

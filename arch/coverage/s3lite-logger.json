@@ -296,7 +296,7 @@
     17
    ]
   },
-  "crates/s3lite-logger/src/internal/logger/reqinfo/req_info_2.rs": {
+  "crates/s3lite-logger/src/internal/logger/reqinfo/req_info_locks_tags.rs": {
    "branches": [
     2,
     2

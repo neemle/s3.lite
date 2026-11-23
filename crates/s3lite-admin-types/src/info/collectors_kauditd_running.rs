@@ -3,7 +3,9 @@ use std::io;
 use crate::info::collectors::read_text;
 use crate::info::collectors::read_trim;
 
-use super::*;
+use crate::info::collectors::{Res, SYS_ERR_AUDIT_ENABLED, SYS_ERR_UPDATEDB_INSTALLED, go_errno_text};
+use crate::info::impl_timed_action_nodecommon::SysErrors;
+use crate::info::sys_config::{Partition, Partitions};
 use super::sysroot::sys_path;
 /// Whether a process named `kauditd` runs (an unreadable /proc has no processes to find, the caller has read
 /// /proc/cmdline already).

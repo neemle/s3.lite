@@ -11,7 +11,12 @@ use crate::info::proc_info::status_name;
 use crate::info::proc_info::times_of;
 use crate::info::proc_info::user_name;
 
-use super::*;
+use crate::info::collectors::{Res, go_io_err};
+use crate::info::proc_info::{
+    IOCountersStat, MemoryInfoStat, MemoryMapsStat, NumCtxSwitchesStat, PageFaultsStat,
+    ProcTimesStat,
+};
+use crate::info::sys_config_procinfo::ProcInfo;
 use super::sysroot::sys_path;
 impl Process {
     fn new(pid: i32) -> Self {

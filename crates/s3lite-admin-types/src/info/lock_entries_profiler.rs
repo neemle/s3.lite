@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::*;
+use crate::info::kubernetes_info::LockEntries;
 impl std::ops::DerefMut for LockEntries {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0

@@ -566,24 +566,6 @@
     28
    ]
   },
-  "crates/s3lite-auth/src/jwt_v4/signing_method_2.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
   "crates/s3lite-auth/src/jwt_v4/signing_method_ecdsa.rs": {
    "branches": [
     1,
@@ -654,6 +636,24 @@
    "regions": [
     7,
     7
+   ]
+  },
+  "crates/s3lite-auth/src/jwt_v4/signing_method_impls.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
    ]
   },
   "crates/s3lite-auth/src/jwt_v4/signing_method_rsa.rs": {

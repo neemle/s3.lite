@@ -2,7 +2,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use s3lite_time::Timestamp;
 
-use super::*;
+use crate::info::impl_timed_action::NodeInfo;
 /// NodeCommon - Common fields across most node-specific health structs
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

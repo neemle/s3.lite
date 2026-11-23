@@ -2,7 +2,8 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use serde::Serialize;
 
-use super::*;
+use crate::info::impl_timed_action::Disk;
+use crate::info::macro_static_str_newtype::{BackendDisks, BackendType, BackendTypeName};
 impl BackendDisks {
     /// Merge - Reduce two endpoint-disk maps into a single one (values of equal keys are summed).
     pub fn merge(&self, d2: &BackendDisks) -> BackendDisks {

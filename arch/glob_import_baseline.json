@@ -1,107 +1,107 @@
 {
  "s3lite": {
-  "private": 48,
+  "private": 58,
   "reexport": 2
  },
  "s3lite-admin-types": {
-  "private": 9,
-  "reexport": 35
+  "private": 12,
+  "reexport": 31
  },
  "s3lite-api": {
-  "private": 324,
-  "reexport": 73
+  "private": 331,
+  "reexport": 32
  },
  "s3lite-app": {
-  "private": 46,
-  "reexport": 20
+  "private": 66,
+  "reexport": 11
  },
  "s3lite-auth": {
-  "private": 1,
-  "reexport": 10
+  "private": 2,
+  "reexport": 2
  },
  "s3lite-batch": {
-  "private": 100,
-  "reexport": 35
+  "private": 36,
+  "reexport": 19
  },
  "s3lite-bucket-meta": {
   "private": 18,
-  "reexport": 19
+  "reexport": 17
  },
  "s3lite-bucket-rules": {
-  "private": 30,
-  "reexport": 44
+  "private": 38,
+  "reexport": 37
  },
  "s3lite-bucket-types": {
   "private": 0,
-  "reexport": 19
+  "reexport": 16
  },
  "s3lite-config": {
   "private": 0,
-  "reexport": 36
+  "reexport": 29
  },
  "s3lite-config-svc": {
-  "private": 21,
-  "reexport": 14
+  "private": 18,
+  "reexport": 11
  },
  "s3lite-crypto": {
   "private": 17,
-  "reexport": 20
+  "reexport": 16
  },
  "s3lite-dsync": {
   "private": 17,
-  "reexport": 9
+  "reexport": 6
  },
  "s3lite-erasure": {
-  "private": 10,
-  "reexport": 16
+  "private": 17,
+  "reexport": 9
  },
  "s3lite-etcd": {
   "private": 0,
   "reexport": 10
  },
  "s3lite-grid": {
-  "private": 31,
-  "reexport": 31
+  "private": 52,
+  "reexport": 14
  },
  "s3lite-hash": {
   "private": 23,
-  "reexport": 12
+  "reexport": 7
  },
  "s3lite-heal": {
   "private": 16,
-  "reexport": 16
+  "reexport": 14
  },
  "s3lite-host-ports": {
   "private": 0,
   "reexport": 7
  },
  "s3lite-http": {
-  "private": 3,
-  "reexport": 23
+  "private": 6,
+  "reexport": 18
  },
  "s3lite-iam": {
-  "private": 57,
-  "reexport": 16
+  "private": 66,
+  "reexport": 11
  },
  "s3lite-iam-store": {
-  "private": 83,
-  "reexport": 27
+  "private": 96,
+  "reexport": 13
  },
  "s3lite-idp": {
   "private": 0,
-  "reexport": 24
- },
- "s3lite-ilm": {
-  "private": 17,
   "reexport": 19
  },
+ "s3lite-ilm": {
+  "private": 13,
+  "reexport": 15
+ },
  "s3lite-kernel": {
-  "private": 15,
-  "reexport": 32
+  "private": 21,
+  "reexport": 27
  },
  "s3lite-ldap": {
-  "private": 4,
-  "reexport": 5
+  "private": 10,
+  "reexport": 1
  },
  "s3lite-locks": {
   "private": 0,
@@ -109,19 +109,19 @@
  },
  "s3lite-logger": {
   "private": 0,
-  "reexport": 17
+  "reexport": 16
  },
  "s3lite-logsink": {
   "private": 0,
-  "reexport": 7
+  "reexport": 8
  },
  "s3lite-metacache": {
-  "private": 32,
-  "reexport": 17
+  "private": 47,
+  "reexport": 8
  },
  "s3lite-metrics": {
-  "private": 31,
-  "reexport": 61
+  "private": 19,
+  "reexport": 39
  },
  "s3lite-metrics-types": {
   "private": 0,
@@ -132,64 +132,64 @@
   "reexport": 4
  },
  "s3lite-multipart": {
-  "private": 40,
-  "reexport": 13
+  "private": 81,
+  "reexport": 8
  },
  "s3lite-notify": {
   "private": 2,
-  "reexport": 13
+  "reexport": 19
  },
  "s3lite-notify-svc": {
-  "private": 30,
-  "reexport": 5
+  "private": 7,
+  "reexport": 3
  },
  "s3lite-object-support": {
-  "private": 11,
-  "reexport": 9
+  "private": 9,
+  "reexport": 3
  },
  "s3lite-objects": {
-  "private": 92,
-  "reexport": 32
+  "private": 156,
+  "reexport": 21
  },
  "s3lite-policy": {
-  "private": 16,
+  "private": 20,
   "reexport": 22
  },
  "s3lite-pool-admin": {
-  "private": 45,
-  "reexport": 19
+  "private": 97,
+  "reexport": 12
  },
  "s3lite-pool-listing": {
-  "private": 20,
+  "private": 35,
   "reexport": 11
  },
  "s3lite-pools": {
-  "private": 128,
-  "reexport": 46
+  "private": 210,
+  "reexport": 27
  },
  "s3lite-ports": {
-  "private": 10,
+  "private": 24,
   "reexport": 17
  },
  "s3lite-replication": {
-  "private": 84,
-  "reexport": 31
+  "private": 112,
+  "reexport": 12
  },
  "s3lite-replication-state": {
-  "private": 41,
-  "reexport": 17
+  "private": 55,
+  "reexport": 11
  },
  "s3lite-request-auth": {
   "private": 14,
-  "reexport": 16
+  "reexport": 13
  },
  "s3lite-restore": {
-  "private": 24,
-  "reexport": 12
+  "private": 39,
+  "reexport": 10
  },
  "s3lite-rpc-client": {
-  "private": 34,
-  "reexport": 17
+  "private": 48,
+  "reexport": 5
  },
  "s3lite-rpc-proto": {
   "private": 3,
@@ -201,35 +201,35 @@
  },
  "s3lite-s3client": {
   "private": 4,
-  "reexport": 10
+  "reexport": 5
  },
  "s3lite-s3select": {
   "private": 0,
-  "reexport": 39
+  "reexport": 23
  },
  "s3lite-scanner": {
-  "private": 19,
-  "reexport": 21
+  "private": 15,
+  "reexport": 17
  },
  "s3lite-service-core": {
-  "private": 136,
-  "reexport": 162
+  "private": 247,
+  "reexport": 149
  },
  "s3lite-services": {
-  "private": 416,
+  "private": 474,
   "reexport": 70
  },
  "s3lite-sets": {
-  "private": 36,
-  "reexport": 28
+  "private": 50,
+  "reexport": 24
  },
  "s3lite-sio": {
   "private": 11,
   "reexport": 3
  },
  "s3lite-site-repl": {
-  "private": 85,
-  "reexport": 19
+  "private": 14,
+  "reexport": 5
  },
  "s3lite-site-repl-metrics": {
   "private": 12,
@@ -245,7 +245,7 @@
  },
  "s3lite-tier": {
   "private": 9,
-  "reexport": 18
+  "reexport": 17
  },
  "s3lite-tlskit": {
   "private": 1,
@@ -253,10 +253,10 @@
  },
  "s3lite-types": {
   "private": 11,
-  "reexport": 58
+  "reexport": 32
  },
  "s3lite-xl-storage": {
-  "private": 21,
-  "reexport": 15
+  "private": 26,
+  "reexport": 8
  }
 }

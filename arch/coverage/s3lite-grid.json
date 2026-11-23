@@ -746,24 +746,6 @@
     19
    ]
   },
-  "crates/s3lite-grid/src/internal/grid/handlers/constants_handler_2.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    9,
-    9
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
   "crates/s3lite-grid/src/internal/grid/handlers/grid_ctx_error.rs": {
    "branches": [
     0,
@@ -798,6 +780,24 @@
    "regions": [
     2,
     3
+   ]
+  },
+  "crates/s3lite-grid/src/internal/grid/handlers/handler_prefixes.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    11,
+    11
    ]
   },
   "crates/s3lite-grid/src/internal/grid/handlers/handlers.rs": {
@@ -854,7 +854,7 @@
     6
    ]
   },
-  "crates/s3lite-grid/src/internal/grid/handlers/remote_err_2.rs": {
+  "crates/s3lite-grid/src/internal/grid/handlers/remote_err_constructors.rs": {
    "branches": [
     0,
     0
@@ -1196,6 +1196,24 @@
     16
    ]
   },
+  "crates/s3lite-grid/src/internal/grid/manager/manager_incoming_conn.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    16,
+    16
+   ],
+   "regions": [
+    20,
+    20
+   ]
+  },
   "crates/s3lite-grid/src/internal/grid/manager/manager_options.rs": {
    "branches": [
     0,
@@ -1284,24 +1302,6 @@
    "regions": [
     7,
     7
-   ]
-  },
-  "crates/s3lite-grid/src/internal/grid/manager\\manager_incoming_conn.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    16,
-    16
-   ],
-   "regions": [
-    20,
-    20
    ]
   },
   "crates/s3lite-grid/src/internal/grid/msg/connect_req.rs": {
@@ -1556,22 +1556,112 @@
     2
    ]
   },
-  "crates/s3lite-grid/src/internal/grid/msg_gen.rs": {
+  "crates/s3lite-grid/src/internal/grid/msg_gen/connect.rs": {
    "branches": [
     0,
     0
    ],
    "functions": [
-    59,
-    59
+    12,
+    12
    ],
    "lines": [
-    375,
-    375
+    79,
+    79
    ],
    "regions": [
-    629,
-    630
+    132,
+    132
+   ]
+  },
+  "crates/s3lite-grid/src/internal/grid/msg_gen/flags.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    30,
+    30
+   ]
+  },
+  "crates/s3lite-grid/src/internal/grid/msg_gen/message.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    36,
+    36
+   ],
+   "regions": [
+    61,
+    61
+   ]
+  },
+  "crates/s3lite-grid/src/internal/grid/msg_gen/mod.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    16,
+    16
+   ],
+   "regions": [
+    27,
+    27
+   ]
+  },
+  "crates/s3lite-grid/src/internal/grid/msg_gen/mux_ping_pong.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    16,
+    16
+   ],
+   "lines": [
+    104,
+    104
+   ],
+   "regions": [
+    175,
+    175
+   ]
+  },
+  "crates/s3lite-grid/src/internal/grid/msg_gen/vm.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    22,
+    22
+   ],
+   "lines": [
+    122,
+    122
+   ],
+   "regions": [
+    204,
+    205
    ]
   },
   "crates/s3lite-grid/src/internal/grid/msg_string.rs": {

@@ -170,6 +170,24 @@
     13
    ]
   },
+  "crates/s3lite-erasure/src/cmd/erasure_decode/new_parallel_reader.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
   "crates/s3lite-erasure/src/cmd/erasure_decode/parallel_reader.rs": {
    "branches": [
     5,
@@ -186,24 +204,6 @@
    "regions": [
     35,
     35
-   ]
-  },
-  "crates/s3lite-erasure/src/cmd/erasure_decode/parallel_reader_2.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    7,
-    7
    ]
   },
   "crates/s3lite-erasure/src/cmd/erasure_decode/read_future.rs": {
@@ -728,7 +728,7 @@
     81
    ]
   },
-  "crates/s3lite-erasure/src/cmd/format_erasure/format_erasure_2.rs": {
+  "crates/s3lite-erasure/src/cmd/format_erasure/format_erasure_quorum.rs": {
    "branches": [
     11,
     11

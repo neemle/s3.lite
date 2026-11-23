@@ -726,6 +726,24 @@
     0
    ]
   },
+  "crates/s3lite-iam-store/src/iam_store/iam_format_policy_cache.rs": {
+   "branches": [
+    11,
+    16
+   ],
+   "functions": [
+    11,
+    12
+   ],
+   "lines": [
+    28,
+    28
+   ],
+   "regions": [
+    35,
+    35
+   ]
+  },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys.rs": {
    "branches": [
     2,
@@ -1138,24 +1156,6 @@
    "regions": [
     3,
     4
-   ]
-  },
-  "crates/s3lite-iam-store/src/iam_store\\iam_format_policy_cache.rs": {
-   "branches": [
-    11,
-    16
-   ],
-   "functions": [
-    11,
-    12
-   ],
-   "lines": [
-    28,
-    28
-   ],
-   "regions": [
-    35,
-    35
    ]
   }
  },

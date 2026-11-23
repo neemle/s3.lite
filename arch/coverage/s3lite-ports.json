@@ -80,7 +80,7 @@
     91
    ]
   },
-  "crates/s3lite-ports/src/cmd/healing_tracker/healing_tracker_2.rs": {
+  "crates/s3lite-ports/src/cmd/healing_tracker/healing_tracker_init.rs": {
    "branches": [
     2,
     2
@@ -96,6 +96,24 @@
    "regions": [
     30,
     30
+   ]
+  },
+  "crates/s3lite-ports/src/cmd/healing_tracker/healing_tracker_update_prepare.rs": {
+   "branches": [
+    7,
+    7
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "lines": [
+    67,
+    67
+   ],
+   "regions": [
+    73,
+    73
    ]
   },
   "crates/s3lite-ports/src/cmd/healing_tracker/mod.rs": {
@@ -116,24 +134,6 @@
     9
    ]
   },
-  "crates/s3lite-ports/src/cmd/healing_tracker\\healing_tracker_update_prepare.rs": {
-   "branches": [
-    7,
-    7
-   ],
-   "functions": [
-    8,
-    8
-   ],
-   "lines": [
-    67,
-    67
-   ],
-   "regions": [
-    73,
-    73
-   ]
-  },
   "crates/s3lite-ports/src/cmd/iam_cache/iam_cache.rs": {
    "branches": [
     15,
@@ -150,24 +150,6 @@
    "regions": [
     60,
     60
-   ]
-  },
-  "crates/s3lite-ports/src/cmd/iam_cache/iam_cache_2.rs": {
-   "branches": [
-    9,
-    9
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    26,
-    26
-   ],
-   "regions": [
-    38,
-    38
    ]
   },
   "crates/s3lite-ports/src/cmd/iam_cache/iam_cache_effective_add.rs": {
@@ -204,6 +186,24 @@
    "regions": [
     167,
     167
+   ]
+  },
+  "crates/s3lite-ports/src/cmd/iam_cache/iam_cache_new.rs": {
+   "branches": [
+    9,
+    9
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    26,
+    26
+   ],
+   "regions": [
+    38,
+    38
    ]
   },
   "crates/s3lite-ports/src/cmd/iam_cache/iam_group_grants.rs": {

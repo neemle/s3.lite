@@ -1052,7 +1052,7 @@
     24
    ]
   },
-  "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check\\xl_storage_disk_id_check_storage_api_delete_bulk.rs": {
+  "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check/xl_storage_disk_id_check_storage_api_delete_bulk.rs": {
    "branches": [
     0,
     0

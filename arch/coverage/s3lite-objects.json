@@ -816,7 +816,7 @@
     3
    ]
   },
-  "crates/s3lite-objects/src/erasure_object/erasure_objects_2.rs": {
+  "crates/s3lite-objects/src/erasure_object/erasure_objects_metadata.rs": {
    "branches": [
     0,
     0
@@ -834,7 +834,7 @@
     2
    ]
   },
-  "crates/s3lite-objects/src/erasure_object/erasure_objects_3.rs": {
+  "crates/s3lite-objects/src/erasure_object/erasure_objects_put.rs": {
    "branches": [
     0,
     0

@@ -116,7 +116,7 @@
     276
    ]
   },
-  "crates/s3lite-msgp/src/read/read_bytes_2.rs": {
+  "crates/s3lite-msgp/src/read/read_uint_bytes.rs": {
    "branches": [
     11,
     11

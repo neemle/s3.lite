@@ -98,7 +98,7 @@
     20
    ]
   },
-  "crates/s3lite-notify/src/internal/config/notify/legacy/notify_kvs_2.rs": {
+  "crates/s3lite-notify/src/internal/config/notify/legacy/notify_kvs_brokers.rs": {
    "branches": [
     0,
     0
@@ -332,7 +332,7 @@
     7
    ]
   },
-  "crates/s3lite-notify/src/internal/event/target/amqp/amqp_uri_2.rs": {
+  "crates/s3lite-notify/src/internal/event/target/amqp/amqp_uri_dial.rs": {
    "branches": [
     10,
     10
@@ -1448,7 +1448,7 @@
     62
    ]
   },
-  "crates/s3lite-notify/src/internal/event/target/redis/redis_target_2.rs": {
+  "crates/s3lite-notify/src/internal/event/target/redis/redis_target_queue.rs": {
    "branches": [
     7,
     7

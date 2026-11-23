@@ -816,6 +816,24 @@
     3
    ]
   },
+  "crates/s3lite-replication/src/bucket_replication/target_replication_task.rs": {
+   "branches": [
+    9,
+    10
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    20,
+    20
+   ]
+  },
   "crates/s3lite-replication/src/bucket_replication/target_resync.rs": {
    "branches": [
     0,
@@ -868,24 +886,6 @@
    "regions": [
     0,
     0
-   ]
-  },
-  "crates/s3lite-replication/src/bucket_replication\\target_replication_task.rs": {
-   "branches": [
-    9,
-    10
-   ],
-   "functions": [
-    5,
-    5
-   ],
-   "lines": [
-    18,
-    18
-   ],
-   "regions": [
-    20,
-    20
    ]
   },
   "crates/s3lite-replication/src/bucket_replication_utils/bucket_replication_resync_status.rs": {
