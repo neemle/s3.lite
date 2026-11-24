@@ -1,7 +1,7 @@
 use crate::fixture::{BUCKET, Cluster, DRIVES, once, payload};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{MakeBucketOptions, ObjectOptions};
-use s3lite_services::cmd::{ErasureServerPoolsPoolRebalance1, PoolListing, PoolRebalanceControl, PoolRebalanceRunner, RebalSaveOpts, RebalStatus};
+use s3lite_services::cmd::{ErasureServerPoolsPoolRebalance1, PoolRebalanceControl, PoolRebalanceRunner, RebalSaveOpts, RebalStatus};
 use s3lite_testkit::drive_faults::{Op, Rule};
 use std::time::Duration;
 

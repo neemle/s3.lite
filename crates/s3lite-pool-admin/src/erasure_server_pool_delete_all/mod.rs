@@ -36,3 +36,6 @@ pub use s3lite_ports::cmd::engine_vocab::DeleteAllResult;
 pub use s3lite_ports::cmd::engine_vocab::delete_all_version_id;
 pub use s3lite_types::cmd::erasure_metadata_impls::tier_refuses_delete_all;
 
+
+#[cfg(test)]
+mod tests;

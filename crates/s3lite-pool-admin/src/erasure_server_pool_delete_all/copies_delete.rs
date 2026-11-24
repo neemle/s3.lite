@@ -7,7 +7,7 @@ use crate::erasure_server_pool_delete_all::delete_all_writes::DeleteAllWrites;
 use crate::erasure_server_pool_delete_all::delete_all_check::DeleteAllCheck;
 
 // The copies of the versions that a pool holds. A write that cannot be ordered cannot be deleted in order.
-pub(super) fn pool_copies(pool: usize, versions: &[FileInfo], object: ObjectRef<'_>) -> Result<Vec<DeleteAllCopy>> {
+fn pool_copies(pool: usize, versions: &[FileInfo], object: ObjectRef<'_>) -> Result<Vec<DeleteAllCopy>> {
     versions.iter().map(|file_info| {
         if file_info.mod_time.is_zero() {
             return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[object.bucket, object.object]));
@@ -16,8 +16,19 @@ pub(super) fn pool_copies(pool: usize, versions: &[FileInfo], object: ObjectRef<
     }).collect()
 }
 
+// The versions of the object in all pools, newest first, with the copies of each, from the history that each pool told.
+pub(super) fn history_of(pool_versions: &[Vec<FileInfo>], object: ObjectRef<'_>) -> Result<Vec<DeleteAllVersion>> {
+    let mut copies: Vec<DeleteAllCopy> = Vec::new();
+    for (pool, versions) in pool_versions.iter().enumerate() {
+        copies.extend(pool_copies(pool, versions, object)?);
+    }
+    // The order of lifecycleEventsAllPools and of reads.
+    copies.sort_by(|left, right| right.fi.mod_time.cmp(&left.fi.mod_time));
+    Ok(group_copies_by_version(copies))
+}
+
 // The copies, newest first, grouped by version ID in the order in which the versions first appear.
-pub(super) fn group_copies_by_version(copies: Vec<DeleteAllCopy>) -> Vec<DeleteAllVersion> {
+fn group_copies_by_version(copies: Vec<DeleteAllCopy>) -> Vec<DeleteAllVersion> {
     let mut positions: HashMap<String, usize> = HashMap::with_capacity(copies.len());
     let mut history: Vec<DeleteAllVersion> = Vec::new();
     for copy in copies {

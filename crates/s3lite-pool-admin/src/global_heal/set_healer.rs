@@ -84,7 +84,7 @@ pub(super) fn new(erasure_objects: &'set ErasureObjects, ctx: &'set Ctx, tracker
 
         healing_log_event(self.ctx, &format!("Healing drive '{}' - use {} parallel workers.", self.tracker.disk().unwrap().string(), num_healers), &[]);
 
-        Ok(Arc::new(workers::new(num_healers as usize)?))
+        Ok(Arc::new(workers::sized(num_healers as usize)))
     }
 
 // Heals all buckets with all objects

@@ -6,3 +6,6 @@ mod engine_rebalance;
 mod heal_set_calls;
 mod heal_calls;
 mod moves_calls;
+mod races;
+mod spoiled;
+mod purge_races;
