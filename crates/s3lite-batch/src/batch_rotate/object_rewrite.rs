@@ -106,23 +106,26 @@ pub async fn new_encryption(&self) -> Result<NewEncryption> {
         let mut put_reader = new_put_obj_reader(raw_reader.clone());
         let mut metadata: HashMap<String, String> = HashMap::new();
         let content = Box::new(BatchRotateSharedHash(raw_reader.clone()));
-        let (encrypting, object_key) = new_encrypt_reader(self.app.host_ports(), &self.ctx.to_token(), content, self.seal_request(plan), &mut metadata).await?;
-        let object = &mut plan.object;
-        replace_encryption_metadata(&mut object.user_defined, metadata);
-        let target_size = ObjectInfo { size: actual_size, ..Default::default() }.encrypted_size();
-        let wrapped = BatchRotateTagged { inner: encrypting, tag: raw_reader };
-        // (Neither reader carries a digest to check, which is all that can make creating one fail.)
-        let encrypted = hash::new_reader(self.ctx, Box::new(wrapped), hash::Options { size: target_size, actual_size, ..Default::default() }).and_then(|hashed| put_reader.with_encryption(Arc::new(hashed), &object_key).map(drop));
-        let (versioned, destination) = (self.versioned || self.version_suspended, &mut plan.destination);
-        encrypted.map(|()| {
-            object.put_obj_reader = Some(Arc::new(put_reader));
-            object.metadata_only = false;
-            object.key_rotation = true;
-            destination.encrypt_fn = Some(metadata_encrypter(object_key));
-            if destination.version_id.is_empty() && versioned {
-                destination.version_id = NULL_VERSION_ID.to_string();
-            }
+        let sealed = new_encrypt_reader(self.app.host_ports(), &self.ctx.to_token(), content, self.seal_request(plan), &mut metadata).await;
+        continue_with(sealed, |(encrypting, object_key)| async move {
+            let object = &mut plan.object;
+            replace_encryption_metadata(&mut object.user_defined, metadata);
+            let target_size = ObjectInfo { size: actual_size, ..Default::default() }.encrypted_size();
+            let wrapped = BatchRotateTagged { inner: encrypting, tag: raw_reader };
+            // (Neither reader carries a digest to check, which is all that can make creating one fail.)
+            let encrypted = hash::new_reader(self.ctx, Box::new(wrapped), hash::Options { size: target_size, actual_size, ..Default::default() }).and_then(|hashed| put_reader.with_encryption(Arc::new(hashed), &object_key).map(drop));
+            let (versioned, destination) = (self.versioned || self.version_suspended, &mut plan.destination);
+            encrypted.map(|()| {
+                object.put_obj_reader = Some(Arc::new(put_reader));
+                object.metadata_only = false;
+                object.key_rotation = true;
+                destination.encrypt_fn = Some(metadata_encrypter(object_key));
+                if destination.version_id.is_empty() && versioned {
+                    destination.version_id = NULL_VERSION_ID.to_string();
+                }
+            })
         })
+        .await
     }
 
 fn seal_request<'p>(&'p self, plan: &'p RewritePlan) -> SealRequest<'p> {

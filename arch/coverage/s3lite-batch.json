@@ -3,28 +3,28 @@
  "crate": "s3lite-batch",
  "gate": null,
  "lines": {
-  "covered": 4713,
-  "total": 4717,
-  "percent": 99.9152,
-  "uncovered": 4
+  "covered": 4735,
+  "total": 4737,
+  "percent": 99.9578,
+  "uncovered": 2
  },
  "functions": {
-  "covered": 880,
-  "total": 880,
+  "covered": 893,
+  "total": 893,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 7217,
-  "total": 7235,
-  "percent": 99.7512,
-  "uncovered": 18
+  "covered": 7258,
+  "total": 7262,
+  "percent": 99.9449,
+  "uncovered": 4
  },
  "branches": {
-  "covered": 1147,
-  "total": 1160,
-  "percent": 98.8793,
-  "uncovered": 13
+  "covered": 1151,
+  "total": 1152,
+  "percent": 99.9132,
+  "uncovered": 1
  },
  "files": {
   "crates/s3lite-batch/src/batch_authz/batch_authz_request.rs": {
@@ -150,8 +150,8 @@
   "crates/s3lite-batch/src/batch_expire/expire_run.rs": {
    "lines": [191, 191],
    "functions": [28, 28],
-   "regions": [285, 286],
-   "branches": [45, 46]
+   "regions": [284, 284],
+   "branches": [44, 44]
   },
   "crates/s3lite-batch/src/batch_expire/expire_run_walk_execute.rs": {
    "lines": [103, 103],
@@ -169,7 +169,7 @@
    "lines": [13, 13],
    "functions": [1, 1],
    "regions": [18, 18],
-   "branches": [9, 10]
+   "branches": [10, 10]
   },
   "crates/s3lite-batch/src/batch_expire_gen.rs": {
    "lines": [114, 114],
@@ -178,10 +178,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_info_impls.rs": {
-   "lines": [201, 202],
+   "lines": [202, 202],
    "functions": [19, 19],
-   "regions": [232, 237],
-   "branches": [48, 50]
+   "regions": [236, 236],
+   "branches": [48, 48]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_metrics.rs": {
    "lines": [75, 75],
@@ -190,16 +190,16 @@
    "branches": [18, 18]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_pool.rs": {
-   "lines": [152, 153],
+   "lines": [151, 153],
    "functions": [25, 25],
-   "regions": [240, 241],
-   "branches": [49, 52]
+   "regions": [237, 240],
+   "branches": [49, 50]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_pool_queue.rs": {
-   "lines": [55, 56],
+   "lines": [56, 56],
    "functions": [4, 4],
-   "regions": [63, 64],
-   "branches": [21, 22]
+   "regions": [64, 64],
+   "branches": [22, 22]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_prefix.rs": {
    "lines": [8, 8],
@@ -216,8 +216,8 @@
   "crates/s3lite-batch/src/batch_handlers/batch_job_request.rs": {
    "lines": [101, 101],
    "functions": [13, 13],
-   "regions": [139, 139],
-   "branches": [43, 46]
+   "regions": [138, 138],
+   "branches": [44, 44]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_trace.rs": {
    "lines": [33, 33],
@@ -244,15 +244,15 @@
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_handlers/pull_copy.rs": {
-   "lines": [144, 144],
-   "functions": [24, 24],
-   "regions": [233, 236],
+   "lines": [147, 147],
+   "functions": [27, 27],
+   "regions": [240, 240],
    "branches": [12, 12]
   },
   "crates/s3lite-batch/src/batch_handlers/push_copy.rs": {
-   "lines": [85, 85],
-   "functions": [14, 14],
-   "regions": [145, 147],
+   "lines": [94, 94],
+   "functions": [19, 19],
+   "regions": [162, 162],
    "branches": [16, 16]
   },
   "crates/s3lite-batch/src/batch_handlers/replication_filter.rs": {
@@ -364,10 +364,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_retry.rs": {
-   "lines": [164, 165],
+   "lines": [165, 165],
    "functions": [30, 30],
-   "regions": [219, 221],
-   "branches": [49, 50]
+   "regions": [221, 221],
+   "branches": [50, 50]
   },
   "crates/s3lite-batch/src/batch_rotate/batch_job_key_rotate_encryption.rs": {
    "lines": [25, 25],
@@ -424,10 +424,10 @@
    "branches": [2, 2]
   },
   "crates/s3lite-batch/src/batch_rotate/object_rewrite.rs": {
-   "lines": [152, 152],
-   "functions": [31, 31],
-   "regions": [266, 269],
-   "branches": [23, 24]
+   "lines": [160, 160],
+   "functions": [36, 36],
+   "regions": [281, 282],
+   "branches": [24, 24]
   },
   "crates/s3lite-batch/src/batch_rotate/rotate_run.rs": {
    "lines": [191, 191],

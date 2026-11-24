@@ -21,6 +21,8 @@ mod dangling_evidence;
 mod disk_slots;
 mod disk_responses;
 mod object_quorum;
+#[cfg(test)]
+mod object_quorum_tests;
 mod quorum_outcome;
 mod file_info_lookup;
 mod disk_renames;

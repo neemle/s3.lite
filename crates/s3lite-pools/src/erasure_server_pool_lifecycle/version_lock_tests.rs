@@ -28,7 +28,8 @@ fn is_read_quorum(error: &Error) -> bool {
 
 #[test]
 fn a_history_that_the_majority_of_the_drives_holds_is_the_history_of_the_object() {
-    let history = || vec![version(1, 30, b"a"), version(2, 20, b"b"), free_version(9, 10)];
+    // a drive may list a version twice (an older write of it under the newer one): the first listing counts
+    let history = || vec![version(1, 30, b"a"), version(2, 20, b"b"), version(2, 15, b"b-older"), free_version(9, 10)];
     let held = authoritative_history(&Ctx::background(), &drives(vec![history(), history(), history()]), 2, &|_, _| 2).unwrap().expect("a history");
     assert_eq!(held.iter().filter(|ver| !ver.header.free_version()).count(), 2);
 

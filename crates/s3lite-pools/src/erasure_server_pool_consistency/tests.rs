@@ -117,3 +117,29 @@ fn a_tier_object_is_not_shared_by_copies_that_differ_in_status_tier_name_or_vers
     }
     assert!(!shares_tier_object(&complete, &[]));
 }
+
+fn moved_copy(index: usize, mod_time: i64, e_tag: &str, size: i64, delete_marker: bool) -> PoolObjInfo {
+    let obj_info = ObjectInfo { bucket: "bkt".into(), name: "obj".into(), mod_time: s3lite_time::Timestamp::from_secs_nanos(mod_time, 0), e_tag: e_tag.into(), size, delete_marker, ..Default::default() };
+    PoolObjInfo { index, obj_info, err: None }
+}
+
+#[test]
+fn a_version_may_be_moved_out_of_its_source_pool_only_while_the_source_still_holds_what_the_mover_read() {
+    use super::data_movement_check::DataMovementCheck;
+    let options = ObjectOptions { src_pool_idx: 0, m_time: s3lite_time::Timestamp::from_secs_nanos(10, 0), ..Default::default() };
+    let check = DataMovementCheck { object: ObjectRef::new("bkt", "obj"), version_id: "v1", options: &options };
+    // the source holds the version: nothing else is newer
+    check.verify(&[moved_copy(0, 10, "e", 5, false), moved_copy(1, 5, "e", 5, false)]).expect("the source is the winner");
+    // the source lost the version, or holds another write of it
+    assert!(check.verify(&[moved_copy(1, 10, "e", 5, false)]).is_err());
+    assert!(check.verify(&[moved_copy(0, 9, "e", 5, false)]).is_err());
+    assert!(check.verify(&[moved_copy(0, 10, "e", 5, true)]).is_err(), "the source holds a marker where the mover read an object");
+    // another pool has a newer write
+    assert!(check.verify(&[moved_copy(1, 20, "e", 5, false), moved_copy(0, 10, "e", 5, false)]).is_err());
+    // another pool wrote the same time with another content: the winner is not the source
+    for other in [moved_copy(1, 10, "other", 5, false), moved_copy(1, 10, "e", 6, false), moved_copy(1, 10, "e", 5, true)] {
+        assert!(check.verify(&[other, moved_copy(0, 10, "e", 5, false)]).is_err());
+    }
+    // the same content in both pools is one write
+    check.verify(&[moved_copy(1, 10, "e", 5, false), moved_copy(0, 10, "e", 5, false)]).expect("a copy of the same write");
+}

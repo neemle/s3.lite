@@ -97,7 +97,7 @@ mod small_tests;
 #[cfg(test)]
 mod tail_gap_tests;
 #[cfg(test)]
-mod tail_gap_tests2;
+mod tail_gap2_tests;
 #[cfg(test)]
 mod mime_words_tests;
 #[cfg(test)]

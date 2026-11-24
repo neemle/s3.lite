@@ -86,7 +86,9 @@ impl IAMStoreSys {
         });
 
         self.save_user_identity(ctx, &mut cache, StoredIdentityKey::new(access_key, REG_USER), &mut identity).await?;
-        cache.update_user_with_claims(access_key, identity.clone(), &|saved| extract_jwt_claims(&self.auth, saved))?;
+        // (A user of this kind carries no token to read claims from: it is cached as it was stored.)
+        cache.iam_users_map.insert(access_key.to_string(), identity.clone());
+        cache.updated_at = Timestamp::now();
 
         Ok(identity.updated_at.clone())
     }

@@ -295,3 +295,23 @@ async fn a_block_whose_data_is_damaged_is_read_again_until_the_caller_gives_up()
     assert!(error.is_some(), "the damaged block does not end the stream well");
     ctx.cancel();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stream_that_is_canceled_while_a_read_of_its_first_block_is_on_its_way_ends_with_the_cancellation() {
+    let (set, id) = set_with_blocks("cb-cancel-read").await;
+    for drive in &set.drives {
+        drive.delay("read_xl", Duration::from_millis(500));
+        drive.fail("read_xl", || StorageError::FaultyDisk);
+        drive.fail("read_version", || StorageError::FaultyDisk);
+    }
+    let ctx = Ctx::background().with_timeout(Duration::from_secs(30));
+    let reading = {
+        let (set, ctx, id) = (set.set.clone(), ctx.clone(), id.clone());
+        tokio::spawn(async move { set.stream_metadata_parts(&ctx, options(&id)).await })
+    };
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    ctx.cancel();
+    let (entries, error) = reading.await.expect("the stream");
+    assert!(names(&entries).is_empty());
+    assert!(error.is_some_and(|error| s3lite_ctx::is_canceled(&error)));
+}

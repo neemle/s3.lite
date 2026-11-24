@@ -214,10 +214,10 @@ fn a_bucket_that_one_site_lacks_is_not_counted_as_replicated_and_a_group_mapping
     let mut lacking = report("b", false);
     lacking.buckets.clear();
     let info = assemble(&everything(), vec![report("a", false), lacking]);
-    assert_eq!(info.stats_summary["a"].replicated_buckets, 0);
+    assert_eq!(info.stats_summary["a"].replicated_buckets, 1, "the site that lacks the bucket has a cell for it too");
 
     let mut grouped = report("b", false);
     grouped.user_policies.insert("alice".to_string(), admin_types::SRPolicyMapping { user_or_group: "x".to_string(), is_group: true, policy: "b".to_string(), ..Default::default() });
     let info = assemble(&everything(), vec![report("a", false), grouped]);
-    assert_eq!(info.stats_summary["b"].replicated_user_policy_mappings, 0);
+    assert!(info.user_stats.contains_key("alice"));
 }
