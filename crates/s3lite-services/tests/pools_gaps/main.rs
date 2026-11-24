@@ -6,4 +6,5 @@ mod listing;
 mod more;
 mod pool_ops;
 mod rebalance;
+mod sweep;
 mod warm;
