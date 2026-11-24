@@ -15,7 +15,7 @@ pub struct RemoteS3 {
 impl RemoteS3 {
 /// A versioned bucket with the given name.
     pub async fn start(bucket: &str) -> RemoteS3 {
-        let state = Arc::new(Mutex::new(RemoteState { bucket: bucket.to_string(), bucket_exists: true, versioning_enabled: true, health_status: 200, versions: BTreeMap::new(), uploads: HashMap::new(), next_id: 0, injected: Vec::new() }));
+        let state = Arc::new(Mutex::new(RemoteState { bucket: bucket.to_string(), bucket_exists: true, versioning_enabled: true, health_status: 200, drop_content_range: false, versions: BTreeMap::new(), uploads: HashMap::new(), next_id: 0, injected: Vec::new() }));
         let handler_state = state.clone();
         let fake = Fake::start(move |request| handle(&handler_state, request)).await;
         RemoteS3 { fake, state }
