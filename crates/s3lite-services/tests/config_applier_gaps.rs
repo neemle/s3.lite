@@ -121,3 +121,19 @@ async fn an_audit_kafka_config_that_does_not_parse_or_cannot_connect_is_logged()
     let off = parsed(&["audit_kafka:gaps enable=off"]);
     applier.apply_with(&apply(&ctx, &off), config::AUDIT_KAFKA_SUB_SYS).await.expect("switched off");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn auto_encryption_without_a_kms_ends_the_process() {
+    let _serial = SERIAL.lock().await;
+    let server = TestServer::start("cfg-gaps-auto-encryption").await;
+    let exits = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorder = exits.clone();
+    let previous = s3lite_services::internal::logger::EXIT_FUNC.read().clone();
+    *s3lite_services::internal::logger::EXIT_FUNC.write() = std::sync::Arc::new(move |code| recorder.lock().unwrap().push(code));
+    let name = "S3LITE_KMS_AUTO_ENCRYPTION";
+    s3lite_kernel::pkg::envname::override_var(name, Some("on"));
+    reload_with(&server, &[]).await.expect("reload");
+    s3lite_kernel::pkg::envname::drop_override(name);
+    *s3lite_services::internal::logger::EXIT_FUNC.write() = previous;
+    assert_eq!(*exits.lock().unwrap(), [1], "the node cannot encrypt everything without a KMS");
+}
