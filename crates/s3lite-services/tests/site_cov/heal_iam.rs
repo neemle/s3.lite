@@ -93,9 +93,11 @@ async fn a_user_is_left_alone_when_another_site_holds_the_latest_state_or_the_se
     let mut info = sites(&first, &second);
     let mut stats = user_stats(&first, &second, "alice-key");
     stats.get_mut(&id_of(&second)).unwrap().user_info.user_info.updated_at = at(90);
+    stats.get_mut(&id_of(&second)).unwrap().user_policy.sr_policy_mapping.updated_at = at(90);
     info.user_stats.insert("alice-key".into(), stats);
+    let before = second.faults.count("iam_revisions");
     heal_all(&first, &info).await;
-    assert_eq!(second.faults.count("iam_revisions"), 0);
+    assert_eq!(second.faults.count("iam_revisions"), before, "the peer holds the latest state: nothing is sent to it");
     let unlinked = SiteNode::start("cov-iam-unlinked").await;
     let mut alone = sites(&unlinked, &unlinked);
     alone.user_stats.insert("alice-key".into(), user_stats(&unlinked, &unlinked, "alice-key"));

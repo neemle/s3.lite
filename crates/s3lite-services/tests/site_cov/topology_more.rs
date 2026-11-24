@@ -50,3 +50,15 @@ async fn the_ports_of_the_system_answer_for_the_setup_the_sites_share() {
     hub.log_peer_failure("site-b", "an annotation", anyhow::anyhow!("by hand"));
     s3lite_services::cmd::SiteReplicationWiring::set_deps(system(&first), s3lite_services::cmd::SrDeps::of(first.server.app));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_iam_info_of_a_site_is_cached_until_it_is_too_old_and_a_missing_bucket_has_default_metadata() {
+    let Linked { first, .. } = linked("cov-iam-cache").await;
+    let sys = system(&first);
+    assert!(!sys.get_sr_cached_iam_info().1, "nothing cached yet");
+    sys.sr_cache_iam_info(admin_types::SRInfo::default());
+    assert!(sys.get_sr_cached_iam_info().1);
+    sys.iam_meta_cache.write().last_update = s3lite_time::Timestamp::now() - chrono::Duration::days(1);
+    assert!(!sys.get_sr_cached_iam_info().1, "the cache is older than the healing interval");
+    assert_eq!(sys.bucket_metadata_or_default("ghost").await.unwrap().name, "ghost");
+}

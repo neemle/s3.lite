@@ -35,15 +35,12 @@ async fn a_bucket_that_a_peer_changed_last_is_left_to_that_peer() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_bucket_that_is_missing_everywhere_is_made_by_the_site_that_changed_it_last() {
+async fn a_bucket_that_a_peer_misses_is_made_there_by_the_site_that_changed_it_last() {
     let Linked { first, second, .. } = linked("cov-heal-make").await;
-    let now = s3lite_time::Timestamp::now().unix();
-    let info = status("photos", &[(&first, Report::live(now - 100).has(false)), (&second, Report::live(now - 200).has(false))]);
-    let result = system(&first).heal_bucket(&first.server.objects(), "photos", &info).await;
-    assert!(exists(&first, "photos").await, "made on the site that heals");
+    first.server.make_bucket_with("photos", s3lite_ports::cmd::MakeBucketOptions { versioning_enabled: true, ..Default::default() }).await;
+    let info = status("photos", &[(&first, Report::live(20)), (&second, Report::live(10).has(false))]);
+    system(&first).heal_bucket(&first.server.objects(), "photos", &info).await.expect("made on the peer, the replication is configured");
     assert!(exists(&second, "photos").await, "made on the peer");
-    let error = result.unwrap_err();
-    assert!(error.to_string().contains("ConfigureReplication"), "the targets of the replication are made by a later refresh: {error}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

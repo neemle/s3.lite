@@ -22,7 +22,7 @@ async fn a_removed_configuration_is_reported_by_the_time_of_its_removal_when_tom
         metadata.update(&ctx, "photos", file, document.to_vec()).await.unwrap();
         metadata.delete(&ctx, "photos", file).await.unwrap();
     }
-    let options = SRStatusOptions { buckets: true, ..Default::default() };
+    let options = SRStatusOptions { buckets: true, entity: s3lite_services::admin_types::SR_BUCKET_ENTITY, entity_value: "photos".to_string(), ..Default::default() };
     let info = system(&first).site_replication_status(&first.server.app.repl, &first.server.objects(), options).await.unwrap();
     let report = &info.bucket_stats["photos"];
     assert_eq!(report.len(), 2);
