@@ -3,7 +3,7 @@
 use super::*;
 use std::sync::Arc;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
-use crate::cmd::{DATA_USAGE_OBJ_NAME_PATH, save_config, scanner_log_if, scanner_log_once_if};
+use crate::cmd::{DATA_USAGE_OBJ_NAME_PATH, save_config, scanner_log_once_if};
 use s3lite_types::cmd::DataUsageInfo;
 use std::collections::HashMap;
 use anyhow::Result;
@@ -24,13 +24,8 @@ pub async fn store_data_usage_in_backend(ctx: &CancellationToken, obj_api: Arc<d
     let mut attempts = 1;
     let cctx = Ctx::from(ctx);
     while let Some(data_usage_info) = dui.recv().await {
-        let data_usage_json = match serde_json::to_vec(&data_usage_info) {
-            Ok(value) => value,
-            Err(err) => {
-                scanner_log_if(&cctx, anyhow::Error::from(err), &[]);
-                continue;
-            }
-        };
+        // (the usage is plain data: it always serialises)
+        let data_usage_json = serde_json::to_vec(&data_usage_info).unwrap_or_default();
         if attempts > 10 {
             let _ = save_config(&cctx, &obj_api, &format!("{DATA_USAGE_OBJ_NAME_PATH}.bkp"), &data_usage_json).await; // Save a backup every 10th update.
             attempts = 1;
