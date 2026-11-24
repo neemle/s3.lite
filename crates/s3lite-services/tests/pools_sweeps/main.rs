@@ -7,3 +7,5 @@ mod scenarios;
 mod states;
 mod layouts;
 mod cache_listing;
+mod outages;
+mod locked;

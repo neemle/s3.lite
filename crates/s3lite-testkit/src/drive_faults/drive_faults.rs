@@ -31,7 +31,7 @@ pub fn clear(&self) {
     pub(super) fn fire(&self, drive: usize, op: Op) -> Option<Rule> {
         self.calls.lock().push((drive, op));
         let mut rules = self.rules.lock();
-        let rule = rules.iter_mut().find(|rule| rule.op == op && rule.drive.is_none_or(|named| named == drive) && rule.count > 0)?;
+        let rule = rules.iter_mut().find(|rule| rule.op == op && rule.drive.is_none_or(|named| named == drive) && rule.within.as_ref().is_none_or(|range| range.contains(&drive)) && rule.count > 0)?;
         if rule.skip > 0 {
             rule.skip -= 1;
             return None;

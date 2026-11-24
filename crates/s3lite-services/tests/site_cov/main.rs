@@ -25,3 +25,4 @@ mod gone_services;
 mod outage_sweeps;
 mod status_entities;
 mod peers_more;
+mod joining;
