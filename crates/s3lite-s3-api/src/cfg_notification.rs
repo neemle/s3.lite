@@ -1,6 +1,6 @@
 //! The bucket notification configuration operations (Put, Get), step by step like the old handlers. Every queue ARN
 //! of a stored configuration must name a configured target; a stale one is dropped from the answer.
-use crate::cfg_common::{from_stored_xml, malformed, to_xml};
+use crate::cfg_common::{from_stored_xml, malformed, marshaled, to_xml};
 use crate::ctx::Cx;
 use s3lite_services::cmd::BUCKET_NOTIFICATION_CONFIG;
 use s3lite_services::internal::event::{self, Config};
@@ -17,7 +17,7 @@ pub(crate) async fn put_bucket_notification_configuration(
     let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let config = parsed(&context, &request.input.notification_configuration)?;
-    let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
+    let data = marshaled(&config);
     context.state
         .buckets
         .bucket_metadata_sys
@@ -31,7 +31,7 @@ pub(crate) async fn put_bucket_notification_configuration(
 /// The queues of the request, each naming a known target with valid filter rules; other failures are a malformed
 /// document.
 fn parsed(context: &Cx, dto: &NotificationConfiguration) -> S3Result<Config> {
-    let xml = to_xml(dto)?;
+    let xml = to_xml(dto);
     let region = context.host.site.snapshot().region();
     let targets = &context.state.notify.event_notifier.target_list();
     event::parse_config(xml.as_slice(), &region, targets).map_err(|error| {
@@ -57,9 +57,8 @@ pub(crate) async fn get_bucket_notification_configuration(
         .await
         .map_err(|error| context.fail(&error))?;
     let config = current(&context, stored.map(|config| (*config).clone()).unwrap_or_default())?;
-    let xml = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
-    let dto: NotificationConfiguration = from_stored_xml(&xml, &[])?;
-    Ok(S3Response::new(GetBucketNotificationConfigurationOutput {
+    let xml = marshaled(&config);
+    from_stored_xml(&xml, &[]).map(|dto: NotificationConfiguration| S3Response::new(GetBucketNotificationConfigurationOutput {
         event_bridge_configuration: dto.event_bridge_configuration,
         lambda_function_configurations: dto.lambda_function_configurations,
         queue_configurations: dto.queue_configurations,

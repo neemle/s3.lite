@@ -97,3 +97,23 @@ async fn a_provider_whose_answers_make_no_sense_makes_a_node_drop_nobody() {
         assert!(doubtful.iam().get_user(&ctx(), &key_of(&keys, parent)).await.1, "{parent} stays when the provider cannot tell");
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_openid_details_of_an_access_key_are_read_from_its_claims_by_the_configuration_that_names_its_role() {
+    use s3lite_services::cmd::{AuthCtx, get_open_id_info_from_claims_with, populate_provider_info_from_claims};
+    use s3lite_services::admin_types::{InfoAccessKeyResp, OPEN_ID_PROVIDER};
+    use std::collections::HashMap;
+    let idp = Idp::start();
+    let server = start_node("oidc-info", &MemoryEtcd::new(), &idp, None).await;
+    let role_arn = server.iam().open_id_config().read().provider_cfgs["_"].get_role_arn();
+    let auth = AuthCtx::of(server.app);
+    let claims: HashMap<String, serde_json::Value> = HashMap::from([("roleArn".to_string(), serde_json::json!(role_arn)), ("sub".to_string(), serde_json::json!("subject-9"))]);
+
+    let info = get_open_id_info_from_claims_with(&auth, &claims);
+    assert_eq!(info.config_name, "_");
+    assert_eq!(info.user_id, "subject-9", "the user is known by its subject unless the configuration names another claim");
+    let mut response = InfoAccessKeyResp::default();
+    populate_provider_info_from_claims(&auth, &claims, OPEN_ID_PROVIDER, &mut response);
+    assert_eq!(response.open_id_specific_info.config_name, "_");
+    assert!(get_open_id_info_from_claims_with(&auth, &HashMap::new()).config_name.is_empty(), "claims without a role name no configuration");
+}

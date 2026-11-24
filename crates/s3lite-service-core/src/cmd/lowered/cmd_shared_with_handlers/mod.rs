@@ -31,3 +31,6 @@ pub use boot_trace::BootTrace;
 pub use user_agent::UserAgent;
 pub use peer_locks::PeerLocks;
 pub use pool_op_error::PoolOpError;
+
+#[cfg(test)]
+mod gap_tests;

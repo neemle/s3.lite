@@ -5,3 +5,4 @@ mod delete_all_calls;
 mod engine_rebalance;
 mod heal_set_calls;
 mod heal_calls;
+mod moves_calls;

@@ -6,4 +6,5 @@ mod constants;
 mod headers_key;
 mod encrypted_object;
 mod request_object;
+mod sse_faults;
 

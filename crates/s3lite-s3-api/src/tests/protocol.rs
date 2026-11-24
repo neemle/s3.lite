@@ -133,7 +133,7 @@ fn bucket_cors_rules_answer_preflights_and_mark_the_answers() {
     });
 }
 
-fn form_body(boundary: &str, fields: &[(&str, String)], file: &[u8]) -> Vec<u8> {
+pub(super) fn form_body(boundary: &str, fields: &[(&str, String)], file: &[u8]) -> Vec<u8> {
     let mut body = Vec::new();
     for (name, value) in fields {
         body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").into_bytes());
@@ -146,9 +146,14 @@ fn form_body(boundary: &str, fields: &[(&str, String)], file: &[u8]) -> Vec<u8> 
 
 /// The fields of a signed POST policy form for `bucket`/`key`; `condition` is one more condition of the policy.
 fn signed_fields(bucket: &str, key: &str, secret: &str, extra: &[(&str, &str)], expires_in: i64) -> Vec<(&'static str, String)> {
+    signed_fields_in("us-east-1", bucket, key, secret, extra, expires_in)
+}
+
+/// The same for a form that is signed for a region.
+pub(super) fn signed_fields_in(region: &str, bucket: &str, key: &str, secret: &str, extra: &[(&str, &str)], expires_in: i64) -> Vec<(&'static str, String)> {
     let now = Timestamp::now();
     let date = now.format("%Y%m%dT%H%M%SZ").to_string();
-    let scope = SigningScope::new("us-east-1", &now, "s3");
+    let scope = SigningScope::new(region, &now, "s3");
     let credential = format!("{}/{}", super::gateway::ROOT_ACCESS, scope.scope());
     let expiration = Timestamp::from_unix(now.unix() + expires_in, 0).expect("a valid time").format("%Y-%m-%dT%H:%M:%S.000Z").to_string();
     let mut conditions = vec![

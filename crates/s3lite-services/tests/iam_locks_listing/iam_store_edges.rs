@@ -88,3 +88,20 @@ async fn the_groups_of_a_temporary_credential_are_refreshed_only_when_they_chang
     store.refresh_user_groups(&ctx, temporary.clone(), temporary.groups.clone()).await.ok();
     assert!(store.refresh_user_groups(&ctx, temporary.clone(), names(&["devs"])).await.unwrap(), "the groups changed");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_user_cannot_be_created_over_the_key_of_a_service_account() {
+    let (server, service, _) = server_with_accounts("edges-user-over").await;
+    let iam = server.iam();
+    let ctx = ctx();
+    let before = iam.check_key(&ctx, &service.access_key).await.unwrap().0.credentials;
+
+    let refused = iam.create_user(&ctx, &service.access_key, user_request("another-secret-key")).await.unwrap_err();
+    assert!(s3lite_errkit::has(&refused, &IamError::IAMActionNotAllowed), "{refused:#}");
+
+    let after = iam.check_key(&ctx, &service.access_key).await.unwrap().0.credentials;
+    assert!(after.is_service_account(), "the service account is still one");
+    assert_eq!((after.secret_key, after.parent_user), (before.secret_key, before.parent_user));
+    iam.load(&ctx, false).await.unwrap();
+    assert!(iam.check_key(&ctx, &service.access_key).await.unwrap().0.credentials.is_service_account(), "nor did the load find another record");
+}

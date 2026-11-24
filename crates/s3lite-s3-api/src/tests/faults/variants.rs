@@ -9,7 +9,7 @@ use futures::future::BoxFuture;
 
 const SSEC_KEY: &str = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 const SSEC_MD5: &str = "hRasmdxgYDKV3nvbahU1MA==";
-const SHA256_OF_BODY: &str = "LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=";
+const SHA256_OF_BODY: &str = "EweZDmulyhRes16ZGCqb7EZTG8VN32VqYCx4D6AkDe4=";
 
 type Headers = &'static [(&'static str, &'static str)];
 

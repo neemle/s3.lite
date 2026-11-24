@@ -142,3 +142,15 @@ fn the_resync_status_has_a_name_and_the_bucket_status_starts_current() {
     fresh.targets_map.clear();
     assert_eq!(copy["arn1"].resync_id, "id");
 }
+
+#[test]
+fn the_options_of_a_difference_are_read_from_the_query() {
+    let mut query = s3lite_urlkit::Values::default();
+    assert!(!extract_replicate_diff_opts(&query).verbose);
+    query.0.insert("verbose".to_string(), vec!["true".to_string()]);
+    query.0.insert("arn".to_string(), vec!["arn:a".to_string()]);
+    query.0.insert("prefix".to_string(), vec!["p/".to_string()]);
+    let options = extract_replicate_diff_opts(&query);
+    assert!(options.verbose);
+    assert_eq!((options.arn.as_str(), options.prefix.as_str()), ("arn:a", "p/"));
+}

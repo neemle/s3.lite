@@ -17,3 +17,4 @@ mod tiered;
 mod options_matrix;
 mod listing_matrix;
 mod heal_matrix;
+mod copy_matrix;

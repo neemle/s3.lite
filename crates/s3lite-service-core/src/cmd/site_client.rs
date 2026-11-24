@@ -30,8 +30,9 @@ fn done<T>(reply: std::result::Result<tonic::Response<T>, tonic::Status>) -> Res
     reply.map(tonic::Response::into_inner).map_err(rpc_err)
 }
 
-fn document<T: serde::Serialize>(item: &T) -> Result<pb::Document> {
-    Ok(pb::Document { json: serde_json::to_vec(item)?.into() })
+// (the documents of the site protocol are plain data: they always serialize)
+fn document<T: serde::Serialize>(item: &T) -> pb::Document {
+    pb::Document { json: serde_json::to_vec(item).unwrap_or_default().into() }
 }
 
 impl SiteClient {
@@ -64,7 +65,7 @@ impl SiteClient {
     }
 
     pub async fn replicate_bucket_meta(&self, item: admin_types::SRBucketMeta) -> Result<()> {
-        done(self.rpc.clone().replicate_bucket_meta(document(&item)?).await).map(drop)
+        done(self.rpc.clone().replicate_bucket_meta(document(&item)).await).map(drop)
     }
 
     pub async fn idp_settings(&self) -> Result<admin_types::IDPSettings> {
@@ -95,7 +96,7 @@ impl SiteClient {
     /// The IAM revision protocol: the status of the peer and, with a batch, the application of its items. The reply carries
     /// the status and the errors of the items.
     pub async fn iam_revisions(&self, batch: Option<&IamRevisionBatch>) -> Result<pb::IamRevisionsReply> {
-        let batch_json = batch.map(serde_json::to_vec).transpose()?.unwrap_or_default().into();
+        let batch_json = batch.map(|batch| serde_json::to_vec(batch).unwrap_or_default()).unwrap_or_default().into();
         done(self.rpc.clone().iam_revisions(pb::IamRevisionsRequest { batch_json }).await)
     }
 

@@ -178,9 +178,6 @@ impl IAMObjectStore {
                 return Err(error);
             }
 
-            if let Some(error) = ctx.err() {
-                return Err(error.into());
-            }
             let policy_name = pathx::dir(&item.item);
             if let Err(error) = self.load_policy_doc(&ctx, &policy_name, map).await
                 && !s3lite_errkit::has(&error, &IamError::NoSuchPolicy) {

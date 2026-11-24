@@ -156,3 +156,45 @@ async fn service_accounts_and_temporary_credentials_are_changed_while_drives_fai
     }) }).await);
     met_by_failures(sweep("iamf-temp-revoke", Change { prepare: a_user_with_dependents, act: |server, name| Box::pin(async move { iam(server).revoke_tokens(&Ctx::background(), name, "").await.is_ok() }) }).await);
 }
+
+/// The drive operations the reads of the identity store make, and how many of their first calls are failed in turn.
+const READ_OPS: [(Op, usize); 7] = [(Op::WalkDir, 20), (Op::ListDir, 40), (Op::DiskInfo, 20), (Op::ReadXl, 120), (Op::ReadVersion, 120), (Op::ReadAll, 80), (Op::ReadFile, 60)];
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_reads_of_the_identity_store_meet_drives_that_fail_at_each_of_their_first_calls() {
+    let (server, faults) = TestServer::start_faulty("iamf-reads").await;
+    let iam = iam(&server);
+    let temporary = crate::scenarios::populate(&iam).await;
+    for (op, depth) in READ_OPS {
+        for skip in 0..depth {
+            faults.clear();
+            for drive in 0..DRIVES {
+                faults.inject(Rule::failing(op, drive).after(skip).times(1));
+            }
+            crate::scenarios::reads(&iam, &temporary).await;
+        }
+    }
+    faults.clear();
+    iam.load(&Ctx::background(), false).await.expect("the store loads again");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_reads_of_a_directory_node_meet_drives_that_fail_at_each_of_their_first_calls() {
+    use s3lite_testkit::ldap_server::fake::Server as LdapServer;
+    use s3lite_testkit::ldap_server::standard_directory;
+    let directory = LdapServer::dir(standard_directory::standard());
+    let (server, faults) = TestServer::start_faulty_with_config("iamf-directory", &[crate::scenarios::directory_config_line(&directory.addr())]).await;
+    let iam = iam(&server);
+    let temporaries = crate::scenarios::populate_directory(&iam).await;
+    for (op, depth) in READ_OPS {
+        for skip in 0..depth {
+            faults.clear();
+            for drive in 0..DRIVES {
+                faults.inject(Rule::failing(op, drive).after(skip).times(1));
+            }
+            crate::scenarios::directory_reads(&iam, &temporaries).await;
+        }
+    }
+    faults.clear();
+    iam.load(&Ctx::background(), false).await.expect("the store loads again");
+}

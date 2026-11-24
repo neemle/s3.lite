@@ -8,4 +8,5 @@ mod more;
 mod pool_ops;
 mod rebalance;
 mod sweep;
+mod sweep_more;
 mod warm;

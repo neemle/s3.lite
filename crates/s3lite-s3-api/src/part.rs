@@ -23,7 +23,7 @@ use s3lite_services::internal::hash::sha256;
 use s3lite_services::internal::{crypto, etag as etagpkg, hash, http as xhttp};
 use s3lite_services::sio;
 use s3lite_types::cmd::{MultipartInfo, ObjectInfo, PartInfo};
-use s3lite_types::reloc::api_errors::{ERR_INVALID_COPY_SOURCE, ERR_INVALID_DIGEST, ERR_INVALID_MAX_PARTS, ERR_INVALID_PART, ERR_SSE_MULTIPART_ENCRYPTED};
+use s3lite_types::reloc::api_errors::{ERR_INVALID_DIGEST, ERR_INVALID_MAX_PARTS, ERR_INVALID_PART, ERR_SSE_MULTIPART_ENCRYPTED};
 use s3lite_types::reloc::readers::new_put_obj_reader;
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use s3s::dto::{UploadPartInput, UploadPartOutput};
@@ -175,11 +175,8 @@ impl PartJob {
     }
 }
 
-/// Copy source and Content-MD5 are validated before the body is read; returns the declared MD5 (hex).
+/// Content-MD5 is validated before the body is read; returns the declared MD5 (hex).
 fn precheck(head: &ReqHead) -> S3Result<String> {
-    if head.headers.contains_key(xhttp::AMZ_COPY_SOURCE) {
-        return Err(from_code(ERR_INVALID_COPY_SOURCE));
-    }
     etagpkg::from_content_md5(&head.headers.clone()).map(|error| error.string()).map_err(|_| from_code(ERR_INVALID_DIGEST))
 }
 
