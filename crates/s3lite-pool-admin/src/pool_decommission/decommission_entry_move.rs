@@ -43,7 +43,8 @@ pub(super) async fn move_versions(&mut self, versions: &[FileInfo]) {
     }
 
 fn skip_expired(&mut self, version: &FileInfo, action: lifecycle::Action, stop_fn: &StopFn) {
-        if ilm_deletes_version_only(action) || (action.delete_all() && !version.is_remote()) {
+        // the walk hands over the deletes of one version and of all versions only (a restored copy is dealt with by it)
+        if ilm_deletes_version_only(action) || !version.is_remote() {
             self.candidates.push(version.clone());
             // Run the logical expiry before retiring the source.
             // A full-object expiry is safe here only for hot-tier

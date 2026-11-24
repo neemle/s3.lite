@@ -35,7 +35,7 @@ impl ErasureServerPoolsPoolRebalance2 for ErasureServerPools {
         // add that many extra workers.
         worker_size += pool.sets.len();
 
-        let walk = Arc::new(RebalanceWalk { pools: self.clone(), ctx, pool_idx, bucket: bucket.to_string(), policy, workers: workers::new(worker_size)? });
+        let walk = Arc::new(RebalanceWalk { pools: self.clone(), ctx, pool_idx, bucket: bucket.to_string(), policy, workers: workers::sized(worker_size) });
         walk.run(&pool).await
     }
 }

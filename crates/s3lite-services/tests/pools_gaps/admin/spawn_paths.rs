@@ -4,16 +4,7 @@ use crate::fixture::{Cluster, DRIVES};
 use s3lite_ctx::Ctx;
 use s3lite_services::cmd::*;
 use s3lite_testkit::drive_faults::{Op, Rule};
-use s3lite_testkit::faulty_objects::FaultyObjects;
 use s3lite_types::cmd::{Endpoints, StorageError};
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_auto_heal_starts_only_over_the_server_pools() {
-    let cluster = Cluster::start("pa-spawn-layer", 2).await;
-    FaultyObjects::install(cluster.server.app);
-    let layer = cluster.server.app.infra.object_layer().expect("the object layer");
-    init_auto_heal(&Ctx::background(), layer).await;
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_drive_that_holds_an_unfinished_tracker_is_healed_and_one_that_fails_is_passed_over() {

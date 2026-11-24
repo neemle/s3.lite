@@ -9,6 +9,7 @@ pub struct LifecycleScheduler {
     pub(super) deps: Arc<ObjectLayerDeps>,
     pub(super) ctx: Ctx,
     pub(super) rules: Arc<BucketRules>,
+    pub(super) object_layer: Arc<dyn ObjectLayer>,
 }
 
 impl LifecycleScheduler {
@@ -20,9 +21,7 @@ impl LifecycleScheduler {
 
         let event = eval_action_from_lifecycle(&self.ctx, (**lifecycle).clone(), self.rules.retention.clone(), self.rules.replication.as_deref(), object_info.clone()).await;
         if event.action.delete_restored() { // if restored copy has expired,delete it synchronously
-            if let Some(object_layer) = self.deps.app.infra.object_layer() {
-                apply_expiry_on_transitioned_object(self.deps.app, &self.ctx, object_layer, object_info, new_lifecycle_audit_event(LC_EVENT_SRC_HEAL, event)).await;
-            }
+            apply_expiry_on_transitioned_object(self.deps.app, &self.ctx, self.object_layer.clone(), object_info, new_lifecycle_audit_event(LC_EVENT_SRC_HEAL, event)).await;
         } else if event.action.delete() {
             // Enqueue the expiry, but heal the version: the expiry is
             // decided again under the object lock, with the versions in
