@@ -17,7 +17,8 @@ const MAX_BUCKETS: i32 = 10_000;
 
 pub(crate) async fn list_buckets(request: S3Request<ListBucketsInput>) -> S3Result<S3Response<ListBucketsOutput>> {
     let context = Cx::of(&request);
-    let caller = request.extensions.get::<Caller>().cloned().ok_or_else(|| context.deny(ERR_ACCESS_DENIED))?;
+    // the access hook puts the caller there (an anonymous one for a request without credentials)
+    let caller = request.extensions.get::<Caller>().cloned().expect("the access hook put the caller");
     let page = Paging::of(&request.input)?;
     let code = authorize_request_with(&AuthCtx::of(context.state), &context.ctx, &context.head, policy::LIST_ALL_MY_BUCKETS_ACTION).await;
     if code != ERR_NONE && code != ERR_ACCESS_DENIED {

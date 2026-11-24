@@ -8,11 +8,10 @@ use anyhow::Error;
 use http::HeaderMap;
 use s3lite_http::internal::http as xhttp;
 use s3lite_services::cmd::{
-    authorize_versioned_request_with_potential_tags, current_replication_stats, get_proxy_targets, HEAD_OBJECT_API, is_replica_trusted,
+    authorize_versioned_request_with_potential_tags, current_replication_stats, get_proxy_targets, HEAD_OBJECT_API,
     LC_EVENT_SRC_S3_HEAD_OBJECT, proxy_head_to_replication_target, ProxyRequest, ProxyResult, send_event_to, decrypt_object_info,
 };
-use s3lite_services::internal::crypto::Type;
-use s3lite_services::internal::{crypto, event};
+use s3lite_services::internal::event;
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::{is_err_object_not_found, is_err_read_quorum, is_err_version_not_found, object_info_of_err, ObjectInfo};
 use s3lite_types::reloc::api_errors::ERR_NONE;
@@ -124,7 +123,6 @@ async fn respond(mut reader: Read, mut oi: ObjectInfo) -> S3Result<S3Response<He
     }
     let mut sink = Sink::default();
     sse_headers(&mut sink.headers, &reader.cx.head.headers, &oi);
-    check_customer_key(&reader, &oi)?;
     reader.object_headers(&mut sink.headers, &oi).await?;
     if reader.rs.is_some() || reader.opts.part_number > 0 {
         sink.status = Some(::http::StatusCode::PARTIAL_CONTENT);
@@ -132,16 +130,6 @@ async fn respond(mut reader: Read, mut oi: ObjectInfo) -> S3Result<S3Response<He
     let args = reader.event_args(event::OBJECT_ACCESSED_HEAD, &oi, &mut sink.headers).await;
     send_event_to(reader.cx.state, args);
     Ok(reply(sink))
-}
-
-/// An SSE-C object is only described to a caller that holds its key (replication peers are trusted).
-fn check_customer_key(reader: &Read, oi: &ObjectInfo) -> S3Result<()> {
-    let context = &reader.cx;
-    if !crypto::SSEC.is_encrypted(&oi.user_defined) || is_replica_trusted(&context.ctx) {
-        return Ok(());
-    }
-    crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &reader.bucket, &reader.key).map_err(|error| context.fail(&error))?;
-    Ok(())
 }
 
 fn reply(sink: Sink) -> S3Response<HeadObjectOutput> {

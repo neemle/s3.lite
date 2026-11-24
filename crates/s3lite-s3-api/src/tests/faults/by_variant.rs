@@ -1132,3 +1132,71 @@ fn the_creations_of_uploads_survive_a_failing_call_when_objects_are_compressed()
         site_with(Setup { compression: true, ..Setup::full() }).await.all_calls(creation_variants()).await;
     });
 }
+
+/// Sub-resources of a bucket that the server does not serve, hosts and paths of an odd kind.
+pub(super) fn odd_variants() -> Vec<Case> {
+    let mut cases = Vec::new();
+    for (method, query, value) in [
+        ("GET", "analytics", "id1"),
+        ("PUT", "analytics", "id1"),
+        ("DELETE", "analytics", "id1"),
+        ("GET", "metrics", "id1"),
+        ("PUT", "metrics", "id1"),
+        ("GET", "inventory", "id1"),
+        ("DELETE", "inventory", "id1"),
+        ("GET", "intelligent-tiering", "id1"),
+        ("GET", "ownershipControls", ""),
+        ("PUT", "ownershipControls", ""),
+        ("GET", "publicAccessBlock", ""),
+        ("DELETE", "publicAccessBlock", ""),
+        ("PUT", "accelerate", ""),
+        ("PUT", "requestPayment", ""),
+        ("PUT", "logging", ""),
+        ("PUT", "website", ""),
+        ("DELETE", "website", ""),
+        ("GET", "abac", ""),
+        ("GET", "session", ""),
+    ] {
+        cases.push(case("a sub-resource of a bucket", started(Start::Bucket), move |name| {
+            let request = match method {
+                "GET" => Req::get(name),
+                "PUT" => Req::put(name).body("<Configuration/>"),
+                _ => Req::delete(name),
+            };
+            request.query(query, value)
+        }));
+    }
+    for (query, value) in [("torrent", ""), ("acl", ""), ("tagging", ""), ("legal-hold", ""), ("retention", ""), ("analytics", ""), ("select", "")] {
+        cases.push(case("a sub-resource of an object", sources(), move |name| Req::get(&format!("{name}/plain.txt")).query(query, value)));
+    }
+    cases.extend([
+        case("a host with a port", started(Start::Bucket), |name| Req::get(name).host("localhost:80")),
+        case("a host of a bracket", started(Start::Bucket), |name| Req::get(name).host("[::1]:443")),
+        case("a host that is not valid", started(Start::Bucket), |name| Req::get(name).host("a b")),
+        case("a host that is empty", started(Start::Bucket), |name| Req::get(name).host("")),
+        case("a path of dots", sources(), |name| Req::get(&format!("{name}/a/./b/../c"))),
+        case("a path of slashes", sources(), |name| Req::get(&format!("{name}//plain.txt"))),
+        case("a path of an encoded dot", sources(), |name| Req::get(&format!("{name}/%2e%2e/x"))),
+        case("a path of a name that is very long", sources(), |name| Req::get(&format!("{name}/{}", "n".repeat(1500)))),
+        case("a path of a unicode name", sources(), |name| Req::put(&format!("{name}/\u{e9}t\u{e9}/\u{4e2d}\u{6587}.txt")).body("x")),
+        case("a bucket name that is not valid", started(Start::Nothing), |_| Req::put("Bad_Bucket_Name")),
+        case("a bucket name that is too short", started(Start::Nothing), |_| Req::put("ab")),
+        case("a bucket name of an address", started(Start::Nothing), |_| Req::put("192.168.1.1")),
+        case("an options request", started(Start::Bucket), |name| Req::options(name)),
+        case("a request that is not signed", sources(), |name| Req::get(&format!("{name}/plain.txt")).anonymous()),
+        case("a request that is signed in the query", sources(), |name| Req::get(&format!("{name}/plain.txt")).signing(crate::tests::request::Signing::Presigned { expires: 60 })),
+        case("a request that is signed in the old way", sources(), |name| Req::get(&format!("{name}/plain.txt")).signing(crate::tests::request::Signing::V2)),
+        case("a request that is signed late", sources(), |name| Req::get(&format!("{name}/plain.txt")).skewed(4000)),
+        case("a request that is signed in another region", sources(), |name| Req::get(&format!("{name}/plain.txt")).region("eu-west-1")),
+    ]);
+    cases
+}
+
+#[test]
+fn odd_requests_survive_every_method_of_the_object_layer_failing() {
+    run(async {
+        let site = site().await;
+        site.all_methods(odd_variants(), &[0]).await;
+        site.all_calls(odd_variants()).await;
+    });
+}

@@ -2,7 +2,6 @@
 //! policies could depend on), the read lock the engine keeps for the whole evaluation, the stored info with its tags, the
 //! request handed to the engine (the typed request of s3s is serialized back to the XML the engine parses), the SSE
 //! headers, and the evaluation on its own task whose frames reach the client as typed events.
-use http::HeaderMap;
 use crate::errors::from_err;
 use crate::frames::FrameDecoder;
 use crate::read::{sse_headers, Read};
@@ -17,10 +16,9 @@ use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
 use s3lite_services::cmd::{ AppState,
     authorize_versioned_request_with_unread_tags, block_on_sync, send_event_to, decrypt_object_info, SyncGetObjectReader,
 };
-use s3lite_services::internal::crypto::Type;
 use s3lite_services::internal::ioutil::IoReadCloser;
 use s3lite_services::internal::s3select::{self, new_object_read_seek_closer, new_s3_select, ObjectReadSeekCloser, S3Select};
-use s3lite_services::internal::{crypto, event};
+use s3lite_services::internal::event;
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo};
 use s3lite_types::reloc::locking::LockContext;
@@ -53,7 +51,8 @@ pub(crate) async fn select_object_content(
         return Err(reader.cx.fail(&error));
     }
     let mut sink = Sink::default();
-    encryption_headers(&reader, &object_info, &mut sink.headers)?;
+    // an SSE-C object was opened with its key by the decryption above
+    sse_headers(&mut sink.headers, &reader.cx.head.headers, &object_info);
     let engine = open_engine(&reader, &held.ctx(), &object_info, &i.request)?;
     let args = reader.event_args(event::OBJECT_ACCESSED_GET, &object_info, &mut sink.headers).await;
     let mut response = S3Response::new(SelectObjectContentOutput { payload: Some(evaluate(reader.cx.state, engine, held, args)) });
@@ -107,16 +106,6 @@ async fn read_failure(reader: &Read, err: &Error) -> S3Error {
         return context.deny(ERR_NO_SUCH_KEY);
     }
     context.deny(code)
-}
-
-/// SSE response headers; an SSE-C object is only read by a caller that holds its key.
-fn encryption_headers(reader: &Read, oi: &ObjectInfo, w: &mut HeaderMap) -> S3Result<()> {
-    let context = &reader.cx;
-    if crypto::SSEC.is_encrypted(&oi.user_defined) {
-        crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &reader.bucket, &reader.key).map_err(|error| context.fail(&error))?;
-    }
-    sse_headers(w, &context.head.headers, oi);
-    Ok(())
 }
 
 /// The engine for the request, opened on the object.
