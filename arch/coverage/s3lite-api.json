@@ -3,22 +3,22 @@
  "crate": "s3lite-api",
  "gate": null,
  "lines": {
-  "covered": 9989,
+  "covered": 9988,
   "total": 9989,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 99.99,
+  "uncovered": 1
  },
  "functions": {
-  "covered": 2103,
+  "covered": 2102,
   "total": 2103,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 99.9524,
+  "uncovered": 1
  },
  "regions": {
-  "covered": 16122,
+  "covered": 16119,
   "total": 16122,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 99.9814,
+  "uncovered": 3
  },
  "branches": {
   "covered": 1752,
@@ -34,9 +34,9 @@
    "branches": [28, 28]
   },
   "crates/s3lite-api/src/cmd/admin_bucket_handlers/admin_api_handlers_export_bucket_metadata_handler.rs": {
-   "lines": [146, 146],
-   "functions": [61, 61],
-   "regions": [285, 285],
+   "lines": [145, 146],
+   "functions": [60, 61],
+   "regions": [282, 285],
    "branches": [8, 8]
   },
   "crates/s3lite-api/src/cmd/admin_bucket_handlers/apply_document.rs": {
@@ -835,7 +835,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 46,
- "tool": "cargo-llvm-cov 0.9.1 --branch (crate iter run of the crate's own tests)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }

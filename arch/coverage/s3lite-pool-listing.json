@@ -3,10 +3,10 @@
  "crate": "s3lite-pool-listing",
  "gate": null,
  "lines": {
-  "covered": 481,
+  "covered": 482,
   "total": 581,
-  "percent": 82.7883,
-  "uncovered": 100
+  "percent": 82.9604,
+  "uncovered": 99
  },
  "functions": {
   "covered": 83,
@@ -15,16 +15,16 @@
   "uncovered": 13
  },
  "regions": {
-  "covered": 697,
+  "covered": 698,
   "total": 850,
-  "percent": 82.0,
-  "uncovered": 153
+  "percent": 82.1176,
+  "uncovered": 152
  },
  "branches": {
-  "covered": 125,
+  "covered": 126,
   "total": 172,
-  "percent": 72.6744,
-  "uncovered": 47
+  "percent": 73.2558,
+  "uncovered": 46
  },
  "files": {
   "crates/s3lite-pool-listing/src/metacache_server_pool/entry_forwarder.rs": {
@@ -40,10 +40,10 @@
    "branches": [75, 94]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool2.rs": {
-   "lines": [48, 50],
+   "lines": [49, 50],
    "functions": [11, 11],
-   "regions": [76, 79],
-   "branches": [2, 4]
+   "regions": [77, 79],
+   "branches": [3, 4]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool3.rs": {
    "lines": [65, 65],
@@ -85,7 +85,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 13,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }
