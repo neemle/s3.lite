@@ -182,3 +182,6 @@ pub(super) fn serve(tcp: TcpStream, tls: Option<Arc<rustls::ServerConfig>>, hand
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
