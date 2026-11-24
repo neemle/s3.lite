@@ -91,7 +91,7 @@ async fn a_large_version_for_a_throttled_target_is_sent_without_a_deadline() {
     let replication = Replication::start("unreadable-large").await;
     let (app, ctx) = (replication.server.app, Ctx::background());
     let size = MIN_LARGE_OBJ_SIZE + 1;
-    let zeros = Box::new(s3lite_services::internal::hash::PlainReader(Box::new(tokio::io::AsyncReadExt::take(tokio::io::repeat(0), size as u64))));
+    let zeros = Box::new(s3lite_services::internal::hash::PlainReader(Box::new(std::io::Read::take(std::io::repeat(0), size as u64))));
     let reader = s3lite_services::internal::hash::new_reader(&ctx, zeros, s3lite_services::internal::hash::Options { size, actual_size: size, ..Default::default() }).expect("reader");
     let large = ObjectLayer::put_object(&*replication.server.objects(), &ctx, ObjectRef::new(SOURCE, "large"), new_put_obj_reader(std::sync::Arc::new(reader)), ObjectOptions::default()).await.expect("the large version");
     app.repl.bucket_monitor.set_bandwidth_limit(SOURCE, &replication.arn, 1 << 40);
