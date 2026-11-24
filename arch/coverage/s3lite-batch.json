@@ -3,22 +3,22 @@
  "crate": "s3lite-batch",
  "gate": null,
  "lines": {
-  "covered": 4735,
-  "total": 4737,
-  "percent": 99.9578,
-  "uncovered": 2
+  "covered": 4741,
+  "total": 4742,
+  "percent": 99.9789,
+  "uncovered": 1
  },
  "functions": {
-  "covered": 893,
-  "total": 893,
+  "covered": 895,
+  "total": 895,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 7258,
-  "total": 7262,
-  "percent": 99.9449,
-  "uncovered": 4
+  "covered": 7266,
+  "total": 7267,
+  "percent": 99.9862,
+  "uncovered": 1
  },
  "branches": {
   "covered": 1151,
@@ -190,9 +190,9 @@
    "branches": [18, 18]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_pool.rs": {
-   "lines": [151, 153],
+   "lines": [152, 153],
    "functions": [25, 25],
-   "regions": [237, 240],
+   "regions": [239, 240],
    "branches": [49, 50]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_pool_queue.rs": {
@@ -424,9 +424,9 @@
    "branches": [2, 2]
   },
   "crates/s3lite-batch/src/batch_rotate/object_rewrite.rs": {
-   "lines": [160, 160],
-   "functions": [36, 36],
-   "regions": [281, 282],
+   "lines": [165, 165],
+   "functions": [38, 38],
+   "regions": [287, 287],
    "branches": [24, 24]
   },
   "crates/s3lite-batch/src/batch_rotate/rotate_run.rs": {

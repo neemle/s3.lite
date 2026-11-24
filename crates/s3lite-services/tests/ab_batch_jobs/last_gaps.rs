@@ -108,6 +108,8 @@ async fn the_version_of_a_key_from_before_the_bucket_was_versioned_is_expired_by
 async fn a_worker_skips_a_job_that_was_canceled_in_the_queue_and_leaves_when_it_is_told_to() {
     let server = TestServer::start("gaps-worker-kill").await;
     let pool = pool_of(&server);
+    // a job that fails when it runs: the worker logs the failure and finishes the job
+    pool.queue_job(expire_job("job-failing", "no-such-bucket", Some(submitter_of(&server, &root_credentials())))).unwrap();
     pool.queue_job(BatchJobRequest { id: "job-canceled".into(), ..Default::default() }).unwrap();
     pool.canceler("job-canceled", true).unwrap();
     let worker = {
