@@ -3,28 +3,28 @@
  "crate": "s3lite-config-svc",
  "gate": null,
  "lines": {
-  "covered": 828,
+  "covered": 831,
   "total": 845,
-  "percent": 97.9882,
-  "uncovered": 17
+  "percent": 98.3432,
+  "uncovered": 14
  },
  "functions": {
-  "covered": 127,
+  "covered": 128,
   "total": 129,
-  "percent": 98.4496,
-  "uncovered": 2
+  "percent": 99.2248,
+  "uncovered": 1
  },
  "regions": {
-  "covered": 1283,
-  "total": 1327,
-  "percent": 96.6843,
-  "uncovered": 44
+  "covered": 1290,
+  "total": 1326,
+  "percent": 97.2851,
+  "uncovered": 36
  },
  "branches": {
-  "covered": 104,
+  "covered": 107,
   "total": 120,
-  "percent": 86.6667,
-  "uncovered": 16
+  "percent": 89.1667,
+  "uncovered": 13
  },
  "files": {
   "crates/s3lite-config-svc/src/config.rs": {
@@ -40,16 +40,16 @@
    "branches": [4, 4]
   },
   "crates/s3lite-config-svc/src/config_current/help_sub.rs": {
-   "lines": [190, 191],
-   "functions": [20, 21],
-   "regions": [273, 276],
+   "lines": [191, 191],
+   "functions": [21, 21],
+   "regions": [275, 275],
    "branches": [20, 20]
   },
   "crates/s3lite-config-svc/src/config_current/sub_sys_validator.rs": {
-   "lines": [67, 68],
+   "lines": [68, 68],
    "functions": [15, 15],
-   "regions": [104, 106],
-   "branches": [9, 10]
+   "regions": [105, 106],
+   "branches": [10, 10]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config.rs": {
    "lines": [57, 57],
@@ -70,10 +70,10 @@
    "branches": [6, 8]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_config_applier/config_applier.rs": {
-   "lines": [175, 180],
+   "lines": [176, 180],
    "functions": [30, 30],
-   "regions": [276, 287],
-   "branches": [23, 28]
+   "regions": [280, 287],
+   "branches": [25, 28]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_config_applier/config_applier_apply.rs": {
    "lines": [50, 52],
@@ -91,7 +91,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }
