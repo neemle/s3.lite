@@ -45,3 +45,6 @@ pub(crate) fn error_status(&self, err: Option<&Error>) {
             }
     }
 }
+
+#[cfg(test)]
+mod tests;

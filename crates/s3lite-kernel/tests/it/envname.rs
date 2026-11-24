@@ -165,6 +165,13 @@ fn an_override_stands_in_for_the_process_environment_for_every_reader_of_the_mod
     assert!(envname::var("S3LITE_ENVNAME_OVERRIDE").is_none());
     envname::remove_var("S3LITE_ENVNAME_PLAIN");
     assert!(envname::var("S3LITE_ENVNAME_PLAIN").is_none());
+    // a variable that already holds the value, and one that is not set, are left alone
+    envname::set_var("S3LITE_ENVNAME_PLAIN", "again");
+    envname::set_var("S3LITE_ENVNAME_PLAIN", "again");
+    assert_eq!(envname::var("S3LITE_ENVNAME_PLAIN").as_deref(), Some("again"));
+    envname::remove_var("S3LITE_ENVNAME_PLAIN");
+    envname::remove_var("S3LITE_ENVNAME_PLAIN");
+    assert!(envname::var("S3LITE_ENVNAME_PLAIN").is_none());
     envname::clear_overrides();
     assert!(envname::var("S3LITE_ENVNAME_OVERRIDE").is_none());
     clear("ENVNAME_HIDDEN");

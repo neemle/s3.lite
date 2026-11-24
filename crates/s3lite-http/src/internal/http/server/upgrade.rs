@@ -51,3 +51,6 @@ impl AsyncWrite for UpgradedIoAdapter {
         Pin::new(&mut self.inner).poll_shutdown(cx)
     }
 }
+
+#[cfg(test)]
+mod tests;

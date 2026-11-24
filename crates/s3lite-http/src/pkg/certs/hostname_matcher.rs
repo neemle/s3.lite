@@ -41,3 +41,6 @@ pub(super) fn accepts(&self, certificate: &x509_parser::certificate::X509Certifi
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

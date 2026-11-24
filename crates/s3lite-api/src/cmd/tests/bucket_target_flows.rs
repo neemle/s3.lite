@@ -101,3 +101,19 @@ async fn a_target_is_not_set_or_removed_when_the_storage_cannot_save_the_targets
         .await;
     assert!(removal.contains(&500), "{removal:?}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_quota_and_the_targets_of_a_bucket_answer_every_failure_of_the_storage() {
+    let server = TestServer::start("quota-targets-sweep").await;
+    server.make_bucket("docs").await;
+    let faulty = FaultyObjects::install(server.app);
+    let quota = r#"{"quota":1048576,"quotatype":"hard"}"#;
+    let set = faulty.sweep(|| server.put("/api/v1/buckets/docs/quota", quota.to_string())).await;
+    assert!(set.contains(&500), "{set:?}");
+    let read = faulty.sweep(|| server.get("/api/v1/buckets/docs/quota")).await;
+    assert!(read.contains(&500), "{read:?}");
+    for path in ["/api/v1/buckets/docs/replication-targets", "/api/v1/buckets/docs/replication-targets?type=replication"] {
+        let listed = faulty.sweep(|| server.get(path)).await;
+        assert!(listed.contains(&500), "{path}: {listed:?}");
+    }
+}

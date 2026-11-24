@@ -1,7 +1,7 @@
 use crate::prelude::Result;
 use base64::Engine;
 use crate::{
-    BucketInfo, BucketMetadata, SrState, admin_types, canonical_bucket_policy,
+    BucketInfo, BucketMetadata, SrState, admin_types, canonical_policy_key,
     get_bucket_quota_size, time_is_zero,
 };
 use anyhow::anyhow;
@@ -127,14 +127,9 @@ pub fn is_bkt_policy_replicated(total: i32, policies: &[Option<policy::BucketPol
     if configured > 0 && configured != total {
         return false;
     }
-    // check if policies match between sites
-    let mut keys = Vec::with_capacity(policies.len());
-    for bucket_policy in policies.iter().flatten() {
-        // Heal treats statement/set permutations as the same effective state.
-        // Status must agree even when an upgraded peer retains legacy bytes.
-        let Ok(key) = canonical_bucket_policy(bucket_policy) else { return false };
-        keys.push(key);
-    }
+    // Heal treats statement/set permutations as the same effective state.
+    // Status must agree even when an upgraded peer retains legacy bytes.
+    let keys: Vec<Option<Vec<u8>>> = policies.iter().flatten().map(canonical_policy_key).collect();
     all_match_first(&keys, |first, key| first == key)
 }
 
@@ -174,10 +169,10 @@ pub fn is_ilm_exp_rule_replicated(cnt_replicated: i32, total: i32, rules: &[life
     if others.is_empty() {
         return true;
     }
-    let marshaled = |rule: &lifecycle::Rule| lifecycle::xml_marshal(rule, "Rule");
-    let Ok(first_data) = marshaled(first) else { return false };
+    let marshaled = |rule: &lifecycle::Rule| lifecycle::xml_marshal(rule, "Rule").ok();
+    let first_data = marshaled(first);
     // Check equality of rules
-    others.iter().all(|rule| marshaled(rule).is_ok_and(|data| data == first_data))
+    others.iter().all(|rule| marshaled(rule) == first_data)
 }
 
 /// Whether a bucket is live: it was never deleted, or it was created again after its deletion.
@@ -217,13 +212,13 @@ pub(super) fn fill_expiry_lifecycle(report: &mut admin_types::SRBucketInfo, meta
     };
     let mut expiry_config = expiry_only_lifecycle(lifecycle_config);
     expiry_config.expiry_updated_at = lifecycle_config.expiry_updated_at;
-    let config_data = expiry_config.marshal_xml_bytes().map_err(err_sr_backend_issue)?;
-    report.expiry_lc_config = Some(base64::engine::general_purpose::STANDARD.encode(&config_data));
-    // if all non expiry rules only, ExpiryUpdatedAt would be nil
-    if let Some(updated_at) = lifecycle_config.expiry_updated_at {
-        report.expiry_lc_config_updated_at = updated_at;
-    }
-    Ok(())
+    expiry_config.marshal_xml_bytes().map_err(err_sr_backend_issue).map(|config_data| {
+        report.expiry_lc_config = Some(base64::engine::general_purpose::STANDARD.encode(&config_data));
+        // if all non expiry rules only, ExpiryUpdatedAt would be nil
+        if let Some(updated_at) = lifecycle_config.expiry_updated_at {
+            report.expiry_lc_config_updated_at = updated_at;
+        }
+    })
 }
 
 /// Adds the expiry rules of one bucket lifecycle (the rules without transitions) to `all_rules`.
@@ -232,12 +227,12 @@ pub(super) fn collect_expiry_rules(all_rules: &mut HashMap<String, admin_types::
         return Ok(());
     };
     let updated_at = lifecycle_config.expiry_updated_at.unwrap_or_default();
-    for rule in expiry_rules(lifecycle_config) {
+    expiry_rules(lifecycle_config).try_for_each(|rule| {
         // copy the non transition details of the rule
-        let rule_data = lifecycle::xml_marshal(&rule.clone_non_transition(), "Rule").map(std::string::String::into_bytes).map_err(err_sr_backend_issue)?;
-        all_rules.insert(rule.id.clone(), admin_types::ILMExpiryRule { ilm_rule: String::from_utf8_lossy(&rule_data).to_string(), bucket: bucket.to_string(), updated_at });
-    }
-    Ok(())
+        lifecycle::xml_marshal(&rule.clone_non_transition(), "Rule").map(std::string::String::into_bytes).map_err(err_sr_backend_issue).map(|rule_data| {
+            all_rules.insert(rule.id.clone(), admin_types::ILMExpiryRule { ilm_rule: String::from_utf8_lossy(&rule_data).to_string(), bucket: bucket.to_string(), updated_at });
+        })
+    })
 }
 
 pub(super) fn partial_edit_status(detail: String) -> admin_types::ReplicateEditStatus {

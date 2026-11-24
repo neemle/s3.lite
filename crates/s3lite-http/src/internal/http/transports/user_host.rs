@@ -94,3 +94,6 @@ pub(super) fn reader_body(reader: Box<dyn crate::internal::ioutil::IoReadCloser 
     });
     http_body_util::StreamBody::new(frames).boxed_unsync()
 }
+
+#[cfg(test)]
+mod tests;

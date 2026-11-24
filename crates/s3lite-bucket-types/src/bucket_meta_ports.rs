@@ -18,11 +18,9 @@ use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_bucket_rules::internal::bucket::versioning;
 use crate::internal::event;
 use s3lite_policy::domain::policy;
-use s3lite_s3client::pkg::set;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
-use std::time::Duration;
 
 /// The document-shaped configurations of a bucket (policy, tags, encryption, CORS).
 #[async_trait::async_trait]
@@ -50,7 +48,6 @@ pub trait BucketReplicationSources: Send + Sync {
     async fn get_replication_config(&self, ctx: &Ctx, bucket: &str) -> Result<(Arc<replication::Config>, Timestamp)>;
     async fn get_bucket_targets_config(&self, bucket: &str) -> Result<Arc<admin_types::BucketTargets>>;
     async fn get_config_from_disk(&self, ctx: &Ctx, bucket: &str) -> Result<BucketMetadata>;
-    async fn get_config(&self, ctx: &Ctx, bucket: &str) -> (BucketMetadata, bool, Result<()>);
     async fn created_at(&self, bucket: &str) -> Result<Timestamp>;
 }
 
@@ -59,7 +56,6 @@ pub trait BucketReplicationSources: Send + Sync {
 pub trait BucketConfigUpdates: Send + Sync {
     async fn update(&self, ctx: &Ctx, bucket: &str, config_file: &str, config_data: Vec<u8>) -> Result<Timestamp>;
     async fn delete(&self, ctx: &Ctx, bucket: &str, config_file: &str) -> Result<Timestamp>;
-    async fn update_and_parse(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> Result<Timestamp>;
     async fn update_and_parse_metadata(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> (BucketMetadataUpdate, Option<Error>);
     async fn update_expiry_lc_config(&self, ctx: &Ctx, bucket: &str, exp_lc_config: Option<&str>, updated_at: Timestamp) -> Result<()>;
 }
@@ -67,11 +63,9 @@ pub trait BucketConfigUpdates: Send + Sync {
 /// The metadata record of a bucket in the cache and on the drives.
 #[async_trait::async_trait]
 pub trait BucketMetadataStore: Send + Sync {
-    async fn save(&self, ctx: &Ctx, metadata: BucketMetadata) -> Result<()>;
     async fn save_metadata(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata) -> Result<()>;
     fn set(&self, bucket: &str, metadata: BucketMetadata);
     fn get_value(&self, bucket: &str) -> (BucketMetadata, Result<()>);
-    async fn load_for_update(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata>;
 }
 
 /// Which buckets the cache knows and whether it is ready.
@@ -80,7 +74,6 @@ pub trait BucketMetadataRegistry: Send + Sync {
     async fn initialize(self: Arc<Self>, ctx: &Ctx, buckets: Vec<String>, obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<()>;
     fn initialized(&self) -> bool;
     fn remove_entries(&self, buckets: &[String]);
-    fn remove_stale_buckets(&self, disk_buckets: &set::StringSet);
     fn count(&self) -> usize;
 }
 
@@ -88,10 +81,6 @@ pub trait BucketMetadataRegistry: Send + Sync {
 #[async_trait::async_trait]
 pub trait BucketMetadataRefresh: Send + Sync {
     fn reset(&self);
-    async fn init(self: Arc<Self>, ctx: &Ctx, buckets: Vec<String>);
-    async fn refresh_buckets_metadata_loop(&self, ctx: &Ctx);
-    async fn refresh_buckets_metadata_every(&self, ctx: &Ctx, period: Duration);
-    async fn present_config(&self, ctx: &Ctx, bucket: &str) -> Result<(BucketMetadata, bool)>;
 }
 
 /// Everything the hub offers, as the one object the process state holds; consumers upcast it to the narrow trait they need.
@@ -148,7 +137,6 @@ impl<T: HubAny + BucketPolicyQueries + Send + Sync> PolicySysHandle for T {}
 #[async_trait::async_trait]
 pub trait BucketQuotaQueries: Send + Sync {
     async fn get_value(&self, ctx: &Ctx, bucket_name: &str) -> Result<Option<Arc<admin_types::BucketQuota>>>;
-    fn initialize(&self, obj_api: Option<Arc<dyn ObjectLayer>>);
     async fn get_bucket_usage_info(&self, _ctx: &Ctx, bucket: &str) -> BucketUsageInfo;
     async fn enforce_quota_hard(&self, ctx: &Ctx, bucket: &str, size: i64) -> Result<()>;
 }

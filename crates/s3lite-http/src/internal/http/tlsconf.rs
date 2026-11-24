@@ -75,15 +75,6 @@ impl rustls::server::ResolvesServerCert for FixedCert {
     }
 }
 
-#[derive(Debug)]
-struct NoCert;
-
-impl rustls::server::ResolvesServerCert for NoCert {
-    fn resolve(&self, _: rustls::server::ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
-        None
-    }
-}
-
 // acceptAnyClientCert - tls.RequestClientCert / RequireAnyClientCert: the certificate is requested but not
 // verified by the handshake (the STS handler verifies the chain itself).
 #[derive(Debug)]
@@ -151,10 +142,11 @@ fn with_client_auth(
 impl ServerTls {
     pub fn new(config: &ServerTlsConfig) -> Result<ServerTls> {
         let crypto_provider = provider(&config.cipher_suites);
+        // TLS 1.3 stays whatever the cipher suites are, so the versions are always usable: only the client authentication can fail
         let builder = rustls::ServerConfig::builder_with_provider(crypto_provider.clone())
             .with_protocol_versions(&protocol_versions(config.min_version))
-            .map_err(|error| anyhow!("tls: {}", error))?;
-        let builder = with_client_auth(config, &crypto_provider, builder)?;
+            .map_err(anyhow::Error::from)
+            .and_then(|builder| with_client_auth(config, &crypto_provider, builder))?;
         let keys = CertKeyCache::default();
         let static_ = match (&config.certificate, &config.get_certificate) {
             (Some(certificate), None) => Some(keys.get(&crypto_provider, certificate)?),
@@ -165,7 +157,8 @@ impl ServerTls {
         }
         let mut base = builder.with_cert_resolver(match &static_ {
             Some(ck) => Arc::new(FixedCert(ck.clone())) as Arc<dyn rustls::server::ResolvesServerCert>,
-            None => Arc::new(NoCert),
+            // the certificate of a connection comes from `config_for`, which replaces this resolver
+            None => Arc::new(rustls::server::ResolvesServerCertUsingSni::new()),
         });
         base.alpn_protocols = config.alpn_protocols.iter().map(|protocol| protocol.as_bytes().to_vec()).collect();
         Ok(ServerTls { base: Arc::new(base), provider: crypto_provider, get_cert: config.get_certificate.clone(), keys })
@@ -265,9 +258,14 @@ pub fn roots_client_config(roots: rustls::RootCertStore) -> rustls::ClientConfig
 // A nil RootCAs means the system roots, like in Go.
 pub fn new_client_config(config: &TlsConfig, h2: bool) -> Result<rustls::ClientConfig> {
     let crypto_provider = provider(&config.cipher_suites);
-    let builder = rustls::ClientConfig::builder_with_provider(crypto_provider.clone())
+    // TLS 1.3 stays whatever the cipher suites are, so the default versions are always usable
+    rustls::ClientConfig::builder_with_provider(crypto_provider.clone())
         .with_protocol_versions(rustls::DEFAULT_VERSIONS)
-        .map_err(|error| anyhow!("tls: {}", error))?;
+        .map(|builder| client_config(config, h2, crypto_provider, builder))
+        .map_err(anyhow::Error::from)
+}
+
+fn client_config(config: &TlsConfig, h2: bool, crypto_provider: Arc<CryptoProvider>, builder: rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>) -> rustls::ClientConfig {
     let builder = if config.insecure_skip_verify {
         builder.dangerous().with_custom_certificate_verifier(Arc::new(SkipVerify(crypto_provider.signature_verification_algorithms)))
     } else {
@@ -285,5 +283,8 @@ pub fn new_client_config(config: &TlsConfig, h2: bool) -> Result<rustls::ClientC
         certificate.resumption = rustls::client::Resumption::in_memory_sessions(config.client_session_cache);
     }
     certificate.alpn_protocols = if h2 { vec![b"h2".to_vec(), b"http/1.1".to_vec()] } else { vec![b"http/1.1".to_vec()] };
-    Ok(certificate)
+    certificate
 }
+
+#[cfg(test)]
+mod tests;

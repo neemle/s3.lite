@@ -146,7 +146,7 @@ fn drive_env_names_and_get_max_timeout() {
     let _e = clean();
     assert_eq!(drive::get_max_timeout(Duration::ZERO), Duration::from_secs(30));
     let mut config = drive::Config::default();
-    config.update(drive::Config { max_timeout: Duration::from_secs(9) }).unwrap();
+    config.update(drive::Config { max_timeout: Duration::from_secs(9) });
     assert_eq!(config.get_max_timeout(), Duration::from_secs(9));
     assert!(serde_json::to_value(&config).unwrap()["maxTimeout"].is_object());
 }

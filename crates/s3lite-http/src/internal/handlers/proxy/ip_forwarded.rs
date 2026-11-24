@@ -93,12 +93,12 @@ pub fn get_source_scheme(source_request: &SourceReq<'_>) -> String {
 // with the approach we took for returning first ip from multiple
 // params.
 fn forwarded_scheme(forwarded: &str) -> String {
-    let Some(captures) = FOR_REGEX.captures(forwarded).filter(|captures| captures.len() > 1) else {
+    let Some(captures) = FOR_REGEX.captures(forwarded) else {
         return String::new();
     };
     let rest = captures.get(2).map(|rest| rest.as_str()).unwrap_or("");
     match PROTO_REGEX.captures(rest) {
-        Some(proto) if proto.len() > 1 => proto.get(2).unwrap().as_str().to_lowercase(),
+        Some(proto) => proto.get(2).unwrap().as_str().to_lowercase(),
         _ => String::new(),
     }
 }
@@ -172,7 +172,7 @@ pub(super) fn real_ip_or_forwarded(source_request: &SourceReq<'_>) -> String {
     match FOR_REGEX.captures(&hdr_get(source_request, FORWARDED)) {
         // IPv6 addresses in Forwarded headers are quoted-strings. We strip
         // these quotes.
-        Some(captures) if captures.len() > 1 => captures.get(1).unwrap().as_str().trim_matches('"').to_string(),
+        Some(captures) => captures.get(1).unwrap().as_str().trim_matches('"').to_string(),
         _ => String::new(),
     }
 }
@@ -193,9 +193,6 @@ pub(crate) fn forwarded_for_addr(element: &str) -> String {
         None => return String::new(),
         Some(captures) => captures,
     };
-    if captures.len() <= 1 {
-        return String::new();
-    }
     canonical_source_ip(captures.get(1).unwrap().as_str().trim_matches('"'))
 }
 

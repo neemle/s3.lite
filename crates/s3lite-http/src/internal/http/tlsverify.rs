@@ -126,7 +126,7 @@ fn ip_text(n: &x509_parser::extensions::GeneralName) -> Option<String> {
     match n {
         x509_parser::extensions::GeneralName::IPAddress(octets) => match octets.len() {
             4 => Some(std::net::Ipv4Addr::new(octets[0], octets[1], octets[2], octets[3]).to_string()),
-            16 => Some(std::net::Ipv6Addr::from(<[u8; 16]>::try_from(*octets).ok()?).to_string()),
+            16 => <[u8; 16]>::try_from(*octets).ok().map(|address| std::net::Ipv6Addr::from(address).to_string()),
             _ => None,
         },
         _ => None,
@@ -264,3 +264,6 @@ pub async fn accept_tls(mut connection: Conn) -> Result<tokio_rustls::StartHands
     let io = RewindConn { pre: hdr.to_vec(), pos: 0, inner: connection };
     Ok(tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), io).await?)
 }
+
+#[cfg(test)]
+mod tests;

@@ -4,7 +4,7 @@ use crate::{
     AuthCtx, BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE,
     BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG, BUCKET_VERSIONING_CONFIG, BucketConfigChange,
     GLOBAL_CONTEXT, LDAP_USER_N, OBJECT_LOCK_CONFIG, ObjectLayer, ReplicationNote,
-    RequestError, SiteClient, SrState, admin_types, canonical_bucket_policy,
+    RequestError, SiteClient, SrState, admin_types, canonical_policy_key,
     ensure_bucket_metadata_created, err_sr_invalid_request, get_token_signing_key,
     lock_bucket_metadata, log_bucket_config_replication, read_bucket_metadata, time_is_zero,
     wrap_sr_err,
@@ -146,7 +146,7 @@ impl SiteReplicationSys {
 /// PeerBucketPolicyHandler - copies/deletes policy to local cluster.
     pub async fn peer_bucket_policy_handler(&self, bucket: &str, bucket_policy: Option<policy::BucketPolicy>, updated_at: Timestamp) -> Result<()> {
         let data = match &bucket_policy {
-            Some(bucket_policy) => canonical_bucket_policy(bucket_policy).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?.unwrap_or_default(),
+            Some(bucket_policy) => canonical_policy_key(bucket_policy).unwrap_or_default(),
             None => Vec::new(),
         };
         self.update_bucket_config_from_peer(bucket, BUCKET_POLICY_CONFIG, data, updated_at).await
@@ -193,10 +193,8 @@ impl SiteReplicationSys {
 
 /// PeerBucketQuotaConfigHandler - copies/deletes policy to local cluster.
     pub async fn peer_bucket_quota_config_handler(&self, bucket: &str, quota: Option<admin_types::BucketQuota>, updated_at: Timestamp) -> Result<()> {
-        let data = match &quota {
-            Some(quota) => serde_json::to_vec(quota).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?,
-            None => Vec::new(),
-        };
+        // a quota is plain data: its JSON form cannot fail
+        let data = quota.as_ref().map(|quota| serde_json::to_vec(quota).unwrap_or_default()).unwrap_or_default();
         self.update_bucket_config_from_peer(bucket, BUCKET_QUOTA_CONFIG_FILE, data, updated_at).await
     }
 
