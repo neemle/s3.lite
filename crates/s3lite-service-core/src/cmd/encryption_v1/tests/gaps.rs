@@ -123,6 +123,11 @@ async fn a_copy_source_key_that_is_no_key_and_a_read_without_the_key_of_the_clie
     let request = BlocksRequest { seq_number: 0, part_start: 0, object_info: &parts, copy_source: false };
     assert!(decrypt_blocks_request_r(config, Box::new(Cursor::new(Vec::new())), &no_headers(), request).await.is_err(), "the parts of the client key are opened with the key");
     let _ = ctx;
+
+    // a copy source that names half a key, and a read of a copy that names none
+    assert!(source_client_key(&half_a_key, &info, true).is_err());
+    let plain_source = DecryptSource { object: s3lite_ports::cmd::ObjectRef::new(BUCKET, OBJECT), seq_number: 0, metadata: &info.user_defined };
+    let _ = decrypt_copy_request_r(config, Box::new(Cursor::new(Vec::new())), &no_headers(), &plain_source).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

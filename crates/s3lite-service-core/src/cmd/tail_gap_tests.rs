@@ -40,22 +40,28 @@ async fn a_context_that_ended_by_its_time_is_no_disconnected_client_and_a_short_
     assert_ne!(to_api_error_code(&late, anyhow::anyhow!("something else")), ERR_CLIENT_DISCONNECTED);
 }
 
-struct Unwritable;
+// A response that can be written or cannot (one type: a generic function counts its instances apart).
+struct Response(bool);
 
-impl serde::Serialize for Unwritable {
-    fn serialize<S: serde::Serializer>(&self, _serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        Err(serde::ser::Error::custom("this cannot be written"))
+impl serde::Serialize for Response {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        if self.0 {
+            return Err(serde::ser::Error::custom("this cannot be written"));
+        }
+        serde::Serialize::serialize(&7u32, serializer)
     }
 }
 
 #[test]
-fn a_response_that_cannot_be_written_is_answered_with_nothing() {
-    assert!(encode_response(&Unwritable).is_empty());
+fn a_response_that_cannot_be_written_is_answered_with_nothing_and_one_that_can_is_written_behind_the_xml_header() {
+    assert!(encode_response(&Response(true)).is_empty());
+    let written = String::from_utf8(encode_response(&Response(false))).unwrap();
+    assert!(written.starts_with("<?xml") && written.contains('7'), "{written}");
 }
 
 #[test]
 fn a_value_that_cannot_be_written_is_no_xml() {
-    assert!(xml_marshal(&Unwritable).is_err());
+    assert!(xml_marshal(&Response(true)).is_err());
 }
 
 #[test]
@@ -117,15 +123,4 @@ async fn a_speed_test_of_a_node_that_has_no_object_layer_is_refused() {
     let state = app();
     let refused = self_speed_test(state, &Ctx::background(), SpeedTestOpts::default()).await.unwrap_err();
     assert!(s3lite_errkit::has(&refused, &PeerError::ServerNotInitialized));
-}
-
-#[derive(serde::Serialize)]
-struct Reply {
-    value: u32,
-}
-
-#[test]
-fn a_response_that_can_be_written_is_written_behind_the_xml_header() {
-    let written = String::from_utf8(encode_response(&Reply { value: 7 })).unwrap();
-    assert!(written.starts_with("<?xml") && written.contains("<value>7</value>"), "{written}");
 }

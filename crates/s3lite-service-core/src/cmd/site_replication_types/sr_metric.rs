@@ -36,7 +36,12 @@ pub struct SRMetric {
 }
 
 impl SRMetric {
-    /// MarshalMsg implements msgp.Marshaler (nothing of the metric can fail to be written)
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    /// The bytes of the metric (nothing of it can fail to be written).
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 9);
         output = msgp::append_string(output, "DeploymentID");

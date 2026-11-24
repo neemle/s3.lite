@@ -1,5 +1,5 @@
 use s3lite_ctx::Ctx;
-use s3lite_services::admin_types::{RealtimeMetrics, TRACE_BOOTSTRAP};
+use s3lite_services::admin_types::TRACE_BOOTSTRAP;
 use s3lite_ports::cmd::*;
 use s3lite_services::cmd::*;
 use s3lite_types::cmd::*;
@@ -56,8 +56,12 @@ async fn an_object_with_parts_that_are_no_encrypted_sizes_or_an_unknown_compress
 #[tokio::test]
 async fn a_subscriber_of_the_bootstrap_trace_is_told_of_the_events_of_the_start() {
     let state = app();
-    let (sender, mut receiver) = tokio::sync::mpsc::channel(10);
     let stop = tokio_util::sync::CancellationToken::new();
+
+    // before anybody subscribes the events are only kept
+    bootstrap_trace_msg(state, "before the subscriber");
+    assert_eq!(bootstrap_trace(state, "a quiet step", async { 1 }).await, 1);
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(10);
     state.tele.trace.subscribe(TRACE_BOOTSTRAP, sender, stop.clone(), None).unwrap();
 
     bootstrap_trace_msg(state, "one event");
@@ -89,6 +93,7 @@ async fn a_node_without_iam_knows_no_account_but_the_root_one_and_a_token_that_i
     let state = app();
     *state.iam.active_cred.write() = auth::Credentials { access_key: "root-key".into(), secret_key: "root-secret-key".into(), ..Default::default() };
     let context = AuthCtx::of(state);
+    assert_eq!(account(&context, &Ctx::background(), "root-key").await.unwrap().access_key, "root-key");
     assert_eq!(account(&context, &Ctx::background(), "alice").await.err(), Some(ERR_IAM_NOT_INITIALIZED));
 
     let refused = get_claims_from_token_with_secret_with(&context, "not a token", "root-secret-key").unwrap_err();
@@ -98,4 +103,32 @@ async fn a_node_without_iam_knows_no_account_but_the_root_one_and_a_token_that_i
 #[test]
 fn a_node_that_knows_no_host_is_a_cluster_of_one() {
     assert_eq!(total_node_count(app().host_ports()), 1);
+}
+
+#[tokio::test]
+async fn the_headers_of_a_part_of_an_object_with_parts_that_are_no_sizes_are_not_made() {
+    let mut sealed = ObjectInfo { size: 10, actual_size: Some(10), ..Default::default() };
+    sealed.user_defined.insert(crypto::META_IV.to_string(), "iv".to_string());
+    sealed.parts = vec![ObjectPartInfo { number: 1, size: 3, actual_size: 3, ..Default::default() }];
+    let state = app();
+    let env = HeaderEnv { app: state, ctx: &Ctx::background() };
+    let options = ObjectOptions { part_number: 1, ..Default::default() };
+
+    let made = set_object_headers(&env, &mut ::http::HeaderMap::new(), sealed, None, options).await;
+
+    assert!(made.is_err());
+}
+
+#[test]
+fn a_session_policy_that_has_only_an_id_is_a_session_policy_of_a_service_account() {
+    let claims = std::collections::HashMap::from([(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::json!(r#"{"ID":"narrow"}"#))]);
+    let args = s3lite_services::pkg::policy::Args { claims, ..Default::default() };
+    assert!(is_allowed_by_session_policy_for_service_account(&args).0);
+}
+
+#[test]
+fn a_root_certificate_that_is_no_certificate_is_left_out_of_the_client_of_the_config_lookups() {
+    let state = app();
+    state.cells.rt.root_c_as.svc_set(Some(std::sync::Arc::new(vec![vec![1u8, 2, 3]])));
+    assert!(cfg_http_client(state.host_ports()).is_some(), "the client is made without it");
 }
