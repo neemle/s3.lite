@@ -9,6 +9,8 @@ mod object_read_request;
 mod decrypt_start;
 mod compressed_read;
 mod encrypted_read;
+#[cfg(test)]
+mod read_gap_tests;
 
 pub use compressed_start::CompressedStart;
 pub use object_reader::{

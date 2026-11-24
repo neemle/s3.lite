@@ -27,7 +27,7 @@ s3lite_state::state_struct! {
         /// `_S3LITE_VEEAM_FORCE_SC` overrides the storage class returned by the backend if it is non-standard and a
         /// Veeam client is detected by its User Agent (read once from the environment).
         /// Was `static globalVeeamForceSC`.
-        pub veeam_force_sc: LazyLock<String> = LazyLock::new(|| std::env::var("_S3LITE_VEEAM_FORCE_SC").unwrap_or_default());
+        pub veeam_force_sc: LazyLock<String> = LazyLock::new(|| crate::pkg::env::get_value("_S3LITE_VEEAM_FORCE_SC", ""));
         /// The release time of the running binary (written once by `common_main::init`, read by the update handlers).
         /// Was `static currentReleaseTime` of s3lite-api.
         pub current_release_time: LazyLock<PLRwLock<Timestamp>> = LazyLock::new(|| PLRwLock::new(Default::default()));

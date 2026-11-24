@@ -157,11 +157,6 @@ impl ApiConfig {
         fields.apply_stale_uploads_cleanup_interval(app, cfg.stale_uploads_cleanup_interval);
     }
 
-    /// A read handle on the configuration: the latest snapshot, replaced as a whole by every reload.
-    pub fn view(&self) -> ConfigView<ApiConfigFields> {
-        self.mu.view()
-    }
-
     /// The same handle by reference (the state lives for the process, so the reference is `Copy`).
     pub fn view_ref(&self) -> &ConfigView<ApiConfigFields> {
         self.mu.view_ref()

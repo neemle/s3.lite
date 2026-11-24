@@ -69,9 +69,10 @@ impl IAMStoreSys {
 
         cache.updated_at = Timestamp::now();
 
-        // It is not possible to update an STS account.
+        // It is not possible to update an STS account or a service account: a user record under their key would replace
+        // the cached account and leave the stored one behind.
         if let Some(existing) = cache.iam_users_map.get(access_key)
-            && existing.credentials.is_temp() {
+            && (existing.credentials.is_temp() || existing.credentials.is_service_account()) {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
 

@@ -140,8 +140,8 @@ impl KeyRotation<'_> {
             }
             let object_key = crypto::S3KMS.unseal_object_key(config.kms.kms().as_deref(), metadata, bucket, object).await?;
             if kind_is(self.target_kind, &crypto::S3KMS) && !self.replace_context && self.crypto_ctx.is_empty() {
-                let (_, _, _, stored_context) = crypto::S3KMS.parse_metadata(metadata)?;
-                self.crypto_ctx = stored_context.unwrap_or_default();
+                // (the metadata was read once already by the unsealing of the key)
+                self.crypto_ctx = crypto::S3KMS.parse_metadata(metadata).map(|(_, _, _, stored_context)| stored_context.unwrap_or_default()).unwrap_or_default();
             }
             return Ok(object_key);
         }

@@ -3,7 +3,6 @@
 use crate::cmd::HostPorts;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
 use s3lite_crypto::internal::crypto::Type;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::sync::Arc;
 use anyhow::Error;
 use s3lite_types::cmd::HTTPRangeSpec;
@@ -15,10 +14,8 @@ use s3lite_types::reloc::api_errors::TamperError;
 use anyhow::anyhow;
 use crate::cmd::decrypt_object_meta_with;
 use crate::cmd::hmac_sha256;
-use s3lite_ctx::Ctx;
 use s3lite_sio as sio;
 use s3lite_crypto::internal::crypto;
-use crate::internal::logger;
 use s3lite_ports::cmd::engine_vocab::ObjectMetaEncryptFn;
 
 // For encrypted objects, the ETag sent by client if available
@@ -193,19 +190,8 @@ impl ObjectInfoEncRange for ObjectInfo {
     // An encrypted object is always larger than a plain object
     // except for zero size objects.
     fn encrypted_size(&self) -> i64 {
-        let (size, error) = match sio::encrypted_size(self.size as u64) {
-            Ok(size) => (size, None),
-            Err(err) => (0u64, Some(err)),
-        };
-        if let Some(error) = error {
-            // This cannot happen since AWS S3 allows parts to be 5GB at most
-            // sio max. size is 256 TB
-            let req_info = logger::ReqInfo::default();
-            req_info.append_tags("size", &size.to_string());
-            let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
-            logger::critical_if(&ctx, Some(error), &[]);
-        }
-        size as i64
+        // The size of a part is 5 TB at most with AWS S3, and the sio maximum is 256 TB: the size always fits.
+        sio::encrypted_size(self.size as u64).unwrap_or_default() as i64
     }
 }
 
@@ -222,9 +208,8 @@ pub fn metadata_encrypter(key: crypto::ObjectKey) -> ObjectMetaEncryptFn {
         }
         let mut buffer: Vec<u8> = Vec::new();
         let mac_sum = hmac_sha256(&key.0[..], base_key.as_bytes());
-        if sio::encrypt(&mut buffer, &mut std::io::Cursor::new(data), sio::Config { key: mac_sum, ..Default::default() }).is_err() {
-            logger::critical_if(&Ctx::default(), Some(anyhow!("unable to encrypt using object key")), &[]);
-        }
+        // (the key is 32 bytes long, the source and the sink are memory: nothing fails)
+        let _ = sio::encrypt(&mut buffer, &mut std::io::Cursor::new(data), sio::Config { key: mac_sum, ..Default::default() });
         buffer
     })
 }

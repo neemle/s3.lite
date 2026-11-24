@@ -54,6 +54,8 @@ fn what_a_request_names_wrongly_leaves_its_condition_values_out() {
     let bad = eleven_tags();
     let values = values_of("/b/k", &[("x-amz-tagging", &bad)], &anonymous, TagCtx { existing: &bad, request: None });
     assert!(!values.keys().any(|key| key.contains("ObjectTag")));
+    let values = values_of("/b/k", &[], &anonymous, TagCtx { existing: &bad, request: Some(&bad) });
+    assert!(!values.keys().any(|key| key.contains("ObjectTag")), "ten tags are the most an object can have");
 }
 
 #[test]
@@ -68,4 +70,32 @@ fn the_groups_of_a_caller_are_the_groups_claim_when_it_lists_some_and_the_groups
     assert_eq!(values_of("/b/k", &[], &with(serde_json::json!({"groups": ["g1", "g2"]}), &["staff"]), none())["groups"], vec!["g1".to_string(), "g2".to_string()]);
     assert_eq!(values_of("/b/k", &[], &with(serde_json::json!({"groups": []}), &["staff"]), none())["groups"], vec!["staff".to_string()]);
     assert!(!values_of("/b/k", &[], &with(serde_json::json!({}), &[]), none()).contains_key("groups"));
+    // a groups claim that is one string is a claim like the others and the groups of the credentials do not replace it
+    assert_eq!(values_of("/b/k", &[], &with(serde_json::json!({"groups": "solo"}), &["staff"]), none())["groups"], vec!["solo".to_string()]);
+}
+
+#[test]
+fn the_payload_hash_a_request_declares_is_the_query_value_the_header_value_or_the_default_of_its_kind() {
+    const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    let form = |pairs: &[(&str, &str)]| {
+        let mut values = url::Values::default();
+        for (name, value) in pairs {
+            values.entry(name.to_string()).or_default().push(value.to_string());
+        }
+        values
+    };
+    let header = |hash: Option<&str>| {
+        let mut map = ::http::HeaderMap::new();
+        if let Some(hash) = hash {
+            map.insert(::http::HeaderName::from_static("x-amz-content-sha256"), hash.parse().unwrap());
+        }
+        xhttp::hdr::go_map(&map)
+    };
+    let presigned = [(xhttp::AMZ_CREDENTIAL, "a/20240102/us-east-1/s3/aws4_request")];
+    let presigned_with_hash = [(xhttp::AMZ_CREDENTIAL, "a/20240102/us-east-1/s3/aws4_request"), (xhttp::AMZ_CONTENT_SHA256, "from-query")];
+    assert_eq!(declared_payload_sha256(&form(&presigned_with_hash), &header(Some("from-header"))), "from-query");
+    assert_eq!(declared_payload_sha256(&form(&presigned), &header(Some("from-header"))), "from-header");
+    assert_eq!(declared_payload_sha256(&form(&presigned), &header(None)), "UNSIGNED-PAYLOAD");
+    assert_eq!(declared_payload_sha256(&form(&[]), &header(Some("from-header"))), "from-header");
+    assert_eq!(declared_payload_sha256(&form(&[]), &header(None)), EMPTY);
 }

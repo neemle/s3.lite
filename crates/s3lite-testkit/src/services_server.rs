@@ -260,4 +260,10 @@ impl TestServer {
         PENDING_CONFIG.lock().unwrap().push((tag.to_string(), config_lines.to_vec()));
         TestServer::start(tag).await
     }
+
+    /// The same with drives that fail as the returned rules say.
+    pub async fn start_faulty_with_config(tag: &str, config_lines: &[String]) -> (TestServer, Arc<DriveFaults>) {
+        PENDING_CONFIG.lock().unwrap().push((tag.to_string(), config_lines.to_vec()));
+        TestServer::start_faulty(tag).await
+    }
 }

@@ -60,3 +60,6 @@ pub use site_resync_status::SiteResyncStatus;
 pub use self_action_fn::SelfActionFn;
 pub use peer_action_fn::PeerActionFn;
 
+
+#[cfg(test)]
+mod gap_tests;

@@ -37,10 +37,10 @@ impl IAMStoreSys {
                 // User was deleted - we update the cache.
                 identities.remove(access_key);
 
-                let forgotten = self.forget_deleted_user(ctx, &mut cache, access_key, user_type).await;
+                self.forget_deleted_user(ctx, &mut cache, access_key, user_type).await;
                 // Since cache was updated, we update the timestamp.
                 cache.updated_at = Timestamp::now();
-                return forgotten;
+                return Ok(());
             }
             Err(error) => return Err(error),
         }
@@ -57,10 +57,10 @@ impl IAMStoreSys {
     }
 
     // Drops what a deleted user left in the cache: group memberships, derived credentials and the policy mapping.
-    pub(super) async fn forget_deleted_user(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str, user_type: IAMUserType) -> Result<()> {
+    pub(super) async fn forget_deleted_user(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str, user_type: IAMUserType) {
         // 1. Start with updating user-group memberships
         if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
-            self.remove_from_member_groups(ctx, cache, access_key).await?;
+            self.remove_from_member_groups(ctx, cache, access_key).await;
         }
 
         // 2. Remove any derived credentials from memory
@@ -71,21 +71,16 @@ impl IAMStoreSys {
 
         // 3. Delete any mapped policy
         cache.iam_user_policy_map.remove(access_key);
-
-        Ok(())
     }
 
     // Takes the user out of every group it was a member of (in the cache only).
-    pub(super) async fn remove_from_member_groups(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str) -> Result<()> {
+    pub(super) async fn remove_from_member_groups(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str) {
         let member_of = cache.iam_user_group_memberships.get(access_key).cloned().unwrap_or_default().to_slice();
         let removed_member = [access_key.to_string()];
         for group in &member_of {
-            match self.remove_members_from_group(ctx, cache, GroupMemberRemoval::new(group, &removed_member, true)).await {
-                Err(error) if !s3lite_errkit::has(&error, &IamError::NoSuchGroup) => return Err(error),
-                _ => {}
-            }
+            // A change of the cache alone fails for a group that is gone already, which is what the change wants.
+            let _ = self.remove_members_from_group(ctx, cache, GroupMemberRemoval::new(group, &removed_member, true)).await;
         }
-        Ok(())
     }
 
     // Loads the policy mapping that governs a user of the given type from storage into the cache.

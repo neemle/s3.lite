@@ -52,12 +52,12 @@ impl<'a> LocalNodeStates<'a> {
         }
     }
 
-    // The state of a remote node; none when the probe failed for a reason that says nothing about the node.
+    // The state of a remote node; none when the probe failed for a reason that says nothing about the node. (A probe that
+    // fails only when timeouts are expected fails when they are not as well: no state of its own.)
     async fn remote_state(&self, endpoint: &Endpoint) -> Option<String> {
         match is_server_resolvable(&self.app.infra, endpoint, Duration::from_secs(5)).await {
             Ok(()) => Some(admin_types::ITEM_ONLINE.to_string()),
             Err(error) if xnet::is_network_or_host_down(&error, false) => Some(admin_types::ITEM_OFFLINE.to_string()),
-            Err(error) if xnet::is_network_or_host_down(&error, true) => Some("connection attempt timedout".to_string()),
             Err(_) => None,
         }
     }

@@ -105,3 +105,14 @@ async fn the_environment_of_the_server_is_reported_with_its_secrets_redacted() {
     assert_eq!(environment.get("S3LITE_ROOT_USER").map(String::as_str), Some(redacted), "the root credentials are never reported");
     assert!(!environment.contains_key("UNRELATED_ABSRVINFO"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_remote_node_whose_address_cannot_be_probed_has_no_state() {
+    let bare: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let mut remote = new_endpoint("http://127.0.0.1:1/remote-one").expect("remote endpoint");
+    remote.url.host = "not a host".to_string();
+    let mut endpoints = Endpoints::default();
+    endpoints.push(remote);
+    let properties = get_local_server_property(bare, EndpointServerPools(vec![PoolEndpoints { endpoints, ..Default::default() }]), None, false).await;
+    assert!(!properties.network.keys().any(|node| node.contains("not a host")), "{:?}", properties.network);
+}

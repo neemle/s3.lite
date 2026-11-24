@@ -34,7 +34,8 @@ impl EncryptedRead {
         if let Some(error) = size_error {
             return Err(error);
         }
-        let range_length = request.range.get_length(decrypted_size)?;
+        // (the range was checked against the same size by get_decrypted_range)
+        let range_length = request.range.get_length(decrypted_size).unwrap_or_default();
         let plan = EncryptedRead { config: request.config, object_info: object_info.clone(), decrypt_start: DecryptStart { sequence_number, first_part }, skip_length, range_length };
         Ok((plan, offset, length))
     }

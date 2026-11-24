@@ -19,9 +19,7 @@ impl IamWriteGuard<'_> {
 
     /// Takes the cache write lock back after `unlockCache`.
     pub fn relock_cache(&mut self) {
-        if self.cache.is_none() {
-            self.cache = Some(write_cache(self.lock));
-        }
+        self.cache = Some(write_cache(self.lock));
     }
 }
 
