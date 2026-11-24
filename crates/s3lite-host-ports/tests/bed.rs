@@ -1,9 +1,6 @@
 //! The host bed and the plain-data ports behind it: a bed hands out ports that answer with what the test set, and the
 //! configuration views answer through the narrow traits of the API settings.
-use s3lite_host_ports::{
-    ApiBackgroundSettings, ApiRequestLimits, ApiStorageSettings, ConfigDirectories, ConfigStoreAccess, HostBed, ServerOptions, StorageTuning,
-    ThreadRng, TlsMaterial,
-};
+use s3lite_host_ports::{ApiBackgroundSettings, ApiRequestLimits, ApiStorageSettings, HostBed, ThreadRng};
 use s3lite_ports::hubs::runtime::{Clock, Rng};
 use s3lite_time::Timestamp;
 use std::sync::atomic::Ordering;

@@ -38,7 +38,6 @@ pub use metrics_http_requests_duration::*;
 mod metrics_realtime;
 pub use metrics_realtime::*;
 mod metrics_v2_gen;
-pub use metrics_v2_gen::*;
 mod metrics_v2_node_collector;
 pub use metrics_v2_node_collector::*;
 mod metrics_v2_get_srv_proc_metrics;

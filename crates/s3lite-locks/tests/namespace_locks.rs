@@ -5,7 +5,6 @@ use s3lite_ctx::Ctx;
 use s3lite_dsync::{LockArgs, NetLocker};
 use s3lite_kernel::domain::kernel::dynamic_timeouts::new_dynamic_timeout;
 use s3lite_locks::{get_source, new_ns_lock};
-use s3lite_ports::ports::locking::RWLocker;
 use s3lite_types::reloc::locking::LockContext;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

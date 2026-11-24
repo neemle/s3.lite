@@ -3,7 +3,6 @@
 //! `app.infra.pools`.
 #![warn(unused_must_use)]
 use super::*;
-use std::sync::Arc;
 
 mod pools_impl;
 mod pools_maintenance_impl;
