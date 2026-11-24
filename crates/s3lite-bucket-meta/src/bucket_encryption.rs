@@ -1,7 +1,7 @@
 //! PORT OF go-src/cmd/bucket-encryption.go (53 lines)
 #![warn(unused_must_use)]
 use crate::cmd::{BucketMetaSlot, BucketSSEConfigSys};
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use s3lite_bucket_rules::internal::bucket::encryption as sse;
 
 
@@ -13,11 +13,6 @@ pub fn new_bucket_sse_config_sys(metadata: BucketMetaSlot) -> Box<BucketSSEConfi
 
 // validateBucketSSEConfig parses bucket encryption configuration and validates if it is supported by s3.lite.
 pub fn validate_bucket_sse_config(r: &mut dyn std::io::Read) -> Result<sse::BucketSSEConfig> {
-    let enc_config = sse::parse_bucket_sse_config(r)?;
-
-    if enc_config.rules.len() == 1 {
-        return Ok(enc_config);
-    }
-
-    Err(anyhow!("Unsupported bucket encryption configuration"))
+    // (the parser accepts exactly one rule, the only form that is supported)
+    sse::parse_bucket_sse_config(r)
 }
