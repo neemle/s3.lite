@@ -3,10 +3,10 @@
  "crate": "s3lite-rpc-client",
  "gate": null,
  "lines": {
-  "covered": 2559,
+  "covered": 2560,
   "total": 2560,
-  "percent": 99.9609,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
   "covered": 601,
@@ -15,10 +15,10 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 3567,
+  "covered": 3568,
   "total": 3568,
-  "percent": 99.972,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 194,
@@ -64,9 +64,9 @@
    "branches": [18, 18]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_rest_client/peer_rest_client_monitor_drive.rs": {
-   "lines": [69, 70],
+   "lines": [70, 70],
    "functions": [11, 11],
-   "regions": [100, 101],
+   "regions": [101, 101],
    "branches": [6, 6]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_s3_client/heal_peer.rs": {
@@ -223,7 +223,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 6,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }

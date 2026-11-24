@@ -20,6 +20,8 @@ mod status_gap_tests;
 mod pure_gap_tests;
 #[cfg(test)]
 mod expiry_gap_tests;
+#[cfg(test)]
+mod gap_batch_tests;
 
 mod err_sr;
 mod cors_replication;

@@ -21,6 +21,11 @@ async fn a_running_replication_pool_and_transition_workers_follow_the_configurat
     app.cells.cfg.api_config.init(app, next.clone(), &[4], false);
     assert_ne!(pool.priority.read().clone(), before);
     assert_eq!(pool.priority.read().clone(), "slow");
-    app.cells.cfg.api_config.init(app, next, &[4], false);
+    app.cells.cfg.api_config.init(app, next.clone(), &[4], false);
     assert_eq!(pool.priority.read().clone(), "slow", "an unchanged replication setting leaves the pool alone");
+    // the worker counts of the pool follow the configuration alone, one count at a time
+    let more_workers = api::Config { replication_max_workers: 5, ..next.clone() };
+    app.cells.cfg.api_config.init(app, more_workers.clone(), &[4], false);
+    app.cells.cfg.api_config.init(app, api::Config { replication_max_l_workers: 2, ..more_workers }, &[4], false);
+    assert_eq!(pool.priority.read().clone(), "slow");
 }

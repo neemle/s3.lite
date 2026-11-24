@@ -123,10 +123,7 @@ pub(super) async fn send(&mut self, entry: MetaCacheEntry) -> Result<()> {
 
 // The xl.meta of an object directory, read under the drive's concurrent-read limit.
     pub(super) async fn read_xl_meta(&self, path: String) -> Result<Vec<u8>> {
-        let guard = match &self.storage.walk_read_mu {
-            Some(mutex) => Some(mutex.lock().await),
-            None => None,
-        };
+        let guard = futures::future::OptionFuture::from(self.storage.walk_read_mu.as_ref().map(|mutex| mutex.lock())).await;
         let result = self.storage.read_metadata(self.ctx, &path).await;
         drop(guard);
         disk_health_check_ok(self.ctx, result.as_ref().err());
@@ -193,10 +190,7 @@ pub(super) async fn scan_directory(&mut self, current: String) -> Result<()> {
 
 // The names of a directory, or the end of the walk (the outcome to return) when it cannot be listed or is empty.
     pub(super) async fn list_entries(&self, current: &str) -> ControlFlow<Result<()>, Vec<String>> {
-        let guard = match &self.storage.walk_mu {
-            Some(mutex) => Some(mutex.lock().await),
-            None => None,
-        };
+        let guard = futures::future::OptionFuture::from(self.storage.walk_mu.as_ref().map(|mutex| mutex.lock())).await;
         let listed = self.storage.list_dir(self.ctx, "", &StoragePath::new(self.options.bucket.as_str(), current), -1).await;
         drop(guard);
         match listed {
@@ -240,10 +234,6 @@ pub(super) fn listing_failure(&self, err: &Error, current: &str) -> Result<()> {
         }
         if has_suffix_byte(&entry, SLASH_SEPARATOR_CHAR) {
             return ControlFlow::Continue(listing.directory_entry(entry));
-        }
-        // Do not retain the file.
-        if context_canceled(self.ctx) {
-            return ControlFlow::Break(Err(walk_ctx_err(self.ctx)));
         }
         // If root was an object return it as such.
         match self.send_root_object(&listing.current, &entry).await {

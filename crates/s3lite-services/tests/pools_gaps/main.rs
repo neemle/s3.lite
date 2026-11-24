@@ -10,3 +10,4 @@ mod rebalance;
 mod sweep;
 mod sweep_more;
 mod warm;
+mod gap_batch;

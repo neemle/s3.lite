@@ -3,22 +3,22 @@
  "crate": "s3lite-sets",
  "gate": null,
  "lines": {
-  "covered": 1582,
+  "covered": 1592,
   "total": 1665,
-  "percent": 95.015,
-  "uncovered": 83
+  "percent": 95.6156,
+  "uncovered": 73
  },
  "functions": {
-  "covered": 371,
+  "covered": 372,
   "total": 383,
-  "percent": 96.8668,
-  "uncovered": 12
+  "percent": 97.1279,
+  "uncovered": 11
  },
  "regions": {
-  "covered": 2283,
+  "covered": 2297,
   "total": 2415,
-  "percent": 94.5342,
-  "uncovered": 132
+  "percent": 95.1139,
+  "uncovered": 118
  },
  "branches": {
   "covered": 237,
@@ -46,9 +46,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-sets/src/erasure_sets/erasure_sets_get_cleanup.rs": {
-   "lines": [150, 173],
-   "functions": [39, 41],
-   "regions": [187, 217],
+   "lines": [160, 173],
+   "functions": [40, 41],
+   "regions": [201, 217],
    "branches": [7, 10]
   },
   "crates/s3lite-sets/src/erasure_sets/erasure_sets_get_delete.rs": {
@@ -169,7 +169,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 14,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }

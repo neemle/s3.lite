@@ -208,3 +208,16 @@ fn a_removal_plan_names_the_sites_it_takes_out() {
     let all = cors_replication::plan_removal(&sites, &admin_types::SRRemoveReq { remove_all: true, ..Default::default() }).expect("plan");
     assert_eq!(all.endpoints, vec!["http://one:9000".to_string()]);
 }
+
+#[test]
+fn a_bucket_that_one_site_lacks_is_not_counted_as_replicated_and_a_group_mapping_among_the_users_is_not_a_user_mapping() {
+    let mut lacking = report("b", false);
+    lacking.buckets.clear();
+    let info = assemble(&everything(), vec![report("a", false), lacking]);
+    assert_eq!(info.stats_summary["a"].replicated_buckets, 0);
+
+    let mut grouped = report("b", false);
+    grouped.user_policies.insert("alice".to_string(), admin_types::SRPolicyMapping { user_or_group: "x".to_string(), is_group: true, policy: "b".to_string(), ..Default::default() });
+    let info = assemble(&everything(), vec![report("a", false), grouped]);
+    assert_eq!(info.stats_summary["b"].replicated_user_policy_mappings, 0);
+}

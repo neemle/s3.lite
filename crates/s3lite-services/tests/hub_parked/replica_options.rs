@@ -113,3 +113,18 @@ fn the_part_of_an_upload_reads_nothing_when_it_has_no_bytes_left_or_is_given_no_
     let mut part = PartReader::new(&mut source, 3);
     assert_eq!(part.read(&mut []).unwrap(), 0, "no room");
 }
+
+#[tokio::test]
+async fn tags_that_are_no_tags_are_left_out_and_a_recorded_retention_time_is_sent_without_a_retention() {
+    let mut tagged = version_with(&[]);
+    tagged.user_tags = "key=1&key=2".to_string();
+    assert!(options_of(&tagged).await.0.user_tags.is_empty(), "two tags of one key are no tags");
+
+    let recorded = version_with(&[(&format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}"), "2024-01-02T03:04:05.000000006Z")]);
+    let (options, _) = options_of(&recorded).await;
+    assert_eq!(options.internal.retention_timestamp.timestamp_subsec_nanos(), 6, "the ordering time of the removal is sent");
+
+    // a checksum of the whole object of a version that no parts built is the cheaper put whatever the parts say
+    let single = ObjectInfo { e_tag: "0123456789abcdef0123456789abcdef".to_string(), ..checksummed(hash::CHECKSUM_CRC32_C, hash::CHECKSUM_CRC32_C | hash::CHECKSUM_FULL_OBJECT | hash::CHECKSUM_MULTIPART, 3) };
+    assert!(!options_of(&single).await.1);
+}

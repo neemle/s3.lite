@@ -44,7 +44,13 @@ pub(super) async fn run(&self, submitter: &BatchJobSubmitter, listed: &ObjectInf
         let bucket = &self.rotate.bucket;
         // Decide on the version as it is under the lock that the rewrite holds,
         // before any key is requested, with the metadata of all its copies.
-        let logical = batch_authoritative_version(self.pools().as_deref().map(|pools| pools as &dyn BatchRotatePools), self.ctx, bucket, name, current.clone()).await?;
+        let logical = batch_authoritative_version(self.pools().as_deref().map(|pools| pools as &dyn BatchRotatePools), self.ctx, bucket, name, current.clone()).await;
+        continue_with(logical, |logical| self.rewrite_decided(submitter, current, pool, logical)).await
+    }
+
+/// Rewrites the version `current` once `logical`, the version as all its copies describe it, is known.
+    async fn rewrite_decided(&self, submitter: &BatchJobSubmitter, current: ObjectInfo, pool: i64, logical: ObjectInfo) -> Result<()> {
+        let bucket = &self.rotate.bucket;
         if enforce_retention_for_deletion(self.ctx, &logical) {
             return Err(ObjectLocked { bucket: bucket.clone(), object: current.name.clone(), version_id: current.version_id.clone(), ..Default::default() }.into());
         }
@@ -89,9 +95,10 @@ pub async fn new_encryption(&self) -> Result<NewEncryption> {
     pub async fn reencrypt_data(&self, plan: &mut RewritePlan) -> Result<()> {
         self.carry_over_kms_context(plan)?;
         let source = self.open_source(plan).await?;
-        let actual_size = source.obj_info.get_actual_size()?;
-        let raw = hash::new_reader(self.ctx, Box::new(BatchRotateSrcReader(source)), hash::Options { size: actual_size, actual_size, ..Default::default() });
-        continue_with(raw, |raw_reader| self.reencrypt_read(plan, Arc::new(raw_reader), actual_size)).await
+        // (The size of a version that was just opened is read from its own metadata.)
+        let size = source.obj_info.get_actual_size();
+        let raw = size.and_then(|actual_size| hash::new_reader(self.ctx, Box::new(BatchRotateSrcReader(source)), hash::Options { size: actual_size, actual_size, ..Default::default() }).map(|raw_reader| (actual_size, raw_reader)));
+        continue_with(raw, |(actual_size, raw_reader)| self.reencrypt_read(plan, Arc::new(raw_reader), actual_size)).await
     }
 
 /// The data of the version is read through `raw_reader`, encrypted with the new key and put in place of the stored data.

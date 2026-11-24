@@ -47,7 +47,11 @@ impl SRMetricsSummary {
         output = msgp::append_string(output, "Proxied");
         output = self.proxied.encode_msg(output);
         output = msgp::append_string(output, "Metrics");
-        output = msgp::append_map_of(output, self.metrics.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_map_header(output, self.metrics.len() as u32);
+        for (key, metric) in &self.metrics {
+            output = msgp::append_string(output, key);
+            output = metric.encode_msg(output);
+        }
         output = msgp::append_string(output, "Uptime");
         output = msgp::append_int64(output, self.uptime as i64);
         Ok(output)

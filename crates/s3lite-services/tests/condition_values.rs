@@ -134,4 +134,5 @@ fn sts_values_carry_the_duration() {
     let mut form = s3lite_urlkit::Values::new();
     form.set("DurationSeconds", "900");
     assert_eq!(get_sts_condition_values(&form, "", &user("a"))["DurationSeconds"], ["900"]);
+    assert!(get_sts_condition_values(&s3lite_urlkit::Values::new(), "", &user("a")).is_empty(), "no duration asked, none carried");
 }

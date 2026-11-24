@@ -3,35 +3,35 @@
  "crate": "s3lite-pool-listing",
  "gate": null,
  "lines": {
-  "covered": 482,
+  "covered": 493,
   "total": 581,
-  "percent": 82.9604,
-  "uncovered": 99
+  "percent": 84.8537,
+  "uncovered": 88
  },
  "functions": {
-  "covered": 83,
+  "covered": 85,
   "total": 96,
-  "percent": 86.4583,
-  "uncovered": 13
+  "percent": 88.5417,
+  "uncovered": 11
  },
  "regions": {
-  "covered": 698,
+  "covered": 712,
   "total": 850,
-  "percent": 82.1176,
-  "uncovered": 152
+  "percent": 83.7647,
+  "uncovered": 138
  },
  "branches": {
-  "covered": 126,
+  "covered": 131,
   "total": 172,
-  "percent": 73.2558,
-  "uncovered": 46
+  "percent": 76.1628,
+  "uncovered": 41
  },
  "files": {
   "crates/s3lite-pool-listing/src/metacache_server_pool/entry_forwarder.rs": {
-   "lines": [27, 29],
+   "lines": [28, 29],
    "functions": [4, 4],
-   "regions": [35, 38],
-   "branches": [10, 12]
+   "regions": [37, 38],
+   "branches": [11, 12]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool1_erasure_server_pools_metacache_server_pool1.rs": {
    "lines": [177, 211],
@@ -58,10 +58,10 @@
    "branches": [12, 24]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/listing_terminal.rs": {
-   "lines": [30, 39],
-   "functions": [6, 8],
-   "regions": [34, 44],
-   "branches": [6, 10]
+   "lines": [38, 39],
+   "functions": [8, 8],
+   "regions": [43, 44],
+   "branches": [9, 10]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/mark_cache.rs": {
    "lines": [9, 20],
@@ -76,16 +76,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/set_listing_errors.rs": {
-   "lines": [45, 54],
+   "lines": [47, 54],
    "functions": [6, 7],
-   "regions": [56, 67],
-   "branches": [16, 22]
+   "regions": [59, 67],
+   "branches": [17, 22]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 13,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }

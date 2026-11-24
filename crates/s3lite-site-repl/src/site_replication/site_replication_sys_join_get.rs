@@ -18,7 +18,7 @@ use crate::site_replication::peer_join_plan::PeerJoinPlan;
 
 impl SiteReplicationSys {
 /// getSiteStatuses gathers more info on the sites being added
-    pub async fn get_site_statuses(&self, replication: &ReplState, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
+    pub async fn get_site_statuses(&self, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
         let deps = self.deps();
         let mut psi: Vec<PeerSiteInfo> = Vec::with_capacity(sites.len());
         for site in sites {
@@ -32,7 +32,7 @@ impl SiteReplicationSys {
                 Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to fetch server info for {}: {}", site.name, error)))),
             };
 
-            let s3_client = match get_s3_client(replication, site) {
+            let s3_client = match get_s3_client(site) {
                 Ok(client) => client,
                 Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create s3 client for {}: {}", site.name, error)))),
             };
@@ -54,7 +54,7 @@ impl SiteReplicationSys {
 
 /// AddPeerClusters - add cluster sites for replication configuration.
     pub async fn add_peer_clusters(&self, replication: &ReplState, psites: Vec<admin_types::PeerSite>, options: admin_types::SRAddOptions) -> Result<admin_types::ReplicateAddStatus> {
-        let (sites, site_error) = self.get_site_statuses(replication, &psites).await;
+        let (sites, site_error) = self.get_site_statuses(&psites).await;
         site_error?;
         let current_info = self.cluster_info();
         let plan = self.plan_join(sites, &current_info.sites)?;

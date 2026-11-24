@@ -57,7 +57,7 @@ pub fn authoritative_history(ctx: &Ctx, drives: &DriveMetas, majority: usize, re
         return Err(err);
     }
     let merged = merge_xlv2_versions(majority, true, 0, &filtered);
-    verify_merged(ctx, &merged, &accepted, drives.meta_v)?;
+    verify_merged(&merged, &accepted, drives.meta_v)?;
     if accepted.is_empty() {
         return Ok(None);
     }
@@ -65,12 +65,9 @@ pub fn authoritative_history(ctx: &Ctx, drives: &DriveMetas, majority: usize, re
 }
 
 // The merge must hold each accepted revision once, and nothing else but free versions.
-fn verify_merged(ctx: &Ctx, merged: &[XlMetaV2ShallowVersion], accepted: &HashMap<[u8; 16], RevisionKey>, meta_v: u8) -> Result<()> {
+pub(super) fn verify_merged(merged: &[XlMetaV2ShallowVersion], accepted: &HashMap<[u8; 16], RevisionKey>, meta_v: u8) -> Result<()> {
     let mut emitted: HashSet<[u8; 16]> = HashSet::with_capacity(accepted.len());
     for ver in merged {
-        if let Some(err) = context_error(ctx) {
-            return Err(err);
-        }
         if ver.header.free_version() {
             continue;
         }

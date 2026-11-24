@@ -4,7 +4,7 @@ use crate::prelude::{Error, Result};
 use crate::{
     AppState, AuthCtx, BATCH_JOB_METRIC_EXPIRE, BatchCounts, BatchJobInfoRef,
     BatchJobPrincipal, BatchJobRequest, BatchProgress, DeleteAllMatch, DeleteAllResult,
-    NULL_VERSION_ID, ObjTraceInfoer, ObjectLayer, ObjectOptions, batch_log_if,
+    ObjTraceInfoer, ObjectLayer, ObjectOptions, batch_log_if,
     encode_dir_object, is_batch_job_stopped, is_batch_job_unavailable, is_err_object_not_found,
     is_err_version_not_found, new_batch_progress,
 };
@@ -155,8 +155,8 @@ pub(super) async fn expire_entries(&self, batch: &[ExpireObjInfo], counts: &mut 
     // retains, under the object's write lock (see ExpireAuthorizer).
     pub(super) async fn expire_version(&self, entry: &ExpireObjInfo) -> Result<()> {
         let principal = self.principal().await?;
-        // An empty version ID would add a delete marker instead.
-        let version_id = if entry.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { entry.version_id.clone() };
+        // (The walk names every version, the null one too: an empty ID would add a delete marker instead.)
+        let version_id = entry.version_id.clone();
         let mut options = ObjectOptions {
             version_id: version_id.clone(),
             versioned: self.versioning.prefix_enabled(&entry.name),

@@ -218,12 +218,12 @@ fn the_unencrypted_size_and_digest_a_client_claims_are_dropped() {
 fn metadata_is_taken_from_the_maps_in_order_and_the_later_one_wins() {
     let query = go_map(&[("x-amz-meta-a", &["query"]), ("content-type", &["text/csv"])]);
     let headers = go_map(&[("X-Amz-Meta-A", &["header"])]);
-    let metadata = extract_metadata(&Ctx::background(), &[&query, &headers]).unwrap();
+    let metadata = extract_metadata(&Ctx::background(), &[&query, &headers]);
     // Different spellings of a key stay different entries: the user metadata keeps the spelling it came with.
     assert_eq!(metadata["x-amz-meta-a"], "query");
     assert_eq!(metadata["X-Amz-Meta-A"], "header");
     assert_eq!(metadata["content-type"], "text/csv");
-    assert_eq!(extract_metadata(&Ctx::background(), &[]).unwrap(), HashMap::from([("content-type".to_string(), "binary/octet-stream".to_string())]));
+    assert_eq!(extract_metadata(&Ctx::background(), &[]), HashMap::from([("content-type".to_string(), "binary/octet-stream".to_string())]));
 }
 
 #[test]

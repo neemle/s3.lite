@@ -38,9 +38,13 @@ async fn put_block(&self, block: &MetacacheBlock) -> Result<()> {
         let size = block.data.len() as i64;
         let reader = hash::new_reader(&self.ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(block.data.clone())))), hash::Options { size, actual_size: size, ..Default::default() });
         bug_log_if(&self.ctx, reader.as_ref().err(), &[]);
-        let mut put_reader = new_put_obj_reader(Arc::new(reader?));
         let object_options = ObjectOptions { user_defined: block.header_kv(), ..Default::default() };
-        let put = self.set.put_metacache_object(&self.listing.options.object_path(block.n), &mut put_reader, object_options).await;
+        // A reader of a block cannot be refused (the size is the one of the data), so the failure of making it is the failure of the put.
+        let put = futures::TryFutureExt::and_then(futures::future::ready(reader), |reader| async move {
+            let mut put_reader = new_put_obj_reader(Arc::new(reader));
+            self.set.put_metacache_object(&self.listing.options.object_path(block.n), &mut put_reader, object_options).await
+        })
+        .await;
         if let Err(err) = put {
             self.listing.set_err(&err.to_string()).await;
             self.listing.cancel.cancel();

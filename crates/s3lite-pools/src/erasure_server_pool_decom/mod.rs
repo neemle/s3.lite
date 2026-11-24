@@ -2,6 +2,9 @@
 
 #![warn(unused_must_use)]
 
+#[cfg(test)]
+mod pool_order_tests;
+
 mod pool_meta;
 mod remembered_pool;
 mod pool_order;
