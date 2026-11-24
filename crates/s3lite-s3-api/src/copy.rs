@@ -80,7 +80,7 @@ pub(crate) struct Job {
 
 impl Job {
     async fn prepare(request: &S3Request<CopyObjectInput>) -> S3Result<Job> {
-        let mut w = Write::open(request, &request.input.bucket, &request.input.key)?;
+        let mut w = Write::open(request, &request.input.bucket, &request.input.key);
         authorize_destination(&w).await?;
         let src = Source::parse(&w.cx, &w.head.value(xhttp::AMZ_COPY_SOURCE), true)?;
         src.authorize_potential(&w.cx).await?;

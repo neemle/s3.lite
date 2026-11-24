@@ -34,7 +34,7 @@ pub(super) struct Init {
 impl Init {
 pub(super) async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> S3Result<Init> {
         let i = &request.input;
-        let mut w = Write::open(request, &i.bucket, &i.key)?;
+        let mut w = Write::open(request, &i.bucket, &i.key);
         let (tags, present) = s3lite_services::cmd::get_request_header_or_query_value(&w.head, xhttp::AMZ_OBJECT_TAGGING);
         w.allowed(policy::PUT_OBJECT_ACTION, present.then_some(tags.as_str())).await?;
         w.evaluate_trust().await?;

@@ -4,7 +4,7 @@
 use crate::tests::access::user_with_document;
 use crate::tests::faults::bucket_failing::site;
 use crate::tests::faults::by_method::{Case, bucket_cases, copy_cases, list_cases, multipart_cases, object_cases};
-use crate::tests::faults::by_variant::{copy_variants, delete_variants, digest_variants, list_variants, read_variants, replica_variants, select_variants, variant_cases};
+use crate::tests::faults::by_variant::{copy_variants, delete_variants, digest_variants, list_variants, version_variants, read_variants, replica_variants, select_variants, variant_cases};
 use crate::tests::run;
 
 const READER: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:GetObjectTagging","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::*"]}]}"#;
@@ -28,6 +28,7 @@ fn everything() -> Vec<Case> {
     cases.extend(delete_variants());
     cases.extend(list_variants());
     cases.extend(digest_variants());
+    cases.extend(version_variants());
     cases
 }
 

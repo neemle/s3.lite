@@ -46,7 +46,7 @@ pub(super) struct Job {
 impl Job {
 pub(super) async fn prepare(request: &S3Request<PutObjectInput>, origin: Origin) -> S3Result<Job> {
         let (bucket, key) = (&request.input.bucket, &request.input.key);
-        let mut w = Write::open(request, bucket, key)?;
+        let mut w = Write::open(request, bucket, key);
         if request.input.write_offset_bytes.is_some() {
             return Err(from_code(ERR_NOT_IMPLEMENTED)); // append writes are an S3 Express feature
         }

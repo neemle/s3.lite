@@ -46,13 +46,13 @@ pub(crate) struct Write {
 }
 
 impl Write {
-    pub(crate) fn open<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
+    pub(crate) fn open<T>(request: &S3Request<T>, bucket: &str, key: &str) -> Write {
         let context = Cx::of(request);
         let head = (*context.head).clone();
         let state = context.state;
         // the access hook (or the form) put the caller there; a request without credentials carries the anonymous one
         let caller = request.extensions.get::<Caller>().cloned().unwrap_or(Caller { cred: auth::Credentials::default(), owner: false });
-        Ok(Write { host: context.host, cx: context, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
+        Write { host: context.host, cx: context, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state }
     }
 
     pub(crate) fn fail(&self, err: &anyhow::Error) -> s3s::S3Error {
