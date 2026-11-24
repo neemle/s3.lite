@@ -210,9 +210,7 @@ async fn run_single_handler(ctx: &Ctx, handler: SingleHandlerFn, payload: Vec<u8
         Err(rec) => panic_text(rec.as_ref()),
     };
     let err = new_remote_err_string(&format!("handleMessages: panic recovered: {rec}"));
-    if let Some(failure) = &err {
-        grid_log_if(ctx, anyhow::Error::new(failure.clone()));
-    }
+    err.iter().for_each(|failure| grid_log_if(ctx, anyhow::Error::new(failure.clone())));
     (None, err)
 }
 

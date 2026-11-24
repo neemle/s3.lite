@@ -124,7 +124,7 @@ impl XlStorage {
         // Reading data for small objects when
         // - object has not yet transitioned
         // - object has maximum of 1 parts
-        if !(file_info.transition_status == "" && file_info.data_dir != "" && file_info.parts.len() == 1) {
+        if !((file_info.transition_status == "") & (file_info.data_dir != "") & (file_info.parts.len() == 1)) {
             return None;
         }
         let mut inline_block = self.host.inline_block();

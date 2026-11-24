@@ -225,7 +225,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
             Err(error) => return Err(os_err_to_file_err(Some(error)).unwrap()),
         };
         let has_legacy_part = entries.iter().any(|entry| {
-            entry != XL_STORAGE_FORMAT_FILE && !entry.ends_with(SLASH_PATH_SEPARATOR) && entry.starts_with("part.")
+            (entry != XL_STORAGE_FORMAT_FILE) & !entry.ends_with(SLASH_PATH_SEPARATOR) & entry.starts_with("part.")
         });
         Ok(if has_legacy_part { entries } else { Vec::new() })
     }
@@ -243,7 +243,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
         }
         for entry in state.legacy_entries.iter() {
             // Skip xl.meta renames further, also ignore any directories such as `legacyDataDir`
-            if entry == XL_STORAGE_FORMAT_FILE || entry.ends_with(SLASH_PATH_SEPARATOR) {
+            if (entry == XL_STORAGE_FORMAT_FILE) | entry.ends_with(SLASH_PATH_SEPARATOR) {
                 continue;
             }
 
