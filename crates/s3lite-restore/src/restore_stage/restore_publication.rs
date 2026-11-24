@@ -46,11 +46,12 @@ impl RestorePublication {
 /// The revision of the entry that a drive holds of the version; none for a drive that cannot be read, holds no
     /// readable entry or does not hold the version.
     fn drive_revision(&self, raw: &RawFileInfo, error: &Option<Error>) -> Option<RevisionKey> {
-        error.is_none().then_some(())?;
         let mut xl = XlMetaV2::default();
-        xl.load_or_convert(raw.buf.as_deref().unwrap_or(&[])).ok()?;
-        let version = xl.versions.iter().find(|version| (version.header.version_id == self.uv) & !version.header.free_version())?;
-        Some(version_revision(version, xl.meta_v))
+        // The steps chain: a drive that fails any of them has no revision, without an arm of its own.
+        error.is_none().then_some(())
+            .and_then(|()| xl.load_or_convert(raw.buf.as_deref().unwrap_or(&[])).ok())
+            .and_then(|_| xl.versions.iter().find(|version| (version.header.version_id == self.uv) & !version.header.free_version()))
+            .map(|version| version_revision(version, xl.meta_v))
     }
 
 // classify reads the entry of the version on every drive and sorts it into

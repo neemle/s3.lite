@@ -16,6 +16,27 @@ use std::time::{Duration, Instant};
 pub struct Env {
     _guard: MutexGuard<'static, ()>,
     keys: Vec<String>,
+    /// Set when the test is done: the watchdog of the lock stops looking.
+    done: Arc<AtomicBool>,
+}
+
+/// The longest a test may hold the environment lock. Every other test of the binary waits for it, so one that never ends would
+/// hang the whole run for good; it is stopped with the name of the culprit instead.
+const ENV_LOCK_LIMIT: Duration = Duration::from_secs(180);
+
+fn watch_the_lock(done: Arc<AtomicBool>) {
+    let test = std::thread::current().name().unwrap_or("a test").to_string();
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + ENV_LOCK_LIMIT;
+        while Instant::now() < deadline {
+            if done.load(Ordering::SeqCst) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        eprintln!("the test {test} holds the environment lock for more than {ENV_LOCK_LIMIT:?}: stopped");
+        std::process::abort();
+    });
 }
 
 impl Env {
@@ -28,6 +49,7 @@ impl Env {
 
 impl Drop for Env {
     fn drop(&mut self) {
+        self.done.store(true, Ordering::SeqCst);
         for k in &self.keys {
             // FIXME: Audit that the environment access only happens in single-threaded code.
             unsafe { std::env::remove_var(k) };
@@ -38,7 +60,9 @@ impl Drop for Env {
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     let guard = env::lock_set_env();
     env::set_env_on();
-    let mut test_env = Env { _guard: guard, keys: Vec::new() };
+    let done = Arc::new(AtomicBool::new(false));
+    watch_the_lock(done.clone());
+    let mut test_env = Env { _guard: guard, keys: Vec::new(), done };
     for (k, value) in pairs {
         test_env.set(k, value);
     }

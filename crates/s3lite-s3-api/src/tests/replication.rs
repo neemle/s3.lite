@@ -138,6 +138,7 @@ fn metadata_changes_and_copies_of_a_replicated_object_follow_it_to_the_target() 
         let copied = Req::put(&pair.key("copy")).header("x-amz-copy-source", &format!("/{}/k", pair.bucket)).send(pair.source).await;
         assert_eq!(copied.status, StatusCode::OK, "{}", copied.shown());
         assert_eq!(copied.header("x-amz-replication-status"), "", "a copy answers before it is replicated");
+        pair.wait_for_status("copy", "COMPLETED").await;
         let upload = Req::post(&pair.key("big")).query("uploads", "").send(pair.source).await;
         let id = upload.element("UploadId").expect("an upload id");
         let part = Req::put(&pair.key("big")).query("partNumber", "1").query("uploadId", &id).body("part one").send(pair.source).await;

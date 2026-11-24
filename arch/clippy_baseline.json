@@ -4,7 +4,7 @@
  "crates/s3lite-bucket-meta/src/bucket_policy/policy_sys.rs|clippy::min_ident_chars": 2,
  "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_policy_policy_sys.rs|clippy::min_ident_chars": 1,
  "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_versioning.rs|clippy::min_ident_chars": 1,
- "crates/s3lite-bucket-types/src/policy_strict.rs|clippy::min_ident_chars": 4,
+ "crates/s3lite-bucket-types/src/policy_strict.rs|clippy::min_ident_chars": 2,
  "crates/s3lite-iam-store/src/iam_store/iam_store_sys_get_lock.rs|clippy::excessive_nesting": 1,
  "crates/s3lite-ilm/src/lifecycle_actions/apply_expiry.rs|clippy::too_many_arguments": 1,
  "crates/s3lite-locks/src/shared_lock.rs|clippy::min_ident_chars": 4,

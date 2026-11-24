@@ -15,7 +15,7 @@ pub trait ErasureObjectsRestoreStage2 {
     fn new_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration, drive_count: usize) -> RestorePublication;
     /// Decides, for every drive, the entry it holds before the commit, the one the commit writes there and the one a
     /// convergence writes there.
-    fn plan_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration) -> Result<PublishPlan>;
+    fn plan_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration) -> PublishPlan;
     /// Publishes the staged entry on every target drive with RenameData; returns the error and the replaced data
     /// directory of each slot.
     async fn rename_staged(&self, ctx: &Ctx, commit: &RestoreCommit<'_>, plan: &PublishPlan) -> (Vec<Option<Error>>, Vec<String>);
@@ -76,15 +76,15 @@ impl ErasureObjectsRestoreStage2 for ErasureObjects {
 
     /// Decides, for every drive, the entry it holds before the commit, the one the commit writes there and the one a
     /// convergence writes there.
-    fn plan_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration) -> Result<PublishPlan> {
+    fn plan_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration) -> PublishPlan {
         let drive_count = self.get_disks().len();
         let publication = self.new_publication(commit, generation, drive_count);
         let mut plan = PublishPlan { publication, targets: vec![None; drive_count], files: vec![FileInfo::default(); drive_count] };
         for (drive_index, slot_number) in generation.fi.erasure.distribution.iter().enumerate() {
             // The distribution of the staged layout lists every slot of the set once (see check_stageable).
-            plan.plan_drive(commit, generation, drive_index, slot_number - 1)?;
+            plan.plan_drive(commit, generation, drive_index, slot_number - 1);
         }
-        Ok(plan)
+        plan
     }
 
     /// Publishes the staged entry on every target drive with RenameData; returns the error and the replaced data
@@ -141,7 +141,7 @@ impl ErasureObjectsRestoreStage2 for ErasureObjects {
         let version = VersionRef { bucket, object, version_id: &commit.state.version_id };
         let generation = self.read_restore_generation(ctx, version).await?;
         self.check_commit_allowed(&generation, commit)?;
-        let plan = self.plan_publication(commit, &generation)?;
+        let plan = self.plan_publication(commit, &generation);
         if count_online_disks(&plan.targets) < plan.publication.quorum {
             return Err(to_object_err(ErasureError::WriteQuorum.into(), &[bucket, object]));
         }

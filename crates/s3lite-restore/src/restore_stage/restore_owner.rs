@@ -76,12 +76,12 @@ pub(super) async fn check_staged_drive(disk: Arc<dyn StorageAPI>, ctx: Ctx, tmp_
 // the stored data directory and restore metadata still have to match.
 pub fn file_info_revision(file_info: &FileInfo) -> Result<RevisionKey> {
     let mut written = XlMetaV2::default();
-    written.add_version(file_info.clone())?;
-    let buffer = written.append_to(Vec::new())?;
-    let mut read = XlMetaV2::default();
-    read.load(&buffer)?;
-    // The entry that was just written is the only version of the buffer.
-    Ok(version_revision(&read.versions[0], read.meta_v))
+    // The steps chain: a failure of any is the one failure, without an arm of its own.
+    written.add_version(file_info.clone()).and_then(|()| written.append_to(Vec::new())).and_then(|buffer| {
+        let mut read = XlMetaV2::default();
+        // The entry that was just written is the only version of the buffer.
+        read.load(&buffer).map(|_| version_revision(&read.versions[0], read.meta_v))
+    })
 }
 
 // restorePublished is the entry a commit publishes on the drive in slot s:

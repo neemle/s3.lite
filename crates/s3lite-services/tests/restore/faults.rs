@@ -230,3 +230,40 @@ async fn a_convergence_that_reached_only_some_of_the_drives_is_finished_by_the_n
     eventually("the next pass takes back the entries of the other drives", || marker_is_gone(&node)).await;
     assert_eq!(node.read_all("o").await, data);
 }
+
+/// The restore reads the version four times before it is done (the plan of the staging, the commit among them): a read that
+/// fails at any of them stops it, and the version is left as it was.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_version_that_cannot_be_read_at_one_of_the_reads_of_the_restore_stops_it() {
+    for skip in 0..4 {
+        let (node, data) = node_with_object(&format!("faults-read-{skip}")).await;
+        let (status, posted) = node.post("o", 1).await.expect("post");
+        for drive in 0..3 {
+            node.faults.inject(Rule::failing(Op::ReadXl, drive).after(skip));
+        }
+        node.rehydrate("o", &status, &posted).await.expect_err("a read of the version fails");
+        node.faults.clear();
+        eventually("the marker is cleared", || marker_is_gone(&node)).await;
+        assert_eq!(node.read_all("o").await, data, "skip {skip}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_entry_with_a_layout_no_coder_can_be_built_from_stops_the_restore() {
+    let (node, data) = node_with_object("faults-bad-layout").await;
+    for drive in 0..4 {
+        node.faults.inject(Rule::observing(Op::ReadXl, drive, rewrite_entry(|file_info| file_info.erasure.block_size = 0)));
+    }
+    node.restore("o", 1).await.expect_err("a block size of nothing");
+    node.faults.clear();
+    let _ = data;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_foreign_entry_that_appears_while_the_convergence_writes_stops_the_second_look() {
+    let (node, _) = node_with_object("faults-converge-late-tamper").await;
+    let (status, posted) = node.post("o", 1).await.expect("post");
+    refuse_publication_on_two_drives(&node);
+    node.faults.inject(Rule::answering_late(Op::WriteMetadata, 2, tamper_with_the_entry()));
+    node.rehydrate("o", &status, &posted).await.expect_err("published on two of four drives");
+}

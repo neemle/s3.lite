@@ -55,7 +55,13 @@ async fn a_lost_drive_is_counted_offline_by_the_cluster_and_node_endpoints() {
 async fn a_lost_drive_is_unhealthy_in_the_v3_drive_and_health_groups() {
     let (server, lost) = node_with_lost_drives("metrics-fault-v3", 1).await;
     let v3 = V3Scrape::of(&server);
-    let drives = v3.scrape("/system/drive", &[]).expect("the drive group");
+    // the group may still hold what it cached before the drive was lost: it is asked again until it says what the node knows
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut drives = v3.scrape("/system/drive", &[]).expect("the drive group");
+    while drives.find("minio_system_drive_offline_count", &[]).map(|series| series.value) != Some(1.0) && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        drives = v3.scrape("/system/drive", &[]).expect("the drive group");
+    }
     assert_eq!(drives.value("minio_system_drive_offline_count", &[]), 1.0);
     assert_eq!(drives.value("minio_system_drive_online_count", &[]), 3.0);
     assert_eq!(drives.value("minio_system_drive_count", &[]), 4.0);

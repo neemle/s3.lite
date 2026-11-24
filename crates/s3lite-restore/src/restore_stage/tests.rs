@@ -211,3 +211,12 @@ fn a_drive_without_an_entry_before_may_hold_the_entry_of_another_drive_and_nothi
         assert!(s3lite_errkit::has(&error, &RestoreError::RestoreSuperseded), "{marker} on slot {slot}");
     }
 }
+
+#[test]
+fn an_entry_that_cannot_be_written_has_no_revision() {
+    let mut entry = FileInfo::default();
+    entry.volume = "bucket".to_string();
+    entry.name = "object".to_string();
+    entry.version_id = "not-a-version-id".to_string();
+    assert!(file_info_revision(&entry).is_err());
+}

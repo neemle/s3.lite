@@ -73,7 +73,7 @@ CANNOT_FAIL_FILES = 'crates/s3lite-types/'
 # Model flags: a struct of the set has the `marshal_msg` wrapper unless `no_marshal_msg` (nothing calls it); a scalar has it
 # only with `marshal_msg` (the callers use `encode_msg`).
 # the site replication statistics of s3lite-admin-types encode the same way (their `encode_msg` is hand written)
-CANNOT_FAIL_ENCODERS = {'madmin.RStat', 'madmin.TimedErrStats', 'madmin.LatencyStat', 'ProxyMetric', 'BucketMetadata', 'metacache', 'listPathOptions', 'healingTracker'}
+CANNOT_FAIL_ENCODERS = {'madmin.RStat', 'madmin.TimedErrStats', 'madmin.LatencyStat', 'ProxyMetric', 'BucketMetadata', 'metacache', 'listPathOptions', 'healingTracker', 'MetricDescription', 'MetricV2', 'MetricsGroupOpts', 'MetricsGroupV2'}
 INFALLIBLE_ENCODERS = {'allTierStats', 'currentScannerCycle', 'dataUsageCache', 'dataUsageCacheInfo', 'dataUsageEntry',
                        'dataUsageHash', 'sizeHistogram', 'tierStats', 'versionsHistogram'}
 
