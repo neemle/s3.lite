@@ -3,3 +3,4 @@
 //! the crate): requests and objects that are made wrong, a node that is not up, and sources that fail.
 mod misc;
 mod data_usage;
+mod speed_test;

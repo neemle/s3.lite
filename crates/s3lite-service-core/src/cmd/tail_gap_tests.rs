@@ -48,7 +48,10 @@ impl serde::Serialize for Response {
         if self.0 {
             return Err(serde::ser::Error::custom("this cannot be written"));
         }
-        serde::Serialize::serialize(&7u32, serializer)
+        use serde::ser::SerializeStruct;
+        let mut reply = serializer.serialize_struct("Reply", 1)?;
+        reply.serialize_field("value", &7u32)?;
+        reply.end()
     }
 }
 

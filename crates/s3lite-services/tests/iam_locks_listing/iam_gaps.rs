@@ -119,3 +119,42 @@ async fn a_service_account_without_an_expiry_is_not_refused_and_an_expired_token
 
     assert!(iam.list_sts_accounts(&ctx, "alice").await.unwrap().len() <= 1, "a token that expired already is left for the cleanup");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_group_that_is_not_in_the_cache_has_no_members_to_remove_and_an_empty_name_lists_no_accounts() {
+    let server = server_with_policy("iam-gaps-no-group").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    let store = iam.store();
+    {
+        let mut cache = store.lock().await;
+        let refused = store.remove_members_from_group(&ctx, &mut cache, GroupMemberRemoval::new("ghost", &[], true)).await.unwrap_err();
+        assert!(s3lite_errkit::has(&refused, &IamError::NoSuchGroup), "{refused:#}");
+    }
+    assert!(store.list_sts_accounts(&ctx, "").await.unwrap().is_empty());
+    assert!(store.list_service_accounts(&ctx, "").await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_groups_of_a_credential_are_left_alone_when_they_did_not_change_when_it_expired_and_when_the_change_is_old() {
+    use crate::server::ROOT_SECRET_KEY;
+    use s3lite_services::internal::auth;
+    let server = server_with_policy("iam-gaps-refresh").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    let store = iam.store();
+    iam.create_user(&ctx, "alice", user_request("alice-secret-key")).await.unwrap();
+    let (service, _) = iam.new_service_account(&ctx, "alice", Vec::new(), NewServiceAccountOpts { access_key: "svcgrp1".into(), secret_key: "svcgrp1-secret".into(), ..Default::default() }).await.unwrap();
+
+    assert!(!store.refresh_user_groups(&ctx, service.clone(), Vec::new()).await.unwrap(), "the groups are the stored ones");
+    assert!(store.refresh_user_groups(&ctx, service.clone(), vec!["devs".to_string()]).await.unwrap(), "new groups are written");
+    let old = s3lite_ctx::Ctx::background().with_value(IamReplicationAt(Timestamp::now() - Duration::from_secs(3600)));
+    assert!(!store.refresh_user_groups(&old, service, vec!["ops".to_string()]).await.unwrap(), "a change older than the record is dropped");
+
+    let mut claims = serde_json::Map::new();
+    claims.insert("exp".to_string(), serde_json::json!((Timestamp::now() + Duration::from_secs(2)).unix()));
+    claims.insert("parent".to_string(), serde_json::json!("alice"));
+    let mut temporary = auth::get_new_credentials_with_metadata(&mut claims, ROOT_SECRET_KEY).unwrap();
+    temporary.parent_user = "alice".to_string();
+    iam.set_temp_user(&ctx, &temporary.access_key, temporary.clone(), "").await.unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!store.refresh_user_groups(&ctx, temporary, vec!["devs".to_string()]).await.unwrap(), "an expired credential is no more");
+}
