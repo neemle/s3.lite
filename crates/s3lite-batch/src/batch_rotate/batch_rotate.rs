@@ -112,3 +112,7 @@ pub(super) fn moving_as_unavailable(error: Error) -> Error {
     }
     batch_unavailable("object is being moved", Some(error)).expect("an unavailable error is built from the error given")
 }
+
+#[cfg(test)]
+#[path = "batch_rotate_tests.rs"]
+mod batch_rotate_tests;

@@ -89,6 +89,11 @@ async fn cleanup_reports_once(&self) {
     }
 
 pub async fn resume(&self, random_wait: &(dyn Fn() -> Duration + Send + Sync)) {
+        self.resume_with(random_wait, &batch_job_retry_delay).await;
+    }
+
+/// The discovery of the stored jobs: the first scan after `random_wait`, each retry after what `retry_delay` says for the retry.
+    pub async fn resume_with(&self, random_wait: &(dyn Fn() -> Duration + Send + Sync), retry_delay: &(dyn Fn(u32) -> Duration + Send + Sync)) {
         // defer j.finishDiscovery()
         let mut wait = random_wait();
         // A retry scans the manifest prefix again, but only unadmitted paths may
@@ -108,7 +113,7 @@ pub async fn resume(&self, random_wait: &(dyn Fn() -> Duration + Send + Sync)) {
                 self.finish_discovery();
                 return;
             }
-            wait = batch_job_retry_delay(retries);
+            wait = retry_delay(retries);
             retries += 1;
         }
     }
@@ -164,16 +169,11 @@ pub async fn resume(&self, random_wait: &(dyn Fn() -> Duration + Send + Sync)) {
             // This job doesn't belong on this node.
             return false;
         }
-        if let Err(error) = self.queue_job(request) {
-            // A tombstone is authoritative even if Walk saw the manifest
-            // before cancellation removed it from storage.
-            if s3lite_ctx::is_canceled(&error) {
-                return false;
-            }
-            batch_log_if(ctx, Some(&error), &[]);
-            return true;
+        // A tombstone is authoritative even if Walk saw the manifest before cancellation removed it from storage; a pool that
+        // has stopped has nothing left to discover (the manifest has an ID, so these are the only refusals).
+        if self.queue_job(request).is_ok() {
+            admitted.insert(name.clone());
         }
-        admitted.insert(name.clone());
         false
     }
 

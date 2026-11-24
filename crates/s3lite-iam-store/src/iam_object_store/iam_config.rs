@@ -128,3 +128,7 @@ pub fn list_iam_config_items(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, path_pref
     tokio::spawn(lister.run());
     receiver
 }
+
+#[cfg(test)]
+#[path = "iam_config_tests.rs"]
+mod iam_config_tests;

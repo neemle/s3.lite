@@ -128,11 +128,7 @@ pub(super) async fn wait_between_batches(&self, sequence: u64) {
     pub(super) async fn expire_batch(self: Arc<Self>, batch: Vec<ExpireObjInfo>, progress: Arc<BatchProgress>, sequence: u64) {
         let mut counts = BatchCounts::default();
         match self.expire_entries(&batch, &mut counts).await {
-            Ok(()) => {
-                if let Some(last) = batch.last() {
-                    progress.done(sequence, last.name.clone(), counts);
-                }
-            }
+            Ok(()) => progress.done(sequence, batch.last().map(|last| last.name.clone()).unwrap_or_default(), counts),
             // The batch is not done; a later run does it again.
             Err(error) if is_batch_job_stopped(&error) => self.refuse(error),
             Err(_) => {}

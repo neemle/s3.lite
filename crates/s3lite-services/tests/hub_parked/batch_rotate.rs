@@ -150,3 +150,68 @@ async fn a_version_whose_source_is_gone_fails_the_rewrite() {
     server.delete_object(BUCKET, "gone", ObjectOptions::default()).await.expect("deleted");
     assert!(rewrite_legacy(&rewrite, &before, -1).await.is_err());
 }
+
+fn root_submitter(server: &TestServer) -> BatchJobSubmitter {
+    let root = s3lite_services::internal::auth::Credentials { access_key: super::fixture::ROOT_ACCESS_KEY.into(), secret_key: s3lite_testkit::services_server::ROOT_SECRET_KEY.into(), ..Default::default() };
+    new_batch_job_submitter_with(&AuthCtx::of(server.app), &root).expect("submitter")
+}
+
+fn rotation_with_key(type_: BatchKeyRotationType, key: &str) -> BatchJobKeyRotateV1 {
+    BatchJobKeyRotateV1 { api_version: "v1".into(), bucket: BUCKET.into(), encryption: BatchJobKeyRotateEncryption { type_, key: key.into(), context: String::new() }, ..Default::default() }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_version_that_is_flagged_legacy_is_rewritten_by_the_rewrite_of_a_version() {
+    let server = TestServer::start("rot-legacy-rewrite").await;
+    install_kms(&server);
+    server.make_bucket(BUCKET).await;
+    let before = put_encrypted(&server, "legacy", &[3u8; 120]).await;
+    let (objects, ctx, rotate) = (server.objects(), Ctx::background(), rotation(SSES3));
+    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, (false, false));
+
+    rewrite.rewrite(&root_submitter(&server), "legacy", ObjectInfo { legacy: true, ..before.clone() }, -1).await.expect("the rewrite");
+
+    assert_ne!(sealed_key(&before), sealed_key(&info_of(&objects, "legacy").await));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_null_version_is_named_for_a_bucket_that_versions_or_suspends_versions_and_not_for_one_that_does_not() {
+    let server = TestServer::start("rot-legacy-null").await;
+    install_kms(&server);
+    server.make_bucket(BUCKET).await;
+    let before = put_encrypted(&server, "null", &[4u8; 50]).await;
+    let (objects, ctx, rotate) = (server.objects(), Ctx::background(), rotation(SSES3));
+    for (versioned, suspended, version_id, expected) in [(false, true, "", NULL_VERSION_ID), (false, false, "", ""), (true, false, "v-1", "v-1")] {
+        let rewrite = ObjectRewrite { rotate: &rotate, ctx: &ctx, api: &*objects, app: server.app, sse_kms: false, versioned, version_suspended: suspended };
+        let mut plan = RewritePlan { destination: rewrite.options_of(version_id), object: before.duplicate(), pool: -1, encryption: rewrite.new_encryption().await.unwrap() };
+        rewrite.reencrypt_data(&mut plan).await.expect("the data is encrypted again");
+        assert_eq!(plan.destination.version_id, expected, "{versioned} {suspended}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rewrite_that_cannot_get_the_new_key_the_context_or_the_encryption_fails() {
+    let server = TestServer::start("rot-legacy-fails").await;
+    install_kms(&server);
+    server.make_bucket(BUCKET).await;
+    let before = put_encrypted(&server, "legacy", &[5u8; 80]).await;
+    let (objects, ctx) = (server.objects(), Ctx::background());
+    let submitter = root_submitter(&server);
+    let legacy = ObjectInfo { legacy: true, ..before.clone() };
+
+    // a key the KMS does not know
+    let unknown = rotation_with_key(SSEKMS, "no-such-key");
+    let rewrite = rewrite_of(&unknown, &ctx, &server, &objects, (false, false));
+    assert!(rewrite.rewrite(&submitter, "legacy", legacy.clone(), -1).await.is_err());
+
+    // an SSE-KMS version whose metadata names no key
+    let to_kms = rotation(SSEKMS);
+    let rewrite = rewrite_of(&to_kms, &ctx, &server, &objects, (true, false));
+    assert!(rewrite.rewrite(&submitter, "legacy", legacy.clone(), -1).await.is_err());
+
+    // the KMS that is gone when the data is to be encrypted
+    let to_s3 = rotation(SSES3);
+    let rewrite = rewrite_of(&to_s3, &ctx, &server, &objects, (false, false));
+    server.app.cells.cfg.kms.svc_set(None);
+    assert!(rewrite.rewrite(&submitter, "legacy", legacy, -1).await.is_err());
+}

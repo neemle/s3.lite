@@ -6,6 +6,7 @@ use s3lite_ctx::Ctx;
 use std::time::Instant;
 use crate::internal::auth;
 use crate::pkg::policy;
+use crate::chain::continue_with;
 
 // An unavailable dependency is not an authorization decision. It stops the
 // current attempt without turning an outage into either an allow or a denial.
@@ -118,18 +119,22 @@ pub async fn validate_batch_job_admin_req(app: &'static AppState, ctx: &Ctx, hea
 
 /// Whether the credentials may start batch jobs at all.
 async fn authorize_batch_start(app: &'static AppState, ctx: &Ctx, head: &ReqHead, cred: &auth::Credentials, owner: bool) -> Result<()> {
-    let submitter = new_batch_job_submitter_with(&AuthCtx::of(app), cred)?;
-    let principal = Some(submitter).principal(AuthCtx::of(app), ctx).await?;
-    let args = policy::Args {
-        account_name: cred.access_key.clone(),
-        groups: cred.groups.clone(),
-        action: policy::Action::from(policy::START_BATCH_JOB_ACTION),
-        condition_values: get_condition_values(&app.iam, head, "", cred),
-        is_owner: owner,
-        claims: principal.claims.clone(),
-        ..Default::default()
-    };
-    principal.authorize_args(args, None).await
+    // (The credentials were authenticated a moment ago: a submitter that cannot be made or resolved is a change in between.)
+    let submitter = new_batch_job_submitter_with(&AuthCtx::of(app), cred);
+    let principal = continue_with(submitter, |submitter| async move { Some(submitter).principal(AuthCtx::of(app), ctx).await }).await;
+    continue_with(principal, |principal| async move {
+        let args = policy::Args {
+            account_name: cred.access_key.clone(),
+            groups: cred.groups.clone(),
+            action: policy::Action::from(policy::START_BATCH_JOB_ACTION),
+            condition_values: get_condition_values(&app.iam, head, "", cred),
+            is_owner: owner,
+            claims: principal.claims.clone(),
+            ..Default::default()
+        };
+        principal.authorize_args(args, None).await
+    })
+    .await
 }
 
 // One owner record spans queued, running and paused attempts. The request

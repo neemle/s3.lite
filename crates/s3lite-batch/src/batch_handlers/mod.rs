@@ -42,7 +42,8 @@ pub use batch_object::{
     batch_job_info_json, batch_pull_object_lock, batch_time_since, get_job_path, notify_endpoint,
     pull_authz_requests, to_object_info,
 };
-pub use batch_spawn::{lookup_style, new_batch_job_pool};
+pub use batch_spawn::{lookup_style, new_batch_job_pool, spawn_resume_and_cleanup};
+pub use batch_random_wait::BatchRandomWait;
 pub use batch_job_request::BatchJobRequest;
 pub use copied_lock::CopiedLock;
 pub use pull_write::PullWrite;

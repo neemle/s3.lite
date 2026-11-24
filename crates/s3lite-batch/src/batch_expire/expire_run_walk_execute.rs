@@ -110,7 +110,7 @@ impl ExpireRun {
         {
             return self.stop_early(cause).await;
         }
-        self.mark_outcome(refused, walk.failed);
+        self.mark_outcome(refused);
         self.app.batch.job_metrics().save(&self.job.id, self.info.get());
         self.persist(Duration::ZERO).await;
         // Notify expire jobs final status to the configured endpoint
@@ -136,11 +136,11 @@ impl ExpireRun {
         Err(cause)
     }
 
-pub(super) fn mark_outcome(&self, refused: bool, walk_failed: bool) {
+pub(super) fn mark_outcome(&self, refused: bool) {
         let lock = self.info.get().mu.clone();
         let _guard = lock.write();
         let items_failed = self.info.get().expire_failures();
-        self.info.get().complete = !refused && !walk_failed && !items_failed;
-        self.info.get().failed = refused || walk_failed || items_failed;
+        self.info.get().complete = !refused && !items_failed;
+        self.info.get().failed = refused || items_failed;
     }
 }
