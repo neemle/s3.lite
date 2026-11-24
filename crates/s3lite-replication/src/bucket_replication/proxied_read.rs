@@ -3,6 +3,7 @@ use crate::prelude::*;
 use crate::s3_client as s3c;
 use crate::internal::http as xhttp;
 use crate::bucket_replication::proxy_request::ProxyRequest;
+use futures::TryFutureExt;
 
 /// The read of an object from the replication target that has it.
 pub(super) struct ProxiedRead<'a> {
@@ -31,11 +32,15 @@ impl ProxiedRead<'_> {
         }
         let object_for_close = object.clone();
         let close_reader: Box<dyn FnOnce() + Send> = Box::new(move || { let _ = object_for_close.close(); }); // Go ignores the returned error
-        let mut reader = wrap_reader(Box::new(object), &headers, vec![close_reader]).await?;
-        reader.obj_info = object_info.duplicate();
-        if self.range.is_some() {
-            reader.obj_info.size = parse_size_from_content_range(&headers)?;
-        }
-        Ok(reader)
+        let ranged = self.range.is_some();
+        // one error path for both: the reader that cannot be made and the size of the whole object that is not told
+        let wrapped = wrap_reader(Box::new(object), &headers, vec![close_reader]);
+        wrapped.and_then(move |mut reader| async move {
+            reader.obj_info = object_info.duplicate();
+            if ranged {
+                reader.obj_info.size = parse_size_from_content_range(&headers)?;
+            }
+            Ok(reader)
+        }).await
     }
 }
