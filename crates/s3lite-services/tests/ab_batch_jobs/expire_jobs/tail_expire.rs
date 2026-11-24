@@ -183,3 +183,14 @@ async fn a_job_that_expires_older_versions_over_drives_that_fail_from_any_point_
         faults.clear();
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_version_that_the_delete_does_not_find_is_no_failure_of_the_job() {
+    let server = TestServer::start("tail-expire-not-found").await;
+    two_versions_each(&server, 2).await;
+    let faulty = FaultyObjects::install(server.app);
+    faulty.fail_with("delete_object", || ObjectNotFound { bucket: "bucket".into(), object: "k00".into(), ..Default::default() }.into());
+    let job = job_of("tail-not-found", expire_of("bucket", vec![retaining(1)]), submitter_of(&server, &root_credentials()));
+    let outcome = job.expire.as_ref().unwrap().start(&Ctx::background(), faulty.clone(), &job, server.app).await;
+    assert!(outcome.is_ok(), "{outcome:?}");
+}

@@ -372,7 +372,7 @@ async fn a_member_that_was_revoked_after_it_was_granted_is_no_member_of_the_grou
     let event = ctx_at(granted + Duration::from_millis(20));
     iam.delete_user(&event, "dora", false).await.unwrap();
     // the same deletion as a batch of users: the retained boundary is no failure of the batch
-    iam.store().delete_users(&event, names(&["dora"])).await.unwrap();
+    iam.store().delete_users(&ctx_at(granted + Duration::from_millis(30)), names(&["dora"])).await.unwrap();
     assert!(iam.get_user(&ctx, "dora").await.1);
     let description = iam.get_group_description("bounded").await.unwrap();
     assert!(!description.members.contains(&"dora".to_string()), "granted before the boundary: {:?}", description.members);
