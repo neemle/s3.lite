@@ -44,3 +44,7 @@ where
     let outputs = std::mem::take(&mut *outputs.lock());
     (outputs, errs)
 }
+
+#[cfg(test)]
+#[path = "fan_out_tests.rs"]
+mod tests;

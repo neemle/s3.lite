@@ -38,3 +38,6 @@ pub mod pathjoin;
 pub mod net;
 pub mod dynamic_sleeper;
 pub mod dynamic_timeouts;
+
+#[cfg(test)]
+mod small_helpers_tests;
