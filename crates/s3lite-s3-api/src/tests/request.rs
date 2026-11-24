@@ -52,6 +52,8 @@ pub(crate) struct Req {
     host: String,
     /// Seconds added to the time the request is signed at.
     skew: i64,
+    /// The Content-Length the request declares (`Some(None)`: none), whatever the body is.
+    length: Option<Option<String>>,
 }
 
 impl Req {
@@ -69,6 +71,7 @@ impl Req {
             region: REGION.to_string(),
             host: HOST.to_string(),
             skew: 0,
+            length: None,
         }
     }
 
@@ -120,6 +123,12 @@ impl Req {
     /// The region the signature names.
     pub(crate) fn region(mut self, region: &str) -> Req {
         self.region = region.to_string();
+        self
+    }
+
+    /// The length the request declares in its Content-Length (`None`: no such header), whatever its body is.
+    pub(crate) fn length(mut self, declared: Option<&str>) -> Req {
+        self.length = Some(declared.map(str::to_string));
         self
     }
 
@@ -246,8 +255,11 @@ impl Req {
         for (name, value) in &headers {
             builder = builder.header(name.as_str(), value.as_str());
         }
-        if !body.is_empty() || self.method == Method::PUT || self.method == Method::POST {
-            builder = builder.header(http::header::CONTENT_LENGTH, body.len());
+        match &self.length {
+            Some(Some(declared)) => builder = builder.header(http::header::CONTENT_LENGTH, declared.as_str()),
+            Some(None) => {}
+            None if !body.is_empty() || self.method == Method::PUT || self.method == Method::POST => builder = builder.header(http::header::CONTENT_LENGTH, body.len()),
+            None => {}
         }
         let request = builder.body(Body::from(body)).expect("request");
         let response = gateway.stack.clone().oneshot(request).await.expect("the stack never fails");

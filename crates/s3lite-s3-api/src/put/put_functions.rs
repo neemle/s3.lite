@@ -16,7 +16,7 @@ use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::{crypto, hash};
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_types::reloc::api_errors::{
-    ERR_ENTITY_TOO_LARGE, ERR_INVALID_CHECKSUM, ERR_INVALID_COPY_SOURCE, ERR_INVALID_DIGEST,
+    ERR_ENTITY_TOO_LARGE, ERR_INVALID_CHECKSUM, ERR_INVALID_DIGEST,
     ERR_INVALID_STORAGE_CLASS, ERR_MISSING_CONTENT_LENGTH,
 };
 use s3s::dto::{PutObjectInput, PutObjectOutput, StreamingBlob};
@@ -49,11 +49,8 @@ pub(crate) async fn put_object_as(mut request: S3Request<PutObjectInput>, origin
     job.finish(object_info, key, sweeper).await
 }
 
-/// Copy-source, storage class and Content-MD5 are rejected before anything is read; returns the declared MD5 (hex).
+/// Storage class and Content-MD5 are rejected before anything is read; returns the declared MD5 (hex).
 pub(super) fn precheck(head: &ReqHead) -> S3Result<String> {
-    if head.headers.contains_key(xhttp::AMZ_COPY_SOURCE) {
-        return Err(from_code(ERR_INVALID_COPY_SOURCE));
-    }
     let class = head.value(xhttp::AMZ_STORAGE_CLASS);
     if !class.is_empty() && !storageclass::is_valid(&class) {
         return Err(from_code(ERR_INVALID_STORAGE_CLASS));
