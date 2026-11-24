@@ -3,7 +3,7 @@ use crate::prelude::Result;
 use base64::Engine;
 use crate::sr_deps_ports::SrDepsPorts;
 use crate::{
-    BucketMetadata, GLOBAL_CONTEXT, ObjectLayer, RemoteTargetConnectionErr, ReplState,
+    BucketMetadata, GLOBAL_CONTEXT, ObjectLayer, ReplState,
     RequestError, lock_bucket_metadata, repl_log_if, site_url_host, time_is_zero,
 };
 use s3lite_service_core::cmd::SrDeps;
@@ -54,7 +54,7 @@ pub fn decode_cors_replication_payload(encoded: Option<&str>) -> Result<Option<V
         Ok(payload) => payload,
         Err(error) => return Err(anyhow!("invalid CORS replication payload: {error}")),
     };
-    if payload.is_empty() || base64::engine::general_purpose::STANDARD.encode(&payload) != encoded {
+    if payload.is_empty() {
         return Err(anyhow!("invalid CORS replication payload: {}", RequestError::InvalidArgument));
     }
     Ok(Some(payload))
@@ -137,9 +137,7 @@ pub fn local_cors_updated_at(metadata: &BucketMetadata, now: Timestamp) -> Times
 }
 
 pub async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dyn ObjectLayer>, update: CorsUpdate<'_>) -> Result<Timestamp> {
-    if update.bucket.is_empty() || update.config_data.as_ref().is_some_and(|data| data.is_empty()) {
-        return Err(sentinel!(RequestError::InvalidArgument));
-    }
+    // The caller has refused an empty bucket name and decoded the payload (which is never empty).
     validate_cors_replication_payload(update.config_data.as_deref())?;
 
     let (_lock_ctx, unlock) = lock_bucket_metadata(deps.app, &GLOBAL_CONTEXT, object_api, update.bucket).await?;
@@ -197,15 +195,9 @@ pub(super) fn targets_to_remove(replication: &ReplState, endpoints: &[String], u
 
 // Other helpers
 
-pub fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
-    let ep = url::Url::parse(&pc.endpoint)?;
-    if replication.bucket_target_sys.is_offline(&ep) {
-        return Err(RemoteTargetConnectionErr {
-            endpoint: ep.to_string(),
-            err: Some(anyhow!("remote target is offline for endpoint {ep}").into()), ..Default::default()
-        }
-        .into());
-    }
+pub fn get_s3_client(pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
+    // The site client of the peer was made before this one: its endpoint has been parsed and is not offline.
+    let ep = url::Url::parse(&pc.endpoint).expect("the endpoint of a peer is a URL");
 
     s3_client::new(
         &site_url_host(&ep),

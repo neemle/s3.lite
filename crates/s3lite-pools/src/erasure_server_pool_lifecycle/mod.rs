@@ -4,6 +4,8 @@
 
 #[cfg(test)]
 mod lifecycle_tests;
+#[cfg(test)]
+mod version_lock_tests;
 
 mod version_lock;
 mod drive_metas;

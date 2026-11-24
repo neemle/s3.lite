@@ -64,6 +64,8 @@ pub use object_tag_revision::*;
 pub mod delete_all_errors;
 pub use delete_all_errors::*;
 pub mod expiry_lock_check;
+#[cfg(test)]
+mod expiry_lock_check_tests;
 pub use expiry_lock_check::*;
 pub mod restore_generation;
 pub use restore_generation::*;

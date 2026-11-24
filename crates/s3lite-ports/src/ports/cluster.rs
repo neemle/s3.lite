@@ -19,7 +19,6 @@ pub trait PeerS3Client: Send + Sync {
     async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()>;
     async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()>;
 
-    fn get_host(&self) -> String;
     fn set_pools(&self, pools: Vec<i64>);
     fn get_pools(&self) -> Vec<i64>;
 }

@@ -36,6 +36,6 @@ pub async fn restored_copy_expires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lock_re
         return false;
     };
     let (expiry, completed) = status.expiry();
-    completed && !expiry.is_zero() && utc_now().is_after(expiry) &&
-        oi.transitioned_object.status == lifecycle::TRANSITION_COMPLETE && !oi.restore_ongoing
+    // (every condition is a plain test: they are put together without a branch for each)
+    completed & !expiry.is_zero() & utc_now().is_after(expiry) & (oi.transitioned_object.status == lifecycle::TRANSITION_COMPLETE) & !oi.restore_ongoing
 }
