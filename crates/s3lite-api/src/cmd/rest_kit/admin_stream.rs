@@ -55,14 +55,20 @@ impl StreamOut {
 
 /// The JSON encoding of a value followed by a newline (one line of a stream).
 pub fn json_line<T: serde::Serialize>(value: &T) -> Option<Vec<u8>> {
-    let mut line = serde_json::to_vec(value).ok()?;
-    line.push(b'\n');
-    Some(line)
+    serde_json::to_vec(value).ok().map(|mut line| {
+        line.push(b'\n');
+        line
+    })
 }
 
 /// 200 with the JSON encoding of the value and a newline (a reply that is not streamed).
 pub fn ok_json_line<T: serde::Serialize>(call: &AdminCall, value: &T) -> AdminResult {
-    match json_line(value) {
+    // (only the thin part is generic)
+    ok_line(call, json_line(value))
+}
+
+fn ok_line(call: &AdminCall, line: Option<Vec<u8>>) -> AdminResult {
+    match line {
         Some(line) => call.ok_bytes(line),
         None => Err(call.fail(ERR_INTERNAL_ERROR)),
     }

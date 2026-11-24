@@ -121,7 +121,12 @@ impl AdminCall {
 
     /// 200 with the JSON encoding of the value.
     pub(crate) fn ok_json<T: serde::Serialize>(&self, value: &T) -> AdminResult {
-        match serde_json::to_vec(value) {
+        // (only the thin part is generic)
+        self.ok_json_body(serde_json::to_vec(value))
+    }
+
+    fn ok_json_body(&self, body: serde_json::Result<Vec<u8>>) -> AdminResult {
+        match body {
             Ok(body) => self.ok_bytes(body),
             Err(error) => Err(self.fail_text(ERR_INTERNAL_ERROR, &error.to_string())),
         }

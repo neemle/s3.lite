@@ -162,6 +162,14 @@ async fn a_body_that_breaks_off_is_refused_by_the_calls_that_read_it() {
     let versions = [(STORAGE_REST_VOLUME, VOLUME), (STORAGE_REST_TOTAL_VERSIONS, "1")];
     let delete = calls.authorized(calls.request("POST", STORAGE_REST_METHOD_DELETE_VERSIONS, &versions));
     assert_eq!(calls.run(delete, broken_body()).await.status, 403);
+    // the calls that take a msgp object as their body
+    let volume = [(STORAGE_REST_VOLUME, VOLUME)];
+    for call in [STORAGE_REST_METHOD_READ_PARTS, STORAGE_REST_METHOD_DELETE_BULK] {
+        let request = calls.authorized(calls.request("POST", call, &volume)).header("content-length", 100);
+        assert_eq!(calls.run(request, broken_body()).await.status, 403, "{call}");
+    }
+    let verify = calls.authorized(calls.request("POST", STORAGE_REST_METHOD_VERIFY_FILE, &file)).header("content-length", 100);
+    assert_eq!(calls.run(verify, broken_body()).await.status, 403);
 }
 
 #[tokio::test(flavor = "multi_thread")]
