@@ -51,3 +51,28 @@ async fn a_listing_whose_cache_is_damaged_between_two_pages_still_ends() {
         }
     }
 }
+
+/// Files that no put left: a legacy `xl.json`, a stray file, a cut `xl.meta`, an `xl.meta` that is garbage.
+fn plant_strays(cluster: &Cluster, drives: &[usize]) {
+    let planted = Drives::of(&cluster.drive_paths());
+    planted.plant(drives, BUCKET, "legacy/xl.json", br#"{"version":"1.0.1","format":"xl"}"#);
+    planted.plant(drives, BUCKET, "stray/readme.txt", b"hello");
+    planted.plant(drives, BUCKET, "cut/xl.meta", b"XL2 ");
+    planted.plant(drives, BUCKET, "garbage/xl.meta", b"this is no metadata at all");
+    planted.plant(drives, BUCKET, "root-file", b"a file in the root of the bucket");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_that_no_put_left_are_walked_listed_and_healed() {
+    let cluster = Cluster::start("planted", 2).await;
+    fill(&cluster, 10).await;
+    let all: Vec<usize> = (0..2 * DRIVES).collect();
+    for drives in [&all[..1], &all[..DRIVES], &all[..]] {
+        plant_strays(&cluster, drives);
+        crate::scenarios::walks(&cluster).await;
+        crate::scenarios::listings(&cluster).await;
+        crate::scenarios::healing(&cluster).await;
+        crate::scenarios::reads(&cluster).await;
+        read_pages(&cluster, None, 3).await;
+    }
+}

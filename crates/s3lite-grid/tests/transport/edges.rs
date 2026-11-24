@@ -119,6 +119,8 @@ async fn a_peer_that_connects_again_closes_the_open_calls_of_the_old_connection(
     let mut first = RawPeer::connect(&sut).await;
     first.connect_mux(1, HANDLER_TEST2, b"x").await;
     first.next(|message| message.op == OP_ACK_MUX).await;
+    // the connection is the first one's, with its stream, before the client opens and before the peer comes again
+    eventually("the first connection is up and holds its stream", || sut.connection().state() == STATE_CONNECTED && sut.connection().in_stream.size() == 1).await;
     let open = sut.connection().new_mux_client(Ctx::background()).unwrap();
     let second = RawPeer::connect(&sut).await;
     assert!(second.response.accepted);

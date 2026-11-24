@@ -166,7 +166,7 @@ impl IAMSys {
         self.initialized_store()?;
 
         let policy_buf = validate_new_service_account(parent_user, &options)?;
-        let mut claims = service_account_policy_claims(parent_user, &options, &policy_buf)?;
+        let mut claims = service_account_policy_claims(parent_user, &options, &policy_buf);
         add_snapshot_claims(&mut claims, &options);
         let (_, replicated) = iam_replication_time(ctx);
         if !replicated {

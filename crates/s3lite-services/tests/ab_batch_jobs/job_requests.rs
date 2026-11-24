@@ -149,7 +149,7 @@ fn a_prefix_is_given_as_text_or_as_a_list() {
 #[test]
 fn the_json_of_a_job_report_leaves_out_the_cursor_and_the_version() {
     let info = BatchJobInfo { version: 1, job_id: "j".into(), bucket: "b".into(), object: "o".into(), objects: 3, ..Default::default() };
-    let json: serde_json::Value = serde_json::from_slice(&batch_job_info_json(&info).unwrap()).unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&batch_job_info_json(&info)).unwrap();
     assert_eq!(json["jobID"], "j");
     assert_eq!(json["objects"], 3);
     for hidden in ["Version", "Bucket", "Object"] {

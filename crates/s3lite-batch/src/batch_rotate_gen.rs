@@ -5,16 +5,21 @@ use super::*;
 use crate::prelude::*;
 
 impl BatchJobKeyRotateEncryption {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "Type");
-        output = self.type_.marshal_msg(output)?;
+        output = self.type_.encode_msg(output);
         output = msgp::append_string(output, "Key");
         output = msgp::append_string(output, &self.key);
         output = msgp::append_string(output, "Context");
         output = msgp::append_string(output, &self.context);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -42,16 +47,21 @@ const BATCH_JOB_KEY_ROTATE_ENCRYPTION_FIELDS: &[msgp::FieldDecoder<BatchJobKeyRo
 ];
 
 impl BatchJobKeyRotateFlags {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "Filter");
-        output = self.filter.marshal_msg(output)?;
+        output = self.filter.encode_msg(output);
         output = msgp::append_string(output, "Notify");
         output = self.notify.encode_msg(output);
         output = msgp::append_string(output, "Retry");
         output = self.retry.encode_msg(output);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -79,20 +89,25 @@ const BATCH_JOB_KEY_ROTATE_FLAGS_FIELDS: &[msgp::FieldDecoder<BatchJobKeyRotateF
 ];
 
 impl BatchJobKeyRotateV1 {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 5);
         output = msgp::append_string(output, "APIVersion");
         output = msgp::append_string(output, &self.api_version);
         output = msgp::append_string(output, "Flags");
-        output = self.flags.marshal_msg(output)?;
+        output = self.flags.encode_msg(output);
         output = msgp::append_string(output, "Bucket");
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "Prefix");
         output = msgp::append_string(output, &self.prefix);
         output = msgp::append_string(output, "Encryption");
-        output = self.encryption.marshal_msg(output)?;
-        Ok(output)
+        output = self.encryption.encode_msg(output);
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -130,8 +145,8 @@ const BATCH_JOB_KEY_ROTATE_V1_FIELDS: &[msgp::FieldDecoder<BatchJobKeyRotateV1>]
 ];
 
 impl BatchKeyRotateFilter {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 7);
         output = msgp::append_string(output, "NewerThan");
         output = msgp::append_duration(output, self.newer_than as i64);
@@ -147,7 +162,12 @@ impl BatchKeyRotateFilter {
         output = msgp::append_array_with(output, self.metadata.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "KMSKeyID");
         output = msgp::append_string(output, &self.kms_key_id);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -195,14 +215,19 @@ const BATCH_KEY_ROTATE_FILTER_FIELDS: &[msgp::FieldDecoder<BatchKeyRotateFilter>
 ];
 
 impl BatchKeyRotateNotification {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "Endpoint");
         output = msgp::append_string(output, &self.endpoint);
         output = msgp::append_string(output, "Token");
         output = msgp::append_string(output, &self.token);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -225,9 +250,15 @@ const BATCH_KEY_ROTATE_NOTIFICATION_FIELDS: &[msgp::FieldDecoder<BatchKeyRotateN
 ];
 
 impl BatchKeyRotationType {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
-        Ok(msgp::append_string(output, &self.0))
+        msgp::append_string(output, &self.0)
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

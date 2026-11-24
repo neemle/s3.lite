@@ -156,6 +156,68 @@ pub async fn metadata_copies(cluster: &Cluster) {
     }
 }
 
+/// Requests that name things the layer refuses or handles specially: invalid names, the system bucket, a bucket that exists,
+/// options that skip the lock or force a creation.
+pub async fn inputs(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let meta = objects.sys_dirs().meta().to_string();
+    for (bucket, options) in [
+        ("Bad_Name", MakeBucketOptions::default()),
+        ("ab", MakeBucketOptions::default()),
+        (BUCKET, MakeBucketOptions::default()),
+        (BUCKET, MakeBucketOptions { force_create: true, ..Default::default() }),
+        ("nolock", MakeBucketOptions { no_lock: true, ..Default::default() }),
+        ("locked", MakeBucketOptions { lock_enabled: true, versioning_enabled: true, ..Default::default() }),
+        (meta.as_str(), MakeBucketOptions::default()),
+    ] {
+        let _ = objects.make_bucket(&ctx, bucket, options).await;
+    }
+    for (bucket, options) in [("nolock", DeleteBucketOptions { no_lock: true, ..Default::default() }), ("locked", DeleteBucketOptions { force: true, no_recreate: true, ..Default::default() }), (BUCKET, DeleteBucketOptions::default()), ("ghost", DeleteBucketOptions::default())] {
+        let _ = objects.delete_bucket(&ctx, bucket, options).await;
+    }
+    let long = "x".repeat(1100);
+    for name in ["", "a//b", "../escape", long.as_str(), "dir/", "with space", "dot/./dot"] {
+        let _ = objects.put_object(&ctx, ObjectRef::new(BUCKET, name), reader_of(&payload(10)), ObjectOptions::default()).await;
+        let _ = objects.get_object_info(&ctx, BUCKET, name, ObjectOptions::default()).await;
+        let _ = objects.delete_object(&ctx, BUCKET, name, ObjectOptions::default()).await;
+    }
+    let _ = objects.put_object(&ctx, ObjectRef::new("missing-bucket", "a"), reader_of(&payload(10)), ObjectOptions::default()).await;
+    let _ = objects.get_object_info(&ctx, "missing-bucket", "a", ObjectOptions::default()).await;
+    let _ = objects.get_object_info(&ctx, BUCKET, "a", ObjectOptions { version_id: "not-a-uuid".to_string(), ..Default::default() }).await;
+    let _ = objects.delete_object(&ctx, BUCKET, "a", ObjectOptions { versioned: true, version_id: "not-a-uuid".to_string(), ..Default::default() }).await;
+}
+
+/// Walks of the bucket: a reader that goes away after the first entry, a canceled walk, a limit, a marker, latest versions only.
+pub async fn walks(cluster: &Cluster) {
+    use s3lite_ports::cmd::{BucketPrefix, WalkOptions};
+    let objects = cluster.objects();
+    let runs = [
+        (WalkOptions::default(), false, false),
+        (WalkOptions { latest_only: true, limit: 2, ..Default::default() }, false, false),
+        (WalkOptions { latest_only: true, marker: "a".to_string(), ..Default::default() }, false, false),
+        (WalkOptions::default(), true, false),
+        (WalkOptions::default(), false, true),
+    ];
+    for (options, drop_reader, cancel) in runs {
+        let ctx = Ctx::background();
+        if cancel {
+            ctx.cancel();
+        }
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        let walking = tokio::spawn({
+            let (objects, ctx) = (objects.clone(), ctx.clone());
+            async move { objects.walk(&ctx, BucketPrefix::new(BUCKET, ""), sender, options).await }
+        });
+        if drop_reader {
+            let _ = receiver.recv().await;
+            drop(receiver);
+        } else {
+            while receiver.recv().await.is_some() {}
+        }
+        let _ = walking.await;
+    }
+}
+
 pub async fn healing(cluster: &Cluster) {
     let (ctx, objects) = (Ctx::background(), cluster.objects());
     let _ = objects.heal_object(&ctx, ObjectRef::new(BUCKET, "a"), "", admin_types::HealOpts::default()).await;
@@ -195,6 +257,8 @@ sweep!(uploads_survive_a_failing_drive_call_each, uploads);
 sweep!(completed_uploads_survive_a_failing_drive_call_each, completed_uploads);
 sweep!(tier_history_survives_a_failing_drive_call_each, tier_history);
 sweep!(metadata_copies_survive_a_failing_drive_call_each, metadata_copies);
+sweep!(inputs_survive_a_failing_drive_call_each, inputs);
+sweep!(walks_survive_a_failing_drive_call_each, walks);
 sweep!(healing_survives_a_failing_drive_call_each, healing);
 sweep!(buckets_survive_a_failing_drive_call_each, buckets);
 

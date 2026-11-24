@@ -13,6 +13,10 @@ struct Cluster {
     keys: BTreeMap<Vec<u8>, Vec<u8>>,
     /// every call fails with this text
     failure: Option<String>,
+    /// the reads below this key prefix fail with this text
+    range_failure: Option<(Vec<u8>, String)>,
+    /// the writes and deletes below this key prefix fail with this text
+    write_failure: Option<(Vec<u8>, String)>,
     /// the next watch ends at once
     end_watches: bool,
     /// the next watch fails to start
@@ -66,8 +70,21 @@ impl MemoryEtcd {
         self.cluster.lock().failure = Some(text.to_string());
     }
 
+    /// The reads of the keys below `prefix` (a full key prefix) fail with this text until [`MemoryEtcd::recover`].
+    pub fn fail_reads_below(&self, prefix: &str, text: &str) {
+        self.cluster.lock().range_failure = Some((prefix.as_bytes().to_vec(), text.to_string()));
+    }
+
+    /// The writes and the deletes of the keys below `prefix` fail with this text until [`MemoryEtcd::recover`].
+    pub fn fail_writes_below(&self, prefix: &str, text: &str) {
+        self.cluster.lock().write_failure = Some((prefix.as_bytes().to_vec(), text.to_string()));
+    }
+
     pub fn recover(&self) {
-        self.cluster.lock().failure = None;
+        let mut cluster = self.cluster.lock();
+        cluster.failure = None;
+        cluster.range_failure = None;
+        cluster.write_failure = None;
     }
 
     /// The next watch is confirmed and ends at once.
@@ -82,6 +99,13 @@ impl MemoryEtcd {
 
     pub fn watches_started(&self) -> usize {
         self.cluster.lock().watches_started
+    }
+
+    fn check_write(&self, key: &[u8]) -> Result<()> {
+        match &self.cluster.lock().write_failure {
+            Some((prefix, text)) if key.starts_with(prefix) => Err(anyhow!("{text}")),
+            _ => Ok(()),
+        }
     }
 
     fn check(&self) -> Result<()> {
@@ -130,6 +154,10 @@ impl KvBackend for MemoryEtcd {
     async fn range(&self, key: Vec<u8>, prefix: bool, keys_only: bool) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
         self.check()?;
         let cluster = self.cluster.lock();
+        if let Some((prefix, text)) = &cluster.range_failure
+            && key.starts_with(prefix) {
+                return Err(anyhow!("{text}"));
+            }
         Ok(cluster
             .keys
             .iter()
@@ -140,6 +168,7 @@ impl KvBackend for MemoryEtcd {
 
     async fn put(&self, key: Vec<u8>, value: Vec<u8>, _lease: i64) -> Result<()> {
         self.check()?;
+        self.check_write(&key)?;
         self.cluster.lock().keys.insert(key.clone(), value);
         let _ = self.changes.send(RawEvent::Put(key));
         Ok(())
@@ -147,6 +176,7 @@ impl KvBackend for MemoryEtcd {
 
     async fn delete(&self, key: Vec<u8>, prefix: bool) -> Result<()> {
         self.check()?;
+        self.check_write(&key)?;
         let removed: Vec<Vec<u8>> = {
             let mut cluster = self.cluster.lock();
             let doomed: Vec<Vec<u8>> = cluster.keys.keys().filter(|candidate| if prefix { candidate.starts_with(&key) } else { **candidate == key }).cloned().collect();

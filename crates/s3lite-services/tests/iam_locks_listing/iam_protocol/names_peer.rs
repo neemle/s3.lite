@@ -249,7 +249,7 @@ async fn the_users_groups_and_mappings_of_a_peer_are_applied_to_the_local_iam() 
     assert!(apply_iam_replication_item(&auth, &ctx, item_of(SRIAMItem { type_: "unknown".into(), ..Default::default() })).await.is_err());
 }
 
-pub(super) fn sender_item(type_: &str, patch: impl FnOnce(&mut SRIAMItem)) -> SRIAMItem {
+pub(crate) fn sender_item(type_: &str, patch: impl FnOnce(&mut SRIAMItem)) -> SRIAMItem {
     let mut item = SRIAMItem { type_: type_.to_string(), updated_at: later(0), ..Default::default() };
     patch(&mut item);
     item
