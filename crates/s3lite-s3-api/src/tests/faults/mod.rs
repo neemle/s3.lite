@@ -13,3 +13,4 @@ mod start;
 mod variants;
 
 mod lock_refused;
+mod cors_unavailable;

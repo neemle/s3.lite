@@ -3,7 +3,7 @@
 //! storage call that fails in turn, and once for every method of the object layer that fails.
 use crate::tests::faults::bucket_failing::{prepare, site, site_with};
 use crate::tests::faults::by_method::{Case, Seed, SSEC_KEY, SSEC_MD5, after, case, complete_of, started, upload_of};
-use crate::tests::faults::constants::{PARTS, UPLOADS};
+use crate::tests::faults::constants::{LIFECYCLE, PARTS, UPLOADS};
 use crate::tests::faults::start::Start;
 use crate::tests::{Req, Setup, run};
 
@@ -151,6 +151,9 @@ pub(super) fn variant_cases() -> Vec<Case> {
         case("copy a part with a checksum", upload_with("big", SHA, None), copy_part("big", NONE)),
         case("copy a range that is not valid as a part", upload_with("big", NONE, None), copy_part("big", &[("x-amz-copy-source-range", "bytes=50-99")])),
         case("copy a range that is malformed as a part", upload_with("big", NONE, None), copy_part("big", &[("x-amz-copy-source-range", "chunks=1-2")])),
+        case("copy a suffix range as a part", upload_with("big", NONE, None), copy_part("big", &[("x-amz-copy-source-range", "bytes=-5")])),
+        case("copy a range with no end as a part", upload_with("big", NONE, None), copy_part("big", &[("x-amz-copy-source-range", "bytes=5-")])),
+        case("copy a range that ends past the source as a part", upload_with("big", NONE, None), copy_part("big", &[("x-amz-copy-source-range", "bytes=0-9999999")])),
         case("copy a part with conditions", upload_with("big", NONE, None), copy_part("big", &[("x-amz-copy-source-if-match", "\"nope\"")])),
         case("copy a part with a source that is not valid", upload_with("big", NONE, None), |name| {
             Req::put(&format!("{name}/big")).query("partNumber", "1").query("uploadId", &upload_of(name)).header("x-amz-copy-source", "/")
@@ -276,8 +279,21 @@ const BAD_SOURCE_KEY: Headers = &[
     ("x-amz-copy-source-server-side-encryption-customer-key-MD5", OTHER_KEY_MD5),
 ];
 
+/// A bucket whose lifecycle rule expires what lives under `a/`, holding one object there.
+fn with_lifecycle() -> Seed {
+    after(
+        Start::Bucket,
+        vec![
+            Box::new(|name| Req::put(name).query("lifecycle", "").body(LIFECYCLE).with_md5()),
+            Box::new(|name| Req::put(&format!("{name}/a/src")).body("source of a copy")),
+        ],
+    )
+}
+
 pub(super) fn copy_variants() -> Vec<Case> {
     vec![
+        case("put where a lifecycle rule predicts the expiry", with_lifecycle(), |name| Req::put(&format!("{name}/a/data")).body("written under a rule")),
+        case("copy where a lifecycle rule predicts the expiry", with_lifecycle(), |name| Req::put(&format!("{name}/a/copy")).header("x-amz-copy-source", &format!("/{name}/a/src"))),
         case("copy plain text", sources(), copy_of("plain.txt", "copy.txt", NONE)),
         case("copy plain text to a key that is compressed whatever its name", sources(), copy_of("plain.txt", "copy", NONE)),
         case("copy plain text with new metadata", sources(), copy_of("plain.txt", "copy.txt", REPLACE)),
@@ -291,6 +307,9 @@ pub(super) fn copy_variants() -> Vec<Case> {
         case("copy plain text with a checksum", sources(), copy_of("plain.txt", "copy.txt", CHECKSUM_SHA)),
         case("copy plain text with a source key it does not need", sources(), copy_of("plain.txt", "copy.txt", BAD_SOURCE_KEY)),
         case("copy a customer key object without the key", sources(), copy_of("sealed", "copy", NONE)),
+        case("copy a source key that is too long", sources(), |name| Req::put(&format!("{name}/copy")).header("x-amz-copy-source", &format!("/{name}/{}", "k".repeat(1100)))),
+        case("copy a source that names no object", sources(), |name| Req::put(&format!("{name}/copy")).header("x-amz-copy-source", &format!("/{name}/"))),
+        case("copy a source with a name that is not text", sources(), |name| Req::put(&format!("{name}/copy")).header("x-amz-copy-source", &format!("/{name}/%ff%fe"))),
         case("copy a customer key object to plain", sources(), copy_of("sealed", "copy", SOURCE_SSEC)),
         case("copy a customer key object with the wrong source key", sources(), copy_of("sealed", "copy", BAD_SOURCE_KEY)),
         case("copy a customer key object to the same key", sources(), copy_of("sealed", "copy", TO_SAME)),
@@ -643,6 +662,9 @@ pub(super) fn replica_variants() -> Vec<Case> {
         case("put as a replica with tags", sources(), |name| with_headers(Req::put(&format!("{name}/tagged")), REPLICA_TAGGED).body("replicated")),
         case("put as a replica under a lock", sources_in(Start::Locked), |name| with_headers(Req::put(&format!("{name}/new")), REPLICA_LOCKED).body("replicated")),
         case("put as a replica with a customer key", sources(), move |name| with_headers(Req::put(&format!("{name}/sealed")), sealed).body("replicated")),
+        case("put as a replica with a customer key under a condition", sources(), move |name| with_headers(Req::put(&format!("{name}/sealed")), sealed).header("if-match", "*").body("replicated")),
+        case("put as a replica with a customer key under a condition that cannot hold", sources(), move |name| with_headers(Req::put(&format!("{name}/sealed")), sealed).header("if-none-match", "*").body("replicated")),
+        case("put as a replica over a delete marker", with_marker(), |name| with_headers(Req::put(&format!("{name}/obj")), REPLICA).body("replicated")),
         case("put as a replica of a managed key", sources(), |name| with_headers(Req::put(&format!("{name}/managed")), &[("X-Minio-Source-Replication-Request", "true"), ("X-Amz-Bucket-Replication-Status", "REPLICA"), ("x-amz-server-side-encryption", "AES256")]).body("replicated")),
         case("put with the marker of a replica only", sources(), |name| with_headers(Req::put(&format!("{name}/other")), MARKER_ONLY).body("x")),
         case("put with a probe of the replication settings", sources(), |name| with_headers(Req::put(&format!("{name}/probe")), REPLICA_CHECK).body("x")),
@@ -820,6 +842,8 @@ pub(super) fn list_variants() -> Vec<Case> {
         case("list v1 with a number of keys that is not a number", sources(), list(&[("max-keys", "many")])),
         case("list v2 with a token", sources(), list(&[("list-type", "2"), ("max-keys", "1"), ("continuation-token", "not-a-token")])),
         case("list v2 from a key", sources(), list(&[("list-type", "2"), ("start-after", "k"), ("fetch-owner", "true")])),
+        case("list the versions of objects that were written without versioning", sources_in(Start::Bucket), list(&[("versions", ""), ("max-keys", "2")])),
+        case("list the versions of objects that were written without versioning from a key", sources_in(Start::Bucket), list(&[("versions", ""), ("key-marker", "a"), ("version-id-marker", "null"), ("max-keys", "3")])),
         case("list v2 of a type that is not known", sources(), list(&[("list-type", "3")])),
         case("list v2 with an encoding", sources(), list(&[("list-type", "2"), ("encoding-type", "url"), ("delimiter", "/"), ("prefix", "s")])),
         case("list v2 of encrypted objects", sources(), list(&[("list-type", "2"), ("prefix", "sealed")])),
