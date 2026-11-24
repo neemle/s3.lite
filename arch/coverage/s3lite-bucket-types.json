@@ -3,28 +3,28 @@
  "crate": "s3lite-bucket-types",
  "gate": null,
  "lines": {
-  "covered": 1159,
-  "total": 1166,
-  "percent": 99.3997,
-  "uncovered": 7
+  "covered": 1178,
+  "total": 1178,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 205,
-  "total": 205,
+  "covered": 212,
+  "total": 212,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 1768,
-  "total": 1783,
-  "percent": 99.1587,
-  "uncovered": 15
+  "covered": 1800,
+  "total": 1800,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 277,
-  "total": 286,
-  "percent": 96.8531,
-  "uncovered": 9
+  "covered": 282,
+  "total": 282,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-bucket-types/src/bucket_meta_ports.rs": {
@@ -40,10 +40,10 @@
    "branches": [30, 30]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_config.rs": {
-   "lines": [178, 180],
-   "functions": [27, 27],
-   "regions": [250, 255],
-   "branches": [46, 48]
+   "lines": [187, 187],
+   "functions": [31, 31],
+   "regions": [266, 266],
+   "branches": [46, 46]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_config_change.rs": {
    "lines": [11, 11],
@@ -64,10 +64,10 @@
    "branches": [16, 16]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_metadata_parse_targets.rs": {
-   "lines": [156, 159],
-   "functions": [24, 24],
-   "regions": [238, 246],
-   "branches": [32, 38]
+   "lines": [159, 159],
+   "functions": [25, 25],
+   "regions": [247, 247],
+   "branches": [36, 36]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/constants.rs": {
    "lines": [2, 2],
@@ -94,16 +94,16 @@
    "branches": [16, 16]
   },
   "crates/s3lite-bucket-types/src/config_common.rs": {
-   "lines": [12, 12],
-   "functions": [5, 5],
-   "regions": [12, 12],
+   "lines": [17, 17],
+   "functions": [7, 7],
+   "regions": [17, 17],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-types/src/config_documents.rs": {
-   "lines": [57, 59],
+   "lines": [59, 59],
    "functions": [14, 14],
-   "regions": [95, 97],
-   "branches": [7, 8]
+   "regions": [97, 97],
+   "branches": [8, 8]
   },
   "crates/s3lite-bucket-types/src/internal_logging.rs": {
    "lines": [6, 6],

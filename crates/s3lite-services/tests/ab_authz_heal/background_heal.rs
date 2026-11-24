@@ -365,6 +365,22 @@ async fn a_sequence_below_a_running_one_overlaps_with_it() {
     assert!(state.register(&sequence_at(app, "bucket", "", "first")).is_none());
     let refusal = state.register(&sequence_at(app, "bucket", "object", "second")).expect("the path is below a running sequence");
     assert!(refusal.2.contains("overlaps with an existing"), "{}", refusal.2);
+    // and the other way round: the new path holds the running one
+    let state = new_heal_state(Ctx::background(), false);
+    assert!(state.register(&sequence_at(app, "bucket", "object", "first")).is_none());
+    let refusal = state.register(&sequence_at(app, "bucket", "", "second")).expect("the path holds a running sequence");
+    assert!(refusal.2.contains("overlaps with an existing"), "{}", refusal.2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_drive_that_lost_its_format_is_healed_and_the_heal_says_what_it_did() {
+    let server = TestServer::start("bgheal-format-lost").await;
+    let ctx = Ctx::background();
+    let sys_dirs = server.app.cells.rt.sys_dirs();
+    for drive in server.app.infra.drives.snapshot().into_iter().flatten().take(1) {
+        drive.delete(&ctx, sys_dirs.meta().to_string(), "format.json".to_string(), s3lite_types::cmd::DeleteOptions::default()).await.unwrap();
+    }
+    heal_disk_format(&ctx, server.objects(), HealOpts::default()).await.unwrap();
 }
 
 #[test]

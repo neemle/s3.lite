@@ -6,6 +6,7 @@ mod bare_node;
 mod drive_faults;
 mod fake_target;
 mod heal_metrics;
+mod idle_state;
 mod legacy;
 mod realtime;
 mod support;

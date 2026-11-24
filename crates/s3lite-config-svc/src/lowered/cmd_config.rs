@@ -18,7 +18,13 @@ pub use s3lite_types::reloc::misc::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX};
 
 
 pub async fn save_server_config_with<T: Serialize + ?Sized>(state: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T) -> Result<()> {
-    let mut data = serde_json::to_vec(cfg)?;
+    // (the work is not generic: the types of the callers' configurations do not make an instance each)
+    save_server_config_data(state, ctx, obj_api, serde_json::to_vec(cfg).map_err(anyhow::Error::from)).await
+}
+
+/// Saves the configuration in its serialised form (or the reason it could not be serialised), sealed with the KMS when there is one.
+pub async fn save_server_config_data(state: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, serialised: Result<Vec<u8>>) -> Result<()> {
+    let mut data = serialised?;
 
     let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
     if let Some(kms_inst) = state.kms.kms() {

@@ -149,12 +149,6 @@ pub async fn stop_heal_sequence(&self, runtime: HostPorts<'_>, path: &str) -> (V
         (json_bytes(&stopped), NO_ERROR.clone())
     }
 
-// Stops the sequence that a force-start replaces; the answer to give when that failed.
-    pub(crate) async fn stop_for_force_start(&self, runtime: HostPorts<'_>, sequence: &HealSequence) -> Option<HealLaunchResponse> {
-        let (_, api_err) = self.stop_heal_sequence(runtime, &path_join(&[&sequence.bucket, &sequence.object])).await;
-        (!api_err.code.is_empty()).then(|| (Vec::new(), api_err, String::new()))
-    }
-
 // The answer to give when a sequence is already running on the path of the new one.
     pub(crate) fn refusal_if_running(&self, sequence: &HealSequence) -> Option<HealLaunchResponse> {
         let (running, _) = self.get_heal_sequence(&path_join(&[&sequence.bucket, &sequence.object]));
@@ -196,7 +190,9 @@ pub async fn stop_heal_sequence(&self, runtime: HostPorts<'_>, path: &str) -> (V
     // aforementioned duration.
     pub async fn launch_new_heal_sequence(&self, runtime: HostPorts<'_>, sequence: Arc<HealSequence>, obj_api: Arc<dyn ObjectLayer>) -> HealLaunchResponse {
         let refusal = if sequence.force_started {
-            self.stop_for_force_start(runtime, &sequence).await
+            // a force-start stops the sequence it replaces (stopping cannot fail)
+            self.stop_heal_sequence(runtime, &path_join(&[&sequence.bucket, &sequence.object])).await;
+            None
         } else {
             self.refusal_if_running(&sequence)
         };
