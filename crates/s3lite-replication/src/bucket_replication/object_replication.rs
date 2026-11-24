@@ -13,6 +13,9 @@ use crate::bucket_replication::constants::{REPLICATE_ALL, REPLICATE_MRF, REPLICA
 use crate::bucket_replication::replication_replicate::{rfc3339_nano, send_not_tracked, send_replication_event};
 use crate::bucket_replication::target_replication_task::TargetReplication;
 
+const STATUS_RECORD_ATTEMPTS: u32 = 3;
+const STATUS_RECORD_PAUSE: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// Replication of one object version to all the targets of its bucket config, and the record of the outcome at the source.
 pub(super) struct ObjectReplication {
     pub(super) app: &'static AppState,
@@ -130,9 +133,27 @@ impl ObjectReplication {
         if self.info.replication_status_internal == status_internal && !infos.replication_resynced() {
             return self.info.to_object_info();
         }
-        let updated = self.object_api.put_object_metadata(&self.ctx, &self.info.bucket, &self.info.name, self.status_options(infos, status_internal)).await.unwrap_or_default();
+        let updated = self.store_status(infos, &status_internal).await;
         self.update_stats(infos).await;
         if updated.name.is_empty() { self.info.to_object_info() } else { updated }
+    }
+
+    /// Writes the status into the metadata of the object. A write that fails (the object is locked for a long time, or the drives
+    /// are slow) is repeated a few times; when it keeps failing the object goes to the list of the failed objects, so that the
+    /// retry does not wait for the scanner: the data is on the target, only the record of it is missing.
+    async fn store_status(&self, infos: &ReplicatedInfos, status_internal: &str) -> ObjectInfo {
+        for attempt in 0..STATUS_RECORD_ATTEMPTS {
+            let options = self.status_options(infos, status_internal.to_string());
+            match self.object_api.put_object_metadata(&self.ctx, &self.info.bucket, &self.info.name, options).await {
+                Ok(updated) => return updated,
+                Err(error) => {
+                    repl_log_if(&self.ctx, anyhow!("unable to record the replication status of {}/{}({}): {error}", self.info.bucket, self.info.name, self.info.version_id), &[]);
+                    tokio::time::sleep(STATUS_RECORD_PAUSE * (1 << attempt)).await;
+                }
+            }
+        }
+        self.queue_mrf().await;
+        ObjectInfo::default()
     }
 
     fn status_options(&self, infos: &ReplicatedInfos, status_internal: String) -> ObjectOptions {
