@@ -3,28 +3,28 @@
  "crate": "s3lite-replication",
  "gate": null,
  "lines": {
-  "covered": 3164,
+  "covered": 3169,
   "total": 3353,
-  "percent": 94.3633,
-  "uncovered": 189
+  "percent": 94.5124,
+  "uncovered": 184
  },
  "functions": {
-  "covered": 550,
+  "covered": 549,
   "total": 570,
-  "percent": 96.4912,
-  "uncovered": 20
+  "percent": 96.3158,
+  "uncovered": 21
  },
  "regions": {
-  "covered": 4642,
+  "covered": 4652,
   "total": 4998,
-  "percent": 92.8772,
-  "uncovered": 356
+  "percent": 93.0772,
+  "uncovered": 346
  },
  "branches": {
-  "covered": 742,
+  "covered": 747,
   "total": 900,
-  "percent": 82.4444,
-  "uncovered": 158
+  "percent": 83.0,
+  "uncovered": 153
  },
  "files": {
   "crates/s3lite-replication/src/bucket_replication/as_std_url.rs": {
@@ -78,8 +78,8 @@
   "crates/s3lite-replication/src/bucket_replication/object_replication.rs": {
    "lines": [117, 134],
    "functions": [27, 29],
-   "regions": [176, 206],
-   "branches": [15, 22]
+   "regions": [177, 206],
+   "branches": [16, 22]
   },
   "crates/s3lite-replication/src/bucket_replication/pool_sizing.rs": {
    "lines": [7, 7],
@@ -124,9 +124,9 @@
    "branches": [22, 28]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_pool.rs": {
-   "lines": [129, 135],
-   "functions": [21, 21],
-   "regions": [212, 225],
+   "lines": [127, 135],
+   "functions": [20, 21],
+   "regions": [206, 225],
    "branches": [32, 40]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_pool_get.rs": {
@@ -190,10 +190,10 @@
    "branches": [2, 2]
   },
   "crates/s3lite-replication/src/bucket_replication/resync_worker.rs": {
-   "lines": [45, 46],
+   "lines": [46, 46],
    "functions": [9, 9],
-   "regions": [66, 68],
-   "branches": [8, 12]
+   "regions": [67, 68],
+   "branches": [9, 12]
   },
   "crates/s3lite-replication/src/bucket_replication/shared_queue.rs": {
    "lines": [4, 4],
@@ -226,10 +226,10 @@
    "branches": [41, 48]
   },
   "crates/s3lite-replication/src/bucket_replication/target_replication_task.rs": {
-   "lines": [179, 206],
+   "lines": [185, 206],
    "functions": [25, 25],
-   "regions": [268, 319],
-   "branches": [45, 66]
+   "regions": [282, 319],
+   "branches": [48, 66]
   },
   "crates/s3lite-replication/src/bucket_replication/target_resync.rs": {
    "lines": [180, 189],

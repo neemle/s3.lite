@@ -1,28 +1,28 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-notify-svc",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 987,
-  "total": 989,
-  "percent": 99.7978,
-  "uncovered": 2
+  "covered": 984,
+  "total": 984,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 301,
+  "covered": 302,
   "total": 302,
-  "percent": 99.6689,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 1426,
-  "total": 1429,
-  "percent": 99.7901,
-  "uncovered": 3
+  "covered": 1427,
+  "total": 1427,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 60,
-  "total": 60,
+  "covered": 58,
+  "total": 58,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -82,10 +82,10 @@
    "branches": [10, 10]
   },
   "crates/s3lite-notify-svc/src/notification/peer_notification.rs": {
-   "lines": [111, 113],
-   "functions": [25, 26],
-   "regions": [146, 149],
-   "branches": [10, 10]
+   "lines": [108, 108],
+   "functions": [26, 26],
+   "regions": [147, 147],
+   "branches": [8, 8]
   }
  },
  "exempt": [],

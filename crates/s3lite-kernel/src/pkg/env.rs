@@ -86,7 +86,7 @@ pub fn list_all(prefix: &str) -> Vec<String> {
 
 // os.Environ as (key, value) pairs.
 fn environ_pairs() -> Vec<(String, String)> {
-    std::env::vars_os().map(|(k, value)| (k.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())).collect()
+    envname::all_vars_os().into_iter().map(|(k, value)| (k.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())).collect()
 }
 
 /// RegisterGlobalCAs register the global root CAs (DER certificates) used by `env+tls://` lookups.

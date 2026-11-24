@@ -3,10 +3,10 @@
  "crate": "s3lite-rpc-client",
  "gate": null,
  "lines": {
-  "covered": 2603,
+  "covered": 2604,
   "total": 2642,
-  "percent": 98.5238,
-  "uncovered": 39
+  "percent": 98.5617,
+  "uncovered": 38
  },
  "functions": {
   "covered": 588,
@@ -15,10 +15,10 @@
   "uncovered": 5
  },
  "regions": {
-  "covered": 3616,
+  "covered": 3617,
   "total": 3705,
-  "percent": 97.5978,
-  "uncovered": 89
+  "percent": 97.6248,
+  "uncovered": 88
  },
  "branches": {
   "covered": 200,
@@ -64,9 +64,9 @@
    "branches": [18, 18]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_rest_client/peer_rest_client_monitor_drive.rs": {
-   "lines": [69, 70],
+   "lines": [70, 70],
    "functions": [11, 11],
-   "regions": [100, 102],
+   "regions": [101, 102],
    "branches": [6, 6]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_s3_client/heal_peer.rs": {

@@ -62,8 +62,7 @@ fn unstarted_node() -> &'static AppState {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_that_has_not_started_checks_its_configuration_against_a_peer() {
-    // SAFETY: the same value as the other tests of the reports of a node set, so that the compared environment does not move.
-    unsafe { std::env::set_var("S3LITE_KE_BOOT_PROBE", "probe") };
+    crate::pkg::envname::override_var("S3LITE_KE_BOOT_PROBE", Some("probe"));
     let rig = Rig::start("internode-bootstrap").await;
     let pools = pools_with(&rig);
     *rig.node.app.cells.rt.endpoints.write() = pools.clone();

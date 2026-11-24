@@ -3,28 +3,28 @@
  "crate": "s3lite-xl-storage",
  "gate": null,
  "lines": {
-  "covered": 2845,
+  "covered": 2848,
   "total": 2896,
-  "percent": 98.239,
-  "uncovered": 51
+  "percent": 98.3425,
+  "uncovered": 48
  },
  "functions": {
-  "covered": 532,
+  "covered": 533,
   "total": 534,
-  "percent": 99.6255,
-  "uncovered": 2
+  "percent": 99.8127,
+  "uncovered": 1
  },
  "regions": {
-  "covered": 4236,
+  "covered": 4243,
   "total": 4419,
-  "percent": 95.8588,
-  "uncovered": 183
+  "percent": 96.0172,
+  "uncovered": 176
  },
  "branches": {
-  "covered": 741,
+  "covered": 742,
   "total": 816,
-  "percent": 90.8088,
-  "uncovered": 75
+  "percent": 90.9314,
+  "uncovered": 74
  },
  "files": {
   "crates/s3lite-xl-storage/src/cmd/is_dir_empty_linux.rs": {
@@ -112,9 +112,9 @@
    "branches": [19, 22]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_check_make.rs": {
-   "lines": [86, 88],
-   "functions": [13, 14],
-   "regions": [130, 135],
+   "lines": [87, 88],
+   "functions": [14, 14],
+   "regions": [133, 135],
    "branches": [26, 30]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_clean.rs": {
@@ -124,10 +124,10 @@
    "branches": [11, 16]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_commit_stage.rs": {
-   "lines": [81, 89],
+   "lines": [83, 89],
    "functions": [14, 14],
-   "regions": [139, 152],
-   "branches": [20, 24]
+   "regions": [143, 152],
+   "branches": [21, 24]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_delete.rs": {
    "lines": [67, 68],

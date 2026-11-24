@@ -3,28 +3,28 @@
  "crate": "s3lite-heal",
  "gate": null,
  "lines": {
-  "covered": 915,
-  "total": 946,
-  "percent": 96.723,
-  "uncovered": 31
+  "covered": 918,
+  "total": 944,
+  "percent": 97.2458,
+  "uncovered": 26
  },
  "functions": {
   "covered": 168,
-  "total": 171,
-  "percent": 98.2456,
-  "uncovered": 3
+  "total": 170,
+  "percent": 98.8235,
+  "uncovered": 2
  },
  "regions": {
   "covered": 1152,
-  "total": 1202,
-  "percent": 95.8403,
-  "uncovered": 50
+  "total": 1199,
+  "percent": 96.0801,
+  "uncovered": 47
  },
  "branches": {
   "covered": 143,
-  "total": 158,
-  "percent": 90.5063,
-  "uncovered": 15
+  "total": 156,
+  "percent": 91.6667,
+  "uncovered": 13
  },
  "files": {
   "crates/s3lite-heal/src/admin_heal_ops/admin_heal_ops_functions.rs": {
@@ -38,12 +38,6 @@
    "functions": [19, 20],
    "regions": [74, 78],
    "branches": [10, 10]
-  },
-  "crates/s3lite-heal/src/healingmetric_string.rs": {
-   "lines": [0, 2],
-   "functions": [0, 1],
-   "regions": [0, 2],
-   "branches": [0, 0]
   },
   "crates/s3lite-heal/src/lowered/cmd_admin_heal_ops_heal_sequence_buckets.rs": {
    "lines": [80, 81],
@@ -106,16 +100,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-heal/src/lowered/cmd_global_heal_heal_bucket.rs": {
-   "lines": [10, 14],
+   "lines": [12, 14],
    "functions": [4, 4],
    "regions": [16, 20],
    "branches": [2, 4]
   },
   "crates/s3lite-heal/src/lowered/cmd_healingmetric_string.rs": {
-   "lines": [7, 8],
+   "lines": [8, 8],
    "functions": [1, 1],
-   "regions": [12, 13],
-   "branches": [2, 4]
+   "regions": [12, 12],
+   "branches": [2, 2]
   },
   "crates/s3lite-heal/src/lowered/cmd_mrf.rs": {
    "lines": [125, 128],

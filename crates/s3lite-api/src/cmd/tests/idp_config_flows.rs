@@ -111,10 +111,10 @@ async fn a_config_that_the_environment_sets_is_not_removed() {
     let mut answered = (0, String::new());
     let mut info = String::new();
     for _ in 0..5 {
-        unsafe { std::env::set_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg", "from the environment") };
+        s3lite_kernel::pkg::envname::override_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg", Some("from the environment"));
         info = server.get("/api/v1/identity-providers/openid/envcfg").await.text();
         answered = answer(&server, "DELETE", "/api/v1/identity-providers/openid/envcfg", "").await;
-        unsafe { std::env::remove_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg") };
+        s3lite_kernel::pkg::envname::override_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg", None);
         if answered.0 == 400 {
             break;
         }

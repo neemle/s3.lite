@@ -140,3 +140,23 @@ fn legacy_names_seen_in_an_env_file_are_reported_as_used() {
     assert!(!test_legacy_use.shadowed.contains(&"MINIO_ENVNAME_FILE".to_string()));
     clear("ENVNAME_FILE");
 }
+
+#[test]
+fn an_override_stands_in_for_the_process_environment_for_every_reader_of_the_module() {
+    let _g = guard();
+    envname::override_var("S3LITE_ENVNAME_OVERRIDE", Some("from-the-test"));
+    envname::override_var("S3LITE_ENVNAME_HIDDEN", None);
+    assert_eq!(envname::var("S3LITE_ENVNAME_OVERRIDE").as_deref(), Some("from-the-test"));
+    assert_eq!(envname::var("MINIO_ENVNAME_OVERRIDE").as_deref(), Some("from-the-test"), "under every spelling");
+    assert!(envname::all_vars_os().iter().any(|(name, value)| name == "S3LITE_ENVNAME_OVERRIDE" && value == "from-the-test"));
+    // a variable of the process that the test hides is gone for the readers, and comes back with the override taken back
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("S3LITE_ENVNAME_HIDDEN", "real") };
+    assert!(envname::var("S3LITE_ENVNAME_HIDDEN").is_none());
+    assert!(!envname::all_vars_os().iter().any(|(name, _)| name == "S3LITE_ENVNAME_HIDDEN"));
+    envname::drop_override("S3LITE_ENVNAME_HIDDEN");
+    assert_eq!(envname::var("S3LITE_ENVNAME_HIDDEN").as_deref(), Some("real"));
+    envname::clear_overrides();
+    assert!(envname::var("S3LITE_ENVNAME_OVERRIDE").is_none());
+    clear("ENVNAME_HIDDEN");
+}

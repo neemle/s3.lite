@@ -3,22 +3,22 @@
  "crate": "s3lite-config-svc",
  "gate": null,
  "lines": {
-  "covered": 821,
+  "covered": 827,
   "total": 848,
-  "percent": 96.816,
-  "uncovered": 27
+  "percent": 97.5236,
+  "uncovered": 21
  },
  "functions": {
-  "covered": 122,
+  "covered": 124,
   "total": 126,
-  "percent": 96.8254,
-  "uncovered": 4
+  "percent": 98.4127,
+  "uncovered": 2
  },
  "regions": {
-  "covered": 1267,
+  "covered": 1279,
   "total": 1335,
-  "percent": 94.9064,
-  "uncovered": 68
+  "percent": 95.8052,
+  "uncovered": 56
  },
  "branches": {
   "covered": 108,
@@ -58,9 +58,9 @@
    "branches": [8, 8]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_apply_dynamic_config_for_sub_sys.rs": {
-   "lines": [9, 15],
-   "functions": [3, 5],
-   "regions": [9, 21],
+   "lines": [15, 15],
+   "functions": [5, 5],
+   "regions": [21, 21],
    "branches": [0, 0]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_config_applier/apply_webhook.rs": {

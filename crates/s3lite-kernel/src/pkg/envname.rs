@@ -12,8 +12,46 @@
 //!
 //! The deprecation notice ([`legacy_warning`]) lists the NAMES of the legacy variables that are set, never a value.
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
+
+/// What the tests say the environment holds. Changing the environment of a running process is a race with every reader of it
+/// in C code (the resolver, the TLS library), which crashes a test process that runs many tests in threads; a test sets a value
+/// here instead, and every reader of this module sees it before the process environment. `None` is a variable that is unset.
+static OVERRIDES: parking_lot::Mutex<BTreeMap<String, Option<OsString>>> = parking_lot::Mutex::new(BTreeMap::new());
+
+/// Sets (`Some`) or hides (`None`) the variable `name` for the readers of this module, without touching the process environment.
+/// The spelling is exact: the readers ask for every spelling of a variable in turn.
+pub fn override_var(name: &str, value: Option<&str>) {
+    OVERRIDES.lock().insert(name.to_string(), value.map(OsString::from));
+}
+
+/// Takes the override of one variable back: the process environment is what the readers see again.
+pub fn drop_override(name: &str) {
+    OVERRIDES.lock().remove(name);
+}
+
+/// Takes every override back.
+pub fn clear_overrides() {
+    OVERRIDES.lock().clear();
+}
+
+/// The value of the variable `name` as the process sees it: an override first, then the process environment.
+fn read_os(name: &str) -> Option<OsString> {
+    OVERRIDES.lock().get(name).cloned().unwrap_or_else(|| std::env::var_os(name))
+}
+
+/// Every variable as the process sees it (the environment with the overrides applied).
+pub fn all_vars_os() -> Vec<(OsString, OsString)> {
+    let mut all: BTreeMap<OsString, OsString> = std::env::vars_os().collect();
+    for (name, value) in OVERRIDES.lock().iter() {
+        match value {
+            Some(value) => all.insert(OsString::from(name), value.clone()),
+            None => all.remove(&OsString::from(name)),
+        };
+    }
+    all.into_iter().collect()
+}
 
 /// The primary prefix of every variable of the process.
 pub const PRIMARY_PREFIX: &str = "S3LITE_";
@@ -55,7 +93,7 @@ fn is_blank(value: &OsString) -> bool {
 /// The spelling that carries the value of `name` and the value: the first non-blank one, else the first one that is set
 /// (blank). The returned name is the one to quote when the value is fetched from a remote server or cached.
 pub fn resolve(name: &str) -> Option<(String, OsString)> {
-    let set: Vec<(String, OsString)> = spellings(name).into_iter().filter_map(|n| std::env::var_os(&n).map(|value| (n, value))).collect();
+    let set: Vec<(String, OsString)> = spellings(name).into_iter().filter_map(|n| read_os(&n).map(|value| (n, value))).collect();
     let first_blank = set.first().cloned();
     set.into_iter().find(|(_, value)| !is_blank(value)).or(first_blank)
 }
@@ -94,10 +132,10 @@ pub struct LegacyUse {
 pub fn legacy_use(from_files: &[String]) -> LegacyUse {
     let mut out = LegacyUse::default();
     let noted: BTreeSet<String> = from_files.iter().filter(|n| is_legacy(n)).cloned().collect();
-    let names: BTreeSet<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).filter(|k| is_legacy(k)).collect();
+    let names: BTreeSet<String> = all_vars_os().into_iter().filter_map(|(k, _)| k.into_string().ok()).filter(|k| is_legacy(k)).collect();
     for name in names.union(&noted) {
         let primary = canonical(name);
-        let primary_set = std::env::var_os(primary.as_ref()).is_some_and(|value| !is_blank(&value));
+        let primary_set = read_os(primary.as_ref()).is_some_and(|value| !is_blank(&value));
         if primary_set && !noted.contains(name) {
             out.shadowed.push(name.clone());
         } else {

@@ -41,8 +41,8 @@ fn watch_the_lock(done: Arc<AtomicBool>) {
 
 impl Env {
     pub fn set(&mut self, key: &str, value: &str) {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var(key, value) };
+        // an override for the readers of the process, never a change of the environment of a process that runs threads
+        s3lite_kernel::pkg::envname::override_var(key, Some(value));
         self.keys.push(key.to_string());
     }
 }
@@ -51,8 +51,7 @@ impl Drop for Env {
     fn drop(&mut self) {
         self.done.store(true, Ordering::SeqCst);
         for k in &self.keys {
-            // FIXME: Audit that the environment access only happens in single-threaded code.
-            unsafe { std::env::remove_var(k) };
+            s3lite_kernel::pkg::envname::drop_override(k);
         }
     }
 }

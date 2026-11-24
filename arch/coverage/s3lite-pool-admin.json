@@ -3,10 +3,10 @@
  "crate": "s3lite-pool-admin",
  "gate": null,
  "lines": {
-  "covered": 2041,
+  "covered": 2043,
   "total": 2214,
-  "percent": 92.1861,
-  "uncovered": 173
+  "percent": 92.2764,
+  "uncovered": 171
  },
  "functions": {
   "covered": 356,
@@ -15,16 +15,16 @@
   "uncovered": 15
  },
  "regions": {
-  "covered": 3080,
+  "covered": 3082,
   "total": 3401,
-  "percent": 90.5616,
-  "uncovered": 321
+  "percent": 90.6204,
+  "uncovered": 319
  },
  "branches": {
-  "covered": 409,
+  "covered": 411,
   "total": 566,
-  "percent": 72.2615,
-  "uncovered": 157
+  "percent": 72.6148,
+  "uncovered": 155
  },
  "files": {
   "crates/s3lite-pool-admin/src/context_error.rs": {
@@ -172,10 +172,10 @@
    "branches": [3, 4]
   },
   "crates/s3lite-pool-admin/src/pool_decommission/erasure_server_pools_pool_decommission2.rs": {
-   "lines": [12, 13],
+   "lines": [13, 13],
    "functions": [2, 2],
-   "regions": [18, 19],
-   "branches": [5, 6]
+   "regions": [19, 19],
+   "branches": [6, 6]
   },
   "crates/s3lite-pool-admin/src/pool_decommission/erasure_server_pools_pool_decommission3.rs": {
    "lines": [8, 9],
@@ -220,10 +220,10 @@
    "branches": [2, 2]
   },
   "crates/s3lite-pool-admin/src/pool_rebalance/erasure_server_pools_pool_rebalance1.rs": {
-   "lines": [111, 117],
+   "lines": [112, 117],
    "functions": [17, 18],
-   "regions": [170, 179],
-   "branches": [27, 34]
+   "regions": [171, 179],
+   "branches": [28, 34]
   },
   "crates/s3lite-pool-admin/src/pool_rebalance/erasure_server_pools_pool_rebalance2.rs": {
    "lines": [15, 16],

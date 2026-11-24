@@ -3,10 +3,10 @@
  "crate": "s3lite-batch",
  "gate": null,
  "lines": {
-  "covered": 4496,
+  "covered": 4498,
   "total": 4622,
-  "percent": 97.2739,
-  "uncovered": 126
+  "percent": 97.3172,
+  "uncovered": 124
  },
  "functions": {
   "covered": 821,
@@ -15,16 +15,16 @@
   "uncovered": 8
  },
  "regions": {
-  "covered": 6886,
+  "covered": 6889,
   "total": 7168,
-  "percent": 96.0658,
-  "uncovered": 282
+  "percent": 96.1077,
+  "uncovered": 279
  },
  "branches": {
-  "covered": 1089,
+  "covered": 1090,
   "total": 1198,
-  "percent": 90.9015,
-  "uncovered": 109
+  "percent": 90.985,
+  "uncovered": 108
  },
  "files": {
   "crates/s3lite-batch/src/batch_authz/batch_authz_request.rs": {
@@ -154,9 +154,9 @@
    "branches": [39, 48]
   },
   "crates/s3lite-batch/src/batch_expire/expire_run_walk_execute.rs": {
-   "lines": [97, 103],
+   "lines": [96, 103],
    "functions": [15, 15],
-   "regions": [154, 165],
+   "regions": [151, 165],
    "branches": [26, 32]
   },
   "crates/s3lite-batch/src/batch_expire/parse_tag.rs": {
@@ -190,10 +190,10 @@
    "branches": [16, 18]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_pool.rs": {
-   "lines": [132, 154],
+   "lines": [135, 154],
    "functions": [23, 23],
-   "regions": [200, 242],
-   "branches": [40, 54]
+   "regions": [206, 242],
+   "branches": [41, 54]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_pool_queue.rs": {
    "lines": [55, 56],

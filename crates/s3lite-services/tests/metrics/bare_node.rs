@@ -54,3 +54,16 @@ async fn a_node_without_an_object_layer_reports_no_usage_in_v2() {
     assert!(!cluster(&server).await.has("minio_cluster_usage_total_bytes"));
     assert!(!bucket_scrape(&server).await.has("minio_bucket_usage_total_bytes"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_without_a_notifier_and_a_transition_state_reports_the_rest_in_v3() {
+    let server = node("metrics-bare-notifier").await;
+    *server.app.notify.event_notifier.write() = None;
+    *server.app.ilm.transition_state.write() = None;
+    let scrape = V3Scrape::of(&server);
+    for path in ["/cluster/notification", "/ilm"] {
+        if let Some(exposition) = scrape.scrape(path, &[]) {
+            assert!(!exposition.has("minio_ilm_transition_active_tasks"), "{path}");
+        }
+    }
+}

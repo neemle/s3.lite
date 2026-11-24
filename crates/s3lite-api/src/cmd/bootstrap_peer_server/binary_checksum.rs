@@ -74,7 +74,7 @@ pub(crate) fn register_bootstrap_rest_handlers(runtime: HostPorts<'static>, gm: 
 
 // declaredBinaryChecksum returns the MD5 declared by bootstrapGoChecksumEnv (32 hex digits, lower-cased) or None.
 pub fn declared_binary_checksum() -> Option<String> {
-    declared_checksum_of(&std::env::var(BOOTSTRAP_GO_CHECKSUM_ENV).ok()?)
+    declared_checksum_of(&s3lite_kernel::pkg::envname::var(BOOTSTRAP_GO_CHECKSUM_ENV)?)
 }
 
 // The checksum a declaration names: 32 hex digits, lower-cased; a declaration that is none of that is logged and ignored.
