@@ -22,10 +22,8 @@ impl IAMStoreSys {
     // Assumes store is locked by caller. If policies is empty, returns all policy mappings.
     pub async fn list_cached_policy_mappings(&self, cache: &IamCache, query_policy_set: set::StringSet, view: MappingView<'_>) -> Vec<admin_types::PolicyEntities> {
         let mut users = PolicyMembers::new(&query_policy_set, view.decode_func);
-        for (user, mapped_policy) in snapshot(&cache.iam_user_policy_map) {
-            if passes(view.user_predicate, &user) {
-                users.add(&user, &mapped_policy);
-            }
+        for (user, mapped_policy) in snapshot(&cache.iam_user_policy_map).into_iter().filter(|(user, _)| passes(view.user_predicate, user)) {
+            users.add(&user, &mapped_policy);
         }
         self.add_object_store_sts_mappings(view, &mut users).await;
         self.add_key_value_store_sts_mappings(view, &mut users).await;

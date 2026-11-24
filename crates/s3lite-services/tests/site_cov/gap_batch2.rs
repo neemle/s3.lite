@@ -109,3 +109,64 @@ async fn a_bucket_that_is_adopted_with_a_lock_and_without_a_creation_time_gets_t
     let options = MakeBucketOptions { lock_enabled: true, ..Default::default() };
     system(&first).peer_bucket_make_with_versioning_handler("raw", options).await.expect("the bucket is adopted with a lock");
 }
+
+fn everything() -> admin_types::SRStatusOptions {
+    admin_types::SRStatusOptions { buckets: true, policies: true, users: true, groups: true, ilm_expiry_rules: true, peer_state: true, metrics: true, show_deleted: true, ..Default::default() }
+}
+
+/// Every step of site replication that talks to the peers, once.
+async fn steps_with_the_peers(first: &SiteNode, second: &SiteNode, round: usize) {
+    use s3lite_services::admin_types::{SRAddOptions, SRBucketMeta, SRIAMItem};
+    let (sys, repl, objects, ctx) = (system(first), &first.server.app.repl, first.server.objects(), Ctx::background());
+    let ilm = SRAddOptions { replicate_ilm_expiry: true };
+    let _ = sys.sync_to_all_peers(repl, ilm).await;
+    let _ = sys.heal_buckets(&objects).await;
+    let _ = sys.heal_iam_system(repl, &objects).await;
+    let _ = sys.heal_iam_deletions(&ctx).await;
+    let _ = sys.compute_site_replication_status(repl, &objects, everything()).await;
+    let _ = sys.site_replication_meta_info(repl, &objects, everything()).await;
+    let _ = sys.edit_peer_cluster(repl, PeerInfo::default(), SREditOptions { enable_ilm_expiry_replication: true, ..Default::default() }).await;
+    let bucket = format!("sweep{round}");
+    let options = MakeBucketOptions { versioning_enabled: true, ..Default::default() };
+    let _ = make_bucket(first, &bucket, options.clone()).await;
+    let _ = sys.delete_bucket_hook(&bucket, false).await;
+    let now = s3lite_time::Timestamp::now();
+    let policy = SRIAMItem { type_: admin_types::SRIAM_ITEM_POLICY.into(), name: "reader".into(), updated_at: now, ..Default::default() };
+    let _ = sys.iam_change_hook(policy).await;
+    let tags = SRBucketMeta { type_: admin_types::SR_BUCKET_META_TYPE_TAGS.into(), bucket: "photos".into(), tags: encoded(TAGS), updated_at: now, ..Default::default() };
+    let _ = sys.bucket_meta_hook(tags).await;
+    let peer = PeerInfo { name: "site-b".into(), deployment_id: id_of(second), endpoint: second.endpoint(), ..Default::default() };
+    let _ = sys.start_resync(repl, &objects, peer.clone()).await;
+    let _ = sys.cancel_resync(repl, &objects, peer).await;
+    let _ = sys.netperf(std::time::Duration::from_millis(30)).await;
+}
+
+const TAGS: &str = "<Tagging><TagSet><Tag><Key>team</Key><Value>blue</Value></Tag></TagSet></Tagging>";
+
+fn encoded(document: &str) -> Option<String> {
+    use base64::Engine;
+    Some(base64::engine::general_purpose::STANDARD.encode(document))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_steps_with_the_peers_survive_a_peer_that_fails_each_of_its_calls_from_the_nth_on() {
+    use crate::fixture::add_sites;
+    use s3lite_services::admin_types::SRAddOptions;
+    let first = crate::sync_sweeps::site_with_data("cov-gap2-rpc").await;
+    let second = SiteNode::start("cov-gap2-rpc-b").await;
+    add_sites(&first, &[&first, &second], SRAddOptions { replicate_ilm_expiry: true }).await;
+    first.server.app.iam.iam_sys.delete_user(&Ctx::background(), "alice-key", true).await.unwrap();
+    let calls = ["join", "edit_peer", "remove_peer", "edit_state", "meta_info", "replicate_iam_item", "iam_revisions", "bucket_op", "replicate_bucket_meta", "idp_settings", "net_perf", "info"];
+    let mut round = 0;
+    for call in calls {
+        for skip in [0, 1, 3] {
+            second.faults.heal();
+            second.faults.fail_after(call, skip, tonic::Status::unavailable("busy"));
+            steps_with_the_peers(&first, &second, round).await;
+            round += 1;
+        }
+    }
+    second.faults.heal();
+    second.go_down();
+    steps_with_the_peers(&first, &second, round).await;
+}

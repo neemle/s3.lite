@@ -34,7 +34,12 @@ fn the_snapshot_of_a_service_account_needs_a_token_that_can_be_read() {
 
 #[test]
 fn a_bucket_with_a_name_that_is_no_name_fails_the_arguments_of_an_object() {
-    assert!(check_object_args(&Ctx::background(), &s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard(), "B", "object").is_err());
+    let (ctx, dirs) = (Ctx::background(), s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard());
+    assert!(check_object_args(&ctx, &dirs, "B", "object").is_err());
+    assert!(check_object_args(&ctx, &dirs, "bucket", "object").is_ok());
+    assert!(check_object_args(&ctx, &dirs, "bucket", "/leading-slash").is_err());
+    assert!(check_object_args(&ctx, &dirs, "bucket", &"a".repeat(1025)).is_err());
+    assert!(["a//b", "..", "a/./b", "bad\u{0}name"].iter().any(|name| check_object_args(&ctx, &dirs, "bucket", name).is_err()), "a name that is no object name");
 }
 
 #[tokio::test]
@@ -183,4 +188,17 @@ fn the_versioning_of_a_bucket_that_a_peer_creates_is_turned_on_whatever_it_was()
 
     assert!(get_sr_bucket_delete_op(true) == MARK_DELETE);
     assert!(get_sr_bucket_delete_op(false) == NO_OP);
+}
+
+#[test]
+fn a_body_that_ends_short_is_an_incomplete_body_and_a_flag_that_is_no_flag_fails_the_options() {
+    assert_eq!(to_api_error_code(&Ctx::background(), anyhow::anyhow!("http: request declared a Content-Length of 10 but wrote only 3")), ERR_INCOMPLETE_BODY);
+}
+
+#[tokio::test]
+async fn the_options_of_a_request_with_a_flag_that_is_no_flag_are_not_made() {
+    let mut map = ::http::HeaderMap::new();
+    map.insert(::http::HeaderName::from_bytes(s3lite_services::internal::http::SRV_CHECK_DM_REPLICATION_READY.to_ascii_lowercase().as_bytes()).unwrap(), "perhaps".parse().unwrap());
+    let head = ReqHead::new(&::http::Method::GET, &"/b/o".parse::<::http::Uri>().unwrap(), &map, "10.0.0.1:1234", false);
+    assert!(get_opts(&app().buckets, &Ctx::background(), &head, "b", "o").await.is_err());
 }

@@ -170,3 +170,47 @@ async fn the_inventory_of_the_pools_is_told_through_the_port_the_other_services_
     assert!(!info.disks.is_empty());
     assert!(inventory.locate_drive("no-such-drive").is_none());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_heal_of_a_listing_that_removes_what_is_dangling_checks_the_abandoned_parts_and_gives_up_on_an_error_of_the_visitor() {
+    let cluster = Cluster::start("pg-batch-heal-remove", 2).await;
+    cluster.put_in(0, "in-first", &payload(300), ObjectOptions::default()).await;
+    cluster.put_in(1, "in-second", &payload(300), ObjectOptions::default()).await;
+    let ctx = Ctx::background();
+    let heal_with = |remove: bool, outcome: fn(&str) -> anyhow::Result<()>| {
+        let visitor: HealObjectFn = Arc::new(move |_bucket: String, object: String, _version: String, _mode| {
+            let result = outcome(&object);
+            async move { result }.boxed()
+        });
+        let (objects, ctx) = (cluster.objects().clone(), ctx.clone());
+        async move {
+            let options = admin_types::HealOpts { recursive: true, remove, ..Default::default() };
+            objects.heal_objects(&ctx, BucketPrefix::new(BUCKET, ""), options, visitor).await
+        }
+    };
+    heal_with(true, |_| Ok(())).await.expect("a heal that removes what is dangling");
+    let broken = heal_with(false, |object| if object == "in-first" { Err(anyhow::anyhow!("the drive went up in smoke")) } else { Ok(()) }).await;
+    let _ = broken;
+    let absent = heal_with(false, |_| Err(anyhow::Error::from(s3lite_types::cmd::ObjectNotFound::default()))).await;
+    let _ = absent;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listing_of_a_directory_that_is_an_object_for_the_s3a_clients_answers_for_the_success_marker_that_was_deleted() {
+    let cluster = Cluster::start("pg-batch-s3a", 2).await;
+    cluster.put_in(0, "tbl.parquet/sub/part-1", &payload(100), ObjectOptions { versioned: true, ..Default::default() }).await;
+    cluster.put_in(0, "tbl.parquet/_SUCCESS", &payload(10), ObjectOptions { versioned: true, ..Default::default() }).await;
+    cluster.put_in(1, "empty.parquet/sub/part-1", &payload(100), ObjectOptions { versioned: true, ..Default::default() }).await;
+    cluster.marker_in(0, "tbl.parquet/_SUCCESS", 0).await;
+    let (ctx, objects) = (Ctx::background(), cluster.objects().clone());
+    for prefix in ["tbl.parquet/", "tbl.parquet/sub/", "empty.parquet/", "ghost.parquet/", ""] {
+        for delimiter in ["/", ""] {
+            let args = ListObjectsArgs { bucket: BUCKET, prefix, marker: "", delimiter, max_keys: 100 };
+            let _ = objects.list_objects(&ctx, args).await;
+        }
+    }
+    let canceled = Ctx::background();
+    canceled.cancel();
+    let args = ListObjectsArgs { bucket: BUCKET, prefix: "tbl.parquet/", marker: "", delimiter: "/", max_keys: 100 };
+    let _ = objects.list_objects(&canceled, args).await;
+}

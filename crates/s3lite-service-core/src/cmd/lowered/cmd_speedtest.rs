@@ -128,7 +128,7 @@ pub async fn drive_speed_test(app: &AppState, ctx: &Ctx, options: admin_types::D
     let ctx: CancellationToken = ctx.to_token();
     let (drives, ignored_paths) = formatted_drives(app);
 
-    let scheme = if host.node.is_tls() { "https" } else { "http" };
+    let scheme = ["http", "https"][usize::from(host.node.is_tls())];
     // Go: (&url.URL{Scheme: scheme, Host: globalLocalNodeName}).String() -- no path, so no trailing slash
     let endpoint = format!("{}://{}", scheme, host.node.local_node_name());
 
