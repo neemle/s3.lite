@@ -1,0 +1,134 @@
+use s3lite_ctx::Ctx;
+use s3lite_services::admin_types::TRACE_BOOTSTRAP;
+use s3lite_ports::cmd::*;
+use s3lite_services::cmd::*;
+use s3lite_types::cmd::*;
+use s3lite_types::reloc::{misc::COMPRESSION_ALGORITHM_V2, reserved::RESERVED_METADATA_PREFIX};
+use s3lite_services::internal::{auth, crypto};
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use tokio::io::{AsyncRead, ReadBuf};
+
+fn app() -> &'static AppState {
+    Box::leak(Box::new(AppState::new()))
+}
+
+#[test]
+fn the_realtime_metrics_of_a_peer_that_are_no_metrics_are_not_read() {
+    assert!(serde_json::from_str::<RealtimeMetrics>("[1, 2").is_err());
+}
+
+#[tokio::test]
+async fn a_process_without_replication_background_heals_nothing_and_answers_the_empty_info() {
+    let info = enqueue_replication_heal(app(), &Ctx::background(), ObjectInfo::default(), ReplicationConfig::default(), 0).await;
+    assert!(info.name.is_empty() && info.bucket.is_empty());
+}
+
+#[test]
+fn the_snapshot_of_a_service_account_needs_a_token_that_can_be_read() {
+    let credentials = auth::Credentials { access_key: "svc".into(), secret_key: "svc-secret-key".into(), session_token: "not a token".into(), ..Default::default() };
+    let identity = UserIdentity { version: 1, credentials, ..Default::default() };
+    assert!(service_account_snapshot(&AuthCtx::of(app()), identity).is_err());
+}
+
+#[test]
+fn a_bucket_with_a_name_that_is_no_name_fails_the_arguments_of_an_object() {
+    assert!(check_object_args(&Ctx::background(), &s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard(), "B", "object").is_err());
+}
+
+#[tokio::test]
+async fn an_object_with_parts_that_are_no_encrypted_sizes_or_an_unknown_compression_cannot_be_read() {
+    let mut sealed = ObjectInfo { size: 10, ..Default::default() };
+    sealed.user_defined.insert(crypto::META_IV.to_string(), "iv".to_string());
+    sealed.parts = vec![ObjectPartInfo { number: 1, size: 3, actual_size: 3, ..Default::default() }];
+    let options = ObjectOptions { part_number: 1, ..Default::default() };
+    let headers = ::http::HeaderMap::new();
+    assert!(new_get_object_reader(app().host_ports(), None, sealed, &options, &headers).await.is_err(), "the range of the part cannot be told");
+
+    let mut unknown = ObjectInfo { size: 10, ..Default::default() };
+    unknown.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}compression"), "bogus".to_string());
+    assert!(new_get_object_reader(app().host_ports(), None, unknown.clone(), &ObjectOptions::default(), &headers).await.is_err());
+    unknown.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}compression"), COMPRESSION_ALGORITHM_V2.to_string());
+    unknown.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}actual-size"), "not a size".to_string());
+    assert!(new_get_object_reader(app().host_ports(), None, unknown, &ObjectOptions::default(), &headers).await.is_err());
+}
+
+#[tokio::test]
+async fn a_subscriber_of_the_bootstrap_trace_is_told_of_the_events_of_the_start() {
+    let state = app();
+    let stop = tokio_util::sync::CancellationToken::new();
+
+    // before anybody subscribes the events are only kept
+    bootstrap_trace_msg(state, "before the subscriber");
+    assert_eq!(bootstrap_trace(state, "a quiet step", async { 1 }).await, 1);
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(10);
+    state.tele.trace.subscribe(TRACE_BOOTSTRAP, sender, stop.clone(), None).unwrap();
+
+    bootstrap_trace_msg(state, "one event");
+    assert_eq!(bootstrap_trace(state, "an event of a step", async { 7 }).await, 7);
+
+    assert!(receiver.recv().await.unwrap().message.ends_with(" one event"));
+    assert!(receiver.recv().await.unwrap().message.contains(" an event of a step (duration: "));
+    stop.cancel();
+}
+
+struct Failing;
+
+impl AsyncRead for Failing {
+    fn poll_read(self: Pin<&mut Self>, _: &mut Context<'_>, _: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Err(std::io::Error::other("the source failed")))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_part_whose_source_fails_is_an_error_of_the_read() {
+    let mut source = Failing;
+    let mut part = PartReader::new(&mut source, 10);
+    let mut buffer = [0u8; 4];
+    assert!(std::io::Read::read(&mut part, &mut buffer).is_err());
+}
+
+#[tokio::test]
+async fn a_node_without_iam_knows_no_account_but_the_root_one_and_a_token_that_is_not_the_root_token_is_refused() {
+    let state = app();
+    *state.iam.active_cred.write() = auth::Credentials { access_key: "root-key".into(), secret_key: "root-secret-key".into(), ..Default::default() };
+    let context = AuthCtx::of(state);
+    assert_eq!(account(&context, &Ctx::background(), "root-key").await.unwrap().access_key, "root-key");
+    assert_eq!(account(&context, &Ctx::background(), "alice").await.err(), Some(ERR_IAM_NOT_INITIALIZED));
+
+    let refused = get_claims_from_token_with_secret_with(&context, "not a token", "root-secret-key").unwrap_err();
+    assert!(s3lite_errkit::has(&refused, &s3lite_rpc_proto::cmd::AuthTokenError::Authentication));
+}
+
+#[test]
+fn a_node_that_knows_no_host_is_a_cluster_of_one() {
+    assert_eq!(total_node_count(app().host_ports()), 1);
+}
+
+#[tokio::test]
+async fn the_headers_of_a_part_of_an_object_with_parts_that_are_no_sizes_are_not_made() {
+    let mut sealed = ObjectInfo { size: 10, actual_size: Some(10), ..Default::default() };
+    sealed.user_defined.insert(crypto::META_IV.to_string(), "iv".to_string());
+    sealed.parts = vec![ObjectPartInfo { number: 1, size: 3, actual_size: 3, ..Default::default() }];
+    let state = app();
+    let env = HeaderEnv { app: state, ctx: &Ctx::background() };
+    let options = ObjectOptions { part_number: 1, ..Default::default() };
+
+    let made = set_object_headers(&env, &mut ::http::HeaderMap::new(), sealed, None, options).await;
+
+    assert!(made.is_err());
+}
+
+#[test]
+fn a_session_policy_that_has_only_an_id_is_a_session_policy_of_a_service_account() {
+    let claims = std::collections::HashMap::from([(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::json!(r#"{"ID":"narrow"}"#))]);
+    let args = s3lite_services::pkg::policy::Args { claims, ..Default::default() };
+    assert!(is_allowed_by_session_policy_for_service_account(&args).0);
+}
+
+#[test]
+fn a_root_certificate_that_is_no_certificate_is_left_out_of_the_client_of_the_config_lookups() {
+    let state = app();
+    state.cells.rt.root_c_as.svc_set(Some(std::sync::Arc::new(vec![vec![1u8, 2, 3]])));
+    assert!(cfg_http_client(state.host_ports()).is_some(), "the client is made without it");
+}

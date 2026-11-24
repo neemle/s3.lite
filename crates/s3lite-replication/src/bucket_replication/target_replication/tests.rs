@@ -24,3 +24,13 @@ fn the_deletes_of_a_resync_go_nowhere_without_targets_to_resync_or_without_a_poo
     let targets = HashMap::from([("arn:a".to_string(), ResyncTargetDecision { replicate: true, ..Default::default() }), ("arn:b".to_string(), ResyncTargetDecision::default())]);
     queue_replicate_deletes_wrapper(&app.repl, deletion, ResyncDecision { targets: Some(targets) });
 }
+
+#[test]
+fn a_pool_starts_with_the_worker_counts_of_its_priority() {
+    assert_eq!(workers_of_priority("fast"), (WORKER_MAX_LIMIT, MRF_WORKER_MAX_LIMIT));
+    assert_eq!(workers_of_priority("slow"), (WORKER_MIN_LIMIT, MRF_WORKER_MIN_LIMIT));
+    assert_eq!(workers_of_priority("auto"), (WORKER_AUTO_DEFAULT, MRF_WORKER_AUTO_DEFAULT));
+    assert_eq!(capped(10, 4), 4);
+    assert_eq!(capped(3, 4), 3);
+    assert_eq!(capped(10, 0), 10);
+}

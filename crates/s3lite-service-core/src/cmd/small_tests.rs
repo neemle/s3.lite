@@ -46,14 +46,17 @@ fn a_veeam_client_is_given_the_storage_class_the_server_forces_on_it_unless_the_
     use crate::cmd::{AppState, filter_storage_class};
     use s3lite_ctx::Ctx;
     use s3lite_kernel::pkg::envname::{drop_override, override_var};
+    let veeam = crate::internal::logger::set_req_info(&Ctx::background(), crate::internal::logger::ReqInfo { user_agent: "APN/1.0 Veeam/1.0".to_string(), ..Default::default() });
+    let plain = AppState::new();
+    assert_eq!(filter_storage_class(&plain.life, &veeam, "GLACIER"), "GLACIER", "no class is forced on the client of a server that forces none");
     override_var("_S3LITE_VEEAM_FORCE_SC", Some("STANDARD_IA"));
     let state = AppState::new();
     let forced = state.life.veeam_force_sc.clone(); // read once, then the variable is taken back
     drop_override("_S3LITE_VEEAM_FORCE_SC");
     assert_eq!(forced, "STANDARD_IA");
 
-    let veeam = crate::internal::logger::set_req_info(&Ctx::background(), crate::internal::logger::ReqInfo { user_agent: "APN/1.0 Veeam/1.0".to_string(), ..Default::default() });
     assert_eq!(filter_storage_class(&state.life, &veeam, "GLACIER"), "STANDARD_IA");
+    assert_eq!(filter_storage_class(&state.life, &veeam, "REDUCED_REDUNDANCY"), "REDUCED_REDUNDANCY", "so does a reduced redundancy class");
     assert_eq!(filter_storage_class(&state.life, &veeam, "STANDARD"), "STANDARD", "a standard class stays");
     assert_eq!(filter_storage_class(&state.life, &Ctx::background(), "GLACIER"), "GLACIER", "another client keeps its class");
 }

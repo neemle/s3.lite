@@ -3,6 +3,7 @@ use crate::*;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use crate::erasure_server_pool_delete_all::constants::DELETE_ALL_BUDGET;
+use crate::erasure_server_pool_delete_all::delete_all_budget_t::DeleteAllBudgetT;
 use crate::erasure_server_pool_delete_all::delete_all_version::DeleteAllVersion;
 use crate::erasure_server_pool_delete_all::copies_delete::{delete_all_approved, delete_all_refuses};
 use crate::erasure_server_pool_delete_all::pool_drives::PoolDrives;
@@ -171,9 +172,14 @@ async fn delete_versions(&self, history: &[DeleteAllVersion], drives: &[PoolDriv
     }
 
 fn check_budget(&self, start: std::time::Instant) -> Result<()> {
-        if self.result.lock().removed >= DELETE_ALL_BUDGET.versions || start.elapsed() >= DELETE_ALL_BUDGET.duration {
+        if budget_spent(self.result.lock().removed, start.elapsed(), &DELETE_ALL_BUDGET) {
             return Err(anyhow::Error::new(DeleteAllError::DeleteAllBudget));
         }
         Ok(())
     }
+}
+
+// Whether a purge that removed `removed` versions in `elapsed` has used up its budget.
+pub(super) fn budget_spent(removed: usize, elapsed: Duration, budget: &DeleteAllBudgetT) -> bool {
+    removed >= budget.versions || elapsed >= budget.duration
 }

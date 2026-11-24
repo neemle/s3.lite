@@ -95,6 +95,10 @@ mod stringers_tests;
 #[cfg(test)]
 mod small_tests;
 #[cfg(test)]
+mod tail_gap_tests;
+#[cfg(test)]
+mod tail_gap_tests2;
+#[cfg(test)]
 mod mime_words_tests;
 #[cfg(test)]
 mod logging_tests;

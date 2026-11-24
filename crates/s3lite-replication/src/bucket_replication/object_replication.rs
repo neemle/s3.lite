@@ -209,3 +209,6 @@ impl ObjectReplication {
         self.report_not_tracked();
     }
 }
+
+#[cfg(test)]
+mod tests;

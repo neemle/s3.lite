@@ -147,3 +147,13 @@ async fn a_target_that_is_down_is_marked_offline_once() {
     mark_offline_when_down(&app.repl, &client, &anyhow::anyhow!("connection refused"));
     mark_offline_when_down(&app.repl, &client, &anyhow::anyhow!("access denied"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_deletes_of_a_resync_are_queued_to_the_pool_for_each_target_that_is_resynced() {
+    let replication = Replication::start("pool-resync-deletes").await;
+    let app = replication.server.app;
+    let decision = ResyncTargetDecision { replicate: true, reset_id: "reset-1".to_string(), ..Default::default() };
+    let resync = ResyncDecision { targets: Some(HashMap::from([(replication.arn.clone(), decision)])) };
+    queue_replicate_deletes_wrapper(&app.repl, DeletedObjectReplicationInfo::default(), ResyncDecision::default());
+    queue_replicate_deletes_wrapper(&app.repl, DeletedObjectReplicationInfo::default(), resync);
+}
