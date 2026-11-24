@@ -19,3 +19,6 @@ impl PoolSizing {
         Self { workers: capped(workers, max_workers), failed_workers: capped(failed_workers, max_workers), max_workers, max_l_workers, priority }
     }
 }
+
+#[cfg(test)]
+mod tests;

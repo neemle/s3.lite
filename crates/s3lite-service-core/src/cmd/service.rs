@@ -68,7 +68,12 @@ pub use crate::domain::kernel::global_context::{cancel_global_context, GLOBAL_CO
 // deployed binary to be started. It returns the pid of the newly started
 // process when successful.
 pub fn restart_process() -> Result<()> {
-    let args: Vec<String> = std::env::args().collect();
+    restart_with(&std::env::args().collect::<Vec<String>>())
+}
+
+// restartProcess over the command line `args` (the program first): the process image is replaced, so this returns only
+// when the program cannot be found or cannot be executed.
+pub(super) fn restart_with(args: &[String]) -> Result<()> {
     // Use the original binary location. This works with symlinks such that if
     // the file it points to has been changed we will use the updated symlink.
     let argv0 = which::which(&args[0])?;

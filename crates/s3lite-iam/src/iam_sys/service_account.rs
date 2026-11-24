@@ -78,7 +78,8 @@ pub(super) fn validate_new_service_account(parent_user: &str, options: &NewServi
 
 // The credentials of a new service account: the requested key pair, else a generated one.
 pub(super) fn new_service_account_credentials(parent_user: &str, groups: Vec<String>, options: &NewServiceAccountOpts, claims: &mut Claims) -> Result<auth::Credentials> {
-    let (access_key, secret_key) = if !options.access_key.is_empty() || !options.secret_key.is_empty() {
+    // (the validation of the request let through a key pair or none: a secret key never comes without its access key)
+    let (access_key, secret_key) = if !options.access_key.is_empty() {
         (options.access_key.clone(), options.secret_key.clone())
     } else {
         auth::generate_credentials()?
@@ -93,37 +94,38 @@ pub(super) fn new_service_account_credentials(parent_user: &str, groups: Vec<Str
 }
 
 // The claims of a new service account that name its parent and its policy: embedded, or inherited from the parent.
-pub(super) fn service_account_policy_claims(parent_user: &str, options: &NewServiceAccountOpts, policy_buf: &[u8]) -> Result<Claims> {
+pub(super) fn service_account_policy_claims(parent_user: &str, options: &NewServiceAccountOpts, policy_buf: &[u8]) -> Claims {
     let mut claims = Claims::new();
     claims.insert(PARENT_CLAIM.to_string(), serde_json::Value::String(parent_user.to_string()));
-    let (encoded_policy, policy_type) = embedded_policy_claim(options, policy_buf)?;
+    let (encoded_policy, policy_type) = embedded_policy_claim(options, policy_buf);
     if let Some(encoded_policy) = encoded_policy {
         claims.insert(policy::SESSION_POLICY_NAME.to_string(), serde_json::Value::String(encoded_policy));
     }
     claims.insert(iam_policy_claim_name_sa(), serde_json::Value::String(policy_type.to_string()));
-    Ok(claims)
+    claims
 }
 
 // The base64 session policy a new service account embeds (if any) and the policy type claim that goes with it.
-fn embedded_policy_claim(options: &NewServiceAccountOpts, policy_buf: &[u8]) -> Result<(Option<String>, &'static str)> {
+fn embedded_policy_claim(options: &NewServiceAccountOpts, policy_buf: &[u8]) -> (Option<String>, &'static str) {
     use base64::Engine;
     let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
     if !policy_buf.is_empty() {
-        return Ok((Some(encode(policy_buf)), EMBEDDED_POLICY_TYPE));
+        return (Some(encode(policy_buf)), EMBEDDED_POLICY_TYPE);
     }
     if !options.preserve_empty_embedded_policy {
-        return Ok((None, INHERITED_POLICY_TYPE));
+        return (None, INHERITED_POLICY_TYPE);
     }
     if let Some(session_policy) = &options.session_policy {
         let mut normalized = session_policy.clone();
         if normalized.version.is_empty() {
             normalized.version = policy::DEFAULT_VERSION.to_string();
         }
-        return Ok((Some(encode(&serde_json::to_vec(&normalized)?)), EMBEDDED_POLICY_TYPE));
+        // (a policy is a plain tree of strings: it always serializes)
+        return (Some(encode(&serde_json::to_vec(&normalized).unwrap_or_default())), EMBEDDED_POLICY_TYPE);
     }
     match options.claims.get(policy::SESSION_POLICY_NAME).and_then(|value| value.as_str()) {
-        Some(raw) if !raw.is_empty() => Ok((Some(raw.to_string()), EMBEDDED_POLICY_TYPE)),
-        _ => Ok((None, INHERITED_POLICY_TYPE)),
+        Some(raw) if !raw.is_empty() => (Some(raw.to_string()), EMBEDDED_POLICY_TYPE),
+        _ => (None, INHERITED_POLICY_TYPE),
     }
 }
 

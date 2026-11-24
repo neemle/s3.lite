@@ -194,3 +194,11 @@ async fn records_in_the_etcd_that_are_damaged_stop_the_load_except_a_temporary_c
     assert!(iam.list_groups(&ctx).await.unwrap().is_empty());
     assert!(iam.list_policies(&ctx, "").await.is_ok());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_built_in_policy_is_deleted_over_an_etcd() {
+    let etcd = MemoryEtcd::new();
+    let server = TestServer::start_over_etcd("etcd-builtin", &etcd).await;
+    let iam = server.iam();
+    iam.delete_policy(&ctx(), "readonly", false).await.unwrap();
+}
