@@ -180,5 +180,5 @@ impl BucketEncryptionQueries for BucketSSEConfigSys {
 /// uses the narrow ports).
 pub fn concrete_bucket_metadata_sys(slot: &Svc<dyn BucketMetadataHandle>) -> Arc<BucketMetadataSys> {
     let handle = slot.read().clone().expect("bucket metadata system");
-    handle.hub_into_any_arc().downcast::<BucketMetadataSys>().unwrap_or_else(|_| panic!("the bucket metadata slot holds another type"))
+    handle.hub_into_any_arc().downcast::<BucketMetadataSys>().expect("the bucket metadata slot holds the system")
 }

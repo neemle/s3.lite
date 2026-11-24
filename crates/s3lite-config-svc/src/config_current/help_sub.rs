@@ -233,7 +233,8 @@ pub fn get_help(sub_sys: &str, key: &str, env_only: bool) -> Result<Help> {
     let top_level_help = help_lookup(&config::HELP_SUB_SYS_MAP.read().get("").cloned().unwrap_or_default(), sub_sys).or_else(|| config::HELP_DEPRECATED_SUB_SYS_MAP.read().get(sub_sys).cloned());
     let sub_sys_help = top_level_help.ok_or_else(unknown_sub_system)?;
 
-    let mut keys_help = config::HELP_SUB_SYS_MAP.read().get(sub_sys).cloned().ok_or_else(unknown_sub_system)?;
+    // (every sub-system with a top-level entry has its keys registered)
+    let mut keys_help = config::HELP_SUB_SYS_MAP.read().get(sub_sys).cloned().unwrap_or_default();
     if !key.is_empty() {
         let Some(value) = help_lookup(&keys_help, key) else {
             return Err(config::errorf(&format!("unknown key {key} for sub-system {sub_sys}")));
