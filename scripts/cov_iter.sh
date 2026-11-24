@@ -10,8 +10,17 @@
 # The target /cargo-target/llvm-cov-iter-<crate> is never deleted here (only the profile data of the previous run is);
 # `S3LITE_REMOTE_NAME=<name> scripts/dkr.sh --clean` removes it with the rest of the copy when the crate is done.
 # The full workspace measurement (union) is for the final confirmation of a crate and takes a server slot (flock).
+# Rules of the shared RAM disk: at most ONE iter target of a worker at a time (clean the previous crate's before the next), and no
+# start while less than 12 GB are free (it waits, and says so after 20 minutes).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+waited=0
+while :; do
+  free_gb="$(ssh rnr5090 "df -BG --output=avail /dev/shm | tail -1 | tr -dc 0-9")"
+  [ "${free_gb:-0}" -ge 12 ] && break
+  echo "cov_iter: only ${free_gb} GB free on /dev/shm, waiting (${waited} min)"; sleep 60; waited=$((waited + 1))
+  [ "$waited" -ge 20 ] && echo "cov_iter: waiting for more than 20 minutes: tell the coordinator"
+done
 crate="${1:?crate}"; packages="${2:?packages of the tests}"; selection="${3:?cargo test selection}"; shift 3
 filter=()
 if [ "${1:-}" = "--" ]; then shift; filter=("$@"); fi
