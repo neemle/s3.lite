@@ -34,4 +34,3 @@ mod put_drives;
 mod stream_parts;
 mod walk_drive;
 mod walk_legacy;
-mod refused_calls;

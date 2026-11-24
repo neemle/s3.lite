@@ -56,6 +56,8 @@ pub mod replica_content;
 pub use replica_content::*;
 pub mod erasure_version_purge;
 pub mod object_layer_deps;
+#[cfg(test)]
+mod object_layer_deps_tests;
 pub use object_layer_deps::*;
 pub mod erasure_audit;
 pub use erasure_audit::*;
