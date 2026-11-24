@@ -1,102 +1,37 @@
 {
- "branches": {
-  "covered": 63,
-  "total": 74
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-site-repl-metrics",
- "exempt": [],
- "files": {
-  "crates/s3lite-site-repl-metrics/src/site_replication_metrics.rs": {
-   "branches": [
-    10,
-    12
-   ],
-   "functions": [
-    12,
-    13
-   ],
-   "lines": [
-    90,
-    92
-   ],
-   "regions": [
-    105,
-    110
-   ]
-  },
-  "crates/s3lite-site-repl-metrics/src/site_replication_metrics_gen.rs": {
-   "branches": [
-    6,
-    6
-   ],
-   "functions": [
-    50,
-    50
-   ],
-   "lines": [
-    194,
-    194
-   ],
-   "regions": [
-    409,
-    410
-   ]
-  },
-  "crates/s3lite-site-repl-metrics/src/site_replication_utils/mod.rs": {
-   "branches": [
-    8,
-    10
-   ],
-   "functions": [
-    6,
-    6
-   ],
-   "lines": [
-    33,
-    35
-   ],
-   "regions": [
-    35,
-    37
-   ]
-  },
-  "crates/s3lite-site-repl-metrics/src/site_replication_utils_gen.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "lines": [
-    41,
-    41
-   ],
-   "regions": [
-    88,
-    91
-   ]
-  }
+ "gate": null,
+ "lines": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 109,
-  "total": 110
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
  },
- "gate": null,
- "gated_files": [],
- "inline_test_modules": 0,
- "lines": {
-  "covered": 553,
-  "total": 568
- },
- "measured": "2026-11-21",
- "mode": "pkg",
  "regions": {
-  "covered": 865,
-  "total": 900
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
  },
- "schema": "cov-baseline/1",
- "tool": "",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {},
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
+ "measured": "2026-11-25",
+ "note": "no non-test code in the crate (its only item is a re-export); the report of its 23 own lib tests lists no file of the crate, so there is nothing to measure"
 }
