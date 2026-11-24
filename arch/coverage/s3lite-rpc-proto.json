@@ -3,22 +3,22 @@
  "crate": "s3lite-rpc-proto",
  "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 45,
   "total": 45,
-  "percent": 0.0,
-  "uncovered": 45
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 0,
+  "covered": 15,
   "total": 15,
-  "percent": 0.0,
-  "uncovered": 15
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 0,
+  "covered": 98,
   "total": 98,
-  "percent": 0.0,
-  "uncovered": 98
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 0,
@@ -28,9 +28,9 @@
  },
  "files": {
   "crates/s3lite-rpc-proto/src/cmd/storage_rest_common_gen.rs": {
-   "lines": [0, 45],
-   "functions": [0, 15],
-   "regions": [0, 98],
+   "lines": [45, 45],
+   "functions": [15, 15],
+   "regions": [98, 98],
    "branches": [0, 0]
   }
  },
