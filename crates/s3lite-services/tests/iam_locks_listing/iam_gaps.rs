@@ -180,6 +180,7 @@ async fn a_policy_that_the_users_of_a_directory_use_is_not_deleted_and_one_nobod
     let (iam, ctx) = (server.iam(), ctx());
     populate_directory(&iam).await;
     iam.set_policy(&ctx, "unused", policy_of(READ_DATA_POLICY)).await.unwrap();
+    assert!(!iam.store().list_cached_groups(&ctx).await.unwrap().is_empty(), "the groups of a directory are the groups that have a mapping");
 
     let _ = iam.delete_policy(&ctx, "read-data", false).await;
     iam.delete_policy(&ctx, "unused", false).await.expect("a policy that nobody uses");
