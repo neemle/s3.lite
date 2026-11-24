@@ -25,13 +25,16 @@ def groups(doc):
     """-> {(file, line, col): [function, ...]} for the functions of the export (first region names the group)."""
     out = collections.defaultdict(list)
     for block in doc["data"]:
+        # the `functions` section ignores --ignore-filename-regex: only files of the `files` section are reported
+        wanted = {ent["filename"] for ent in block["files"]}
         for fn in block.get("functions", []):
             files = fn["filenames"]
             if not fn["regions"]:
                 continue
             first = fn["regions"][0]
             key = (files[first[5]], first[0], first[1])
-            out[key].append(fn)
+            if key[0] in wanted:
+                out[key].append(fn)
     return out
 
 
@@ -86,14 +89,59 @@ def uncovered_lines(entry):
     return sorted(line for line, count in counts.items() if count == 0)
 
 
+def gap_sets(doc, pat):
+    """-> {file: {"lines": set, "regions": set, "branches": set, "fns": set}} of what is zero in the best instances."""
+    out = collections.defaultdict(lambda: {"lines": set(), "regions": set(), "branches": set(), "fns": set()})
+    for key, inst in groups(doc).items():
+        b = best(inst)
+        for r in zero_regions(b):
+            if not pat or pat.search(r[0]):
+                out[r[0]]["regions"].add((r[1], r[2], r[3], r[4]))
+        for r in zero_branches(b):
+            if not pat or pat.search(r[0]):
+                out[r[0]]["branches"].add((r[1], r[2], r[3] + r[4]))
+        if b["count"] == 0 and (not pat or pat.search(key[0])):
+            out[key[0]]["fns"].add((key[1], key[2]))
+    for block in doc["data"]:
+        for ent in block["files"]:
+            if pat and not pat.search(ent["filename"]):
+                continue
+            out[ent["filename"]]["lines"] = set(uncovered_lines(ent))
+    return out
+
+
+def against(own, union, pat):
+    """What the union run leaves uncovered and this (own) run does not cover either."""
+    a, u = gap_sets(own, pat), gap_sets(union, pat)
+    total = 0
+    for fn in sorted(u):
+        if re.search(r"(^|/)[^/]*_tests?/", fn):
+            continue
+        left = {k: u[fn][k] & a[fn][k] if fn in a else u[fn][k] for k in u[fn]}
+        if not any(left.values()):
+            continue
+        total += sum(len(v) for v in left.values())
+        print("== %s: lines %d fns %d regions %d branches %d still open" % (fn, len(left["lines"]), len(left["fns"]), len(left["regions"]), len(left["branches"])))
+        if left["lines"]:
+            print("   lines:", " ".join(map(str, sorted(left["lines"]))))
+        for k in ("fns", "regions", "branches"):
+            for item in sorted(left[k]):
+                print("   %s: %s" % (k, ":".join(map(str, item))))
+    print("open gaps of the union run still open: %d" % total)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("json")
+    ap.add_argument("--against", help="union export: list only its gaps that this export does not cover")
     ap.add_argument("--file", default="")
     ap.add_argument("--summary", action="store_true")
     args = ap.parse_args(argv)
     doc = load(args.json)
     pat = re.compile(args.file) if args.file else None
+    if args.against:
+        against(doc, load(args.against), pat)
+        return 0
     byfile = collections.defaultdict(lambda: {"fn": [], "reg": [], "br": []})
     for key, inst in groups(doc).items():
         b = best(inst)

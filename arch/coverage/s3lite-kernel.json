@@ -21,10 +21,10 @@
   "uncovered": 0
  },
  "branches": {
-  "covered": 997,
+  "covered": 998,
   "total": 998,
-  "percent": 99.8998,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-kernel/src/domain/kernel/amztime/iso8601_time.rs": {
@@ -85,7 +85,7 @@
    "lines": [56, 56],
    "functions": [8, 8],
    "regions": [68, 68],
-   "branches": [11, 12]
+   "branches": [12, 12]
   },
   "crates/s3lite-kernel/src/domain/kernel/dynamic_timeouts.rs": {
    "lines": [85, 85],
@@ -479,9 +479,9 @@
   }
  },
  "exempt": [],
- "inline_test_modules": 0,
- "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "inline_test_modules": 10,
+ "unwrap_expect": 17,
+ "tool": "cargo-llvm-cov 0.9.1 --branch",
+ "mode": "pkg-own-tests",
  "measured": "2026-11-24"
 }
