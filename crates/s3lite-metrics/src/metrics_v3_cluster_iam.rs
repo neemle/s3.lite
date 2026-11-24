@@ -42,9 +42,7 @@ pub(crate) static REVOCATION_HEAL_LAST_SUCCESS_MD: LazyLock<MetricDescriptor> = 
 /// loadClusterIAMMetrics - `MetricsLoaderFn` for cluster IAM metrics.
 pub(crate) fn load_cluster_iam_metrics(iam: &IamState, repl: &ReplState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     // The store exists once the IAM is initialized.
-    if let Some(count) = iam.iam_sys.revocation_record_count() {
-        metrics.set(REVOCATION_RECORDS, count as f64, &[]);
-    }
+    iam.iam_sys.revocation_record_count().into_iter().for_each(|count| metrics.set(REVOCATION_RECORDS, count as f64, &[]));
     metrics.set(REVOCATION_HEAL_FAILURES, repl.site_replication_sys.iam_revision_metrics().heal_failures.load(Ordering::SeqCst) as f64, &[]);
     metrics.set(REVOCATION_HEAL_DURATION_MILLIS, repl.site_replication_sys.iam_revision_metrics().heal_duration_millis.load(Ordering::SeqCst) as f64, &[]);
     metrics.set(REVOCATION_HEAL_LAST_SUCCESS, repl.site_replication_sys.iam_revision_metrics().heal_last_success.load(Ordering::SeqCst) as f64, &[]);

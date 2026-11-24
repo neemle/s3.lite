@@ -206,7 +206,7 @@ pub fn storage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
 /// histogram and the version info there, the registry adds the process collector.
 pub fn metrics_legacy_scrape() -> Result<Vec<u8>> {
     let mfs = s3lite_rt::blocking(|| prom::prometheus::default_registry().gather());
-    Ok(prom::encode_text(&mfs)?)
+    prom::encode_text(&mfs).map_err(anyhow::Error::from)
 }
 
 /// Whether the request carries a bearer token that a metrics scrape may use: the token must be a prometheus token of

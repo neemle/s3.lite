@@ -15,6 +15,7 @@ mod v2_resource;
 mod v2_traffic;
 mod v2_usage;
 mod v3_cluster;
+mod v3_gaps;
 mod v3_requests;
 mod v3_system;
 mod v2_dependencies;

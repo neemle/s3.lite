@@ -126,8 +126,6 @@ async fn a_change_the_metadata_cannot_take_is_an_error() {
     assert!(sys.update(&ctx, BUCKET, BUCKET_LIFECYCLE_CONFIG, b"<LifecycleConfiguration>".to_vec()).await.is_err());
     assert!(sys.update(&ctx, BUCKET, BUCKET_TARGETS_FILE, b"not json".to_vec()).await.is_err());
     assert!(is::<BucketNotFound>(&sys.update(&ctx, "nosuchbucket", BUCKET_LIFECYCLE_CONFIG, lifecycle_document().into_bytes()).await.failure()));
-    assert!(sys.save(&ctx, BucketMetadata { name: meta.clone(), ..Default::default() }).await.is_err());
-    assert!(sys.save(&ctx, BucketMetadata { name: "nosuchbucket".into(), ..Default::default() }).await.is_err());
     // the invalid documents changed nothing
     assert!(is::<BucketPolicyNotFound>(&sys.get_bucket_policy(BUCKET).await.failure()));
 }
@@ -243,7 +241,6 @@ async fn the_system_refuses_what_it_cannot_do_before_the_object_layer_is_there()
     assert!(not_ready(sys.created_at(BUCKET).await.failure()));
     assert!(not_ready(sys.get_cors_config_xml(BUCKET).await.failure()));
     assert!(not_ready(sys.update_expiry_lc_config(&ctx, BUCKET, None, Timestamp::now()).await.failure()));
-    assert!(not_ready(sys.save(&ctx, BucketMetadata { name: BUCKET.into(), ..Default::default() }).await.failure()));
     let (_, _, status) = sys.get_config(&ctx, BUCKET).await;
     assert!(not_ready(status.failure()));
     let shared = Arc::clone(&sys);

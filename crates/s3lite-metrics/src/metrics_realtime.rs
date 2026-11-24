@@ -171,7 +171,7 @@ pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricTyp
 /// The I/O counters of a drive; none when they cannot be read.
 fn drive_io_stats(drive: &admin_types::Disk) -> Option<admin_types::DiskIOStats> {
     // The call can fail: a drive that is not a device of its own (a tmpfs, a network mount) has no counters.
-    disk::get_drive_stats(drive.major, drive.minor).ok().map(|stats| io_stats_of(&stats))
+    disk::get_drive_stats(drive.major, drive.minor).ok().as_ref().map(io_stats_of)
 }
 
 /// The I/O counters the kernel keeps of a device, as the admin API reports them.
