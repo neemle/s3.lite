@@ -33,6 +33,23 @@ fn every_measurement_adds_to_the_count_of_its_metric_and_the_realtime_ones_to_th
     assert_eq!(metrics.last_minute(ScannerMetricScanCycle).n, 0, "a metric beyond the realtime ones keeps no latency");
     assert_eq!(metrics.lifetime(ScannerMetricLast), 0, "there is no counter past the last metric");
     assert_eq!(metrics.last_minute(ScannerMetricLastRealtime).n, 0);
+
+    // the metrics past the realtime ones are counted and keep no latency, whatever measures them
+    metrics.time(ScannerMetricScanCycle)();
+    metrics.time_n(ScannerMetricScanCycle)(2);
+    metrics.time_size(ScannerMetricScanCycle)(64);
+    metrics.inc_time(ScannerMetricScanCycle, Duration::from_millis(1));
+    assert_eq!(metrics.lifetime(ScannerMetricScanCycle), 1 + 1 + 2 + 1 + 1);
+    // a metric that is no trace metric is not traced
+    metrics.log(app.host_ports(), &app.tele.trace, ScannerMetricReadMetadata, &["a"])(HashMap::new());
+    assert_eq!(metrics.lifetime(ScannerMetricReadMetadata), 2);
+}
+
+#[test]
+fn a_scanner_metric_is_named_by_its_variant() {
+    assert_eq!(ScannerMetricReadMetadata.to_string(), "ReadMetadata");
+    assert_eq!(ScannerMetricScanCycle.string(), "ScanCycle");
+    assert_eq!(ScannerMetricLast.string(), "Last");
 }
 
 #[tokio::test]

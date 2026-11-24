@@ -9,12 +9,8 @@ pub const _SCANNER_METRIC_INDEX: [u8; 23] = [0, 12, 24, 33, 41, 53, 65, 74, 77, 
 
 impl ScannerMetric {
     pub fn string(&self) -> String {
-        let i = (*self as u8) as i64;
-        let index = i as i64 - 0;
-        if i < 0 || index >= (_SCANNER_METRIC_INDEX.len() as i64) - 1 {
-            return "scannerMetric(".to_string() + &i.to_string() + ")";
-        }
-        let index = index as usize;
+        // The index table has an entry for every metric of the enum and one more for the end of the last name.
+        let index = *self as usize;
         _SCANNER_METRIC_NAME[_SCANNER_METRIC_INDEX[index] as usize.._SCANNER_METRIC_INDEX[index + 1] as usize].to_string()
     }
 }
