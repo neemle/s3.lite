@@ -19,6 +19,8 @@ static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 const EXPIRE_WORKERS: &str = "_S3LITE_BATCH_EXPIRATION_WORKERS";
 const ROTATE_WORKERS: &str = "_S3LITE_BATCH_KEYROTATION_WORKERS";
+const REPLICATE_WORKERS: &str = "_S3LITE_BATCH_REPLICATION_WORKERS";
+const PERSIST_TIMEOUT: &str = "_S3LITE_BATCH_PERSIST_TIMEOUT_SECS";
 
 fn set(name: &str, value: &str) {
     s3lite_kernel::pkg::envname::override_var(name, Some(value));
@@ -30,6 +32,15 @@ fn expire_definition() -> BatchJobExpire {
 
 fn rotate_definition() -> BatchJobKeyRotateV1 {
     BatchJobKeyRotateV1 { api_version: "v1".into(), bucket: "bucket".into(), encryption: BatchJobKeyRotateEncryption { type_: SSES3, ..Default::default() }, ..Default::default() }
+}
+
+/// A pull from an endpoint nobody listens at: a run that gets as far as asking it would fail there.
+fn replicate_request(id: &str, submitter: BatchJobSubmitter) -> BatchJobRequest {
+    let credentials = BatchJobReplicateCredentials { access_key: "remoteaccess".into(), secret_key: "remotesecret123".into(), session_token: String::new() };
+    let source = BatchJobReplicateSource { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE, bucket: "remote".into(), endpoint: "http://127.0.0.1:9".into(), path: "on".into(), creds: credentials, ..Default::default() };
+    let target = BatchJobReplicateTarget { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE, bucket: "bucket".into(), ..Default::default() };
+    let replicate = BatchJobReplicateV1 { api_version: "v1".into(), source, target, ..Default::default() };
+    BatchJobRequest { id: id.into(), user: "tester".into(), started: s3lite_time::Timestamp::now(), replicate: Some(replicate), submitter: Some(Arc::new(submitter)), ..Default::default() }
 }
 
 fn expire_request(id: &str, submitter: BatchJobSubmitter) -> BatchJobRequest {
@@ -78,6 +89,36 @@ async fn a_worker_count_that_is_no_number_or_no_count_refuses_the_job() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_worker_count_that_is_no_number_or_no_count_stops_a_replication_before_its_first_copy() {
+    let _turn = TURN.lock().await;
+    let server = TestServer::start("batch-env-replicate-workers").await;
+    server.make_bucket("bucket").await;
+    for value in ["many", "0"] {
+        set(REPLICATE_WORKERS, value);
+        let job = Arc::new(replicate_request(&format!("job-replicate-{value}"), submitter_of(&server, &root_credentials())));
+        let replicate = job.replicate.as_ref().unwrap();
+        let refused = replicate.start(&Ctx::background(), server.objects(), job.clone(), server.app).await;
+        s3lite_kernel::pkg::envname::drop_override(REPLICATE_WORKERS);
+        assert!(refused.is_err(), "{value}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_expire_job_whose_report_cannot_be_saved_in_time_goes_on_without_saving_it() {
+    let _turn = TURN.lock().await;
+    set(PERSIST_TIMEOUT, "0");
+    let server = TestServer::start("expire-env-persist").await;
+    server.make_bucket("bucket").await;
+    for index in 0..3 {
+        server.put_object("bucket", &format!("logs/{index}.log"), b"log").await;
+    }
+    let job = expire_request("job-expire-persist", submitter_of(&server, &root_credentials()));
+    let outcome = job.expire.as_ref().unwrap().start(&Ctx::background(), server.objects(), &job, server.app).await;
+    s3lite_kernel::pkg::envname::drop_override(PERSIST_TIMEOUT);
+    outcome.unwrap();
+}
+
 /// What happens to the cluster while the job runs.
 #[derive(Clone, Copy, PartialEq)]
 enum Event {
@@ -104,7 +145,7 @@ async fn an_expire_job_that_loses_its_submitter_or_the_iam_while_it_runs_ends_or
     for (tag, event) in [("expire-env-deleted", Event::SubmitterDeleted), ("expire-env-iam", Event::IamGoesAway)] {
         let server = TestServer::start(tag).await;
         server.make_bucket("bucket").await;
-        for index in 0..40 {
+        for index in 0..70 {
             server.put_object("bucket", &format!("logs/{index:02}.log"), b"log").await;
         }
         let worker = job_user(&server, "worker").await;

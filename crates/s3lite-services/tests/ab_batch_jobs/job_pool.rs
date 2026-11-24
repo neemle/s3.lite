@@ -158,11 +158,22 @@ async fn old_reports_are_removed_in_time(ctx: &Ctx, api: &Arc<dyn ObjectLayer>) 
 /// Runs the cleanup of the reports of a pool without workers until it has removed the old ones, then stops the pool.
 async fn clean_up_until_the_old_reports_are_gone(server: &TestServer, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) {
     let pool = pool_of(server, 0);
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = asked.clone();
+    let wait = move || {
+        counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Duration::from_millis(20)
+    };
     let cleaning = {
         let pool = pool.clone();
-        tokio::spawn(async move { pool.cleanup_reports(&quick()).await })
+        tokio::spawn(async move { pool.cleanup_reports(&wait).await })
     };
     assert!(old_reports_are_removed_in_time(ctx, api).await, "the cleanup removed the old reports");
+    // the wait is asked for after each scan: the scan that removed them went through the other reports as well
+    let before = asked.load(std::sync::atomic::Ordering::SeqCst);
+    while asked.load(std::sync::atomic::Ordering::SeqCst) <= before {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     pool.ctx.cancel();
     cleaning.await.unwrap();
 }

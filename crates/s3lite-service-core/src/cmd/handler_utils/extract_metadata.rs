@@ -263,3 +263,7 @@ pub(super) fn proxy_http_request(head: &ReqHead, scheme: &str, endpoint: &ProxyE
     }
     Ok(b.body(body.clone())?)
 }
+
+#[cfg(test)]
+#[path = "extract_metadata_tests.rs"]
+mod extract_metadata_tests;

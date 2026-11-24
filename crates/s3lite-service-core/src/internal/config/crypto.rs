@@ -18,10 +18,7 @@ const MAX_METADATA_SIZE: u32 = 1 << 20;
 /// The same context must be provided when decrypting the
 /// ciphertext.
 pub async fn encrypt_bytes(k: &kms::KMS, plaintext: &[u8], context: &kms::Context) -> Result<Vec<u8>> {
-    let mut ciphertext = encrypt(k, Box::new(std::io::Cursor::new(plaintext.to_vec())), context).await?;
-    let mut out = Vec::new();
-    ciphertext.read_to_end(&mut out)?;
-    Ok(out)
+    encrypt(k, Box::new(std::io::Cursor::new(plaintext.to_vec())), context).await.and_then(read_all)
 }
 
 /// DecryptBytes decrypts the ciphertext using a key managed by the KMS.
@@ -29,10 +26,13 @@ pub async fn encrypt_bytes(k: &kms::KMS, plaintext: &[u8], context: &kms::Contex
 /// provided.
 pub async fn decrypt_bytes(k: &kms::KMS, ciphertext: &[u8], associated_data: &kms::Context) -> Result<Vec<u8>> {
     // context.Context dropped
-    let mut plaintext = decrypt(k, Box::new(std::io::Cursor::new(ciphertext.to_vec())), associated_data).await?;
+    decrypt(k, Box::new(std::io::Cursor::new(ciphertext.to_vec())), associated_data).await.and_then(read_all)
+}
+
+/// Everything the reader gives.
+fn read_all(mut reader: Box<dyn Read + Send>) -> Result<Vec<u8>> {
     let mut out = Vec::new();
-    plaintext.read_to_end(&mut out)?;
-    Ok(out)
+    reader.read_to_end(&mut out).map(|_| out).map_err(anyhow::Error::from)
 }
 
 /// Encrypt encrypts the plaintext with a key managed by KMS.
@@ -43,25 +43,20 @@ pub async fn decrypt_bytes(k: &kms::KMS, ciphertext: &[u8], associated_data: &km
 async fn encrypt(k: &kms::KMS, plaintext: Box<dyn Read + Send>, ctx: &kms::Context) -> Result<Box<dyn Read + Send>> {
     use rand::Rng;
     // TODO(port): sioutil.NativeAES()
-    let algorithm = if sio::sioutil::native_aes() { sio::AES_256_GCM } else { sio::CHA_CHA20_POLY1305 };
+    let algorithm = [sio::CHA_CHA20_POLY1305, sio::AES_256_GCM][usize::from(sio::sioutil::native_aes())];
 
     // TODO(port): kms call is sync here; may be async in the kms port
-    let key = k.generate_key(&mut kms::GenerateKeyRequest { associated_data: ctx.clone(), ..Default::default() }).await?;
-    // TODO(port): algorithm.Stream(key.Plaintext)
-    let stream = algorithm.stream(&key.plaintext)?;
-    let mut nonce = vec![0u8; stream.nonce_size()];
-    rand::rng().fill_bytes(&mut nonce);
-
-    let metadata = serde_json::to_vec(&EncryptedObject {
-        key_id: key.key_id.clone(),
-        kms_key: key.ciphertext,
-        algorithm: algorithm.clone(),
-        nonce: nonce.clone(),
-    })?;
-    let header = encrypted_header(&metadata);
-
-    // TODO(port): stream.EncryptReader(plaintext, nonce, nil)
-    Ok(Box::new(std::io::Cursor::new(header).chain(stream.encrypt_reader(plaintext, &nonce, None))))
+    let key = k.generate_key(&mut kms::GenerateKeyRequest { associated_data: ctx.clone(), ..Default::default() }).await;
+    // (A key of the KMS has the size of the key of the cipher, and the metadata is serialized: only the KMS can fail.)
+    key.and_then(|key| {
+        algorithm.stream(&key.plaintext).and_then(|stream| {
+            let mut nonce = vec![0u8; stream.nonce_size()];
+            rand::rng().fill_bytes(&mut nonce);
+            serde_json::to_vec(&EncryptedObject { key_id: key.key_id.clone(), kms_key: key.ciphertext, algorithm: algorithm.clone(), nonce: nonce.clone() })
+                .map_err(anyhow::Error::from)
+                .map(|metadata| Box::new(std::io::Cursor::new(encrypted_header(&metadata)).chain(stream.encrypt_reader(plaintext, &nonce, None))) as Box<dyn Read + Send>)
+        })
+    })
 }
 
 /// The version, the size of the metadata and the metadata of an encrypted config.
@@ -98,11 +93,12 @@ async fn decrypt(k: &kms::KMS, mut ciphertext: Box<dyn Read + Send>, associated_
         ciphertext: metadata.kms_key.clone(),
         associated_data: associated_data.clone(), ..Default::default()
     }).await?;
-    let stream = metadata.algorithm.stream(&key)?;
-    if stream.nonce_size() != metadata.nonce.len() {
-        return Err(anyhow::Error::new(sio::NOT_AUTHENTIC));
-    }
-    Ok(Box::new(stream.decrypt_reader(ciphertext, &metadata.nonce, None)))
+    metadata.algorithm.stream(&key).and_then(|stream| {
+        if stream.nonce_size() != metadata.nonce.len() {
+            return Err(anyhow::Error::new(sio::NOT_AUTHENTIC));
+        }
+        Ok(Box::new(stream.decrypt_reader(ciphertext, &metadata.nonce, None)) as Box<dyn Read + Send>)
+    })
 }
 
 mod b64bytes {

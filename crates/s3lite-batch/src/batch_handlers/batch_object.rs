@@ -1,3 +1,4 @@
+use crate::chain::continue_with;
 use crate::prelude::Result;
 use crate::{
     BATCH_EXPIRE_FORMAT, BATCH_EXPIRE_NAME, BATCH_EXPIRE_VERSION_V1,
@@ -85,7 +86,12 @@ fn take_object_lock_headers(metadata: &mut HashMap<String, String>) -> ::http::H
 // meaning and is not written. It reports the retention and legal hold that
 // the pull copies from the source.
 pub async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str, metadata: &mut HashMap<String, String>) -> Result<CopiedLock> {
-    let config = buckets.bucket_object_lock_sys.get_value(bucket).await?;
+    let config = buckets.bucket_object_lock_sys.get_value(bucket).await;
+    // (A bucket whose lock configuration cannot be read is refused by the call that reads it.)
+    continue_with(config, |config| async move { pull_object_lock_of(config, metadata) }).await
+}
+
+fn pull_object_lock_of(config: objectlock::Retention, metadata: &mut HashMap<String, String>) -> Result<CopiedLock> {
     let headers = take_object_lock_headers(metadata);
     let mut copied = CopiedLock::default();
     if !config.lock_enabled {
@@ -93,23 +99,33 @@ pub async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str, metada
     }
     let mode_key = xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase();
     let until_key = xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase();
-    if !xhttp::hdr::get(&headers, xhttp::AMZ_OBJECT_LOCK_MODE).is_empty() || !xhttp::hdr::get(&headers, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).is_empty() {
+    // (The default retention is dated with the clock that dated it in the configuration: it fails only when the clock does.)
+    let retention: Result<()> = if !xhttp::hdr::get(&headers, xhttp::AMZ_OBJECT_LOCK_MODE).is_empty() || !xhttp::hdr::get(&headers, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).is_empty() {
         // A copied retention may have expired already.
-        let (mode, until) = objectlock::parse_object_lock_retention_headers(&headers, true)?;
-        metadata.insert(mode_key, mode.to_string());
-        metadata.insert(until_key, amztime::iso8601_format(until.time.unwrap_or_default()));
-        copied.retention = true;
+        objectlock::parse_object_lock_retention_headers(&headers, true).map(|(mode, until)| {
+            metadata.insert(mode_key, mode.to_string());
+            metadata.insert(until_key, amztime::iso8601_format(until.time.unwrap_or_default()));
+            copied.retention = true;
+        })
     } else if config.validity > chrono::Duration::zero() {
-        let now = objectlock::utc_now_ntp()?;
-        metadata.insert(mode_key, config.mode.to_string());
-        metadata.insert(until_key, amztime::iso8601_format(now + config.validity));
-    }
-    if headers.contains_key(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD) {
-        let hold = objectlock::parse_object_lock_legal_hold_headers(&headers)?;
-        metadata.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), hold.status.to_string());
-        copied.legal_hold = true;
-    }
-    Ok(copied)
+        objectlock::utc_now_ntp().map(|now| {
+            metadata.insert(mode_key, config.mode.to_string());
+            metadata.insert(until_key, amztime::iso8601_format(now + config.validity));
+        })
+    } else {
+        Ok(())
+    };
+    retention
+        .and_then(|()| {
+            if !headers.contains_key(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD) {
+                return Ok(());
+            }
+            objectlock::parse_object_lock_legal_hold_headers(&headers).map(|hold| {
+                metadata.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), hold.status.to_string());
+                copied.legal_hold = true;
+            })
+        })
+        .map(|()| copied)
 }
 
 // The name of a request value for the header it carries: "x-amz-object-lock-mode" is "object-lock-mode".

@@ -40,11 +40,8 @@ pub fn marshal_service_account_policy(session_policy: Option<&policy::Policy>) -
     if normalized.is_blank() {
         return Ok(None);
     }
-    let buffer = serde_json::to_vec(&normalized)?;
-    if buffer.len() > MAX_SVC_SESSION_POLICY_SIZE {
-        return Err(IamError::SessionPolicyTooLarge.into());
-    }
-    Ok(Some(buffer))
+    // (A policy that is valid is serialized: only its size is left to refuse.)
+    serde_json::to_vec(&normalized).map_err(Error::from).and_then(|buffer| if buffer.len() > MAX_SVC_SESSION_POLICY_SIZE { Err(IamError::SessionPolicyTooLarge.into()) } else { Ok(Some(buffer)) })
 }
 
 // serviceAccountSnapshot returns the service account `identity`, a record loaded from
@@ -58,11 +55,9 @@ pub fn service_account_snapshot(auth: &AuthCtx, identity: UserIdentity) -> Resul
     // Extraction adds a decoded policy for local authorization. Transport only
     // the token's claims, so peers and imports do not sign this derived value.
     jwt_claims.delete(SESSION_POLICY_NAME_EXTRACTED.as_str());
-    let embedded_policy = embedded_service_account_policy(&jwt_claims)?;
-    let mut policy_json: Vec<u8> = Vec::new();
-    if let Some(embedded_policy) = &embedded_policy {
-        policy_json = serde_json::to_vec(embedded_policy)?;
-    }
+    let policy_json = embedded_service_account_policy(&jwt_claims)
+        .and_then(|embedded| embedded.as_ref().map(serde_json::to_vec).transpose().map_err(Error::from))?
+        .unwrap_or_default();
     let credentials = identity.credentials;
     Ok(admin_types::SRSvcAccCreate {
         parent: credentials.parent_user.clone(),
@@ -170,3 +165,7 @@ pub fn session_policy_allows(args: &policy::Args, sub_policy: &policy::Policy) -
     session_policy_args.deny_only = false;
     sub_policy.is_allowed(&session_policy_args)
 }
+
+#[cfg(test)]
+#[path = "iam_support_tests.rs"]
+mod iam_support_tests;

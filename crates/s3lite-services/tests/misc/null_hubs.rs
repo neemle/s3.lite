@@ -132,3 +132,16 @@ fn the_ports_of_an_api_configuration_answer_what_the_configuration_does() {
     assert_eq!(ApiStorageSettings::is_sync_events_enabled(&config), config.is_sync_events_enabled());
     assert_eq!(ApiStorageSettings::get_object_max_versions(&config), config.get_object_max_versions());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_host_of_the_internode_clients_answers_from_the_process_and_a_state_without_a_replication_pool_does_nothing() {
+    let server = TestServer::start("rpc-host").await;
+    let host = rpc_host_of(server.app);
+    assert!(!host.is_tls() && !host.is_dist_erasure());
+    let _ = (host.internode_transport(), host.cached_auth_token()(), host.meta_prefix(), host.drive_max_timeout(), host.grid(), host.lock_grid(), host.srv_port());
+
+    let bare: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let mut options = s3lite_ports::cmd::ObjectOptions::default();
+    with_ilm_expiry_replication(bare, &Ctx::background(), &mut options, "bucket", "object");
+    schedule_ilm_expiry_replication(bare, &Ctx::background(), server.objects(), &Default::default(), &Default::default());
+}

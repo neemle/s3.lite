@@ -34,14 +34,14 @@ async fn a_version_that_is_gone_is_not_healed_and_one_without_a_size_is_reported
     gone.version_id = "00000000-0000-4000-8000-0000000000ff".to_string();
     assert_eq!(run(&replication, gone).await.targets[0].replication_status, *bucket_replication::FAILED);
 
-    // a version sealed for the server, the stored size of which is not the size of a sealed one
-    let options = ObjectOptions { user_defined: HashMap::from([(s3lite_services::internal::crypto::META_ALGORITHM.to_string(), "DAREv2-HMAC-SHA256".to_string())]), ..Default::default() };
-    let sealed = replication.server.put_object_with(SOURCE, "sealed", DATA, options).await.expect("the version is stored as it is");
+    // a version whose stored size cannot be told, for the replication and for the heal: the sealed one of an SSE-C version has none either
+    let faulty = FaultyObjects::install(replication.server.app);
+    faulty.fail("reader_bogus_size");
     for op_type in [bucket_replication::OBJECT_REPLICATION_TYPE, bucket_replication::HEAL_REPLICATION_TYPE] {
-        let infos = run(&replication, task_of(&sealed, op_type)).await;
+        let infos = replicate_object(replication.server.app, &Ctx::background(), task_of(&stored, op_type), faulty.clone()).await;
         assert_eq!(infos.targets[0].replication_status, *bucket_replication::FAILED, "{op_type:?}");
     }
-    assert!(replication.remote.latest("sealed").is_none());
+    assert!(replication.remote.latest("obj").is_none());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

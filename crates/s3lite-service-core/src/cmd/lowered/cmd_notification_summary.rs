@@ -36,3 +36,7 @@ pub fn get_total_usable_capacity_free(disk_info: &[admin_types::Disk], storage_i
     }
     capacity
 }
+
+#[cfg(test)]
+#[path = "cmd_notification_summary_tests.rs"]
+mod cmd_notification_summary_tests;

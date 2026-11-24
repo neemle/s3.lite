@@ -151,14 +151,16 @@ impl PoolDecommissionInfo {
 
 impl PoolDecommissionInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let mut output = msgp::append_map_header(bytes, 16);
-        output = self.encode_fields_1(output)?;
-        output = self.encode_fields_2(output)?;
-        Ok(output)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let output = msgp::append_map_header(bytes, 16);
+        self.encode_fields_2(self.encode_fields_1(output))
     }
 
-    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "st");
         output = msgp::append_go_time(output, self.start_time.clone());
         output = msgp::append_string(output, "ss");
@@ -181,10 +183,10 @@ impl PoolDecommissionInfo {
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "pfx");
         output = msgp::append_string(output, &self.prefix);
-        Ok(output)
+        output
     }
 
-    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "obj");
         output = msgp::append_string(output, &self.object);
         output = msgp::append_string(output, "id");
@@ -195,7 +197,7 @@ impl PoolDecommissionInfo {
         output = msgp::append_int64(output, self.bytes_done as i64);
         output = msgp::append_string(output, "bf");
         output = msgp::append_int64(output, self.bytes_failed as i64);
-        Ok(output)
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

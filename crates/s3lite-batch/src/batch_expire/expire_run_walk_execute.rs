@@ -93,7 +93,7 @@ impl ExpireRun {
 /// Saves the state of the job under a context of its own, which the end of the run does not cancel.
     pub(super) async fn persist(&self, after: Duration) {
         let save_ctx = Ctx::from(GLOBAL_CONTEXT.to_token());
-        let saved = tokio::time::timeout(Duration::from_secs(30), self.info.get().update_after(&save_ctx, &*self.api, after, &self.job)).await;
+        let saved = tokio::time::timeout(self.persist_limit, self.info.get().update_after(&save_ctx, &*self.api, after, &self.job)).await;
         match saved {
             Ok(Err(error)) => batch_log_if(&save_ctx, error, &[]),
             Err(_) => batch_log_if(&save_ctx, anyhow!("context deadline exceeded"), &[]),
@@ -110,7 +110,7 @@ impl ExpireRun {
         {
             return self.stop_early(cause).await;
         }
-        self.mark_outcome(refused, walk.failed);
+        self.mark_outcome(refused);
         self.app.batch.job_metrics().save(&self.job.id, self.info.get());
         self.persist(Duration::ZERO).await;
         // Notify expire jobs final status to the configured endpoint
@@ -136,11 +136,11 @@ impl ExpireRun {
         Err(cause)
     }
 
-pub(super) fn mark_outcome(&self, refused: bool, walk_failed: bool) {
+pub(super) fn mark_outcome(&self, refused: bool) {
         let lock = self.info.get().mu.clone();
         let _guard = lock.write();
         let items_failed = self.info.get().expire_failures();
-        self.info.get().complete = !refused && !walk_failed && !items_failed;
-        self.info.get().failed = refused || walk_failed || items_failed;
+        self.info.get().complete = !refused && !items_failed;
+        self.info.get().failed = refused || items_failed;
     }
 }

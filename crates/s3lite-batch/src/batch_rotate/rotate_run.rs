@@ -70,14 +70,14 @@ pub(super) fn new(rotate: &BatchJobKeyRotateV1, launch: RotateLaunch<'_>) -> Res
         if let Err(error) = self.api.walk(&self.ctx, BucketPrefix::new(&self.rotate.bucket, &self.rotate.prefix), results_tx, options).await {
             return self.listing_failed(error).await;
         }
-        let walk_failed = self.schedule_results(&mut results).await;
+        self.schedule_results(&mut results).await;
         self.workers.wait().await;
         let cause = self.ctx.cause_err();
-        if !walk_failed && cause.is_none() {
+        if cause.is_none() {
             // The walk ended: its last key is done.
             self.progress.finish();
         }
-        self.settle(cause, walk_failed).await
+        self.settle(cause).await
     }
 
 async fn listing_failed(&self, error: Error) -> Result<()> {
@@ -92,23 +92,20 @@ async fn save_paused(&self, cause: Error) -> Result<()> {
         self.info.get().save_paused(self.app, BatchRun { ctx: &self.ctx, api: &*self.api, job: &self.job }, cause).await
     }
 
-/// Rotates the objects of the walk; returns whether the listing failed.
-    async fn schedule_results(self: &Arc<Self>, results: &mut mpsc::Receiver<ItemOrErr<ObjectInfo>>) -> bool {
-        let mut walk_failed = false;
+/// Rotates the objects of the walk; a listing that fails ends the run with the error as its cause.
+    async fn schedule_results(self: &Arc<Self>, results: &mut mpsc::Receiver<ItemOrErr<ObjectInfo>>) {
         while let Some(result) = results.recv().await {
             if self.ctx.is_cancelled() {
                 // Refused or canceled: schedule nothing more.
                 continue;
             }
             if let Some(error) = result.err {
-                walk_failed = true;
                 batch_log_if(&self.ctx, Some(&error), &[]);
                 self.ctx.cancel_with_cause(batch_listing_error(error));
             } else {
                 self.schedule(result.item).await;
             }
         }
-        walk_failed
     }
 
 async fn schedule(self: &Arc<Self>, object: ObjectInfo) {
@@ -191,10 +188,8 @@ fn after_failure(&self, error: Error) -> RotateAttempt {
     }
 
 async fn pause_before_retry(&self) {
-        if self.delay_ns > 0 {
-            let delay = self.delay_ns as f64;
-            tokio::time::sleep(Duration::from_nanos((delay + rand::random::<f64>() * delay) as u64)).await;
-        }
+        let delay = self.delay_ns as f64;
+        tokio::time::sleep(Duration::from_nanos((delay + rand::random::<f64>() * delay) as u64)).await;
     }
 
 fn audit_failure(&self, object: &ObjectInfo, error: &Error) {
@@ -225,7 +220,7 @@ fn audit_failure(&self, object: &ObjectInfo, error: &Error) {
     }
 
 /// Records how the run ended: stopped before the end of the walk, or complete.
-    async fn settle(&self, cause: Option<Error>, walk_failed: bool) -> Result<()> {
+    async fn settle(&self, cause: Option<Error>) -> Result<()> {
         let refused = self.info.get().refused();
         if let Some(cause) = cause
             && !refused
@@ -233,7 +228,7 @@ fn audit_failure(&self, object: &ObjectInfo, error: &Error) {
             return self.stop_early(cause).await;
         }
         if !refused {
-            self.mark_outcome(walk_failed);
+            self.mark_outcome();
         }
         self.app.batch.job_metrics().save(&self.job.id, self.info.get());
         // persist in-memory state to disk.
@@ -255,11 +250,11 @@ fn audit_failure(&self, object: &ObjectInfo, error: &Error) {
         Err(cause)
     }
 
-fn mark_outcome(&self, walk_failed: bool) {
+fn mark_outcome(&self) {
         let info = self.info.get();
         let guard = info.mu.write();
-        info.complete = !walk_failed && info.objects_failed == 0;
-        info.failed = walk_failed || info.objects_failed > 0;
+        info.complete = info.objects_failed == 0;
+        info.failed = info.objects_failed > 0;
         drop(guard);
     }
 

@@ -110,7 +110,7 @@ fn spawn_retry_loop(pool: &Arc<BatchJobPool>) {
 }
 
 /// Resume runs once (a restart after a panic must not resume the jobs again); the report cleanup loops.
-fn spawn_resume_and_cleanup(pool: &Arc<BatchJobPool>, random_wait: BatchRandomWait) {
+pub fn spawn_resume_and_cleanup(pool: &Arc<BatchJobPool>, random_wait: BatchRandomWait) {
     let (pool_handle, resumed) = (pool.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)));
     spawn_supervised("batch resume and report cleanup", pool.ctx.to_token(), move || {
         let (pool_handle, resumed, wait) = (pool_handle.clone(), resumed.clone(), random_wait.clone());

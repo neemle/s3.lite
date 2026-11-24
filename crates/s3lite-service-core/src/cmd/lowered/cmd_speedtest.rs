@@ -138,3 +138,7 @@ pub async fn drive_speed_test(app: &AppState, ctx: &Ctx, options: admin_types::D
     }
     admin_types::DriveSpeedTestResult { endpoint, version: VERSION.to_string(), drive_perf: results, error }
 }
+
+#[cfg(test)]
+#[path = "cmd_speedtest_tests.rs"]
+mod cmd_speedtest_tests;

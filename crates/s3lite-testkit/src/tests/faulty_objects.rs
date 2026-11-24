@@ -27,6 +27,10 @@ pub struct FaultyObjects {
     pub(crate) pretend_buckets: std::sync::atomic::AtomicBool,
     /// The locks of the layer cannot be taken.
     pub(crate) failing_locks: std::sync::atomic::AtomicBool,
+    /// What runs when a call of the method is made (before it passes or fails): the cluster changes while a job runs.
+    pub(crate) hooks: parking_lot::Mutex<HashMap<&'static str, Arc<dyn Fn() + Send + Sync>>>,
+    /// The error a failing method answers with instead of the injected one.
+    pub(crate) errors: parking_lot::Mutex<HashMap<&'static str, Arc<dyn Fn() -> Error + Send + Sync>>>,
 }
 
 #[async_trait]
@@ -154,6 +158,14 @@ impl ObjectLayer for FaultyObjects {
     async fn get_object_n_info(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
         if let Some(error) = self.injected("get_object_n_info") {
             return Err(error);
+        }
+        if self.injected("reader_bogus_size").is_some() {
+            // the version is read, but what it says of its stored size cannot be told
+            let mut reader = ObjectLayer::get_object_n_info(&*self.inner, ctx, object, request, options).await?;
+            reader.obj_info.actual_size = None;
+            reader.obj_info.user_defined.insert(format!("{}compression", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX), "klauspost/compress/s2".to_string());
+            reader.obj_info.user_defined.insert(format!("{}actual-size", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX), "bogus".to_string());
+            return Ok(reader);
         }
         ObjectLayer::get_object_n_info(&*self.inner, ctx, object, request, options).await
     }
@@ -322,7 +334,7 @@ impl FaultyObjects {
 /// Puts a faulty layer over the object layer of the server; the handlers see it from the next call on.
     pub fn install(app: &'static AppState) -> Arc<FaultyObjects> {
         let inner = app.infra.object_layer().unwrap_or_else(|| std::panic::panic_any("the server has an object layer"));
-        let faulty = Arc::new(FaultyObjects { inner, failing: parking_lot::Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX), pretend_buckets: std::sync::atomic::AtomicBool::new(false), failing_locks: std::sync::atomic::AtomicBool::new(false) });
+        let faulty = Arc::new(FaultyObjects { inner, failing: parking_lot::Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX), pretend_buckets: std::sync::atomic::AtomicBool::new(false), failing_locks: std::sync::atomic::AtomicBool::new(false), hooks: parking_lot::Mutex::new(HashMap::new()), errors: parking_lot::Mutex::new(HashMap::new()) });
         *app.infra.objects.write() = Some(faulty.clone());
         faulty
     }
@@ -334,6 +346,7 @@ impl FaultyObjects {
 
 /// The method passes the given number of calls, then fails.
     pub fn fail_after(&self, method: &'static str, passes: usize) {
+        self.errors.lock().remove(method);
         self.failing.lock().insert(method, passes);
     }
 
@@ -347,8 +360,20 @@ impl FaultyObjects {
         self.failing_locks.store(true, Ordering::SeqCst);
     }
 
+/// Every call of the method fails with the error `error` makes from now on.
+    pub fn fail_with(&self, method: &'static str, error: impl Fn() -> Error + Send + Sync + 'static) {
+        self.fail_after(method, 0);
+        self.errors.lock().insert(method, Arc::new(error));
+    }
+
+/// Every call of the method runs `hook` first (it runs inside the call: the caller waits for it).
+    pub fn on_call(&self, method: &'static str, hook: impl Fn() + Send + Sync + 'static) {
+        self.hooks.lock().insert(method, Arc::new(hook));
+    }
+
 /// The method works again.
     pub fn heal(&self, method: &'static str) {
+        self.errors.lock().remove(method);
         self.failing.lock().remove(method);
     }
 
@@ -392,6 +417,10 @@ impl FaultyObjects {
     }
 
 pub(super) fn injected(&self, method: &'static str) -> Option<Error> {
+        let hook = self.hooks.lock().get(method).cloned();
+        if let Some(hook) = hook {
+            hook();
+        }
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
         if call == self.nth.load(Ordering::SeqCst) {
             return Some(anyhow!("injected failure of call {call}: {method}"));
@@ -402,7 +431,9 @@ pub(super) fn injected(&self, method: &'static str) -> Option<Error> {
             *passes -= 1;
             return None;
         }
-        Some(anyhow!("injected failure of {method}"))
+        drop(failing);
+        let custom = self.errors.lock().get(method).cloned();
+        Some(custom.map_or_else(|| anyhow!("injected failure of {method}"), |error| error()))
     }
 }
 

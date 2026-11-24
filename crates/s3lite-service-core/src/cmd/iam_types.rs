@@ -34,7 +34,7 @@ pub fn extract_jwt_claims(auth: &AuthCtx, identity: &UserIdentity) -> Result<jwt
     // Use site-replication credentials if found
     if auth.repl.site_replication_sys.is_enabled() {
         let secret_key = match get_token_signing_key(auth) {
-            Err(error) => return Err(anyhow!("{}: {}", TokenKeyError::SigningKeyUnavailable.to_string(), error)),
+            Err(error) => return Err(Error::new(TokenKeyError::SigningKeyUnavailable).context(format!("{}: {}", TokenKeyError::SigningKeyUnavailable, error))),
             Ok(secret_key) => secret_key,
         };
         keys.push(secret_key);

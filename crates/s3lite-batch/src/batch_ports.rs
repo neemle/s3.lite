@@ -32,12 +32,11 @@ impl BatchSlots for BatchState {
             return metrics;
         }
         let _one_at_a_time = BATCH_INSTALL.lock();
-        if let Some(metrics) = current(self) {
-            return metrics;
-        }
-        let fresh = Arc::new(BatchJobMetrics::default());
-        self.batch_jobs_metrics.svc_set(Some(fresh.clone()));
-        fresh
+        current(self).unwrap_or_else(|| {
+            let fresh = Arc::new(BatchJobMetrics::default());
+            self.batch_jobs_metrics.svc_set(Some(fresh.clone()));
+            fresh
+        })
     }
     fn set_batch_pool(&self, pool: Option<Arc<BatchJobPool>>) {
         match pool {
