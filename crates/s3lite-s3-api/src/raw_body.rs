@@ -53,9 +53,7 @@ pub(crate) async fn capture(req: hyper::Request<Body>) -> hyper::Request<ReplayB
     while (bytes.len() as u64) < want {
         match body.frame().await {
             Some(Ok(frame)) => {
-                if let Some(data) = frame.data_ref() {
-                    bytes.extend_from_slice(data);
-                }
+                frame.data_ref().into_iter().for_each(|data| bytes.extend_from_slice(data));
                 frames.push(frame);
             }
             _ => {

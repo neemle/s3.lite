@@ -91,7 +91,7 @@ impl PartJob {
 
     fn compress(&mut self, input: Input) -> S3Result<(Input, Compression)> {
         let w = &self.w;
-        let plain = hash::new_reader(&w.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() }).map_err(|error| w.fail(&error))?;
+        let plain = crate::chain::hash_reader(&w.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() });
         plain.add_checksum(&w.head.headers, Some(self.trailers.clone()), false).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
         self.prepare_checksum(&plain)?;
         let plain = Arc::new(plain);
@@ -137,13 +137,13 @@ impl PartJob {
         };
         let nonce = part_nonce(&self.upload_id, self.part_id);
         let config = sio::Config { key: part_key.to_vec(), nonce: Some(nonce), ..Default::default() };
-        let reader: Box<dyn std::io::Read + Send> = sio::encrypt_reader(plain, config).map_err(|error| self.w.fail(&error))?;
+        let reader: Box<dyn std::io::Read + Send> = sio::encrypt_reader(plain, config).expect("the key of an object has the size the cipher takes");
         let sealed = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
         let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
-        let encrypted = hash::new_reader(&self.w.cx.ctx, stream, hash::Options { size: sealed, actual_size: pipe.actual, ..Default::default() }).map_err(|error| self.w.fail(&error))?;
+        let encrypted = crate::chain::hash_reader(&self.w.cx.ctx, stream, hash::Options { size: sealed, actual_size: pipe.actual, ..Default::default() });
         encrypted.add_checksum(&self.w.head.headers, Some(self.trailers.clone()), true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
         pipe.hash = Arc::new(encrypted);
-        pipe.preader.with_encryption(pipe.hash.clone(), key).map_err(|error| self.w.fail(&error))?;
+        pipe.preader.with_encryption(pipe.hash.clone(), key).expect("the reader of a write is made before it is encrypted");
         self.opts.encrypt_fn = Some(metadata_encrypter(key.clone()));
         Ok(())
     }

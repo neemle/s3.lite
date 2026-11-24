@@ -187,9 +187,8 @@ impl Job {
         sweeper.with_versioning(self.dst_opts.versioned, self.dst_opts.version_suspended);
         if !self.info.metadata_only && !self.w.state.tiers.tier_config_mgr.empty() {
             let (info, ctx) = (info_fn(&self.w, lock), self.w.cx.ctx.clone());
-            if let Ok(goi) = info(ctx, self.w.bucket.clone(), self.w.key.clone(), sweeper.get_opts()).await {
-                sweeper.set_transition_state(goi.transitioned_object.clone());
-            }
+            let found = info(ctx, self.w.bucket.clone(), self.w.key.clone(), sweeper.get_opts()).await;
+            found.into_iter().for_each(|goi| sweeper.set_transition_state(goi.transitioned_object.clone()));
         }
         sweeper
     }

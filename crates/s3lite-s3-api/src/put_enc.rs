@@ -32,7 +32,7 @@ pub(crate) async fn encrypt(
     let sealed_size = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
     // the encrypted bytes are not verified: the content was, one stage earlier
     let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
-    let encrypted = hash::new_reader(&writer.cx.ctx, stream, hash::Options { size: sealed_size, actual_size: pipe.actual, ..Default::default() }).map_err(|error| writer.fail(&error))?;
+    let encrypted = crate::chain::hash_reader(&writer.cx.ctx, stream, hash::Options { size: sealed_size, actual_size: pipe.actual, ..Default::default() });
     pipe.hash = Arc::new(encrypted);
     pipe.preader.with_encryption(pipe.hash.clone(), &key).map_err(|error| writer.fail(&error))?;
     seal_options_index(options, &key);

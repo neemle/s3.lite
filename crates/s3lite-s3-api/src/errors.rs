@@ -11,9 +11,7 @@ use s3s::{S3Error, S3ErrorCode};
 pub(crate) fn from_api(api: APIError) -> S3Error {
     let code = S3ErrorCode::from_bytes(api.code.as_bytes()).unwrap_or(S3ErrorCode::InternalError);
     let mut error = S3Error::with_message(code, api.description);
-    if let Ok(status) = http::StatusCode::from_u16(api.http_status_code as u16) {
-        error.set_status_code(status);
-    }
+    http::StatusCode::from_u16(api.http_status_code as u16).into_iter().for_each(|status| error.set_status_code(status));
     error
 }
 
@@ -78,8 +76,6 @@ fn from_chunked(failure: &AwsChunkedStreamError) -> S3Error {
 /// The error of a body stream: the code s3s gives it, with the status of that code.
 fn from_stream(code: S3ErrorCode, text: String) -> S3Error {
     let mut error = S3Error::with_message(code.clone(), text);
-    if let Some(status) = code.status_code() {
-        error.set_status_code(status);
-    }
+    code.status_code().into_iter().for_each(|status| error.set_status_code(status));
     error
 }

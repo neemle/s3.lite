@@ -123,25 +123,24 @@ fn encryption_headers(reader: &Read, oi: &ObjectInfo, w: &mut HeaderMap) -> S3Re
 fn open_engine(reader: &Read, ctx: &Ctx, oi: &ObjectInfo, request: &s3s::dto::SelectObjectContentRequest) -> S3Result<S3Select> {
     let context = &reader.cx;
     let size = oi.get_actual_size().map_err(|error| context.fail(&error))?;
-    let xml = request_xml(request).map_err(|error| context.fail(&error))?;
+    let xml = request_xml(request);
     let request = new_s3_select(&mut xml.as_slice()).map_err(|error| select_error(reader, &error))?;
     request.open(Box::new(object_reader(reader, ctx, size))).map_err(|error| select_error(reader, &error))
 }
 
 /// The request in the XML form the engine parses (s3s parsed the body into its typed request).
-fn request_xml(request: &s3s::dto::SelectObjectContentRequest) -> anyhow::Result<Vec<u8>> {
+fn request_xml(request: &s3s::dto::SelectObjectContentRequest) -> Vec<u8> {
     let mut out = Vec::new();
-    s3s::xml::Serialize::serialize(request, &mut s3s::xml::Serializer::new(&mut out))?;
-    Ok(out)
+    // the request was read from a document: it is written to memory without a failure
+    s3s::xml::Serialize::serialize(request, &mut s3s::xml::Serializer::new(&mut out)).expect("a request is written to memory");
+    out
 }
 
 /// An error of the engine: its own error codes (and statuses) for what is wrong with the request or the data.
 fn select_error(reader: &Read, err: &Error) -> S3Error {
     let Some((code, message, status)) = s3select::as_select_error(err) else { return reader.cx.fail(err) };
     let mut error = S3Error::with_message(S3ErrorCode::from_bytes(code.as_bytes()).unwrap_or(S3ErrorCode::InternalError), message);
-    if let Ok(status) = http::StatusCode::from_u16(u16::try_from(status).unwrap_or(500)) {
-        error.set_status_code(status);
-    }
+    http::StatusCode::from_u16(u16::try_from(status).unwrap_or(500)).into_iter().for_each(|status| error.set_status_code(status));
     error.set_request_id(reader.cx.info().request_id.clone());
     error
 }

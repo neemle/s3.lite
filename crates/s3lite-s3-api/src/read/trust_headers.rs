@@ -70,10 +70,10 @@ pub(super) fn marker_headers(headers: &mut HeaderMap, oi: &ObjectInfo, exclusive
 }
 
 pub(crate) fn put(headers: &mut HeaderMap, name: &str, value: &str) {
-    let name = HeaderName::from_bytes(name.to_ascii_lowercase().as_bytes());
-    if let (Ok(name), Ok(value)) = (name, HeaderValue::from_str(value)) {
+    let name = HeaderName::from_bytes(name.to_ascii_lowercase().as_bytes()).ok();
+    name.zip(HeaderValue::from_str(value).ok()).into_iter().for_each(|(name, value)| {
         headers.insert(name, value);
-    }
+    });
 }
 
 /// The SSE response headers of an encrypted object (the SSE-C ones repeat the algorithm and key digest of the request).
