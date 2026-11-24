@@ -34,7 +34,7 @@ pub(crate) async fn get_bucket_versioning(
             excluded_prefixes: excluded_prefixes_dto(&config.excluded_prefixes),
             ..Default::default()
         };
-        response.extensions.insert(XmlDocument(versioning_document(&document).map_err(|error| context.fail(&error))?));
+        response.extensions.insert(XmlDocument(versioning_document(&document)));
     }
     Ok(response)
 }
@@ -76,12 +76,13 @@ fn excluded_prefixes_dto(prefixes: &[ExcludedPrefix]) -> Option<Vec<ExcludedPref
 }
 
 /// The document of the configuration as s3s writes the output of GetBucketVersioning (declaration, namespace).
-fn versioning_document(configuration: &VersioningConfiguration) -> anyhow::Result<Vec<u8>> {
+fn versioning_document(configuration: &VersioningConfiguration) -> Vec<u8> {
     let mut document = Vec::new();
     let mut serializer = s3s::xml::Serializer::new(&mut document);
-    serializer.decl()?;
-    serializer.content_with_ns("VersioningConfiguration", "http://s3.amazonaws.com/doc/2006-03-01/", configuration)?;
-    Ok(document)
+    // the document is written to memory: nothing can fail
+    serializer.decl().expect("a declaration is written to memory");
+    serializer.content_with_ns("VersioningConfiguration", "http://s3.amazonaws.com/doc/2006-03-01/", configuration).expect("a configuration is written to memory");
+    document
 }
 
 fn invalid_state(description: &str) -> S3Error {

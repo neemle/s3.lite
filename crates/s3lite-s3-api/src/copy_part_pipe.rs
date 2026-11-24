@@ -34,8 +34,8 @@ impl Stage {
     pub(crate) fn build(writer: &Write, source: &SourceReader, span: &Span, mi: &MultipartInfo) -> S3Result<Stage> {
         let ud = &mi.user_defined;
         let md5 = etag::new_reader(writer.cx.ctx.to_token(), Box::new(source.clone()), etag::ETag::default(), &[]);
-        let first = hash::new_reader(&writer.cx.ctx, Box::new(hash::EtagReader(md5)), hash::Options { size: span.length, actual_size: span.length, ..Default::default() });
-        let first = Arc::new(first.map_err(|error| writer.fail(&error))?);
+        let first = crate::chain::hash_reader(&writer.cx.ctx, Box::new(hash::EtagReader(md5)), hash::Options { size: span.length, actual_size: span.length, ..Default::default() });
+        let first = Arc::new(first);
         let checksum = multipart_checksum_type(ud).1;
         if checksum {
             prepare_multipart_checksum_reader(&first, ud, &writer.bucket, &writer.key).map_err(|error| writer.fail(&error))?;
@@ -58,25 +58,25 @@ impl Stage {
             return Err(from_code(ERR_SSE_MULTIPART_ENCRYPTED));
         }
         self.key = object_key(writer, ud).await?;
-        let stream = self.encryptor(writer, ids)?;
+        let stream = self.encryptor(ids);
         let size = if self.compressed { -1 } else { ObjectInfo { size: self.length(), ..Default::default() }.encrypted_size() };
-        let sealed = hash::new_reader(&writer.cx.ctx, stream, hash::Options { size, actual_size: self.length(), ..Default::default() }).map_err(|error| writer.fail(&error))?;
+        let sealed = crate::chain::hash_reader(&writer.cx.ctx, stream, hash::Options { size, actual_size: self.length(), ..Default::default() });
         self.reader = Arc::new(sealed);
-        self.preader.with_encryption(self.reader.clone(), &self.key).map_err(|error| writer.fail(&error))?;
+        self.preader.with_encryption(self.reader.clone(), &self.key).expect("the reader of a write is made before it is encrypted");
         if let Some(cb) = destination.index_cb.take() {
             destination.index_cb = Some(seal_index(self.key.clone(), cb));
         }
         Ok(())
     }
 
-    fn encryptor(&self, writer: &Write, (upload_id, part_id): (&str, i32)) -> S3Result<Box<dyn hash::AnyReader>> {
+    fn encryptor(&self, (upload_id, part_id): (&str, i32)) -> Box<dyn hash::AnyReader> {
         let config = sio::Config {
             key: self.key.derive_part_key(part_id as u32).to_vec(),
             nonce: Some(part_nonce(upload_id, part_id)),
             ..Default::default()
         };
-        let reader = sio::encrypt_reader(ArcHashRead(self.reader.clone()), config).map_err(|error| writer.fail(&error))?;
-        Ok(Chain::wrap(reader, self.reader.clone()).boxed())
+        let reader = sio::encrypt_reader(ArcHashRead(self.reader.clone()), config).expect("the key of an object has the size the cipher takes");
+        Chain::wrap(reader, self.reader.clone()).boxed()
     }
 
     /// The plain length of the part (what the hash reader of the content was told).
@@ -91,6 +91,6 @@ fn compress(writer: &Write, first: &Arc<hash::Reader>, span: &Span, encrypted: b
     let (s2c, cb) = new_s2_compress_reader(Box::new(hash::ArcReaderIo(first.clone())), span.length, wants_encryption);
     let s2c: Arc<dyn s3lite_rt::io::ReadCloser> = Arc::from(s2c);
     let stream = Chain::wrap(Box::new(CloserRead(s2c.clone())), first.clone()).boxed();
-    let stored = hash::new_reader(&writer.cx.ctx, stream, hash::Options { size: -1, actual_size: span.length, ..Default::default() }).map_err(|error| writer.fail(&error))?;
+    let stored = crate::chain::hash_reader(&writer.cx.ctx, stream, hash::Options { size: -1, actual_size: span.length, ..Default::default() });
     Ok((Arc::new(stored), Some(index_fn(cb)), CloseGuard(Some(s2c))))
 }

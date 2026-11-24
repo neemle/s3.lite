@@ -971,6 +971,7 @@ pub(super) fn digest_variants() -> Vec<Case> {
         }),
         case("put with a hold that is not valid", started(Start::Locked), |name| Req::put(&format!("{name}/new")).header("x-amz-object-lock-legal-hold", "MAYBE").body("x")),
         case("put over a held object", after(Start::Locked, vec![Box::new(|name| Req::put(&format!("{name}/obj")).query("legal-hold", "").body("<LegalHold><Status>ON</Status></LegalHold>").with_md5())]), |name| Req::put(&format!("{name}/obj")).body("again")),
+        case("put with an offset to append at", started(Start::Bucket), |name| Req::put(&format!("{name}/new")).header("x-amz-write-offset-bytes", "5").body("some data")),
         case("put without a length", started(Start::Bucket), |name| Req::put(&format!("{name}/new")).length(None).body("some data")),
         case("put with a length that is too large", started(Start::Bucket), |name| Req::put(&format!("{name}/new")).length(Some("9999999999999999")).body("some data")),
         case("put with a length that is not a number", started(Start::Bucket), |name| Req::put(&format!("{name}/new")).length(Some("many")).body("some data")),
@@ -1001,5 +1002,45 @@ fn the_digests_survive_a_failing_call() {
 fn the_digests_survive_a_failing_call_when_objects_are_compressed() {
     run(async {
         site_with(Setup { compression: true, ..Setup::full() }).await.all_calls(digest_variants()).await;
+    });
+}
+
+/// The requests that name a version, with a name that is no version.
+pub(super) fn version_variants() -> Vec<Case> {
+    let tags = "<Tagging><TagSet><Tag><Key>k</Key><Value>v</Value></Tag></TagSet></Tagging>";
+    let retention = "<Retention><Mode>GOVERNANCE</Mode><RetainUntilDate>2037-01-01T00:00:00.000Z</RetainUntilDate></Retention>";
+    let hold = "<LegalHold><Status>ON</Status></LegalHold>";
+    let on = |request: Req| request.query("versionId", "not-an-id");
+    vec![
+        case("get tags of a version that is no version", sources_in(Start::Locked), move |name| on(Req::get(&format!("{name}/obj")).query("tagging", ""))),
+        case("put tags of a version that is no version", sources_in(Start::Locked), move |name| on(Req::put(&format!("{name}/obj")).query("tagging", "").body(tags))),
+        case("delete tags of a version that is no version", sources_in(Start::Locked), move |name| on(Req::delete(&format!("{name}/obj")).query("tagging", ""))),
+        case("get a retention of a version that is no version", sources_in(Start::Locked), move |name| on(Req::get(&format!("{name}/obj")).query("retention", ""))),
+        case("put a retention of a version that is no version", sources_in(Start::Locked), move |name| on(Req::put(&format!("{name}/obj")).query("retention", "").body(retention).with_md5())),
+        case("get a hold of a version that is no version", sources_in(Start::Locked), move |name| on(Req::get(&format!("{name}/obj")).query("legal-hold", ""))),
+        case("put a hold of a version that is no version", sources_in(Start::Locked), move |name| on(Req::put(&format!("{name}/obj")).query("legal-hold", "").body(hold).with_md5())),
+        case("get attributes of a version that is no version", sources(), move |name| on(Req::get(&format!("{name}/plain.txt")).query("attributes", "").header("x-amz-object-attributes", "ETag"))),
+        case("get a version that is no version", sources(), move |name| on(Req::get(&format!("{name}/plain.txt")))),
+        case("head a version that is no version", sources(), move |name| on(Req::head(&format!("{name}/plain.txt")))),
+        case("select over a version that is no version", sources(), move |name| on(Req::post(&format!("{name}/plain.txt")).query("select", "").query("select-type", "2").body(SELECT_ALL))),
+        case("restore a version that is no version", sources(), move |name| on(Req::post(&format!("{name}/plain.txt")).query("restore", "").body("<RestoreRequest><Days>1</Days></RestoreRequest>"))),
+        case("get the acl of a version that is no version", sources(), move |name| on(Req::get(&format!("{name}/plain.txt")).query("acl", ""))),
+        case("put the acl of an object", sources(), |name| Req::put(&format!("{name}/plain.txt")).query("acl", "").header("x-amz-acl", "private")),
+        case("put the acl of an object with a canned acl that is not valid", sources(), |name| Req::put(&format!("{name}/plain.txt")).query("acl", "").header("x-amz-acl", "whatever")),
+        case("put the acl of a bucket", sources(), |name| Req::put(name).query("acl", "").header("x-amz-acl", "private")),
+        case("put the acl of a bucket with a canned acl that is not valid", sources(), |name| Req::put(name).query("acl", "").header("x-amz-acl", "whatever")),
+        case("put the acl of a bucket with a document", sources(), |name| Req::put(name).query("acl", "").body("<AccessControlPolicy><Owner><ID>x</ID></Owner><AccessControlList></AccessControlList></AccessControlPolicy>")),
+        case("copy from a version that is no version", sources(), |name| Req::put(&format!("{name}/copy")).header("x-amz-copy-source", &format!("/{name}/plain.txt?versionId=not-an-id"))),
+        case("delete an object with a version that is no version", sources(), move |name| on(Req::delete(&format!("{name}/plain.txt")))),
+        case("put an object with a version that is no version", sources(), move |name| on(Req::put(&format!("{name}/plain.txt")).body("x"))),
+    ]
+}
+
+#[test]
+fn the_names_of_versions_that_are_no_versions_survive_every_method_of_the_object_layer_failing() {
+    run(async {
+        let site = site().await;
+        site.all_methods(version_variants(), &[0]).await;
+        site.all_calls(version_variants()).await;
     });
 }

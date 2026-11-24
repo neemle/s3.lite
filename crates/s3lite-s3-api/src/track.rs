@@ -62,9 +62,7 @@ impl hyper::body::Body for CountBody {
         let polled = Pin::new(&mut self.inner).poll_frame(cx);
         match &polled {
             Poll::Ready(Some(Ok(frame))) => {
-                if let Some(data) = frame.data_ref() {
-                    self.tally.add(data.len(), self.since);
-                }
+                frame.data_ref().into_iter().for_each(|data| self.tally.add(data.len(), self.since));
             }
             Poll::Ready(None | Some(Err(_))) => self.finish(),
             Poll::Pending => {}

@@ -34,7 +34,7 @@ pub(super) struct Complete {
 impl Complete {
 pub(super) async fn prepare(request: &S3Request<CompleteMultipartUploadInput>) -> S3Result<Complete> {
         let i = &request.input;
-        let mut w = Write::open(request, &i.bucket, &i.key)?;
+        let mut w = Write::open(request, &i.bucket, &i.key);
         w.evaluate_trust().await?;
         w.apply_trust();
         let parts = parts_of(i)?;

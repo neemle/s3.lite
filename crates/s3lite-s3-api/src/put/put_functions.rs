@@ -100,7 +100,7 @@ pub(super) fn compress(writer: &Write, input: Input, metadata: &mut HashMap<Stri
     let prefix = s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
     metadata.insert(format!("{prefix}compression"), s3lite_types::reloc::misc::COMPRESSION_ALGORITHM_V2.to_string());
     metadata.insert(format!("{prefix}actual-size"), input.size.to_string());
-    let actual = hash::new_reader(&writer.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() }).map_err(|error| writer.fail(&error))?;
+    let actual = crate::chain::hash_reader(&writer.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() });
     actual.add_checksum(&writer.head.headers, Some(trailers.clone()), false).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
     Ok(compressed(writer, Arc::new(actual), input.size))
 }
@@ -126,7 +126,7 @@ pub(crate) fn hashed(writer: &Write, input: Input, mode: HashMode, trailers: &Tr
         force_md5: force_md5(writer.state.host_ports(), &writer.head.headers, mode.kms),
         ..Default::default()
     };
-    let reader = hash::new_reader(&writer.cx.ctx, input.reader, opts).map_err(|error| writer.fail(&error))?;
+    let reader = crate::chain::hash_reader(&writer.cx.ctx, input.reader, opts);
     if input.size >= 0 || mode.ignore_checksum_value {
         reader.add_checksum(&writer.head.headers, Some(trailers.clone()), mode.ignore_checksum_value).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
     }

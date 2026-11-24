@@ -75,7 +75,7 @@ impl Job {
         } else {
             Box::new(hash::PlainReader(Box::new(hash::SyncAdapter(source.clone()))))
         };
-        let reader = hash::new_reader(&lock.ctx, stream, hash::Options { size: self.actual, actual_size: self.actual, ..Default::default() }).map_err(|error| self.w.fail(&error))?;
+        let reader = crate::chain::hash_reader(&lock.ctx, stream, hash::Options { size: self.actual, actual_size: self.actual, ..Default::default() });
         Ok(Arc::new(reader))
     }
 
@@ -210,7 +210,7 @@ impl Job {
         }
         let (input, comp) = crate::put::compressed(&self.w, first.clone(), self.actual);
         self.dst_opts.index_cb = comp.index;
-        let stored = hash::new_reader(&lock.ctx, input.reader, hash::Options { size: -1, actual_size: self.actual, ..Default::default() }).map_err(|error| self.w.fail(&error))?;
+        let stored = crate::chain::hash_reader(&lock.ctx, input.reader, hash::Options { size: -1, actual_size: self.actual, ..Default::default() });
         let stored = Arc::new(stored);
         let mut preader = new_put_obj_reader(stored.clone());
         preader.set_checksum_reader(Some(first));
@@ -234,9 +234,9 @@ impl Job {
                 .await
                 .map_err(|error| w.fail(&error))?;
         let stream = Chain::wrap(reader, current.clone()).boxed();
-        let sealed = hash::new_reader(&lock.ctx, stream, hash::Options { size, actual_size: self.actual, ..Default::default() }).map_err(|error| w.fail(&error))?;
+        let sealed = crate::chain::hash_reader(&lock.ctx, stream, hash::Options { size, actual_size: self.actual, ..Default::default() });
         let sealed = Arc::new(sealed);
-        preader.with_encryption(sealed.clone(), &object_key).map_err(|error| w.fail(&error))?;
+        preader.with_encryption(sealed.clone(), &object_key).expect("the reader of a write is made before it is encrypted");
         seal_options_index(&mut self.dst_opts, &object_key);
         self.dst_opts.encrypt_fn = Some(metadata_encrypter(object_key));
         Ok(sealed)

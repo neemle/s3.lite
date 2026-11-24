@@ -44,9 +44,7 @@ async fn read_head(body: &mut Body) -> (Vec<Frame<Bytes>>, Bytes) {
     while head.len() < HEAD_LIMIT && !file_part_header_done(&head) {
         match body.frame().await {
             Some(Ok(frame)) => {
-                if let Some(data) = frame.data_ref() {
-                    head.extend_from_slice(data);
-                }
+                frame.data_ref().into_iter().for_each(|data| head.extend_from_slice(data));
                 frames.push(frame);
             }
             _ => break, // the end, or an error that s3s meets again when it reads the replayed body

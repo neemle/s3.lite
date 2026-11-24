@@ -35,7 +35,7 @@ fn excluded_prefixes_go_back_into_the_dto() {
 
 #[test]
 fn the_document_carries_declaration_status_folders_and_prefixes() {
-    let document = String::from_utf8(versioning_document(&configuration_with_exclusions()).unwrap()).unwrap();
+    let document = String::from_utf8(versioning_document(&configuration_with_exclusions())).unwrap();
     assert!(document.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"), "{document}");
     assert!(document.contains("<ExcludeFolders>true</ExcludeFolders>"), "{document}");
     assert!(document.contains("<ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes><ExcludedPrefixes><Prefix>cache/</Prefix></ExcludedPrefixes>"), "{document}");
