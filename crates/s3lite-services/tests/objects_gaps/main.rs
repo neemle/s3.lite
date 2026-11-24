@@ -23,6 +23,7 @@ mod parts;
 
 mod batch_faults;
 mod bed;
+mod cache_blocks;
 mod delete_lookup;
 mod delete_prefix;
 mod delete_protection;
@@ -31,3 +32,4 @@ mod history_drives;
 mod put_drives;
 mod stream_parts;
 mod walk_drive;
+mod walk_legacy;

@@ -43,3 +43,14 @@ pub async fn start() -> Bed {
     connection.wait_for_connect(Ctx::background()).await.expect("the peer answers");
     Bed { grid, client }
 }
+
+/// A second client of the same peer, shared the way the listing code holds it.
+pub fn shared_client(bed: &Bed) -> Arc<PeerRESTClient> {
+    let host = must_parse_host(bed.grid.hosts[1].trim_start_matches("http://"));
+    Arc::new(new_peer_rest_client(&host, &bed.grid.hosts[1], Arc::new(Host(bed.grid.managers[0].clone()))))
+}
+
+/// The host of a node whose grid has not started.
+pub fn host_without_grid() -> Arc<dyn RpcClientHost> {
+    Arc::new(NoGrid)
+}

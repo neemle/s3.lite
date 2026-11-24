@@ -37,8 +37,9 @@ pub fn get_default_opts(header: &::http::HeaderMap, metadata: Option<HashMap<Str
     options.speedtest = !xhttp::hdr::get(header, GLOBAL_OBJECT_PERF_USER_METADATA).is_empty();
 
     if crypto::SSEC.is_requested(header) {
-        let client_key = crypto::SSEC.parse_http(header)?;
-        options.server_side_encryption = Some(encrypt::new_ssec(&client_key[..])?);
+        // (The key that was just parsed has the length of a key.)
+        let sse = crypto::SSEC.parse_http(header).and_then(|client_key| encrypt::new_ssec(&client_key[..]));
+        options.server_side_encryption = Some(sse?);
         return Ok(options);
     }
     if crypto::S3.is_requested(header) || metadata.as_ref().is_some_and(|user_defined| crypto::S3.is_encrypted(user_defined)) {

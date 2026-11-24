@@ -19,6 +19,7 @@ use crate::batch_handlers::replication_run::ReplicationEnv;
 use crate::batch_handlers::batch_object::{authorize_all, batch_pull_object_lock, multipart_part_count, pull_authz_requests};
 use crate::batch_handlers::copied_lock::CopiedLock;
 use crate::batch_handlers::pull_write::PullWrite;
+use crate::chain::continue_with;
 
 // The copy of one version from the remote source to the target bucket of this cluster.
 pub(super) struct PullCopy<'a> {
@@ -124,12 +125,12 @@ async fn authorize_write(&self, options: &ObjectOptions, copied_lock: CopiedLock
 async fn copy_single(&self, options: ObjectOptions) -> Result<()> {
         let ctx = self.env.ctx;
         let (reader, info) = self.open_source(0).await?;
-        let stored: Result<()> = async {
-            let hash_reader = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(reader.clone()))), hash::Options { size: info.size, actual_size: info.size, ..Default::default() })?;
+        // (The size of the hashing reader is the size of the source that was just opened.)
+        let hashed = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(reader.clone()))), hash::Options { size: info.size, actual_size: info.size, ..Default::default() });
+        let stored = continue_with(hashed, |hash_reader| async {
             let put_reader = new_put_obj_reader(Arc::new(hash_reader));
-            self.env.api.put_object(ctx, ObjectRef::new(self.target_bucket(), &self.target_object), put_reader, options).await?;
-            Ok(())
-        }
+            self.env.api.put_object(ctx, ObjectRef::new(self.target_bucket(), &self.target_object), put_reader, options).await.map(drop)
+        })
         .await;
         let _ = reader.close();
         stored
@@ -159,13 +160,12 @@ async fn copy_parts(&self, upload_id: &str, parts_count: i64, options: &mut Obje
 async fn copy_part(&self, upload_id: &str, part_number: i32, options: &ObjectOptions) -> Result<CompletePart> {
         let ctx = self.env.ctx;
         let (reader, info) = self.open_source(part_number).await?;
-        let uploaded: Result<CompletePart> = async {
-            let limited = std::io::Read::take(reader.clone(), info.size as u64);
-            let hash_reader = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(limited))), hash::Options { size: info.size, actual_size: info.size, ..Default::default() })?;
+        let limited = std::io::Read::take(reader.clone(), info.size as u64);
+        let hashed = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(limited))), hash::Options { size: info.size, actual_size: info.size, ..Default::default() });
+        let uploaded = continue_with(hashed, |hash_reader| async {
             let part_ref = PartRef { upload: UploadRef::new(self.target_bucket(), &self.target_object, upload_id), part_id: part_number };
-            let part = self.env.api.put_object_part(ctx, part_ref, new_put_obj_reader(Arc::new(hash_reader)), options.clone()).await?;
-            Ok(CompletePart { part_number: part.part_number, e_tag: part.e_tag.clone(), ..Default::default() })
-        }
+            self.env.api.put_object_part(ctx, part_ref, new_put_obj_reader(Arc::new(hash_reader)), options.clone()).await.map(|part| CompletePart { part_number: part.part_number, e_tag: part.e_tag.clone(), ..Default::default() })
+        })
         .await;
         let _ = reader.close();
         uploaded

@@ -29,3 +29,15 @@ async fn a_process_in_a_pod_with_the_debug_log_on_is_orchestrated_and_prints_its
     assert!(messages[0].ends_with(" the debug log shows this event"), "{messages:?}");
     assert!(messages[1].contains(" and this one (duration: "), "{messages:?}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_report_that_is_saved_is_told_to_the_debug_log() {
+    s3lite_kernel::pkg::envname::override_var("_S3LITE_SERVER_DEBUG", Some("on"));
+    let server = s3lite_testkit::services_server::TestServer::start("debug-report").await;
+    let request = BatchJobRequest { id: "job-debug".into(), expire: Some(BatchJobExpire::default()), ..Default::default() };
+    let mut info = BatchJobInfo { job_id: "job-debug".into(), job_type: request.type_().to_string(), ..Default::default() };
+
+    info.update_after(&s3lite_ctx::Ctx::background(), &*server.objects(), std::time::Duration::ZERO, &request).await.expect("the report is saved");
+
+    assert!(*SERVER_DEBUG_LOG);
+}

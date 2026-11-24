@@ -26,7 +26,13 @@ pub fn new<N: TryInto<i64>>(n: N) -> Result<Workers> {
     if n < 1 {
         return Err(anyhow!("n must be > 0"));
     }
-    Ok(Workers { sem: tokio::sync::Semaphore::new(n as usize), size: n as usize })
+    Ok(sized(n as usize))
+}
+
+/// A Workers with the given number of tickets, at least one: for the callers whose count cannot be below one.
+pub fn sized(count: usize) -> Workers {
+    let size = count.max(1);
+    Workers { sem: tokio::sync::Semaphore::new(size), size }
 }
 
 impl Workers {

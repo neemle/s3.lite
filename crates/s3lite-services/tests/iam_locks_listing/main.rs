@@ -10,6 +10,7 @@ mod iam_edges;
 mod iam_encryption;
 mod iam_entities;
 mod iam_etcd;
+mod iam_gaps;
 mod ims_tail;
 mod etcd_sweep;
 #[path = "../iam_sweeps/flaky_storage.rs"]

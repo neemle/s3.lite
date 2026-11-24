@@ -91,6 +91,12 @@ fn workers_new_validates_the_ticket_count() {
     assert_eq!(format!("{w:?}"), "Workers{size: 3}");
 }
 
+#[test]
+fn workers_sized_gives_at_least_one_ticket() {
+    assert_eq!(workers::sized(0).size(), 1);
+    assert_eq!(workers::sized(5).size(), 5);
+}
+
 #[tokio::test]
 async fn workers_take_give_wait_and_try_take() {
     let w = std::sync::Arc::new(workers::new(2u64).unwrap());

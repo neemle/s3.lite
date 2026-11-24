@@ -39,7 +39,7 @@ pub(super) async fn new(pools: Arc<ErasureServerPools>, ctx: Ctx, index: usize, 
         // add that many extra workers.
         worker_size += pool.sets.len();
 
-        let workers = workers::new(worker_size)?;
+        let workers = workers::sized(worker_size);
         let policy = BucketPolicy::load(&pools, &ctx, &bucket_info.name).await?;
         Ok(PoolWalk {
             pools,
