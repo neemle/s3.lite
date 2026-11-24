@@ -9,3 +9,7 @@ mod moves_calls;
 mod races;
 mod spoiled;
 mod purge_races;
+mod restored;
+mod heal_paths;
+mod cancels;
+mod spawn_paths;

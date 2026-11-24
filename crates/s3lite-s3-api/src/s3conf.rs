@@ -41,7 +41,7 @@ pub(crate) struct Domains {
 impl Domains {
     /// None when no domain is configured (or the list is not usable: the requests are then path-style only).
     pub(crate) fn of(domains: &[String]) -> Option<Domains> {
-        let path_style = regex::RegexSet::new([".*"]).ok()?;
+        let path_style = crate::sure::sure(regex::RegexSet::new([".*"]));
         let inner = MultiDomain::new(domains).ok()?.with_path_style_hosts(path_style);
         let reserved = domains.iter().map(|domain| format!("{SYS_RESERVED_BUCKET}.{domain}")).collect();
         Some(Domains { inner, reserved })

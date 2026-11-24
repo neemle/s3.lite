@@ -98,3 +98,18 @@ async fn a_transitioned_object_moves_with_a_decommissioned_pool_without_its_data
         assert_eq!(server.read_object("bucket", name).await.unwrap(), data(150_000 + index), "{name}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_marker_is_not_transitioned_whatever_version_the_queue_names() {
+    let server = TestServer::start("tier-marker").await;
+    server.make_bucket("bucket").await;
+    install_tier(&server);
+    let versioning = b"<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>".to_vec();
+    server.app.buckets.bucket_metadata_sys.update(&Ctx::background(), "bucket", BUCKET_VERSIONING_CONFIG, versioning).await.unwrap();
+    server.put_object_with("bucket", "key", b"data", ObjectOptions { versioned: true, ..Default::default() }).await;
+    let marker = server.delete_object("bucket", "key", ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
+    assert!(marker.delete_marker);
+    let queued = |version_id: &str| ObjectOptions { version_id: version_id.to_string(), versioned: true, m_time: marker.mod_time, transition: TransitionOptions { status: "pending".to_string(), tier: TIER.to_string(), ..Default::default() }, ..Default::default() };
+    assert!(server.objects().transition_object(&Ctx::background(), "bucket", "key", queued("")).await.is_err(), "the latest version is a marker");
+    assert!(server.objects().transition_object(&Ctx::background(), "bucket", "key", queued(&marker.version_id)).await.is_err(), "the marker named by its version");
+}

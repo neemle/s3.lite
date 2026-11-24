@@ -12,7 +12,7 @@ use axum::response::Response;
 use http::{HeaderName, HeaderValue};
 use s3lite_services::cmd::AppState;
 use s3lite_services::internal::logger;
-use s3lite_types::reloc::api_errors::{ERR_INTERNAL_ERROR, ERR_SERVER_NOT_INITIALIZED};
+use s3lite_types::reloc::api_errors::{ERR_INTERNAL_ERROR, ERR_MALFORMED_POST_REQUEST, ERR_SERVER_NOT_INITIALIZED};
 use s3s::service::S3Service;
 use std::any::Any;
 use std::convert::Infallible;
@@ -52,7 +52,11 @@ fn header_layer(name: &'static str, value: &'static str) -> SetResponseHeaderLay
 /// digest check).
 async fn call_s3(service: S3Service, req: Request) -> Response {
     let reply = if let Some(boundary) = post_fields::boundary_of(&req) {
-        serve_s3(service, post_fields::capture(req, &boundary).await).await
+        let form = post_fields::capture(req, &boundary).await;
+        if post_fields::has_control_character(&form) {
+            return errdoc::of_code(ERR_MALFORMED_POST_REQUEST);
+        }
+        serve_s3(service, form).await
     } else if raw_body::wants(&req) {
         serve_s3(service, raw_body::capture(req).await).await
     } else {
