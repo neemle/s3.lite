@@ -129,6 +129,9 @@ async fn check_sys_config(grid: &TestGrid, client: &PeerRESTClient, ctx: &grid::
     answer.lock().unwrap().as_mut().unwrap().config.insert("time-info".to_string(), serde_json::to_value(admin_types::TimeInfo::default()).unwrap());
     serve_sys_config(grid, &answer);
     assert!(client.get_sys_config(ctx).await.unwrap().config.contains_key("time-info"));
+    // time information that is none keeps what the peer sent
+    answer.lock().unwrap().as_mut().unwrap().config.insert("time-info".to_string(), serde_json::json!("not a time"));
+    assert_eq!(client.get_sys_config(ctx).await.unwrap().config["time-info"], serde_json::json!("not a time"));
     *answer.lock().unwrap() = Some(admin_types::SysConfig::default());
     assert!(client.get_sys_config(ctx).await.unwrap().config.is_empty());
     *answer.lock().unwrap() = None;
@@ -203,6 +206,8 @@ pub(super) fn build_gob_answers(profiles: &HashMap<String, Vec<u8>>) -> GobAnswe
 fn failure_reply(mode: &str) -> Option<Reply> {
     match mode {
         "broken" => Some(Reply::ok(&[0xff, 0xff, 0xff])),
+        // behind the filler protocol, but no gob
+        "garbled" => Some(Reply::ok(&[32, 0, 0xff, 0xff, 0xff])),
         "error" => Some(Reply::status(500, "peer exploded")),
         _ => None,
     }

@@ -1,8 +1,7 @@
-use anyhow::Result;
+use serde_json::Value;
 use crate::gob::wire::Schema;
-use crate::gob::wire::Val;
 use crate::gob::wire::constants::FIRST_USER_ID;
-use crate::gob::wire::put_result::{basic_id, children, message, put_bytes, put_common, put_int, put_uint, put_val, type_name};
+use crate::gob::wire::put_result::{basic_id, children, message, put_bytes, put_common, put_int, put_uint, put_json, type_name};
 
 // ---- encoder ----
 
@@ -71,7 +70,7 @@ fn put_struct_def(&self, bytes: &mut Vec<u8>, name: &str, id: i64, f: &[(&'stati
     }
 
 /// Encode returns the bytes to send for one value: the definitions of the types not sent yet, then the value.
-    pub fn encode(&mut self, schema: &Schema, value: &Val) -> Result<Vec<u8>> {
+    pub fn encode(&mut self, schema: &Schema, value: &Value) -> Vec<u8> {
         let mut queue = Vec::new();
         self.assign(schema, &mut queue);
         let mut out = Vec::new();
@@ -83,8 +82,8 @@ fn put_struct_def(&self, bytes: &mut Vec<u8>, name: &str, id: i64, f: &[(&'stati
         if !matches!(schema, Schema::Struct(..)) {
             put_uint(&mut body, 0); // a value that is not a struct is sent as a "singleton": field delta 0 first
         }
-        put_val(&mut body, schema, value)?;
+        put_json(&mut body, schema, value);
         message(&mut out, &body);
-        Ok(out)
+        out
     }
 }

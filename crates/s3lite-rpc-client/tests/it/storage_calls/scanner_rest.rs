@@ -233,13 +233,15 @@ async fn the_rest_calls_send_their_parameters_and_decode_what_comes_back() {
 }
 
 // error markers: the typed text after 1; bodies that do not decode
-pub(super) fn error_answers() -> [(Reply, &'static str); 5] {
+pub(super) fn error_answers() -> [(Reply, &'static str); 7] {
     [
         (Reply::ok(&[&[1u8][..], StorageError::DiskFull.to_string().as_bytes()].concat()), "error text"),
         (filled(&[0xc1, 0xc1]), "garbage msgp"),
         (Reply::ok(&[32, 32]), "no answer"),
         (Reply::ok(&[9]), "unknown filler"),
         (Reply::status(500, "boom"), "http 500"),
+        (Reply::cut(50, &[32]), "cut body"),
+        (Reply::bad_chunks(), "bad chunks"),
     ]
 }
 

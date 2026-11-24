@@ -4,4 +4,5 @@
 mod info_outcomes;
 mod calls_trace;
 mod gob_answers;
+mod failures;
 

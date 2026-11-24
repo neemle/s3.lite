@@ -1,26 +1,23 @@
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
+use crate::cmd::storage_rest_client::MsgpReader;
 use tokio::io::AsyncRead;
 
-// Response body returned by the rest client (io.ReadCloser). The rest client hands out a blocking
-// io.ReadCloser; this wrapper exposes it as a tokio AsyncRead and keeps the Closer for DrainBody.
-pub(crate) struct StorageRespBody(pub Box<dyn xioutil::IoReadCloser + Send>);
+// The answer body of a REST call. The transport (`RestAdapter`) hands a body over whole, so it is read once when the call
+// returns and is bytes from then on: nothing in the body can fail later.
+pub(crate) struct StorageRespBody(pub(super) std::io::Cursor<Vec<u8>>);
 
 impl StorageRespBody {
-// xhttp.DrainBody(respBody)
-    pub(crate) fn drain(self) {
-        xhttp::drain_body(Some(self.0));
+    pub(crate) fn new(bytes: Vec<u8>) -> Self {
+        Self(std::io::Cursor::new(bytes))
+    }
+
+    // The body as the reader the msgp decoders take.
+    pub(crate) fn into_reader(self) -> MsgpReader {
+        self.0
     }
 }
 
 impl AsyncRead for StorageRespBody {
-    fn poll_read(mut self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
-        // TODO(compile): blocking read inside poll_read (rest client bodies are sync io::Read)
-        let n = match std::io::Read::read(&mut self.0, buffer.initialize_unfilled()) {
-            Ok(n) => n,
-            Err(error) => return std::task::Poll::Ready(Err(error)),
-        };
-        buffer.advance(n);
-        std::task::Poll::Ready(Ok(()))
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.0).poll_read(cx, buffer)
     }
 }

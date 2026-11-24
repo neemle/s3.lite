@@ -2,9 +2,7 @@ use anyhow::{Result, anyhow};
 use std::io::Read;
 use serde_json::Value;
 use crate::gob::wire::Schema;
-use crate::gob::wire::Val;
 use crate::gob::wire::constants::MAX_MESSAGE;
-use crate::gob::wire::to_val;
 
 // ---- primitives ----
 
@@ -74,59 +72,45 @@ pub(super) fn put_common(bytes: &mut Vec<u8>, name: &str, id: i64) {
     put_uint(bytes, 0);
 }
 
-fn is_zero(value: &Val) -> bool {
-    match value {
-        Val::Bool(flag) => !*flag,
-        Val::Int(i) => *i == 0,
-        Val::Uint(number) => *number == 0,
-        Val::Float(f) => *f == 0.0,
-        Val::Bytes(bytes) => bytes.is_empty(),
-        Val::Str(text) => text.is_empty(),
-        Val::List(list) => list.is_empty(),
-        Val::Map(map) => map.is_empty(),
-        Val::Struct(_) => false,
-    }
-}
-
-pub(super) fn put_val(bytes: &mut Vec<u8>, schema: &Schema, value: &Val) -> Result<()> {
-    match (schema, value) {
-        (Schema::Slice(element), Val::List(list)) => {
-            put_uint(bytes, list.len() as u64);
-            list.iter().try_for_each(|x| put_val(bytes, element, x))
+/// The gob bytes of the JSON form of a value of the type `schema` (null and missing members are zero).
+pub(super) fn put_json(out: &mut Vec<u8>, schema: &Schema, value: &Value) {
+    match schema {
+        Schema::Int => put_int(out, value.as_i64().unwrap_or(0)),
+        Schema::Uint => put_uint(out, value.as_u64().unwrap_or(0)),
+        Schema::Str => put_bytes(out, value.as_str().unwrap_or("").as_bytes()),
+        Schema::Bytes => put_bytes(out, &json_bytes(value)),
+        Schema::Slice(element) => {
+            let items = value.as_array().map(std::vec::Vec::as_slice).unwrap_or(&[]);
+            put_uint(out, items.len() as u64);
+            items.iter().for_each(|item| put_json(out, element, item));
         }
-        (Schema::Map(k, element), Val::Map(map)) => {
-            put_uint(bytes, map.len() as u64);
-            map.iter().try_for_each(|(x, y)| put_val(bytes, k, x).and_then(|_| put_val(bytes, element, y)))
+        Schema::Map(k, element) => {
+            let pairs: Vec<_> = value.as_object().into_iter().flatten().collect();
+            put_uint(out, pairs.len() as u64);
+            pairs.into_iter().for_each(|(key, item)| {
+                put_json(out, k, &Value::String(key.clone()));
+                put_json(out, element, item);
+            });
         }
-        (Schema::Struct(_, f), Val::Struct(values)) => put_struct(bytes, f, values),
-        _ => put_scalar(bytes, schema, value),
+        Schema::Struct(_, f) => put_struct(out, f, value),
     }
 }
 
-fn put_scalar(buffer: &mut Vec<u8>, schema: &Schema, value: &Val) -> Result<()> {
-    match (schema, value) {
-        (Schema::Int, Val::Int(x)) => put_int(buffer, *x),
-        (Schema::Uint, Val::Uint(x)) => put_uint(buffer, *x),
-        (Schema::Bytes, Val::Bytes(x)) => put_bytes(buffer, x),
-        (Schema::Str, Val::Str(x)) => put_bytes(buffer, x.as_bytes()),
-        _ => return Err(anyhow!("gob: value does not match type {}", type_name(schema))),
-    }
-    Ok(())
-}
-
-fn put_struct(bytes: &mut Vec<u8>, fields: &[(&'static str, &'static str, Schema)], values: &[(String, Val)]) -> Result<()> {
+// A struct: the fields that are not zero, each behind its field number delta, then 0. A field is zero when its
+// encoding is the single byte 0 (0, "", an empty list, an empty map).
+fn put_struct(bytes: &mut Vec<u8>, fields: &[(&'static str, &'static str, Schema)], value: &Value) {
     let mut previous: i64 = -1;
-    for (i, (name, _, ft)) in fields.iter().enumerate() {
-        let Some((_, value)) = values.iter().find(|(n, _)| n == name) else { continue };
-        if is_zero(value) {
+    for (i, (_, json_name, field_schema)) in fields.iter().enumerate() {
+        let mut field = Vec::new();
+        put_json(&mut field, field_schema, &value[*json_name]);
+        if field == [0] {
             continue;
         }
         put_uint(bytes, (i as i64 - previous) as u64);
         previous = i as i64;
-        put_val(bytes, ft, value)?;
+        bytes.extend_from_slice(&field);
     }
     put_uint(bytes, 0);
-    Ok(())
 }
 
 pub(super) fn read_message<R: Read + ?Sized>(reader: &mut R) -> Result<Vec<u8>> {
@@ -139,7 +123,7 @@ pub(super) fn read_message<R: Read + ?Sized>(reader: &mut R) -> Result<Vec<u8>> 
     } else {
         let k = 256 - first[0] as usize;
         let mut buffer = [0u8; 8];
-        if k == 0 || k > 8 {
+        if k > 8 {
             return Err(anyhow!("gob: bad message length"));
         }
         reader.read_exact(&mut buffer[8 - k..]).map_err(|_| anyhow!("unexpected EOF"))?;
@@ -241,14 +225,9 @@ pub(crate) fn schema_for(rust_type: &str) -> Option<Schema> {
     }
 }
 
-pub(super) fn json_bytes(value: &Value) -> Vec<u8> {
+fn json_bytes(value: &Value) -> Vec<u8> {
     value.as_array().map(|array| array.iter().filter_map(|x| x.as_u64().map(|n| n as u8)).collect()).unwrap_or_default()
 }
 
-pub(super) fn json_list(element: &Schema, value: &Value) -> Result<Vec<Val>> {
-    value.as_array().map(std::vec::Vec::as_slice).unwrap_or(&[]).iter().map(|x| to_val(element, x)).collect()
-}
-
-pub(super) fn json_fields(f: &[(&'static str, &'static str, Schema)], value: &Value) -> Result<Vec<(String, Val)>> {
-    f.iter().map(|(go, js, field_schema)| to_val(field_schema, &value[*js]).map(|x| (go.to_string(), x))).collect()
-}
+#[cfg(test)]
+mod tests;

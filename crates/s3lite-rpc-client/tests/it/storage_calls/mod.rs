@@ -28,4 +28,5 @@ mod error_answer;
 mod call_log;
 mod verdict;
 mod metadata_logs;
+mod ended_context;
 
