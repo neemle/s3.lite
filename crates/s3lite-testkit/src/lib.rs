@@ -32,6 +32,11 @@ pub mod kms_faults;
 #[path = "tests/faulty_objects.rs"]
 pub mod faulty_objects;
 
+// Test-support code, like the faulty object layer: states that crashes and failing disks leave on the drives.
+#[cfg(feature = "services-server")]
+#[path = "tests/drive_states.rs"]
+pub mod drive_states;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Runs `f` and turns a panic into `Err(message)`.  Used by the panic-path tests of every crate that

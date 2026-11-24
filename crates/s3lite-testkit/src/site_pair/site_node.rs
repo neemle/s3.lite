@@ -26,6 +26,12 @@ impl SiteNode {
         SiteNode::over(TestServer::start(tag).await).await
     }
 
+/// A running site whose server configuration has the lines (`identity_ldap server_addr=...`) before its identity providers
+    /// initialize.
+    pub async fn start_with_config(tag: &str, config_lines: &[String]) -> SiteNode {
+        SiteNode::over(TestServer::start_with_config(tag, config_lines).await).await
+    }
+
 /// A running site whose drives fail as the returned rules say (none to begin with).
     pub async fn start_faulty(tag: &str) -> (SiteNode, Arc<DriveFaults>) {
         let (server, drives) = TestServer::start_faulty(tag).await;
