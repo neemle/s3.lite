@@ -16,7 +16,7 @@ pub use iam_revision_status::IamRevisionStatus;
 pub use iam_revision_batch_error::IamRevisionBatchError;
 pub use iam_revision_progress::IamRevisionProgress;
 pub use iam_store_sys_iam_replication_protocol1::IAMStoreSysIamReplicationProtocol1;
-pub use iam_apply::{apply_iam_replication_item, execute_iam_revision_request};
+pub use iam_apply::{acknowledged_revision_reply, apply_iam_replication_item, execute_iam_revision_request};
 pub use iam_group_snapshot::IamGroupSnapshot;
 pub use replication_item_builder::ReplicationItemBuilder;
 pub use s3lite_ports::cmd::iam_cache::IamRecordBoundary;

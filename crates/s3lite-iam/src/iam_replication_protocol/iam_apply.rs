@@ -2,6 +2,7 @@ use crate::*;
 use crate::prelude::*;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
+use s3lite_sitepb::pb;
 use s3lite_ports::cmd::iam_cache::IamRecordBoundary;
 use crate::iam_replication_protocol::iam_revision_status::IamRevisionStatus;
 use crate::iam_replication_protocol::iam_revision_batch_error::IamRevisionBatchError;
@@ -10,10 +11,15 @@ use crate::iam_replication_protocol::iam_group_snapshot::IamGroupSnapshot;
 /// One call of the IAM revision protocol to a peer: its status (and, with a batch, the application of the items). The error is
 /// the failure of the call, a peer that does not speak the protocol, or the failures of the items of the batch.
 pub async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
-    let reply = match client.iam_revisions(batch).await {
-        Ok(reply) => reply,
-        Err(error) => return (IamRevisionStatus::default(), Err(error)),
-    };
+    match client.iam_revisions(batch).await {
+        Ok(reply) => acknowledged_revision_reply(reply),
+        Err(error) => (IamRevisionStatus::default(), Err(error)),
+    }
+}
+
+/// The status a peer's reply carries and what it says of the call: a peer that does not speak the protocol, or the failures
+/// of the items of the batch.
+pub fn acknowledged_revision_reply(reply: pb::IamRevisionsReply) -> (IamRevisionStatus, Result<()>) {
     let status = IamRevisionStatus { version: reply.version, node: reply.node, instance: reply.instance, digest: reply.digest };
     if status.version != IAM_REVISION_PROTOCOL || status.node.is_empty() || status.instance.is_empty() || status.digest.is_empty() {
         return (status, Err(anyhow!("peer did not acknowledge the IAM revision protocol")));
@@ -53,7 +59,8 @@ async fn apply_sts_revocation(iam_sys: &dyn IamHandle, ctx: &Ctx, item: &IamRepl
         return Err(invalid_replication_request());
     }
     if let Err(err) = iam_store_of(iam_sys).revoke_temp_user(&with_iam_replication_time(ctx, item.updated_at.clone()), &item.name, item.sts_expires_at.clone()).await {
-        return Err(iam_replication_error(err).unwrap_or_else(|| anyhow!(""))); // TODO(port): Go returns nil when iamReplicationError yields nil
+        // A stale revocation is no failure: the peer holds a newer state already.
+        return iam_replication_error(err).map_or(Ok(()), Err);
     }
     iam_sys.notify_for_user(ctx, &item.name, true).await;
     Ok(())
