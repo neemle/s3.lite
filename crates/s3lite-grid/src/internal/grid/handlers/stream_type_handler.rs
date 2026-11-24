@@ -141,9 +141,7 @@ fn encode_response(&self, ctx: &Ctx, response: Resp) -> Vec<u8> {
                 Vec::new()
             }
         };
-        if !self.shared_response {
-            self.put_response(response);
-        }
+        (!self.shared_response).then(|| self.put_response(response));
         destination
     }
 }

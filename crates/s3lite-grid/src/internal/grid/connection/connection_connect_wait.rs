@@ -89,9 +89,7 @@ impl Connection {
         // This cannot encode subroute.
         msg.flags.clear(FLAG_SUBROUTE);
         let destination = encode_frame(&msg);
-        if let Some(payload) = msg.payload.take() {
-            put_byte_buffer(payload);
-        }
+        msg.payload.take().into_iter().for_each(put_byte_buffer);
         self.send_sync(&self.ctx, destination);
     }
 
@@ -111,26 +109,20 @@ impl Connection {
         }
         let destination = encode_frame(&msg);
         // defer PutByteBuffer(msg.Payload)
-        if let Some(payload) = msg.payload.take() {
-            put_byte_buffer(payload);
-        }
+        msg.payload.take().into_iter().for_each(put_byte_buffer);
         self.send(&self.ctx, destination).await;
         Ok(())
     }
 
 // sendMsg will send
     pub(crate) async fn send_msg(&self, connection: &mut NetConn, mut msg: Message, payload: Option<&dyn Sender>) -> Result<()> {
-        if let Some(payload) = payload {
+        payload.into_iter().for_each(|payload| {
             let pb = payload_buffer(&mut msg, payload.msgsize());
             msg.payload = Some(encoded(payload, pb));
-        }
+        });
         let destination = encode_frame(&msg);
-        if let Some(payload) = msg.payload.take() {
-            put_byte_buffer(payload); // defer PutByteBuffer(msg.Payload)
-        }
-        if let Some(f) = &self.outgoing_bytes {
-            f(destination.len() as i64);
-        }
+        msg.payload.take().into_iter().for_each(put_byte_buffer);
+        self.outgoing_bytes.iter().for_each(|f| f(destination.len() as i64));
         // conn.SetWriteDeadline(now + connWriteTimeout)
         match tokio::time::timeout(CONN_WRITE_TIMEOUT, wsutil::write_message(connection, self.side, ws::OP_BINARY, destination)).await {
             Ok(value) => value,
@@ -249,9 +241,7 @@ pub(crate) async fn receive(&self, connection: &mut NetConn, receiver: &mut dyn 
         if op != ws::OP_BINARY {
             return Err(anyhow!("unexpected connect response type {op:?}"));
         }
-        if let Some(f) = &self.incoming_bytes {
-            f(bytes.len() as i64);
-        }
+        self.incoming_bytes.iter().for_each(|f| f(bytes.len() as i64));
 
         let mut message = Message::default();
         message.parse(&bytes)?;

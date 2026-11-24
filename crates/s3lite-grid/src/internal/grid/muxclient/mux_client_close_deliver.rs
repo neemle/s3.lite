@@ -29,10 +29,10 @@ impl MuxClient {
         loop {
             tokio::select! {
                 permit = resp_handler.reserve() => {
-                    if let Some(held) = permit {
+                    permit.into_iter().for_each(|held| {
                         held.send(resp.take().unwrap());
                         self.unblock_server();
-                    }
+                    });
                     return true;
                 }
                 _ = self.ctx.cancelled() => {
@@ -98,9 +98,7 @@ impl MuxClient {
     // Should return whether the next call would block.
     pub(crate) fn response(&self, seq: u32, mut response: Response) {
         if !self.check_seq(seq) {
-            if let Some(message) = response.msg.take() {
-                put_byte_buffer(message);
-            }
+            response.msg.take().into_iter().for_each(put_byte_buffer);
             response.msg = None;
             response.err = Some(MuxProtoError::IncorrectSequence.to_string().into_err());
             self.add_response(response);

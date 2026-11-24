@@ -9,7 +9,7 @@ use futures::future::BoxFuture;
 /// What is done to the drives of every pool: the damage and the drives of the pool it is done to.
 type Plan = &'static [(Damage, &'static [usize])];
 
-const STATES: [(&str, Plan); 11] = [
+pub(crate) const STATES: [(&str, Plan); 11] = [
     ("a cut xl.meta on one drive", &[(Damage::CutMeta, &[0])]),
     ("garbage on two drives", &[(Damage::GarbleMeta, &[0, 1])]),
     ("trailing bytes on one drive", &[(Damage::AppendToMeta, &[0])]),
@@ -37,7 +37,7 @@ fn apply(cluster: &Cluster, plan: Plan) {
     }
 }
 
-async fn prepared(cluster: &Cluster, plan: Plan) {
+pub(crate) async fn prepared(cluster: &Cluster, plan: Plan) {
     set_up(cluster).await;
     apply(cluster, plan);
 }

@@ -34,7 +34,7 @@ mod ws_writer;
 
 pub use grid_err::GridErr;
 pub use grid_log::err_disconnected;
-pub(crate) use grid_log::{grid_log_if, grid_log_once_if, new_connection, unix_nano_now};
+pub(crate) use grid_log::{grid_log_if, grid_log_once_if, new_connection, peer_went_away, unix_nano_now};
 pub use map_of::MapOf;
 pub use wait_group::WaitGroup;
 pub(crate) use conn_handle::ConnHandle;

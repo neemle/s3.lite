@@ -108,8 +108,12 @@ pub fn new_single_handler<Req: RoundTripper, Resp: RoundTripper>(handler_id: Han
 
 // The request as trace parameter on the context of the call.
 pub(super) fn with_trace_param<Req: RoundTripper>(ctx: Ctx, request: &Req) -> Ctx {
+    // (only the thin part is generic: one body for every kind of request)
+    trace_param_of(ctx, request, std::any::type_name::<Req>())
+}
+
+fn trace_param_of(ctx: Ctx, req_any: &dyn Any, type_name: &str) -> Ctx {
     // switch any(req).(type)
-    let req_any: &dyn Any = request;
     if let Some(map) = req_any.downcast_ref::<MSS>() {
         return ctx.with_value(TraceParam::MSS(map.clone()));
     }
@@ -120,7 +124,7 @@ pub(super) fn with_trace_param<Req: RoundTripper>(ctx: Ctx, request: &Req) -> Ct
         // do not need to trace nopayload and bytes payload
         return ctx;
     }
-    ctx.with_value(TraceParam::String(format!("type={}", std::any::type_name::<Req>())))
+    ctx.with_value(TraceParam::String(format!("type={type_name}")))
 }
 
 // NewStream creates a typed handler that can provide Marshal/Unmarshal.

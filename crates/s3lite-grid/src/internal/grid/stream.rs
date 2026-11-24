@@ -6,6 +6,7 @@ use crate::internal::grid::muxclient::{Response, StreamError};
 use crate::prelude::{Error, Result};
 
 use s3lite_errkit::Shared;
+use futures::future::BoxFuture;
 use tokio::sync::mpsc;
 
 
@@ -33,15 +34,20 @@ impl Stream {
     // Results returns the results from the remote server one by one.
     // If any error is returned by the callback, the stream will be canceled.
     // If the context is canceled, the stream will be canceled.
-    pub async fn results(&mut self, mut next: impl FnMut(Vec<u8>) -> Result<()>) -> Result<()> {
+    pub async fn results(&mut self, mut next: impl FnMut(Vec<u8>) -> Result<()> + Send) -> Result<()> {
         self.results_async(move |bytes: Vec<u8>| std::future::ready(next(bytes))).await
     }
 
     // ResultsAsync is Results with an async per-response callback (awaited between responses, so the callback can
     // apply backpressure or await channel sends without blocking a runtime thread).
-    pub async fn results_async<Fut: std::future::Future<Output = Result<()>>>(&mut self, mut next: impl FnMut(Vec<u8>) -> Fut) -> Result<()> {
+    pub async fn results_async<'a, Fut: std::future::Future<Output = Result<()>> + Send + 'a>(&mut self, mut next: impl FnMut(Vec<u8>) -> Fut + Send + 'a) -> Result<()> {
+        // (only the thin part is generic: one body for every kind of callback)
+        self.deliver_all(&mut move |bytes: Vec<u8>| -> BoxFuture<'a, Result<()>> { Box::pin(next(bytes)) }).await
+    }
+
+    async fn deliver_all<'a>(&mut self, next: &mut (dyn FnMut(Vec<u8>) -> BoxFuture<'a, Result<()>> + Send + 'a)) -> Result<()> {
         let mut done = false;
-        let res = self.deliver_responses(&mut next, &mut done).await;
+        let res = self.deliver_responses(next, &mut done).await;
         // defer func()
         self.ctx.cancel_with_cause(res.as_ref().err().map(Shared::error));
 
@@ -53,9 +59,9 @@ impl Stream {
     }
 
     // Calls `next` for every response until the stream ends (`done` is set when the response channel closed).
-    async fn deliver_responses<Fut: std::future::Future<Output = Result<()>>>(
+    async fn deliver_responses<'a>(
         &mut self,
-        next: &mut impl FnMut(Vec<u8>) -> Fut,
+        next: &mut (dyn FnMut(Vec<u8>) -> BoxFuture<'a, Result<()>> + Send + 'a),
         done: &mut bool,
     ) -> std::result::Result<(), Shared> {
         let mut done_ch = true; // doneCh := s.ctx.Done(); set to nil after EOF
