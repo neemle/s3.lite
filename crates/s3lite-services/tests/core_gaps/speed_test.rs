@@ -59,3 +59,24 @@ async fn a_download_that_the_server_has_no_more_is_skipped_and_one_that_fails_is
     run.download_worker(&phase, &core, options, 0).await;
     assert!(!run.failure.lock().is_empty(), "the failure of the server is the failure of the test");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_retention_of_an_object_is_asked_of_the_target_by_its_client() {
+    let server = HttpServer::start(|_, _| Resp::empty(404));
+    let target = TargetClient {
+        client: core_of(&server).client,
+        health_check_duration: Duration::from_secs(1),
+        bucket: "target".to_string(),
+        replicate_sync: false,
+        storage_class: String::new(),
+        disable_proxy: false,
+        arn: "arn:aws:iam::123:role/target".to_string(),
+        reset_id: String::new(),
+        endpoint: server.base(),
+        secure: false,
+    };
+
+    let asked = ObjectRetentionGetter::get_object_retention(&target, &Ctx::background(), "target", "object", "").await;
+
+    assert!(asked.is_err(), "the target has no such object");
+}

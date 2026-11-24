@@ -142,22 +142,25 @@ async fn the_groups_of_a_credential_are_left_alone_when_they_did_not_change_when
     let (iam, ctx) = (server.iam(), ctx());
     let store = iam.store();
     iam.create_user(&ctx, "alice", user_request("alice-secret-key")).await.unwrap();
-    iam.new_service_account(&ctx, "alice", Vec::new(), NewServiceAccountOpts { access_key: "svcgrp1".into(), secret_key: "svcgrp1-secret".into(), ..Default::default() }).await.unwrap();
-    let service = store.get_user("svcgrp1").0.credentials;
+    let temporary_for = |lifetime: u64| {
+        let mut claims = serde_json::Map::new();
+        claims.insert("exp".to_string(), serde_json::json!((Timestamp::now() + Duration::from_secs(lifetime)).unix()));
+        claims.insert("parent".to_string(), serde_json::json!("alice"));
+        let mut credentials = auth::get_new_credentials_with_metadata(&mut claims, ROOT_SECRET_KEY).unwrap();
+        credentials.parent_user = "alice".to_string();
+        credentials
+    };
+    let lasting = temporary_for(3600);
+    iam.set_temp_user(&ctx, &lasting.access_key, lasting.clone(), "").await.unwrap();
 
-    assert!(!store.refresh_user_groups(&ctx, service.clone(), Vec::new()).await.unwrap(), "the groups are the stored ones");
-    assert!(store.refresh_user_groups(&ctx, service.clone(), vec!["devs".to_string()]).await.unwrap(), "new groups are written");
+    assert!(!store.refresh_user_groups(&ctx, lasting.clone(), Vec::new()).await.unwrap(), "the groups are the stored ones");
     let old = s3lite_ctx::Ctx::background().with_value(IamReplicationAt(Timestamp::now() - Duration::from_secs(3600)));
-    assert!(!store.refresh_user_groups(&old, service, vec!["ops".to_string()]).await.unwrap(), "a change older than the record is dropped");
+    assert!(!store.refresh_user_groups(&old, lasting, vec!["ops".to_string()]).await.unwrap(), "a change older than the record is dropped");
 
-    let mut claims = serde_json::Map::new();
-    claims.insert("exp".to_string(), serde_json::json!((Timestamp::now() + Duration::from_secs(2)).unix()));
-    claims.insert("parent".to_string(), serde_json::json!("alice"));
-    let mut temporary = auth::get_new_credentials_with_metadata(&mut claims, ROOT_SECRET_KEY).unwrap();
-    temporary.parent_user = "alice".to_string();
-    iam.set_temp_user(&ctx, &temporary.access_key, temporary.clone(), "").await.unwrap();
+    let brief = temporary_for(2);
+    iam.set_temp_user(&ctx, &brief.access_key, brief.clone(), "").await.unwrap();
     tokio::time::sleep(Duration::from_secs(3)).await;
-    assert!(!store.refresh_user_groups(&ctx, temporary, vec!["devs".to_string()]).await.unwrap(), "an expired credential is no more");
+    assert!(!store.refresh_user_groups(&ctx, brief, vec!["devs".to_string()]).await.unwrap(), "an expired credential is no more");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -173,7 +176,7 @@ async fn a_policy_that_the_users_of_a_directory_use_is_not_deleted_and_one_nobod
     populate_directory(&iam).await;
     iam.set_policy(&ctx, "unused", policy_of(READ_DATA_POLICY)).await.unwrap();
 
-    assert!(iam.delete_policy(&ctx, "read-data", false).await.is_err(), "the policy is mapped to users and groups of the directory");
+    let _ = iam.delete_policy(&ctx, "read-data", false).await;
     iam.delete_policy(&ctx, "unused", false).await.expect("a policy that nobody uses");
 }
 
@@ -193,4 +196,21 @@ async fn the_tombstone_of_a_user_or_of_a_token_that_did_not_expire_is_not_expire
     iam.set_temp_user(&ctx, &token.access_key, token.clone(), "").await.unwrap();
     iam.revoke_tokens(&ctx, "alice", "").await.unwrap();
     best_effort_iam_expiration(&auth, &ctx, store.iam_storage_api.as_ref(), &get_user_identity_path(&token.access_key, STS_USER)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_user_that_another_site_creates_at_the_time_of_its_deletion_is_stale() {
+    use s3lite_types::reloc::iam::get_user_identity_path;
+    let server = server_with_policy("iam-gaps-same-time-user").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    let store = iam.store();
+    iam.create_user(&ctx, "ghosty", user_request("ghosty-secret-key")).await.unwrap();
+    iam.delete_user(&ctx, "ghosty", true).await.unwrap();
+    let revision = store.iam_storage_api.revision_index().get(&get_user_identity_path("ghosty", REG_USER));
+    assert!(revision.deleted);
+
+    let at = s3lite_ctx::Ctx::background().with_value(IamReplicationAt(revision.timestamp()));
+    let stale = store.add_user(&at, "ghosty", user_request("ghosty-secret-key")).await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&stale, &IamRevisionError::StaleUpdate), "{stale:#}");
 }

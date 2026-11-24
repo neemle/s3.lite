@@ -139,3 +139,9 @@ async fn a_client_certificate_that_can_be_read_gives_the_transport_of_the_cloud_
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../s3lite-testkit/fixtures/tls");
     let _transport = new_http_transport_with_client_certs(app().host_ports(), &format!("{dir}/leaf.crt"), &format!("{dir}/leaf.p8")).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_metadata_of_a_bucket_that_is_not_there_is_no_guard_for_a_delete() {
+    let server = s3lite_testkit::services_server::TestServer::start("core-delete-metadata").await;
+    assert!(check_bucket_delete_metadata(&server.app.buckets, "no-such-bucket").await.is_err());
+}
