@@ -404,3 +404,36 @@ async fn the_policies_a_batch_job_is_judged_by_follow_from_its_submitter_its_rol
     let user = BatchJobPrincipal { access_key: "plain".into(), ..Default::default() };
     assert!(judged(user, request(&[]), true).await.unwrap().0.is_some());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_node_of_a_cluster_logs_its_first_load_and_tells_the_peers_of_a_group_and_a_service_account_by_its_handle() {
+    let server = TestServer::start("edges-cluster").await;
+    server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.iam().load(&ctx(), true).await.unwrap();
+
+    let handle = server.app.iam.iam_sys.read().clone().unwrap();
+    handle.notify_for_group(&ctx(), "some-group").await;
+    handle.notify_for_service_account(&ctx(), "some-account").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_batch_job_reads_the_policies_the_cache_lacks_from_the_storage_and_stops_at_one_it_cannot_read() {
+    let server = server_with_unusable_policies("edges-batch-lazy").await;
+    let iam = server.iam();
+    let ctx = ctx();
+    let document = PolicyDoc { version: 1, policy: policy_of(READ_DATA_POLICY), ..Default::default() };
+    store_record(&server, "config/iam/policies/late/policy.json", &serde_json::to_vec(&document).unwrap()).await;
+    iam.create_user(&ctx, "late-user", user_request("late-user-secret")).await.unwrap();
+    map_user(&server, "late-user", "late").await;
+    let snapshot = iam.store().batch_snapshot(&ctx).await;
+    let judged = |user: &'static str| {
+        let (iam, snapshot) = (iam.clone(), &snapshot);
+        async move { iam.batch_local_policies(&BatchJobPrincipal { access_key: user.into(), ..Default::default() }, &get_object(user, "data", "x"), true, Some(snapshot)).await }
+    };
+
+    let late = judged("late-user").await.unwrap().0.unwrap();
+    assert!(late.is_allowed(&get_object("late-user", "data", "x")), "the policy was read from the storage");
+    let ghost = judged("ghost-user").await.unwrap().0.unwrap();
+    assert!(!ghost.is_allowed(&get_object("ghost-user", "data", "x")), "a policy that is confirmed absent takes no part");
+    assert!(judged("broken-user").await.is_err(), "a policy that cannot be read could hide a deny");
+}

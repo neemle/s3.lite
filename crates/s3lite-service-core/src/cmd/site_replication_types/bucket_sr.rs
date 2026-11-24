@@ -144,10 +144,7 @@ pub fn wrap_sr_err(err: impl Into<anyhow::Error>) -> SRError {
 pub async fn load_site_resync_metadata(obj_api: &Arc<dyn ObjectLayer>, deployment_id: &str) -> Result<SiteResyncStatus> {
     let mut status = SiteResyncStatus::default();
     let data = read_config(&GLOBAL_CONTEXT, obj_api, &get_sr_resync_file_path(deployment_id)).await?;
-    if data.is_empty() {
-        // Seems to be empty.
-        return Ok(status);
-    }
+    // (an empty record is no record: read_config reports it as not found)
     if data.len() <= 4 {
         return Err(anyhow!("site resync: no data"));
     }
