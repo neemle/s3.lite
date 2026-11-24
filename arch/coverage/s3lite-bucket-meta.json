@@ -4,21 +4,21 @@
  "gate": null,
  "lines": {
   "covered": 724,
-  "total": 765,
-  "percent": 94.6405,
-  "uncovered": 41
+  "total": 743,
+  "percent": 97.4428,
+  "uncovered": 19
  },
  "functions": {
   "covered": 188,
-  "total": 201,
-  "percent": 93.5323,
-  "uncovered": 13
+  "total": 191,
+  "percent": 98.4293,
+  "uncovered": 3
  },
  "regions": {
-  "covered": 1060,
-  "total": 1128,
-  "percent": 93.9716,
-  "uncovered": 68
+  "covered": 1063,
+  "total": 1104,
+  "percent": 96.2862,
+  "uncovered": 41
  },
  "branches": {
   "covered": 105,
@@ -72,7 +72,7 @@
   "crates/s3lite-bucket-meta/src/lowered/bucket_metadata_sys_config.rs": {
    "lines": [134, 136],
    "functions": [43, 44],
-   "regions": [226, 237],
+   "regions": [229, 237],
    "branches": [21, 22]
   },
   "crates/s3lite-bucket-meta/src/lowered/bucket_metadata_sys_load.rs": {
@@ -130,16 +130,16 @@
    "branches": [2, 2]
   },
   "crates/s3lite-bucket-meta/src/ports_impl.rs": {
-   "lines": [87, 110],
-   "functions": [39, 50],
-   "regions": [92, 117],
+   "lines": [87, 88],
+   "functions": [39, 40],
+   "regions": [92, 93],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 3,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }

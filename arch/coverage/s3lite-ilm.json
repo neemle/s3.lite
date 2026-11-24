@@ -3,28 +3,28 @@
  "crate": "s3lite-ilm",
  "gate": null,
  "lines": {
-  "covered": 928,
+  "covered": 943,
   "total": 950,
-  "percent": 97.6842,
-  "uncovered": 22
+  "percent": 99.2632,
+  "uncovered": 7
  },
  "functions": {
-  "covered": 157,
+  "covered": 160,
   "total": 160,
-  "percent": 98.125,
-  "uncovered": 3
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 1325,
+  "covered": 1351,
   "total": 1362,
-  "percent": 97.2834,
-  "uncovered": 37
+  "percent": 99.1924,
+  "uncovered": 11
  },
  "branches": {
-  "covered": 208,
+  "covered": 216,
   "total": 230,
-  "percent": 90.4348,
-  "uncovered": 22
+  "percent": 93.913,
+  "uncovered": 14
  },
  "files": {
   "crates/s3lite-ilm/src/bucket_lifecycle/expiry_transition.rs": {
@@ -46,28 +46,28 @@
    "branches": [6, 6]
   },
   "crates/s3lite-ilm/src/ilm_ports.rs": {
-   "lines": [56, 57],
-   "functions": [19, 20],
-   "regions": [59, 60],
+   "lines": [57, 57],
+   "functions": [20, 20],
+   "regions": [60, 60],
    "branches": [0, 0]
   },
   "crates/s3lite-ilm/src/lifecycle_actions/apply_expiry.rs": {
-   "lines": [64, 69],
+   "lines": [69, 69],
    "functions": [14, 14],
-   "regions": [105, 113],
-   "branches": [21, 24]
+   "regions": [113, 113],
+   "branches": [24, 24]
   },
   "crates/s3lite-ilm/src/lifecycle_actions/constants.rs": {
-   "lines": [0, 1],
-   "functions": [0, 1],
-   "regions": [0, 2],
+   "lines": [1, 1],
+   "functions": [1, 1],
+   "regions": [2, 2],
    "branches": [0, 0]
   },
   "crates/s3lite-ilm/src/lifecycle_actions/non_transitioned_expiry.rs": {
-   "lines": [119, 122],
+   "lines": [118, 122],
    "functions": [13, 13],
-   "regions": [202, 206],
-   "branches": [26, 30]
+   "regions": [199, 206],
+   "branches": [25, 30]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_disabled.rs": {
    "lines": [93, 93],
@@ -88,10 +88,10 @@
    "branches": [6, 6]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_enqueue_transition_immediate/transitioned_expiry.rs": {
-   "lines": [75, 79],
+   "lines": [78, 79],
    "functions": [8, 8],
-   "regions": [109, 115],
-   "branches": [23, 26]
+   "regions": [114, 115],
+   "branches": [25, 26]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_enqueue_transition_immediate/transitioned_object_read.rs": {
    "lines": [21, 22],
@@ -100,16 +100,16 @@
    "branches": [2, 4]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_impl_expiry_state/expiry_state_impls.rs": {
-   "lines": [86, 92],
-   "functions": [16, 17],
-   "regions": [142, 156],
-   "branches": [28, 32]
+   "lines": [92, 92],
+   "functions": [17, 17],
+   "regions": [155, 156],
+   "branches": [30, 32]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_impl_expiry_state/transition_state.rs": {
    "lines": [101, 102],
    "functions": [19, 19],
    "regions": [138, 139],
-   "branches": [27, 30]
+   "branches": [29, 30]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_incomplete.rs": {
    "lines": [69, 69],
@@ -133,7 +133,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 4,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }

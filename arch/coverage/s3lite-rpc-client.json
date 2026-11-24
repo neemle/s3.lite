@@ -3,28 +3,28 @@
  "crate": "s3lite-rpc-client",
  "gate": null,
  "lines": {
-  "covered": 2604,
-  "total": 2642,
-  "percent": 98.5617,
-  "uncovered": 38
+  "covered": 2559,
+  "total": 2560,
+  "percent": 99.9609,
+  "uncovered": 1
  },
  "functions": {
-  "covered": 588,
-  "total": 593,
-  "percent": 99.1568,
-  "uncovered": 5
+  "covered": 601,
+  "total": 601,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 3617,
-  "total": 3705,
-  "percent": 97.6248,
-  "uncovered": 88
+  "covered": 3567,
+  "total": 3568,
+  "percent": 99.972,
+  "uncovered": 1
  },
  "branches": {
-  "covered": 200,
-  "total": 214,
-  "percent": 93.4579,
-  "uncovered": 14
+  "covered": 194,
+  "total": 194,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-rpc-client/src/cmd/lock_rest_client.rs": {
@@ -46,27 +46,27 @@
    "branches": [0, 0]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_rest_client/peer_rest.rs": {
-   "lines": [119, 120],
-   "functions": [20, 20],
-   "regions": [157, 160],
+   "lines": [120, 120],
+   "functions": [21, 21],
+   "regions": [152, 152],
    "branches": [20, 20]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_rest_client/peer_rest_client.rs": {
-   "lines": [201, 202],
+   "lines": [200, 200],
    "functions": [51, 51],
-   "regions": [311, 315],
-   "branches": [9, 12]
+   "regions": [314, 314],
+   "branches": [10, 10]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_rest_client/peer_rest_client_load_reload.rs": {
-   "lines": [150, 153],
+   "lines": [150, 150],
    "functions": [32, 32],
-   "regions": [225, 230],
+   "regions": [225, 225],
    "branches": [18, 18]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_rest_client/peer_rest_client_monitor_drive.rs": {
-   "lines": [70, 70],
+   "lines": [69, 70],
    "functions": [11, 11],
-   "regions": [101, 102],
+   "regions": [100, 101],
    "branches": [6, 6]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_s3_client/heal_peer.rs": {
@@ -106,21 +106,21 @@
    "branches": [0, 0]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/restore_msgp.rs": {
-   "lines": [162, 167],
-   "functions": [33, 33],
-   "regions": [191, 200],
-   "branches": [29, 32]
+   "lines": [143, 143],
+   "functions": [30, 30],
+   "regions": [166, 166],
+   "branches": [26, 26]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/storage_erase.rs": {
-   "lines": [70, 73],
-   "functions": [13, 15],
-   "regions": [93, 100],
+   "lines": [73, 73],
+   "functions": [15, 15],
+   "regions": [100, 100],
    "branches": [6, 6]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/storage_resp_body.rs": {
-   "lines": [9, 10],
-   "functions": [2, 2],
-   "regions": [10, 11],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [10, 10],
    "branches": [0, 0]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/storage_rest_client.rs": {
@@ -130,33 +130,33 @@
    "branches": [0, 0]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/storage_rest_client_is_get.rs": {
-   "lines": [179, 181],
-   "functions": [41, 41],
-   "regions": [242, 245],
+   "lines": [183, 183],
+   "functions": [43, 43],
+   "regions": [246, 246],
    "branches": [12, 12]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/storage_rest_client_read.rs": {
-   "lines": [183, 186],
-   "functions": [22, 22],
-   "regions": [252, 256],
+   "lines": [174, 174],
+   "functions": [23, 23],
+   "regions": [242, 242],
    "branches": [10, 10]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/storage_rest_client_read_rename.rs": {
-   "lines": [120, 121],
-   "functions": [17, 18],
-   "regions": [174, 184],
+   "lines": [99, 99],
+   "functions": [19, 19],
+   "regions": [145, 145],
    "branches": [0, 0]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/storage_rest_client_write_update.rs": {
-   "lines": [121, 122],
+   "lines": [122, 122],
    "functions": [13, 13],
-   "regions": [113, 114],
+   "regions": [114, 114],
    "branches": [2, 2]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/sync_req_body.rs": {
-   "lines": [4, 7],
-   "functions": [1, 2],
-   "regions": [5, 8],
+   "lines": [7, 7],
+   "functions": [2, 2],
+   "regions": [8, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/values.rs": {
@@ -172,40 +172,40 @@
    "branches": [0, 0]
   },
   "crates/s3lite-rpc-client/src/gob.rs": {
-   "lines": [46, 51],
-   "functions": [8, 9],
-   "regions": [58, 70],
-   "branches": [12, 16]
+   "lines": [67, 67],
+   "functions": [18, 18],
+   "regions": [89, 89],
+   "branches": [12, 12]
   },
   "crates/s3lite-rpc-client/src/gob/wire/cursor.rs": {
    "lines": [127, 127],
    "functions": [21, 21],
-   "regions": [173, 173],
-   "branches": [11, 12]
+   "regions": [172, 172],
+   "branches": [10, 10]
   },
   "crates/s3lite-rpc-client/src/gob/wire/decoder.rs": {
    "lines": [54, 54],
    "functions": [6, 6],
-   "regions": [98, 100],
+   "regions": [100, 100],
    "branches": [6, 6]
   },
   "crates/s3lite-rpc-client/src/gob/wire/encoder.rs": {
    "lines": [64, 64],
    "functions": [10, 10],
-   "regions": [108, 109],
+   "regions": [108, 108],
    "branches": [6, 6]
   },
   "crates/s3lite-rpc-client/src/gob/wire/put_result.rs": {
-   "lines": [206, 213],
-   "functions": [38, 38],
-   "regions": [308, 319],
-   "branches": [18, 20]
+   "lines": [189, 189],
+   "functions": [29, 29],
+   "regions": [287, 287],
+   "branches": [16, 16]
   },
   "crates/s3lite-rpc-client/src/gob/wire/val_json.rs": {
-   "lines": [70, 72],
-   "functions": [19, 19],
-   "regions": [98, 108],
-   "branches": [1, 2]
+   "lines": [60, 60],
+   "functions": [24, 24],
+   "regions": [88, 88],
+   "branches": [0, 0]
   },
   "crates/s3lite-rpc-client/src/logging.rs": {
    "lines": [13, 13],
@@ -216,14 +216,14 @@
   "crates/s3lite-rpc-client/src/restore_capability.rs": {
    "lines": [83, 83],
    "functions": [19, 19],
-   "regions": [115, 116],
+   "regions": [116, 116],
    "branches": [18, 18]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 6,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }
