@@ -208,11 +208,11 @@ impl NotificationSys {
             Box::pin(async move { Some(client.get_last_day_tier_stats(&ctx).await) })
         }).await;
         let mut merged = self.deps.lifecycle_services.transition_state_now().unwrap().get_daily_all_tier_stats();
-        for (index, reply) in replies.into_iter().enumerate() {
+        // A peer whose query never ended with a reply (its task was lost) has none to merge.
+        for (index, reply) in replies.into_iter().enumerate().filter_map(|(index, reply)| reply.map(|reply| (index, reply))) {
             match reply {
-                None => {}
-                Some(Ok(stats)) => merged.merge(&stats),
-                Some(Err(error)) => peers_log_once_if(ctx, Some(&anyhow!("failed to fetch last day tier stats: {error}")), &self.peer_clients[index].host.string(), &[]),
+                Ok(stats) => merged.merge(&stats),
+                Err(error) => peers_log_once_if(ctx, Some(&anyhow!("failed to fetch last day tier stats: {error}")), &self.peer_clients[index].host.string(), &[]),
             }
         }
         merged

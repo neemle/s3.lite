@@ -8,6 +8,7 @@ use s3lite_services::cmd::*;
 use s3lite_types::cmd::{BucketStats, BucketStatsMap, Endpoint, EndpointServerPools, Endpoints, PoolEndpoints};
 use s3lite_services::internal::bucket::bandwidth::{BucketBandwidthReport, BucketOptions, Details};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// The first peer answers with an address of its own; the second has no handler, so the query to it fails.
 macro_rules! node_query_test {
@@ -222,4 +223,69 @@ async fn a_node_whose_object_layer_is_not_up_reports_its_own_drives_as_offline_a
     assert_eq!(properties.state, admin_types::ITEM_INITIALIZING.to_string(), "the node is still starting");
     assert_eq!(properties.disks.iter().map(|disk| disk.disk_index).collect::<Vec<_>>(), vec![0, 2], "only its own drives, all offline");
     assert!(properties.disks.iter().all(|disk| disk.state == admin_types::ITEM_OFFLINE.to_string()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_storage_of_the_cluster_is_the_drives_of_the_peers_and_the_node_and_a_silent_peer_is_offline() {
+    let cluster = Cluster::start("q-storage", 2).await;
+    let addresses = cluster.addresses();
+    let remote = |host: &str| Endpoint { url: s3lite_urlkit::URL { scheme: "http".to_string(), host: host.to_string(), path: "/data/0".to_string(), ..Default::default() }, is_local: false, pool_idx: 1, set_idx: 0, disk_idx: 0 };
+    let remote_pool = PoolEndpoints { endpoints: Endpoints(vec![remote(&addresses[1])]), ..Default::default() };
+    cluster.server.app.cells.rt.endpoints.write().0.push(remote_pool);
+    cluster.answer(0, &LOCAL_STORAGE_INFO_RPC, "storage", |_| {
+        let info = admin_types::StorageInfo { disks: vec![admin_types::Disk { endpoint: "reported-by-peer-0".to_string(), ..Default::default() }], ..Default::default() };
+        Ok(ADMIN_TYPES_STORAGE_INFO.new_json_with(Box::new(info)))
+    });
+    // the second peer has no handler: its drives are the offline ones of its endpoints
+
+    let info = cluster.sys().storage_info(&ctx(), &*cluster.server.objects(), false).await;
+
+    let endpoints: Vec<String> = info.disks.iter().map(|disk| disk.endpoint.clone()).collect();
+    assert!(endpoints.contains(&"reported-by-peer-0".to_string()), "{endpoints:?}");
+    assert!(info.disks.iter().any(|disk| disk.state == admin_types::ITEM_OFFLINE.to_string()), "the peer that did not answer");
+    assert!(info.disks.len() > 2, "and the drives of the node itself");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_is_hashed_to_the_client_of_a_peer_or_to_none_for_the_node_and_the_peers_are_counted() {
+    let cluster = Cluster::start("q-hash", 2).await;
+    let sys = cluster.sys();
+    let owners: Vec<bool> = (0..32).map(|index| sys.rest_client_from_hash(&format!("bucket/prefix-{index}")).is_some()).collect();
+    assert!(owners.iter().any(|owned| *owned) && owners.iter().any(|owned| !*owned), "some names are the node's own, others a peer's");
+    assert_eq!(sys.rest_client_from_hash("same").map(|client| Arc::as_ptr(&client)), sys.rest_client_from_hash("same").map(|client| Arc::as_ptr(&client)), "the same name, the same owner");
+    let (online, offline) = sys.get_peer_online_count();
+    assert_eq!(online + offline, 3, "the node and its two peers");
+    assert!(online >= 1, "the node counts itself");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_the_rebalance_asks_the_peers_whether_or_not_the_node_has_pools_of_its_own() {
+    let cluster = Cluster::start("q-rebalance", 1).await;
+    *cluster.server.app.infra.pools.write() = None;
+    cluster.sys().stop_rebalance(&ctx()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_to_the_peers_that_was_canceled_while_it_failed_is_not_retried_and_its_failure_is_not_logged() {
+    let cluster = Cluster::start("q-canceled", 1).await;
+    // the peer refuses and the caller gives up meanwhile: with the retries of a broadcast (three attempts) and with one attempt
+    let broadcast = ctx().child();
+    let token = broadcast.clone();
+    cluster.answer(0, &RELOAD_SITE_REPLICATION_CONFIG_RPC, "site-reload", move |_| {
+        token.cancel();
+        Err("config is locked".to_string())
+    });
+    let outcomes = cluster.sys().reload_site_replication_config(&broadcast).await;
+    assert!(outcomes[0].is_some(), "the refusal is the outcome of the peer");
+    assert_eq!(cluster.calls_of("site-reload").len(), 1, "a canceled call is not asked again");
+
+    let listing = ctx().child();
+    let token = listing.clone();
+    cluster.answer(0, &GET_LOCKS_RPC, "locks", move |_| {
+        token.cancel();
+        Err("busy".to_string())
+    });
+    let locks = cluster.sys().get_locks(&listing, "node").await;
+    assert_eq!(locks.len(), 2, "the peer and the node");
+    assert!(locks[0].is_none(), "the peer is a gap");
 }

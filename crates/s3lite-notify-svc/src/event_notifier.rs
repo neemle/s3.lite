@@ -1,9 +1,8 @@
 //! The bucket event notifier: the notification targets, the notification rules of the buckets and the delivery of an event along them.
 use s3lite_service_core::cmd::{
-    AppState, BucketMetadata, EventArgs, HostPorts, NotificationRules, NotificationTargets, internal_log_if,
+    AppState, BucketMetadata, EventArgs, HostPorts, NotificationRules, NotificationTargets,
 };
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
 use std::sync::Arc;
 use anyhow::Result;
@@ -62,12 +61,8 @@ impl NotificationRules for EventNotifier {
         let region = self.host.site.snapshot().region();
         let mut config = (**config).clone();
         config.set_region(&region);
-        if let Err(error) = config.ensure_valid(&region, &self.target_list) {
-            // TODO(port): err.(*event.ErrARNNotFound) type assertion
-            if s3lite_errkit::find::<_, event::ErrARNNotFound>(&error).is_none() {
-                internal_log_if(&GLOBAL_CONTEXT, &error, &[]);
-            }
-        }
+        // `set_region` made the region of every ARN the region of the site, so what `ensure_valid` can still refuse is an
+        // unknown target (`ErrARNNotFound`), which the rules tolerate: the target may come up later.
         self.add_rules_map(bucket, config.to_rules_map());
     }
 

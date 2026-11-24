@@ -80,7 +80,7 @@ pub(super) async fn get_replication_mrf(self: Arc<Self>, rest_request: RestReq) 
         self.valid(&rest_request)?;
         let bucket_name = rest_request.form(PEER_REST_BUCKET);
         let pool = self.app.repl.pool().await.expect("the replication pool is set once by the boot, with a value");
-        let mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await.expect("the backlog of a pool loads, an unreadable file is an empty backlog");
+        let mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await;
         let (sender, receiver) = tokio::sync::mpsc::channel::<bytes::Bytes>(8);
         tokio::spawn(encode_mrf_entries(mrf, sender));
         Ok(Response::new(receiver_body(receiver)))

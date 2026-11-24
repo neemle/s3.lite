@@ -70,7 +70,7 @@ async fn the_failed_objects_a_node_saved_are_healed_from_its_file_and_an_object_
     let entries: HashMap<String, MRFReplicateEntry> = HashMap::from([entry("failed", &info.version_id), entry("gone", "00000000-0000-4000-8000-0000000000aa")]);
 
     pool.save_mrf_entries(&ctx, &entries).await;
-    pool.queue_mrf_heal().await.expect("the file is read");
+    pool.queue_mrf_heal().await;
     for _ in 0..400 {
         if bed.remote.latest("failed").is_some() {
             break;
@@ -79,5 +79,5 @@ async fn the_failed_objects_a_node_saved_are_healed_from_its_file_and_an_object_
     }
     assert_eq!(bed.remote.latest("failed").expect("the object was healed").data, b"data");
     assert!(bed.remote.latest("gone").is_none(), "an object that is not there is not replicated");
-    assert!(pool.load_mrf().await.expect("no file is no failure").entries.is_empty(), "the file is deleted once it is read");
+    assert!(pool.load_mrf().await.entries.is_empty(), "the file is deleted once it is read");
 }

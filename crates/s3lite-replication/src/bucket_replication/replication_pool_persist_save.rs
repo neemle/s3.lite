@@ -58,7 +58,7 @@ impl ReplicationPool {
 
         // queue all entries for healing before overwriting the node mrf file
         if !context_canceled(&self.ctx) {
-            let _ = self.queue_mrf_heal().await;
+            self.queue_mrf_heal().await;
         }
 
         self.save_mrf_entries(&self.ctx, entries).await;
@@ -136,7 +136,8 @@ impl ReplicationPool {
     }
 
     /// load mrf entries from disk
-    pub async fn load_mrf(&self) -> Result<MRFReplicateEntries> {
+    /// An unreadable file is an empty backlog, so this cannot fail.
+    pub async fn load_mrf(&self) -> MRFReplicateEntries {
         let local_drives = self.app.infra.drives.snapshot();
         let (meta_dir, file_path) = self.mrf_location();
 
@@ -150,10 +151,10 @@ impl ReplicationPool {
 
             // finally delete the file after processing mrf entries
             let _ = local_drive.delete(&self.ctx, meta_dir, file_path, DeleteOptions::default()).await;
-            return Ok(entries);
+            return entries;
         }
 
-        Ok(MRFReplicateEntries::default())
+        MRFReplicateEntries::default()
     }
 
     /// Reads the file of the failed objects: a header of the format and the version, then the entries.
@@ -211,17 +212,14 @@ impl ReplicationPool {
     }
 
     pub(super) async fn heal_mrf_logged(self: &Arc<Self>) {
-        if let Err(err) = self.queue_mrf_heal().await
-            && !os_is_not_exist(&err) {
-                repl_log_if(&self.ctx, err, &[]);
-            }
+        self.queue_mrf_heal().await;
     }
 
     /// process sends error logs to the heal channel for an attempt to heal replication.
-    pub async fn queue_mrf_heal(self: &Arc<Self>) -> Result<()> {
+    pub async fn queue_mrf_heal(self: &Arc<Self>) {
         let _g = self.mrf_mu.lock().await;
 
-        let mrf_rec = self.load_mrf().await?;
+        let mrf_rec = self.load_mrf().await;
 
         // queue replication heal in a goroutine to avoid holding up mrf save routine
         let pool = self.clone();
@@ -230,8 +228,6 @@ impl ReplicationPool {
                 pool.heal_mrf_entry(version_id, entry).await;
             }
         });
-
-        Ok(())
     }
 
     pub(super) async fn heal_mrf_entry(&self, version_id: &str, entry: &MRFReplicateEntry) {

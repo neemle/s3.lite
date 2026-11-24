@@ -20,10 +20,8 @@ pub(super) struct PeerCall {
 }
 
 impl PeerCall {
-pub(super) async fn run<F>(&self, call: F)
-    where
-        F: Fn() -> BoxFuture<'static, Result<()>>,
-    {
+/// Not generic over the call (one instance of this loop, whatever the fan-out that makes the call).
+    pub(super) async fn run(&self, call: &(dyn Fn() -> BoxFuture<'static, Result<()>> + Send + Sync)) {
         let mut random = rand::rngs::StdRng::from_rng(&mut rand::rng());
         // defer g.workers.Give()
         self.errs.lock()[self.index] = NotificationPeerErr { host: self.address.clone(), err: None };

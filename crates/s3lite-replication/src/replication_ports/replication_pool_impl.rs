@@ -38,7 +38,7 @@ impl ReplicationResync for ReplicationPool {
 
 #[async_trait::async_trait]
 impl ReplicationBacklog for ReplicationPool {
-    async fn get_mrf(&self, ctx: &Ctx, bucket: &str) -> Result<tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>> {
+    async fn get_mrf(&self, ctx: &Ctx, bucket: &str) -> tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF> {
         ReplicationPool::get_mrf(self, ctx, bucket).await
     }
 }

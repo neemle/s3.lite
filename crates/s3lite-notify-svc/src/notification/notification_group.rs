@@ -41,6 +41,6 @@ impl NotificationGroup {
     {
         self.workers.take().await;
         let peer_call = PeerCall { workers: self.workers.clone(), errs: self.errs.clone(), attempts: self.retry_count, ctx: ctx.clone(), index, address };
-        tokio::spawn(async move { peer_call.run(call).await });
+        tokio::spawn(async move { peer_call.run(&call).await });
     }
 }

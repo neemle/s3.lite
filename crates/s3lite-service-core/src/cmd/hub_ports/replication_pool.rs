@@ -30,7 +30,7 @@ pub trait ReplicationResync: Send + Sync {
 /// The backlog of failed replications (MRF) of this node.
 #[async_trait::async_trait]
 pub trait ReplicationBacklog: Send + Sync {
-    async fn get_mrf(&self, ctx: &Ctx, bucket: &str) -> Result<tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>>;
+    async fn get_mrf(&self, ctx: &Ctx, bucket: &str) -> tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>;
 }
 
 /// The size of the worker pools (follows the API configuration).

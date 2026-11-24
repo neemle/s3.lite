@@ -158,9 +158,7 @@ pub(super) async fn local_replication_mrf(repl: &'static ReplState, rt: HostPort
     if node != "all" && node != rt.node.local_node_name().as_str() {
         return;
     }
-    let Ok(mut mrf) = repl.replication_pool.get_value().await.unwrap().get_mrf(&ctx, &bucket).await else {
-        return;
-    };
+    let mut mrf = repl.replication_pool.get_value().await.unwrap().get_mrf(&ctx, &bucket).await;
     while let Some(entry) = mrf.recv().await {
         tokio::select! {
             _ = ctx.cancelled() => {

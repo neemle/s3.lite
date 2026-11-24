@@ -30,7 +30,7 @@ fn saved(entries: &[(&str, MRFReplicateEntry)]) -> Vec<u8> {
 }
 
 async fn reported(server: &TestServer, bucket: &str) -> Vec<(String, String, String, i32)> {
-    let mut receiver = pool_of(server).get_mrf(&Ctx::background(), bucket).await.expect("the report");
+    let mut receiver = pool_of(server).get_mrf(&Ctx::background(), bucket).await;
     let node = server.app.cells.rt.local_node_name.read().clone();
     let mut rows = Vec::new();
     while let Some(report) = receiver.recv().await {
