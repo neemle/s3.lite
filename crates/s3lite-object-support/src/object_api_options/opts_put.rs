@@ -171,3 +171,7 @@ pub fn complete_multipart_opts(ctx: &Ctx, request_head: &ReqHead, bucket: &str, 
     }
     Ok(options)
 }
+
+#[cfg(test)]
+#[path = "opts_put_tests.rs"]
+mod tests;

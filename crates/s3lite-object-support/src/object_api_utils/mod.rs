@@ -47,3 +47,6 @@ pub use s3lite_types::reloc::readers::seal_e_tag_fn;
 
 #[cfg(not(target_arch = "x86_64"))]
 use compress_options::{platform_compress_options};
+
+#[cfg(test)]
+mod compress_stream_tests;
