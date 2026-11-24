@@ -233,15 +233,6 @@ pub async fn encrypt_bucket_targets(&self, metadata: &mut BucketMetadata, data: 
         Ok(Some(updated_at))
     }
 
-pub async fn save(&self, ctx: &Ctx, mut metadata: BucketMetadata) -> Result<()> {
-        let obj_api = self.object_layer_for(&metadata.name)?;
-
-        self.save_metadata(ctx, &obj_api, &mut metadata).await?;
-
-        self.notify.notification_sys.load_bucket_metadata(&bg_context(ctx), &metadata.name).await; // Do not use caller context here
-        Ok(())
-    }
-
 // saveMetadata persists and publishes metadata locally. Callers performing a
     // read-modify-write must hold metadata.lock and release it before peer fan-out.
     pub async fn save_metadata(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata) -> Result<()> {
