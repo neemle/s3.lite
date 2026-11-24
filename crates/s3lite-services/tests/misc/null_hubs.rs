@@ -2,7 +2,6 @@
 //! of an API configuration that nobody changed. Each answer is the neutral one of its call: nothing to do, nothing found, or
 //! the refusal that says so.
 use s3lite_ctx::Ctx;
-use s3lite_services::admin_types;
 use s3lite_services::cmd::*;
 use s3lite_testkit::services_server::TestServer;
 use s3lite_time::Timestamp;
@@ -116,10 +115,20 @@ async fn a_node_without_peers_tells_nobody_and_hears_nothing() {
 }
 
 #[test]
-fn the_settings_of_an_api_configuration_that_was_not_changed_are_the_defaults() {
+fn the_ports_of_an_api_configuration_answer_what_the_configuration_does() {
     let config = ApiConfig::default();
-    let _ = (config.get_requests_pool(), config.get_requests_pool_capacity(), config.get_cluster_deadline(), config.permit_root_access(), config.get_cors_allow_origins());
-    let _ = (config.get_stale_uploads_cleanup_interval(), config.get_stale_uploads_expiry(), config.get_delete_cleanup_interval(), config.get_transition_workers(), config.get_replication_opts());
-    let _ = (config.odirect_enabled(), config.get_list_quorum(), config.is_sync_events_enabled(), config.get_object_max_versions());
-    let _: admin_types::PeerInfo = Default::default();
+    assert_eq!(ApiRequestLimits::get_requests_pool(&config).is_some(), config.get_requests_pool().is_some());
+    assert_eq!(ApiRequestLimits::get_requests_pool_capacity(&config), config.get_requests_pool_capacity());
+    assert_eq!(ApiRequestLimits::get_cluster_deadline(&config), config.get_cluster_deadline());
+    assert_eq!(ApiRequestLimits::permit_root_access(&config), config.permit_root_access());
+    assert_eq!(ApiRequestLimits::get_cors_allow_origins(&config), config.get_cors_allow_origins());
+    assert_eq!(ApiBackgroundSettings::get_stale_uploads_cleanup_interval(&config), config.get_stale_uploads_cleanup_interval());
+    assert_eq!(ApiBackgroundSettings::get_stale_uploads_expiry(&config), config.get_stale_uploads_expiry());
+    assert_eq!(ApiBackgroundSettings::get_delete_cleanup_interval(&config), config.get_delete_cleanup_interval());
+    assert_eq!(ApiBackgroundSettings::get_transition_workers(&config), config.get_transition_workers());
+    assert_eq!(ApiBackgroundSettings::get_replication_opts(&config).max_workers, config.get_replication_opts().max_workers);
+    assert_eq!(ApiStorageSettings::odirect_enabled(&config), config.odirect_enabled());
+    assert_eq!(ApiStorageSettings::get_list_quorum(&config), config.get_list_quorum());
+    assert_eq!(ApiStorageSettings::is_sync_events_enabled(&config), config.is_sync_events_enabled());
+    assert_eq!(ApiStorageSettings::get_object_max_versions(&config), config.get_object_max_versions());
 }

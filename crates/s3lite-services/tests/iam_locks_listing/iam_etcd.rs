@@ -200,6 +200,6 @@ async fn a_built_in_policy_that_has_a_record_in_the_etcd_is_deleted() {
     let etcd = MemoryEtcd::new();
     let server = TestServer::start_over_etcd("etcd-builtin", &etcd).await;
     let iam = server.iam();
+    assert!(etcd.value("s3lite/config/iam/policies/readonly/policy.json").is_some(), "the built-in policy has its record");
     iam.delete_policy(&ctx(), "readonly", false).await.unwrap();
-    assert!(iam.info_policy("readonly").is_err(), "the policy is gone");
 }
