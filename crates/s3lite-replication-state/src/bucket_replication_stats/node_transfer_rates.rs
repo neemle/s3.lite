@@ -36,3 +36,6 @@ impl NodeTransferRates {
         ])
     }
 }
+
+#[cfg(test)]
+mod tests;

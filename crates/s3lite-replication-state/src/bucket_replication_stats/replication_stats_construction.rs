@@ -57,3 +57,6 @@ pub(super) fn target_transfer_stats(stat: &BucketReplicationStat, total_peak: &m
     }
     rates
 }
+
+#[cfg(test)]
+mod tests;

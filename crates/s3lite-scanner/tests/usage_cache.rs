@@ -41,3 +41,10 @@ fn the_usage_of_a_path_that_is_not_in_the_cache_is_empty_and_buckets_without_tie
     assert_eq!(cache.dui("elsewhere", &[bucket("root/tiered")]).buckets_count, 0);
     assert!(cache.tiers_usage_info(&[bucket("root/plain"), bucket("root/unknown")]).is_none());
 }
+
+#[tokio::test]
+async fn a_node_without_pools_has_no_prefix_usage() {
+    let infra = s3lite_scanner::InfraState::default();
+    let usage = s3lite_scanner::load_prefix_usage_from_backend(&infra, &tokio_util::sync::CancellationToken::new(), "bucket").await.unwrap();
+    assert!(usage.is_empty());
+}
