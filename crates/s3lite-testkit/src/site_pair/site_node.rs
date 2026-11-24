@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
+use crate::drive_faults::DriveFaults;
 use crate::site_pair::Faults;
 use crate::site_pair::faulty_backend::FaultyBackend;
 use crate::site_pair::answer_object::accept_peers;
@@ -22,7 +23,16 @@ pub struct SiteNode {
 impl SiteNode {
 /// A running site with a listener; the root user of the site is the user of its peers.
     pub async fn start(tag: &str) -> SiteNode {
-        let server = TestServer::start(tag).await;
+        SiteNode::over(TestServer::start(tag).await).await
+    }
+
+/// A running site whose drives fail as the returned rules say (none to begin with).
+    pub async fn start_faulty(tag: &str) -> (SiteNode, Arc<DriveFaults>) {
+        let (server, drives) = TestServer::start_faulty(tag).await;
+        (SiteNode::over(server).await, drives)
+    }
+
+async fn over(server: TestServer) -> SiteNode {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
         let address = listener.local_addr().expect("address");
         let node = SiteNode { server, faults: Arc::new(Faults::default()), address, scratch: Scratch::default(), front: Mutex::new(None) };

@@ -9,6 +9,7 @@ use tonic::Status;
 #[derive(Default)]
 pub struct Faults {
     pub(super) failures: Mutex<HashMap<String, Status>>,
+    pub(super) later_failures: Mutex<HashMap<String, (usize, Status)>>,
     pub(super) delay: Mutex<Duration>,
     pub(super) calls: Mutex<Vec<String>>,
     pub(super) s3_failing: std::sync::atomic::AtomicBool,
@@ -18,6 +19,11 @@ impl Faults {
 /// The next calls of `call` fail with `status`.
     pub fn fail(&self, call: &str, status: Status) {
         self.failures.lock().unwrap().insert(call.to_string(), status);
+    }
+
+/// The calls of `call` fail with `status` once `skip` calls of it went through.
+    pub fn fail_after(&self, call: &str, skip: usize, status: Status) {
+        self.later_failures.lock().unwrap().insert(call.to_string(), (skip, status));
     }
 
 /// Every call waits `delay` before it is answered.
@@ -33,6 +39,7 @@ impl Faults {
 /// Removes all failures and the delay.
     pub fn heal(&self) {
         self.failures.lock().unwrap().clear();
+        self.later_failures.lock().unwrap().clear();
         *self.delay.lock().unwrap() = Duration::ZERO;
         self.s3_failing.store(false, std::sync::atomic::Ordering::SeqCst);
     }
@@ -52,6 +59,13 @@ pub(super) async fn gate(&self, call: &str) -> Result<(), Status> {
         let delay = *self.delay.lock().unwrap();
         if !delay.is_zero() {
             tokio::time::sleep(delay).await;
+        }
+        if let Some((skip, status)) = self.later_failures.lock().unwrap().get_mut(call) {
+            if *skip > 0 {
+                *skip -= 1;
+            } else {
+                return Err(status.clone());
+            }
         }
         match self.failures.lock().unwrap().get(call) {
             Some(status) => Err(status.clone()),
