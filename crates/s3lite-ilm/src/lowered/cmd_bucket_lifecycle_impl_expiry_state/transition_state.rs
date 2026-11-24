@@ -128,7 +128,7 @@ pub(crate) fn record_transitioned(&self, task: &TransitionTask) {
     }
 
 // A vanished object or a lost connection to the tier is no failure worth a log entry.
-    pub(crate) fn log_transition_failure(&self, task: &TransitionTask, error: &Error) {
+    pub fn log_transition_failure(&self, task: &TransitionTask, error: &Error) {
         let expected = is_err_version_not_found(error)
             || is_err_object_not_found(error)
             || xnet::is_network_or_host_down(error, false)

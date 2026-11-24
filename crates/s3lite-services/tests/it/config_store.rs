@@ -108,3 +108,20 @@ async fn a_long_history_is_listed_page_by_page_and_stops_at_the_count() {
     assert_eq!(list_server_config_history(&auth, &ctx, &*objects, false, 2000).await.unwrap().len(), 1005, "the second page is read");
     assert_eq!(list_server_config_history(&auth, &ctx, &*objects, false, 3).await.unwrap().len(), 3, "the count ends the listing, not only the page it is reached in");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_kms_that_cannot_seal_keeps_the_config_and_its_history_from_being_saved() {
+    let server = TestServer::start("store-kms-down").await;
+    let (ctx, objects) = (Ctx::background(), server.objects());
+    let (kms, faults) = s3lite_testkit::kms_faults::faulty_kms("test-key").unwrap();
+    *server.app.cells.cfg.kms.write() = Some(kms);
+    s3lite_testkit::kms_faults::KmsFaults::set(&faults.generate_key, true);
+    let history = save_server_config_history_with(server.app.host_ports(), &ctx, &*objects, b"first".to_vec()).await.unwrap_err();
+    assert!(format!("{history:#}").contains("kms fault"), "{history:#}");
+    let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("a config");
+    let config = save_server_config_with(server.app.host_ports(), &ctx, &*objects, &current).await.unwrap_err();
+    assert!(format!("{config:#}").contains("kms fault"), "{config:#}");
+    // a configuration that could not be serialised is refused before the KMS is asked
+    let refused = save_server_config_data(server.app.host_ports(), &ctx, &*objects, Err(anyhow::anyhow!("cannot be serialised"))).await.unwrap_err();
+    assert!(refused.to_string().contains("cannot be serialised"));
+}

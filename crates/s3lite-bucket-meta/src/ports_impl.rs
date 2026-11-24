@@ -62,9 +62,6 @@ impl BucketReplicationSources for BucketMetadataSys {
     async fn get_config_from_disk(&self, ctx: &Ctx, bucket: &str) -> Result<BucketMetadata> {
         BucketMetadataSys::get_config_from_disk(self, ctx, bucket).await
     }
-    async fn get_config(&self, ctx: &Ctx, bucket: &str) -> (BucketMetadata, bool, Result<()>) {
-        BucketMetadataSys::get_config(self, ctx, bucket).await
-    }
     async fn created_at(&self, bucket: &str) -> Result<Timestamp> {
         BucketMetadataSys::created_at(self, bucket).await
     }
@@ -78,9 +75,6 @@ impl BucketConfigUpdates for BucketMetadataSys {
     async fn delete(&self, ctx: &Ctx, bucket: &str, config_file: &str) -> Result<Timestamp> {
         BucketMetadataSys::delete(self, ctx, bucket, config_file).await
     }
-    async fn update_and_parse(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> Result<Timestamp> {
-        BucketMetadataSys::update_and_parse(self, ctx, change).await
-    }
     async fn update_and_parse_metadata(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> (BucketMetadataUpdate, Option<Error>) {
         BucketMetadataSys::update_and_parse_metadata(self, ctx, change).await
     }
@@ -91,9 +85,6 @@ impl BucketConfigUpdates for BucketMetadataSys {
 
 #[async_trait::async_trait]
 impl BucketMetadataStore for BucketMetadataSys {
-    async fn save(&self, ctx: &Ctx, metadata: BucketMetadata) -> Result<()> {
-        BucketMetadataSys::save(self, ctx, metadata).await
-    }
     async fn save_metadata(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata) -> Result<()> {
         BucketMetadataSys::save_metadata(self, ctx, obj_api, metadata).await
     }
@@ -102,9 +93,6 @@ impl BucketMetadataStore for BucketMetadataSys {
     }
     fn get_value(&self, bucket: &str) -> (BucketMetadata, Result<()>) {
         BucketMetadataSys::get_value(self, bucket)
-    }
-    async fn load_for_update(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
-        BucketMetadataSys::load_for_update(self, ctx, obj_api, bucket, parse).await
     }
 }
 
@@ -119,9 +107,6 @@ impl BucketMetadataRegistry for BucketMetadataSys {
     fn remove_entries(&self, buckets: &[String]) {
         BucketMetadataSys::remove_entries(self, buckets)
     }
-    fn remove_stale_buckets(&self, disk_buckets: &set::StringSet) {
-        BucketMetadataSys::remove_stale_buckets(self, disk_buckets)
-    }
     fn count(&self) -> usize {
         BucketMetadataSys::count(self)
     }
@@ -131,18 +116,6 @@ impl BucketMetadataRegistry for BucketMetadataSys {
 impl BucketMetadataRefresh for BucketMetadataSys {
     fn reset(&self) {
         BucketMetadataSys::reset(self)
-    }
-    async fn init(self: Arc<Self>, ctx: &Ctx, buckets: Vec<String>) {
-        BucketMetadataSys::init(&self, ctx, buckets).await
-    }
-    async fn refresh_buckets_metadata_loop(&self, ctx: &Ctx) {
-        BucketMetadataSys::refresh_buckets_metadata_loop(self, ctx).await
-    }
-    async fn refresh_buckets_metadata_every(&self, ctx: &Ctx, period: Duration) {
-        BucketMetadataSys::refresh_buckets_metadata_every(self, ctx, period).await
-    }
-    async fn present_config(&self, ctx: &Ctx, bucket: &str) -> Result<(BucketMetadata, bool)> {
-        BucketMetadataSys::present_config(self, ctx, bucket).await
     }
 }
 
@@ -188,9 +161,6 @@ impl BucketPolicyQueries for PolicySys {
 impl BucketQuotaQueries for BucketQuotaSys {
     async fn get_value(&self, ctx: &Ctx, bucket_name: &str) -> Result<Option<Arc<admin_types::BucketQuota>>> {
         BucketQuotaSys::get_value(self, ctx, bucket_name).await
-    }
-    fn initialize(&self, obj_api: Option<Arc<dyn ObjectLayer>>) {
-        BucketQuotaSys::initialize(self, obj_api)
     }
     async fn get_bucket_usage_info(&self, ctx: &Ctx, bucket: &str) -> BucketUsageInfo {
         BucketQuotaSys::get_bucket_usage_info(self, ctx, bucket).await

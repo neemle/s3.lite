@@ -53,7 +53,7 @@ pub(super) async fn read_object(server: &TestServer, name: &str, range: Option<H
     Ok(body)
 }
 
-pub(super) async fn eventually(what: &str, mut condition: impl AsyncFnMut() -> bool) {
+pub(crate) async fn eventually(what: &str, mut condition: impl AsyncFnMut() -> bool) {
     tokio::time::timeout(Duration::from_secs(60), async {
         while !condition().await {
             tokio::time::sleep(Duration::from_millis(100)).await;

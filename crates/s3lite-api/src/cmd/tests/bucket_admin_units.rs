@@ -91,3 +91,9 @@ fn the_imported_configs_are_copied_with_their_own_times() {
     assert!(stored.cors_config_updated_at > stored.created, "a CORS document is stamped after the creation of the bucket");
     assert!(stored.policy_config_json.is_empty(), "a config the import did not set is not copied");
 }
+
+#[test]
+fn the_idle_tick_of_a_stream_of_json_lines_is_a_space_and_an_item_is_a_line() {
+    assert_eq!(json_lines::<u8>(Frame::Idle).as_deref(), Some(&b" "[..]));
+    assert!(json_lines(Frame::Item(7u8)).is_some_and(|line| line.starts_with(b"7")));
+}
