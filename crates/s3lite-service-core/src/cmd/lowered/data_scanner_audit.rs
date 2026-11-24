@@ -19,25 +19,17 @@ pub const ILM_FREE_VERSION_DELETE: &str = "ilm:free-version-delete";
 pub const ILM_TRANSITION: &str = " ilm:transition";
 
 pub fn audit_log_lifecycle(runtime: HostPorts<'_>, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
-    let mut api_name = String::new();
-    match event {
-        ILM_EXPIRY => {
-            api_name = "ILMExpiry".to_string();
-        }
-        ILM_FREE_VERSION_DELETE => {
-            api_name = "ILMFreeVersionDelete".to_string();
-        }
-        ILM_TRANSITION => {
-            api_name = "ILMTransition".to_string();
-        }
-        _ => {}
-    }
+    // (An event of another kind has no API name.)
+    let api_name = [(ILM_EXPIRY, "ILMExpiry"), (ILM_FREE_VERSION_DELETE, "ILMFreeVersionDelete"), (ILM_TRANSITION, "ILMTransition")]
+        .iter()
+        .find(|(name, _)| *name == event)
+        .map_or(String::new(), |(_, api_name)| api_name.to_string());
     audit_log_internal(
         runtime,
         &ctx.clone(),
         AuditLogOptions {
             event: event.to_string(),
-            api_name: api_name,
+            api_name,
             bucket: oi.bucket.clone(),
             object: oi.name.clone(),
             version_id: oi.version_id,

@@ -70,10 +70,9 @@ impl AccessKeyLoad<'_> {
     // Load any associated policy definitions
     // NOTE: we are not worried about loading errors from policies.
     pub(super) async fn load_policy_docs(&self, ctx: &Ctx, cache: &mut IamCache, mapped_policy: &MappedPolicy) {
-        for policy in mapped_policy.to_slice() {
-            if !cache.iam_policy_docs_map.contains_key(&policy) {
-                let _ = self.store.load_policy_doc_with_retry(ctx, &policy, &mut cache.iam_policy_docs_map, 3).await;
-            }
+        let missing: Vec<String> = mapped_policy.to_slice().into_iter().filter(|policy| !cache.iam_policy_docs_map.contains_key(policy)).collect();
+        for policy in missing {
+            let _ = self.store.load_policy_doc_with_retry(ctx, &policy, &mut cache.iam_policy_docs_map, 3).await;
         }
     }
 
@@ -110,21 +109,24 @@ impl AccessKeyLoad<'_> {
 
         let mut cache = self.store.lock().await;
 
-        if cache.updated_at.is_after(&loaded_at) {
-            let mut repopulated: Option<IamCache> = None;
-            let repopulated_slot = &mut repopulated;
+        // A write that landed while the cache was read: the cache of the key is read again under the lock of the storage.
+        let mut repopulated: Option<IamCache> = None;
+        let repopulated_slot = &mut repopulated;
+        let refreshed = if cache.updated_at.is_after(&loaded_at) {
             self.store.with_iam_storage(ctx, &mut cache, |ctx| async move {
                 let (fresh_cache, error) = self.populate(&ctx).await;
                 *repopulated_slot = fresh_cache;
                 error.map_or(Ok(()), Err)
-            }).await?;
+            }).await
+        } else {
+            Ok(())
+        };
+        refreshed.map(|()| {
             if let Some(fresh_cache) = repopulated {
                 new_cache = fresh_cache;
             }
-        }
-
-        Self::merge_into(&mut cache, &new_cache);
-        Ok(())
+            Self::merge_into(&mut cache, &new_cache);
+        })
     }
 
     // We need to merge the new cache with the existing cache because the

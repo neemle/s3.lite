@@ -58,12 +58,8 @@ impl IAMStoreSys {
 
     // The claims of the session token of a service account or temporary credential; None when the token cannot be read.
     pub(super) fn session_token_claims(&self, credentials: &auth::Credentials) -> Option<jwt::MapClaims> {
-        let secret_key = if credentials.is_service_account() {
-            credentials.secret_key.clone()
-        } else {
-            get_token_signing_key(&self.auth).ok()?
-        };
-        get_claims_from_token_with_secret_with(&self.auth, &credentials.session_token, &secret_key).ok()
+        let secret_key = if credentials.is_service_account() { Some(credentials.secret_key.clone()) } else { get_token_signing_key(&self.auth).ok() };
+        secret_key.and_then(|secret_key| get_claims_from_token_with_secret_with(&self.auth, &credentials.session_token, &secret_key).ok())
     }
 
     // GetAllSTSUserMappings - Loads all STS user policy mappings from storage and
@@ -99,11 +95,7 @@ impl IAMStoreSys {
 
         Self::add_local_user_policies(cache, user_map, user_predicate, decode_func, &mut entities_by_user);
 
-        for (user, mapped_policy) in snapshot(&sts_map) {
-            if !passes(user_predicate, &user) {
-                continue;
-            }
-
+        for (user, mapped_policy) in snapshot(&sts_map).into_iter().filter(|(user, _)| passes(user_predicate, user)) {
             let mut entities = entities_by_user.get(&user).cloned().unwrap_or_default();
             entities.policies = Some(sorted_policies(&mapped_policy));
             entities_by_user.insert(user, entities);

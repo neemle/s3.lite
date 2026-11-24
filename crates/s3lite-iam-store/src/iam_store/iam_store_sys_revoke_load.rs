@@ -58,10 +58,7 @@ impl IAMStoreSys {
 
     // Whether the session token of the credentials carries the given revoke type claim (a token that does not parse does not).
     pub(super) fn has_token_revoke_type(&self, credentials: &auth::Credentials, secret: &str, token_revoke_type: &str) -> bool {
-        let Ok(claims) = get_claims_from_token_with_secret_with(&self.auth, &credentials.session_token, secret) else {
-            return false;
-        };
-        claims.lookup(TOKEN_REVOKE_TYPE_CLAIM).0 == token_revoke_type
+        get_claims_from_token_with_secret_with(&self.auth, &credentials.session_token, secret).is_ok_and(|claims| claims.lookup(TOKEN_REVOKE_TYPE_CLAIM).0 == token_revoke_type)
     }
 
     // revokeTempUser applies an immutable token's replicated tombstone without

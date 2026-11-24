@@ -3,20 +3,20 @@
  "crate": "s3lite-rpc-client",
  "gate": null,
  "lines": {
-  "covered": 2560,
-  "total": 2560,
+  "covered": 2553,
+  "total": 2553,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 601,
-  "total": 601,
+  "covered": 599,
+  "total": 599,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 3568,
-  "total": 3568,
+  "covered": 3561,
+  "total": 3561,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -76,9 +76,9 @@
    "branches": [6, 6]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_s3_client/remote_peer_s3_client.rs": {
-   "lines": [150, 150],
-   "functions": [26, 26],
-   "regions": [151, 151],
+   "lines": [143, 143],
+   "functions": [24, 24],
+   "regions": [144, 144],
    "branches": [8, 8]
   },
   "crates/s3lite-rpc-client/src/cmd/storage_rest_client/cancel_func.rs": {

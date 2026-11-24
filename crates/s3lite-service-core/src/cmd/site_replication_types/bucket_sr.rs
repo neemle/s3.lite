@@ -169,9 +169,11 @@ pub async fn load_site_resync_metadata(obj_api: &Arc<dyn ObjectLayer>, deploymen
 
 /// Saves the status to the object layer when it is up.
 pub(super) async fn save_status_to_disk(infra: &'static InfraState, status: SiteResyncStatus) {
-    if let Some(obj_api) = infra.object_layer() {
+    // (Nothing is saved while the object layer is not up.)
+    futures::future::OptionFuture::from(infra.object_layer().map(|obj_api| async move {
         let _ = save_site_resync_metadata(&status, &obj_api).await;
-    }
+    }))
+    .await;
 }
 
 /// Marks the buckets of a canceled resync that did not finish as canceled.
@@ -192,8 +194,8 @@ pub async fn save_site_resync_metadata(status: &SiteResyncStatus, object_api: &A
     data[0..2].copy_from_slice(&SITE_RESYNC_META_FORMAT.to_le_bytes());
     data[2..4].copy_from_slice(&SITE_RESYNC_META_VERSION.to_le_bytes());
 
-    data = status.marshal_msg(data)?;
-    save_config(&GLOBAL_CONTEXT, object_api, &get_sr_resync_file_path(&status.depl_id), &data).await
+    // (The status can always be written as bytes.)
+    futures::TryFutureExt::and_then(futures::future::ready(status.marshal_msg(data)), |data| async move { save_config(&GLOBAL_CONTEXT, object_api, &get_sr_resync_file_path(&status.depl_id), &data).await }).await
 }
 
 // returns overall resync status from individual bucket resync status map

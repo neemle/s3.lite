@@ -83,7 +83,7 @@ impl XlStorage {
         }
 
         if let Err(error) = rename_all(&*self.host, &src_file_path, &dst_file_path, &dst_volume_dir) {
-            if is_sys_err_not_empty(&error) || is_sys_err_not_dir(&error) {
+            if is_sys_err_not_empty(&error) | is_sys_err_not_dir(&error) {
                 return Err(StorageError::FileAccessDenied.into());
             }
             return Err(os_err_to_file_err(Some(error)).unwrap());

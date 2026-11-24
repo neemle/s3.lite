@@ -315,3 +315,54 @@ async fn a_stream_that_is_canceled_while_a_read_of_its_first_block_is_on_its_way
     assert!(names(&entries).is_empty());
     assert!(error.is_some_and(|error| s3lite_ctx::is_canceled(&error)));
 }
+
+/// A set whose cache has blocks that are too large to live in their metadata: their data is in files of their own.
+async fn set_with_large_blocks(tag: &str, id: &str) -> DriveSet {
+    let set = set_with_objects(tag).await;
+    let mut entries = listed_entries(&set).await;
+    // bytes that the compression of a block cannot make small
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    for entry in entries.iter_mut() {
+        entry.metadata = (0..200_000)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 24) as u8
+            })
+            .collect();
+    }
+    let saving = start_saving(&set, id, true, false).await;
+    saving.send(&entries).await;
+    saving.finish().await.expect("the blocks are written");
+    set
+}
+
+/// One byte in the middle of the data of the block, which lives in its metadata file, is changed on the drives.
+fn damage_the_data_of_block(set: &DriveSet, id: &str, block: usize, drives: std::ops::Range<usize>) {
+    for drive in drives {
+        let file = path_of_block(set, drive, id, block).join("xl.meta");
+        let mut bytes = std::fs::read(&file).expect("the metadata of the block");
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 0xff;
+        std::fs::write(&file, bytes).expect("the damaged data");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_block_whose_data_is_damaged_on_one_drive_is_read_and_on_all_of_them_is_read_again_until_the_caller_gives_up() {
+    let id = "5d1c7e44-0a53-4f0e-9a41-0d2c3b4a5f6b";
+    let set = set_with_large_blocks("cb-large", id).await;
+
+    // one drive: the data is made from the others
+    damage_the_data_of_block(&set, id, 0, 0..1);
+    let ctx = Ctx::background().with_timeout(Duration::from_secs(10));
+    let (entries, _) = set.set.stream_metadata_parts(&ctx, options(id)).await;
+    assert!(!names(&entries).is_empty());
+
+    // every drive: the block cannot be read
+    damage_the_data_of_block(&set, id, 0, 1..4);
+    let short = Ctx::background().with_timeout(Duration::from_secs(3));
+    let (_, error) = set.set.stream_metadata_parts(&short, options(id)).await;
+    assert!(error.is_some(), "a block that cannot be read ends the stream with an error");
+}

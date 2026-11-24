@@ -3,28 +3,28 @@
  "crate": "s3lite-site-repl",
  "gate": null,
  "lines": {
-  "covered": 4501,
-  "total": 4572,
-  "percent": 98.4471,
-  "uncovered": 71
+  "covered": 4508,
+  "total": 4559,
+  "percent": 98.8813,
+  "uncovered": 51
  },
  "functions": {
-  "covered": 819,
-  "total": 830,
-  "percent": 98.6747,
-  "uncovered": 11
+  "covered": 823,
+  "total": 829,
+  "percent": 99.2762,
+  "uncovered": 6
  },
  "regions": {
-  "covered": 6362,
-  "total": 6523,
-  "percent": 97.5318,
-  "uncovered": 161
+  "covered": 6381,
+  "total": 6505,
+  "percent": 98.0938,
+  "uncovered": 124
  },
  "branches": {
-  "covered": 1122,
-  "total": 1186,
-  "percent": 94.6037,
-  "uncovered": 64
+  "covered": 1121,
+  "total": 1170,
+  "percent": 95.812,
+  "uncovered": 49
  },
  "files": {
   "crates/s3lite-site-repl/src/site_replication/bucket_config_source.rs": {
@@ -34,9 +34,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-site-repl/src/site_replication/bucket_config_tally.rs": {
-   "lines": [67, 68],
+   "lines": [68, 68],
    "functions": [7, 7],
-   "regions": [95, 97],
+   "regions": [97, 97],
    "branches": [10, 10]
   },
   "crates/s3lite-site-repl/src/site_replication/bucket_heal.rs": {
@@ -64,10 +64,10 @@
    "branches": [4, 4]
   },
   "crates/s3lite-site-repl/src/site_replication/cors_replication.rs": {
-   "lines": [204, 210],
-   "functions": [37, 37],
-   "regions": [265, 269],
-   "branches": [70, 76]
+   "lines": [199, 199],
+   "functions": [36, 36],
+   "regions": [258, 258],
+   "branches": [66, 68]
   },
   "crates/s3lite-site-repl/src/site_replication/cors_replication_state.rs": {
    "lines": [7, 7],
@@ -76,27 +76,27 @@
    "branches": [2, 2]
   },
   "crates/s3lite-site-repl/src/site_replication/cors_update.rs": {
-   "lines": [35, 36],
+   "lines": [36, 36],
    "functions": [5, 5],
-   "regions": [55, 56],
+   "regions": [56, 56],
    "branches": [8, 8]
   },
   "crates/s3lite-site-repl/src/site_replication/equal_site.rs": {
-   "lines": [185, 187],
-   "functions": [23, 23],
-   "regions": [212, 215],
-   "branches": [73, 76]
+   "lines": [187, 190],
+   "functions": [24, 24],
+   "regions": [214, 217],
+   "branches": [70, 72]
   },
   "crates/s3lite-site-repl/src/site_replication/err_sr.rs": {
    "lines": [200, 200],
    "functions": [28, 28],
-   "regions": [226, 229],
+   "regions": [229, 229],
    "branches": [48, 48]
   },
   "crates/s3lite-site-repl/src/site_replication/latest_ilm_expiry_config.rs": {
-   "lines": [30, 31],
-   "functions": [4, 4],
-   "regions": [31, 32],
+   "lines": [33, 34],
+   "functions": [5, 5],
+   "regions": [35, 36],
    "branches": [7, 8]
   },
   "crates/s3lite-site-repl/src/site_replication/latest_peer_state.rs": {
@@ -118,16 +118,16 @@
    "branches": [4, 4]
   },
   "crates/s3lite-site-repl/src/site_replication/peer_replay.rs": {
-   "lines": [33, 36],
-   "functions": [6, 7],
-   "regions": [43, 47],
+   "lines": [34, 36],
+   "functions": [7, 7],
+   "regions": [45, 47],
    "branches": [1, 2]
   },
   "crates/s3lite-site-repl/src/site_replication/peer_replication_setup.rs": {
-   "lines": [108, 114],
+   "lines": [111, 114],
    "functions": [19, 20],
-   "regions": [156, 175],
-   "branches": [20, 26]
+   "regions": [163, 175],
+   "branches": [24, 26]
   },
   "crates/s3lite-site-repl/src/site_replication/peer_site_info.rs": {
    "lines": [3, 3],
@@ -178,9 +178,9 @@
    "branches": [26, 28]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_get_heal.rs": {
-   "lines": [157, 160],
-   "functions": [26, 27],
-   "regions": [224, 234],
+   "lines": [158, 160],
+   "functions": [27, 27],
+   "regions": [227, 234],
    "branches": [28, 32]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_get_make.rs": {
@@ -196,9 +196,9 @@
    "branches": [32, 36]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_heal_buckets.rs": {
-   "lines": [148, 151],
+   "lines": [150, 151],
    "functions": [33, 33],
-   "regions": [231, 237],
+   "regions": [234, 237],
    "branches": [33, 36]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_heal_iam.rs": {
@@ -210,8 +210,8 @@
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_join_get.rs": {
    "lines": [192, 196],
    "functions": [25, 27],
-   "regions": [253, 267],
-   "branches": [36, 38]
+   "regions": [251, 265],
+   "branches": [37, 38]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_load_object.rs": {
    "lines": [95, 96],
@@ -223,7 +223,7 @@
    "lines": [177, 180],
    "functions": [46, 47],
    "regions": [282, 297],
-   "branches": [27, 30]
+   "branches": [28, 30]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_peer_items.rs": {
    "lines": [75, 75],
@@ -232,15 +232,15 @@
    "branches": [14, 14]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_peer_make.rs": {
-   "lines": [139, 141],
-   "functions": [30, 31],
-   "regions": [242, 247],
+   "lines": [140, 141],
+   "functions": [31, 31],
+   "regions": [245, 247],
    "branches": [42, 46]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_peer_service.rs": {
    "lines": [182, 182],
    "functions": [29, 29],
-   "regions": [286, 287],
+   "regions": [287, 287],
    "branches": [77, 78]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_remove_unlink.rs": {
@@ -250,16 +250,16 @@
    "branches": [45, 48]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_sync.rs": {
-   "lines": [180, 187],
-   "functions": [30, 32],
-   "regions": [259, 276],
+   "lines": [180, 183],
+   "functions": [30, 30],
+   "regions": [259, 269],
    "branches": [10, 12]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_update_peer.rs": {
-   "lines": [203, 203],
+   "lines": [202, 202],
    "functions": [29, 29],
-   "regions": [317, 317],
-   "branches": [81, 84]
+   "regions": [316, 316],
+   "branches": [81, 82]
   },
   "crates/s3lite-site-repl/src/site_replication/site_resync_run.rs": {
    "lines": [44, 44],
@@ -271,13 +271,13 @@
    "lines": [202, 202],
    "functions": [24, 24],
    "regions": [228, 228],
-   "branches": [43, 44]
+   "branches": [44, 44]
   },
   "crates/s3lite-site-repl/src/site_replication/site_status_assembler_add.rs": {
-   "lines": [87, 88],
+   "lines": [85, 85],
    "functions": [5, 5],
-   "regions": [116, 117],
-   "branches": [35, 36]
+   "regions": [114, 114],
+   "branches": [34, 34]
   },
   "crates/s3lite-site-repl/src/site_replication/sr_bucket_meta_info.rs": {
    "lines": [3, 3],

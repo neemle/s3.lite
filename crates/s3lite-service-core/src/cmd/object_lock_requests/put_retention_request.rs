@@ -6,9 +6,17 @@ use anyhow::Result;
 use s3lite_types::cmd::ObjectInfo;
 use chrono::SecondsFormat;
 use s3lite_ctx::Ctx;
+use s3lite_time::Timestamp;
 use s3lite_auth::auth;
 use s3lite_policy::domain::policy;
 use crate::cmd::object_lock_requests::remaining_retention::remaining_retention_days;
+
+// What the stored retention allows a PutObjectRetention request to do.
+enum BypassVerdict {
+    Free,
+    Locked,
+    NeedsPermission,
+}
 
 // A PutObjectRetention request: the retention it asks for and who asks.
 pub struct PutRetentionRequest<'a> {
@@ -25,16 +33,22 @@ impl PutRetentionRequest<'_> {
     // The keys come from the request, not from the stored version, so the
     // handler can decide s3:PutObjectRetention before reading any object state.
     pub async fn is_action_allowed(&self, action: policy::Action, bucket: &str, object: &str) -> bool {
+        // (An async body is made again in every test binary that calls it: the decisions are made by the plain function.)
+        futures::future::OptionFuture::from(self.action_args(action, bucket, object).map(|args| self.iam.iam_sys.is_allowed(args))).await.unwrap_or(false)
+    }
+
+    // The arguments of the check of `action`; none for a caller without an access key or when the clock cannot be read.
+    fn action_args(&self, action: policy::Action, bucket: &str, object: &str) -> Option<policy::Args> {
         if self.cred.access_key.is_empty() {
-            return false;
+            return None;
         }
-        let Ok(now) = objectlock::utc_now_ntp() else { return false };
+        let now = objectlock::utc_now_ntp().ok()?;
         let mut conditions = get_condition_values(self.iam, self.request_head, "", self.cred);
         conditions.insert("object-lock-mode".to_string(), vec![self.retention.mode.to_string()]);
         let until = self.retention.retain_until_date.time.unwrap_or_else(go_zero_time);
         conditions.insert("object-lock-retain-until-date".to_string(), vec![until.to_rfc3339_opts(SecondsFormat::Secs, true)]);
         conditions.insert("object-lock-remaining-retention-days".to_string(), vec![remaining_retention_days(until, now).to_string()]);
-        self.iam.iam_sys.is_allowed(policy::Args {
+        Some(policy::Args {
             account_name: self.cred.access_key.clone(),
             groups: self.cred.groups.clone(),
             action,
@@ -44,7 +58,7 @@ impl PutRetentionRequest<'_> {
             is_owner: self.owner,
             claims: self.cred.claims.clone(),
             ..Default::default()
-        }).await
+        })
     }
 
     // enforceRetentionBypassForPut enforces the stored retention of oi against a
@@ -59,27 +73,39 @@ impl PutRetentionRequest<'_> {
         if !stored_retention.mode.valid() {
             return Ok(());
         }
-        let locked = || object_locked(&stored.bucket, &stored.name, &stored.version_id);
-        let Some(now) = clock_now(ctx) else { return Err(locked()) };
+        match self.bypass_verdict(&stored_retention, clock_now(ctx)) {
+            BypassVerdict::Free => Ok(()),
+            BypassVerdict::Locked => Err(object_locked(&stored.bucket, &stored.name, &stored.version_id)),
+            BypassVerdict::NeedsPermission => {
+                if self.is_action_allowed(policy::BYPASS_GOVERNANCE_RETENTION_ACTION, &stored.bucket, &stored.name).await {
+                    Ok(())
+                } else {
+                    Err(AuthTokenError::Authentication.into())
+                }
+            }
+        }
+    }
+
+    // What the stored retention allows the request to change at `now` (none: the clock could not be read).
+    fn bypass_verdict(&self, stored_retention: &objectlock::ObjectRetention, now: Option<Timestamp>) -> BypassVerdict {
+        // Without a clock nothing can be proven to have expired.
+        let Some(now) = now else { return BypassVerdict::Locked };
         if stored_retention.retain_until_date.time < Some(now) {
-            return Ok(());
+            return BypassVerdict::Free;
         }
         let weakens = self.retention.mode != stored_retention.mode || self.retention.retain_until_date.time < stored_retention.retain_until_date.time;
         if !weakens {
-            return Ok(());
+            return BypassVerdict::Free;
         }
         // Compliance retention mode cannot be changed or shortened.
         // https://docs.aws.amazon.com/AmazonS3/latest/dev/object-lock-overview.html#object-lock-retention-modes
         if stored_retention.mode != *objectlock::RET_GOVERNANCE {
-            return Err(locked());
+            return BypassVerdict::Locked;
         }
         // https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html#object-lock-bypass-governance
         if !objectlock::is_object_lock_governance_bypass_set(&self.request_head.headers) {
-            return Err(locked());
+            return BypassVerdict::Locked;
         }
-        if !self.is_action_allowed(policy::BYPASS_GOVERNANCE_RETENTION_ACTION, &stored.bucket, &stored.name).await {
-            return Err(AuthTokenError::Authentication.into());
-        }
-        Ok(())
+        BypassVerdict::NeedsPermission
     }
 }

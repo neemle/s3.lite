@@ -46,7 +46,7 @@ pub(super) fn set_drive_count(&self) -> usize {
 // The drive of a position, or, in a distributed setup, the local drive that is registered for it.
     fn drive_at(&self, set_index: usize, drive_index: usize, deps: &ObjectLayerDeps) -> Option<Arc<dyn StorageAPI>> {
         let disk = self.storage_disks[set_index * self.set_drive_count() + drive_index].clone()?;
-        if disk.is_local() && deps.node.is_dist_erasure() {
+        if disk.is_local() & deps.node.is_dist_erasure() {
             let local_disk = deps.drives.at(DrivePos { pool: self.pool_index, set: set_index, drive: drive_index })?;
             let _ = disk.close(); // Go ignores the returned error
             return Some(local_disk);

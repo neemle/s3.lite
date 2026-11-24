@@ -62,7 +62,7 @@ pub(super) fn scan_part_number(name: &str) -> Option<i32> {
     let rest = name.strip_prefix("part.")?;
     let digits_end = rest
         .char_indices()
-        .take_while(|(index, ch)| ch.is_ascii_digit() || (*index == 0 && (*ch == '+' || *ch == '-')))
+        .take_while(|(index, ch)| ch.is_ascii_digit() | ((*index == 0) & ((*ch == '+') | (*ch == '-'))))
         .last()
         .map_or(0, |(index, ch)| index + ch.len_utf8());
     rest[..digits_end].parse::<i32>().ok()

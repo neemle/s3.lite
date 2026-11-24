@@ -4,27 +4,27 @@
  "gate": null,
  "lines": {
   "covered": 4419,
-  "total": 4451,
-  "percent": 99.2811,
-  "uncovered": 32
+  "total": 4450,
+  "percent": 99.3034,
+  "uncovered": 31
  },
  "functions": {
-  "covered": 764,
-  "total": 765,
-  "percent": 99.8693,
+  "covered": 765,
+  "total": 766,
+  "percent": 99.8695,
   "uncovered": 1
  },
  "regions": {
-  "covered": 5784,
-  "total": 5833,
-  "percent": 99.16,
-  "uncovered": 49
+  "covered": 5780,
+  "total": 5828,
+  "percent": 99.1764,
+  "uncovered": 48
  },
  "branches": {
-  "covered": 724,
-  "total": 750,
-  "percent": 96.5333,
-  "uncovered": 26
+  "covered": 718,
+  "total": 740,
+  "percent": 97.027,
+  "uncovered": 22
  },
  "files": {
   "crates/s3lite-grid/src/internal/grid/connection/conn_debug.rs": {
@@ -106,10 +106,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/connection/grid_log.rs": {
-   "lines": [189, 201],
-   "functions": [38, 38],
-   "regions": [245, 259],
-   "branches": [34, 40]
+   "lines": [189, 200],
+   "functions": [39, 39],
+   "regions": [245, 258],
+   "branches": [33, 38]
   },
   "crates/s3lite-grid/src/internal/grid/connection/into_err.rs": {
    "lines": [3, 3],
@@ -270,8 +270,8 @@
   "crates/s3lite-grid/src/internal/grid/manager/manager_incoming_conn.rs": {
    "lines": [101, 101],
    "functions": [15, 15],
-   "regions": [138, 138],
-   "branches": [27, 30]
+   "regions": [134, 134],
+   "branches": [22, 22]
   },
   "crates/s3lite-grid/src/internal/grid/manager/upgrade_manager.rs": {
    "lines": [35, 35],

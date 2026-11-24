@@ -30,7 +30,7 @@ pub(super) async fn connect(self) {
 fn report_failure(&self, error: &Error) {
         let deps = &self.erasure_sets.deps;
         let unformatted = s3lite_errkit::has(error, &StorageError::UnformattedDisk) || error.chain().any(|cause| cause.to_string() == StorageError::UnformattedDisk.to_string());
-        if self.endpoint.is_local && unformatted {
+        if self.endpoint.is_local & unformatted {
             deps.heal.background_heal_state().push_heal_local_disks(&[self.endpoint.clone()]);
         } else if !s3lite_errkit::has(error, &StorageError::DriveIsRoot) && self.log {
             print_endpoint_error(deps.host, &self.endpoint, error, true);

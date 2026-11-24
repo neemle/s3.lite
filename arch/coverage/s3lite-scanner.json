@@ -3,28 +3,28 @@
  "crate": "s3lite-scanner",
  "gate": null,
  "lines": {
-  "covered": 1243,
+  "covered": 1251,
   "total": 1317,
-  "percent": 94.3812,
-  "uncovered": 74
+  "percent": 94.9886,
+  "uncovered": 66
  },
  "functions": {
-  "covered": 173,
+  "covered": 174,
   "total": 180,
-  "percent": 96.1111,
-  "uncovered": 7
+  "percent": 96.6667,
+  "uncovered": 6
  },
  "regions": {
-  "covered": 1732,
-  "total": 1873,
-  "percent": 92.472,
-  "uncovered": 141
+  "covered": 1740,
+  "total": 1871,
+  "percent": 92.9984,
+  "uncovered": 131
  },
  "branches": {
-  "covered": 279,
-  "total": 347,
-  "percent": 80.4035,
-  "uncovered": 68
+  "covered": 278,
+  "total": 335,
+  "percent": 82.9851,
+  "uncovered": 57
  },
  "files": {
   "crates/s3lite-scanner/src/data_scanner/abandoned_healer.rs": {
@@ -40,10 +40,10 @@
    "branches": [6, 12]
   },
   "crates/s3lite-scanner/src/data_scanner/data_info.rs": {
-   "lines": [76, 78],
+   "lines": [77, 78],
    "functions": [12, 12],
-   "regions": [109, 113],
-   "branches": [16, 18]
+   "regions": [110, 113],
+   "branches": [17, 18]
   },
   "crates/s3lite-scanner/src/data_scanner/folder_heal.rs": {
    "lines": [95, 105],
@@ -66,8 +66,8 @@
   "crates/s3lite-scanner/src/data_scanner/folder_scan_scan_update.rs": {
    "lines": [147, 154],
    "functions": [23, 23],
-   "regions": [196, 203],
-   "branches": [45, 58]
+   "regions": [194, 201],
+   "branches": [38, 46]
   },
   "crates/s3lite-scanner/src/data_scanner/folder_scanner.rs": {
    "lines": [12, 13],
@@ -136,10 +136,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-scanner/src/xl_storage.rs": {
-   "lines": [160, 178],
-   "functions": [20, 22],
-   "regions": [259, 295],
-   "branches": [43, 56]
+   "lines": [167, 178],
+   "functions": [21, 22],
+   "regions": [268, 295],
+   "branches": [48, 56]
   }
  },
  "exempt": [],

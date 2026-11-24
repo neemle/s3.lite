@@ -55,7 +55,7 @@ pub(crate) fn check_format_json(&self) -> Result<std::fs::Metadata> {
 // The drive found at (m, n) of the format must be at the place the endpoint says.
     pub(super) fn check_drive_ordering(&self, set_index: i32, n: i32) -> Result<()> {
         let ep = &self.endpoint;
-        if (set_index as i64) == ep.set_idx && (n as i64) == ep.disk_idx {
+        if ((set_index as i64) == ep.set_idx) & ((n as i64) == ep.disk_idx) {
             return Ok(());
         }
         let cached_disk_id = self.r_lock().disk_id.clone();
@@ -71,7 +71,7 @@ pub(crate) fn check_format_json(&self) -> Result<std::fs::Metadata> {
         let (disk_id, file_info) = {
             let guard = self.r_lock();
             // check if we have a valid disk ID that is less than 1 seconds old.
-            if guard.format_file_info.is_some() && guard.disk_id != "" && guard.format_last_check.elapsed() <= Duration::from_secs(1) {
+            if guard.format_file_info.is_some() & (guard.disk_id != "") & (guard.format_last_check.elapsed() <= Duration::from_secs(1)) {
                 return Ok(guard.disk_id.clone());
             }
             (guard.disk_id.clone(), guard.format_file_info.clone())

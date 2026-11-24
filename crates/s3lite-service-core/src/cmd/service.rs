@@ -113,10 +113,8 @@ impl LifeState {
         if count <= 0 {
             // Set to a nil channel.
             let value = self.service_freeze.write().take();
-            if let Some(ch) = value.as_ref().and_then(|v| v.downcast_ref::<tokio_util::sync::CancellationToken>()) {
-                // Close previous non-nil channel.
-                ch.cancel(); // xioutil.SafeClose(ch)
-            }
+            // Close previous non-nil channel.
+            value.as_ref().and_then(|v| v.downcast_ref::<tokio_util::sync::CancellationToken>()).iter().for_each(|ch| ch.cancel()); // xioutil.SafeClose(ch)
             self.service_freeze_cnt.store(0, Ordering::SeqCst); // Don't risk going negative.
         }
     }

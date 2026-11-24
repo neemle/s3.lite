@@ -141,7 +141,7 @@ impl HealingTrackerPersist for HealingTracker {
         let tracker_bytes = {
             let lock = self.mu.clone();
             let _guard = lock.write();
-            if self.pool_index < 0 || self.set_index < 0 || self.disk_index < 0 {
+            if (self.pool_index < 0) | (self.set_index < 0) | (self.disk_index < 0) {
                 locate_in_pools(self, &app.infra);
             }
             self.last_update = Timestamp::now();

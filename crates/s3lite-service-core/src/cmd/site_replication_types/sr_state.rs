@@ -118,16 +118,16 @@ impl SrState {
     }
 
     pub fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, error: Result<()>) -> Result<()> {
-        match error {
-            Ok(()) => Ok(()),
-            Err(error) => Err(anyhow!("{}->{}: {}: {}", self.name, dst_peer, annotation, error)),
-        }
+        error.map_err(|error| self.annotated(dst_peer, annotation, &error))
+    }
+
+    // The failure of an action on a peer, with the name of this site, the peer and the action.
+    fn annotated(&self, dst_peer: &str, annotation: &str, error: &anyhow::Error) -> anyhow::Error {
+        anyhow!("{}->{}: {}: {}", self.name, dst_peer, annotation, error)
     }
 
     /// Logs a failure of an action on a peer, annotated with the name of this site, the peer and the action.
     pub fn log_peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) {
-        if let Err(annotated) = self.annotate_peer_err(dst_peer, annotation, Err(failure)) {
-            repl_log_if(&GLOBAL_CONTEXT, annotated, &[]);
-        }
+        repl_log_if(&GLOBAL_CONTEXT, self.annotated(dst_peer, annotation, &failure), &[]);
     }
 }

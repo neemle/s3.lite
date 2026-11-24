@@ -4,21 +4,21 @@
  "gate": null,
  "lines": {
   "covered": 1592,
-  "total": 1665,
-  "percent": 95.6156,
-  "uncovered": 73
+  "total": 1659,
+  "percent": 95.9614,
+  "uncovered": 67
  },
  "functions": {
   "covered": 372,
-  "total": 383,
-  "percent": 97.1279,
-  "uncovered": 11
+  "total": 381,
+  "percent": 97.6378,
+  "uncovered": 9
  },
  "regions": {
   "covered": 2297,
-  "total": 2415,
-  "percent": 95.1139,
-  "uncovered": 118
+  "total": 2409,
+  "percent": 95.3508,
+  "uncovered": 112
  },
  "branches": {
   "covered": 237,
@@ -130,9 +130,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-sets/src/peer_s3_client/local_peer_s3_client.rs": {
-   "lines": [42, 48],
-   "functions": [19, 21],
-   "regions": [65, 71],
+   "lines": [42, 42],
+   "functions": [19, 19],
+   "regions": [65, 65],
    "branches": [0, 0]
   },
   "crates/s3lite-sets/src/peer_s3_client/pool_errors.rs": {

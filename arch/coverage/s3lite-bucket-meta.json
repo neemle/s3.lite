@@ -3,10 +3,10 @@
  "crate": "s3lite-bucket-meta",
  "gate": null,
  "lines": {
-  "covered": 723,
-  "total": 725,
-  "percent": 99.7241,
-  "uncovered": 2
+  "covered": 721,
+  "total": 721,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
   "covered": 189,
@@ -15,23 +15,23 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 1071,
-  "total": 1073,
-  "percent": 99.8136,
-  "uncovered": 2
+  "covered": 1068,
+  "total": 1068,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 109,
-  "total": 110,
-  "percent": 99.0909,
-  "uncovered": 1
+  "covered": 108,
+  "total": 108,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-bucket-meta/src/bucket_encryption.rs": {
-   "lines": [8, 10],
+   "lines": [6, 6],
    "functions": [2, 2],
-   "regions": [9, 11],
-   "branches": [1, 2]
+   "regions": [6, 6],
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/bucket_metadata_replication.rs": {
    "lines": [8, 8],
