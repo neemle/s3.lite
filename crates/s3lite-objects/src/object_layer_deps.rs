@@ -90,15 +90,25 @@ pub struct ObjectLayerDeps {
 /// The number of shard buffers a node keeps: single node 1024, distributed 2048, at most a quarter of the memory
 /// (half a block per buffer pair), 256 on CI and 32 bit platforms.
 pub fn shard_buffer_count(dist: bool, cicd: bool, available_memory: u64) -> u64 {
+    shard_buffer_count_of(usize::BITS, dist, cicd, available_memory)
+}
+
+/// The same for a platform whose pointers are `pointer_bits` wide.
+pub fn shard_buffer_count_of(pointer_bits: u32, dist: bool, cicd: bool, available_memory: u64) -> u64 {
     let n = if dist { 2048u64 } else { 1024u64 };
     let n = n.min(available_memory / (BLOCK_SIZE_V2 as u64 * 2));
-    if cicd || usize::BITS == 32 { 256 } else { n }
+    if cicd || pointer_bits == 32 { 256 } else { n }
 }
 
 /// Builds the shard buffer pool of `n` buffers (pre-populated from 16384 buffers, which is 32 GiB of 2 MiB blocks).
 pub fn new_shard_buffer_pool(n: u64) -> Arc<bpool::BytePoolCap> {
+    new_shard_buffer_pool_populated_from(n, 16384)
+}
+
+/// The pool of `n` buffers, filled up front when `n` reaches `populate_from`.
+pub fn new_shard_buffer_pool_populated_from(n: u64, populate_from: u64) -> Arc<bpool::BytePoolCap> {
     let pool = bpool::new_byte_pool_cap(n, BLOCK_SIZE_V2 as isize, BLOCK_SIZE_V2 as isize * 2);
-    if n >= 16384 {
+    if n >= populate_from {
         pool.populate();
     }
     Arc::new(pool)

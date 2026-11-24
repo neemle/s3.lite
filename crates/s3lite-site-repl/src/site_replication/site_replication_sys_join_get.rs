@@ -27,14 +27,14 @@ impl SiteReplicationSys {
                 Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", site.name, error)))),
             };
 
-            let info = match site_client.info().await {
-                Ok(i) => i,
-                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to fetch server info for {}: {}", site.name, error)))),
-            };
-
             let s3_client = match get_s3_client(site) {
                 Ok(client) => client,
                 Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create s3 client for {}: {}", site.name, error)))),
+            };
+
+            let info = match site_client.info().await {
+                Ok(i) => i,
+                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to fetch server info for {}: {}", site.name, error)))),
             };
 
             let buckets = match s3_client.list_buckets(&GLOBAL_CONTEXT).await {

@@ -33,7 +33,7 @@ fn common_value(values: impl Iterator<Item = u64>, read_quorum: i32) -> u64 {
     let mut common_count: u64 = 0;
     let mut max_count: i32 = 0;
     for (ops, count) in occurrences {
-        if max_count < count && common_count < ops {
+        if count > max_count || (count == max_count && ops > common_count) {
             max_count = count;
             common_count = ops;
         }
