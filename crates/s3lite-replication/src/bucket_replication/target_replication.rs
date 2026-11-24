@@ -260,3 +260,6 @@ pub async fn proxy_head_to_replication_target(replication: &ReplState, request: 
     let (_, info, proxy) = proxy_head_to_rep_target(replication, request, range).await;
     (info, proxy)
 }
+
+#[cfg(test)]
+mod tests;

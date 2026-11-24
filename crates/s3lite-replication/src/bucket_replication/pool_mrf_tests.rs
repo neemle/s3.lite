@@ -159,3 +159,18 @@ async fn an_item_is_sent_unless_the_context_is_canceled_first() {
     assert!(!send_unless_canceled(&sender, 3, &ctx).await, "the queue is full and the context is canceled");
     assert_eq!(receiver.recv().await, Some(2));
 }
+
+/// A stream of the file of the failed objects that breaks at the first read.
+struct BrokenStream;
+
+impl tokio::io::AsyncRead for BrokenStream {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _context: &mut std::task::Context<'_>, _buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Err(std::io::Error::other("the drive broke")))
+    }
+}
+
+#[tokio::test]
+async fn a_file_of_failed_objects_that_cannot_be_read_is_not_an_empty_list() {
+    let error = ReplicationPool::read_mrf(Box::new(BrokenStream)).await.unwrap_err();
+    assert!(error.to_string().contains("the drive broke"), "{error:#}");
+}
