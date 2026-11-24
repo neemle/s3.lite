@@ -27,6 +27,7 @@ s3lite-types = { path = "../s3lite-types" }
 s3lite-xl-storage = { path = "../s3lite-xl-storage" }
 
 tokio = { workspace = true, features = ["full"] }
+futures = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }
 http = { workspace = true }

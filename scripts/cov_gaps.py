@@ -38,6 +38,26 @@ def groups(doc):
     return out
 
 
+_SRC = {}
+
+
+def snippet(file, line_s, col_s, line_e, col_e):
+    """The source text of a region (the export names container paths: /work/x is x under the current directory)."""
+    rel = file[len("/work/"):] if file.startswith("/work/") else file
+    if rel not in _SRC:
+        try:
+            with open(rel, encoding="utf-8") as f:
+                _SRC[rel] = f.read().splitlines()
+        except OSError:
+            _SRC[rel] = []
+    lines = _SRC[rel]
+    if not lines or line_s > len(lines):
+        return ""
+    if line_s == line_e:
+        return lines[line_s - 1].encode("utf-8")[col_s - 1:col_e - 1].decode("utf-8", "replace")
+    return lines[line_s - 1].encode("utf-8")[col_s - 1:].decode("utf-8", "replace") + " ..."
+
+
 def zero_regions(fn):
     files = fn["filenames"]
     res = []
@@ -174,10 +194,10 @@ def main(argv=None):
                 print("   lines:", " ".join(map(str, lines)))
             for line, name in sorted(g["fn"]):
                 print("   fn never ran: %d %s" % (line, name))
-            for line, col, le, ce, name in sorted(set(g["reg"])):
-                print("   region zero: %d:%d-%d:%d %s" % (line, col, le, ce, name[:60]))
-            for line, col, side, name in sorted(set(g["br"])):
-                print("   branch zero (%s): %d:%d %s" % (side, line, col, name[:60]))
+            for line, col, le, ce, _name in sorted(set(g["reg"])):
+                print("   region zero: %d:%d-%d:%d  %r" % (line, col, le, ce, snippet(fn, line, col, le, ce)[:70]))
+            for line, col, side, _name in sorted(set(g["br"])):
+                print("   branch zero (%s): %d:%d  %r" % (side, line, col, snippet(fn, line, col, line, col + 40)[:60]))
 
 
 if __name__ == "__main__":

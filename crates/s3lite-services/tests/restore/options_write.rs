@@ -167,3 +167,28 @@ fn completing_an_upload_as_a_replica_keeps_the_source_size_and_checksum_and_time
     let bad_time = head("/b/o", &[("x-minio-source-mtime", "soon")]);
     assert!(complete_multipart_opts(&trusted(&bad_time), &bad_time, "b", "o").is_err());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replica_write_refuses_every_source_timestamp_that_is_not_rfc3339() {
+    let node = server("opts-put-stamps").await;
+    for header in ["X-Minio-Source-Replication-Retention-Timestamp", "X-Minio-Source-Replication-LegalHold-Timestamp", "X-Minio-Source-Replication-Tagging-Timestamp"] {
+        let request = head(&format!("/{BUCKET}/o"), &[(header, "never")]);
+        let error = put_opts_from_req(&node.app.buckets, &trusted(&request), &request, object(BUCKET, "o"), None).await.err().expect("an error");
+        assert!(error.to_string().contains("Unable to parse"), "{header}: {error:#}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_customer_key_that_cannot_be_read_fails_the_put_and_the_copy_source_options() {
+    let node = server("opts-ssec-broken").await;
+    let broken = [("x-amz-server-side-encryption-customer-algorithm", "AES256")];
+    let request = head(&format!("/{BUCKET}/o"), &broken);
+    assert!(put_opts_from_req(&node.app.buckets, &Ctx::background(), &request, object(BUCKET, "o"), None).await.is_err());
+    assert!(copy_src_opts(&Ctx::background(), &request, BUCKET, "o").is_err());
+}
+
+#[test]
+fn completing_an_upload_refuses_a_checksum_that_is_not_base64() {
+    let request = head("/b/o", &[("x-amz-checksum-crc32", "not base64!")]);
+    assert!(complete_multipart_opts(&Ctx::background(), &request, "b", "o").is_err());
+}

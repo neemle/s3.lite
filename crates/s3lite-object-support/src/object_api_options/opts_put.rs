@@ -3,8 +3,8 @@ use s3lite_service_core::internal::http as xhttp;
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::{
-    ObjRef, ReqHead, check_bucket_delete_metadata, get_default_opts, get_opts, invalid_argument,
-    is_replica_trusted, is_trusted_replication, parse_bool_header, parse_sse_customer_request,
+    ObjRef, ReqHead, get_default_opts, get_opts, invalid_argument,
+    is_replica_trusted, is_trusted_replication, parse_sse_customer_request,
 };
 use s3lite_ports::cmd::ObjectOptions;
 use anyhow::{Result, anyhow};
@@ -43,22 +43,17 @@ pub async fn del_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead,
         options.delete_prefix = s3lite_kernel::domain::kernel::parse::parse_bool(&force_delete)?;
     }
 
-    let (versioning, _) = check_bucket_delete_metadata(buckets, bucket).await?;
-    let versioning = versioning.unwrap_or_default(); // TODO(port): Go *Versioning pointer, nil-handling
-
-    options.versioned = versioning.prefix_enabled(object);
-    // Objects matching prefixes should not leave delete markers,
-    // dramatically reduces namespace pollution while keeping the
-    // benefits of replication, make sure to apply version suspension
-    // only at bucket level instead.
-    options.version_suspended = versioning.suspended();
+    // `get_opts` read the versioning of the bucket for the prefix (`versioned`); a delete takes the suspension of the
+    // bucket as a whole. Objects matching prefixes should not leave delete markers, dramatically reduces namespace
+    // pollution while keeping the benefits of replication, make sure to apply version suspension only at bucket level
+    // instead. A configuration that cannot be read fails the request there, as in Go (`CriticalIf`).
+    options.version_suspended = buckets.bucket_versioning_sys.suspended(bucket).await;
     // For directory objects, delete `null` version permanently.
     if is_dir_object(object) && options.version_id.is_empty() {
         options.version_id = NULL_VERSION_ID.to_string();
     }
 
     if is_trusted_replication(ctx) {
-        options.delete_marker = parse_bool_header(bucket, object, headers, xhttp::SRV_SOURCE_DELETE_MARKER)?;
         options.m_time = parse_source_time(headers, xhttp::SRV_SOURCE_M_TIME).map_err(|error| invalid_argument(bucket, object, error))?;
     }
     Ok(options)

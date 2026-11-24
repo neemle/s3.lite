@@ -230,12 +230,14 @@ pub async fn compress_self_test() -> Result<()> {
     let mut stream = new_s2_compress_stream(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, true);
     let bytes = s3lite_rt::io::read_all(&mut stream.reader).await.context(SELF_TEST_ERROR);
     stream.pipe.close();
-    // Decompression reader.
-    let mut s2_reader = s2::new_reader(Box::new(std::io::Cursor::new(bytes?)), Vec::new());
-    // Apply the skipLen on the decompressed stream.
-    s2_reader.skip(SKIP as i64).context(SELF_TEST_ERROR)?;
-    let got = s3lite_rt::io::read_all(&mut s2_reader).await.context(SELF_TEST_ERROR);
-    check_roundtrip(&got?, &data[SKIP..])
+    // Decompression reader with the skipLen applied on the decompressed stream; the steps chain, so a failure of any of
+    // them is one error without an arm of its own.
+    let reader = bytes.and_then(|bytes| {
+        let mut s2_reader = s2::new_reader(Box::new(std::io::Cursor::new(bytes)), Vec::new());
+        s2_reader.skip(SKIP as i64).context(SELF_TEST_ERROR).map(|_| s2_reader)
+    });
+    let got = futures::TryFutureExt::and_then(futures::future::ready(reader), |mut s2_reader| async move { s3lite_rt::io::read_all(&mut s2_reader).await.context(SELF_TEST_ERROR) }).await;
+    got.and_then(|got| check_roundtrip(&got, &data[SKIP..]))
 }
 
 /// The decompressed bytes must be what was compressed.
