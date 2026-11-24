@@ -26,9 +26,9 @@ pub async fn signed_sts_caller(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, bo
     if s3_err != ERR_NONE {
         return (auth::Credentials::default(), s3_err);
     }
-    // Temporary credentials or service accounts cannot generate further temporary credentials, and session tokens are
-    // not allowed in AssumeRole requests.
-    if user.is_temp() || user.is_service_account() || !head.session_token().is_empty() {
+    // Temporary credentials or service accounts cannot generate further temporary credentials. A session token on the
+    // request of any other user is refused with the signature check above (`check_key_valid`).
+    if user.is_temp() || user.is_service_account() {
         return (auth::Credentials::default(), ERR_ACCESS_DENIED);
     }
     (user, ERR_NONE)
@@ -66,5 +66,6 @@ pub async fn proxy_head_by_token(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes
 /// proxying worked.
 pub async fn proxy_head_by_node_index(pc: &ProxyCtx<'_>, head: &ReqHead, index: i32, return_err: bool) -> Option<ProxiedReply> {
     let proxied = proxy_request_by_node_index(pc, (head, &Bytes::new()), index, return_err).await;
-    proxied.reply.filter(|_| proxied.proxied && proxied.success)
+    // A reply exists only where the request was proxied, so the success is the whole condition.
+    proxied.reply.filter(|_| proxied.success)
 }

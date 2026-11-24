@@ -119,7 +119,9 @@ def gap_sets(doc, pat):
                 out[r[0]]["regions"].add((r[1], r[2], r[3], r[4]))
         for r in zero_branches(b):
             if not pat or pat.search(r[0]):
-                out[r[0]]["branches"].add((r[1], r[2], r[3] + r[4]))
+                for side in (r[3], r[4]):
+                    if side:
+                        out[r[0]]["branches"].add((r[1], r[2], side))
         if b["count"] == 0 and (not pat or pat.search(key[0])):
             out[key[0]]["fns"].add((key[1], key[2]))
     for block in doc["data"]:

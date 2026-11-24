@@ -103,6 +103,8 @@ async fn a_service_account_or_a_request_with_a_session_token_cannot_assume_a_rol
     let (caller, code) = signed_sts_caller(&auth, &ctx, &signed, &body).await;
     assert_ne!(code, ERR_NONE, "a service account (or its token) is refused, never given a role");
     assert!(caller.access_key.is_empty());
+    let without_token = signed_head("POST", "/", &body, (service.access_key.as_str(), service.secret_key.as_str(), ""), "sts");
+    assert_ne!(signed_sts_caller(&auth, &ctx, &without_token, &body).await.1, ERR_NONE, "the service account alone is no better");
 
     // the token of a user that is not temporary still has no place in an AssumeRole request
     let with_token = signed_head("POST", "/?X-Amz-Security-Token=abc", &body, ("parentrole", "parentrolesecret123", ""), "sts");

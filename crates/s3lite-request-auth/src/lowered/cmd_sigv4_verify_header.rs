@@ -135,7 +135,9 @@ pub fn request_date(head: &ReqHead, credential: &CredentialV4<'_>) -> Verdict<Am
     if date.fmt_date().as_str() != credential.date {
         return Err(ERR_SIGNATURE_DOES_NOT_MATCH);
     }
-    let sent = date.to_time().ok_or(ERR_MALFORMED_DATE)?.as_second();
+    let Some(sent) = date.to_time().map(|time| time.as_second()) else {
+        return Err(ERR_MALFORMED_DATE);
+    };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX));
     if now.abs_diff(sent) > GLOBAL_MAX_SKEW_TIME.as_secs() {
         return Err(ERR_REQUEST_TIME_TOO_SKEWED);

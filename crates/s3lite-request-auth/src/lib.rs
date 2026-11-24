@@ -43,3 +43,6 @@ pub use jwt::*;
 
 pub(crate) mod lowered;
 pub use lowered::*;
+
+#[cfg(test)]
+mod tests;

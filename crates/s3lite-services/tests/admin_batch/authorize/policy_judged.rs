@@ -71,6 +71,7 @@ async fn a_user_may_do_what_its_policy_allows_and_nothing_else() {
 
     let elsewhere = request_ctx(&cred, false, ObjectScope::new("other", "key"));
     assert_eq!(authorize_request_with(&auth, &elsewhere, &head, policy::GET_OBJECT_ACTION).await, ERR_ACCESS_DENIED);
+    assert_eq!(authorize_request_with(&auth, &elsewhere, &head, policy::LIST_BUCKET_VERSIONS_ACTION).await, ERR_ACCESS_DENIED, "neither the versions nor the plain listing");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
