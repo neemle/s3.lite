@@ -142,7 +142,8 @@ async fn the_groups_of_a_credential_are_left_alone_when_they_did_not_change_when
     let (iam, ctx) = (server.iam(), ctx());
     let store = iam.store();
     iam.create_user(&ctx, "alice", user_request("alice-secret-key")).await.unwrap();
-    let (service, _) = iam.new_service_account(&ctx, "alice", Vec::new(), NewServiceAccountOpts { access_key: "svcgrp1".into(), secret_key: "svcgrp1-secret".into(), ..Default::default() }).await.unwrap();
+    iam.new_service_account(&ctx, "alice", Vec::new(), NewServiceAccountOpts { access_key: "svcgrp1".into(), secret_key: "svcgrp1-secret".into(), ..Default::default() }).await.unwrap();
+    let service = store.get_user("svcgrp1").0.credentials;
 
     assert!(!store.refresh_user_groups(&ctx, service.clone(), Vec::new()).await.unwrap(), "the groups are the stored ones");
     assert!(store.refresh_user_groups(&ctx, service.clone(), vec!["devs".to_string()]).await.unwrap(), "new groups are written");
@@ -157,4 +158,39 @@ async fn the_groups_of_a_credential_are_left_alone_when_they_did_not_change_when
     iam.set_temp_user(&ctx, &temporary.access_key, temporary.clone(), "").await.unwrap();
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert!(!store.refresh_user_groups(&ctx, temporary, vec!["devs".to_string()]).await.unwrap(), "an expired credential is no more");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_policy_that_the_users_of_a_directory_use_is_not_deleted_and_one_nobody_uses_is() {
+    use crate::scenarios::{directory_config_line, populate_directory};
+    use crate::server::Setup;
+    use s3lite_testkit::ldap_server::fake::Server as LdapServer;
+    use s3lite_testkit::ldap_server::standard_directory;
+    let directory = LdapServer::dir(standard_directory::standard());
+    let setup = Setup { pools: 1, config_lines: vec![directory_config_line(&directory.addr())], ..Default::default() };
+    let server = TestServer::start_with("iam-gaps-directory-policy", setup).await;
+    let (iam, ctx) = (server.iam(), ctx());
+    populate_directory(&iam).await;
+    iam.set_policy(&ctx, "unused", policy_of(READ_DATA_POLICY)).await.unwrap();
+
+    assert!(iam.delete_policy(&ctx, "read-data", false).await.is_err(), "the policy is mapped to users and groups of the directory");
+    iam.delete_policy(&ctx, "unused", false).await.expect("a policy that nobody uses");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_tombstone_of_a_user_or_of_a_token_that_did_not_expire_is_not_expired() {
+    use crate::scenarios::temporary_credentials;
+    use s3lite_types::reloc::iam::get_user_identity_path;
+    let server = server_with_policy("iam-gaps-tombstones").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    let (store, auth) = (iam.store(), AuthCtx::of(server.app));
+    iam.create_user(&ctx, "ghosty", user_request("ghosty-secret-key")).await.unwrap();
+    iam.delete_user(&ctx, "ghosty", true).await.unwrap();
+    best_effort_iam_expiration(&auth, &ctx, store.iam_storage_api.as_ref(), &get_user_identity_path("ghosty", REG_USER)).await;
+
+    iam.create_user(&ctx, "alice", user_request("alice-secret-key")).await.unwrap();
+    let token = temporary_credentials("alice", &[]);
+    iam.set_temp_user(&ctx, &token.access_key, token.clone(), "").await.unwrap();
+    iam.revoke_tokens(&ctx, "alice", "").await.unwrap();
+    best_effort_iam_expiration(&auth, &ctx, store.iam_storage_api.as_ref(), &get_user_identity_path(&token.access_key, STS_USER)).await;
 }

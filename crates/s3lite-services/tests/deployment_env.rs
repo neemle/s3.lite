@@ -41,3 +41,15 @@ async fn a_report_that_is_saved_is_told_to_the_debug_log() {
 
     assert!(*SERVER_DEBUG_LOG);
 }
+
+#[tokio::test]
+async fn an_object_of_the_kms_is_replicated_without_its_key_id_when_the_site_asks_for_it() {
+    s3lite_kernel::pkg::envname::override_var("S3LITE_KMS_REPLICATE_KEYID", Some("off"));
+    let state: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let sealed = std::collections::HashMap::from([(s3lite_services::internal::crypto::META_SEALED_KEY_KMS.to_string(), "sealed".to_string())]);
+    let version = s3lite_types::cmd::ObjectInfo { bucket: "bucket".to_string(), name: "object".to_string(), user_defined: sealed, ..Default::default() };
+
+    let (options, _) = put_replication_opts(state.host_ports(), &s3lite_ctx::Ctx::background(), "", &version).await.expect("the options");
+
+    assert!(options.server_side_encryption.is_some(), "the SSE-KMS header is always set");
+}

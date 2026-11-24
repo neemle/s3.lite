@@ -16,6 +16,7 @@ fn app() -> &'static AppState {
 #[test]
 fn the_realtime_metrics_of_a_peer_that_are_no_metrics_are_not_read() {
     assert!(serde_json::from_str::<RealtimeMetrics>("[1, 2").is_err());
+    assert!(serde_json::from_str::<RealtimeMetrics>("{}").is_ok(), "no metrics at all are read as no metrics");
 }
 
 #[tokio::test]
@@ -131,4 +132,10 @@ fn a_root_certificate_that_is_no_certificate_is_left_out_of_the_client_of_the_co
     let state = app();
     state.cells.rt.root_c_as.svc_set(Some(std::sync::Arc::new(vec![vec![1u8, 2, 3]])));
     let _ = cfg_http_client(state.host_ports());
+}
+
+#[tokio::test]
+async fn a_client_certificate_that_can_be_read_gives_the_transport_of_the_cloud_backends() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../s3lite-testkit/fixtures/tls");
+    let _transport = new_http_transport_with_client_certs(app().host_ports(), &format!("{dir}/leaf.crt"), &format!("{dir}/leaf.p8")).await;
 }
