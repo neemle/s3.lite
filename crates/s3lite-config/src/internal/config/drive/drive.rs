@@ -33,9 +33,8 @@ pub struct Config {
 
 impl Config {
     // Update - updates the config with latest values
-    pub fn update(&mut self, updated: Config) -> Result<()> {
+    pub fn update(&mut self, updated: Config) {
         self.max_timeout = get_max_timeout(updated.max_timeout);
-        Ok(())
     }
 
     // GetMaxTimeout - returns the per call drive operation timeout

@@ -1,0 +1,17 @@
+//! The arms of site replication that the happy paths of `tests/site` do not reach: the healing steps run on a status that is
+//! built by hand, and the peers and drives that fail at a chosen call. The sites are those of `tests/site`.
+#![recursion_limit = "512"]
+#[path = "../site/fixture.rs"]
+#[allow(dead_code, unused_imports, reason = "the fixture of tests/site, of which only a part is used here")]
+mod fixture;
+#[path = "../site/heal_support.rs"]
+#[allow(dead_code, reason = "the support of tests/site, of which only a part is used here")]
+mod heal_support;
+mod status_info;
+mod heal_bucket;
+mod peer_handlers;
+mod heal_config;
+mod heal_iam;
+mod sync_sweeps;
+mod topology_more;
+mod tombstones;

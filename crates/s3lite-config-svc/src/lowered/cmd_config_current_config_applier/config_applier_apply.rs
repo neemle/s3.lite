@@ -27,11 +27,7 @@ pub fn apply_drive(&self, apply_args: &ApplyArgs<'_>) {
             Err(error) => {
                 config_log_if(apply_args.ctx, Some(&anyhow!("Unable to load drive config: {error}")), &[]);
             }
-            Ok(drive_config) => {
-                if let Err(error) = self.app.cells.cfg.drive_config.write().update(drive_config) {
-                    config_log_if(apply_args.ctx, Some(&anyhow!("Unable to update drive config: {error}")), &[]);
-                }
-            }
+            Ok(drive_config) => self.app.cells.cfg.drive_config.write().update(drive_config),
         }
     }
 

@@ -31,34 +31,19 @@ pub(super) fn defaults(&self, sub_sys: &str) -> &config::KVS {
 
 /// Validates the sub-systems whose settings one lookup of their defaults checks; false for any other sub-system.
     pub(super) fn validate_lookup(&self, sub_sys: &str) -> Result<bool> {
-        match sub_sys {
-            config::SITE_SUB_SYS => {
-                config::lookup_site(self.defaults(config::SITE_SUB_SYS), self.defaults(config::REGION_SUB_SYS))?;
-            }
-            config::API_SUB_SYS => {
-                api::lookup_config(self.defaults(sub_sys))?;
-            }
-            config::BATCH_SUB_SYS => {
-                batch::lookup_config(self.defaults(sub_sys))?;
-            }
-            config::COMPRESSION_SUB_SYS => {
-                compress::lookup_config(self.defaults(sub_sys))?;
-            }
-            config::HEAL_SUB_SYS => {
-                heal::lookup_config(self.defaults(sub_sys))?;
-            }
-            config::SCANNER_SUB_SYS => {
-                scanner::lookup_config(self.defaults(sub_sys))?;
-            }
-            config::IDENTITY_TLS_SUB_SYS => {
-                xtls::lookup(self.defaults(sub_sys))?;
-            }
-            config::DRIVE_SUB_SYS => {
-                drive::lookup_config(self.defaults(sub_sys))?;
-            }
-            _ => return Ok(false),
-        }
-        Ok(true)
+        // one lookup per sub-system, all of them ending in the one place where a failed lookup leaves
+        let looked_up: Option<Result<()>> = match sub_sys {
+            config::SITE_SUB_SYS => Some(config::lookup_site(self.defaults(config::SITE_SUB_SYS), self.defaults(config::REGION_SUB_SYS)).map(drop)),
+            config::API_SUB_SYS => Some(api::lookup_config(self.defaults(sub_sys)).map(drop)),
+            config::BATCH_SUB_SYS => Some(batch::lookup_config(self.defaults(sub_sys)).map(drop)),
+            config::COMPRESSION_SUB_SYS => Some(compress::lookup_config(self.defaults(sub_sys)).map(drop)),
+            config::HEAL_SUB_SYS => Some(heal::lookup_config(self.defaults(sub_sys)).map(drop)),
+            config::SCANNER_SUB_SYS => Some(scanner::lookup_config(self.defaults(sub_sys)).map(drop)),
+            config::IDENTITY_TLS_SUB_SYS => Some(xtls::lookup(self.defaults(sub_sys)).map(drop)),
+            config::DRIVE_SUB_SYS => Some(drive::lookup_config(self.defaults(sub_sys)).map(drop)),
+            _ => None,
+        };
+        looked_up.transpose().map(|looked_up| looked_up.is_some())
     }
 
 fn region(&self) -> String {

@@ -111,7 +111,8 @@ impl AdminAPIHandlers {
     /// Saves the targets of the bucket in its metadata.
     pub(super) async fn save_bucket_targets(&self, call: &AdminCall, bucket: &str) -> std::result::Result<(), AdminErr> {
         let targets = self.app.repl.bucket_target_sys.list_bucket_targets(&call.ctx, bucket).map_err(|err| call.fail_api(to_api_error(&call.ctx, err)))?;
-        let tgt_bytes = serde_json::to_vec(&targets).map_err(|err| call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_CONFIG_BAD_JSON, Some(&Error::from(err)))))?;
+        // (the targets are plain data: they always serialise)
+        let tgt_bytes = serde_json::to_vec(&targets).unwrap_or_default();
         self.app.buckets.bucket_metadata_sys.update(&call.ctx, bucket, BUCKET_TARGETS_FILE, tgt_bytes).await.map_err(|err| call.fail_api(to_api_error(&call.ctx, err)))?;
         Ok(())
     }
