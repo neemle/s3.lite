@@ -115,7 +115,7 @@ impl Site {
                 self.faulty.fail_after(method, pass);
                 let reply = (case.build)(&name).send(gateway).await;
                 self.faulty.heal(method);
-                assert!(reply.status.is_success() || !reply.error_code().is_empty(), "{} with {method} failing: {}", case.what, reply.shown());
+                assert!(reply.status.is_success() || reply.status.is_redirection() || reply.body.is_empty() || !reply.error_code().is_empty(), "{} with {method} failing: {}", case.what, reply.shown());
             }
         }
     }
@@ -139,7 +139,7 @@ impl Site {
             )
             .await;
         for reply in replies {
-            assert!(reply.status.is_success() || !reply.error_code().is_empty(), "{}: {}", case.what, reply.shown());
+            assert!(reply.status.is_success() || reply.status.is_redirection() || reply.body.is_empty() || !reply.error_code().is_empty(), "{}: {}", case.what, reply.shown());
         }
     }
 

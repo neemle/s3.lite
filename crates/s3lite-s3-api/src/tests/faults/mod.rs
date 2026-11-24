@@ -6,6 +6,7 @@ mod constants;
 mod site;
 mod bucket_failing;
 mod by_method;
+mod by_user;
 mod by_variant;
 mod failing_storage;
 mod start;

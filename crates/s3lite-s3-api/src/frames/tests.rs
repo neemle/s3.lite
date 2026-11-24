@@ -56,3 +56,46 @@ fn progress_continuation_and_frames_nobody_knows() {
     assert!(matches!(events.get(2), Some(Ok(SelectObjectContentEvent::End(_)))), "a frame of an unknown kind is dropped: {}", events.len());
     assert_eq!(events.len(), 3);
 }
+
+#[test]
+fn frames_that_are_cut_wrong_are_dropped_and_do_not_stop_the_ones_after_them() {
+    let mut decoder = FrameDecoder::default();
+    // the headers are longer than the frame
+    let mut bytes = frame(&[(":message-type", "event"), (":event-type", "End")], b"");
+    bytes[4..8].copy_from_slice(&1000u32.to_be_bytes());
+    // the payload would start behind the end of the frame
+    let mut short = frame(&[(":message-type", "event"), (":event-type", "End")], b"");
+    let headers_len = u32::from_be_bytes([short[4], short[5], short[6], short[7]]) + 3;
+    short[4..8].copy_from_slice(&headers_len.to_be_bytes());
+    bytes.extend(short);
+    // an event without a kind, an error without a code
+    bytes.extend(frame(&[(":message-type", "event")], b""));
+    bytes.extend(frame(&[(":message-type", "error")], b""));
+    // headers that stop in the middle: after the length of a name, of a name, of a type, of a length, of a value
+    for cut in [1usize, 2, 4, 5, 6, 8, 9] {
+        let mut broken = vec![5u8];
+        broken.extend_from_slice(b"abcde");
+        broken.push(7);
+        broken.extend_from_slice(&3u16.to_be_bytes());
+        broken.extend_from_slice(b"xyz");
+        broken.truncate(cut.min(broken.len()));
+        let total = PRELUDE + broken.len() + TRAILER;
+        let mut one = (total as u32).to_be_bytes().to_vec();
+        one.extend_from_slice(&(broken.len() as u32).to_be_bytes());
+        one.extend_from_slice(&[0; 4]);
+        one.extend_from_slice(&broken);
+        one.extend_from_slice(&[0; 4]);
+        bytes.extend(one);
+    }
+    bytes.extend(frame(&[(":message-type", "event"), (":event-type", "End")], b""));
+    let events = decoder.push(&bytes);
+    assert!(matches!(events.last(), Some(Ok(SelectObjectContentEvent::End(_)))), "{}", events.len());
+}
+
+#[test]
+fn the_counters_of_a_document_that_is_cut_or_has_no_number_are_nothing() {
+    assert_eq!(number("<S><A>5</A></S>", "A"), Some(5));
+    assert_eq!(number("<S><A>five</A></S>", "A"), None);
+    assert_eq!(number("<S><B>5</B></S>", "A"), None);
+    assert_eq!(number("<S><A>5", "A"), None);
+}

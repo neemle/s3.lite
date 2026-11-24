@@ -32,7 +32,8 @@ impl FrameDecoder {
     }
 
     fn next_frame(&mut self) -> Option<Vec<u8>> {
-        let total = u32::from_be_bytes(self.pending.get(..4)?.try_into().ok()?) as usize;
+        let &[a, b, c, d, ..] = self.pending.as_slice() else { return None };
+        let total = u32::from_be_bytes([a, b, c, d]) as usize;
         if total < PRELUDE + TRAILER || self.pending.len() < total {
             return None;
         }
@@ -42,7 +43,8 @@ impl FrameDecoder {
 
 /// One frame as a typed event; a frame this decoder does not know produces nothing.
 fn decode(frame: &[u8]) -> Option<S3Result<SelectObjectContentEvent>> {
-    let headers_len = u32::from_be_bytes(frame.get(4..8)?.try_into().ok()?) as usize;
+    // a frame is at least a prelude and a trailer long (`next_frame` cuts nothing shorter)
+    let headers_len = u32::from_be_bytes([frame[4], frame[5], frame[6], frame[7]]) as usize;
     let headers = parse_headers(frame.get(PRELUDE..PRELUDE + headers_len)?)?;
     let payload = frame.get(PRELUDE + headers_len..frame.len() - TRAILER)?;
     let kind = |name: &str| headers.get(name).map(String::as_str);
@@ -67,14 +69,13 @@ fn event_of(kind: &str, payload: &[u8]) -> Option<SelectObjectContentEvent> {
 /// the value.
 fn parse_headers(mut block: &[u8]) -> Option<HashMap<String, String>> {
     let mut headers = HashMap::new();
-    while !block.is_empty() {
-        let name_len = usize::from(*block.first()?);
-        let name = block.get(1..1 + name_len)?;
-        let rest = block.get(1 + name_len..)?;
-        let value_len = usize::from(u16::from_be_bytes(rest.get(1..3)?.try_into().ok()?));
-        let value = rest.get(3..3 + value_len)?;
+    while let Some((&name_len, rest)) = block.split_first() {
+        let (name, rest) = rest.split_at_checked(usize::from(name_len))?;
+        let (_value_type, rest) = rest.split_first()?;
+        let (length, rest) = rest.split_at_checked(2)?;
+        let (value, rest) = rest.split_at_checked(usize::from(u16::from_be_bytes([length[0], length[1]])))?;
         headers.insert(String::from_utf8_lossy(name).into_owned(), String::from_utf8_lossy(value).into_owned());
-        block = rest.get(3 + value_len..)?;
+        block = rest;
     }
     Some(headers)
 }
@@ -102,9 +103,9 @@ fn progress_of(payload: &[u8]) -> Progress {
 
 /// The number inside `<tag>..</tag>` of the small, flat documents of the stats and progress messages.
 fn number(xml: &str, tag: &str) -> Option<i64> {
-    let from = xml.find(&format!("<{tag}>"))? + tag.len() + 2;
-    let len = xml.get(from..)?.find('<')?;
-    xml.get(from..from + len)?.trim().parse().ok()
+    let (_, after) = xml.split_once(&format!("<{tag}>"))?;
+    let (text, _) = after.split_once('<')?;
+    text.trim().parse().ok()
 }
 
 #[cfg(test)]
