@@ -129,3 +129,32 @@ async fn disk_id_and_disk_info_report_a_missing_drive_while_the_grid_connection_
     assert!(is_missing_drive(&error), "{error:?}");
     assert!(server.calls().is_empty());
 }
+
+#[tokio::test]
+async fn a_health_probe_that_gets_any_answer_but_a_missing_drive_brings_the_client_back() {
+    let address = dead_addr();
+    let storage_rest_client = storage_client_at(&address.to_string(), DISK, true).await;
+    assert!(is_missing_drive(&append(&storage_rest_client).await.unwrap_err()));
+    // while nothing listens the probe finds a missing drive and the client stays offline
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    assert!(!storage_rest_client.rest_client.is_online());
+    // the node answers with an error that is not a missing drive: it is there, so the client is online again
+    let _server = FakeServer::start_on(address, |_| Reply::status(500, "the drive is unhappy")).await;
+    eventually("the client to be online again", 20, || storage_rest_client.rest_client.is_online()).await;
+}
+
+#[tokio::test]
+async fn a_storage_client_needs_the_transport_of_the_node_and_a_connection_to_its_host() {
+    env();
+    let remote = "http://127.0.0.1:2".to_string();
+    let endpoint = || s3lite_types::cmd::new_endpoint(&format!("{remote}{DISK}")).unwrap();
+    let manager = manager_for(&remote);
+    // a node that has no internode transport yet
+    let before_start: std::sync::Arc<dyn s3lite_rpc_client::RpcClientHost> = std::sync::Arc::new(s3lite_rpc_client::DefaultRpcClientHost);
+    let error = new_storage_rest_client(endpoint(), true, &manager, before_start).err().expect("no transport");
+    assert!(error.to_string().contains("internode transport is not initialized"), "{error:#}");
+    // a host that the grid manager does not know
+    let stranger = s3lite_types::cmd::new_endpoint(&format!("http://127.0.0.1:3{DISK}")).unwrap();
+    let error = new_storage_rest_client(stranger, false, &manager, rpc_host()).err().expect("no connection");
+    assert!(error.to_string().contains("unable to find connection"), "{error:#}");
+}
