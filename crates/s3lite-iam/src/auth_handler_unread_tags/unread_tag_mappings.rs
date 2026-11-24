@@ -10,13 +10,6 @@ pub struct UnreadTagMappings {
     pub iam_store_sys: Arc<IAMStoreSys>,
 }
 
-impl std::ops::Deref for UnreadTagMappings {
-    type Target = IAMStoreSys;
-    fn deref(&self) -> &IAMStoreSys {
-        &self.iam_store_sys
-    }
-}
-
 #[async_trait::async_trait]
 impl IamMappingLoader for UnreadTagMappings {
     fn get_users_sys_type(&self) -> UsersSysType {

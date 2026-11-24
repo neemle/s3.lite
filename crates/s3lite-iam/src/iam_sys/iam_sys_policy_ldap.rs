@@ -63,12 +63,8 @@ impl IAMSys {
 
     // A policy can be attached to a regular user that exists; not to a temporary user nor to root.
     pub(super) async fn validate_builtin_user_for_policy(&self, ctx: &Ctx, user: &str) -> Result<()> {
-        let is_temp = match self.is_temp_user(user) {
-            Ok((is_temp, _)) => is_temp,
-            Err(error) if error.to_string() == IamError::NoSuchUser.to_string() => false,
-            Err(error) => return Err(error),
-        };
-        if is_temp {
+        // A user that is not there is no temporary one; the existence is decided below.
+        if self.is_temp_user(user).is_ok_and(|(is_temp, _)| is_temp) {
             return Err(IamError::IAMActionNotAllowed.into());
         }
 

@@ -78,7 +78,7 @@ impl TestServer {
         let deps = faulty_deps(ObjectLayerDeps::from_state(app), faults, &paths);
         let parts = new_erasure_server_pools(&ctx, pools, deps).await.expect("object layer");
         let objects = parts.install(app);
-        tokio::time::timeout(Duration::from_secs(120), initialize(app, &ctx, objects)).await.expect("the services of the server did not come up in two minutes");
+        tokio::time::timeout(Duration::from_secs(120), initialize(app, &ctx, objects, pending_config(tag))).await.expect("the services of the server did not come up in two minutes");
         TestServer { app, directories }
     }
 
@@ -216,9 +216,10 @@ fn wire(app: &'static AppState) {
 }
 
 /// The stages of the boot after the object layer exists: configuration, IAM, bucket metadata, tiers, site replication.
-async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>) {
+async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>, config_lines: Vec<String>) {
     let config_sys = new_config_sys_with(app);
     config_sys.initialize(&*objects).await.expect("config");
+    apply_config_lines(app, &config_lines);
     let iam_sys = app.iam.iam_sys.read().clone().unwrap();
     iam_sys.initialize(ctx, objects.clone(), None, Duration::from_secs(3600)).await;
     let bucket_metadata_sys = app.buckets.bucket_metadata_sys.read().clone().unwrap();
@@ -229,5 +230,34 @@ async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLa
     init_background_replication(app, GLOBAL_CONTEXT.clone(), objects.clone());
     if let Some(system) = app.repl.site_replication_sys.clone() {
         let _ = system.initialize(ctx, objects).await;
+    }
+}
+
+/// The server configuration lines (`sub-system key=value ...`) that a server of the tag reads before its identity providers
+/// initialize (see [`TestServer::start_with_config`]).
+static PENDING_CONFIG: std::sync::Mutex<Vec<(String, Vec<String>)>> = std::sync::Mutex::new(Vec::new());
+
+fn pending_config(tag: &str) -> Vec<String> {
+    let mut pending = PENDING_CONFIG.lock().unwrap();
+    pending.iter().position(|(named, _)| named == tag).map(|index| pending.remove(index).1).unwrap_or_default()
+}
+
+fn apply_config_lines(app: &'static AppState, config_lines: &[String]) {
+    if config_lines.is_empty() {
+        return;
+    }
+    let mut server_config = app.cells.cfg.server_config.write();
+    let mut config = server_config.clone().unwrap_or_default();
+    config.read_config(&mut std::io::Cursor::new(config_lines.join("
+").into_bytes())).expect("config lines");
+    *server_config = Some(config);
+}
+
+impl TestServer {
+    /// A running single-node server whose configuration has the lines (`identity_ldap server_addr=...`) before its identity
+    /// providers initialize. The tag names the server, so it must be unique among the servers that start at the same time.
+    pub async fn start_with_config(tag: &str, config_lines: &[String]) -> TestServer {
+        PENDING_CONFIG.lock().unwrap().push((tag.to_string(), config_lines.to_vec()));
+        TestServer::start(tag).await
     }
 }
