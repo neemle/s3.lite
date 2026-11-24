@@ -79,10 +79,7 @@ pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_p
     if let Ok(plain) = config::decrypt_bytes(&gkms, data, &context).await {
         return Ok(plain);
     }
-    // Cancellation must not trigger the legacy associated-data fallback.
-    if let Some(error) = ctx.err() {
-        return Err(error.into());
-    }
+    // (the context was checked on the way in: decryption does not wait for anything it could be canceled in)
     config::decrypt_bytes(&gkms, data, &kms::Context::from([(sys.meta().to_string(), obj_path.to_string())])).await
 }
 

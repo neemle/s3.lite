@@ -58,3 +58,6 @@ pub use crate::admin_types::ProxyMetric;
 use constants::{TARGET_REPLICATION_RESYNC_STATUS_FIELDS, UPLOAD_ATTEMPTS};
 use put_replication::{retry_pause};
 use replica_put_options::{ReplicaPutOptions};
+
+#[cfg(test)]
+mod gap_tests;
