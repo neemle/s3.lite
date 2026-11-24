@@ -14,6 +14,8 @@ macro_rules! method_value {
     }};
 }
 
+#[cfg(test)]
+mod small_pure_tests;
 mod erasure_server_pools;
 mod erasure_server_pools_get_pool;
 mod erasure_server_pools_pool_info;
