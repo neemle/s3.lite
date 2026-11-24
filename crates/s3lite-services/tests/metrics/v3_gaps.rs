@@ -18,7 +18,7 @@ async fn the_groups_of_services_that_are_not_up_report_nothing() {
     *server.app.notify.event_notifier.write() = None;
     let scrape = V3Scrape::of(&server);
     let notification = scrape.scrape("/notification", &[]).expect("the notification group");
-    assert!(!notification.has("minio_notification_events_sent_total"), "{}", notification.text);
+    assert!(notification.series.is_empty(), "{}", notification.text);
 }
 
 #[tokio::test(flavor = "multi_thread")]
