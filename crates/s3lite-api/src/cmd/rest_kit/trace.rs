@@ -142,12 +142,7 @@ impl Call {
     fn node_name(&self) -> String {
         let app = self.cfg.app;
         let name = if app.host_ports().node.is_dist_erasure() { app.host_ports().node.local_node_name() } else { self.host.clone() };
-        match name.rsplit_once(':') {
-            Some((host, "443" | "80")) if !host.contains(':') || (host.starts_with('[') && host.ends_with(']')) => {
-                host.trim_start_matches('[').trim_end_matches(']').to_string()
-            }
-            _ => name,
-        }
+        without_default_port(name)
     }
 
     /// Called when the reply is complete: the statistics and the trace event.
@@ -227,3 +222,16 @@ where
     let (parts, body) = resp.into_parts();
     Response::from_parts(parts, CountBody::wrap(body, out_bytes, Some(done)))
 }
+
+/// The name of a node as the trace shows it: a host name, an address or a bracketed IPv6 address, without the default port.
+fn without_default_port(name: String) -> String {
+    match name.rsplit_once(':') {
+        Some((host, "443" | "80")) if !host.contains(':') || (host.starts_with('[') && host.ends_with(']')) => {
+            host.trim_start_matches('[').trim_end_matches(']').to_string()
+        }
+        _ => name,
+    }
+}
+
+#[cfg(test)]
+mod tests;

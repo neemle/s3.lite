@@ -25,7 +25,7 @@ impl AdminAPIHandlers {
         for name in &names {
             self.add_bucket_exports(&call, &mut zip, name).await?;
         }
-        zip.into_reply().map_err(|error| call.fail_api(export_error(&call.ctx, &error, "bucket metadata", "")))
+        Ok(zip.into_reply().expect("a zip in memory is finished"))
     }
 
     /// Adds the config files of a bucket to the archive.

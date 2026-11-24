@@ -159,9 +159,8 @@ pub async fn pump<T>(out: &StreamOut, ctx: &Ctx, mut receiver: mpsc::Receiver<T>
             },
             _ = ticker.tick() => encode(Frame::Idle),
         };
-        if let Some(chunk) = chunk
-            && !out.send(chunk).await
-        {
+        // nothing to write counts as written
+        if !futures::future::OptionFuture::from(chunk.map(|chunk| out.send(chunk))).await.unwrap_or(true) {
             return;
         }
     }
