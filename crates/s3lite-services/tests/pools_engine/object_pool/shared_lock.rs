@@ -34,3 +34,29 @@ async fn the_routine_of_a_shared_lock_that_is_held_by_another_ends_when_its_cont
     holder.unlock_exclusive(held);
     assert!(ended, "the routine did not end within a minute of its context");
 }
+
+/// A routine that holds its lock and has handed the lock context to the channel (a buffer of one, nobody reads it) waits in its
+/// select for one of three things; the end of its own context is the one that ends it. Nothing here depends on a clock: the
+/// test cancels when the channel is full, which is when the lock is taken and sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_routine_of_a_shared_lock_that_holds_it_ends_when_its_context_ends() {
+    let server = TestServer::start("shared-lock-held").await;
+    let objects = server.objects();
+    let (sender, receiver) = tokio::sync::mpsc::channel(1);
+    let lock = Arc::new(SharedLock { lock_context: sender, lock_context_rx: Arc::new(tokio::sync::Mutex::new(receiver)), timeout: new_shared_lock_timeout() });
+    let ctx = Ctx::background().child();
+    let (done, finished) = std::sync::mpsc::channel();
+    let (routine_lock, routine_ctx, runtime) = (lock.clone(), ctx.clone(), tokio::runtime::Handle::current());
+    std::thread::spawn(move || {
+        runtime.block_on(routine_lock.background_routine(routine_ctx, objects, "held-here.lock".to_string()));
+        let _ = done.send(());
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while lock.lock_context.capacity() != 0 {
+        assert!(std::time::Instant::now() < deadline, "the lock was not taken within a minute");
+        tokio::task::yield_now().await;
+    }
+    ctx.cancel();
+    let ended = tokio::task::spawn_blocking(move || finished.recv_timeout(Duration::from_secs(60)).is_ok()).await.expect("the wait for the routine");
+    assert!(ended, "the routine did not end within a minute of its context");
+}

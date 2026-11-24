@@ -32,6 +32,7 @@ s3lite-state = { path = "../s3lite-state" }
 s3lite-host-ports = { path = "../s3lite-host-ports" }
 
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
+futures = { workspace = true }
 async-trait = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }
@@ -41,6 +42,9 @@ serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 http = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
 
 [lints]
 workspace = true

@@ -157,9 +157,11 @@ pub async fn encrypt_bucket_metadata(cfg: HostPorts<'_>, rt: HostPorts<'_>, buck
     let mut metadata = crypto::S3.create_metadata(Some(metadata), &key.key_id, &key.ciphertext, &sealed_key);
     // persisted in the bucket metadata outside xl.meta: stored with the configured prefix of internal keys
     rekey_metadata(&mut metadata, rt.node.meta_prefix());
-    sio::encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { key: object_key.0.to_vec(), min_version: sio::VERSION20, ..Default::default() })?;
-    let metabytes = gojson::to_vec(&metadata)?;
-    Ok((outbuf, metabytes))
+    // The steps chain: the encryption and the JSON of a map of texts have one failure between them, without an arm of their own.
+    sio::encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { key: object_key.0.to_vec(), min_version: sio::VERSION20, ..Default::default() })
+        .map_err(Error::from)
+        .and_then(|_written| gojson::to_vec(&metadata).map_err(Error::from))
+        .map(|metabytes| (outbuf, metabytes))
 }
 
 // parseBucketQuota parses BucketQuota from json

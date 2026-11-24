@@ -19,3 +19,6 @@ pub use peer_notification::{new_notification_handle, new_notification_sys, notif
 
 
 s3lite_service_core::impl_hub_any!(NotificationSys);
+
+#[cfg(test)]
+mod tests;

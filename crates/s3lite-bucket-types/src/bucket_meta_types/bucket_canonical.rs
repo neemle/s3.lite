@@ -27,10 +27,7 @@ pub fn bucket_config_payload(bucket: &str, file: &str, data: Vec<u8>, lock_enabl
     }
     match file {
         BUCKET_POLICY_CONFIG => policy_payload(bucket, data),
-        BUCKET_QUOTA_CONFIG_FILE => {
-            let key = gojson::to_vec(&parse_bucket_quota(bucket, &data)?)?;
-            Ok((data, key))
-        }
+        BUCKET_QUOTA_CONFIG_FILE => parse_bucket_quota(bucket, &data).and_then(|quota| gojson::to_vec(&quota).map_err(anyhow::Error::from)).map(|key| (data, key)),
         BUCKET_TAGGING_CONFIG => {
             tags::parse_bucket_xml(&mut std::io::Cursor::new(&data))?;
             Ok(keyed_by_data(data))

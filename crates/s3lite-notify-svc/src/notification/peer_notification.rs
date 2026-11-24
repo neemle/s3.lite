@@ -107,8 +107,7 @@ pub fn new_notification_handle(endpoints: EndpointServerPools, app: &'static App
 
 // The concrete notification system of a state (test beds; production code goes through the traits).
 pub fn notification_system(notify: &NotifyState) -> Arc<NotificationSys> {
-    let handle = notify.notification_sys.as_ref().expect("the notification system is installed");
-    handle.hub_into_any_arc().downcast::<NotificationSys>().unwrap_or_else(|_| panic!("the installed notification system is the NotificationSys of this crate"))
+    notify.notification_sys.as_ref().and_then(|handle| handle.hub_into_any_arc().downcast::<NotificationSys>().ok()).expect("the notification system installed is the NotificationSys of this crate")
 }
 
 /// The URL of a node: the scheme the cluster speaks and the host.
@@ -158,13 +157,6 @@ pub(super) async fn local_replication_mrf(repl: &'static ReplState, rt: HostPort
     if node != "all" && node != rt.node.local_node_name().as_str() {
         return;
     }
-    let mut mrf = repl.replication_pool.get_value().await.unwrap().get_mrf(&ctx, &bucket).await;
-    while let Some(entry) = mrf.recv().await {
-        tokio::select! {
-            _ = ctx.cancelled() => {
-                return;
-            }
-            _ = sender.send(entry) => {}
-        }
-    }
+    let mrf = repl.replication_pool.get_value().await.unwrap().get_mrf(&ctx, &bucket).await;
+    forward_channel(ctx, mrf, sender).await;
 }
