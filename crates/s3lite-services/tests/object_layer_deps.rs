@@ -23,6 +23,16 @@ fn the_shard_buffer_count_depends_on_the_deployment_the_memory_and_the_environme
 }
 
 #[test]
+fn a_platform_with_narrow_pointers_uses_the_small_pool_whatever_the_memory_is_and_a_pool_is_filled_up_front_from_its_threshold() {
+    assert_eq!(shard_buffer_count_of(32, false, false, 64 * GIB), 256);
+    assert_eq!(shard_buffer_count_of(64, false, false, 64 * GIB), 1024);
+    let filled = new_shard_buffer_pool_populated_from(2, 1);
+    let lazy = new_shard_buffer_pool_populated_from(2, 3);
+    assert_eq!(Arc::strong_count(&filled), 1);
+    assert_eq!(Arc::strong_count(&lazy), 1);
+}
+
+#[test]
 fn standalone_deps_share_nothing_with_each_other_or_with_the_process_state() {
     let state = own_state();
     let (test_standalone, second_standalone) = (ObjectLayerDeps::standalone(), ObjectLayerDeps::standalone());

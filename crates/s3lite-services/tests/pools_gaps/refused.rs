@@ -219,3 +219,16 @@ async fn a_conditional_delete_of_an_object_that_cannot_be_read_is_refused_and_th
     cluster.faults.clear();
     assert!(cluster.holds(0, "p", "").await);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_that_holds_the_lock_of_the_object_already_does_not_take_it_again() {
+    let cluster = Cluster::start("pg3-read-no-lock", 2).await;
+    cluster.put_in(0, "o", &payload(300), ObjectOptions::default()).await;
+    let (pools, ctx) = (cluster.pools(), Ctx::background());
+    let lock = pools.new_ns_lock(BUCKET, &["o"]);
+    let held = lock.get_lock(&ctx, &pools.deps.operation_timeout).await.expect("the object is free");
+    let request = ReadRequest { rs: None, headers: http::HeaderMap::new() };
+    let read = cluster.objects().get_object_n_info(&short(), ObjectRef::new(BUCKET, "o"), request, ObjectOptions { no_lock: true, ..Default::default() }).await;
+    assert!(read.is_ok(), "the caller holds the lock: the read does not wait for it");
+    lock.unlock_exclusive(held);
+}
