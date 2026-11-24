@@ -6,7 +6,7 @@ use s3lite_services::cmd::*;
 use s3lite_services::internal::auth;
 use s3lite_services::pkg::policy;
 use s3lite_time::Timestamp;
-use s3lite_types::reloc::iam::{IAMUserType, MappedPolicy, UserIdentity, get_mapped_policy_path, get_user_identity_path};
+use s3lite_types::reloc::iam::{IAMUserType, MappedPolicy, UserIdentity, new_mapped_policy, get_mapped_policy_path, get_user_identity_path};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -200,6 +200,9 @@ pub async fn changes_in(iam: &Arc<IAMSys>, round: usize, ctx: &Ctx) {
     let _ = iam.update_service_account(ctx, &account, UpdateServiceAccountOpts { secret_key: "another-secret-key".into(), status: "off".into(), ..Default::default() }).await;
     let temporary = temporary_credentials(&user, &[]);
     let _ = iam.set_temp_user(ctx, &temporary.access_key, temporary.clone(), "").await;
+    let typed = temporary_credentials(&user, &[("tokenRevokeType", serde_json::json!("typed"))]);
+    let _ = iam.set_temp_user(ctx, &typed.access_key, typed.clone(), "").await;
+    let _ = iam.revoke_tokens(ctx, &user, "typed").await;
     let _ = iam.revoke_tokens(ctx, &user, "").await;
     let _ = iam.revoke_tokens(ctx, &user, "sts").await;
     // what is made, mapped and grouped after the revocation of its parent
@@ -212,6 +215,7 @@ pub async fn changes_in(iam: &Arc<IAMSys>, round: usize, ctx: &Ctx) {
     let _ = iam.delete_user(ctx, &other, true).await;
     let _ = iam.remove_users_from_group(ctx, &group, vec![user.clone()]).await;
     let _ = iam.remove_users_from_group(ctx, &group, Vec::new()).await;
+    let _ = iam.store().delete_users(ctx, vec![user.clone(), other.clone()]).await;
     let _ = iam.delete_user(ctx, &user, true).await;
     // what is made below a parent that is gone
     let orphan = temporary_credentials(&user, &[]);
@@ -249,6 +253,21 @@ pub async fn populate_directory(iam: &Arc<IAMSys>) -> Vec<String> {
 pub async fn directory_reads(iam: &Arc<IAMSys>, temporaries: &[String]) {
     use s3lite_testkit::ldap_server::standard_directory::{ALICE, BOB};
     let ctx = ctx();
+    {
+        // a mapping of a directory user that an older release stored among the mappings of the built-in users, and one
+        // the cache has not loaded yet
+        let store = iam.store();
+        let cache = store.iam_storage_api.cache_lock().clone();
+        let cache = cache.read();
+        cache.iam_user_policy_map.insert(BOB.to_string(), new_mapped_policy("read-data"));
+        cache.iam_user_policy_map.insert("plain-user".to_string(), new_mapped_policy("read-data"));
+        cache.iam_sts_policy_map.insert("plain-sts".to_string(), new_mapped_policy("read-data"));
+        cache.iam_group_policy_map.insert("plain-group".to_string(), new_mapped_policy("read-data"));
+        cache.iam_sts_policy_map.remove(ALICE);
+    }
+    for user in [ALICE, BOB] {
+        let _ = iam.get_user_info(&ctx, user).await;
+    }
     let _ = iam.load(&ctx, false).await;
     let _ = iam.load(&ctx, true).await;
     let _ = iam.list_ldap_users(&ctx).await;
@@ -257,6 +276,8 @@ pub async fn directory_reads(iam: &Arc<IAMSys>, temporaries: &[String]) {
     let _ = iam.query_ldap_policy_entities(&ctx, PolicyEntitiesQuery::default()).await;
     let _ = iam.query_policy_entities(&ctx, PolicyEntitiesQuery::default()).await;
     let only_devs = PolicyEntitiesQuery { users: names(&[BOB]), groups: names(&[DEVS]), policy: Vec::new() };
+    let only_alice = PolicyEntitiesQuery { users: names(&[ALICE]), groups: Vec::new(), policy: Vec::new() };
+    let _ = iam.query_ldap_policy_entities(&ctx, only_alice).await;
     let _ = iam.query_ldap_policy_entities(&ctx, only_devs).await;
     for user in [ALICE, BOB, "uid=ghost,ou=people,dc=example,dc=org", "openid-user"] {
         let _ = iam.get_user_info(&ctx, user).await;

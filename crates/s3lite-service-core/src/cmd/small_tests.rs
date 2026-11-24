@@ -68,3 +68,14 @@ fn a_directory_that_the_process_may_not_create_is_no_error_for_the_one_that_asks
     }
     assert!(crate::cmd::config_dir::mkdir_all_ignore_perm(path).is_ok());
 }
+
+#[test]
+fn a_body_that_is_shorter_than_its_declared_length_is_an_incomplete_body_and_a_deadline_is_no_disconnect() {
+    use crate::cmd::{ERR_CLIENT_DISCONNECTED, ERR_INCOMPLETE_BODY, to_api_error_code};
+    use s3lite_ctx::Ctx;
+    let ctx = Ctx::background();
+    assert_eq!(to_api_error_code(&ctx, anyhow::anyhow!("request declared a Content-Length of 10 but only 3 bytes arrived")), ERR_INCOMPLETE_BODY);
+    let expired = Ctx::background().with_timeout(std::time::Duration::from_millis(1));
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    assert_ne!(to_api_error_code(&expired, anyhow::anyhow!("something else")), ERR_CLIENT_DISCONNECTED, "the deadline of a context is not a client that went away");
+}

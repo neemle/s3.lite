@@ -325,6 +325,20 @@ async fn accounts_in_the_cache_that_the_parents_of_credentials_cannot_be_told_fr
     for (name, identity) in variants {
         cache.write().iam_users_map.insert(format!("forged-{name}"), identity);
     }
+    // accounts the cache holds with their session tokens: one of the root user, one with a token nobody can read, a temporary
+    // credential without a parent and one of the parent whose mapping the directory of the temporary users holds
+    let (root_account, _) = iam.new_service_account(&ctx, crate::server::ROOT_ACCESS_KEY, Vec::new(), NewServiceAccountOpts { access_key: "forged-root-svc".into(), secret_key: "forged-root-svc-secret".into(), ..Default::default() }).await.unwrap();
+    let mut unreadable = root_account.clone();
+    unreadable.access_key = "forged-unreadable-svc".to_string();
+    unreadable.session_token = "not-a-token".to_string();
+    let mut orphan = crate::scenarios::temporary_credentials("alice", &[]);
+    orphan.parent_user = String::new();
+    let mut virtual_child = crate::scenarios::temporary_credentials("cn=virtual", &[]);
+    virtual_child.access_key = "forged-virtual-child".to_string();
+    for credentials in [root_account, unreadable, orphan.clone(), virtual_child] {
+        cache.write().iam_users_map.insert(credentials.access_key.clone(), UserIdentity { credentials, ..Default::default() });
+    }
+    cache.write().iam_user_policy_map.insert("alice-twin".to_string(), new_mapped_policy("read-data"));
     let parents = store.get_all_parent_users();
     assert!(parents.contains_key("alice"));
     assert!(!parents.contains_key(crate::server::ROOT_ACCESS_KEY));
@@ -357,9 +371,15 @@ async fn a_member_that_was_revoked_after_it_was_granted_is_no_member_of_the_grou
     // an older deletion by another site: the user was changed after it, so it stays and the deletion is a boundary
     let event = ctx_at(granted + Duration::from_millis(20));
     iam.delete_user(&event, "dora", false).await.unwrap();
+    // the same deletion as a batch of users: the retained boundary is no failure of the batch
+    iam.store().delete_users(&event, names(&["dora"])).await.unwrap();
     assert!(iam.get_user(&ctx, "dora").await.1);
     let description = iam.get_group_description("bounded").await.unwrap();
     assert!(!description.members.contains(&"dora".to_string()), "granted before the boundary: {:?}", description.members);
+    // a group is written again after the boundary: the member that was granted before it is not carried over
+    iam.add_users_to_group(&ctx, "bounded", names(&["bob"])).await.unwrap();
+    let (credentials, _) = iam.new_service_account(&ctx, "dora", Vec::new(), NewServiceAccountOpts { access_key: "dora-svc".into(), secret_key: "dora-svc-secret".into(), ..Default::default() }).await.unwrap();
+    assert_eq!(credentials.parent_user, "dora", "a service account of a parent with a boundary carries the boundary");
     // the group is revoked as a whole after a member joined: the member is no member either
     iam.add_users_to_group(&ctx, "swept", names(&["bob"])).await.unwrap();
     let boundary = Timestamp::now() + Duration::from_millis(1);
@@ -386,4 +406,36 @@ async fn a_change_that_waits_for_the_lock_of_its_record_stops_when_its_context_i
     tokio::time::sleep(Duration::from_millis(200)).await;
     waiting.cancel();
     assert!(change.await.unwrap().is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mapping_that_a_deleted_user_left_behind_and_a_group_record_nobody_can_read_are_not_loaded() {
+    use crate::iam_damage::store_record;
+    use s3lite_types::reloc::iam::{GroupInfo, MappedPolicy, get_mapped_policy_path};
+    let (server, iam, _) = populated("forged-ghost-mapping").await;
+    let (store, ctx) = (iam.store(), ctx());
+    iam.create_user(&ctx, "ghosty", user_request("ghosty-secret-key")).await.unwrap();
+    iam.delete_user(&ctx, "ghosty", true).await.unwrap();
+    let old = MappedPolicy { version: 1, policies: "read-data".to_string(), updated_at: Timestamp::now() - Duration::from_secs(3600), ..Default::default() };
+    store.iam_storage_api.save_iam_config(&ctx, &old, &get_mapped_policy_path("ghosty", REG_USER, false), Vec::new()).await.unwrap();
+    let outcome = iam.load_policy_mapping(&ctx, "ghosty", REG_USER, false).await;
+    assert!(!store.get_mapped_policy("ghosty", false).1, "{outcome:?}");
+
+    store_record(&server, "config/iam/groups/unreadable/members.json", b"{not json").await;
+    assert!(store.iam_storage_api.load_groups(&ctx, &mut HashMap::<String, GroupInfo>::new()).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_whose_access_key_cannot_be_looked_up_is_answered_as_a_node_that_is_not_ready() {
+    use crate::flaky_storage::{Fault, flaky_store};
+    let (server, iam, _) = populated("forged-account").await;
+    let real = iam.store();
+    let (flaky, storage) = flaky_store(&iam);
+    *iam.store.write() = Some(flaky);
+    storage.arm(0, Fault::Plain);
+    let auth = AuthCtx::of(server.app);
+    assert_eq!(s3lite_services::cmd::account(&auth, &ctx(), "no-such-key").await.err(), Some(ERR_IAM_NOT_INITIALIZED));
+    storage.disarm();
+    *iam.store.write() = Some(real);
+    assert_eq!(s3lite_services::cmd::account(&auth, &ctx(), "no-such-key").await.err(), Some(ERR_INVALID_ACCESS_KEY_ID));
 }
