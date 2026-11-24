@@ -98,7 +98,7 @@ async fn closing_the_listener_stops_accept_and_refuses_new_connections() {
     let (listener, _) = listen(&["127.0.0.1:0"]).await;
     let listener = listener.unwrap();
     let address = listener.addr();
-    listener.close().unwrap();
+    listener.close();
     assert_eq!(listener.accept_conn().await.err().unwrap().to_string(), "invalid argument");
     let until = Instant::now() + Duration::from_secs(5);
     while tokio::net::TcpStream::connect(address).await.is_ok() {

@@ -172,3 +172,6 @@ pub fn new_internode_dial_context(dial_timeout: Duration, options: TCPOptions) -
         .boxed()
     })
 }
+
+#[cfg(test)]
+mod tests;

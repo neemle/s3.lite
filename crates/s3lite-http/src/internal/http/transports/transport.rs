@@ -1,3 +1,4 @@
+use futures::TryFutureExt as _;
 use http_body_util::BodyExt as _;
 use crate::internal::http::dial_dnscache::dial_context_with_lookup_host;
 use crate::internal::http::dial_linux::DialContext;
@@ -110,11 +111,20 @@ fn pool(&self) -> Result<Arc<PoolInner>> {
             return Ok(pool.clone());
         }
         let tls_cfg = self.tls_client_config.as_deref().cloned().unwrap_or_default();
+        new_client_config(&tls_cfg, self.force_attempt_http2).map(|tls| {
+            let pool = Arc::new(self.new_pool(tls));
+            *guard = Some(pool.clone());
+            pool
+        })
+    }
+
+    // The connection pool of this transport's settings, with the client config of its TLS settings.
+    fn new_pool(&self, tls: rustls::ClientConfig) -> PoolInner {
         let proxy = if self.proxy_from_environment { Some(Arc::new(hyper_util::client::proxy::matcher::Matcher::from_env())) } else { None };
         let connector = TransportConnector(Arc::new(TransportConnSettings {
             // http.DefaultTransport dials with a 30s net.Dialer; a configured DialContext replaces it.
             dial: self.dial_context.clone().unwrap_or_else(|| dial_context_with_lookup_host(None, None)),
-            tls: Arc::new(new_client_config(&tls_cfg, self.force_attempt_http2)?),
+            tls: Arc::new(tls),
             tls_handshake_timeout: self.tls_handshake_timeout,
             proxy: proxy.clone(),
         }));
@@ -125,15 +135,16 @@ fn pool(&self) -> Result<Arc<PoolInner>> {
         if self.read_buffer_size >= 8192 {
             builder.http1_read_buf_exact_size(self.read_buffer_size);
         }
-        let pool = Arc::new(PoolInner { client: builder.build(connector), proxy });
-        *guard = Some(pool.clone());
-        Ok(pool)
+        PoolInner { client: builder.build(connector), proxy }
     }
 
 // send - RoundTrip on the pool. `sent` fires when the request body has been written; ResponseHeaderTimeout
     // counts from there (immediately when there is no signal).
-    pub(super) async fn send(&self, mut req: hyper::Request<ReqBody>, sent: Option<tokio::sync::oneshot::Receiver<()>>) -> Result<hyper::Response<hyper::body::Incoming>> {
-        let pool = self.pool()?;
+    pub(super) async fn send(&self, req: hyper::Request<ReqBody>, sent: Option<tokio::sync::oneshot::Receiver<()>>) -> Result<hyper::Response<hyper::body::Incoming>> {
+        futures::future::ready(self.pool()).and_then(|pool| self.send_on(pool, req, sent)).await
+    }
+
+    async fn send_on(&self, pool: Arc<PoolInner>, mut req: hyper::Request<ReqBody>, sent: Option<tokio::sync::oneshot::Receiver<()>>) -> Result<hyper::Response<hyper::body::Incoming>> {
         // forward proxy for plain http: credentials travel in a header of the request itself
         if let Some(proxy_matcher) = &pool.proxy
             && req.uri().scheme_str() == Some("http") && !req.uri().host().map(is_loopback_host).unwrap_or(false)
@@ -159,3 +170,6 @@ fn pool(&self) -> Result<Arc<PoolInner>> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

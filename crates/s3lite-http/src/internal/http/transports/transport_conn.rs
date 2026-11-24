@@ -44,3 +44,6 @@ impl Connection for TransportConn {
         connected
     }
 }
+
+#[cfg(test)]
+mod tests;

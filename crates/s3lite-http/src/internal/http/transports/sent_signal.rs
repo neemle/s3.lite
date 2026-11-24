@@ -40,3 +40,6 @@ impl Drop for SentSignal {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

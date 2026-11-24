@@ -94,14 +94,7 @@ impl Forwarder {
 
     // Modify the request to handle the target URL
     pub(crate) fn modify_request(&self, out_req: &mut http::Request<Bytes>, target: &http::Uri) {
-        let mut parts = out_req.uri().clone().into_parts();
-        parts.scheme = target.scheme().cloned();
-        parts.authority = target.authority().cloned();
-        // an authority-form target (CONNECT) has no scheme: the request keeps its own target
-        if let Ok(uri) = http::Uri::from_parts(parts) {
-            *out_req.uri_mut() = uri;
-        }
-
+        // the request already goes to the target: it is a copy of the incoming request, the target is its URI
         // Do not pass client Host header unless requested.
         if !self.pass_host
             && let Some(authority) = target.authority()
