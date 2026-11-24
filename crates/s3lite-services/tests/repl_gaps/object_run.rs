@@ -216,3 +216,14 @@ async fn a_target_the_endpoint_of_which_is_offline_is_not_healed() {
     assert_eq!(result.replication_status, *bucket_replication::FAILED);
     assert_eq!(replication.remote.fake.requests().iter().skip(before).filter(|request| request.method != "GET").count(), 0, "nothing but health checks reached the target");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_status_that_cannot_be_recorded_is_tried_again_and_then_left_to_the_list_of_the_failed_objects() {
+    let replication = Replication::start("obj-status-unrecorded").await;
+    let stored = replication.server.put_object(SOURCE, "obj", DATA).await;
+    let faulty = FaultyObjects::install(replication.server.app);
+    faulty.fail("put_object_metadata");
+    let infos = replicate_object(replication.server.app, &Ctx::background(), task_of(&stored, bucket_replication::OBJECT_REPLICATION_TYPE), faulty.clone()).await;
+    assert_eq!(infos.targets[0].replication_status, *bucket_replication::COMPLETED, "the data reached the target");
+    assert_eq!(replication.remote.latest("obj").expect("the replica").data, DATA);
+}
