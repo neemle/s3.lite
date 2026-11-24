@@ -146,9 +146,11 @@ async fn a_client_certificate_that_can_be_read_gives_the_transport_of_the_cloud_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_metadata_of_a_bucket_that_is_not_there_is_no_guard_for_a_delete() {
+async fn the_metadata_of_a_bucket_that_is_not_there_gives_the_defaults_for_a_delete() {
     let server = s3lite_testkit::services_server::TestServer::start("core-delete-metadata").await;
-    assert!(check_bucket_delete_metadata(&server.app.buckets, "no-such-bucket").await.is_err());
+    // (a bucket that is not there has the defaults of its configs: no versioning and no lock)
+    let (versioning, retention) = check_bucket_delete_metadata(&server.app.buckets, "no-such-bucket").await.expect("the defaults");
+    assert!(versioning.is_some() && !retention.mode.valid());
 }
 
 #[test]
