@@ -26,8 +26,8 @@ impl std::fmt::Display for ClosedError {
 impl std::error::Error for ClosedError {}
 
 // Reader reads message payload frame by frame (wsutil.Reader).
-pub struct Reader<'a, S> {
-    pub source: S,
+pub struct Reader<'a> {
+    pub source: Box<dyn tokio::io::AsyncRead + Unpin + Send + 'a>,
     pub state: ws::State,
     pub check_utf8: bool,
     pub skip_header_check: bool,
@@ -37,16 +37,13 @@ pub struct Reader<'a, S> {
     pub mask_pos: usize,
 }
 
-impl<'a, S: tokio::io::AsyncRead + Unpin + Send> Reader<'a, S> {
-    pub fn new(source: S, state: ws::State, ctrl: Option<ConnWriterRef<'a>>) -> Reader<'a, S> {
-        Reader { source: source, state: state, check_utf8: true, skip_header_check: false, on_intermediate: ctrl, frame: None, remain: 0, mask_pos: 0 }
+impl<'a> Reader<'a> {
+    pub fn new(source: impl tokio::io::AsyncRead + Unpin + Send + 'a, state: ws::State, ctrl: Option<ConnWriterRef<'a>>) -> Reader<'a> {
+        Reader { source: Box::new(source), state: state, check_utf8: true, skip_header_check: false, on_intermediate: ctrl, frame: None, remain: 0, mask_pos: 0 }
     }
 
     // NextFrame prepares r to read the next frame. Remaining unread payload is discarded.
     pub(crate) async fn next_frame(&mut self) -> std::io::Result<ws::Header> {
-        if self.frame.is_some() && self.remain > 0 {
-            self.discard().await?;
-        }
         let header = ws::read_header(&mut self.source).await?;
         self.frame = Some(header);
         self.remain = header.length;
@@ -150,7 +147,7 @@ pub(crate) fn write_frame(out: &mut Vec<u8>, state: ws::State, op: ws::OpCode, p
 
 // readPayload reads exactly n bytes; the buffer grows with the bytes that arrive instead of being sized from the
 // (peer-controlled) announced length.
-pub(crate) async fn read_payload<R: tokio::io::AsyncRead + Unpin>(reader: &mut R, n: i64) -> std::io::Result<Vec<u8>> {
+pub(crate) async fn read_payload(reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send), n: i64) -> std::io::Result<Vec<u8>> {
     let mut payload = Vec::with_capacity((n as usize).min(ws::MAX_PREALLOC));
     let got = reader.take(n as u64).read_to_end(&mut payload).await?;
     if got as i64 != n {
@@ -160,7 +157,7 @@ pub(crate) async fn read_payload<R: tokio::io::AsyncRead + Unpin>(reader: &mut R
 }
 
 // ReadData reads the next data message from rw.
-pub async fn read_data<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(rw: &mut RW, state: ws::State) -> Result<(Vec<u8>, ws::OpCode)> {
+pub async fn read_data<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send>(rw: &mut RW, state: ws::State) -> Result<(Vec<u8>, ws::OpCode)> {
     let mut data: Vec<u8> = Vec::new();
     let mut op = ws::OP_CONTINUATION;
     loop {
@@ -213,7 +210,7 @@ fn close_reason(payload: &[u8]) -> (u16, String) {
 }
 
 // ReadClientData reads the next data message from a client (server side).
-pub async fn read_client_data<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(rw: &mut RW) -> Result<(Vec<u8>, ws::OpCode)> {
+pub async fn read_client_data<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send>(rw: &mut RW) -> Result<(Vec<u8>, ws::OpCode)> {
     read_data(rw, ws::STATE_SERVER_SIDE).await
 }
 

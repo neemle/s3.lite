@@ -58,7 +58,7 @@ pub use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put
 // A successful call returns err == nil, not err == EOF. Because readAllInto is
 // defined to read from src until EOF, it does not treat an EOF from Read
 // as an error to be reported.
-pub(crate) async fn read_all_into<S: tokio::io::AsyncRead + Unpin + Send>(mut bytes: Vec<u8>, reader: &mut wsutil::Reader<'_, S>, want: i64) -> Result<Vec<u8>> {
+pub(crate) async fn read_all_into(mut bytes: Vec<u8>, reader: &mut wsutil::Reader<'_>, want: i64) -> Result<Vec<u8>> {
     let mut read = 0i64;
     loop {
         if bytes.len() == bytes.capacity() {

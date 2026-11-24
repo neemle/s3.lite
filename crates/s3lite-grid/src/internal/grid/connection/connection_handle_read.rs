@@ -86,7 +86,7 @@ impl Connection {
     }
 
 // readDataInto (closure in Go's readStream)
-    pub(super) async fn read_data_into<'a, S: tokio::io::AsyncRead + Unpin + Send>(&self, ws_reader: &mut wsutil::Reader<'a, S>, mut destination: Vec<u8>, want: ws::OpCode) -> Result<Vec<u8>> {
+    pub(super) async fn read_data_into(&self, ws_reader: &mut wsutil::Reader<'_>, mut destination: Vec<u8>, want: ws::OpCode) -> Result<Vec<u8>> {
         destination.truncate(0);
         loop {
             let hdr = ws_reader.next_frame().await?;
@@ -112,7 +112,7 @@ impl Connection {
         }
     }
 
-pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, connection: S, ctrl_w: ConnWriterRef<'a>, closer: ConnHandle) {
+pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send + 'a>(self: &Arc<Self>, ctx: Ctx, connection: S, ctrl_w: ConnWriterRef<'a>, closer: ConnHandle) {
         let mut ws_reader = wsutil::Reader::new(connection, self.side, Some(ctrl_w));
 
         // Keep reusing the same buffer.

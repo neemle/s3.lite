@@ -7,6 +7,11 @@ use crate::internal::grid::types::bytes_msgp::{msgp_append_array_header, msgp_ap
 use crate::internal::grid::types::constants::{MSGP_ARRAY_HEADER_SIZE, MSGP_NIL_SIZE};
 use crate::internal::grid::types::ArrayOf;
 
+/// The length of an array as its header says it; a msgp array holds at most `u32::MAX` elements.
+pub fn array_length(length: usize) -> Result<u32> {
+    u32::try_from(length).map_err(|_| anyhow!("array: length of array exceeds math.MaxUint32"))
+}
+
 // Array provides a wrapper for an underlying array of serializable objects.
 pub struct Array<T: RoundTripper> {
     pub pool: Arc<ArrayOf<T>>,
@@ -59,14 +64,7 @@ impl<T: RoundTripper> Array<T> {
 // MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let Some(value) = &self.val else { return Ok(msgp_append_nil(bytes)) };
-        if value.len() as u64 > u32::MAX as u64 {
-            return Err(anyhow!("array: length of array exceeds math.MaxUint32"));
-        }
-        let mut bytes = msgp_append_array_header(bytes, value.len() as u32);
-        for element in value.iter() {
-            bytes = element.marshal_msg(bytes)?;
-        }
-        Ok(bytes)
+        array_length(value.len()).and_then(|length| value.iter().try_fold(msgp_append_array_header(bytes, length), |bytes, element| element.marshal_msg(bytes)))
     }
 
 // UnmarshalMsg will JSON marshal the value and wrap as a msgp byte array.
@@ -85,18 +83,19 @@ impl<T: RoundTripper> Array<T> {
         } else {
             self.val.as_mut().unwrap().clear();
         }
-        for _ in 0..length {
+        (0..length).try_fold(bytes, |bytes, _| {
             let mut element = self.pool.new_e();
-            bytes = element.unmarshal_msg(bytes)?;
-            self.val.as_mut().unwrap().push(element);
-        }
-        Ok(bytes)
+            element.unmarshal_msg(bytes).map(|rest| {
+                self.val.as_mut().unwrap().push(element);
+                rest
+            })
+        })
     }
 }
 
 impl<T: RoundTripper> Default for Array<T> {
     fn default() -> Self {
-        new_array_of::<T>(|| T::default()).new()
+        new_array_of::<T>(T::default).new()
     }
 }
 

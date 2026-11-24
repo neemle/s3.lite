@@ -4,11 +4,8 @@ use crate::internal::grid::types::bytes_msgp::{msgp_read_map_header_bytes, msgp_
 
 impl RoundTripper for crate::internal::bucket::bandwidth::BucketBandwidthReport {
     fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let (n, mut rest) = msgp_read_map_header_bytes(bytes)?;
-        for _ in 0..n * 2 {
-            rest = msgp_skip_value(rest)?;
-        }
-        Ok(rest)
+        let (n, rest) = msgp_read_map_header_bytes(bytes)?;
+        (0..n * 2).try_fold(rest, |rest, _| msgp_skip_value(rest))
     }
     fn marshal_msg(&self, mut bytes: Vec<u8>) -> Result<Vec<u8>> {
         bytes.push(0x80);
