@@ -38,3 +38,12 @@ async fn a_node_that_has_not_scanned_yet_reports_no_usage_in_any_group() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bare_state_has_no_usage_and_no_storage_in_the_legacy_endpoint() {
+    let app = bare();
+    let mut samples = Vec::new();
+    bucket_usage_metrics_prometheus(&app.infra, &app.repl, &mut samples);
+    storage_metrics_prometheus(app, &mut samples);
+    assert!(samples.is_empty(), "no object layer, no usage and no storage");
+}
