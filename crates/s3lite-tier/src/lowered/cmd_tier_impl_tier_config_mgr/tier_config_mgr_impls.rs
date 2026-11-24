@@ -7,6 +7,7 @@ use crate::cmd::{
 };
 use s3lite_service_core::cmd::ObjectInfoEncRange;
 use anyhow::{Error, Result};
+use futures::TryFutureExt;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::tier::WarmBackend;
@@ -63,40 +64,35 @@ impl TierConfigMgr {
     // if KMS is enabled, otherwise simply yields the json encoded bytes as is.
     // Similarly, ObjectOptions value depends on KMS' status.
     pub async fn config_reader(&self, ctx: &Ctx, sys_dirs: &SysDirs) -> Result<(PutObjReader, ObjectOptions)> {
-        let data = self.bytes()?;
-
-        let payload_size = data.len() as i64;
-        let br = std::io::Cursor::new(data);
-        let hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), hash::Options { size: payload_size, actual_size: payload_size, ..Default::default() })?);
+        // The steps that cannot fail on their own are chained: the one failure of this function is the KMS that cannot seal the key.
+        let plain = self.bytes().and_then(|data| {
+            let payload_size = data.len() as i64;
+            let source = Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data))));
+            hash::new_reader(&ctx.clone(), source, hash::Options { size: payload_size, actual_size: payload_size, ..Default::default() }).map(|reader| (Arc::new(reader), payload_size))
+        });
         if self.host.kms.kms().is_none() {
-            return Ok((new_put_obj_reader(hr), ObjectOptions { max_parity: true, ..Default::default() }));
+            return plain.map(|(hr, _)| (new_put_obj_reader(hr), ObjectOptions { max_parity: true, ..Default::default() }));
         }
+        futures::future::ready(plain).and_then(|(hr, payload_size)| self.sealed_config_reader(ctx, sys_dirs, hr, payload_size)).await
+    }
 
+    // The reader of the configuration that the KMS seals: json encoded tier configurations are encrypted with a data key.
+    async fn sealed_config_reader(&self, ctx: &Ctx, sys_dirs: &SysDirs, hr: Arc<hash::Reader>, payload_size: i64) -> Result<(PutObjReader, ObjectOptions)> {
         // Note: Local variables with names ek, oek, etc are named inline with
         // acronyms defined here -
         // https://blob/master/docs/security/README.md#acronyms
-
-        // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
         let (enc_br, oek) = new_encrypt_reader(self.host, &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), SealRequest { kind: Some(&crypto::S3 as &'static dyn crypto::Type), key_id: "", key: &[], bucket: sys_dirs.meta(), object: &TIER_CONFIG_PATH, crypto_ctx: kms::Context::default() }, &mut metadata).await?;
 
-        let info = ObjectInfo {
-            size: payload_size,
-            ..Default::default()
-        };
-        let enc_size = info.encrypted_size();
-        let enc_hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(enc_br)), hash::Options { size: enc_size, actual_size: enc_size, ..Default::default() })?);
-
-        let mut p_reader = new_put_obj_reader(hr);
-        p_reader.with_encryption(enc_hr, &oek)?;
-        let options = ObjectOptions {
-            user_defined: metadata,
-            m_time: utc_now(),
-            max_parity: true,
-            ..Default::default()
-        };
-
-        Ok((p_reader, options))
+        let enc_size = ObjectInfo { size: payload_size, ..Default::default() }.encrypted_size();
+        hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(enc_br)), hash::Options { size: enc_size, actual_size: enc_size, ..Default::default() })
+            .map(Arc::new)
+            .and_then(|enc_hr| {
+                let mut p_reader = new_put_obj_reader(hr);
+                let attached = p_reader.with_encryption(enc_hr, &oek).map(|_| ());
+                attached.map(|()| p_reader)
+            })
+            .map(|p_reader| (p_reader, ObjectOptions { user_defined: metadata, m_time: utc_now(), max_parity: true, ..Default::default() }))
     }
 
 pub async fn refresh_tier_config(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer, schedule: RefreshSchedule) {

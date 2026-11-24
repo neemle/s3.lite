@@ -57,6 +57,13 @@ async fn a_tier_without_credentials_or_bucket_is_refused() {
 }
 
 #[tokio::test]
+async fn a_tier_name_that_is_no_header_value_is_refused() {
+    let error = new_warm_backend_gcs(config(), "a name
+that is no header value").await.err().expect("refused");
+    assert!(error.to_string().contains("header"), "{error:#}");
+}
+
+#[tokio::test]
 async fn credentials_that_are_no_service_account_key_are_refused() {
     let not_base64 = failure_of(admin_types::TierGCS { creds: "%%%".to_string(), ..config() }).await;
     assert_ne!(not_base64, "the backend was built");

@@ -112,7 +112,7 @@ impl ObjSweeper {
         if !self.versioned || self.suspended {
             // 1, 2.a, 2.b
             del_tier = true;
-        } else if self.versioned && !self.version_id.is_empty() {
+        } else if !self.version_id.is_empty() {
             // 3.a
             del_tier = true;
         }

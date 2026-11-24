@@ -41,6 +41,32 @@ fn the_storage_class_is_an_access_tier_when_it_names_one() {
 }
 
 #[test]
+fn any_part_of_a_principal_next_to_a_key_is_a_second_way_to_sign_in_and_any_missing_part_is_none() {
+    for part in 0..3 {
+        let mut alone = admin_types::ServicePrincipalAuth::default();
+        match part {
+            0 => alone.tenant_id = "tenant".to_string(),
+            1 => alone.client_id = "client".to_string(),
+            _ => alone.client_secret = "secret".to_string(),
+        }
+        assert!(refusal_of(admin_types::TierAzure { sp_auth: alone, ..config() }).contains("multiple authentication"), "part {part} next to a key");
+        let mut missing = principal();
+        match part {
+            0 => missing.tenant_id.clear(),
+            1 => missing.client_id.clear(),
+            _ => missing.client_secret.clear(),
+        }
+        assert!(refusal_of(admin_types::TierAzure { account_key: String::new(), sp_auth: missing, ..config() }).contains("no authentication"), "part {part} missing");
+    }
+}
+
+#[test]
+fn a_key_that_is_not_base64_builds_no_store() {
+    let conf = admin_types::TierAzure { account_key: "not base64 at all!".to_string(), ..config() };
+    assert!(AzureConf { tier_azure: conf }.new_store().is_err());
+}
+
+#[test]
 fn a_configuration_needs_an_account_one_way_to_sign_in_and_a_container() {
     assert!(AzureConf { tier_azure: config() }.ensure_valid().is_ok());
     let with_principal = admin_types::TierAzure { account_key: String::new(), sp_auth: principal(), ..config() };

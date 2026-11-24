@@ -22,7 +22,7 @@ s3-front = ["dep:s3lite-s3-api"]
 scripted-http = ["dep:tokio"]
 
 # A running erasure server of the services layer in the test process (src/services_server.rs): four temporary drives under a real object layer and the service shells the boot wires.
-services-server = ["dep:s3lite-services", "dep:s3lite-ctx", "dep:s3lite-types", "dep:s3lite-ports", "dep:s3lite-erasure", "dep:s3lite-time", "dep:async-trait", "dep:anyhow", "dep:parking_lot", "dep:futures", "dep:tokio"]
+services-server = ["dep:s3lite-services", "dep:s3lite-admin-types", "dep:s3lite-ctx", "dep:s3lite-types", "dep:s3lite-ports", "dep:s3lite-erasure", "dep:s3lite-time", "dep:async-trait", "dep:anyhow", "dep:parking_lot", "dep:futures", "dep:tokio"]
 
 # Sites of a site replication setup in one process (src/site_pair.rs): loopback listeners that serve the site RPC and the S3 calls site replication makes.
 site-pair = ["services-server", "dep:s3lite-sitepb", "dep:s3lite-admin-types", "dep:s3lite-s3client", "dep:hyper", "dep:hyper-util", "dep:http", "dep:http-body-util", "dep:tonic", "dep:tower", "dep:chrono", "dep:bytes"]

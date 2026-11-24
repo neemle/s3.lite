@@ -54,6 +54,17 @@ async fn with_a_kms_the_configuration_is_stored_encrypted_and_read_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_kms_that_cannot_make_a_key_keeps_the_configuration_from_being_saved() {
+    let bed = TierBed::start("tiers-kms-down").await;
+    let (kms, faults) = s3lite_testkit::kms_faults::faulty_kms("tier-test-key").unwrap();
+    *bed.server.app.cells.cfg.kms.write() = Some(kms);
+    bed.add_s3_tier("COLD").await;
+    s3lite_testkit::kms_faults::KmsFaults::set(&faults.generate_key, true);
+    let error = bed.manager().save(&bed.ctx(), &*bed.server.objects()).await.unwrap_err();
+    assert!(format!("{error:#}").contains("kms fault"), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_refresh_loop_reloads_until_it_is_stopped() {
     let bed = TierBed::start("tiers-refresh").await;
     bed.add_s3_tier("COLD").await;

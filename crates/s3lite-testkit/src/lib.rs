@@ -24,6 +24,9 @@ pub mod drive_faults;
 #[cfg(feature = "services-server")]
 pub mod services_server;
 
+#[cfg(feature = "services-server")]
+pub mod kms_faults;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Runs `f` and turns a panic into `Err(message)`.  Used by the panic-path tests of every crate that

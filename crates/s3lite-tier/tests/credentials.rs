@@ -37,6 +37,9 @@ fn an_s3_tier_takes_the_parts_of_the_credentials_that_are_whole() {
     let role = TierCreds { aws_role: true, aws_role_arn: "arn".to_string(), ..Default::default() };
     apply_new_credentials(&mut tier, admin::S3, &role).unwrap();
     assert!(tier.s3.as_ref().unwrap().aws_role && tier.s3.as_ref().unwrap().aws_role_arn.is_empty(), "a role arn needs its token file");
+    let token_only = TierCreds { aws_role_web_identity_token_file: "/token".to_string(), ..Default::default() };
+    apply_new_credentials(&mut tier, admin::S3, &token_only).unwrap();
+    assert!(tier.s3.as_ref().unwrap().aws_role_web_identity_token_file.is_empty(), "a token file needs its role arn");
     let web = TierCreds { aws_role_arn: "arn".to_string(), aws_role_web_identity_token_file: "/token".to_string(), ..Default::default() };
     apply_new_credentials(&mut tier, admin::S3, &web).unwrap();
     assert_eq!(tier.s3.as_ref().unwrap().aws_role_web_identity_token_file, "/token");

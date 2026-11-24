@@ -62,3 +62,10 @@ fn the_backend_keeps_the_bucket_and_the_prefix_without_its_slash() {
     assert_eq!((backend.warm_backend_s3.bucket.as_str(), backend.warm_backend_s3.prefix.as_str()), ("bucket", "tier"));
     assert_eq!(backend.warm_backend_s3.storage_class, "", "the tier of a server has no storage class");
 }
+
+#[test]
+fn an_endpoint_without_a_port_is_used_as_it_is_and_one_without_a_host_is_refused() {
+    let app = AppState::new();
+    assert!(new_warm_backend_srv(&app.repl, admin_types::TierSrv { endpoint: "https://remote.example.com".to_string(), ..config() }, "WARM").is_ok());
+    assert!(refusal_of(admin_types::TierSrv { endpoint: "mailto:nobody".to_string(), ..config() }).contains("Endpoint url cannot be empty"));
+}

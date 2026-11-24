@@ -22,6 +22,7 @@ enum Fails {
     Nothing,
     Put,
     Multipart,
+    Part,
     Get,
     Delete,
     List,
@@ -36,6 +37,25 @@ struct FaultyStore {
 impl std::fmt::Display for FaultyStore {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "faulty({})", self.inner)
+    }
+}
+
+/// An upload whose every part is refused.
+#[derive(Debug)]
+struct RefusedParts;
+
+#[async_trait]
+impl MultipartUpload for RefusedParts {
+    fn put_part(&mut self, _data: PutPayload) -> object_store::UploadPart {
+        Box::pin(async { Err(refusal()) })
+    }
+
+    async fn complete(&mut self) -> object_store::Result<PutResult> {
+        Err(refusal())
+    }
+
+    async fn abort(&mut self) -> object_store::Result<()> {
+        Ok(())
     }
 }
 
@@ -58,6 +78,9 @@ impl ObjectStore for FaultyStore {
 
     async fn put_multipart_opts(&self, location: &StorePath, options: MultipartOptions) -> object_store::Result<Box<dyn MultipartUpload>> {
         self.refuses(Fails::Multipart)?;
+        if *self.fails.lock().unwrap() == Fails::Part {
+            return Ok(Box::new(RefusedParts));
+        }
         self.inner.put_multipart_opts(location, options).await
     }
 
@@ -258,4 +281,22 @@ fn the_cloud_clients_retry_a_few_times() {
 fn the_destination_is_below_the_prefix_when_there_is_one() {
     assert_eq!(faulty("p").0.get_dest("x/y"), "p/x/y");
     assert_eq!(faulty("").0.get_dest("x/y"), "x/y");
+}
+
+#[tokio::test]
+async fn a_source_that_breaks_before_its_first_chunk_is_read_stores_nothing() {
+    let (tier, store) = faulty("");
+    let error = tier.put("object", Box::new(Failing { first: Vec::new() }), 10, HashMap::new()).await.unwrap_err();
+    assert!(error.to_string().contains("the source broke"), "{error:#}");
+    assert!(store.inner.get(&StorePath::from("object")).await.is_err());
+}
+
+#[tokio::test]
+async fn parts_that_the_store_refuses_stop_the_upload_while_it_goes_on() {
+    let (tier, store) = faulty("");
+    failing(&store, Fails::Part);
+    // more chunks than uploads at a time: the refusal of the first ones is found before the last chunk is read
+    let size = CHUNK * (crate::cmd::UPLOAD_CONCURRENCY + 2);
+    let error = tier.put("object", reader(&data(size)), size as i64, HashMap::new()).await.unwrap_err();
+    assert!(error.to_string().contains("the store refuses"), "{error:#}");
 }

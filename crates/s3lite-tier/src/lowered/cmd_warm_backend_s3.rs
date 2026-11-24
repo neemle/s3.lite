@@ -41,7 +41,8 @@ pub fn validate_s3_tier_credentials(conf: &admin_types::TierS3) -> Result<()> {
         return Err(anyhow::anyhow!("both the token file and the role ARN are required"));
     } else if has_access_key != has_secret_key {
         return Err(anyhow::anyhow!("both the access and secret keys are required"));
-    } else if conf.aws_role && (has_token_file || has_role_arn || has_access_key || has_secret_key) {
+    } else if conf.aws_role && (has_token_file || has_access_key) {
+        // (a token file comes with its role ARN and an access key with its secret key: both pairs were checked above)
         return Err(anyhow::anyhow!("AWS Role cannot be activated with static credentials or the web identity token file"));
     } else if conf.bucket.is_empty() {
         return Err(anyhow::anyhow!("no bucket name was provided"));
