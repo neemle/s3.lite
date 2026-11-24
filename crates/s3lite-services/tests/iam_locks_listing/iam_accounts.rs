@@ -327,8 +327,7 @@ async fn what_is_done_to_users_is_refused_for_service_accounts_and_temporary_cre
     for name in [account.access_key.as_str(), temporary.access_key.as_str()] {
         assert!(iam.add_users_to_group(&ctx, "devs", names(&[name])).await.is_err(), "{name} joins no group");
         assert!(iam.remove_users_from_group(&ctx, "devs", names(&[name])).await.1.is_err(), "{name} leaves no group");
-        assert!(iam.create_user(&ctx, name, user_request("some-other-secret")).await.is_err(), "{name} is no user to create");
-        let _ = iam.set_user_status(&ctx, name, s3lite_services::admin_types::ACCOUNT_DISABLED).await;
+        assert!(iam.set_user_status(&ctx, name, s3lite_services::admin_types::ACCOUNT_DISABLED).await.is_err(), "{name} has no status of a user");
         let _ = iam.policy_db_set(&ctx, user_key(name), "read-data").await;
         let _ = iam.policy_db_get(name, &[]).await;
         let _ = iam.get_user_info(&ctx, name).await;
