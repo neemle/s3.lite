@@ -85,3 +85,35 @@ async fn a_write_over_drives_that_disagree_on_the_versions_of_the_object_queues_
     set.drives[1].go_offline();
     set.set.put_object(BUCKET, "obj", &mut reader_of(b"four"), versioned()).await.expect("a version while a drive is offline");
 }
+
+/// The metadata of the latest version of an object rewritten on every drive of the set, the way a person with an editor would.
+async fn rewrite_on_every_drive(set: &DriveSet, object: &str, change: impl Fn(usize, &mut FileInfo)) {
+    let ctx = Ctx::background();
+    for (index, drive) in set.drives.iter().enumerate() {
+        let location = VersionLoc { origvolume: String::new(), path: StoragePath::new(BUCKET.to_string(), object.to_string()), version_id: String::new() };
+        let mut info = drive.read_version(&ctx, location, s3lite_types::reloc::xl_consts::ReadOptions::default()).await.expect("the metadata of the object");
+        change(index, &mut info);
+        drive.write_metadata(&ctx, String::new(), StoragePath::new(BUCKET.to_string(), object.to_string()), info).await.expect("the rewritten metadata");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_object_whose_metadata_was_edited_by_hand_is_refused_and_one_whose_drives_disagree_has_no_quorum() {
+    let set = DriveSet::start("sa-edited").await;
+    for object in ["wrong-distribution", "wrong-index", "disagreeing", "healthy"] {
+        set.put(BUCKET, object, b"data").await.expect("object");
+    }
+    // a layout of two drives that is valid in itself, on a set of four
+    rewrite_on_every_drive(&set, "wrong-distribution", |_, info| {
+        info.erasure.data_blocks = 1;
+        info.erasure.parity_blocks = 1;
+        info.erasure.index = 1;
+        info.erasure.distribution = vec![1, 2];
+    })
+    .await;
+    rewrite_on_every_drive(&set, "wrong-index", |_, info| info.erasure.index = 0).await;
+    rewrite_on_every_drive(&set, "disagreeing", |index, info| info.mod_time = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000 + index as i64, 0)).await;
+    for object in ["wrong-distribution", "wrong-index", "disagreeing", "healthy"] {
+        calls_on(&set, object).await;
+    }
+}
