@@ -3,10 +3,10 @@
  "crate": "s3lite-multipart",
  "gate": null,
  "lines": {
-  "covered": 1570,
+  "covered": 1571,
   "total": 1673,
-  "percent": 93.8434,
-  "uncovered": 103
+  "percent": 93.9032,
+  "uncovered": 102
  },
  "functions": {
   "covered": 247,
@@ -15,10 +15,10 @@
   "uncovered": 8
  },
  "regions": {
-  "covered": 2442,
+  "covered": 2443,
   "total": 2641,
-  "percent": 92.465,
-  "uncovered": 199
+  "percent": 92.5028,
+  "uncovered": 198
  },
  "branches": {
   "covered": 445,
@@ -172,9 +172,9 @@
    "branches": [2, 4]
   },
   "crates/s3lite-multipart/src/erasure_multipart_listing/scan_progress.rs": {
-   "lines": [15, 17],
+   "lines": [16, 17],
    "functions": [1, 1],
-   "regions": [20, 23],
+   "regions": [21, 23],
    "branches": [11, 16]
   }
  },

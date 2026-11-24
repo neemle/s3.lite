@@ -3,28 +3,28 @@
  "crate": "s3lite-ilm",
  "gate": null,
  "lines": {
-  "covered": 944,
-  "total": 950,
-  "percent": 99.3684,
-  "uncovered": 6
+  "covered": 943,
+  "total": 948,
+  "percent": 99.4726,
+  "uncovered": 5
  },
  "functions": {
-  "covered": 160,
-  "total": 160,
+  "covered": 162,
+  "total": 162,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
   "covered": 1354,
-  "total": 1362,
-  "percent": 99.4126,
-  "uncovered": 8
+  "total": 1361,
+  "percent": 99.4857,
+  "uncovered": 7
  },
  "branches": {
-  "covered": 217,
-  "total": 230,
-  "percent": 94.3478,
-  "uncovered": 13
+  "covered": 210,
+  "total": 220,
+  "percent": 95.4545,
+  "uncovered": 10
  },
  "files": {
   "crates/s3lite-ilm/src/bucket_lifecycle/expiry_transition.rs": {
@@ -106,10 +106,10 @@
    "branches": [30, 32]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_impl_expiry_state/transition_state.rs": {
-   "lines": [101, 102],
-   "functions": [19, 19],
-   "regions": [138, 139],
-   "branches": [29, 30]
+   "lines": [101, 101],
+   "functions": [21, 21],
+   "regions": [140, 140],
+   "branches": [28, 28]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_incomplete.rs": {
    "lines": [69, 69],
@@ -118,10 +118,10 @@
    "branches": [28, 28]
   },
   "crates/s3lite-ilm/src/lowered/restore_object_request_validate.rs": {
-   "lines": [15, 15],
+   "lines": [14, 14],
    "functions": [2, 2],
-   "regions": [21, 21],
-   "branches": [10, 12]
+   "regions": [19, 19],
+   "branches": [4, 4]
   },
   "crates/s3lite-ilm/src/restore_capability.rs": {
    "lines": [3, 3],
