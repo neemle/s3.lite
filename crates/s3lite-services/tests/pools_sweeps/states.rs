@@ -79,3 +79,4 @@ on_states!(buckets_on_damaged_drives, scenarios::buckets);
 on_states!(tier_history_on_damaged_drives, scenarios::tier_history);
 on_states!(metadata_copies_on_damaged_drives, scenarios::metadata_copies);
 on_states!(inputs_on_damaged_drives, scenarios::inputs);
+on_states!(walks_on_damaged_drives, scenarios::walks);

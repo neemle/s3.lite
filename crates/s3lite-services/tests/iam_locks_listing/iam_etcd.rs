@@ -202,3 +202,19 @@ async fn a_built_in_policy_is_deleted_over_an_etcd() {
     let iam = server.iam();
     iam.delete_policy(&ctx(), "readonly", false).await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_built_in_policy_cannot_be_deleted_from_an_etcd_either_until_it_is_stored_under_its_name() {
+    let etcd = MemoryEtcd::new();
+    let server = TestServer::start_over_etcd("etcd-builtin-policy", &etcd).await;
+    let iam = server.iam();
+    let ctx = ctx();
+
+    assert!(text(iam.delete_policy(&ctx, "readonly", true).await).contains("not allowed to be deleted"));
+
+    iam.set_policy(&ctx, "readonly", policy_of(READ_DATA_POLICY)).await.unwrap();
+    etcd.fail_with("etcdserver: no leader");
+    assert!(!text(iam.delete_policy(&ctx, "readonly", true).await).contains("not allowed to be deleted"), "a storage that fails says so");
+    etcd.recover();
+    iam.delete_policy(&ctx, "readonly", true).await.expect("the stored policy of that name goes");
+}

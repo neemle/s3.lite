@@ -109,6 +109,18 @@ impl Drives {
         found
     }
 
+    /// Puts a file below the bucket on each of the drives (the directories are made): a legacy `xl.json`, a stray file, an
+    /// `xl.meta` that was written by hand.
+    pub fn plant(&self, drives: &[usize], bucket: &str, path: &str, bytes: &[u8]) {
+        for &drive in drives {
+            let file = self.paths[drive].join(bucket).join(path);
+            if let Some(parent) = file.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(file, bytes);
+        }
+    }
+
     /// Does the damage to every object of the bucket on the drives.
     pub fn damage_all(&self, damage: Damage, drives: &[usize], bucket: &str) -> bool {
         let mut changed = false;

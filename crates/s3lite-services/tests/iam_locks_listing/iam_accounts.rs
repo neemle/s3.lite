@@ -267,3 +267,35 @@ async fn the_temporary_credentials_of_a_deleted_parent_are_deleted_with_it() {
     iam.delete_user(&ctx, "alice", true).await.unwrap();
     assert!(!iam.get_user(&ctx, &credentials.access_key).await.1);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_temporary_credential_whose_session_policy_cannot_be_read_cannot_be_described() {
+    use base64::Engine;
+    let server = server_with_alice("sts-bad-session-policy").await;
+    let iam = server.iam();
+    let ctx = ctx();
+    let not_a_policy = base64::engine::general_purpose::STANDARD.encode("this is not a policy");
+    {
+        let session_policy = not_a_policy.as_str();
+        let credentials = temporary_credentials("alice", &[("sessionPolicy", serde_json::json!(session_policy))]);
+        let key = credentials.access_key.clone();
+        // the credential cannot be stored with such a policy: it is put into the cache the way a damaged record would be loaded
+        iam.store().lock().await.iam_sts_accounts_map.insert(key.clone(), UserIdentity { version: 1, credentials, ..Default::default() });
+
+        assert!(iam.get_temp_account(&ctx, &key).await.is_err(), "{session_policy}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_an_authorization_plugin_the_session_policy_of_a_temporary_credential_is_decoded_when_it_is_described() {
+    let plugin = s3lite_testkit::http_server::HttpServer::start(|_, _| s3lite_testkit::http_server::Resp::text(200, "{}"));
+    let server = TestServer::start_with("sts-plugin-session-policy", crate::server::Setup { pools: 1, config_lines: vec![format!("policy_plugin url={}", plugin.base())], ..Default::default() }).await;
+    let iam = server.iam();
+    let ctx = ctx();
+    iam.create_user(&ctx, "alice", user_request("alice-secret-key")).await.unwrap();
+    let credentials = temporary_credentials("alice", &[("sessionPolicy", serde_json::json!("this is not base64 !!"))]);
+    let key = credentials.access_key.clone();
+    iam.set_temp_user(&ctx, &key, credentials, "").await.expect("the plugin decides, nothing is checked when the credential is stored");
+
+    assert!(iam.get_temp_account(&ctx, &key).await.is_err(), "the session policy cannot be decoded");
+}

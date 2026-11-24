@@ -201,11 +201,6 @@ impl IAMSys {
             return;
         }
 
-        // Expired credentials don't need group membership updates.
-        if cred.is_expired() {
-            return;
-        }
-
         // Only the groups change, on the credential as it is stored now:
         // cred is a snapshot from before the lookup, and a rotation, an
         // edit or a deletion since then must stand.
