@@ -21,14 +21,15 @@ fn azure(edit: impl FnOnce(&mut TierAzure)) -> TierAzure {
     tier
 }
 
+fn named(type_: admin::TierType, edit: &dyn Fn(&mut TierConfig)) -> TierConfig {
+    let mut tier = TierConfig { type_, name: "TIER".to_string(), ..Default::default() };
+    edit(&mut tier);
+    tier
+}
+
 #[tokio::test]
-async fn a_tier_is_built_from_a_whole_configuration_and_refused_with_the_same_error_otherwise() {
+async fn an_s3_tier_is_built_from_a_whole_configuration() {
     let app = replication();
-    let named = |type_, edit: &dyn Fn(&mut TierConfig)| {
-        let mut tier = TierConfig { type_, name: "TIER".to_string(), ..Default::default() };
-        edit(&mut tier);
-        tier
-    };
     for built in [
         named(admin::S3, &|tier| tier.s3 = Some(s3(|_| {}))),
         named(admin::S3, &|tier| tier.s3 = Some(s3(|tier| {
@@ -49,6 +50,15 @@ async fn a_tier_is_built_from_a_whole_configuration_and_refused_with_the_same_er
             tier.aws_role_web_identity_token_file = "/token".to_string();
             tier.aws_role_session_name = "named".to_string();
         }))),
+    ] {
+        assert!(new_warm_backend(&app.repl, built, false).await.is_ok());
+    }
+}
+
+#[tokio::test]
+async fn a_tier_of_another_kind_is_built_from_a_whole_configuration() {
+    let app = replication();
+    for built in [
         named(admin::AZURE, &|tier| tier.azure = Some(azure(|_| {}))),
         named(admin::AZURE, &|tier| {
             tier.azure = Some(azure(|azure| {
@@ -61,6 +71,11 @@ async fn a_tier_is_built_from_a_whole_configuration_and_refused_with_the_same_er
     ] {
         assert!(new_warm_backend(&app.repl, built, false).await.is_ok());
     }
+}
+
+#[tokio::test]
+async fn an_s3_tier_without_a_whole_configuration_is_refused_with_the_same_error() {
+    let app = replication();
     for refused in [
         named(admin::S3, &|_| {}),
         named(admin::S3, &|tier| tier.s3 = Some(s3(|tier| tier.aws_role_arn = "arn".to_string()))),
@@ -71,6 +86,16 @@ async fn a_tier_is_built_from_a_whole_configuration_and_refused_with_the_same_er
             tier.secret_key.clear();
         }))),
         named(admin::S3, &|tier| tier.s3 = Some(s3(|tier| tier.bucket.clear()))),
+    ] {
+        let error = new_warm_backend(&app.repl, refused, false).await.err().expect("a refusal");
+        assert!(s3lite_errkit::has(&error, &s3lite_types::reloc::usage::ERR_TIER_INVALID_CONFIG.clone()), "{error:#}");
+    }
+}
+
+#[tokio::test]
+async fn an_azure_gcs_or_remote_tier_without_a_whole_configuration_is_refused_with_the_same_error() {
+    let app = replication();
+    for refused in [
         named(admin::AZURE, &|tier| tier.azure = Some(azure(|azure| azure.account_name.clear()))),
         named(admin::AZURE, &|tier| tier.azure = Some(azure(|azure| azure.sp_auth.client_id = "c".to_string()))),
         named(admin::AZURE, &|tier| tier.azure = Some(azure(|azure| azure.account_key.clear()))),
@@ -87,6 +112,11 @@ async fn a_tier_is_built_from_a_whole_configuration_and_refused_with_the_same_er
         let error = new_warm_backend(&app.repl, refused, false).await.err().expect("a refusal");
         assert!(s3lite_errkit::has(&error, &s3lite_types::reloc::usage::ERR_TIER_INVALID_CONFIG.clone()), "{error:#}");
     }
+}
+
+#[tokio::test]
+async fn a_tier_of_a_type_nobody_knows_is_refused_as_unsupported() {
+    let app = replication();
     let unsupported = new_warm_backend(&app.repl, named(admin::TierType(0), &|_| {}), false).await.err().expect("a refusal");
     assert!(s3lite_errkit::has(&unsupported, &s3lite_types::reloc::usage::ERR_TIER_TYPE_UNSUPPORTED.clone()));
 }
