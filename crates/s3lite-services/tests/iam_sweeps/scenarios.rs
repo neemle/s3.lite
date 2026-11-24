@@ -6,7 +6,7 @@ use s3lite_services::cmd::*;
 use s3lite_services::internal::auth;
 use s3lite_services::pkg::policy;
 use s3lite_time::Timestamp;
-use s3lite_types::reloc::iam::{IAMUserType, MappedPolicy, UserIdentity, get_mapped_policy_path, get_user_identity_path};
+use s3lite_types::reloc::iam::{IAMUserType, MappedPolicy, UserIdentity, new_mapped_policy, get_mapped_policy_path, get_user_identity_path};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -249,6 +249,18 @@ pub async fn populate_directory(iam: &Arc<IAMSys>) -> Vec<String> {
 pub async fn directory_reads(iam: &Arc<IAMSys>, temporaries: &[String]) {
     use s3lite_testkit::ldap_server::standard_directory::{ALICE, BOB};
     let ctx = ctx();
+    {
+        // a mapping of a directory user that an older release stored among the mappings of the built-in users, and one
+        // the cache has not loaded yet
+        let store = iam.store();
+        let cache = store.iam_storage_api.cache_lock().clone();
+        let cache = cache.read();
+        cache.iam_user_policy_map.insert(BOB.to_string(), new_mapped_policy("read-data"));
+        cache.iam_sts_policy_map.remove(ALICE);
+    }
+    for user in [ALICE, BOB] {
+        let _ = iam.get_user_info(&ctx, user).await;
+    }
     let _ = iam.load(&ctx, false).await;
     let _ = iam.load(&ctx, true).await;
     let _ = iam.list_ldap_users(&ctx).await;

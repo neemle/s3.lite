@@ -2,8 +2,6 @@
 //! is configured.
 use crate::common::{ctx, get_object, put_object, user_request};
 use s3lite_services::cmd::*;
-use s3lite_types::cmd::*;
-use s3lite_ports::cmd::*;
 use crate::server::{Setup, TestServer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
