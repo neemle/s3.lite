@@ -36,9 +36,7 @@ impl Message {
         }
         let mut header = self.unmarshal_msg(bytes).map_err(|error| anyhow!("read write: {error}"))?;
         if self.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) == 0 && self.flags & FLAG_PAYLOAD_IS_ZERO == Flags(0) {
-            if let Some(payload) = self.payload.take() {
-                put_byte_buffer(payload);
-            }
+            self.payload.take().into_iter().for_each(put_byte_buffer);
             self.payload = None;
         }
         if self.flags & FLAG_CR_CXXH3 != Flags(0) {
@@ -75,3 +73,6 @@ impl Sender for Message {
         self.op
     }
 }
+
+#[cfg(test)]
+mod tests;
