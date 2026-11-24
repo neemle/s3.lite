@@ -2,7 +2,7 @@ use crate::hubs::runtime::SettingCell;
 
 /// Edit access to a [`SettingCell`]; see [`SettingCell::write`].
 pub struct SettingWrite<'a, T: Clone> {
-    pub(super) value: Option<T>,
+    pub(super) value: T,
     pub(super) cell: &'a SettingCell<T>,
     pub(super) _guard: parking_lot::MutexGuard<'a, ()>,
 }
@@ -10,20 +10,18 @@ pub struct SettingWrite<'a, T: Clone> {
 impl<T: Clone> std::ops::Deref for SettingWrite<'_, T> {
     type Target = T;
     fn deref(&self) -> &T {
-        self.value.as_ref().expect("the value is taken only when the guard drops")
+        &self.value
     }
 }
 
 impl<T: Clone> std::ops::DerefMut for SettingWrite<'_, T> {
     fn deref_mut(&mut self) -> &mut T {
-        self.value.as_mut().expect("the value is taken only when the guard drops")
+        &mut self.value
     }
 }
 
 impl<T: Clone> Drop for SettingWrite<'_, T> {
     fn drop(&mut self) {
-        if let Some(value) = self.value.take() {
-            self.cell.publisher().publish(value);
-        }
+        self.cell.publisher().publish(self.value.clone());
     }
 }

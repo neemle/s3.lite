@@ -3,10 +3,10 @@
  "crate": "s3lite-ilm",
  "gate": null,
  "lines": {
-  "covered": 924,
+  "covered": 928,
   "total": 950,
-  "percent": 97.2632,
-  "uncovered": 26
+  "percent": 97.6842,
+  "uncovered": 22
  },
  "functions": {
   "covered": 157,
@@ -15,16 +15,16 @@
   "uncovered": 3
  },
  "regions": {
-  "covered": 1314,
+  "covered": 1325,
   "total": 1362,
-  "percent": 96.4758,
-  "uncovered": 48
+  "percent": 97.2834,
+  "uncovered": 37
  },
  "branches": {
-  "covered": 207,
+  "covered": 208,
   "total": 230,
-  "percent": 90.0,
-  "uncovered": 23
+  "percent": 90.4348,
+  "uncovered": 22
  },
  "files": {
   "crates/s3lite-ilm/src/bucket_lifecycle/expiry_transition.rs": {
@@ -52,10 +52,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-ilm/src/lifecycle_actions/apply_expiry.rs": {
-   "lines": [60, 69],
+   "lines": [64, 69],
    "functions": [14, 14],
-   "regions": [94, 113],
-   "branches": [20, 24]
+   "regions": [105, 113],
+   "branches": [21, 24]
   },
   "crates/s3lite-ilm/src/lifecycle_actions/constants.rs": {
    "lines": [0, 1],
@@ -132,7 +132,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 4,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

@@ -1,7 +1,7 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-ports",
- "gate": 100,
+ "gate": null,
  "lines": {
   "covered": 1488,
   "total": 1529,
@@ -227,8 +227,8 @@
   }
  },
  "exempt": [],
- "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "inline_test_modules": 1,
+ "unwrap_expect": 3,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

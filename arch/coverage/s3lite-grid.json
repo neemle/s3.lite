@@ -3,10 +3,10 @@
  "crate": "s3lite-grid",
  "gate": null,
  "lines": {
-  "covered": 4400,
+  "covered": 4403,
   "total": 4488,
-  "percent": 98.0392,
-  "uncovered": 88
+  "percent": 98.1061,
+  "uncovered": 85
  },
  "functions": {
   "covered": 733,
@@ -15,16 +15,16 @@
   "uncovered": 5
  },
  "regions": {
-  "covered": 5737,
+  "covered": 5740,
   "total": 5859,
-  "percent": 97.9177,
-  "uncovered": 122
+  "percent": 97.9689,
+  "uncovered": 119
  },
  "branches": {
-  "covered": 754,
+  "covered": 755,
   "total": 826,
-  "percent": 91.2833,
-  "uncovered": 72
+  "percent": 91.4044,
+  "uncovered": 71
  },
  "files": {
   "crates/s3lite-grid/src/internal/grid/connection/conn_debug.rs": {
@@ -52,9 +52,9 @@
    "branches": [22, 22]
   },
   "crates/s3lite-grid/src/internal/grid/connection/connection_connect_wait.rs": {
-   "lines": [174, 180],
+   "lines": [175, 180],
    "functions": [27, 27],
-   "regions": [234, 241],
+   "regions": [235, 241],
    "branches": [34, 38]
   },
   "crates/s3lite-grid/src/internal/grid/connection/connection_debug.rs": {
@@ -160,9 +160,9 @@
    "branches": [36, 40]
   },
   "crates/s3lite-grid/src/internal/grid/debug/grid_request.rs": {
-   "lines": [149, 151],
+   "lines": [150, 151],
    "functions": [23, 23],
-   "regions": [176, 178],
+   "regions": [177, 178],
    "branches": [5, 6]
   },
   "crates/s3lite-grid/src/internal/grid/debug/http_test_server.rs": {
@@ -382,10 +382,10 @@
    "branches": [4, 4]
   },
   "crates/s3lite-grid/src/internal/grid/muxclient/mux_client.rs": {
-   "lines": [172, 175],
+   "lines": [173, 175],
    "functions": [21, 21],
-   "regions": [208, 211],
-   "branches": [32, 36]
+   "regions": [209, 211],
+   "branches": [33, 36]
   },
   "crates/s3lite-grid/src/internal/grid/muxclient/mux_client_close_deliver.rs": {
    "lines": [116, 119],
@@ -540,7 +540,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 34,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

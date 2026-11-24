@@ -3,28 +3,28 @@
  "crate": "s3lite-metrics-types",
  "gate": null,
  "lines": {
-  "covered": 1244,
-  "total": 1258,
-  "percent": 98.8871,
-  "uncovered": 14
+  "covered": 1253,
+  "total": 1253,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 253,
+  "covered": 256,
   "total": 256,
-  "percent": 98.8281,
-  "uncovered": 3
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 1719,
-  "total": 1739,
-  "percent": 98.8499,
-  "uncovered": 20
+  "covered": 1728,
+  "total": 1732,
+  "percent": 99.7691,
+  "uncovered": 4
  },
  "branches": {
-  "covered": 153,
-  "total": 160,
-  "percent": 95.625,
-  "uncovered": 7
+  "covered": 156,
+  "total": 156,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-metrics-types/src/bootstrap_tracer.rs": {
@@ -34,9 +34,9 @@
    "branches": [4, 4]
   },
   "crates/s3lite-metrics-types/src/console_logger.rs": {
-   "lines": [150, 156],
-   "functions": [34, 36],
-   "regions": [183, 189],
+   "lines": [156, 156],
+   "functions": [36, 36],
+   "regions": [189, 189],
    "branches": [22, 22]
   },
   "crates/s3lite-metrics-types/src/http_stats_conn_stats.rs": {
@@ -58,16 +58,16 @@
    "branches": [2, 2]
   },
   "crates/s3lite-metrics-types/src/lowered/cmd_data_scanner_metric/scanner_metrics.rs": {
-   "lines": [186, 190],
+   "lines": [190, 190],
    "functions": [29, 29],
-   "regions": [216, 220],
-   "branches": [41, 46]
+   "regions": [220, 220],
+   "branches": [46, 46]
   },
   "crates/s3lite-metrics-types/src/lowered/cmd_scannermetric_string.rs": {
-   "lines": [8, 12],
-   "functions": [1, 2],
-   "regions": [13, 19],
-   "branches": [2, 4]
+   "lines": [7, 7],
+   "functions": [2, 2],
+   "regions": [12, 12],
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/lowered/cmd_xl_storage_disk_id_check.rs": {
    "lines": [12, 12],
@@ -156,7 +156,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 6,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

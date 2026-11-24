@@ -6,35 +6,35 @@
   "crates/s3lite-request-auth/src/jwt.rs"
  ],
  "lines": {
-  "covered": 443,
-  "total": 450,
-  "percent": 98.4444,
-  "uncovered": 7
+  "covered": 449,
+  "total": 452,
+  "percent": 99.3363,
+  "uncovered": 3
  },
  "functions": {
-  "covered": 93,
-  "total": 93,
+  "covered": 94,
+  "total": 94,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 634,
-  "total": 646,
-  "percent": 98.1424,
-  "uncovered": 12
+  "covered": 642,
+  "total": 645,
+  "percent": 99.5349,
+  "uncovered": 3
  },
  "branches": {
-  "covered": 99,
-  "total": 106,
-  "percent": 93.3962,
-  "uncovered": 7
+  "covered": 103,
+  "total": 104,
+  "percent": 99.0385,
+  "uncovered": 1
  },
  "files": {
   "crates/s3lite-request-auth/src/auth_handler/auth_head.rs": {
    "lines": [45, 45],
    "functions": [10, 10],
-   "regions": [69, 69],
-   "branches": [11, 14]
+   "regions": [67, 67],
+   "branches": [10, 10]
   },
   "crates/s3lite-request-auth/src/auth_handler/authorize_delete.rs": {
    "lines": [63, 63],
@@ -70,13 +70,13 @@
    "lines": [82, 82],
    "functions": [15, 15],
    "regions": [104, 104],
-   "branches": [13, 14]
+   "branches": [14, 14]
   },
   "crates/s3lite-request-auth/src/lowered/cmd_sigv4_verify_header.rs": {
-   "lines": [116, 123],
-   "functions": [29, 29],
-   "regions": [170, 182],
-   "branches": [23, 26]
+   "lines": [122, 125],
+   "functions": [30, 30],
+   "regions": [180, 183],
+   "branches": [27, 28]
   },
   "crates/s3lite-request-auth/src/sigv4_verify/region.rs": {
    "lines": [14, 14],

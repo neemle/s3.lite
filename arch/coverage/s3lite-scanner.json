@@ -3,10 +3,10 @@
  "crate": "s3lite-scanner",
  "gate": null,
  "lines": {
-  "covered": 1227,
+  "covered": 1230,
   "total": 1320,
-  "percent": 92.9545,
-  "uncovered": 93
+  "percent": 93.1818,
+  "uncovered": 90
  },
  "functions": {
   "covered": 173,
@@ -15,16 +15,16 @@
   "uncovered": 7
  },
  "regions": {
-  "covered": 1697,
+  "covered": 1703,
   "total": 1878,
-  "percent": 90.3621,
-  "uncovered": 181
+  "percent": 90.6816,
+  "uncovered": 175
  },
  "branches": {
-  "covered": 265,
+  "covered": 267,
   "total": 347,
-  "percent": 76.3689,
-  "uncovered": 82
+  "percent": 76.9452,
+  "uncovered": 80
  },
  "files": {
   "crates/s3lite-scanner/src/data_scanner/abandoned_healer.rs": {
@@ -76,10 +76,10 @@
    "branches": [5, 6]
   },
   "crates/s3lite-scanner/src/data_scanner/scanner_run.rs": {
-   "lines": [74, 78],
+   "lines": [77, 78],
    "functions": [12, 12],
-   "regions": [113, 120],
-   "branches": [11, 14]
+   "regions": [119, 120],
+   "branches": [13, 14]
   },
   "crates/s3lite-scanner/src/data_usage.rs": {
    "lines": [21, 24],
@@ -144,7 +144,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 10,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

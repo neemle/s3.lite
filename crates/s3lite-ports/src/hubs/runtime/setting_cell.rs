@@ -48,7 +48,7 @@ impl<T: Clone> SettingCell<T> {
 /// Edit access: the guard derefs to a copy of the setting and publishes it when it is dropped (writers exclude each other).
     pub fn write(&self) -> SettingWrite<'_, T> {
         let guard = self.writers.lock();
-        SettingWrite { value: Some(self.read().clone()), cell: self, _guard: guard }
+        SettingWrite { value: self.read().clone(), cell: self, _guard: guard }
     }
 
 /// Edits the setting in place and publishes the result.

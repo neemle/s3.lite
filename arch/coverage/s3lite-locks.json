@@ -1,33 +1,33 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-locks",
- "gate": null,
+ "gate": 100,
  "gated_files": [
   "crates/s3lite-locks/src/local_locker_calls.rs"
  ],
  "lines": {
-  "covered": 662,
-  "total": 668,
-  "percent": 99.1018,
-  "uncovered": 6
+  "covered": 659,
+  "total": 659,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
   "covered": 135,
-  "total": 137,
-  "percent": 98.5401,
-  "uncovered": 2
+  "total": 135,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 880,
-  "total": 886,
-  "percent": 99.3228,
-  "uncovered": 6
+  "covered": 879,
+  "total": 879,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 110,
-  "total": 114,
-  "percent": 96.4912,
-  "uncovered": 4
+  "covered": 108,
+  "total": 108,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-locks/src/local_locker/holder_tally.rs": {
@@ -91,22 +91,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/namespace_lock.rs": {
-   "lines": [87, 89],
-   "functions": [11, 12],
-   "regions": [101, 103],
-   "branches": [15, 16]
+   "lines": [89, 89],
+   "functions": [12, 12],
+   "regions": [103, 103],
+   "branches": [16, 16]
   },
   "crates/s3lite-locks/src/namespace_lock_instances.rs": {
-   "lines": [37, 39],
-   "functions": [8, 9],
-   "regions": [50, 52],
-   "branches": [5, 6]
+   "lines": [34, 34],
+   "functions": [7, 7],
+   "regions": [49, 49],
+   "branches": [4, 4]
   },
   "crates/s3lite-locks/src/namespace_lock_rw.rs": {
-   "lines": [14, 16],
+   "lines": [12, 12],
    "functions": [4, 4],
-   "regions": [14, 16],
-   "branches": [2, 4]
+   "regions": [12, 12],
+   "branches": [0, 0]
   },
   "crates/s3lite-locks/src/namespace_lock_rw_local.rs": {
    "lines": [10, 10],
@@ -123,7 +123,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 1,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

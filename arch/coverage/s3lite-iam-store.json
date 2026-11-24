@@ -20,10 +20,10 @@
   "crates/s3lite-iam-store/src/iam_object_store/object_store_load.rs"
  ],
  "lines": {
-  "covered": 3424,
+  "covered": 3422,
   "total": 3666,
-  "percent": 93.3988,
-  "uncovered": 242
+  "percent": 93.3442,
+  "uncovered": 244
  },
  "functions": {
   "covered": 627,
@@ -32,16 +32,16 @@
   "uncovered": 41
  },
  "regions": {
-  "covered": 5150,
+  "covered": 5148,
   "total": 5576,
-  "percent": 92.3601,
-  "uncovered": 426
+  "percent": 92.3242,
+  "uncovered": 428
  },
  "branches": {
-  "covered": 937,
+  "covered": 934,
   "total": 1140,
-  "percent": 82.193,
-  "uncovered": 203
+  "percent": 81.9298,
+  "uncovered": 206
  },
  "files": {
   "crates/s3lite-iam-store/src/auth_ports.rs": {
@@ -63,10 +63,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-iam-store/src/iam_etcd_store/etcd_kvs.rs": {
-   "lines": [36, 36],
+   "lines": [35, 36],
    "functions": [5, 5],
-   "regions": [39, 39],
-   "branches": [2, 2]
+   "regions": [38, 39],
+   "branches": [1, 2]
   },
   "crates/s3lite-iam-store/src/iam_etcd_store/iam_etcd_store.rs": {
    "lines": [155, 164],
@@ -81,10 +81,10 @@
    "branches": [18, 18]
   },
   "crates/s3lite-iam-store/src/iam_etcd_store/iam_etcd_store_watch.rs": {
-   "lines": [42, 44],
+   "lines": [41, 44],
    "functions": [7, 7],
-   "regions": [60, 64],
-   "branches": [8, 8]
+   "regions": [59, 64],
+   "branches": [7, 8]
   },
   "crates/s3lite-iam-store/src/iam_group_revision.rs": {
    "lines": [34, 34],
@@ -228,7 +228,7 @@
    "lines": [151, 183],
    "functions": [17, 25],
    "regions": [193, 251],
-   "branches": [39, 52]
+   "branches": [38, 52]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_list.rs": {
    "lines": [5, 5],
@@ -299,7 +299,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 18,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

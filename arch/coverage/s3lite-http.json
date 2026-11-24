@@ -3,10 +3,10 @@
  "crate": "s3lite-http",
  "gate": null,
  "lines": {
-  "covered": 2735,
+  "covered": 2734,
   "total": 2910,
-  "percent": 93.9863,
-  "uncovered": 175
+  "percent": 93.9519,
+  "uncovered": 176
  },
  "functions": {
   "covered": 502,
@@ -15,10 +15,10 @@
   "uncovered": 37
  },
  "regions": {
-  "covered": 3471,
+  "covered": 3470,
   "total": 3779,
-  "percent": 91.8497,
-  "uncovered": 308
+  "percent": 91.8232,
+  "uncovered": 309
  },
  "branches": {
   "covered": 404,
@@ -190,9 +190,9 @@
    "branches": [6, 8]
   },
   "crates/s3lite-http/src/internal/http/server/server_serve.rs": {
-   "lines": [135, 143],
+   "lines": [134, 143],
    "functions": [23, 23],
-   "regions": [174, 186],
+   "regions": [173, 186],
    "branches": [20, 24]
   },
   "crates/s3lite-http/src/internal/http/server/shared_incoming.rs": {
@@ -402,7 +402,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 23,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

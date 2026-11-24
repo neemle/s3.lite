@@ -3,10 +3,10 @@
  "crate": "s3lite-xl-storage",
  "gate": null,
  "lines": {
-  "covered": 2851,
+  "covered": 2847,
   "total": 2896,
-  "percent": 98.4461,
-  "uncovered": 45
+  "percent": 98.308,
+  "uncovered": 49
  },
  "functions": {
   "covered": 532,
@@ -15,16 +15,16 @@
   "uncovered": 2
  },
  "regions": {
-  "covered": 4247,
+  "covered": 4240,
   "total": 4419,
-  "percent": 96.1077,
-  "uncovered": 172
+  "percent": 95.9493,
+  "uncovered": 179
  },
  "branches": {
-  "covered": 744,
+  "covered": 742,
   "total": 816,
-  "percent": 91.1765,
-  "uncovered": 72
+  "percent": 90.9314,
+  "uncovered": 74
  },
  "files": {
   "crates/s3lite-xl-storage/src/cmd/is_dir_empty_linux.rs": {
@@ -124,10 +124,10 @@
    "branches": [11, 16]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_commit_stage.rs": {
-   "lines": [87, 89],
+   "lines": [83, 89],
    "functions": [14, 14],
-   "regions": [150, 152],
-   "branches": [23, 24]
+   "regions": [143, 152],
+   "branches": [21, 24]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_delete.rs": {
    "lines": [67, 68],
@@ -294,7 +294,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 18,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

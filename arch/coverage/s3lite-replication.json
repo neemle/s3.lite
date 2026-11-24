@@ -3,28 +3,28 @@
  "crate": "s3lite-replication",
  "gate": null,
  "lines": {
-  "covered": 3186,
+  "covered": 3165,
   "total": 3357,
-  "percent": 94.9062,
-  "uncovered": 171
+  "percent": 94.2806,
+  "uncovered": 192
  },
  "functions": {
-  "covered": 553,
+  "covered": 550,
   "total": 570,
-  "percent": 97.0175,
-  "uncovered": 17
+  "percent": 96.4912,
+  "uncovered": 20
  },
  "regions": {
-  "covered": 4678,
+  "covered": 4644,
   "total": 5006,
-  "percent": 93.4479,
-  "uncovered": 328
+  "percent": 92.7687,
+  "uncovered": 362
  },
  "branches": {
-  "covered": 747,
+  "covered": 743,
   "total": 904,
-  "percent": 82.6327,
-  "uncovered": 157
+  "percent": 82.1903,
+  "uncovered": 161
  },
  "files": {
   "crates/s3lite-replication/src/bucket_replication/as_std_url.rs": {
@@ -103,7 +103,7 @@
    "lines": [66, 66],
    "functions": [15, 15],
    "regions": [89, 89],
-   "branches": [39, 40]
+   "branches": [40, 40]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_config_resync.rs": {
    "lines": [40, 44],
@@ -124,9 +124,9 @@
    "branches": [22, 28]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_pool.rs": {
-   "lines": [127, 135],
-   "functions": [20, 21],
-   "regions": [206, 225],
+   "lines": [129, 135],
+   "functions": [21, 21],
+   "regions": [212, 225],
    "branches": [32, 40]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_pool_get.rs": {
@@ -136,10 +136,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_pool_persist_save.rs": {
-   "lines": [176, 187],
-   "functions": [31, 31],
-   "regions": [253, 276],
-   "branches": [32, 44]
+   "lines": [159, 187],
+   "functions": [27, 31],
+   "regions": [227, 276],
+   "branches": [29, 44]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_pool_queue_grow.rs": {
    "lines": [149, 150],
@@ -151,7 +151,7 @@
    "lines": [154, 159],
    "functions": [34, 34],
    "regions": [235, 244],
-   "branches": [42, 50]
+   "branches": [43, 50]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_resyncer_impls.rs": {
    "lines": [160, 184],
@@ -226,10 +226,10 @@
    "branches": [41, 48]
   },
   "crates/s3lite-replication/src/bucket_replication/target_replication_task.rs": {
-   "lines": [185, 206],
+   "lines": [179, 206],
    "functions": [25, 25],
-   "regions": [282, 319],
-   "branches": [48, 66]
+   "regions": [268, 319],
+   "branches": [45, 66]
   },
   "crates/s3lite-replication/src/bucket_replication/target_resync.rs": {
    "lines": [180, 189],
@@ -306,7 +306,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 16,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

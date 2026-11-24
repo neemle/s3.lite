@@ -12,28 +12,28 @@
   "crates/s3lite-pools/src/erasure_server_pool_decom/remembered_pool.rs"
  ],
  "lines": {
-  "covered": 5775,
+  "covered": 5781,
   "total": 6089,
-  "percent": 94.8432,
-  "uncovered": 314
+  "percent": 94.9417,
+  "uncovered": 308
  },
  "functions": {
-  "covered": 1051,
+  "covered": 1052,
   "total": 1086,
-  "percent": 96.7772,
-  "uncovered": 35
+  "percent": 96.8692,
+  "uncovered": 34
  },
  "regions": {
-  "covered": 8750,
+  "covered": 8761,
   "total": 9408,
-  "percent": 93.006,
-  "uncovered": 658
+  "percent": 93.1229,
+  "uncovered": 647
  },
  "branches": {
-  "covered": 1468,
+  "covered": 1472,
   "total": 1798,
-  "percent": 81.6463,
-  "uncovered": 330
+  "percent": 81.8687,
+  "uncovered": 326
  },
  "files": {
   "crates/s3lite-pools/src/erasure_multipart_listing_pools.rs": {
@@ -61,10 +61,10 @@
    "branches": [37, 44]
   },
   "crates/s3lite-pools/src/erasure_server_pool/entry_converter.rs": {
-   "lines": [46, 52],
+   "lines": [48, 52],
    "functions": [9, 9],
-   "regions": [62, 70],
-   "branches": [16, 18]
+   "regions": [64, 70],
+   "branches": [18, 18]
   },
   "crates/s3lite-pools/src/erasure_server_pool/entry_healer.rs": {
    "lines": [18, 24],
@@ -87,8 +87,8 @@
   "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_copy_list.rs": {
    "lines": [174, 176],
    "functions": [18, 18],
-   "regions": [301, 312],
-   "branches": [68, 80]
+   "regions": [302, 312],
+   "branches": [70, 80]
   },
   "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_decom.rs": {
    "lines": [16, 17],
@@ -103,10 +103,10 @@
    "branches": [25, 38]
   },
   "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_delete_complete.rs": {
-   "lines": [116, 128],
-   "functions": [15, 16],
-   "regions": [177, 206],
-   "branches": [35, 48]
+   "lines": [119, 128],
+   "functions": [16, 16],
+   "regions": [183, 206],
+   "branches": [38, 48]
   },
   "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_get_pool.rs": {
    "lines": [137, 151],
@@ -190,13 +190,13 @@
    "lines": [168, 175],
    "functions": [26, 26],
    "regions": [300, 315],
-   "branches": [99, 118]
+   "branches": [98, 118]
   },
   "crates/s3lite-pools/src/erasure_server_pool/scan_shared.rs": {
-   "lines": [52, 61],
+   "lines": [50, 61],
    "functions": [11, 12],
-   "regions": [70, 84],
-   "branches": [9, 14]
+   "regions": [68, 84],
+   "branches": [8, 14]
   },
   "crates/s3lite-pools/src/erasure_server_pool/server_pools_available_space.rs": {
    "lines": [25, 25],
@@ -217,15 +217,15 @@
    "branches": [12, 18]
   },
   "crates/s3lite-pools/src/erasure_server_pool/walk_cancel.rs": {
-   "lines": [11, 12],
+   "lines": [12, 12],
    "functions": [3, 3],
-   "regions": [12, 13],
+   "regions": [13, 13],
    "branches": [2, 2]
   },
   "crates/s3lite-pools/src/erasure_server_pool/walk_results.rs": {
-   "lines": [12, 14],
+   "lines": [14, 14],
    "functions": [4, 4],
-   "regions": [15, 18],
+   "regions": [18, 18],
    "branches": [0, 0]
   },
   "crates/s3lite-pools/src/erasure_server_pool_consistency/data_movement_check.rs": {
@@ -406,7 +406,7 @@
    "lines": [56, 62],
    "functions": [8, 10],
    "regions": [62, 68],
-   "branches": [11, 12]
+   "branches": [10, 12]
   },
   "crates/s3lite-pools/src/erasure_server_pool_migration/drive_version_reader.rs": {
    "lines": [35, 36],
@@ -561,7 +561,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 20,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

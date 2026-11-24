@@ -15,23 +15,23 @@
   "uncovered": 8
  },
  "regions": {
-  "covered": 2430,
+  "covered": 2431,
   "total": 2641,
-  "percent": 92.0106,
-  "uncovered": 211
+  "percent": 92.0485,
+  "uncovered": 210
  },
  "branches": {
-  "covered": 437,
+  "covered": 439,
   "total": 532,
-  "percent": 82.1429,
-  "uncovered": 95
+  "percent": 82.5188,
+  "uncovered": 93
  },
  "files": {
   "crates/s3lite-multipart/src/erasure_multipart/complete_upload/complete_upload.rs": {
    "lines": [177, 177],
    "functions": [24, 24],
-   "regions": [275, 279],
-   "branches": [44, 46]
+   "regions": [276, 279],
+   "branches": [45, 46]
   },
   "crates/s3lite-multipart/src/erasure_multipart/complete_upload/complete_upload_check_seal.rs": {
    "lines": [119, 132],
@@ -67,7 +67,7 @@
    "lines": [174, 180],
    "functions": [30, 30],
    "regions": [311, 328],
-   "branches": [44, 52]
+   "branches": [45, 52]
   },
   "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart5.rs": {
    "lines": [100, 106],
@@ -180,7 +180,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 8,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

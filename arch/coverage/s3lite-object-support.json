@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-object-support",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 300,
-  "total": 300,
+  "covered": 302,
+  "total": 302,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 44,
-  "total": 44,
+  "covered": 48,
+  "total": 48,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 447,
-  "total": 458,
-  "percent": 97.5983,
-  "uncovered": 11
+  "covered": 452,
+  "total": 452,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 86,
@@ -28,21 +28,21 @@
  },
  "files": {
   "crates/s3lite-object-support/src/object_api_options/opts_put.rs": {
-   "lines": [121, 121],
+   "lines": [117, 117],
    "functions": [19, 19],
-   "regions": [209, 214],
+   "regions": [203, 203],
    "branches": [40, 40]
   },
   "crates/s3lite-object-support/src/object_api_options/replication_source.rs": {
    "lines": [10, 10],
    "functions": [1, 1],
-   "regions": [19, 22],
+   "regions": [22, 22],
    "branches": [2, 2]
   },
   "crates/s3lite-object-support/src/object_api_utils/compress_options.rs": {
-   "lines": [155, 155],
-   "functions": [20, 20],
-   "regions": [202, 205],
+   "lines": [161, 161],
+   "functions": [24, 24],
+   "regions": [210, 210],
    "branches": [44, 44]
   },
   "crates/s3lite-object-support/src/object_api_utils/s2_read_closer.rs": {
@@ -60,7 +60,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 1,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

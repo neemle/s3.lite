@@ -15,16 +15,16 @@
   "uncovered": 58
  },
  "regions": {
-  "covered": 7252,
+  "covered": 7257,
   "total": 7912,
-  "percent": 91.6582,
-  "uncovered": 660
+  "percent": 91.7214,
+  "uncovered": 655
  },
  "branches": {
-  "covered": 1180,
+  "covered": 1183,
   "total": 1440,
-  "percent": 81.9444,
-  "uncovered": 260
+  "percent": 82.1528,
+  "uncovered": 257
  },
  "files": {
   "crates/s3lite-objects/src/delete_all_errors.rs": {
@@ -190,9 +190,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-objects/src/erasure_object/erasure_objects.rs": {
-   "lines": [197, 207],
+   "lines": [196, 207],
    "functions": [37, 39],
-   "regions": [371, 397],
+   "regions": [370, 397],
    "branches": [48, 58]
   },
   "crates/s3lite-objects/src/erasure_object/erasure_objects_metadata.rs": {
@@ -238,10 +238,10 @@
    "branches": [7, 12]
   },
   "crates/s3lite-objects/src/erasure_object/metadata_copy.rs": {
-   "lines": [103, 124],
+   "lines": [104, 124],
    "functions": [20, 24],
-   "regions": [181, 241],
-   "branches": [27, 40]
+   "regions": [187, 241],
+   "branches": [31, 40]
   },
   "crates/s3lite-objects/src/erasure_object/metadata_stamp.rs": {
    "lines": [27, 31],
@@ -346,10 +346,10 @@
    "branches": [4, 20]
   },
   "crates/s3lite-objects/src/metacache_set/erasure_objects.rs": {
-   "lines": [129, 129],
+   "lines": [128, 129],
    "functions": [21, 21],
-   "regions": [171, 172],
-   "branches": [27, 30]
+   "regions": [170, 172],
+   "branches": [25, 30]
   },
   "crates/s3lite-objects/src/metacache_set/meta_cache_rpc.rs": {
    "lines": [65, 79],
@@ -388,10 +388,10 @@
    "branches": [50, 60]
   },
   "crates/s3lite-objects/src/metacache_walk/walk_dir_state_visit_log.rs": {
-   "lines": [62, 78],
+   "lines": [63, 78],
    "functions": [13, 14],
-   "regions": [94, 124],
-   "branches": [22, 34]
+   "regions": [95, 124],
+   "branches": [23, 34]
   },
   "crates/s3lite-objects/src/object_layer_deps.rs": {
    "lines": [44, 45],
@@ -432,7 +432,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 20,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

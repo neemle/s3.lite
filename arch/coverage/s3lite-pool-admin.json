@@ -3,10 +3,10 @@
  "crate": "s3lite-pool-admin",
  "gate": null,
  "lines": {
-  "covered": 2042,
+  "covered": 2041,
   "total": 2214,
-  "percent": 92.2313,
-  "uncovered": 172
+  "percent": 92.1861,
+  "uncovered": 173
  },
  "functions": {
   "covered": 356,
@@ -15,16 +15,16 @@
   "uncovered": 15
  },
  "regions": {
-  "covered": 3080,
+  "covered": 3079,
   "total": 3401,
-  "percent": 90.5616,
-  "uncovered": 321
+  "percent": 90.5322,
+  "uncovered": 322
  },
  "branches": {
-  "covered": 408,
+  "covered": 407,
   "total": 566,
-  "percent": 72.0848,
-  "uncovered": 158
+  "percent": 71.9081,
+  "uncovered": 159
  },
  "files": {
   "crates/s3lite-pool-admin/src/context_error.rs": {
@@ -220,10 +220,10 @@
    "branches": [2, 2]
   },
   "crates/s3lite-pool-admin/src/pool_rebalance/erasure_server_pools_pool_rebalance1.rs": {
-   "lines": [112, 117],
+   "lines": [111, 117],
    "functions": [17, 18],
-   "regions": [171, 179],
-   "branches": [28, 34]
+   "regions": [170, 179],
+   "branches": [27, 34]
   },
   "crates/s3lite-pool-admin/src/pool_rebalance/erasure_server_pools_pool_rebalance2.rs": {
    "lines": [15, 16],
@@ -264,7 +264,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "unwrap_expect": 15,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"

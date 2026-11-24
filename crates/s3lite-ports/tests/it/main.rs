@@ -12,4 +12,5 @@ mod healing_tracker;
 mod iam_cache;
 mod iam_groups;
 mod local_drives;
+mod hub_facts;
 mod locking;
