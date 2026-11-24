@@ -25,34 +25,34 @@
  },
  "branches": {
   "covered": 14,
-  "total": 108,
-  "percent": 12.963,
-  "uncovered": 94
+  "total": 20,
+  "percent": 70.0,
+  "uncovered": 6
  },
  "files": {
   "crates/s3lite-locks/src/local_locker/holder_tally.rs": {
    "lines": [0, 5],
    "functions": [0, 1],
    "regions": [0, 5],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker/local_locker.rs": {
    "lines": [0, 150],
    "functions": [0, 24],
    "regions": [0, 160],
-   "branches": [0, 34]
+   "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker/local_locker_state.rs": {
    "lines": [0, 129],
    "functions": [0, 19],
    "regions": [0, 151],
-   "branches": [0, 36]
+   "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker/lock_listing.rs": {
    "lines": [0, 19],
    "functions": [0, 6],
    "regions": [0, 24],
-   "branches": [0, 10]
+   "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker/queue_ticket.rs": {
    "lines": [0, 3],
@@ -64,7 +64,7 @@
    "lines": [0, 20],
    "functions": [0, 6],
    "regions": [0, 21],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker/wait_queue.rs": {
    "lines": [0, 10],
@@ -118,7 +118,7 @@
    "lines": [0, 50],
    "functions": [0, 9],
    "regions": [0, 65],
-   "branches": [0, 4]
+   "branches": [0, 0]
   }
  },
  "exempt": [],

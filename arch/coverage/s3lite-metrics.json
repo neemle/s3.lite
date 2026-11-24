@@ -22,9 +22,9 @@
  },
  "branches": {
   "covered": 160,
-  "total": 274,
-  "percent": 58.3942,
-  "uncovered": 114
+  "total": 248,
+  "percent": 64.5161,
+  "uncovered": 88
  },
  "files": {
   "crates/s3lite-metrics/src/lowered/srv_resource_metrics.rs": {
@@ -37,7 +37,7 @@
    "lines": [0, 46],
    "functions": [0, 3],
    "regions": [0, 43],
-   "branches": [0, 6]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics/src/metrics/constants.rs": {
    "lines": [8, 8],
@@ -85,7 +85,7 @@
    "lines": [101, 200],
    "functions": [13, 30],
    "regions": [148, 297],
-   "branches": [10, 22]
+   "branches": [10, 10]
   },
   "crates/s3lite-metrics/src/metrics_v2/cluster_usage.rs": {
    "lines": [11, 11],
@@ -103,7 +103,7 @@
    "lines": [47, 209],
    "functions": [14, 40],
    "regions": [90, 357],
-   "branches": [4, 8]
+   "branches": [4, 4]
   },
   "crates/s3lite-metrics/src/metrics_v2/metrics_handler.rs": {
    "lines": [104, 106],
@@ -115,13 +115,13 @@
    "lines": [101, 222],
    "functions": [13, 32],
    "regions": [133, 326],
-   "branches": [8, 16]
+   "branches": [8, 14]
   },
   "crates/s3lite-metrics/src/metrics_v2/metrics_node.rs": {
    "lines": [136, 224],
    "functions": [18, 33],
    "regions": [227, 362],
-   "branches": [14, 16]
+   "branches": [14, 14]
   },
   "crates/s3lite-metrics/src/metrics_v2/scrape_source.rs": {
    "lines": [9, 10],

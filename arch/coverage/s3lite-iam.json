@@ -22,16 +22,16 @@
  },
  "branches": {
   "covered": 0,
-  "total": 704,
+  "total": 164,
   "percent": 0.0,
-  "uncovered": 704
+  "uncovered": 164
  },
  "files": {
   "crates/s3lite-iam/src/auth_handler_unread_tags/authorize_versioned.rs": {
    "lines": [0, 188],
    "functions": [0, 32],
    "regions": [0, 296],
-   "branches": [0, 50]
+   "branches": [0, 40]
   },
   "crates/s3lite-iam/src/auth_handler_unread_tags/explicit_deny_check.rs": {
    "lines": [0, 56],
@@ -43,7 +43,7 @@
    "lines": [0, 150],
    "functions": [0, 23],
    "regions": [0, 238],
-   "branches": [0, 44]
+   "branches": [0, 40]
   },
   "crates/s3lite-iam/src/auth_handler_unread_tags/tag_demands.rs": {
    "lines": [0, 35],
@@ -73,7 +73,7 @@
    "lines": [0, 6],
    "functions": [0, 1],
    "regions": [0, 7],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_replication_protocol/iam_store_sys_iam_replication_protocol1.rs": {
    "lines": [0, 7],
@@ -85,7 +85,7 @@
    "lines": [0, 125],
    "functions": [0, 25],
    "regions": [0, 196],
-   "branches": [0, 52]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_revision_peer.rs": {
    "lines": [0, 19],
@@ -109,7 +109,7 @@
    "lines": [0, 43],
    "functions": [0, 5],
    "regions": [0, 71],
-   "branches": [0, 30]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_directory_reload.rs": {
    "lines": [0, 35],
@@ -121,67 +121,67 @@
    "lines": [0, 131],
    "functions": [0, 25],
    "regions": [0, 188],
-   "branches": [0, 48]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_get_list.rs": {
    "lines": [0, 178],
    "functions": [0, 37],
    "regions": [0, 288],
-   "branches": [0, 38]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_get_normalize.rs": {
    "lines": [0, 160],
    "functions": [0, 26],
    "regions": [0, 237],
-   "branches": [0, 50]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_get_purge.rs": {
    "lines": [0, 142],
    "functions": [0, 20],
    "regions": [0, 215],
-   "branches": [0, 46]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_iam_secret_keys.rs": {
    "lines": [0, 68],
    "functions": [0, 27],
    "regions": [0, 97],
-   "branches": [0, 4]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_initialization.rs": {
    "lines": [0, 118],
    "functions": [0, 14],
    "regions": [0, 171],
-   "branches": [0, 30]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_is_combined.rs": {
    "lines": [0, 98],
    "functions": [0, 14],
    "regions": [0, 141],
-   "branches": [0, 42]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_list_delete.rs": {
    "lines": [0, 76],
    "functions": [0, 18],
    "regions": [0, 122],
-   "branches": [0, 18]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_policy_ldap.rs": {
    "lines": [0, 107],
    "functions": [0, 18],
    "regions": [0, 188],
-   "branches": [0, 28]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_start_list.rs": {
    "lines": [0, 181],
    "functions": [0, 36],
    "regions": [0, 286],
-   "branches": [0, 42]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/keypair_normalizer.rs": {
    "lines": [0, 35],
    "functions": [0, 2],
    "regions": [0, 43],
-   "branches": [0, 10]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/ldap_credential_index.rs": {
    "lines": [0, 5],
@@ -193,13 +193,13 @@
    "lines": [0, 35],
    "functions": [0, 7],
    "regions": [0, 62],
-   "branches": [0, 8]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/provider_init.rs": {
    "lines": [0, 99],
    "functions": [0, 17],
    "regions": [0, 150],
-   "branches": [0, 26]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/refresh_schedule.rs": {
    "lines": [0, 8],
@@ -211,7 +211,7 @@
    "lines": [0, 138],
    "functions": [0, 20],
    "regions": [0, 176],
-   "branches": [0, 52]
+   "branches": [0, 0]
   },
   "crates/s3lite-iam/src/lowered/cmd_auth_handler_unread_tags_existing_object_tag_values.rs": {
    "lines": [0, 50],

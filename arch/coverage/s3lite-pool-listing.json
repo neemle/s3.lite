@@ -22,52 +22,52 @@
  },
  "branches": {
   "covered": 0,
-  "total": 172,
-  "percent": 0.0,
-  "uncovered": 172
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-pool-listing/src/metacache_server_pool/entry_forwarder.rs": {
    "lines": [0, 29],
    "functions": [0, 4],
    "regions": [0, 38],
-   "branches": [0, 12]
+   "branches": [0, 0]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool1_erasure_server_pools_metacache_server_pool1.rs": {
    "lines": [0, 211],
    "functions": [0, 31],
    "regions": [0, 326],
-   "branches": [0, 94]
+   "branches": [0, 0]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool2.rs": {
    "lines": [0, 50],
    "functions": [0, 11],
    "regions": [0, 79],
-   "branches": [0, 4]
+   "branches": [0, 0]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool3.rs": {
    "lines": [0, 65],
    "functions": [0, 9],
    "regions": [0, 105],
-   "branches": [0, 4]
+   "branches": [0, 0]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/group_resolution.rs": {
    "lines": [0, 110],
    "functions": [0, 19],
    "regions": [0, 159],
-   "branches": [0, 24]
+   "branches": [0, 0]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/listing_terminal.rs": {
    "lines": [0, 39],
    "functions": [0, 8],
    "regions": [0, 44],
-   "branches": [0, 10]
+   "branches": [0, 0]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/mark_cache.rs": {
    "lines": [0, 20],
    "functions": [0, 6],
    "regions": [0, 28],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/returned_flag.rs": {
    "lines": [0, 3],
@@ -79,7 +79,7 @@
    "lines": [0, 54],
    "functions": [0, 7],
    "regions": [0, 67],
-   "branches": [0, 22]
+   "branches": [0, 0]
   }
  },
  "exempt": [],

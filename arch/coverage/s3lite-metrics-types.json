@@ -22,28 +22,28 @@
  },
  "branches": {
   "covered": 0,
-  "total": 156,
+  "total": 6,
   "percent": 0.0,
-  "uncovered": 156
+  "uncovered": 6
  },
  "files": {
   "crates/s3lite-metrics-types/src/bootstrap_tracer.rs": {
    "lines": [0, 17],
    "functions": [0, 4],
    "regions": [0, 17],
-   "branches": [0, 4]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/console_logger.rs": {
    "lines": [22, 156],
    "functions": [5, 36],
    "regions": [24, 189],
-   "branches": [0, 22]
+   "branches": [0, 6]
   },
   "crates/s3lite-metrics-types/src/http_stats_conn_stats.rs": {
    "lines": [0, 112],
    "functions": [0, 27],
    "regions": [0, 124],
-   "branches": [0, 24]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/http_stats_counters.rs": {
    "lines": [0, 44],
@@ -55,13 +55,13 @@
    "lines": [0, 14],
    "functions": [0, 5],
    "regions": [0, 18],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/lowered/cmd_data_scanner_metric/scanner_metrics.rs": {
    "lines": [0, 190],
    "functions": [0, 29],
    "regions": [0, 220],
-   "branches": [0, 46]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/lowered/cmd_scannermetric_string.rs": {
    "lines": [0, 7],
@@ -79,7 +79,7 @@
    "lines": [0, 38],
    "functions": [0, 8],
    "regions": [0, 42],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_http_requests_duration.rs": {
    "lines": [0, 26],
@@ -97,7 +97,7 @@
    "lines": [0, 36],
    "functions": [0, 6],
    "regions": [0, 48],
-   "branches": [0, 8]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_v2_node_collector.rs": {
    "lines": [0, 14],
@@ -109,25 +109,25 @@
    "lines": [0, 42],
    "functions": [0, 3],
    "regions": [0, 82],
-   "branches": [0, 8]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_v3_types_collector_path.rs": {
    "lines": [0, 107],
    "functions": [0, 14],
    "regions": [0, 127],
-   "branches": [0, 20]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_v3_types_new_metrics_group.rs": {
    "lines": [0, 70],
    "functions": [0, 15],
    "regions": [0, 85],
-   "branches": [0, 6]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/netperf_rx.rs": {
    "lines": [0, 28],
    "functions": [0, 5],
    "regions": [0, 35],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/server_http_stats.rs": {
    "lines": [0, 7],
@@ -139,7 +139,7 @@
    "lines": [0, 74],
    "functions": [0, 11],
    "regions": [0, 79],
-   "branches": [0, 12]
+   "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/tier_last_day_stats_gen.rs": {
    "lines": [0, 30],

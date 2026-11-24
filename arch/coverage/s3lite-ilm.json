@@ -22,9 +22,9 @@
  },
  "branches": {
   "covered": 7,
-  "total": 206,
-  "percent": 3.3981,
-  "uncovered": 199
+  "total": 144,
+  "percent": 4.8611,
+  "uncovered": 137
  },
  "files": {
   "crates/s3lite-ilm/src/bucket_lifecycle/expiry_transition.rs": {
@@ -55,7 +55,7 @@
    "lines": [29, 69],
    "functions": [6, 14],
    "regions": [42, 113],
-   "branches": [7, 24]
+   "branches": [7, 18]
   },
   "crates/s3lite-ilm/src/lifecycle_actions/constants.rs": {
    "lines": [1, 1],
@@ -73,7 +73,7 @@
    "lines": [0, 93],
    "functions": [0, 25],
    "regions": [0, 128],
-   "branches": [0, 12]
+   "branches": [0, 8]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_enqueue_transition_immediate/audit_tier_op.rs": {
    "lines": [0, 3],
@@ -85,7 +85,7 @@
    "lines": [0, 56],
    "functions": [0, 8],
    "regions": [0, 77],
-   "branches": [0, 6]
+   "branches": [0, 2]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_enqueue_transition_immediate/transitioned_expiry.rs": {
    "lines": [0, 79],
@@ -103,13 +103,13 @@
    "lines": [0, 92],
    "functions": [0, 17],
    "regions": [0, 156],
-   "branches": [0, 30]
+   "branches": [0, 0]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_impl_expiry_state/transition_state.rs": {
    "lines": [0, 101],
    "functions": [0, 21],
    "regions": [0, 140],
-   "branches": [0, 28]
+   "branches": [0, 10]
   },
   "crates/s3lite-ilm/src/lowered/cmd_bucket_lifecycle_incomplete.rs": {
    "lines": [0, 69],

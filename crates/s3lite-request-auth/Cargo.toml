@@ -38,6 +38,8 @@ which = { workspace = true }
 subtle = { workspace = true }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }
+s3lite-errkit = { path = "../s3lite-errkit" }
 
 [lints]
 workspace = true

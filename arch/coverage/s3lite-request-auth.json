@@ -6,28 +6,28 @@
   "crates/s3lite-request-auth/src/jwt.rs"
  ],
  "lines": {
-  "covered": 61,
+  "covered": 125,
   "total": 452,
-  "percent": 13.4956,
-  "uncovered": 391
+  "percent": 27.6549,
+  "uncovered": 327
  },
  "functions": {
-  "covered": 16,
+  "covered": 33,
   "total": 94,
-  "percent": 17.0213,
-  "uncovered": 78
+  "percent": 35.1064,
+  "uncovered": 61
  },
  "regions": {
-  "covered": 76,
+  "covered": 163,
   "total": 645,
-  "percent": 11.7829,
-  "uncovered": 569
+  "percent": 25.2713,
+  "uncovered": 482
  },
  "branches": {
-  "covered": 16,
-  "total": 104,
-  "percent": 15.3846,
-  "uncovered": 88
+  "covered": 31,
+  "total": 100,
+  "percent": 31.0,
+  "uncovered": 69
  },
  "files": {
   "crates/s3lite-request-auth/src/auth_handler/auth_head.rs": {
@@ -40,7 +40,7 @@
    "lines": [0, 63],
    "functions": [0, 10],
    "regions": [0, 97],
-   "branches": [0, 20]
+   "branches": [0, 18]
   },
   "crates/s3lite-request-auth/src/auth_handler/put_caller.rs": {
    "lines": [0, 27],
@@ -55,10 +55,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-request-auth/src/jwt.rs": {
-   "lines": [0, 76],
-   "functions": [0, 14],
-   "regions": [0, 117],
-   "branches": [0, 28]
+   "lines": [50, 76],
+   "functions": [11, 14],
+   "regions": [72, 117],
+   "branches": [13, 28]
   },
   "crates/s3lite-request-auth/src/lowered/cmd_auth_handler_auth_head.rs": {
    "lines": [0, 13],
@@ -76,13 +76,13 @@
    "lines": [61, 125],
    "functions": [16, 30],
    "regions": [76, 183],
-   "branches": [16, 28]
+   "branches": [16, 26]
   },
   "crates/s3lite-request-auth/src/sigv4_verify/region.rs": {
-   "lines": [0, 14],
-   "functions": [0, 6],
-   "regions": [0, 15],
-   "branches": [0, 2]
+   "lines": [14, 14],
+   "functions": [6, 6],
+   "regions": [15, 15],
+   "branches": [2, 2]
   }
  },
  "exempt": [],
@@ -90,5 +90,5 @@
  "unwrap_expect": 0,
  "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "measured": "2026-11-25"
 }

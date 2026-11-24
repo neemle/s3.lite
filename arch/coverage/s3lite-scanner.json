@@ -22,9 +22,9 @@
  },
  "branches": {
   "covered": 152,
-  "total": 335,
-  "percent": 45.3731,
-  "uncovered": 183
+  "total": 299,
+  "percent": 50.8361,
+  "uncovered": 147
  },
  "files": {
   "crates/s3lite-scanner/src/data_scanner/abandoned_healer.rs": {
@@ -43,7 +43,7 @@
    "lines": [14, 78],
    "functions": [1, 12],
    "regions": [14, 113],
-   "branches": [4, 18]
+   "branches": [4, 4]
   },
   "crates/s3lite-scanner/src/data_scanner/folder_heal.rs": {
    "lines": [0, 105],
@@ -79,7 +79,7 @@
    "lines": [0, 78],
    "functions": [0, 12],
    "regions": [0, 120],
-   "branches": [0, 14]
+   "branches": [0, 0]
   },
   "crates/s3lite-scanner/src/data_usage.rs": {
    "lines": [5, 21],
@@ -109,7 +109,7 @@
    "lines": [0, 32],
    "functions": [0, 7],
    "regions": [0, 60],
-   "branches": [0, 8]
+   "branches": [0, 0]
   },
   "crates/s3lite-scanner/src/lowered/cmd_data_scanner_eval_action_from_lifecycle.rs": {
    "lines": [35, 39],

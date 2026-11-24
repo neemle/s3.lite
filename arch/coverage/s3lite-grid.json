@@ -3,10 +3,10 @@
  "crate": "s3lite-grid",
  "gate": null,
  "lines": {
-  "covered": 4417,
-  "total": 4451,
-  "percent": 99.2361,
-  "uncovered": 34
+  "covered": 4419,
+  "total": 4449,
+  "percent": 99.3257,
+  "uncovered": 30
  },
  "functions": {
   "covered": 766,
@@ -15,10 +15,10 @@
   "uncovered": 1
  },
  "regions": {
-  "covered": 5777,
-  "total": 5830,
-  "percent": 99.0909,
-  "uncovered": 53
+  "covered": 5779,
+  "total": 5826,
+  "percent": 99.1933,
+  "uncovered": 47
  },
  "branches": {
   "covered": 715,
@@ -394,9 +394,9 @@
    "branches": [27, 28]
   },
   "crates/s3lite-grid/src/internal/grid/muxclient/muxclient_functions.rs": {
-   "lines": [35, 37],
+   "lines": [37, 37],
    "functions": [5, 5],
-   "regions": [38, 40],
+   "regions": [40, 40],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/muxserver/ack_gate.rs": {
@@ -478,9 +478,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/types/json.rs": {
-   "lines": [69, 71],
+   "lines": [69, 69],
    "functions": [14, 14],
-   "regions": [76, 80],
+   "regions": [76, 76],
    "branches": [12, 12]
   },
   "crates/s3lite-grid/src/internal/grid/types/json_pool.rs": {

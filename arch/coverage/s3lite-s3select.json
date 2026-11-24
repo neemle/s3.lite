@@ -157,7 +157,7 @@
    "lines": [21, 21],
    "functions": [3, 3],
    "regions": [32, 32],
-   "branches": [6, 6]
+   "branches": [5, 6]
   },
   "crates/s3lite-s3select/src/internal/s3select/csv/record.rs": {
    "lines": [75, 75],
@@ -253,7 +253,7 @@
    "lines": [16, 16],
    "functions": [3, 3],
    "regions": [28, 28],
-   "branches": [5, 6]
+   "branches": [6, 6]
   },
   "crates/s3lite-s3select/src/internal/s3select/json/reader.rs": {
    "lines": [51, 51],

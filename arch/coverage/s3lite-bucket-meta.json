@@ -22,9 +22,9 @@
  },
  "branches": {
   "covered": 0,
-  "total": 108,
+  "total": 2,
   "percent": 0.0,
-  "uncovered": 108
+  "uncovered": 2
  },
  "files": {
   "crates/s3lite-bucket-meta/src/bucket_encryption.rs": {
@@ -37,7 +37,7 @@
    "lines": [0, 8],
    "functions": [0, 1],
    "regions": [0, 9],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/bucket_metadata_sys/bucket_metadata.rs": {
    "lines": [0, 15],
@@ -49,13 +49,13 @@
    "lines": [0, 11],
    "functions": [0, 3],
    "regions": [0, 14],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/bucket_policy/policy_sys.rs": {
    "lines": [0, 11],
    "functions": [0, 2],
    "regions": [0, 13],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/bucket_quota.rs": {
    "lines": [0, 9],
@@ -73,13 +73,13 @@
    "lines": [0, 135],
    "functions": [0, 43],
    "regions": [0, 234],
-   "branches": [0, 22]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/lowered/bucket_metadata_sys_load.rs": {
    "lines": [0, 148],
    "functions": [0, 27],
    "regions": [0, 231],
-   "branches": [0, 18]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_encryption.rs": {
    "lines": [0, 5],
@@ -91,19 +91,19 @@
    "lines": [0, 162],
    "functions": [0, 30],
    "regions": [0, 263],
-   "branches": [0, 34]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_metadata_sys_time_is_zero/bucket_metadata_sys_data.rs": {
    "lines": [0, 6],
    "functions": [0, 2],
    "regions": [0, 9],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_metadata_sys_time_is_zero/lifecycle_delete.rs": {
    "lines": [0, 8],
    "functions": [0, 2],
    "regions": [0, 11],
-   "branches": [0, 6]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_metadata_time_is_zero.rs": {
    "lines": [0, 4],
@@ -115,19 +115,19 @@
    "lines": [0, 14],
    "functions": [0, 4],
    "regions": [0, 19],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_quota.rs": {
    "lines": [0, 49],
    "functions": [0, 11],
    "regions": [0, 72],
-   "branches": [0, 16]
+   "branches": [0, 2]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_versioning.rs": {
    "lines": [0, 40],
    "functions": [0, 13],
    "regions": [0, 47],
-   "branches": [0, 2]
+   "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/ports_impl.rs": {
    "lines": [0, 87],
