@@ -19,6 +19,8 @@ mod tier_gen;
 mod tier_last_day_stats;
 mod tier_last_day_stats_gen;
 mod tier_sweeper;
+#[cfg(test)]
+mod tier_sweeper_tests;
 pub use tier_sweeper::*;
 mod warm_backend;
 pub use warm_backend::*;
