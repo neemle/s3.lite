@@ -9,6 +9,7 @@ mod drive_hook;
 mod rule;
 mod drive_faults;
 mod faulty_drive;
+mod sweep;
 
 pub use op::Op;
 pub use drive_hook::DriveHook;

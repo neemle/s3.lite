@@ -232,24 +232,21 @@ pub fn site_name(&self) -> String {
     }
 
 pub fn annotate_err(&self, annotation: &str, error: Result<()>) -> Result<()> {
-        match error {
-            Ok(()) => Ok(()),
-            Err(error) => Err(anyhow!("{}: {}: {}", self.site_name(), annotation, error)),
-        }
+        error.map_err(|error| anyhow!("{}: {}: {}", self.site_name(), annotation, error))
     }
 
 pub fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, error: Result<()>) -> Result<()> {
-        match error {
-            Ok(()) => Ok(()),
-            Err(error) => Err(anyhow!("{}->{}: {}: {}", self.site_name(), dst_peer, annotation, error)),
-        }
+        error.map_err(|error| self.peer_failure(dst_peer, annotation, error))
+    }
+
+/// A failure of an action on a peer, annotated with the name of this site, the peer and the action.
+    pub fn peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) -> anyhow::Error {
+        anyhow!("{}->{}: {}: {}", self.site_name(), dst_peer, annotation, failure)
     }
 
 /// Logs a failure of an action on a peer, annotated with the name of this site, the peer and the action.
     pub fn log_peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) {
-        if let Err(annotated) = self.annotate_peer_err(dst_peer, annotation, Err(failure)) {
-            repl_log_if(&GLOBAL_CONTEXT, annotated, &[]);
-        }
+        repl_log_if(&GLOBAL_CONTEXT, self.peer_failure(dst_peer, annotation, failure), &[]);
     }
 
 /// isEnabled returns true if site replication is enabled

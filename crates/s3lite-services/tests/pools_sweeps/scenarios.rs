@@ -1,0 +1,160 @@
+//! One scenario of the object layer per file of work: they ignore what they answer, the sweep only wants the calls made.
+use crate::fixture::{BUCKET, Cluster, V1, V2, payload};
+use s3lite_ctx::Ctx;
+use s3lite_ports::cmd::{ReadRequest, BucketOptions, DeleteBucketOptions, ListObjectsV2Args, ListVersionsArgs, MakeBucketOptions, ObjectLayer, ObjectOptions, ObjectRef, PartRef, UploadRef};
+use s3lite_services::admin_types;
+use s3lite_testkit::drive_faults::Op;
+use s3lite_testkit::services_server::reader_of;
+use tokio::io::AsyncReadExt;
+
+const OPS: [Op; 11] = [Op::CheckParts, Op::CheckPartsCorrupt, Op::CreateFile, Op::DeleteVersion, Op::DiskInfo, Op::ReadVersion, Op::ReadXl, Op::RenameData, Op::RenameFile, Op::UpdateMetadata, Op::WriteMetadata];
+
+fn versioned() -> ObjectOptions {
+    ObjectOptions { versioned: true, ..Default::default() }
+}
+
+/// The objects every scenario starts from: two versions of "a", one of "b/c", and a delete marker on "gone".
+async fn set_up(cluster: &Cluster) {
+    let ctx = Ctx::background();
+    let objects = cluster.objects();
+    for (name, version) in [("a", V1), ("a", V2), ("b/c", V1), ("gone", V1)] {
+        let options = ObjectOptions { versioned: true, version_id: version.to_string(), ..Default::default() };
+        let _ = objects.put_object(&ctx, ObjectRef::new(BUCKET, name), reader_of(&payload(3000)), options).await;
+    }
+    let _ = objects.delete_object(&ctx, BUCKET, "gone", versioned()).await;
+}
+
+async fn writes(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let _ = objects.put_object(&ctx, ObjectRef::new(BUCKET, "fresh"), reader_of(&payload(2000)), versioned()).await;
+    let _ = objects.put_object(&ctx, ObjectRef::new(BUCKET, "a"), reader_of(&payload(10)), versioned()).await;
+    let _ = objects.put_object(&ctx, ObjectRef::new(BUCKET, "big"), reader_of(&payload(300_000)), ObjectOptions::default()).await;
+}
+
+async fn reads(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    for (name, version) in [("a", ""), ("a", V1), ("b/c", ""), ("gone", ""), ("missing", "")] {
+        let _ = objects.get_object_info(&ctx, BUCKET, name, ObjectOptions { version_id: version.to_string(), ..Default::default() }).await;
+    }
+    let _ = objects.get_object_tags(&ctx, BUCKET, "a", ObjectOptions::default()).await;
+}
+
+async fn data_reads(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    for (name, version) in [("a", ""), ("a", V1), ("b/c", "")] {
+        let options = ObjectOptions { version_id: version.to_string(), ..Default::default() };
+        let request = ReadRequest { rs: None, headers: http::HeaderMap::new() };
+        if let Ok(mut reader) = objects.get_object_n_info(&ctx, ObjectRef::new(BUCKET, name), request, options).await {
+            let mut content = Vec::new();
+            let _ = reader.reader.read_to_end(&mut content).await;
+        }
+    }
+}
+
+async fn tagging(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let _ = objects.put_object_tags(&ctx, ObjectRef::new(BUCKET, "a"), "team=blue", ObjectOptions::default()).await;
+    let _ = objects.put_object_tags(&ctx, ObjectRef::new(BUCKET, "a"), "team=blue", ObjectOptions { version_id: V1.to_string(), ..Default::default() }).await;
+    let _ = objects.get_object_tags(&ctx, BUCKET, "a", ObjectOptions::default()).await;
+    let _ = objects.delete_object_tags(&ctx, BUCKET, "a", ObjectOptions::default()).await;
+    let _ = objects.put_object_metadata(&ctx, BUCKET, "b/c", ObjectOptions { version_id: V1.to_string(), user_defined: [("x-amz-meta-k".to_string(), "v".to_string())].into_iter().collect(), ..Default::default() }).await;
+}
+
+async fn bulk_deletes(cluster: &Cluster) {
+    use s3lite_services::cmd::{ObjectToDelete, ObjectV};
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let target = |name: &str, version: &str| ObjectToDelete { object_v: ObjectV { object_name: name.into(), version_id: version.into() }, ..Default::default() };
+    let _ = objects.delete_objects(&ctx, BUCKET, vec![target("a", V1), target("b/c", ""), target("missing", ""), target("gone", V1)], versioned()).await;
+}
+
+async fn deletes(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let _ = objects.delete_object(&ctx, BUCKET, "a", versioned()).await;
+    let _ = objects.delete_object(&ctx, BUCKET, "b/c", ObjectOptions { versioned: true, version_id: V1.to_string(), ..Default::default() }).await;
+    let _ = objects.delete_object(&ctx, BUCKET, "gone", ObjectOptions { versioned: true, version_id: V1.to_string(), ..Default::default() }).await;
+    let _ = objects.delete_object(&ctx, BUCKET, "missing", versioned()).await;
+}
+
+async fn listings(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let _ = objects.list_objects_v2(&ctx, ListObjectsV2Args { bucket: BUCKET, prefix: "", continuation_token: "", delimiter: "/", max_keys: 100, fetch_owner: false, start_after: "" }).await;
+    let _ = objects.list_objects_v2(&ctx, ListObjectsV2Args { bucket: BUCKET, prefix: "b/", continuation_token: "", delimiter: "", max_keys: 1, fetch_owner: false, start_after: "" }).await;
+    let _ = objects.list_object_versions(&ctx, ListVersionsArgs { bucket: BUCKET, prefix: "", marker: "", version_marker: "", delimiter: "", max_keys: 100 }).await;
+    let _ = objects.list_buckets(&ctx, BucketOptions::default()).await;
+    let _ = objects.get_bucket_info(&ctx, BUCKET, BucketOptions::default()).await;
+}
+
+async fn uploads(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let Ok(started) = objects.new_multipart_upload(&ctx, BUCKET, "multi", ObjectOptions::default()).await else { return };
+    let upload = UploadRef::new(BUCKET, "multi", &started.upload_id);
+    let _ = objects.put_object_part(&ctx, PartRef { upload: UploadRef::new(BUCKET, "multi", &started.upload_id), part_id: 1 }, reader_of(&payload(5000)), ObjectOptions::default()).await;
+    let _ = objects.abort_multipart_upload(&ctx, upload, ObjectOptions::default()).await;
+}
+
+async fn completed_uploads(cluster: &Cluster) {
+    use s3lite_types::cmd::CompletePart;
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let Ok(started) = objects.new_multipart_upload(&ctx, BUCKET, "assembled", versioned()).await else { return };
+    let mut parts = Vec::new();
+    for number in 1..=2 {
+        let part = PartRef { upload: UploadRef::new(BUCKET, "assembled", &started.upload_id), part_id: number };
+        if let Ok(stored) = objects.put_object_part(&ctx, part, reader_of(&payload(5_300_000)), ObjectOptions::default()).await {
+            parts.push(CompletePart { part_number: stored.part_number, e_tag: stored.e_tag.clone(), ..Default::default() });
+        }
+    }
+    let _ = objects.complete_multipart_upload(&ctx, UploadRef::new(BUCKET, "assembled", &started.upload_id), parts, versioned()).await;
+}
+
+async fn healing(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let _ = objects.heal_object(&ctx, ObjectRef::new(BUCKET, "a"), "", admin_types::HealOpts::default()).await;
+    let _ = objects.heal_object(&ctx, ObjectRef::new(BUCKET, "a"), V1, admin_types::HealOpts { remove: true, ..Default::default() }).await;
+    let _ = objects.heal_bucket(&ctx, BUCKET, admin_types::HealOpts::default()).await;
+}
+
+async fn buckets(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let _ = objects.make_bucket(&ctx, "other", MakeBucketOptions::default()).await;
+    let _ = objects.delete_bucket(&ctx, "other", DeleteBucketOptions::default()).await;
+}
+
+macro_rules! sweep {
+    ($name:ident, $scenario:ident) => {
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $name() {
+            let cluster = Cluster::start(stringify!($name), 2).await;
+            let mut runs = 0;
+            for op in OPS {
+                runs += cluster.faults.sweep_calls(op, || set_up(&cluster), || $scenario(&cluster)).await.len();
+            }
+            assert!(runs > 10, "{runs} failing calls were swept");
+            eprintln!("{}: {runs} failing drive calls swept", stringify!($name));
+        }
+    };
+}
+
+sweep!(writes_survive_a_failing_drive_call_each, writes);
+sweep!(reads_survive_a_failing_drive_call_each, reads);
+sweep!(data_reads_survive_a_failing_drive_call_each, data_reads);
+sweep!(tagging_survives_a_failing_drive_call_each, tagging);
+sweep!(bulk_deletes_survive_a_failing_drive_call_each, bulk_deletes);
+sweep!(deletes_survive_a_failing_drive_call_each, deletes);
+sweep!(listings_survive_a_failing_drive_call_each, listings);
+sweep!(uploads_survive_a_failing_drive_call_each, uploads);
+sweep!(completed_uploads_survive_a_failing_drive_call_each, completed_uploads);
+sweep!(healing_survives_a_failing_drive_call_each, healing);
+sweep!(buckets_survive_a_failing_drive_call_each, buckets);
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_listing_of_buckets_can_come_from_the_cache() {
+    let cluster = Cluster::start("cached-buckets", 2).await;
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let cached = BucketOptions { cached: true, ..Default::default() };
+    let listed = objects.list_buckets(&ctx, cached.clone()).await.expect("the first listing fills the cache");
+    assert!(listed.iter().any(|bucket| bucket.name == BUCKET));
+    let again = objects.list_buckets(&ctx, cached).await.expect("the cache answers");
+    assert!(again.iter().any(|bucket| bucket.name == BUCKET));
+    let bare = BucketOptions { no_metadata: true, ..Default::default() };
+    assert!(!objects.list_buckets(&ctx, bare).await.expect("without the creation times").is_empty());
+}
