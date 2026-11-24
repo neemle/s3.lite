@@ -51,7 +51,7 @@ pub(super) fn new(erasure_objects: &'set ErasureObjects, ctx: &'set Ctx, tracker
             erasure_objects,
             ctx,
             tracker,
-            heal_in_pool: heal_in_pool(erasure_objects, object_layer.clone()),
+            heal_in_pool: heal_in_pool(erasure_objects, &object_layer),
             object_layer,
             sink: ResultSink { ctx: ctx.clone(), results, sequence: sequence.clone() },
             sequence,
@@ -215,7 +215,7 @@ fn dispatcher(&self, bucket: &str, rules: Arc<BucketRules>, workers: &Arc<worker
         let deps = self.erasure_objects.deps.clone();
         HealDispatcher {
             healer: EntryHealer {
-                scheduler: LifecycleScheduler { deps: deps.clone(), ctx: self.ctx.clone(), rules },
+                scheduler: LifecycleScheduler { deps: deps.clone(), ctx: self.ctx.clone(), rules, object_layer: self.object_layer.clone() },
                 deps,
                 ctx: self.ctx.clone(),
                 tracker: self.tracker.clone(),

@@ -46,9 +46,9 @@ fn heal_options() -> admin_types::HealOpts {
             && ["buckets/*/.metacache/*", "tmp/.trash/*", "multipart/*"].iter().any(|pattern| wildcard::match_(pattern, name))
     }
 
-// Entries without metadata and directories (entry.name's with `/` suffix) are not healed.
+// Directories (entry.name's with `/` suffix) and the scratch entries of the meta bucket are not healed.
     fn is_ignored(&self, bucket: &str, entry: &MetaCacheEntry) -> bool {
-        (entry.name.is_empty() && entry.metadata.is_empty()) || entry.is_dir() || self.is_scratch_entry(bucket, &entry.name)
+        entry.is_dir() || self.is_scratch_entry(bucket, &entry.name)
     }
 
 async fn heal_entry(&self, bucket: &str, entry: &mut MetaCacheEntry) {

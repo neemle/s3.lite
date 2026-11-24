@@ -71,10 +71,10 @@ fn set_status(set_id: &str, disks: &[admin_types::Disk]) -> admin_types::SetStat
 
 // The function that heals objects in the pool of the erasure set: the set itself, or, with several pools, the pools
 // that look the object up in all of them.
-pub(super) fn heal_in_pool(erasure_objects: &ErasureObjects, object_layer: Arc<dyn ObjectLayer>) -> HealInPool {
+pub(super) fn heal_in_pool(erasure_objects: &ErasureObjects, object_layer: &Arc<dyn ObjectLayer>) -> HealInPool {
     let erasure_objects = erasure_objects.clone();
-    let several_pools = object_layer.as_any().downcast_ref::<ErasureServerPools>().is_some_and(|pools| !pools.single_pool());
-    if !several_pools {
+    let several_pools = object_layer.as_any().downcast_ref::<ErasureServerPools>().filter(|pools| !pools.single_pool()).map(ErasureServerPools::arc);
+    let Some(pools) = several_pools else {
         return Arc::new(move |ctx: Ctx, bucket: String, object: String, version_id: String, options: admin_types::HealOpts| {
             let erasure_objects = erasure_objects.clone();
             async move {
@@ -82,15 +82,10 @@ pub(super) fn heal_in_pool(erasure_objects: &ErasureObjects, object_layer: Arc<d
                 error.map_or(Ok(healed), Err)
             }.boxed()
         });
-    }
-    // erasureServerPools is not Clone: keep the owning object layer handle and downcast per call.
+    };
     Arc::new(move |ctx: Ctx, bucket: String, object: String, version_id: String, options: admin_types::HealOpts| {
-        let erasure_objects = erasure_objects.clone();
-        let object_layer = object_layer.clone();
+        let (erasure_objects, pools) = (erasure_objects.clone(), pools.clone());
         async move {
-            let Some(pools) = object_layer.as_any().downcast_ref::<ErasureServerPools>() else {
-                return Err(anyhow!("object layer is not erasureServerPools"));
-            };
             // only the success result is used here (as in Go, where the result of a failed heal is ignored)
             match pools.heal_object_in_pool(&ctx, &erasure_objects, HealTarget { object: ObjectRef::new(&bucket, &object), version_id: &version_id }, options).await {
                 (_, Some(error)) => Err(error),

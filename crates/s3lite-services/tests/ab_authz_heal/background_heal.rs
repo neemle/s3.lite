@@ -208,10 +208,10 @@ async fn the_automatic_healing_starts_the_monitor_of_the_drives_unless_it_is_tur
     let server = TestServer::start("bgheal-auto").await;
     let ctx = Ctx::background().child();
     s3lite_kernel::pkg::envname::override_var("_S3LITE_AUTO_DRIVE_HEALING", Some("off"));
-    init_auto_heal(&ctx, server.objects()).await;
+    init_auto_heal(&ctx, server.objects().as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools").arc()).await;
     assert!(server.app.heal.background_heal_state().get_heal_local_disk_endpoints().is_empty());
     s3lite_kernel::pkg::envname::override_var("_S3LITE_AUTO_DRIVE_HEALING", Some("on"));
-    init_auto_heal(&ctx, server.objects()).await;
+    init_auto_heal(&ctx, server.objects().as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools").arc()).await;
     s3lite_kernel::pkg::envname::drop_override("_S3LITE_AUTO_DRIVE_HEALING");
     ctx.cancel();
 }

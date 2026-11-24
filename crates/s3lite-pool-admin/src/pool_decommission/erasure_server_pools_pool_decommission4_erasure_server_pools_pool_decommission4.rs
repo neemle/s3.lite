@@ -58,8 +58,8 @@ impl ErasureServerPoolsPoolDecommission4 for ErasureServerPools {
         };
         if let Err(err) = moved {
             stop_fn(0, Some(&err));
-            if context_canceled(ctx) {
-                return Err(context_error(ctx).unwrap_or_else(|| anyhow::Error::from(s3lite_ctx::CtxError::Canceled)));
+            if let Some(canceled) = context_error(ctx) {
+                return Err(canceled);
             }
             return Ok(Some(err));
         }
@@ -132,9 +132,6 @@ impl ErasureServerPoolsPoolDecommission4 for ErasureServerPools {
 
     async fn check_set_empty(&self, ctx: &Ctx, set: &ErasureObjects, bucket_info: &DecomBucketInfo) -> Result<()> {
         let disks = set.get_disks();
-        if disks.is_empty() {
-            return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[&bucket_info.name]));
-        }
         let read_quorum = set.migration_read_quorum(disks.len());
         let mut online_count = 0;
         for disk in disks.iter().flatten() {

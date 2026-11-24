@@ -49,7 +49,8 @@ pub async fn run(&self) -> Result<()> {
             return Err(AutoHealError::RetryHealing.into());
         }
         self.log_outcome(&tracker);
-        self.remove_trackers(&mut tracker).await
+        self.remove_trackers(&mut tracker).await;
+        Ok(())
     }
 
 // Loads the healing tracker of the drive; a tracker that was deleted is none (another drive of the same erasure set with
@@ -95,14 +96,11 @@ pub async fn run(&self) -> Result<()> {
 // Start or resume healing of this erasure set.
     pub async fn heal_erasure_set(&self, tracker: HealingTracker) -> Result<HealingTracker> {
         let queued = tracker.queued_buckets.clone();
-        // the heal loop shares the tracker (Go passes *healingTracker); take it back once the heal has returned
+        // the heal loop shares the tracker (Go passes *healingTracker); the state it ended with is taken once the heal has returned
         let shared_tracker = Arc::new(SharedHealingTracker::new(tracker, self.pools.deps.app));
         let erasure_set = &self.pools.server_pools[self.endpoint.pool_idx as usize].sets[self.endpoint.set_idx as usize];
         let heal_result = erasure_set.heal_erasure_set(self.ctx, &queued, shared_tracker.clone()).await;
-        let tracker = match Arc::try_unwrap(shared_tracker) {
-            Ok(shared) => shared.into_inner(),
-            Err(shared) => shared.snapshot(),
-        };
+        let tracker = shared_tracker.snapshot();
         heal_result?;
         Ok(tracker)
     }
@@ -137,19 +135,19 @@ pub fn log_outcome(&self, tracker: &HealingTracker) {
     }
 
 // Removes the tracker (.healing.bin) from this drive and from all drives of the set with a similar heal-id.
-    pub async fn remove_trackers(&self, tracker: &mut HealingTracker) -> Result<()> {
+    pub async fn remove_trackers(&self, tracker: &mut HealingTracker) {
         if tracker.heal_id.is_empty() { // HealID was empty only before Feb 2023
             if let Err(error) = tracker.delete(self.ctx).await {
                 bug_log_if(self.ctx, error, &[]);
             }
-            return Ok(());
+            return;
         }
 
-        let disks = self.pools.get_disks(self.endpoint.pool_idx as usize, self.endpoint.set_idx as usize)?;
+        // the endpoint is the one of a drive of this node, so its pool and set exist
+        let disks = self.pools.server_pools[self.endpoint.pool_idx as usize].sets[self.endpoint.set_idx as usize].get_disks();
         for disk in disks.iter().filter(|disk| disk.is_some()) {
             self.finish_tracker_of(disk.clone(), &tracker.heal_id).await;
         }
-        Ok(())
     }
 
 // Marks the healing tracker of the drive finished when it belongs to the same healing.
