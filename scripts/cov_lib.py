@@ -186,6 +186,11 @@ def _kind(d):
     return {"covered": int(d.get("covered", 0)), "total": int(d.get("count", d.get("total", 0)))}
 
 
+# Out-of-line unit-test modules: since the small-files cut a `x_tests.rs` file is a folder `x_tests/` of pieces; the report
+# must not count them (cov_run.sh IGNORE has the same `_tests?/` alternative).
+TEST_DIR = re.compile(r"(^|/)[^/]*_tests?/")
+
+
 def read_export(path, repo_root=None):
     """-> {rel_path: {kind: {covered,total}}} from `llvm-cov export` / `cargo llvm-cov --json [--summary-only]`."""
     with open(path, encoding="utf-8") as f:
@@ -194,6 +199,8 @@ def read_export(path, repo_root=None):
     for block in doc.get("data", []):
         for ent in block.get("files", []):
             rel = norm_path(ent["filename"], repo_root)
+            if TEST_DIR.search(rel):
+                continue
             summary = ent.get("summary", {})
             files[rel] = {k: _kind(summary.get(k)) for k in KINDS}
     return files

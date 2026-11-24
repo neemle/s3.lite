@@ -3,41 +3,215 @@
  "crate": "s3lite-testkit",
  "gate": 100,
  "lines": {
-  "covered": 13,
-  "total": 13,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 1653,
+  "total": 1768,
+  "percent": 93.4955,
+  "uncovered": 115
  },
  "functions": {
-  "covered": 3,
-  "total": 3,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 401,
+  "total": 428,
+  "percent": 93.6916,
+  "uncovered": 27
  },
  "regions": {
-  "covered": 14,
-  "total": 14,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 2499,
+  "total": 2706,
+  "percent": 92.3503,
+  "uncovered": 207
  },
  "branches": {
-  "covered": 4,
-  "total": 4,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 190,
+  "total": 228,
+  "percent": 83.3333,
+  "uncovered": 38
  },
  "files": {
+  "crates/s3lite-testkit/src/drive_faults/drive_faults.rs": {
+   "lines": [27, 27],
+   "functions": [9, 9],
+   "regions": [35, 35],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-testkit/src/drive_faults/faulty_drive.rs": {
+   "lines": [100, 122],
+   "functions": [37, 46],
+   "regions": [107, 129],
+   "branches": [11, 12]
+  },
+  "crates/s3lite-testkit/src/drive_faults/rule.rs": {
+   "lines": [21, 21],
+   "functions": [7, 7],
+   "regions": [36, 36],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/http_server.rs": {
+   "lines": [115, 116],
+   "functions": [27, 27],
+   "regions": [158, 166],
+   "branches": [12, 14]
+  },
+  "crates/s3lite-testkit/src/kafka_broker/broker_settings.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [7, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/kafka_broker/fake_kafka.rs": {
+   "lines": [25, 25],
+   "functions": [7, 7],
+   "regions": [35, 35],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/kafka_broker/reader.rs": {
+   "lines": [44, 44],
+   "functions": [12, 12],
+   "regions": [53, 53],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-testkit/src/kafka_broker/serve_sasl.rs": {
+   "lines": [168, 171],
+   "functions": [21, 21],
+   "regions": [219, 224],
+   "branches": [19, 22]
+  },
+  "crates/s3lite-testkit/src/kafka_broker/writer.rs": {
+   "lines": [19, 19],
+   "functions": [6, 6],
+   "regions": [19, 19],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/ldap_server/ber.rs": {
+   "lines": [91, 91],
+   "functions": [19, 19],
+   "regions": [133, 143],
+   "branches": [16, 22]
+  },
+  "crates/s3lite-testkit/src/ldap_server/fake/acceptor.rs": {
+   "lines": [13, 13],
+   "functions": [3, 3],
+   "regions": [19, 19],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-testkit/src/ldap_server/fake/decode_result.rs": {
+   "lines": [112, 141],
+   "functions": [29, 32],
+   "regions": [178, 212],
+   "branches": [14, 20]
+  },
+  "crates/s3lite-testkit/src/ldap_server/fake/dir.rs": {
+   "lines": [59, 61],
+   "functions": [11, 12],
+   "regions": [106, 109],
+   "branches": [12, 12]
+  },
+  "crates/s3lite-testkit/src/ldap_server/fake/entry.rs": {
+   "lines": [9, 9],
+   "functions": [5, 5],
+   "regions": [12, 12],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/ldap_server/fake/filter.rs": {
+   "lines": [27, 57],
+   "functions": [9, 17],
+   "regions": [43, 116],
+   "branches": [4, 10]
+  },
+  "crates/s3lite-testkit/src/ldap_server/fake/server.rs": {
+   "lines": [68, 68],
+   "functions": [25, 25],
+   "regions": [107, 108],
+   "branches": [1, 2]
+  },
+  "crates/s3lite-testkit/src/ldap_server/fake/stream.rs": {
+   "lines": [19, 19],
+   "functions": [4, 4],
+   "regions": [21, 21],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/ldap_server/standard_directory.rs": {
+   "lines": [27, 27],
+   "functions": [4, 4],
+   "regions": [76, 76],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/ldap_server/tls.rs": {
+   "lines": [36, 36],
+   "functions": [7, 7],
+   "regions": [45, 45],
+   "branches": [0, 0]
+  },
   "crates/s3lite-testkit/src/lib.rs": {
    "lines": [13, 13],
    "functions": [3, 3],
    "regions": [14, 14],
    "branches": [4, 4]
+  },
+  "crates/s3lite-testkit/src/oidc_provider.rs": {
+   "lines": [96, 96],
+   "functions": [12, 12],
+   "regions": [181, 181],
+   "branches": [26, 26]
+  },
+  "crates/s3lite-testkit/src/scripted_http/accept_head.rs": {
+   "lines": [139, 147],
+   "functions": [23, 23],
+   "regions": [196, 216],
+   "branches": [35, 44]
+  },
+  "crates/s3lite-testkit/src/scripted_http/fake.rs": {
+   "lines": [36, 36],
+   "functions": [11, 11],
+   "regions": [51, 51],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/scripted_http/req.rs": {
+   "lines": [18, 18],
+   "functions": [9, 9],
+   "regions": [21, 21],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/scripted_http/resp.rs": {
+   "lines": [28, 28],
+   "functions": [7, 7],
+   "regions": [34, 34],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/services_server.rs": {
+   "lines": [150, 163],
+   "functions": [36, 41],
+   "regions": [310, 330],
+   "branches": [5, 6]
+  },
+  "crates/s3lite-testkit/src/site_pair/answer_object.rs": {
+   "lines": [90, 94],
+   "functions": [25, 25],
+   "regions": [155, 163],
+   "branches": [15, 18]
+  },
+  "crates/s3lite-testkit/src/site_pair/faults.rs": {
+   "lines": [29, 32],
+   "functions": [8, 9],
+   "regions": [34, 37],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-testkit/src/site_pair/faulty_backend.rs": {
+   "lines": [28, 28],
+   "functions": [14, 14],
+   "regions": [28, 28],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/site_pair/site_node.rs": {
+   "lines": [43, 43],
+   "functions": [10, 10],
+   "regions": [66, 66],
+   "branches": [2, 2]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 (RUSTC_BOOTSTRAP branch)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

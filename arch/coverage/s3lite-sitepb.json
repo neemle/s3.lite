@@ -21,9 +21,9 @@
   "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 0,
-  "percent": null,
+  "covered": 8,
+  "total": 8,
+  "percent": 100.0,
   "uncovered": 0
  },
  "files": {
@@ -37,19 +37,19 @@
    "lines": [54, 54],
    "functions": [16, 16],
    "regions": [95, 95],
-   "branches": [0, 0]
+   "branches": [4, 4]
   },
   "crates/s3lite-sitepb/src/service.rs": {
    "lines": [28, 28],
    "functions": [11, 11],
    "regions": [47, 47],
-   "branches": [0, 0]
+   "branches": [4, 4]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 3,
- "tool": "cargo-llvm-cov 0.9.1 (stable)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

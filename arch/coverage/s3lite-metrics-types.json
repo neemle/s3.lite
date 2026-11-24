@@ -1,0 +1,163 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-metrics-types",
+ "gate": null,
+ "lines": {
+  "covered": 1244,
+  "total": 1258,
+  "percent": 98.8871,
+  "uncovered": 14
+ },
+ "functions": {
+  "covered": 253,
+  "total": 256,
+  "percent": 98.8281,
+  "uncovered": 3
+ },
+ "regions": {
+  "covered": 1719,
+  "total": 1739,
+  "percent": 98.8499,
+  "uncovered": 20
+ },
+ "branches": {
+  "covered": 153,
+  "total": 160,
+  "percent": 95.625,
+  "uncovered": 7
+ },
+ "files": {
+  "crates/s3lite-metrics-types/src/bootstrap_tracer.rs": {
+   "lines": [17, 17],
+   "functions": [4, 4],
+   "regions": [17, 17],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-metrics-types/src/console_logger.rs": {
+   "lines": [150, 156],
+   "functions": [34, 36],
+   "regions": [183, 189],
+   "branches": [22, 22]
+  },
+  "crates/s3lite-metrics-types/src/http_stats_conn_stats.rs": {
+   "lines": [112, 112],
+   "functions": [27, 27],
+   "regions": [124, 124],
+   "branches": [24, 24]
+  },
+  "crates/s3lite-metrics-types/src/http_stats_counters.rs": {
+   "lines": [44, 44],
+   "functions": [9, 9],
+   "regions": [48, 48],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics-types/src/ilm_incomplete.rs": {
+   "lines": [14, 14],
+   "functions": [5, 5],
+   "regions": [18, 18],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics-types/src/lowered/cmd_data_scanner_metric/scanner_metrics.rs": {
+   "lines": [186, 190],
+   "functions": [29, 29],
+   "regions": [216, 220],
+   "branches": [41, 46]
+  },
+  "crates/s3lite-metrics-types/src/lowered/cmd_scannermetric_string.rs": {
+   "lines": [8, 12],
+   "functions": [1, 2],
+   "regions": [13, 19],
+   "branches": [2, 4]
+  },
+  "crates/s3lite-metrics-types/src/lowered/cmd_xl_storage_disk_id_check.rs": {
+   "lines": [12, 12],
+   "functions": [1, 1],
+   "regions": [9, 9],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics-types/src/metrics_group_v2.rs": {
+   "lines": [38, 38],
+   "functions": [8, 8],
+   "regions": [42, 42],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics-types/src/metrics_http_requests_duration.rs": {
+   "lines": [26, 26],
+   "functions": [8, 8],
+   "regions": [52, 52],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics-types/src/metrics_v2_gen.rs": {
+   "lines": [173, 173],
+   "functions": [47, 47],
+   "regions": [392, 396],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics-types/src/metrics_v2_get_srv_proc_metrics.rs": {
+   "lines": [36, 36],
+   "functions": [6, 6],
+   "regions": [48, 48],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-metrics-types/src/metrics_v2_node_collector.rs": {
+   "lines": [14, 14],
+   "functions": [5, 5],
+   "regions": [22, 22],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics-types/src/metrics_v3_system_drive.rs": {
+   "lines": [42, 42],
+   "functions": [3, 3],
+   "regions": [82, 82],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-metrics-types/src/metrics_v3_types_collector_path.rs": {
+   "lines": [107, 107],
+   "functions": [14, 14],
+   "regions": [127, 127],
+   "branches": [20, 20]
+  },
+  "crates/s3lite-metrics-types/src/metrics_v3_types_new_metrics_group.rs": {
+   "lines": [70, 70],
+   "functions": [15, 15],
+   "regions": [85, 85],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-metrics-types/src/netperf_rx.rs": {
+   "lines": [28, 28],
+   "functions": [5, 5],
+   "regions": [35, 35],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics-types/src/server_http_stats.rs": {
+   "lines": [7, 7],
+   "functions": [1, 1],
+   "regions": [7, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics-types/src/tier_last_day_stats.rs": {
+   "lines": [74, 74],
+   "functions": [11, 11],
+   "regions": [79, 79],
+   "branches": [12, 12]
+  },
+  "crates/s3lite-metrics-types/src/tier_last_day_stats_gen.rs": {
+   "lines": [30, 30],
+   "functions": [12, 12],
+   "regions": [63, 63],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics-types/src/tier_metrics.rs": {
+   "lines": [56, 56],
+   "functions": [8, 8],
+   "regions": [57, 57],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
+}

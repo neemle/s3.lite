@@ -15,8 +15,8 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 1375,
-  "total": 1375,
+  "covered": 1374,
+  "total": 1374,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -48,7 +48,7 @@
   "crates/s3lite-s2/src/format.rs": {
    "lines": [60, 60],
    "functions": [13, 13],
-   "regions": [77, 77],
+   "regions": [76, 76],
    "branches": [8, 8]
   },
   "crates/s3lite-s2/src/index.rs": {
@@ -73,7 +73,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP=1 --branch)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

@@ -3,20 +3,20 @@
  "crate": "s3lite-tlskit",
  "gate": 100,
  "lines": {
-  "covered": 120,
-  "total": 120,
+  "covered": 123,
+  "total": 123,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 22,
-  "total": 22,
+  "covered": 23,
+  "total": 23,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 133,
-  "total": 133,
+  "covered": 136,
+  "total": 136,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -45,6 +45,12 @@
    "regions": [10, 10],
    "branches": [0, 0]
   },
+  "crates/s3lite-tlskit/src/lib.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
+   "branches": [0, 0]
+  },
   "crates/s3lite-tlskit/src/peer.rs": {
    "lines": [61, 61],
    "functions": [11, 11],
@@ -55,7 +61,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (RUSTC_BOOTSTRAP=1, stable 1.100)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

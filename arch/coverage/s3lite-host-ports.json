@@ -1,0 +1,79 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-host-ports",
+ "gate": null,
+ "lines": {
+  "covered": 139,
+  "total": 270,
+  "percent": 51.4815,
+  "uncovered": 131
+ },
+ "functions": {
+  "covered": 34,
+  "total": 67,
+  "percent": 50.7463,
+  "uncovered": 33
+ },
+ "regions": {
+  "covered": 147,
+  "total": 275,
+  "percent": 53.4545,
+  "uncovered": 128
+ },
+ "branches": {
+  "covered": 20,
+  "total": 20,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-host-ports/src/access.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-host-ports/src/api_config.rs": {
+   "lines": [111, 141],
+   "functions": [24, 34],
+   "regions": [119, 149],
+   "branches": [20, 20]
+  },
+  "crates/s3lite-host-ports/src/bed.rs": {
+   "lines": [0, 46],
+   "functions": [0, 4],
+   "regions": [0, 43],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-host-ports/src/config_dir.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-host-ports/src/host.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-host-ports/src/hub_any.rs": {
+   "lines": [16, 17],
+   "functions": [6, 7],
+   "regions": [16, 17],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-host-ports/src/plain.rs": {
+   "lines": [3, 57],
+   "functions": [1, 19],
+   "regions": [3, 57],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
+}

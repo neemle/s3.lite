@@ -1,145 +1,67 @@
 {
- "branches": {
-  "covered": 158,
-  "percent": 100.0,
-  "total": 158,
-  "uncovered": 0
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-urlkit",
- "exempt": [],
- "files": {
-  "crates/s3lite-urlkit/src/escape.rs": {
-   "branches": [
-    30,
-    30
-   ],
-   "functions": [
-    15,
-    15
-   ],
-   "lines": [
-    75,
-    75
-   ],
-   "regions": [
-    117,
-    117
-   ]
-  },
-  "crates/s3lite-urlkit/src/url/mod.rs": {
-   "branches": [
-    7,
-    7
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    13,
-    13
-   ],
-   "regions": [
-    19,
-    19
-   ]
-  },
-  "crates/s3lite-urlkit/src/url/url.rs": {
-   "branches": [
-    51,
-    51
-   ],
-   "functions": [
-    17,
-    17
-   ],
-   "lines": [
-    94,
-    94
-   ],
-   "regions": [
-    146,
-    146
-   ]
-  },
-  "crates/s3lite-urlkit/src/url/userinfo.rs": {
-   "branches": [
-    8,
-    8
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    14,
-    14
-   ],
-   "regions": [
-    23,
-    23
-   ]
-  },
-  "crates/s3lite-urlkit/src/url/valid_parse.rs": {
-   "branches": [
-    60,
-    60
-   ],
-   "functions": [
-    21,
-    21
-   ],
-   "lines": [
-    111,
-    111
-   ],
-   "regions": [
-    173,
-    173
-   ]
-  },
-  "crates/s3lite-urlkit/src/values.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    17,
-    17
-   ],
-   "lines": [
-    59,
-    59
-   ],
-   "regions": [
-    71,
-    71
-   ]
-  }
+ "gate": 100,
+ "lines": {
+  "covered": 366,
+  "total": 366,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
   "covered": 76,
-  "percent": 100.0,
   "total": 76,
-  "uncovered": 0
- },
- "gate": 100,
- "inline_test_modules": 0,
- "lines": {
-  "covered": 366,
   "percent": 100.0,
-  "total": 366,
   "uncovered": 0
  },
- "measured": "2026-11-18",
- "mode": "pkg",
  "regions": {
   "covered": 549,
-  "percent": 100.0,
   "total": 549,
+  "percent": 100.0,
   "uncovered": 0
  },
- "schema": "cov-baseline/1",
- "tool": "cargo-llvm-cov 0.9.1 --branch (RUSTC_BOOTSTRAP=1, stable 1.100)",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 158,
+  "total": 158,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-urlkit/src/escape.rs": {
+   "lines": [75, 75],
+   "functions": [15, 15],
+   "regions": [117, 117],
+   "branches": [30, 30]
+  },
+  "crates/s3lite-urlkit/src/url/url.rs": {
+   "lines": [89, 89],
+   "functions": [15, 15],
+   "regions": [137, 137],
+   "branches": [60, 60]
+  },
+  "crates/s3lite-urlkit/src/url/userinfo.rs": {
+   "lines": [6, 6],
+   "functions": [1, 1],
+   "regions": [11, 11],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-urlkit/src/url/valid_parse.rs": {
+   "lines": [137, 137],
+   "functions": [28, 28],
+   "regions": [213, 213],
+   "branches": [66, 66]
+  },
+  "crates/s3lite-urlkit/src/values.rs": {
+   "lines": [59, 59],
+   "functions": [17, 17],
+   "regions": [71, 71],
+   "branches": [2, 2]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

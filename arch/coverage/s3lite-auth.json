@@ -1,757 +1,199 @@
 {
- "branches": {
-  "covered": 196,
-  "percent": 100.0,
-  "total": 196,
-  "uncovered": 0
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-auth",
- "exempt": [],
- "files": {
-  "crates/s3lite-auth/src/auth/credentials/constants.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    9,
-    9
-   ],
-   "regions": [
-    9,
-    9
-   ]
-  },
-  "crates/s3lite-auth/src/auth/credentials/credential_error.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    5,
-    5
-   ],
-   "regions": [
-    5,
-    5
-   ]
-  },
-  "crates/s3lite-auth/src/auth/credentials/credentials.rs": {
-   "branches": [
-    3,
-    3
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    22,
-    22
-   ],
-   "regions": [
-    22,
-    22
-   ]
-  },
-  "crates/s3lite-auth/src/auth/credentials/credentials_key.rs": {
-   "branches": [
-    7,
-    7
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    44,
-    44
-   ],
-   "regions": [
-    44,
-    44
-   ]
-  },
-  "crates/s3lite-auth/src/auth/credentials/exp_any.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    6,
-    6
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-auth/src/auth/credentials/mod.rs": {
-   "branches": [
-    5,
-    5
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    9,
-    9
-   ],
-   "regions": [
-    9,
-    9
-   ]
-  },
-  "crates/s3lite-auth/src/auth/credentials/rand_reader.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    3,
-    3
-   ],
-   "regions": [
-    3,
-    3
-   ]
-  },
-  "crates/s3lite-auth/src/auth/credentials/sorted_claims.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    11,
-    11
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/claims_token.rs": {
-   "branches": [
-    3,
-    3
-   ],
-   "functions": [
-    5,
-    5
-   ],
-   "lines": [
-    40,
-    40
-   ],
-   "regions": [
-    50,
-    50
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/constants.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    5,
-    5
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/crypto_hash.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/jsonparser.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    12,
-    12
-   ],
-   "regions": [
-    15,
-    15
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/jwtgo.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    3,
-    3
-   ],
-   "lines": [
-    24,
-    24
-   ],
-   "regions": [
-    30,
-    30
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/map_claims.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    13,
-    13
-   ],
-   "regions": [
-    16,
-    16
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/mod.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    5,
-    5
-   ],
-   "lines": [
-    7,
-    7
-   ],
-   "regions": [
-    9,
-    9
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/parse_unverified.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    5,
-    5
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/signing_method_hmac.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-auth/src/jwt/parser/standard_claims.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    12,
-    12
-   ],
-   "regions": [
-    15,
-    15
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/claims.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/constants.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    16,
-    16
-   ],
-   "regions": [
-    16,
-    16
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/crypto.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    5,
-    5
-   ],
-   "regions": [
-    5,
-    5
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/ecdsa_private_key.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    1,
-    1
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/ecdsa_public_key.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    10,
-    10
-   ],
-   "regions": [
-    10,
-    10
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/into_key.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    8,
-    8
-   ],
-   "regions": [
-    8,
-    8
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/jwt_error.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/map_claims.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    7,
-    7
-   ],
-   "regions": [
-    7,
-    7
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/map_claims_ext.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    1,
-    1
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/mod.rs": {
-   "branches": [
-    10,
-    10
-   ],
-   "functions": [
-    11,
-    11
-   ],
-   "lines": [
-    18,
-    18
-   ],
-   "regions": [
-    19,
-    19
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/parser.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    12,
-    12
-   ],
-   "regions": [
-    12,
-    12
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/public_key.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/signing_method.rs": {
-   "branches": [
-    3,
-    3
-   ],
-   "functions": [
-    3,
-    3
-   ],
-   "lines": [
-    28,
-    28
-   ],
-   "regions": [
-    28,
-    28
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/signing_method_ecdsa.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    10,
-    10
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/signing_method_ed25519.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    6,
-    6
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/signing_method_fn.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    1,
-    1
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/signing_method_hmac.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    7,
-    7
-   ],
-   "regions": [
-    7,
-    7
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/signing_method_impls.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/signing_method_rsa.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    7,
-    7
-   ],
-   "regions": [
-    7,
-    7
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/token.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    6,
-    6
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-auth/src/jwt_v4/validation_error.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    7,
-    7
-   ],
-   "regions": [
-    7,
-    7
-   ]
-  },
-  "crates/s3lite-auth/src/mac.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    3,
-    3
-   ],
-   "regions": [
-    3,
-    3
-   ]
-  }
+ "gate": 100,
+ "lines": {
+  "covered": 1280,
+  "total": 1280,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
   "covered": 207,
-  "percent": 100.0,
   "total": 207,
-  "uncovered": 0
- },
- "gate": 100,
- "inline_test_modules": 0,
- "lines": {
-  "covered": 1280,
   "percent": 100.0,
-  "total": 1280,
   "uncovered": 0
  },
- "measured": "2026-11-21",
- "mode": "pkg",
  "regions": {
   "covered": 1448,
-  "percent": 100.0,
   "total": 1448,
+  "percent": 100.0,
   "uncovered": 0
  },
- "schema": "cov-baseline/1",
- "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP branch)",
- "unwrap_expect": 1
+ "branches": {
+  "covered": 196,
+  "total": 196,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-auth/src/auth/credentials/credentials.rs": {
+   "lines": [67, 67],
+   "functions": [9, 9],
+   "regions": [74, 74],
+   "branches": [30, 30]
+  },
+  "crates/s3lite-auth/src/auth/credentials/credentials_key.rs": {
+   "lines": [176, 176],
+   "functions": [23, 23],
+   "regions": [186, 186],
+   "branches": [20, 20]
+  },
+  "crates/s3lite-auth/src/auth/credentials/exp_any.rs": {
+   "lines": [7, 7],
+   "functions": [1, 1],
+   "regions": [7, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/auth/credentials/rand_reader.rs": {
+   "lines": [4, 4],
+   "functions": [2, 2],
+   "regions": [5, 5],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/auth/credentials/sorted_claims.rs": {
+   "lines": [44, 44],
+   "functions": [6, 6],
+   "regions": [46, 46],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-auth/src/jwt/parser/claims_token.rs": {
+   "lines": [181, 181],
+   "functions": [24, 24],
+   "regions": [216, 216],
+   "branches": [20, 20]
+  },
+  "crates/s3lite-auth/src/jwt/parser/constants.rs": {
+   "lines": [19, 19],
+   "functions": [3, 3],
+   "regions": [13, 13],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt/parser/jsonparser.rs": {
+   "lines": [39, 39],
+   "functions": [5, 5],
+   "regions": [49, 49],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-auth/src/jwt/parser/jwtgo.rs": {
+   "lines": [69, 69],
+   "functions": [13, 13],
+   "regions": [78, 78],
+   "branches": [28, 28]
+  },
+  "crates/s3lite-auth/src/jwt/parser/map_claims.rs": {
+   "lines": [46, 46],
+   "functions": [10, 10],
+   "regions": [50, 50],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-auth/src/jwt/parser/parse_unverified.rs": {
+   "lines": [9, 9],
+   "functions": [1, 1],
+   "regions": [9, 9],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt/parser/standard_claims.rs": {
+   "lines": [40, 40],
+   "functions": [8, 8],
+   "regions": [71, 71],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-auth/src/jwt_v4/constants.rs": {
+   "lines": [50, 50],
+   "functions": [5, 5],
+   "regions": [46, 46],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt_v4/crypto.rs": {
+   "lines": [9, 9],
+   "functions": [1, 1],
+   "regions": [9, 9],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt_v4/ecdsa_public_key.rs": {
+   "lines": [45, 45],
+   "functions": [7, 7],
+   "regions": [62, 62],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-auth/src/jwt_v4/into_key.rs": {
+   "lines": [30, 30],
+   "functions": [10, 10],
+   "regions": [30, 30],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt_v4/jwt_error.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-auth/src/jwt_v4/map_claims.rs": {
+   "lines": [40, 40],
+   "functions": [10, 10],
+   "regions": [52, 52],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-auth/src/jwt_v4/parser.rs": {
+   "lines": [61, 61],
+   "functions": [3, 3],
+   "regions": [60, 60],
+   "branches": [10, 10]
+  },
+  "crates/s3lite-auth/src/jwt_v4/signing_method.rs": {
+   "lines": [173, 173],
+   "functions": [30, 30],
+   "regions": [182, 182],
+   "branches": [20, 20]
+  },
+  "crates/s3lite-auth/src/jwt_v4/signing_method_ecdsa.rs": {
+   "lines": [42, 42],
+   "functions": [8, 8],
+   "regions": [49, 49],
+   "branches": [12, 12]
+  },
+  "crates/s3lite-auth/src/jwt_v4/signing_method_ed25519.rs": {
+   "lines": [27, 27],
+   "functions": [5, 5],
+   "regions": [34, 34],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-auth/src/jwt_v4/signing_method_hmac.rs": {
+   "lines": [24, 24],
+   "functions": [5, 5],
+   "regions": [33, 33],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-auth/src/jwt_v4/signing_method_rsa.rs": {
+   "lines": [30, 30],
+   "functions": [7, 7],
+   "regions": [36, 36],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-auth/src/jwt_v4/token.rs": {
+   "lines": [19, 19],
+   "functions": [4, 4],
+   "regions": [25, 25],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-auth/src/jwt_v4/validation_error.rs": {
+   "lines": [23, 23],
+   "functions": [5, 5],
+   "regions": [20, 20],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-auth/src/mac.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

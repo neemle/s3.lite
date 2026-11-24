@@ -1,282 +1,145 @@
 {
- "branches": {
-  "covered": 161,
-  "total": 180
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-tier",
- "exempt": [],
- "files": {
-  "crates/s3lite-tier/src/tier/constants.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    3,
-    3
-   ],
-   "regions": [
-    3,
-    3
-   ]
-  },
-  "crates/s3lite-tier/src/tier/mod.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    10,
-    10
-   ],
-   "lines": [
-    57,
-    57
-   ],
-   "regions": [
-    60,
-    60
-   ]
-  },
-  "crates/s3lite-tier/src/tier/part_02_impl_tier_config_mgr.rs": {
-   "branches": [
-    48,
-    56
-   ],
-   "functions": [
-    36,
-    37
-   ],
-   "lines": [
-    233,
-    242
-   ],
-   "regions": [
-    321,
-    346
-   ]
-  },
-  "crates/s3lite-tier/src/tier/part_03_load_tier_config.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    17,
-    17
-   ],
-   "regions": [
-    27,
-    27
-   ]
-  },
-  "crates/s3lite-tier/src/tier_gen.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    7,
-    7
-   ],
-   "lines": [
-    23,
-    23
-   ],
-   "regions": [
-    37,
-    37
-   ]
-  },
-  "crates/s3lite-tier/src/tier_last_day_stats.rs": {
-   "branches": [
-    12,
-    12
-   ],
-   "functions": [
-    13,
-    13
-   ],
-   "lines": [
-    80,
-    80
-   ],
-   "regions": [
-    90,
-    90
-   ]
-  },
-  "crates/s3lite-tier/src/tier_last_day_stats_gen.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "lines": [
-    30,
-    30
-   ],
-   "regions": [
-    63,
-    63
-   ]
-  },
-  "crates/s3lite-tier/src/tier_sweeper.rs": {
-   "branches": [
-    17,
-    20
-   ],
-   "functions": [
-    9,
-    9
-   ],
-   "lines": [
-    69,
-    70
-   ],
-   "regions": [
-    65,
-    66
-   ]
-  },
-  "crates/s3lite-tier/src/warm_backend.rs": {
-   "branches": [
-    4,
-    4
-   ],
-   "functions": [
-    9,
-    12
-   ],
-   "lines": [
-    23,
-    30
-   ],
-   "regions": [
-    39,
-    50
-   ]
-  },
-  "crates/s3lite-tier/src/warm_backend_azure.rs": {
-   "branches": [
-    21,
-    24
-   ],
-   "functions": [
-    10,
-    10
-   ],
-   "lines": [
-    55,
-    55
-   ],
-   "regions": [
-    63,
-    64
-   ]
-  },
-  "crates/s3lite-tier/src/warm_backend_gcs.rs": {
-   "branches": [
-    4,
-    4
-   ],
-   "functions": [
-    7,
-    7
-   ],
-   "lines": [
-    36,
-    36
-   ],
-   "regions": [
-    33,
-    34
-   ]
-  },
-  "crates/s3lite-tier/src/warm_backend_objstore.rs": {
-   "branches": [
-    14,
-    14
-   ],
-   "functions": [
-    22,
-    22
-   ],
-   "lines": [
-    112,
-    112
-   ],
-   "regions": [
-    160,
-    162
-   ]
-  },
-  "crates/s3lite-tier/src/warm_backend_remote.rs": {
-   "branches": [
-    12,
-    12
-   ],
-   "functions": [
-    10,
-    11
-   ],
-   "lines": [
-    61,
-    62
-   ],
-   "regions": [
-    64,
-    66
-   ]
-  },
-  "crates/s3lite-tier/src/warm_backend_s3.rs": {
-   "branches": [
-    25,
-    30
-   ],
-   "functions": [
-    15,
-    16
-   ],
-   "lines": [
-    83,
-    84
-   ],
-   "regions": [
-    107,
-    109
-   ]
-  }
+ "gate": null,
+ "lines": {
+  "covered": 635,
+  "total": 654,
+  "percent": 97.0948,
+  "uncovered": 19
  },
  "functions": {
-  "covered": 162,
-  "total": 168
+  "covered": 120,
+  "total": 128,
+  "percent": 93.75,
+  "uncovered": 8
  },
- "gate": null,
- "gated_files": [],
- "inline_test_modules": 0,
- "lines": {
-  "covered": 882,
-  "total": 901
- },
- "measured": "2026-11-21",
- "mode": "pkg",
  "regions": {
-  "covered": 1132,
-  "total": 1177
+  "covered": 789,
+  "total": 830,
+  "percent": 95.0602,
+  "uncovered": 41
  },
- "schema": "cov-baseline/1",
- "tool": "",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 127,
+  "total": 144,
+  "percent": 88.1944,
+  "uncovered": 17
+ },
+ "files": {
+  "crates/s3lite-tier/src/lowered/cmd_tier_err_tier_missing_credentials.rs": {
+   "lines": [4, 4],
+   "functions": [2, 2],
+   "regions": [6, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_tier_gen.rs": {
+   "lines": [23, 23],
+   "functions": [7, 7],
+   "regions": [37, 37],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_tier_impl_tier_config_mgr/apply_credentials.rs": {
+   "lines": [46, 54],
+   "functions": [4, 5],
+   "regions": [52, 66],
+   "branches": [17, 24]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_tier_impl_tier_config_mgr/tier_config_mgr_impls.rs": {
+   "lines": [98, 98],
+   "functions": [21, 21],
+   "regions": [132, 137],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_tier_impl_tier_config_mgr/tier_config_mgr_reload.rs": {
+   "lines": [8, 8],
+   "functions": [3, 3],
+   "regions": [8, 8],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_tier_impl_tier_config_mgr/tier_slot.rs": {
+   "lines": [4, 6],
+   "functions": [1, 3],
+   "regions": [4, 7],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_tier_load_tier_config.rs": {
+   "lines": [17, 17],
+   "functions": [2, 2],
+   "regions": [28, 28],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_warm_backend.rs": {
+   "lines": [23, 30],
+   "functions": [9, 12],
+   "regions": [39, 50],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_warm_backend_azure.rs": {
+   "lines": [45, 45],
+   "functions": [5, 5],
+   "regions": [53, 54],
+   "branches": [21, 24]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_warm_backend_gcs.rs": {
+   "lines": [26, 26],
+   "functions": [2, 2],
+   "regions": [23, 24],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_warm_backend_objstore.rs": {
+   "lines": [112, 112],
+   "functions": [22, 22],
+   "regions": [160, 162],
+   "branches": [14, 14]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_warm_backend_remote.rs": {
+   "lines": [32, 33],
+   "functions": [2, 3],
+   "regions": [32, 34],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-tier/src/lowered/cmd_warm_backend_s3.rs": {
+   "lines": [69, 70],
+   "functions": [6, 7],
+   "regions": [87, 89],
+   "branches": [25, 30]
+  },
+  "crates/s3lite-tier/src/tier_sweeper.rs": {
+   "lines": [65, 65],
+   "functions": [7, 7],
+   "regions": [56, 56],
+   "branches": [18, 20]
+  },
+  "crates/s3lite-tier/src/warm_backend_azure.rs": {
+   "lines": [10, 10],
+   "functions": [5, 5],
+   "regions": [10, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-tier/src/warm_backend_gcs.rs": {
+   "lines": [10, 10],
+   "functions": [5, 5],
+   "regions": [10, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-tier/src/warm_backend_remote.rs": {
+   "lines": [29, 29],
+   "functions": [8, 8],
+   "regions": [32, 32],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-tier/src/warm_backend_s3.rs": {
+   "lines": [14, 14],
+   "functions": [9, 9],
+   "regions": [20, 20],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

@@ -1,1074 +1,313 @@
 {
- "branches": {
-  "covered": 391,
-  "total": 434
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-metrics",
- "exempt": [],
- "files": {
-  "crates/s3lite-metrics/src/metrics/constants.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    5,
-    5
-   ],
-   "regions": [
-    9,
-    10
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics/metrics_prometheus.rs": {
-   "branches": [
-    4,
-    5
-   ],
-   "functions": [
-    6,
-    6
-   ],
-   "lines": [
-    46,
-    46
-   ],
-   "regions": [
-    91,
-    93
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics/mod.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    5,
-    5
-   ],
-   "regions": [
-    9,
-    9
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_realtime.rs": {
-   "branches": [
-    43,
-    44
-   ],
-   "functions": [
-    32,
-    34
-   ],
-   "lines": [
-    184,
-    186
-   ],
-   "regions": [
-    229,
-    232
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_resource/constants.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    8,
-    8
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_resource/mod.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    3,
-    3
-   ],
-   "lines": [
-    7,
-    7
-   ],
-   "regions": [
-    7,
-    7
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_resource/resource_metrics.rs": {
-   "branches": [
-    3,
-    3
-   ],
-   "functions": [
-    6,
-    6
-   ],
-   "lines": [
-    39,
-    39
-   ],
-   "regions": [
-    50,
-    50
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_resource/resource_updater.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    11,
-    11
-   ],
-   "regions": [
-    14,
-    14
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_resource/srv_resource_collector_impls.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    3,
-    3
-   ],
-   "regions": [
-    4,
-    4
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/cluster_md.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    8,
-    8
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/cluster_metrics.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    8,
-    9
-   ],
-   "regions": [
-    12,
-    12
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/cluster_usage.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    1,
-    1
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/constants_bucket.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    7,
-    8
-   ],
-   "regions": [
-    10,
-    11
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/constants_kms.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/md_srv.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    8,
-    8
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/metrics_cluster.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    8,
-    8
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/metrics_handler.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/metrics_http.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    8,
-    8
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/metrics_node.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    9,
-    9
-   ],
-   "regions": [
-    12,
-    12
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/mod.rs": {
-   "branches": [
-    5,
-    6
-   ],
-   "functions": [
-    8,
-    9
-   ],
-   "lines": [
-    15,
-    15
-   ],
-   "regions": [
-    15,
-    17
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/sample_slot.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/scrape_source.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    1,
-    1
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/srv_bucket_collector_impls.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/srv_cluster_collector_impls.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/srv_node_collector_impls.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    1,
-    1
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2/total_md.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    8,
-    8
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v2_gen.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    55,
-    55
-   ],
-   "lines": [
-    201,
-    201
-   ],
-   "regions": [
-    436,
-    440
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3/cluster_group.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    16,
-    16
-   ],
-   "lines": [
-    159,
-    159
-   ],
-   "regions": [
-    177,
-    177
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3/constants.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    3,
-    3
-   ],
-   "lines": [
-    30,
-    30
-   ],
-   "regions": [
-    33,
-    33
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3/group_api.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    7,
-    7
-   ],
-   "lines": [
-    68,
-    68
-   ],
-   "regions": [
-    75,
-    75
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3/group_system.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "lines": [
-    125,
-    125
-   ],
-   "regions": [
-    139,
-    139
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3/metrics_v3_collection.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    9,
-    9
-   ],
-   "regions": [
-    10,
-    10
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3/mod.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    18,
-    18
-   ],
-   "regions": [
-    20,
-    20
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_api.rs": {
-   "branches": [
-    4,
-    4
-   ],
-   "functions": [
-    28,
-    28
-   ],
-   "lines": [
-    106,
-    106
-   ],
-   "regions": [
-    245,
-    245
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_audit.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    5,
-    5
-   ],
-   "lines": [
-    19,
-    19
-   ],
-   "regions": [
-    28,
-    28
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_bucket_replication.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    25,
-    25
-   ],
-   "lines": [
-    104,
-    106
-   ],
-   "regions": [
-    144,
-    148
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_cache.rs": {
-   "branches": [
-    12,
-    12
-   ],
-   "functions": [
-    28,
-    28
-   ],
-   "lines": [
-    169,
-    169
-   ],
-   "regions": [
-    186,
-    186
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_cluster_config.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    14,
-    14
-   ],
-   "regions": [
-    25,
-    25
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_cluster_erasure_set.rs": {
-   "branches": [
-    6,
-    6
-   ],
-   "functions": [
-    13,
-    13
-   ],
-   "lines": [
-    88,
-    88
-   ],
-   "regions": [
-    125,
-    125
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_cluster_health.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "lines": [
-    49,
-    49
-   ],
-   "regions": [
-    87,
-    87
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_cluster_iam.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    16,
-    16
-   ],
-   "lines": [
-    38,
-    38
-   ],
-   "regions": [
-    108,
-    108
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_cluster_notification.rs": {
-   "branches": [
-    1,
-    2
-   ],
-   "functions": [
-    5,
-    5
-   ],
-   "lines": [
-    13,
-    13
-   ],
-   "regions": [
-    33,
-    34
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_cluster_usage.rs": {
-   "branches": [
-    9,
-    10
-   ],
-   "functions": [
-    21,
-    21
-   ],
-   "lines": [
-    98,
-    100
-   ],
-   "regions": [
-    184,
-    186
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_ilm.rs": {
-   "branches": [
-    3,
-    4
-   ],
-   "functions": [
-    7,
-    7
-   ],
-   "lines": [
-    19,
-    20
-   ],
-   "regions": [
-    50,
-    51
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_logger_webhook.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    5,
-    5
-   ],
-   "lines": [
-    22,
-    22
-   ],
-   "regions": [
-    40,
-    40
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_replication.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    18,
-    18
-   ],
-   "lines": [
-    72,
-    72
-   ],
-   "regions": [
-    134,
-    134
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_scanner.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    8,
-    8
-   ],
-   "lines": [
-    34,
-    34
-   ],
-   "regions": [
-    57,
-    57
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_system_cpu.rs": {
-   "branches": [
-    6,
-    6
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "lines": [
-    34,
-    34
-   ],
-   "regions": [
-    77,
-    77
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_system_drive.rs": {
-   "branches": [
-    11,
-    12
-   ],
-   "functions": [
-    29,
-    29
-   ],
-   "lines": [
-    142,
-    143
-   ],
-   "regions": [
-    247,
-    248
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_system_memory.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    9,
-    9
-   ],
-   "lines": [
-    24,
-    24
-   ],
-   "regions": [
-    66,
-    66
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_system_network.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    6,
-    6
-   ],
-   "lines": [
-    27,
-    27
-   ],
-   "regions": [
-    47,
-    47
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_system_process.rs": {
-   "branches": [
-    20,
-    20
-   ],
-   "functions": [
-    29,
-    29
-   ],
-   "lines": [
-    84,
-    85
-   ],
-   "regions": [
-    178,
-    179
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_types/constants.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_types/md_join.rs": {
-   "branches": [
-    4,
-    4
-   ],
-   "functions": [
-    13,
-    13
-   ],
-   "lines": [
-    62,
-    62
-   ],
-   "regions": [
-    77,
-    77
-   ]
-  },
-  "crates/s3lite-metrics/src/metrics_v3_types/mod.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    12,
-    12
-   ],
-   "regions": [
-    16,
-    16
-   ]
-  },
-  "crates/s3lite-metrics/src/perf_tests/part_01_speed_test_result.rs": {
-   "branches": [
-    22,
-    36
-   ],
-   "functions": [
-    34,
-    36
-   ],
-   "lines": [
-    198,
-    230
-   ],
-   "regions": [
-    266,
-    306
-   ]
-  },
-  "crates/s3lite-metrics/src/perf_tests/part_02_netperf.rs": {
-   "branches": [
-    11,
-    18
-   ],
-   "functions": [
-    20,
-    21
-   ],
-   "lines": [
-    115,
-    126
-   ],
-   "regions": [
-    161,
-    179
-   ]
-  },
-  "crates/s3lite-metrics/src/speedtest.rs": {
-   "branches": [
-    33,
-    44
-   ],
-   "functions": [
-    31,
-    32
-   ],
-   "lines": [
-    202,
-    210
-   ],
-   "regions": [
-    290,
-    307
-   ]
-  }
+ "gate": null,
+ "lines": {
+  "covered": 3915,
+  "total": 3941,
+  "percent": 99.3403,
+  "uncovered": 26
  },
  "functions": {
-  "covered": 950,
-  "total": 957
+  "covered": 766,
+  "total": 770,
+  "percent": 99.4805,
+  "uncovered": 4
  },
- "gate": null,
- "gated_files": [],
- "inline_test_modules": 0,
- "lines": {
-  "covered": 4839,
-  "total": 4902
- },
- "measured": "2026-11-21",
- "mode": "pkg",
  "regions": {
-  "covered": 7875,
-  "total": 7974
+  "covered": 6389,
+  "total": 6429,
+  "percent": 99.3778,
+  "uncovered": 40
  },
- "schema": "cov-baseline/1",
- "tool": "",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 273,
+  "total": 292,
+  "percent": 93.4932,
+  "uncovered": 19
+ },
+ "files": {
+  "crates/s3lite-metrics/src/lowered/srv_resource_metrics.rs": {
+   "lines": [54, 54],
+   "functions": [5, 5],
+   "regions": [65, 65],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-metrics/src/lowered_metrics/cmd_data_usage_utils.rs": {
+   "lines": [52, 54],
+   "functions": [3, 3],
+   "regions": [48, 50],
+   "branches": [9, 10]
+  },
+  "crates/s3lite-metrics/src/metrics/constants.rs": {
+   "lines": [8, 8],
+   "functions": [1, 1],
+   "regions": [6, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics/metrics_prometheus.rs": {
+   "lines": [141, 142],
+   "functions": [18, 18],
+   "regions": [319, 324],
+   "branches": [12, 16]
+  },
+  "crates/s3lite-metrics/src/metrics_realtime.rs": {
+   "lines": [187, 188],
+   "functions": [34, 35],
+   "regions": [233, 235],
+   "branches": [43, 44]
+  },
+  "crates/s3lite-metrics/src/metrics_resource/resource_metrics.rs": {
+   "lines": [181, 181],
+   "functions": [24, 24],
+   "regions": [262, 262],
+   "branches": [12, 12]
+  },
+  "crates/s3lite-metrics/src/metrics_resource/resource_updater.rs": {
+   "lines": [51, 51],
+   "functions": [4, 4],
+   "regions": [100, 100],
+   "branches": [10, 10]
+  },
+  "crates/s3lite-metrics/src/metrics_resource/srv_resource_collector_impls.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [10, 10],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/cluster_md.rs": {
+   "lines": [188, 188],
+   "functions": [60, 60],
+   "regions": [428, 428],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/cluster_metrics.rs": {
+   "lines": [200, 200],
+   "functions": [30, 30],
+   "regions": [297, 297],
+   "branches": [22, 22]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/cluster_usage.rs": {
+   "lines": [11, 11],
+   "functions": [1, 1],
+   "regions": [13, 13],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/md_srv.rs": {
+   "lines": [214, 214],
+   "functions": [58, 58],
+   "regions": [395, 395],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/metrics_cluster.rs": {
+   "lines": [209, 209],
+   "functions": [40, 40],
+   "regions": [357, 357],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/metrics_handler.rs": {
+   "lines": [106, 106],
+   "functions": [28, 28],
+   "regions": [150, 150],
+   "branches": [18, 18]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/metrics_http.rs": {
+   "lines": [221, 222],
+   "functions": [32, 32],
+   "regions": [325, 326],
+   "branches": [15, 16]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/metrics_node.rs": {
+   "lines": [224, 224],
+   "functions": [33, 33],
+   "regions": [362, 362],
+   "branches": [16, 16]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/scrape_source.rs": {
+   "lines": [10, 11],
+   "functions": [2, 3],
+   "regions": [15, 17],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/srv_bucket_collector_impls.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [10, 10],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/srv_cluster_collector_impls.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [10, 10],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/srv_node_collector_impls.rs": {
+   "lines": [2, 2],
+   "functions": [1, 1],
+   "regions": [2, 2],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v2/total_md.rs": {
+   "lines": [183, 183],
+   "functions": [45, 45],
+   "regions": [399, 399],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v2_gen.rs": {
+   "lines": [7, 7],
+   "functions": [2, 2],
+   "regions": [11, 11],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3/cluster_group.rs": {
+   "lines": [188, 188],
+   "functions": [23, 23],
+   "regions": [208, 208],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3/group_api.rs": {
+   "lines": [71, 71],
+   "functions": [7, 7],
+   "regions": [91, 91],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3/group_system.rs": {
+   "lines": [151, 151],
+   "functions": [12, 12],
+   "regions": [161, 161],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_api.rs": {
+   "lines": [106, 106],
+   "functions": [28, 28],
+   "regions": [245, 245],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_audit.rs": {
+   "lines": [19, 19],
+   "functions": [5, 5],
+   "regions": [28, 28],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_bucket_replication.rs": {
+   "lines": [104, 106],
+   "functions": [25, 25],
+   "regions": [144, 148],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cache.rs": {
+   "lines": [170, 170],
+   "functions": [28, 28],
+   "regions": [187, 187],
+   "branches": [12, 12]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_config.rs": {
+   "lines": [14, 14],
+   "functions": [4, 4],
+   "regions": [25, 25],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_erasure_set.rs": {
+   "lines": [88, 88],
+   "functions": [13, 13],
+   "regions": [125, 125],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_health.rs": {
+   "lines": [49, 49],
+   "functions": [12, 12],
+   "regions": [87, 87],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_iam.rs": {
+   "lines": [38, 39],
+   "functions": [16, 16],
+   "regions": [108, 109],
+   "branches": [3, 4]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_notification.rs": {
+   "lines": [13, 13],
+   "functions": [5, 5],
+   "regions": [33, 34],
+   "branches": [1, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_usage.rs": {
+   "lines": [98, 100],
+   "functions": [21, 21],
+   "regions": [184, 186],
+   "branches": [9, 10]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_ilm.rs": {
+   "lines": [19, 20],
+   "functions": [7, 7],
+   "regions": [50, 51],
+   "branches": [3, 4]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_logger_webhook.rs": {
+   "lines": [22, 22],
+   "functions": [5, 5],
+   "regions": [40, 40],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_replication.rs": {
+   "lines": [72, 72],
+   "functions": [18, 18],
+   "regions": [134, 134],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_scanner.rs": {
+   "lines": [34, 34],
+   "functions": [8, 8],
+   "regions": [57, 57],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_system_cpu.rs": {
+   "lines": [8, 8],
+   "functions": [8, 8],
+   "regions": [32, 32],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_system_drive.rs": {
+   "lines": [101, 102],
+   "functions": [26, 26],
+   "regions": [166, 167],
+   "branches": [3, 4]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_system_memory.rs": {
+   "lines": [8, 8],
+   "functions": [8, 8],
+   "regions": [32, 32],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_system_network.rs": {
+   "lines": [27, 27],
+   "functions": [6, 6],
+   "regions": [47, 47],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_system_process.rs": {
+   "lines": [84, 85],
+   "functions": [29, 29],
+   "regions": [178, 179],
+   "branches": [20, 20]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_types/md_join.rs": {
+   "lines": [53, 53],
+   "functions": [10, 10],
+   "regions": [60, 60],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/speedtest.rs": {
+   "lines": [111, 123],
+   "functions": [15, 17],
+   "regions": [150, 167],
+   "branches": [17, 24]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

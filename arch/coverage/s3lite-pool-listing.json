@@ -1,264 +1,91 @@
 {
- "branches": {
-  "covered": 146,
-  "total": 198
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-pool-listing",
- "exempt": [],
- "files": {
-  "crates/s3lite-pool-listing/src/metacache_server_pool/current_state.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    2
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/entry_forwarder.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    6,
-    7
-   ],
-   "regions": [
-    9,
-    10
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool1.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    7,
-    7
-   ],
-   "regions": [
-    10,
-    10
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool1_erasure_server_pools_metacache_server_pool1.rs": {
-   "branches": [
-    5,
-    7
-   ],
-   "functions": [
-    5,
-    6
-   ],
-   "lines": [
-    35,
-    38
-   ],
-   "regions": [
-    50,
-    54
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool2.rs": {
-   "branches": [
-    1,
-    2
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    11,
-    12
-   ],
-   "regions": [
-    15,
-    16
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool3.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    13,
-    14
-   ],
-   "regions": [
-    19,
-    20
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/group_resolution.rs": {
-   "branches": [
-    3,
-    3
-   ],
-   "functions": [
-    3,
-    3
-   ],
-   "lines": [
-    19,
-    20
-   ],
-   "regions": [
-    27,
-    29
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/listed_file.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    2,
-    3
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/listing_terminal.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    7,
-    8
-   ],
-   "regions": [
-    11,
-    12
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/mark_cache.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    5,
-    6
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/mod.rs": {
-   "branches": [
-    5,
-    7
-   ],
-   "functions": [
-    5,
-    6
-   ],
-   "lines": [
-    8,
-    9
-   ],
-   "regions": [
-    11,
-    11
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/returned_flag.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    3,
-    3
-   ]
-  },
-  "crates/s3lite-pool-listing/src/metacache_server_pool/set_listing_errors.rs": {
-   "branches": [
-    1,
-    2
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    10,
-    11
-   ],
-   "regions": [
-    14,
-    15
-   ]
-  }
+ "gate": null,
+ "lines": {
+  "covered": 481,
+  "total": 581,
+  "percent": 82.7883,
+  "uncovered": 100
  },
  "functions": {
-  "covered": 92,
-  "total": 106
+  "covered": 83,
+  "total": 96,
+  "percent": 86.4583,
+  "uncovered": 13
  },
- "gate": null,
- "gated_files": [],
- "inline_test_modules": 0,
- "lines": {
-  "covered": 539,
-  "total": 641
- },
- "measured": "2026-11-21",
- "mode": "pkg",
  "regions": {
-  "covered": 807,
-  "total": 969
+  "covered": 697,
+  "total": 850,
+  "percent": 82.0,
+  "uncovered": 153
  },
- "schema": "cov-baseline/1",
- "tool": "",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 125,
+  "total": 172,
+  "percent": 72.6744,
+  "uncovered": 47
+ },
+ "files": {
+  "crates/s3lite-pool-listing/src/metacache_server_pool/entry_forwarder.rs": {
+   "lines": [27, 29],
+   "functions": [4, 4],
+   "regions": [35, 38],
+   "branches": [10, 12]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool1_erasure_server_pools_metacache_server_pool1.rs": {
+   "lines": [177, 211],
+   "functions": [28, 31],
+   "regions": [269, 326],
+   "branches": [75, 94]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool2.rs": {
+   "lines": [48, 50],
+   "functions": [11, 11],
+   "regions": [76, 79],
+   "branches": [2, 4]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool3.rs": {
+   "lines": [65, 65],
+   "functions": [9, 9],
+   "regions": [105, 105],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/group_resolution.rs": {
+   "lines": [77, 110],
+   "functions": [15, 19],
+   "regions": [108, 159],
+   "branches": [12, 24]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/listing_terminal.rs": {
+   "lines": [30, 39],
+   "functions": [6, 8],
+   "regions": [34, 44],
+   "branches": [6, 10]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/mark_cache.rs": {
+   "lines": [9, 20],
+   "functions": [3, 6],
+   "regions": [10, 28],
+   "branches": [0, 2]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/returned_flag.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [4, 4],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/set_listing_errors.rs": {
+   "lines": [45, 54],
+   "functions": [6, 7],
+   "regions": [56, 67],
+   "branches": [16, 22]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

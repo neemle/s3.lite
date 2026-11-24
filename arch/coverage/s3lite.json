@@ -1,0 +1,43 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite",
+ "gate": null,
+ "lines": {
+  "covered": 0,
+  "total": 6,
+  "percent": 0.0,
+  "uncovered": 6
+ },
+ "functions": {
+  "covered": 0,
+  "total": 1,
+  "percent": 0.0,
+  "uncovered": 1
+ },
+ "regions": {
+  "covered": 0,
+  "total": 8,
+  "percent": 0.0,
+  "uncovered": 8
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "src/main.rs": {
+   "lines": [0, 6],
+   "functions": [0, 1],
+   "regions": [0, 8],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
+}

@@ -49,7 +49,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (RUSTC_BOOTSTRAP=1, stable 1.100)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

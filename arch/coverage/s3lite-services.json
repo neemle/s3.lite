@@ -2,34 +2,41 @@
  "schema": "cov-baseline/1",
  "crate": "s3lite-services",
  "gate": null,
- "gated_files": [],
  "lines": {
-  "covered": 239,
-  "total": 247
+  "covered": 241,
+  "total": 248,
+  "percent": 97.1774,
+  "uncovered": 7
  },
  "functions": {
   "covered": 40,
-  "total": 44
+  "total": 44,
+  "percent": 90.9091,
+  "uncovered": 4
  },
  "regions": {
-  "covered": 270,
-  "total": 287
+  "covered": 272,
+  "total": 288,
+  "percent": 94.4444,
+  "uncovered": 16
  },
  "branches": {
-  "covered": 33,
-  "total": 34
+  "covered": 34,
+  "total": 34,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-services/src/first_start/apply.rs": {
-   "lines": [52, 57],
+   "lines": [53, 57],
    "functions": [10, 12],
-   "regions": [65, 74],
-   "branches": [7, 8]
+   "regions": [66, 74],
+   "branches": [8, 8]
   },
   "crates/s3lite-services/src/first_start/server.rs": {
-   "lines": [54, 57],
+   "lines": [55, 58],
    "functions": [13, 15],
-   "regions": [57, 65],
+   "regions": [58, 66],
    "branches": [2, 2]
   },
   "crates/s3lite-services/src/first_start/spec.rs": {
@@ -42,7 +49,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "",
- "mode": "pkg",
- "measured": "2026-11-21"
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

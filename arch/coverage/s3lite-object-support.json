@@ -1,228 +1,67 @@
 {
- "branches": {
-  "covered": 264,
-  "total": 264
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-object-support",
- "exempt": [],
- "files": {
-  "crates/s3lite-object-support/src/object_api_common.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    10,
-    10
-   ],
-   "regions": [
-    21,
-    21
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_input_checks.rs": {
-   "branches": [
-    28,
-    28
-   ],
-   "functions": [
-    16,
-    16
-   ],
-   "lines": [
-    111,
-    111
-   ],
-   "regions": [
-    147,
-    148
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_options/mod.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    6,
-    7
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_options/opts_put.rs": {
-   "branches": [
-    12,
-    12
-   ],
-   "functions": [
-    7,
-    7
-   ],
-   "lines": [
-    51,
-    51
-   ],
-   "regions": [
-    85,
-    89
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_options/replication_source.rs": {
-   "branches": [
-    3,
-    3
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    13,
-    13
-   ],
-   "regions": [
-    21,
-    22
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_utils/compress_options.rs": {
-   "branches": [
-    7,
-    7
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "lines": [
-    62,
-    62
-   ],
-   "regions": [
-    85,
-    86
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_utils/constants.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    11,
-    11
-   ],
-   "regions": [
-    15,
-    16
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_utils/mod.rs": {
-   "branches": [
-    3,
-    3
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    16,
-    16
-   ],
-   "regions": [
-    20,
-    21
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_utils/s2_compressed.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    9,
-    9
-   ],
-   "regions": [
-    12,
-    12
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_utils/s2_read_closer.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    11,
-    11
-   ],
-   "regions": [
-    15,
-    15
-   ]
-  },
-  "crates/s3lite-object-support/src/object_api_utils/sync_get_object_reader.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    10,
-    10
-   ],
-   "regions": [
-    14,
-    14
-   ]
-  }
+ "gate": null,
+ "lines": {
+  "covered": 300,
+  "total": 300,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 136,
-  "total": 136
+  "covered": 44,
+  "total": 44,
+  "percent": 100.0,
+  "uncovered": 0
  },
- "gate": null,
- "gated_files": [],
- "inline_test_modules": 0,
- "lines": {
-  "covered": 899,
-  "total": 899
- },
- "measured": "2026-11-21",
- "mode": "pkg",
  "regions": {
-  "covered": 1272,
-  "total": 1292
+  "covered": 447,
+  "total": 458,
+  "percent": 97.5983,
+  "uncovered": 11
  },
- "schema": "cov-baseline/1",
- "tool": "",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 86,
+  "total": 86,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-object-support/src/object_api_options/opts_put.rs": {
+   "lines": [121, 121],
+   "functions": [19, 19],
+   "regions": [209, 214],
+   "branches": [40, 40]
+  },
+  "crates/s3lite-object-support/src/object_api_options/replication_source.rs": {
+   "lines": [10, 10],
+   "functions": [1, 1],
+   "regions": [19, 22],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-object-support/src/object_api_utils/compress_options.rs": {
+   "lines": [155, 155],
+   "functions": [20, 20],
+   "regions": [202, 205],
+   "branches": [44, 44]
+  },
+  "crates/s3lite-object-support/src/object_api_utils/s2_read_closer.rs": {
+   "lines": [8, 8],
+   "functions": [2, 2],
+   "regions": [10, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-object-support/src/object_api_utils/sync_get_object_reader.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [7, 7],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

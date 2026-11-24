@@ -1,822 +1,187 @@
 {
- "branches": {
-  "covered": 433,
-  "total": 534
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-multipart",
- "exempt": [],
- "files": {
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/complete_upload.rs": {
-   "branches": [
-    50,
-    53
-   ],
-   "functions": [
-    19,
-    20
-   ],
-   "lines": [
-    149,
-    155
-   ],
-   "regions": [
-    238,
-    249
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/complete_upload_check_seal.rs": {
-   "branches": [
-    35,
-    38
-   ],
-   "functions": [
-    13,
-    14
-   ],
-   "lines": [
-    106,
-    110
-   ],
-   "regions": [
-    169,
-    177
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/completion_checksum.rs": {
-   "branches": [
-    23,
-    25
-   ],
-   "functions": [
-    9,
-    9
-   ],
-   "lines": [
-    70,
-    73
-   ],
-   "regions": [
-    113,
-    118
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/disk_list.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/erasure_objects_erasure_multipart1.rs": {
-   "branches": [
-    6,
-    7
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    19,
-    20
-   ],
-   "regions": [
-    31,
-    32
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/mod.rs": {
-   "branches": [
-    8,
-    8
-   ],
-   "functions": [
-    7,
-    7
-   ],
-   "lines": [
-    15,
-    16
-   ],
-   "regions": [
-    20,
-    24
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/namespace_lock.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/part_totals.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    6,
-    6
-   ],
-   "regions": [
-    10,
-    10
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/stored_upload.rs": {
-   "branches": [
-    3,
-    3
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    9,
-    9
-   ],
-   "regions": [
-    15,
-    15
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/upload_encryption.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    6,
-    6
-   ],
-   "regions": [
-    10,
-    10
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/constants.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/disk_list.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart2.rs": {
-   "branches": [
-    0,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    4,
-    4
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart3.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart4.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart4_erasure_objects_erasure_multipart4.rs": {
-   "branches": [
-    1,
-    2
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    9,
-    9
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart5.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    3,
-    3
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart6.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart7.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    1,
-    1
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart8.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/mod.rs": {
-   "branches": [
-    8,
-    8
-   ],
-   "functions": [
-    5,
-    5
-   ],
-   "lines": [
-    8,
-    8
-   ],
-   "regions": [
-    11,
-    12
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/multipart_list_entry.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/part_rename.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    0,
-    0
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/part_write.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    3,
-    3
-   ],
-   "regions": [
-    7,
-    7
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/parts_listing.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/parts_quorum.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/read_part.rs": {
-   "branches": [
-    0,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    4,
-    4
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/stale_upload_cleaner.rs": {
-   "branches": [
-    0,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    4,
-    4
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/upload_metadata.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    2,
-    2
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/upload_page.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    0,
-    0
-   ],
-   "regions": [
-    1,
-    1
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart/uploads_pagination.rs": {
-   "branches": [
-    0,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    1,
-    1
-   ],
-   "regions": [
-    3,
-    3
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/candidate_read.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    3,
-    3
-   ],
-   "regions": [
-    5,
-    5
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/candidate_reader.rs": {
-   "branches": [
-    21,
-    25
-   ],
-   "functions": [
-    9,
-    9
-   ],
-   "lines": [
-    57,
-    59
-   ],
-   "regions": [
-    95,
-    98
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/constants.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/disk_list.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    2,
-    2
-   ],
-   "regions": [
-    4,
-    4
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/erasure_objects_erasure_multipart_listing1.rs": {
-   "branches": [
-    4,
-    4
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    11,
-    11
-   ],
-   "regions": [
-    18,
-    18
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/erasure_objects_erasure_multipart_listing2.rs": {
-   "branches": [
-    22,
-    26
-   ],
-   "functions": [
-    9,
-    9
-   ],
-   "lines": [
-    60,
-    62
-   ],
-   "regions": [
-    100,
-    103
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/mod.rs": {
-   "branches": [
-    9,
-    13
-   ],
-   "functions": [
-    9,
-    9
-   ],
-   "lines": [
-    18,
-    20
-   ],
-   "regions": [
-    28,
-    29
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/multipart_scan.rs": {
-   "branches": [
-    10,
-    11
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    27,
-    27
-   ],
-   "regions": [
-    44,
-    45
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/multipart_scan_set.rs": {
-   "branches": [
-    4,
-    4
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    11,
-    11
-   ],
-   "regions": [
-    18,
-    19
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/multipart_scan_start.rs": {
-   "branches": [
-    9,
-    10
-   ],
-   "functions": [
-    3,
-    3
-   ],
-   "lines": [
-    24,
-    24
-   ],
-   "regions": [
-    39,
-    41
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/scan_candidate.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    7,
-    7
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/scan_jobs.rs": {
-   "branches": [
-    1,
-    1
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    3,
-    3
-   ],
-   "regions": [
-    5,
-    5
-   ]
-  },
-  "crates/s3lite-multipart/src/erasure_multipart_listing/scan_progress.rs": {
-   "branches": [
-    5,
-    6
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    15,
-    15
-   ],
-   "regions": [
-    25,
-    26
-   ]
-  }
+ "gate": null,
+ "lines": {
+  "covered": 1567,
+  "total": 1673,
+  "percent": 93.6641,
+  "uncovered": 106
  },
  "functions": {
-  "covered": 255,
-  "total": 264
+  "covered": 247,
+  "total": 255,
+  "percent": 96.8627,
+  "uncovered": 8
  },
- "gate": null,
- "gated_files": [],
- "inline_test_modules": 0,
- "lines": {
-  "covered": 1598,
-  "total": 1711
- },
- "measured": "2026-11-21",
- "mode": "pkg",
  "regions": {
-  "covered": 2470,
-  "total": 2695
+  "covered": 2430,
+  "total": 2641,
+  "percent": 92.0106,
+  "uncovered": 211
  },
- "schema": "cov-baseline/1",
- "tool": "",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 437,
+  "total": 532,
+  "percent": 82.1429,
+  "uncovered": 95
+ },
+ "files": {
+  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/complete_upload.rs": {
+   "lines": [177, 177],
+   "functions": [24, 24],
+   "regions": [275, 279],
+   "branches": [44, 46]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/complete_upload_check_seal.rs": {
+   "lines": [119, 132],
+   "functions": [18, 20],
+   "regions": [216, 237],
+   "branches": [49, 54]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/completion_checksum.rs": {
+   "lines": [85, 87],
+   "functions": [7, 7],
+   "regions": [114, 118],
+   "branches": [36, 38]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/complete_upload/erasure_objects_erasure_multipart1.rs": {
+   "lines": [7, 7],
+   "functions": [2, 2],
+   "regions": [13, 13],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart2.rs": {
+   "lines": [78, 82],
+   "functions": [15, 15],
+   "regions": [133, 139],
+   "branches": [16, 20]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart3.rs": {
+   "lines": [4, 4],
+   "functions": [2, 2],
+   "regions": [8, 8],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart4_erasure_objects_erasure_multipart4.rs": {
+   "lines": [174, 180],
+   "functions": [30, 30],
+   "regions": [311, 328],
+   "branches": [44, 52]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart5.rs": {
+   "lines": [100, 106],
+   "functions": [16, 16],
+   "regions": [147, 162],
+   "branches": [14, 20]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart6.rs": {
+   "lines": [27, 28],
+   "functions": [2, 2],
+   "regions": [47, 50],
+   "branches": [7, 8]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart7.rs": {
+   "lines": [13, 13],
+   "functions": [1, 1],
+   "regions": [10, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart8.rs": {
+   "lines": [31, 31],
+   "functions": [5, 5],
+   "regions": [62, 63],
+   "branches": [12, 16]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/part_write.rs": {
+   "lines": [109, 136],
+   "functions": [14, 18],
+   "regions": [164, 231],
+   "branches": [29, 44]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/parts_listing.rs": {
+   "lines": [33, 35],
+   "functions": [7, 8],
+   "regions": [50, 58],
+   "branches": [7, 8]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/parts_quorum.rs": {
+   "lines": [36, 36],
+   "functions": [5, 5],
+   "regions": [37, 37],
+   "branches": [7, 8]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/read_part.rs": {
+   "lines": [92, 110],
+   "functions": [20, 20],
+   "regions": [112, 136],
+   "branches": [10, 26]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/stale_upload_cleaner.rs": {
+   "lines": [75, 83],
+   "functions": [17, 17],
+   "regions": [115, 130],
+   "branches": [13, 16]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/upload_metadata.rs": {
+   "lines": [29, 33],
+   "functions": [3, 3],
+   "regions": [38, 42],
+   "branches": [13, 16]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/upload_page.rs": {
+   "lines": [20, 20],
+   "functions": [3, 3],
+   "regions": [27, 27],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart/uploads_pagination.rs": {
+   "lines": [72, 74],
+   "functions": [11, 12],
+   "regions": [92, 95],
+   "branches": [25, 26]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart_listing/candidate_reader.rs": {
+   "lines": [94, 99],
+   "functions": [11, 11],
+   "regions": [171, 179],
+   "branches": [55, 64]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart_listing/erasure_objects_erasure_multipart_listing1.rs": {
+   "lines": [7, 7],
+   "functions": [1, 1],
+   "regions": [13, 13],
+   "branches": [5, 8]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart_listing/erasure_objects_erasure_multipart_listing2.rs": {
+   "lines": [100, 100],
+   "functions": [20, 20],
+   "regions": [153, 153],
+   "branches": [23, 24]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart_listing/multipart_scan.rs": {
+   "lines": [34, 37],
+   "functions": [7, 7],
+   "regions": [56, 60],
+   "branches": [5, 8]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart_listing/multipart_scan_start.rs": {
+   "lines": [35, 39],
+   "functions": [5, 5],
+   "regions": [45, 50],
+   "branches": [2, 4]
+  },
+  "crates/s3lite-multipart/src/erasure_multipart_listing/scan_progress.rs": {
+   "lines": [16, 17],
+   "functions": [1, 1],
+   "regions": [21, 23],
+   "branches": [11, 16]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

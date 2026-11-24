@@ -1,120 +1,139 @@
 {
- "branches": {
-  "covered": 39,
-  "total": 44
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-heal",
- "exempt": [],
- "files": {
-  "crates/s3lite-heal/src/admin_heal_ops/admin_heal_ops_functions.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    30,
-    30
-   ],
-   "regions": [
-    29,
-    29
-   ]
-  },
-  "crates/s3lite-heal/src/admin_heal_ops/heal_sequence_request.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    0,
-    0
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    4,
-    4
-   ]
-  },
-  "crates/s3lite-heal/src/admin_heal_ops/mod.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    5,
-    5
-   ],
-   "regions": [
-    5,
-    5
-   ]
-  },
-  "crates/s3lite-heal/src/healingmetric_string.rs": {
-   "branches": [
-    2,
-    4
-   ],
-   "functions": [
-    1,
-    2
-   ],
-   "lines": [
-    7,
-    10
-   ],
-   "regions": [
-    12,
-    15
-   ]
-  },
-  "crates/s3lite-heal/src/mrf.rs": {
-   "branches": [
-    31,
-    34
-   ],
-   "functions": [
-    24,
-    24
-   ],
-   "lines": [
-    133,
-    136
-   ],
-   "regions": [
-    207,
-    214
-   ]
-  }
+ "gate": null,
+ "lines": {
+  "covered": 915,
+  "total": 946,
+  "percent": 96.723,
+  "uncovered": 31
  },
  "functions": {
-  "covered": 38,
-  "total": 39
+  "covered": 168,
+  "total": 171,
+  "percent": 98.2456,
+  "uncovered": 3
  },
- "gate": null,
- "gated_files": [],
- "inline_test_modules": 0,
- "lines": {
-  "covered": 232,
-  "total": 238
- },
- "measured": "2026-11-21",
- "mode": "pkg",
  "regions": {
-  "covered": 316,
-  "total": 327
+  "covered": 1152,
+  "total": 1202,
+  "percent": 95.8403,
+  "uncovered": 50
  },
- "schema": "cov-baseline/1",
- "tool": "",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 143,
+  "total": 158,
+  "percent": 90.5063,
+  "uncovered": 15
+ },
+ "files": {
+  "crates/s3lite-heal/src/admin_heal_ops/admin_heal_ops_functions.rs": {
+   "lines": [51, 51],
+   "functions": [4, 4],
+   "regions": [50, 50],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-heal/src/heal_ports.rs": {
+   "lines": [67, 71],
+   "functions": [19, 20],
+   "regions": [74, 78],
+   "branches": [10, 10]
+  },
+  "crates/s3lite-heal/src/healingmetric_string.rs": {
+   "lines": [0, 2],
+   "functions": [0, 1],
+   "regions": [0, 2],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_admin_heal_ops_heal_sequence_buckets.rs": {
+   "lines": [80, 81],
+   "functions": [17, 17],
+   "regions": [118, 121],
+   "branches": [12, 12]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_admin_heal_ops_heal_status_summary.rs": {
+   "lines": [41, 41],
+   "functions": [9, 9],
+   "regions": [48, 48],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_admin_heal_ops_impl_all_heal_state/all_heal_state_impls.rs": {
+   "lines": [156, 164],
+   "functions": [23, 24],
+   "regions": [186, 207],
+   "branches": [29, 30]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_admin_heal_ops_impl_all_heal_state/heal_sequence.rs": {
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [9, 9],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_admin_heal_ops_impl_heal_sequence/count_ok.rs": {
+   "lines": [4, 4],
+   "functions": [2, 2],
+   "regions": [5, 5],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_admin_heal_ops_impl_heal_sequence/heal_sequence_counters.rs": {
+   "lines": [28, 28],
+   "functions": [7, 7],
+   "regions": [34, 34],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_admin_heal_ops_impl_heal_sequence/heal_sequence_impls.rs": {
+   "lines": [117, 117],
+   "functions": [22, 22],
+   "regions": [129, 130],
+   "branches": [12, 12]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_admin_heal_ops_impl_heal_sequence/heal_sequence_results.rs": {
+   "lines": [60, 60],
+   "functions": [7, 7],
+   "regions": [73, 73],
+   "branches": [19, 20]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_background_heal_ops.rs": {
+   "lines": [99, 107],
+   "functions": [20, 20],
+   "regions": [145, 153],
+   "branches": [20, 26]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_global_heal_bg_healing_uuid.rs": {
+   "lines": [54, 54],
+   "functions": [6, 6],
+   "regions": [46, 46],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_global_heal_heal_bucket.rs": {
+   "lines": [10, 14],
+   "functions": [4, 4],
+   "regions": [16, 20],
+   "branches": [2, 4]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_healingmetric_string.rs": {
+   "lines": [7, 8],
+   "functions": [1, 1],
+   "regions": [12, 13],
+   "branches": [2, 4]
+  },
+  "crates/s3lite-heal/src/lowered/cmd_mrf.rs": {
+   "lines": [125, 128],
+   "functions": [23, 23],
+   "regions": [200, 206],
+   "branches": [29, 32]
+  },
+  "crates/s3lite-heal/src/mrf.rs": {
+   "lines": [7, 7],
+   "functions": [1, 1],
+   "regions": [7, 7],
+   "branches": [2, 2]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

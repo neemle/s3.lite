@@ -1,158 +1,94 @@
 {
- "branches": {
-  "covered": 91,
-  "total": 96
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-request-auth",
- "exempt": [],
- "files": {
-  "crates/s3lite-request-auth/src/auth_handler/auth_head.rs": {
-   "branches": [
-    13,
-    16
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "lines": [
-    58,
-    58
-   ],
-   "regions": [
-    88,
-    88
-   ]
-  },
-  "crates/s3lite-request-auth/src/auth_handler/authorize_delete.rs": {
-   "branches": [
-    8,
-    8
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    27,
-    27
-   ],
-   "regions": [
-    40,
-    40
-   ]
-  },
-  "crates/s3lite-request-auth/src/auth_handler/mod.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    4,
-    4
-   ],
-   "regions": [
-    5,
-    5
-   ]
-  },
-  "crates/s3lite-request-auth/src/auth_handler/put_caller.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    9,
-    9
-   ],
-   "regions": [
-    14,
-    14
-   ]
-  },
-  "crates/s3lite-request-auth/src/auth_handler/req_head.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    19,
-    19
-   ],
-   "lines": [
-    59,
-    59
-   ],
-   "regions": [
-    78,
-    78
-   ]
-  },
-  "crates/s3lite-request-auth/src/jwt.rs": {
-   "branches": [
-    30,
-    30
-   ],
-   "functions": [
-    18,
-    18
-   ],
-   "lines": [
-    86,
-    86
-   ],
-   "regions": [
-    129,
-    129
-   ]
-  },
-  "crates/s3lite-request-auth/src/sigv4_verify/region.rs": {
-   "branches": [
-    5,
-    6
-   ],
-   "functions": [
-    8,
-    8
-   ],
-   "lines": [
-    18,
-    18
-   ],
-   "regions": [
-    23,
-    24
-   ]
-  }
- },
- "functions": {
-  "covered": 88,
-  "total": 88
- },
  "gate": null,
  "gated_files": [
   "crates/s3lite-request-auth/src/jwt.rs"
  ],
- "inline_test_modules": 0,
  "lines": {
-  "covered": 422,
-  "total": 422
+  "covered": 443,
+  "total": 450,
+  "percent": 98.4444,
+  "uncovered": 7
  },
- "measured": "2026-11-21",
- "mode": "pkg",
+ "functions": {
+  "covered": 93,
+  "total": 93,
+  "percent": 100.0,
+  "uncovered": 0
+ },
  "regions": {
-  "covered": 590,
-  "total": 591
+  "covered": 634,
+  "total": 646,
+  "percent": 98.1424,
+  "uncovered": 12
  },
- "schema": "cov-baseline/1",
- "tool": "",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 99,
+  "total": 106,
+  "percent": 93.3962,
+  "uncovered": 7
+ },
+ "files": {
+  "crates/s3lite-request-auth/src/auth_handler/auth_head.rs": {
+   "lines": [45, 45],
+   "functions": [10, 10],
+   "regions": [69, 69],
+   "branches": [11, 14]
+  },
+  "crates/s3lite-request-auth/src/auth_handler/authorize_delete.rs": {
+   "lines": [63, 63],
+   "functions": [10, 10],
+   "regions": [97, 97],
+   "branches": [20, 20]
+  },
+  "crates/s3lite-request-auth/src/auth_handler/put_caller.rs": {
+   "lines": [27, 27],
+   "functions": [4, 4],
+   "regions": [35, 35],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-request-auth/src/authority.rs": {
+   "lines": [7, 7],
+   "functions": [3, 3],
+   "regions": [8, 8],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-request-auth/src/jwt.rs": {
+   "lines": [76, 76],
+   "functions": [14, 14],
+   "regions": [117, 117],
+   "branches": [28, 28]
+  },
+  "crates/s3lite-request-auth/src/lowered/cmd_auth_handler_auth_head.rs": {
+   "lines": [13, 13],
+   "functions": [2, 2],
+   "regions": [19, 19],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-request-auth/src/lowered/cmd_auth_handler_authenticate_request.rs": {
+   "lines": [82, 82],
+   "functions": [15, 15],
+   "regions": [104, 104],
+   "branches": [13, 14]
+  },
+  "crates/s3lite-request-auth/src/lowered/cmd_sigv4_verify_header.rs": {
+   "lines": [116, 123],
+   "functions": [29, 29],
+   "regions": [170, 182],
+   "branches": [23, 26]
+  },
+  "crates/s3lite-request-auth/src/sigv4_verify/region.rs": {
+   "lines": [14, 14],
+   "functions": [6, 6],
+   "regions": [15, 15],
+   "branches": [2, 2]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

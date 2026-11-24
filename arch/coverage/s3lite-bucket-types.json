@@ -1,120 +1,163 @@
 {
- "branches": {
-  "covered": 135,
-  "total": 138
- },
+ "schema": "cov-baseline/1",
  "crate": "s3lite-bucket-types",
- "exempt": [],
- "files": {
-  "crates/s3lite-bucket-types/src/bucket_metadata_gen.rs": {
-   "branches": [
-    0,
-    0
-   ],
-   "functions": [
-    33,
-    33
-   ],
-   "lines": [
-    157,
-    157
-   ],
-   "regions": [
-    364,
-    364
-   ]
-  },
-  "crates/s3lite-bucket-types/src/bucket_object_lock/format_rfc3339.rs": {
-   "branches": [
-    5,
-    5
-   ],
-   "functions": [
-    1,
-    1
-   ],
-   "lines": [
-    12,
-    12
-   ],
-   "regions": [
-    16,
-    16
-   ]
-  },
-  "crates/s3lite-bucket-types/src/bucket_object_lock/mod.rs": {
-   "branches": [
-    3,
-    3
-   ],
-   "functions": [
-    2,
-    2
-   ],
-   "lines": [
-    5,
-    5
-   ],
-   "regions": [
-    6,
-    6
-   ]
-  },
-  "crates/s3lite-bucket-types/src/bucket_object_lock/replicated_object_lock.rs": {
-   "branches": [
-    16,
-    16
-   ],
-   "functions": [
-    4,
-    4
-   ],
-   "lines": [
-    34,
-    34
-   ],
-   "regions": [
-    46,
-    46
-   ]
-  },
-  "crates/s3lite-bucket-types/src/config_common.rs": {
-   "branches": [
-    7,
-    8
-   ],
-   "functions": [
-    17,
-    17
-   ],
-   "lines": [
-    63,
-    67
-   ],
-   "regions": [
-    100,
-    105
-   ]
-  }
+ "gate": null,
+ "lines": {
+  "covered": 1157,
+  "total": 1176,
+  "percent": 98.3844,
+  "uncovered": 19
  },
  "functions": {
-  "covered": 100,
-  "total": 100
+  "covered": 198,
+  "total": 198,
+  "percent": 100.0,
+  "uncovered": 0
  },
- "gate": null,
- "gated_files": [],
- "inline_test_modules": 0,
- "lines": {
-  "covered": 535,
-  "total": 539
- },
- "measured": "2026-11-21",
- "mode": "pkg",
  "regions": {
-  "covered": 884,
-  "total": 891
+  "covered": 1764,
+  "total": 1800,
+  "percent": 98.0,
+  "uncovered": 36
  },
- "schema": "cov-baseline/1",
- "tool": "",
- "unwrap_expect": 0
+ "branches": {
+  "covered": 278,
+  "total": 298,
+  "percent": 93.2886,
+  "uncovered": 20
+ },
+ "files": {
+  "crates/s3lite-bucket-types/src/bucket_meta_ports.rs": {
+   "lines": [2, 2],
+   "functions": [1, 1],
+   "regions": [2, 2],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_canonical.rs": {
+   "lines": [119, 119],
+   "functions": [16, 16],
+   "regions": [169, 170],
+   "branches": [30, 30]
+  },
+  "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_config.rs": {
+   "lines": [177, 179],
+   "functions": [25, 25],
+   "regions": [247, 255],
+   "branches": [46, 48]
+  },
+  "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_config_change.rs": {
+   "lines": [11, 11],
+   "functions": [3, 3],
+   "regions": [15, 15],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_config_state.rs": {
+   "lines": [9, 9],
+   "functions": [4, 4],
+   "regions": [16, 16],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_metadata.rs": {
+   "lines": [55, 55],
+   "functions": [9, 9],
+   "regions": [57, 57],
+   "branches": [16, 16]
+  },
+  "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_metadata_parse_targets.rs": {
+   "lines": [156, 159],
+   "functions": [24, 24],
+   "regions": [238, 246],
+   "branches": [32, 38]
+  },
+  "crates/s3lite-bucket-types/src/bucket_meta_types/constants.rs": {
+   "lines": [2, 2],
+   "functions": [2, 2],
+   "regions": [2, 2],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-types/src/bucket_metadata_gen.rs": {
+   "lines": [157, 157],
+   "functions": [33, 33],
+   "regions": [364, 364],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-types/src/bucket_object_lock/format_rfc3339.rs": {
+   "lines": [8, 8],
+   "functions": [3, 3],
+   "regions": [15, 15],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-types/src/bucket_object_lock/replicated_object_lock.rs": {
+   "lines": [33, 33],
+   "functions": [4, 4],
+   "regions": [48, 48],
+   "branches": [16, 16]
+  },
+  "crates/s3lite-bucket-types/src/config_common.rs": {
+   "lines": [12, 12],
+   "functions": [5, 5],
+   "regions": [12, 12],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-types/src/config_documents.rs": {
+   "lines": [51, 55],
+   "functions": [12, 12],
+   "regions": [88, 93],
+   "branches": [7, 8]
+  },
+  "crates/s3lite-bucket-types/src/internal_logging.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [13, 13],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-types/src/object_lock_overwrite.rs": {
+   "lines": [62, 62],
+   "functions": [10, 10],
+   "regions": [107, 108],
+   "branches": [30, 30]
+  },
+  "crates/s3lite-bucket-types/src/object_lock_put.rs": {
+   "lines": [167, 167],
+   "functions": [27, 27],
+   "regions": [210, 210],
+   "branches": [62, 62]
+  },
+  "crates/s3lite-bucket-types/src/object_lock_replicated.rs": {
+   "lines": [18, 18],
+   "functions": [3, 3],
+   "regions": [20, 20],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-bucket-types/src/policy_strict.rs": {
+   "lines": [67, 77],
+   "functions": [8, 8],
+   "regions": [85, 98],
+   "branches": [19, 30]
+  },
+  "crates/s3lite-bucket-types/src/pool_object_state.rs": {
+   "lines": [10, 10],
+   "functions": [2, 2],
+   "regions": [11, 11],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-bucket-types/src/target_config_parsing.rs": {
+   "lines": [29, 29],
+   "functions": [3, 3],
+   "regions": [34, 34],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-bucket-types/src/timestamps.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [11, 11],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }

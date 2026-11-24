@@ -3,20 +3,20 @@
  "crate": "s3lite-sysio",
  "gate": 100,
  "lines": {
-  "covered": 275,
-  "total": 275,
+  "covered": 266,
+  "total": 266,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 46,
-  "total": 46,
+  "covered": 43,
+  "total": 43,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 343,
-  "total": 343,
+  "covered": 332,
+  "total": 332,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -76,16 +76,16 @@
    "branches": [8, 8]
   },
   "crates/s3lite-sysio/src/sys.rs": {
-   "lines": [31, 31],
-   "functions": [7, 7],
-   "regions": [37, 37],
+   "lines": [22, 22],
+   "functions": [4, 4],
+   "regions": [26, 26],
    "branches": [4, 4]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 (stable toolchain, RUSTC_BOOTSTRAP=1 --branch)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "mode": "pkg-workspace-tests",
+ "measured": "2026-11-24"
 }
