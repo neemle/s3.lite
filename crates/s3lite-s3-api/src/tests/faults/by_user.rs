@@ -3,8 +3,9 @@
 //! storage call that fails in turn, so that every step that asks for a permission meets both its answers.
 use crate::tests::access::user_with_document;
 use crate::tests::faults::bucket_failing::site;
+use crate::tests::faults::site::Site;
 use crate::tests::faults::by_method::{Case, bucket_cases, copy_cases, list_cases, multipart_cases, object_cases};
-use crate::tests::faults::by_variant::{copy_variants, delete_variants, digest_variants, list_variants, version_variants, read_variants, replica_variants, select_variants, variant_cases};
+use crate::tests::faults::by_variant::{copy_variants, creation_variants, delete_variants, digest_variants, list_variants, version_variants, read_variants, replica_variants, select_variants, variant_cases};
 use crate::tests::run;
 
 const READER: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:GetObjectTagging","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::*"]}]}"#;
@@ -29,6 +30,7 @@ fn everything() -> Vec<Case> {
     cases.extend(list_variants());
     cases.extend(digest_variants());
     cases.extend(version_variants());
+    cases.extend(creation_variants());
     cases
 }
 
@@ -77,4 +79,47 @@ fn a_caller_that_is_refused_some_actions_meets_the_refusals_of_every_request() {
 #[test]
 fn a_caller_that_administers_the_buckets_but_reads_nothing_meets_the_refusals_of_every_request() {
     run(as_caller("path-bucket-admin", BUCKET_ADMIN));
+}
+
+const EVERYTHING: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*"],"Resource":["arn:aws:s3:::*"]}]}"#;
+
+/// The case once for each storage call that fails, the bucket of each run being made before the server became a site of a site
+/// replication (with no peer): the configuration of the buckets belongs to the site.
+async fn each_call_in_a_site(site: &Site, case: &Case) {
+    let gateway = site.gateway;
+    let peers = s3lite_services::cmd::site_replication_system(&gateway.state.repl);
+    let current = parking_lot::Mutex::new(String::new());
+    let replies = site
+        .faulty
+        .sweep(
+            || {
+                *peers.enabled.write() = false;
+                let name = gateway.bucket_name("site");
+                *current.lock() = name.clone();
+                (case.seed)(gateway, name)
+            },
+            || {
+                *peers.enabled.write() = true;
+                let request = (case.build)(&current.lock());
+                request.send(gateway)
+            },
+        )
+        .await;
+    *peers.enabled.write() = false;
+    for reply in replies {
+        assert!(reply.status.is_success() || reply.status.is_redirection() || reply.body.is_empty() || !reply.error_code().is_empty(), "{}: {}", case.what, reply.shown());
+    }
+}
+
+#[test]
+fn the_buckets_of_a_site_of_a_site_replication_meet_its_refusals() {
+    run(async {
+        let site = site().await;
+        let (access_key, secret_key) = user_with_document(site.gateway, "site-everything", EVERYTHING).await;
+        for cases in [bucket_cases(), sent_by(bucket_cases(), &access_key, &secret_key), version_variants()] {
+            for case in &cases {
+                each_call_in_a_site(&site, case).await;
+            }
+        }
+    });
 }
