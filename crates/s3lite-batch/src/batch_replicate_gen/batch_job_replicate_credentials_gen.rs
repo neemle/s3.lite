@@ -9,8 +9,8 @@ use crate::msgp;
 use crate::prelude::Result;
 
 impl BatchJobReplicateCredentials {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "AccessKey");
         output = msgp::append_string(output, &self.access_key);
@@ -18,7 +18,12 @@ impl BatchJobReplicateCredentials {
         output = msgp::append_string(output, &self.secret_key);
         output = msgp::append_string(output, "SessionToken");
         output = msgp::append_string(output, &self.session_token);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -46,16 +51,21 @@ const BATCH_JOB_REPLICATE_CREDENTIALS_FIELDS: &[msgp::FieldDecoder<BatchJobRepli
 ];
 
 impl BatchJobReplicateFlags {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "Filter");
-        output = self.filter.marshal_msg(output)?;
+        output = self.filter.encode_msg(output);
         output = msgp::append_string(output, "Notify");
         output = self.notify.encode_msg(output);
         output = msgp::append_string(output, "Retry");
         output = self.retry.encode_msg(output);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -83,9 +93,15 @@ const BATCH_JOB_REPLICATE_FLAGS_FIELDS: &[msgp::FieldDecoder<BatchJobReplicateFl
 ];
 
 impl BatchJobReplicateResourceType {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
-        Ok(msgp::append_string(output, &self.0))
+        msgp::append_string(output, &self.0)
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -94,24 +110,29 @@ impl BatchJobReplicateResourceType {
 }
 
 impl BatchJobReplicateSource {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 7);
         output = msgp::append_string(output, "Type");
-        output = self.type_.marshal_msg(output)?;
+        output = self.type_.encode_msg(output);
         output = msgp::append_string(output, "Bucket");
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "Prefix");
-        output = self.prefix.marshal_msg(output)?;
+        output = self.prefix.encode_msg(output);
         output = msgp::append_string(output, "Endpoint");
         output = msgp::append_string(output, &self.endpoint);
         output = msgp::append_string(output, "Path");
         output = msgp::append_string(output, &self.path);
         output = msgp::append_string(output, "Creds");
-        output = self.creds.marshal_msg(output)?;
+        output = self.creds.encode_msg(output);
         output = msgp::append_string(output, "Snowball");
         output = self.snowball.encode_msg(output);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -159,11 +180,11 @@ const BATCH_JOB_REPLICATE_SOURCE_FIELDS: &[msgp::FieldDecoder<BatchJobReplicateS
 ];
 
 impl BatchJobReplicateTarget {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 6);
         output = msgp::append_string(output, "Type");
-        output = self.type_.marshal_msg(output)?;
+        output = self.type_.encode_msg(output);
         output = msgp::append_string(output, "Bucket");
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "Prefix");
@@ -173,8 +194,13 @@ impl BatchJobReplicateTarget {
         output = msgp::append_string(output, "Path");
         output = msgp::append_string(output, &self.path);
         output = msgp::append_string(output, "Creds");
-        output = self.creds.marshal_msg(output)?;
-        Ok(output)
+        output = self.creds.encode_msg(output);
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -217,18 +243,23 @@ const BATCH_JOB_REPLICATE_TARGET_FIELDS: &[msgp::FieldDecoder<BatchJobReplicateT
 ];
 
 impl BatchJobReplicateV1 {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 4);
         output = msgp::append_string(output, "APIVersion");
         output = msgp::append_string(output, &self.api_version);
         output = msgp::append_string(output, "Flags");
-        output = self.flags.marshal_msg(output)?;
+        output = self.flags.encode_msg(output);
         output = msgp::append_string(output, "Target");
-        output = self.target.marshal_msg(output)?;
+        output = self.target.encode_msg(output);
         output = msgp::append_string(output, "Source");
-        output = self.source.marshal_msg(output)?;
-        Ok(output)
+        output = self.source.encode_msg(output);
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

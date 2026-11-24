@@ -44,25 +44,29 @@ impl BatchJobRequest {
     // tokens or notification tokens, and no submitter binding; the job itself,
     // which a run needs as it is, is not changed.
     pub fn redacted(&self) -> Result<BatchJobRequest> {
-        let buffer = self.marshal_msg(Vec::new())?;
+        let buffer = self.encode_msg(Vec::new());
         let mut copy = BatchJobRequest::default();
-        copy.unmarshal_msg(&buffer)?;
-        copy.submitter = None;
-        if let Some(replicate) = copy.replicate.as_mut() {
-            redact(&mut replicate.source.creds.secret_key);
-            redact(&mut replicate.source.creds.session_token);
-            redact(&mut replicate.target.creds.secret_key);
-            redact(&mut replicate.target.creds.session_token);
-            redact(&mut replicate.flags.notify.token);
-        }
-        if let Some(key_rotate) = copy.key_rotate.as_mut() {
-            redact(&mut key_rotate.flags.notify.token);
-        }
-        if let Some(expire) = copy.expire.as_mut() {
-            redact(&mut expire.notification_cfg.token);
-        }
-        Ok(copy)
+        copy.unmarshal_msg(&buffer).map(|_| without_secrets(copy))
     }
+}
+
+/// The job with the secrets of its definition replaced and without its submitter.
+fn without_secrets(mut copy: BatchJobRequest) -> BatchJobRequest {
+    copy.submitter = None;
+    if let Some(replicate) = copy.replicate.as_mut() {
+        redact(&mut replicate.source.creds.secret_key);
+        redact(&mut replicate.source.creds.session_token);
+        redact(&mut replicate.target.creds.secret_key);
+        redact(&mut replicate.target.creds.session_token);
+        redact(&mut replicate.flags.notify.token);
+    }
+    if let Some(key_rotate) = copy.key_rotate.as_mut() {
+        redact(&mut key_rotate.flags.notify.token);
+    }
+    if let Some(expire) = copy.expire.as_mut() {
+        redact(&mut expire.notification_cfg.token);
+    }
+    copy
 }
 
 impl BatchJobRequest {
@@ -125,7 +129,7 @@ pub async fn save(&mut self, app: &AppState, ctx: &Ctx, api: &dyn ObjectLayer) -
         if self.submitter.is_some() {
             job.extend_from_slice(BATCH_JOB_ENVELOPE.as_bytes());
         }
-        job.extend_from_slice(&self.marshal_msg(Vec::new())?);
+        job.extend_from_slice(&self.encode_msg(Vec::new()));
 
         save_config(ctx, &api, &get_job_path(self), &job).await
     }

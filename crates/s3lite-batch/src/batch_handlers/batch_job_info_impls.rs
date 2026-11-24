@@ -34,9 +34,7 @@ pub async fn load_or_init(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &Bat
         if let Err(error) = &loaded
             && s3lite_errkit::has(error, &BatchError::NoSuchJob)
         {
-            if let Some(version) = first_progress_version(job) {
-                self.version = version;
-            }
+            self.version = first_progress_version(job);
             return Ok(());
         }
         loaded
@@ -162,13 +160,13 @@ pub fn clone(&self) -> BatchJobInfo {
         if job.submitter.is_some() {
             version = BATCH_AUTHORIZED_REPORT_VERSION;
         }
-        let body = self.marshal_msg(Vec::new());
+        let body = self.encode_msg(Vec::new());
         drop(guard);
 
         // The header: the format, then the version.
         let mut data: Vec<u8> = format.to_le_bytes().to_vec();
         data.extend_from_slice(&version.to_le_bytes());
-        data.extend_from_slice(&body?);
+        data.extend_from_slice(&body);
         let path = logged(ctx, self.get_job_report_path())?;
         save_config(ctx, &api, &path, &data).await
     }

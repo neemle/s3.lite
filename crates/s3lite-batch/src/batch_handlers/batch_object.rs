@@ -39,7 +39,7 @@ pub async fn notify_endpoint(replication: &ReplState, ctx: &Ctx, info: &BatchJob
         return Ok(());
     }
 
-    let buffer = batch_job_info_json(info)?;
+    let buffer = batch_job_info_json(info);
 
     let ctx = ctx.with_timeout(Duration::from_secs(10));
 
@@ -211,14 +211,14 @@ pub fn to_object_info(bucket: &str, object: &str, client_info: s3c::ObjectInfo) 
 }
 
 // json.Marshal(ri): the json:"-" fields are left out.
-pub fn batch_job_info_json(info: &BatchJobInfo) -> Result<Vec<u8>> {
-    let mut json = serde_json::to_value(info)?;
-    if let Some(fields) = json.as_object_mut() {
+pub fn batch_job_info_json(info: &BatchJobInfo) -> Vec<u8> {
+    let mut json = serde_json::to_value(info).unwrap_or_default();
+    json.as_object_mut().into_iter().for_each(|fields| {
         fields.remove("Version");
         fields.remove("Bucket");
         fields.remove("Object");
-    }
-    Ok(serde_json::to_vec(&json)?)
+    });
+    serde_json::to_vec(&json).unwrap_or_default()
 }
 
 // time.Second (ns)
@@ -236,15 +236,14 @@ pub(super) fn logged<T>(ctx: &Ctx, result: Result<T>) -> Result<T> {
 }
 
 // The version a new job of this kind starts its progress with.
-pub(super) fn first_progress_version(job: &BatchJobRequest) -> Option<i64> {
+// (A job of no kind has no report to look for: its report path is an error before the progress is read.)
+pub(super) fn first_progress_version(job: &BatchJobRequest) -> i64 {
     if job.replicate.is_some() {
-        Some(BATCH_REPL_VERSION_V1 as i64)
+        BATCH_REPL_VERSION_V1 as i64
     } else if job.key_rotate.is_some() {
-        Some(BATCH_KEY_ROTATE_VERSION_V1 as i64)
-    } else if job.expire.is_some() {
-        Some(BATCH_EXPIRE_VERSION_V1 as i64)
+        BATCH_KEY_ROTATE_VERSION_V1 as i64
     } else {
-        None
+        BATCH_EXPIRE_VERSION_V1 as i64
     }
 }
 

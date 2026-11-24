@@ -5,8 +5,8 @@ use super::*;
 use crate::prelude::*;
 
 impl BatchJobSubmitter {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 7);
         output = msgp::append_string(output, "v");
         output = msgp::append_int(output, self.version as i64);
@@ -22,7 +22,12 @@ impl BatchJobSubmitter {
         output = msgp::append_go_time(output, self.revoked_before.clone());
         output = msgp::append_string(output, "bd");
         output = msgp::append_bytes(output, &self.binding[..]);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

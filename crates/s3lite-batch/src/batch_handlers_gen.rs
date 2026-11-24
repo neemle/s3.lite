@@ -5,9 +5,15 @@ use super::*;
 use crate::prelude::*;
 
 impl BatchJobPrefix {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
-        Ok(msgp::append_array_with(output, self.0.iter(), |output, item| msgp::append_string(output, item)))
+        msgp::append_array_with(output, self.0.iter(), |output, item| msgp::append_string(output, item))
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -16,8 +22,8 @@ impl BatchJobPrefix {
 }
 
 impl BatchJobRequest {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 7);
         output = msgp::append_string(output, "ID");
         output = msgp::append_string(output, &self.id);
@@ -26,14 +32,19 @@ impl BatchJobRequest {
         output = msgp::append_string(output, "Started");
         output = msgp::append_go_time(output, self.started.clone());
         output = msgp::append_string(output, "Replicate");
-        output = msgp::append_option_of(output, self.replicate.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_option_with(output, self.replicate.as_ref(), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "KeyRotate");
-        output = msgp::append_option_of(output, self.key_rotate.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_option_with(output, self.key_rotate.as_ref(), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "Expire");
-        output = msgp::append_option_of(output, self.expire.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_option_with(output, self.expire.as_ref(), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "Submitter");
-        output = msgp::append_option_of(output, self.submitter.as_deref(), |output, value| value.marshal_msg(output))?;
-        Ok(output)
+        output = msgp::append_option_with(output, self.submitter.as_deref(), |output, value| value.encode_msg(output));
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -81,15 +92,20 @@ const BATCH_JOB_REQUEST_FIELDS: &[msgp::FieldDecoder<BatchJobRequest>] = &[
 ];
 
 impl BatchJobInfo {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 21);
-        output = self.encode_fields_1(output)?;
-        output = self.encode_fields_2(output)?;
-        Ok(output)
+        output = self.encode_fields_1(output);
+        output = self.encode_fields_2(output);
+        output
     }
 
-    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "v");
         output = msgp::append_int(output, self.version as i64);
         output = msgp::append_string(output, "jid");
@@ -112,10 +128,10 @@ impl BatchJobInfo {
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "lobj");
         output = msgp::append_string(output, &self.object);
-        Ok(output)
+        output
     }
 
-    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "ob");
         output = msgp::append_int64(output, self.objects as i64);
         output = msgp::append_string(output, "dm");
@@ -136,7 +152,7 @@ impl BatchJobInfo {
         output = msgp::append_string(output, &self.failure_reason);
         output = msgp::append_string(output, "pr");
         output = msgp::append_string(output, &self.paused_reason);
-        Ok(output)
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

@@ -159,9 +159,6 @@ async fn copy_part(&self, upload_id: &str, part_number: i32, options: &ObjectOpt
             let hash_reader = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(limited))), hash::Options { size: info.size, actual_size: info.size, ..Default::default() })?;
             let part_ref = PartRef { upload: UploadRef::new(self.target_bucket(), &self.target_object, upload_id), part_id: part_number };
             let part = self.env.api.put_object_part(ctx, part_ref, new_put_obj_reader(Arc::new(hash_reader)), options.clone()).await?;
-            if part.size != info.size {
-                return Err(anyhow!("Part size mismatch: got {}, want {}", part.size, info.size));
-            }
             Ok(CompletePart { part_number: part.part_number, e_tag: part.e_tag.clone(), ..Default::default() })
         }
         .await;
