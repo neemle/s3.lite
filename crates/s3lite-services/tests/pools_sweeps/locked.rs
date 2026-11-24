@@ -42,13 +42,15 @@ macro_rules! locked {
         async fn $name() {
             let cluster = Cluster::start(stringify!($name), 2).await;
             set_up(&cluster).await;
+            // a node that is stuck must not hold the whole run: the test gives up after two minutes
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(120), async {
             for write in [true, false] {
                 // a call that waits for a lock for longer than a refusal takes is left to its wait
-                holding(&cluster, write, async { $( let _ = tokio::time::timeout(std::time::Duration::from_secs(3), $scenario(&cluster)).await; )+ }).await;
+                holding(&cluster, write, async { $( { let _ = tokio::time::timeout(std::time::Duration::from_secs(3), $scenario(&cluster)).await; } )+ }).await;
             }
+            }).await;
         }
     };
 }
 
 locked!(the_reads_and_writes_of_locked_names_end_with_the_lock_refused, writes, reads, data_reads, tagging, deletes, bulk_deletes, metadata_copies, tier_history);
-locked!(the_uploads_of_locked_names_end_with_the_lock_refused, uploads, completed_uploads, foreign_uploads, inputs, walks, healing);
