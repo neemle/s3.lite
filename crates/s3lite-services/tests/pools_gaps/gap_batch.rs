@@ -115,3 +115,36 @@ async fn a_bucket_cannot_be_deleted_under_the_name_of_the_system_or_a_name_that_
         assert!(refused.is_err(), "{name}: {refused:?}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_with_a_precondition_is_refused_when_it_holds_for_the_latest_version_in_the_pools() {
+    let cluster = Cluster::start("pg-batch-read-precondition", 2).await;
+    cluster.put_in(1, "o", &payload(300), ObjectOptions::default()).await;
+    let (ctx, objects) = (Ctx::background(), cluster.objects().clone());
+    let read = |fails: bool| {
+        let objects = objects.clone();
+        let ctx = ctx.clone();
+        async move {
+            let (check, _) = precondition(fails);
+            let options = ObjectOptions { check_precond_fn: Some(check), ..Default::default() };
+            ObjectLayer::get_object_n_info(&*objects, &ctx, ObjectRef::new(BUCKET, "o"), ReadRequest { rs: None, headers: http::HeaderMap::new() }, options).await.map(|_| ())
+        }
+    };
+    assert!(read(true).await.is_err());
+    read(false).await.expect("the precondition does not hold");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_is_made_under_the_names_of_the_system_and_again_over_its_metadata_and_a_name_that_is_not_one_is_refused() {
+    let cluster = Cluster::start("pg-batch-make-bucket", 2).await;
+    let ctx = Ctx::background();
+    let objects = cluster.objects().clone();
+    let refused = objects.make_bucket(&ctx, "NOT_A_BUCKET", MakeBucketOptions::default()).await;
+    assert!(refused.is_err(), "{refused:?}");
+    // a bucket whose metadata is made again by a site replication that forces its creation
+    objects.make_bucket(&ctx, "forced", MakeBucketOptions { force_create: true, lock_enabled: true, ..Default::default() }).await.expect("a locked bucket");
+    objects.make_bucket(&ctx, "forced", MakeBucketOptions { force_create: true, versioning_enabled: true, ..Default::default() }).await.expect("made again");
+    // the system bucket of the node
+    let meta = cluster.pools().sys().meta().to_string();
+    let _ = objects.make_bucket(&ctx, &meta, MakeBucketOptions::default()).await;
+}

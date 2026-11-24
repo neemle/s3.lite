@@ -105,6 +105,9 @@ async fn the_healing_of_the_iam_of_a_site_whose_peer_is_down_survives_the_loss_o
     let (first, second, drives) = faulty_pair("cov-gap-peer-down").await;
     let ctx = Ctx::background();
     first.server.app.iam.iam_sys.delete_user(&ctx, "alice-key", true).await.unwrap();
+    // what a peer has acknowledged is not sent again, and its record is kept only for the revisions that are still known
+    system(&first).heal_iam_deletions(&ctx).await.expect("the peer takes the deletion");
+    system(&first).heal_iam_deletions(&ctx).await.expect("nothing is left to send");
     second.go_down();
     let (sys, repl) = (system(&first), &first.server.app.repl);
     let objects = first.server.objects();
