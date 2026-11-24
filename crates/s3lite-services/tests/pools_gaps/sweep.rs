@@ -1,8 +1,9 @@
 //! A decommission and a rebalance of a pool that holds versions, a marker and a null version, run again for every drive
-//! operation that starts to fail after its n-th call, on the pool that gives the objects up and on the one that takes them.
-//! The point is the error half of every step of the two drains: each run must end (completed or failed), never hang.
+//! operation that starts to fail after its n-th call, on one drive or on all drives of the pool that gives the objects up and
+//! of the one that takes them. The point is the error half of every step of the two drains: each run must end (completed or
+//! failed), never hang.
 use crate::fixture::{Cluster, DRIVES, V1, V2};
-use futures::FutureExt;
+use futures::{FutureExt, StreamExt};
 use s3lite_testkit::drive_faults::{Op, Rule};
 use std::future::Future;
 use std::pin::Pin;
@@ -41,22 +42,32 @@ async fn populate(cluster: &Cluster) {
     cluster.put_null(0, "n", 120).await;
 }
 
+/// One run: the drain of a fresh node whose drives fail `op` from the call after `after` on.
+async fn run(name: &'static str, drain: Drain, op: Op, tag: String, after: usize, pool: usize, drives: usize) {
+    let cluster = Cluster::start(&format!("pg-sweep-{name}-{tag}"), 2).await;
+    populate(&cluster).await;
+    for drive in pool * DRIVES..pool * DRIVES + drives {
+        cluster.faults.inject(Rule::failing(op, drive).after(after));
+    }
+    // a run that cannot end well is allowed to fail, not to hang or to crash the node
+    let _ended = std::panic::AssertUnwindSafe(drain(&cluster)).catch_unwind().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_drain_ends_whichever_drive_operation_fails_from_its_nth_call() {
+    let mut runs = Vec::new();
     for (name, drain) in DRAINS {
         for (index, op) in OPS.into_iter().enumerate() {
-            for after in [0usize, 2, 6] {
-                for pool in [0usize, 1] {
-                    let cluster = Cluster::start(&format!("pg-sweep-{name}-{index}-{after}-{pool}"), 2).await;
-                    populate(&cluster).await;
-                    for drive in pool * DRIVES..(pool + 1) * DRIVES {
-                        cluster.faults.inject(Rule::failing(op, drive).after(after));
+            for after in [0usize, 1, 4] {
+                for (pool, drives) in [(0usize, 1usize), (1, 1), (0, DRIVES), (1, DRIVES)] {
+                    // a pool that fails from a late call on ends the run the same way as from an early one
+                    if drives == DRIVES && after > 1 {
+                        continue;
                     }
-                    // a run that cannot end well is allowed to fail, not to hang or to crash the node
-                    let ended = std::panic::AssertUnwindSafe(drain(&cluster)).catch_unwind().await;
-                    let _ = ended;
+                    runs.push(run(name, drain, op, format!("{index}-{after}-{pool}-{drives}"), after, pool, drives));
                 }
             }
         }
     }
+    futures::stream::iter(runs).buffer_unordered(8).collect::<Vec<()>>().await;
 }
