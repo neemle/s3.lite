@@ -1,5 +1,6 @@
 //! Bucket tagging: PutBucketTagging, GetBucketTagging and DeleteBucketTagging over the tagging document of the bucket
 //! metadata, replicated to the other sites.
+use crate::cfg_common::marshaled;
 use crate::ctx::Cx;
 use crate::errors::from_code;
 use base64::Engine as _;
@@ -25,7 +26,7 @@ pub(crate) async fn put_bucket_tagging(
     context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     context.require(policy::PUT_BUCKET_TAGGING_ACTION).await?;
     let tags = stored(&request.input.tagging)?;
-    let data = s3lite_xmlio::marshal(&tags).map_err(|error| context.fail(&error))?;
+    let data = marshaled(&tags);
     let updated = context.state.buckets.bucket_metadata_sys.update(&context.ctx, bucket, BUCKET_TAGGING_CONFIG, data.clone()).await;
     let updated_at = updated.map_err(|error| context.fail(&error))?;
     let config = base64::engine::general_purpose::STANDARD.encode(&data);

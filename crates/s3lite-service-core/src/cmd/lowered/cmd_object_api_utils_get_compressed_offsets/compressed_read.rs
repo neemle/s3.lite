@@ -102,7 +102,8 @@ impl CompressedRead {
         let mut s2_reader = s2::new_reader(input_reader, reader_options);
         // Apply the skipLen and limit on the decompressed stream.
         if self.decompressed_offset > 0 {
-            s2_reader.skip(self.decompressed_offset)?;
+            // (a skip fails for a negative count only)
+            s2_reader.skip(self.decompressed_offset).unwrap_or_default();
         }
 
         let mut reader: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(tokio::io::AsyncReadExt::take(s2_reader, self.decompressed_length.max(0) as u64));

@@ -15,3 +15,6 @@ mod reply_header_gaps;
 mod auth_gaps;
 mod auth_head_gaps;
 mod iam_faults;
+#[allow(dead_code)]
+#[path = "../iam_sweeps/scenarios.rs"]
+mod scenarios;

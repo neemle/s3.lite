@@ -188,3 +188,24 @@ fn queued_iam_writers_and_authenticating_readers_do_not_deadlock_the_runtime() {
     assert!(out.written > 0, "writers made progress: {:?}", out.first_error);
     assert!(out.saves >= out.written, "every successful write reached storage: {} saves for {} writes", out.saves, out.written);
 }
+
+/// A writer that cannot get the cache within the patience of the lock waits for it on its own thread when the runtime has
+/// no other thread to hand its slot to (a runtime of one thread cannot use `block_in_place`).
+#[test]
+fn a_writer_on_a_runtime_of_one_thread_waits_for_the_readers_that_hold_the_cache() {
+    let storage = Arc::new(SlowStorage { cache: Arc::new(parking_lot::RwLock::new(new_iam_cache())), saves: AtomicUsize::new(0) });
+    let store = store_over(storage.clone());
+    let cache = storage.cache.clone();
+    let (held, holding) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let _read = cache.read();
+        held.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+    });
+    holding.recv().unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    runtime.block_on(async {
+        let _write = store.lock().await;
+    });
+    reader.join().unwrap();
+}

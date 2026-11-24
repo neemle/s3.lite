@@ -6,8 +6,6 @@ use crate::iam_damage::store_record;
 use crate::server::{ROOT_ACCESS_KEY, TestServer};
 use s3lite_services::admin_types;
 use s3lite_services::cmd::*;
-use s3lite_types::cmd::*;
-use s3lite_ports::cmd::*;
 use s3lite_services::internal::auth;
 use s3lite_services::pkg::policy;
 use std::sync::Arc;

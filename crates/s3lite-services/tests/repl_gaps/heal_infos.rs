@@ -147,6 +147,12 @@ async fn a_delete_or_a_purge_of_any_status_is_queued_when_it_is_due_and_dropped_
     completed_purge.version_purge_status = bucket_replication::VERSION_PURGE_PENDING.clone();
     completed_purge.version_purge_status_internal = format!("{arn}=PENDING;");
     assert_eq!(enqueue_replication_heal_in(app, &ctx, completed_purge, rcfg.clone(), 0).await.bucket, SOURCE);
+    let mut done_purge = version(&replication, "purged");
+    done_purge.replication_status = bucket_replication::COMPLETED.clone();
+    done_purge.replication_status_internal = format!("{arn}=COMPLETED;");
+    done_purge.version_purge_status = bucket_replication::VersionPurgeStatusType("COMPLETE".to_string());
+    done_purge.version_purge_status_internal = format!("{arn}=COMPLETE;");
+    assert_eq!(enqueue_replication_heal_in(app, &ctx, done_purge, rcfg.clone(), 0).await.bucket, SOURCE);
     let mut queued = 0;
     while tasks.try_recv().is_ok() {
         queued += 1;

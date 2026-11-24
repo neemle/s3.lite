@@ -261,3 +261,29 @@ async fn a_record_that_the_key_of_the_cluster_cannot_open_is_an_error_and_not_a_
     assert!(iam.load_policy(&ctx, "read-data").await.is_err());
     assert!(iam.load(&ctx, false).await.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_watch_whose_stream_fails_is_started_again() {
+    let etcd = MemoryEtcd::new();
+    etcd.fail_next_watch_stream();
+    let server = TestServer::start_over_etcd("etcd-stream-fails", &etcd).await;
+    let iam = server.iam();
+    eventually("a second watch starts after the stream failed", || async { etcd.watches_started() >= 2 }).await;
+    etcd.write("s3lite/config/iam/users/erin/identity.json", FOREIGN_USER);
+    eventually("the foreign write is delivered", || async { iam.get_user(&ctx(), "erin").await.1 }).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_watch_whose_receiver_is_gone_ends_and_a_new_one_is_started() {
+    let etcd = MemoryEtcd::new();
+    let server = TestServer::start_over_etcd("etcd-receiver-gone", &etcd).await;
+    let watcher = server.iam().store().iam_storage_api.clone().as_watcher().expect("the etcd store watches");
+    let started = etcd.watches_started();
+    let watch_ctx = ctx();
+    let events = watcher.watch(&watch_ctx, "config/iam/");
+    eventually("the watch of the test starts", || async { etcd.watches_started() > started }).await;
+    drop(events);
+    etcd.write("s3lite/config/iam/users/frank/identity.json", FOREIGN_USER);
+    eventually("the watch whose receiver is gone starts again", || async { etcd.watches_started() > started + 1 }).await;
+    watch_ctx.cancel();
+}

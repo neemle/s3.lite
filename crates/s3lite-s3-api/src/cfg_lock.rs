@@ -1,6 +1,6 @@
 //! The object lock configuration operations (Put, Get), step by step like the old handlers: only a bucket that was
 //! created with object lock accepts a configuration, and the configuration is stored as the XML we marshal.
-use crate::cfg_common::{api_error, b64, from_stored_xml, malformed, to_xml};
+use crate::cfg_common::{api_error, b64, from_stored_xml, malformed, marshaled, to_xml};
 use crate::ctx::Cx;
 use s3lite_services::cmd::{new_sr_bucket_object_lock_meta, OBJECT_LOCK_CONFIG};
 use s3lite_services::internal::bucket::object::lock::{self, Config};
@@ -24,7 +24,7 @@ pub(crate) async fn put_object_lock_configuration(
         .ok_or_else(|| malformed("empty body"))?;
     let config = parsed(dto)?;
     context.info().set_tags("retention", &config.to_string()); // audit log tags
-    let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
+    let data = marshaled(&config);
     let sys = &context.state.buckets.bucket_metadata_sys;
     // No configuration on a bucket that was not created with object lock.
     if let Err(error) = sys.get_object_lock_config(&bucket).await {
@@ -46,7 +46,7 @@ pub(crate) async fn put_object_lock_configuration(
 
 /// Enabled, with a default retention of days or years (not both) within the limits.
 fn parsed(dto: &ObjectLockConfiguration) -> S3Result<Config> {
-    let xml = to_xml(dto)?;
+    let xml = to_xml(dto);
     lock::parse_object_lock_config(&mut xml.as_slice()).map_err(|error| api_error(ERR_INVALID_ARGUMENT, None, error.to_string()))
 }
 
@@ -57,9 +57,8 @@ pub(crate) async fn get_object_lock_configuration(
     let context = Cx::of(&request);
     let sys = &context.state.buckets.bucket_metadata_sys;
     let (config, _) = sys.get_object_lock_config(&bucket).await.map_err(|error| context.fail(&error))?;
-    let xml = s3lite_xmlio::marshal(&*config).map_err(|error| context.fail(&error))?;
-    let dto: ObjectLockConfiguration = from_stored_xml(&xml, &[])?;
-    Ok(S3Response::new(GetObjectLockConfigurationOutput {
+    let xml = marshaled(&*config);
+    from_stored_xml(&xml, &[]).map(|dto: ObjectLockConfiguration| S3Response::new(GetObjectLockConfigurationOutput {
         object_lock_configuration: Some(dto),
     }))
 }

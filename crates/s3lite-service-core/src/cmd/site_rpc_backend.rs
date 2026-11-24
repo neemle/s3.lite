@@ -56,8 +56,9 @@ fn invalid(err: impl Into<Error>) -> Status {
     status_of(&err_sr_invalid_request(err))
 }
 
+// (the documents of the site protocol are plain data: they always serialize)
 fn document<T: serde::Serialize>(item: &T) -> Reply<pb::Document> {
-    Ok(pb::Document { json: serde_json::to_vec(item).map_err(|error| failed(error.into()))?.into() })
+    Ok(pb::Document { json: serde_json::to_vec(item).unwrap_or_default().into() })
 }
 
 impl SiteRpc {

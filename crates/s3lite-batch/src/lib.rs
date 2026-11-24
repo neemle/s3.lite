@@ -69,3 +69,6 @@ pub use batch_principal::*;
 
 pub mod batch_policy_port;
 pub use batch_policy_port::*;
+
+#[cfg(test)]
+mod gap_tests;

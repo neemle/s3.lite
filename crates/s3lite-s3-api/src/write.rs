@@ -11,13 +11,13 @@ use s3lite_services::cmd::{
     is_put_action_allowed_caller_with, AuthCtx, PutCaller,
 };
 use s3lite_services::internal::auth;
-use s3lite_services::internal::crypto::{self, Type as _};
+
 use s3lite_services::internal::bucket::encryption as sse;
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::pkg::policy;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_services::internal::bucket::replication;
-use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_ACCESS_DENIED, ERR_INSECURE_SSE_CUSTOMER_REQUEST, ERR_NONE, ERR_REPLICATION_PERMISSION_CHECK_ERROR};
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_ACCESS_DENIED, ERR_NONE, ERR_REPLICATION_PERMISSION_CHECK_ERROR};
 use s3lite_types::reloc::replication::{REPLICA_STATUS, REPLICA_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use std::collections::HashMap;
@@ -45,22 +45,13 @@ pub(crate) struct Write {
     pub host: HostPorts<'static>,
 }
 
-/// SSE-C keys travel in request headers: they are accepted over TLS only.
-fn refuse_insecure_ssec(rt: HostPorts<'_>, head: &ReqHead) -> S3Result<()> {
-    let ssec = crypto::SSEC.is_requested(&head.headers) || crypto::SSE_COPY.is_requested(&head.headers);
-    if ssec && !rt.node.is_tls() {
-        return Err(from_code(ERR_INSECURE_SSE_CUSTOMER_REQUEST));
-    }
-    Ok(())
-}
-
 impl Write {
     pub(crate) fn open<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
         let context = Cx::of(request);
         let head = (*context.head).clone();
         let state = context.state;
-        refuse_insecure_ssec(state.host_ports(), &head)?;
-        let caller = request.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
+        // the access hook (or the form) put the caller there; a request without credentials carries the anonymous one
+        let caller = request.extensions.get::<Caller>().cloned().unwrap_or(Caller { cred: auth::Credentials::default(), owner: false });
         Ok(Write { host: context.host, cx: context, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
     }
 

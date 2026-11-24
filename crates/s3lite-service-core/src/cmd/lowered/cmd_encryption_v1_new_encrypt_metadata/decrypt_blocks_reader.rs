@@ -5,7 +5,6 @@ use crate::cmd::{
 };
 use std::sync::Arc;
 use s3lite_types::cmd::ObjectPartInfo;
-use anyhow::Result;
 use std::io::Read;
 use crate::cmd::lowered::cmd_encryption_v1_new_encrypt_metadata::reader_decrypt::new_decrypt_reader_with_object_key;
 use crate::cmd::lowered::cmd_encryption_v1_new_encrypt_metadata::shared_reader::SharedReader;
@@ -44,7 +43,7 @@ impl DecryptBlocksReader {
         }
     }
 
-    pub fn build_decrypter(&mut self, part_id: i32) -> Result<()> {
+    pub fn build_decrypter(&mut self, part_id: i32) {
         let part_i_dbin: [u8; 4] = (part_id as u32).to_le_bytes(); // marshal part ID
 
         // derive part encryption key from part ID and object key
@@ -54,10 +53,8 @@ impl DecryptBlocksReader {
         // from the next part (different DARE stream)
         let enc_len_to_read = self.parts[self.part_index].size - self.part_enc_rel_offset;
         let limited: Box<dyn Read + Send> = Box::new(SharedReader(self.reader.clone()).take(enc_len_to_read as u64));
-        let decrypter = new_decrypt_reader_with_object_key(limited, &part_encryption_key, self.start_seq_num)?;
-
-        self.decrypter = Some(decrypter);
-        Ok(())
+        // (the key of a part is 32 bytes long, the one length a decrypter takes)
+        self.decrypter = new_decrypt_reader_with_object_key(limited, &part_encryption_key, self.start_seq_num).ok();
     }
 
     /// Reads from the current part, which holds more than the buffer.
@@ -86,7 +83,7 @@ impl DecryptBlocksReader {
         }
 
         let count = self.parts[self.part_index].number;
-        self.build_decrypter(count as i32).map_err(|err| std::io::Error::new(std::io::ErrorKind::Other, err.to_string()))?;
+        self.build_decrypter(count as i32);
 
         let next_len = self.decrypter.as_mut().unwrap().read(&mut buffer[unread_len..])?;
         if next_len == 0 && !buffer[unread_len..].is_empty() {

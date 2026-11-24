@@ -99,3 +99,36 @@ async fn the_saved_failed_objects_are_looked_at_on_every_tick_unless_every_targe
     tokio::time::timeout(Duration::from_secs(10), routine).await.expect("the routine ends with its context").expect("without a panic");
     let _ = Arc::strong_count(&pool);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_ranged_read_the_target_answers_without_the_size_of_the_whole_object_is_refused_and_a_sealed_replica_is_read() {
+    let replication = Replication::start("robust-proxy").await;
+    let app = replication.server.app;
+    let ctx = Ctx::background();
+    replication.remote.store("there", b"0123456789", &[]);
+    let targets = get_proxy_targets(app, &ctx, SOURCE, "there", &ObjectOptions::default()).await;
+    let options = ObjectOptions::default();
+    let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "there", options: &options, targets: &targets };
+    replication.remote.state.lock().drop_content_range = true;
+    let range = HTTPRangeSpec { is_suffix_length: false, start: 2, end: 5 };
+    let (_, _, error) = proxy_get_to_replication_target(app.host_ports(), &app.repl, &request, Some(&range), ::http::HeaderMap::new()).await;
+    assert!(error.is_some(), "the size of the whole object is not told");
+    replication.remote.state.lock().drop_content_range = false;
+
+    // a replica that carries the marks of a sealed object
+    let marks = [("x-minio-internal-server-side-encryption-seal-algorithm", "DAREv2-HMAC-SHA256"), ("x-minio-internal-server-side-encryption-iv", "aXY=")];
+    replication.remote.store("sealed", b"0123456789", &marks);
+    let targets = get_proxy_targets(app, &ctx, SOURCE, "sealed", &ObjectOptions::default()).await;
+    let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "sealed", options: &options, targets: &targets };
+    let _ = proxy_get_to_replication_target(app.host_ports(), &app.repl, &request, None, ::http::HeaderMap::new()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_restart_skips_a_bucket_whose_resync_file_lives_in_a_volume_that_is_gone() {
+    let replication = Replication::start("robust-volume").await;
+    let (app, ctx) = (replication.server.app, Ctx::background());
+    let pool = app.repl.pool_now().expect("the replication pool");
+    let faulty = s3lite_testkit::faulty_objects::FaultyObjects::install(app);
+    faulty.fail("get_object_n_info_volume");
+    pool.load_resync(&ctx, &[SOURCE.to_string()], faulty.clone()).await;
+}

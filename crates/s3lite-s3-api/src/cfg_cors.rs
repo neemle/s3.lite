@@ -48,7 +48,7 @@ fn check_length(context: &Cx) -> S3Result<()> {
 
 /// The XML to store: well formed, and within the S3 constraints on the rules.
 fn validated(dto: &CORSConfiguration) -> S3Result<Vec<u8>> {
-    let xml = to_xml(dto)?;
+    let xml = to_xml(dto);
     let config = cors::parse_bucket_cors_config(xml.as_slice())
         .map_err(|_| malformed("The XML you provided was not well-formed"))?;
     config
@@ -66,8 +66,7 @@ pub(crate) async fn get_bucket_cors(request: S3Request<GetBucketCorsInput>) -> S
         Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(context.deny(ERR_NO_SUCH_CORS_CONFIGURATION)),
         Err(error) => return Err(context.fail(&error)),
     };
-    let dto: CORSConfiguration = from_stored_xml(&xml, &[])?;
-    Ok(S3Response::new(GetBucketCorsOutput {
+    from_stored_xml(&xml, &[]).map(|dto: CORSConfiguration| S3Response::new(GetBucketCorsOutput {
         cors_rules: Some(dto.cors_rules),
     }))
 }

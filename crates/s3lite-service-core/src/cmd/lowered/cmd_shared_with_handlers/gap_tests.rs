@@ -1,0 +1,26 @@
+//! The bootstrap trace that has subscribers and the failures of the drives that the server cannot start with.
+use super::*;
+use crate::cmd::{AppState, StorageError};
+use crate::admin_types;
+use tokio_util::sync::CancellationToken;
+
+#[tokio::test]
+async fn the_steps_of_the_bootstrap_are_published_to_those_who_subscribed_to_them() {
+    let state: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(8);
+    state.tele.trace.subscribe(admin_types::TRACE_BOOTSTRAP, sender, CancellationToken::new(), None).unwrap();
+    assert_eq!(bootstrap_trace(state, "a step", async { 7 }).await, 7);
+    assert!(receiver.recv().await.unwrap().message.contains("a step"));
+    bootstrap_trace_msg(state, "a message");
+    assert!(receiver.recv().await.unwrap().message.contains("a message"));
+}
+
+#[test]
+fn drives_that_all_fail_for_one_reason_that_no_start_can_survive_are_named_by_it() {
+    for fatal in [StorageError::UnsupportedDisk, StorageError::DiskAccessDenied, StorageError::FileAccessDenied, StorageError::DiskNotDir, StorageError::FaultyDisk, StorageError::XLBackend] {
+        let errors: Vec<Option<anyhow::Error>> = (0..4).map(|_| Some(anyhow::Error::new(fatal))).collect();
+        assert!(s3lite_errkit::has(&check_disk_fatal_errs(&errors).expect("a fatal error"), &fatal), "{fatal:?}");
+    }
+    let mixed = vec![Some(anyhow::Error::new(StorageError::FaultyDisk)), None];
+    assert!(check_disk_fatal_errs(&mixed).is_none());
+}
