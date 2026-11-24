@@ -14,6 +14,12 @@ mod tests;
 mod bucket_heal_tests;
 #[cfg(test)]
 mod peer_metrics_and_expiry_tests;
+#[cfg(test)]
+mod status_gap_tests;
+#[cfg(test)]
+mod pure_gap_tests;
+#[cfg(test)]
+mod expiry_gap_tests;
 
 mod err_sr;
 mod cors_replication;
