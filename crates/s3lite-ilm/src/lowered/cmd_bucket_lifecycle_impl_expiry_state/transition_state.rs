@@ -57,12 +57,9 @@ impl TransitionState {
 // Init initializes t with given objAPI and instantiates the configured number
     // of transition workers.
     pub fn initialize(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) {
-        let mut worker_count = self.host.api.snapshot().get_transition_workers();
         // Prefer ilm.transition_workers over now deprecated api.transition_workers
         let ilm_workers = self.app.ilm.ilm_config.get_transition_workers();
-        if ilm_workers > 0 {
-            worker_count = ilm_workers as isize;
-        }
+        let worker_count = Some(ilm_workers).filter(|workers| *workers > 0).map_or(self.host.api.snapshot().get_transition_workers(), |workers| workers as isize);
         let _guard = self.mu.lock();
 
         *self.obj_api.write() = Some(obj_api);
