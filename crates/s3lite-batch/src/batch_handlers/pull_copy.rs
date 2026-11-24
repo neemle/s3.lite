@@ -8,6 +8,7 @@ use crate::{
 };
 use std::time::Duration;
 use anyhow::anyhow;
+use futures::TryFutureExt;
 use crate::s3_client as s3c;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::encrypt;
@@ -109,11 +110,15 @@ async fn authorize_write(&self, options: &ObjectOptions, copied_lock: CopiedLock
     async fn open_source(&self, part_number: i32) -> Result<(s3c::Object, s3c::ObjectInfo)> {
         let source_bucket = &self.replication.source.bucket;
         let mut options = s3c::GetObjectOptions { version_id: self.source.version_id.clone(), part_number, ..Default::default() };
-        options.set_match_e_tag(&self.source.e_tag)?;
-        match self.env.core.get_object(self.env.ctx, source_bucket, &self.source.name, options).await {
-            Ok((reader, info, _)) => Ok((reader, info)),
-            Err(error) => Err(error_resp_to_object_error(error, &[source_bucket, &self.source.name, &self.source.version_id])),
-        }
+        let matched = options.set_match_e_tag(&self.source.e_tag).map(|()| options);
+        futures::future::ready(matched)
+            .and_then(|options| async move {
+                match self.env.core.get_object(self.env.ctx, source_bucket, &self.source.name, options).await {
+                    Ok((reader, info, _)) => Ok((reader, info)),
+                    Err(error) => Err(error_resp_to_object_error(error, &[source_bucket, &self.source.name, &self.source.version_id])),
+                }
+            })
+            .await
     }
 
 async fn copy_single(&self, options: ObjectOptions) -> Result<()> {
