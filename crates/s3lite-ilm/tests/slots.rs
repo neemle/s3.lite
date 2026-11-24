@@ -23,3 +23,11 @@ fn a_slot_that_holds_another_service_panics_when_the_concrete_one_is_asked_for()
     let text = payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|text| text.to_string())).unwrap_or_default();
     assert!(text.contains("the slot holds another type"), "{text}");
 }
+
+#[test]
+fn an_expiry_with_no_expiry_state_to_queue_it_is_not_queued_anywhere() {
+    let app = AppState::new();
+    let event = s3lite_bucket_rules::internal::bucket::lifecycle::Event { action: s3lite_bucket_rules::internal::bucket::lifecycle::DELETE_ACTION, ..Default::default() };
+    s3lite_ilm::apply_expiry_rule(&app.ilm, event, s3lite_ilm::LC_EVENT_SRC_SCANNER, s3lite_types::cmd::ObjectInfo::default());
+    assert!(app.ilm.expiry_state_now().is_none());
+}

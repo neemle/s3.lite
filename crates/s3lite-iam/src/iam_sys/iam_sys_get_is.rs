@@ -53,20 +53,16 @@ impl IAMSys {
             return true;
         }
 
-        // If the credential is temporary, perform STS related checks.
-        let Ok((is_temp, parent_user)) = self.is_temp_user(&args.account_name) else {
+        // The credential decides which kind of policy evaluation applies: a temporary one, a service account, or a regular user.
+        let Ok((user, true)) = self.initialized_store().map(|store| store.get_user(&args.account_name)) else {
             return false;
         };
-        if is_temp {
-            return self.is_allowed_sts(args, &parent_user).await;
+        let credentials = user.credentials;
+        if credentials.is_temp() {
+            return self.is_allowed_sts(args, &credentials.parent_user).await;
         }
-
-        // If the credential is for a service account, perform related check
-        let Ok((is_service_account, parent_user)) = self.is_service_account(&args.account_name) else {
-            return false;
-        };
-        if is_service_account {
-            return self.is_allowed_service_account(args, &parent_user).await;
+        if credentials.is_service_account() {
+            return self.is_allowed_service_account(args, &credentials.parent_user).await;
         }
 
         // Continue with the assumption of a regular user
@@ -99,8 +95,8 @@ impl IAMSys {
 }
 
 impl IAMSys {
-    // The names of the policies that apply to the credential; none when they cannot be determined.
-    pub(super) async fn explicit_deny_policy_names(&self, cred: &auth::Credentials, derived: bool) -> Option<Vec<String>> {
+    // The names of the policies of the credential, as the mappings known to `loader` say; none when they cannot be determined.
+    async fn credential_policy_names(&self, loader: &dyn IamMappingLoader, cred: &auth::Credentials, derived: bool) -> Option<Vec<String>> {
         let name = if derived { &cred.parent_user } else { &cred.access_key };
         let store = self.store();
         let cache = store.rlock();
@@ -112,23 +108,19 @@ impl IAMSys {
             let parsed = arn::parse_text(&role_arn).ok()?;
             return Some(new_mapped_policy(&self.roles_map.read().get(&parsed).cloned().unwrap_or_default()).to_slice());
         }
-        let no_such_policy = IamError::NoSuchPolicy.to_string();
-        let mut names = match cache.policy_db_get(&*store, name, false, false).await {
-            Ok((names, _)) => names,
-            Err(error) if error.to_string() == no_such_policy => Vec::new(),
-            Err(_) => return None,
-        };
-        let groups = match cache.policy_db_get_groups(&*store, !names.is_empty(), &cred.groups).await {
-            Ok(groups) => groups,
-            Err(error) if error.to_string() == no_such_policy => Vec::new(),
-            Err(_) => return None,
-        };
+        let (mut names, _) = cache.policy_db_get(loader, name, false, false).await.ok()?;
+        let groups = cache.policy_db_get_groups(loader, !names.is_empty(), &cred.groups).await.ok()?;
         names.extend(groups);
         if derived && names.is_empty() {
             let (claims, _) = policy::get_policies_from_claims(&cred.claims, &self.iam_policy_claim_name_open_id());
             names = claims.to_slice();
         }
         Some(names)
+    }
+
+    // The names of the policies that apply to the credential; none when they cannot be determined.
+    pub(super) async fn explicit_deny_policy_names(&self, cred: &auth::Credentials, derived: bool) -> Option<Vec<String>> {
+        self.credential_policy_names(&*self.store(), cred, derived).await
     }
 
     pub async fn policy_sets_for_explicit_deny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
@@ -155,26 +147,7 @@ impl IAMSys {
 impl IAMSys {
     // The names of the policies of the credential in the cache; none when the cache cannot say.
     pub(super) async fn unread_tag_policy_names(&self, cred: &auth::Credentials, derived: bool) -> Option<Vec<String>> {
-        let name = if derived { &cred.parent_user } else { &cred.access_key };
-        let store = self.store();
-        let cache = store.rlock();
-        let role_arn = (policy::Args { claims: cred.claims.clone(), ..Default::default() }).get_role_arn();
-        if *name == self.auth.active_cred().read().access_key {
-            return Some(Vec::new());
-        }
-        if derived && !role_arn.is_empty() {
-            let parsed = arn::parse_text(&role_arn).ok()?;
-            return Some(new_mapped_policy(&self.roles_map.read().get(&parsed).cloned().unwrap_or_default()).to_slice());
-        }
-        let loader = UnreadTagMappings { iam_store_sys: store.clone() };
-        let (mut names, _) = cache.policy_db_get(&loader, name, false, false).await.ok()?;
-        let groups = cache.policy_db_get_groups(&loader, !names.is_empty(), &cred.groups).await.ok()?;
-        names.extend(groups);
-        if derived && names.is_empty() {
-            let (claims, _) = policy::get_policies_from_claims(&cred.claims, &self.iam_policy_claim_name_open_id());
-            names = claims.to_slice();
-        }
-        Some(names)
+        self.credential_policy_names(&UnreadTagMappings { iam_store_sys: self.store() }, cred, derived).await
     }
 
     // unreadTagPolicySets selects only this credential's cached policies. Base
