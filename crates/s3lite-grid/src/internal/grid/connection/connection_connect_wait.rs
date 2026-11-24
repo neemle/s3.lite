@@ -116,10 +116,10 @@ impl Connection {
 
 // sendMsg will send
     pub(crate) async fn send_msg(&self, connection: &mut NetConn, mut msg: Message, payload: Option<&dyn Sender>) -> Result<()> {
-        if let Some(payload) = payload {
+        payload.into_iter().for_each(|payload| {
             let pb = payload_buffer(&mut msg, payload.msgsize());
             msg.payload = Some(encoded(payload, pb));
-        }
+        });
         let destination = encode_frame(&msg);
         msg.payload.take().into_iter().for_each(put_byte_buffer);
         self.outgoing_bytes.iter().for_each(|f| f(destination.len() as i64));
