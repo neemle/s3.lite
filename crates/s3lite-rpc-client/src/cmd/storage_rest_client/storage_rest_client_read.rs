@@ -57,10 +57,7 @@ pub(crate) async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: Rea
         for (k, value) in &fields {
             values.set(k, value);
         }
-        let mut resp_body = self.call_get(&ctx, STORAGE_REST_METHOD_READ_VERSION, RestReq::query(values)).await?;
-        let res = decode_msgp_body(&mut resp_body).await; // fi.DecodeMsg(dec)
-        resp_body.drain();
-        res
+        decode_msgp_body(self.call_get(&ctx, STORAGE_REST_METHOD_READ_VERSION, RestReq::query(values)).await?) // fi.DecodeMsg(dec)
     }
 
 // ReadXL - reads all contents of xl.meta of a file.
@@ -82,13 +79,7 @@ pub(crate) async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: Rea
         values.set(STORAGE_REST_VOLUME, &volume);
         values.set(STORAGE_REST_FILE_PATH, &path);
 
-        let mut resp_body = match self.call_get(&ctx, STORAGE_REST_METHOD_READ_XL, RestReq::query(values)).await {
-            Err(error) => return Err(to_storage_err(error)),
-            Ok(value) => value,
-        };
-        let res = decode_msgp_body(&mut resp_body).await; // rf.DecodeMsg(dec)
-        resp_body.drain();
-        res
+        decode_msgp_body(self.call_get(&ctx, STORAGE_REST_METHOD_READ_XL, RestReq::query(values)).await?) // rf.DecodeMsg(dec)
     }
 
 // ReadAll - reads all contents of a file.
@@ -120,10 +111,7 @@ pub(crate) async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: Rea
         values.set(STORAGE_REST_OFFSET, &(offset as isize).to_string());
         values.set(STORAGE_REST_LENGTH, &(length as isize).to_string());
 
-        match self.call_get(&ctx, STORAGE_REST_METHOD_READ_FILE_STREAM, RestReq::query(values)).await {
-            Err(error) => Err(to_storage_err(error)),
-            Ok(resp_body) => Ok(Box::new(resp_body)),
-        }
+        self.call_get(&ctx, STORAGE_REST_METHOD_READ_FILE_STREAM, RestReq::query(values)).await.map(|resp_body| Box::new(resp_body) as Box<dyn AsyncRead + Unpin + Send>)
     }
 
 // ReadFile - reads section of a file.
@@ -138,9 +126,8 @@ pub(crate) async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: Rea
         let (algo, hash) = verifier.map(|bitrot_verifier| (bitrot_verifier.algorithm.string().to_string(), hex::encode(&bitrot_verifier.sum))).unwrap_or_default();
         values.set(STORAGE_REST_BITROT_ALGO, &algo);
         values.set(STORAGE_REST_BITROT_HASH, &hash);
-        let mut resp_body = self.call_get(&ctx, STORAGE_REST_METHOD_READ_FILE, RestReq::query(values)).await?;
-        let (n, error) = read_full(&mut resp_body, buffer).await; // io.ReadFull(respBody, buf)
-        resp_body.drain();
+        let resp_body = self.call_get(&ctx, STORAGE_REST_METHOD_READ_FILE, RestReq::query(values)).await?;
+        let (n, error) = read_full(resp_body, buffer); // io.ReadFull(respBody, buf)
         match error {
             None => Ok(n as i64),
             Some(error) => Err(to_storage_err(error)),
@@ -210,10 +197,7 @@ pub(crate) async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: Rea
         values.set(STORAGE_REST_VOLUME, &volume);
         values.set(STORAGE_REST_TOTAL_VERSIONS, &n.to_string());
 
-        let buffer = match encode_versions(&versions) {
-            Ok(value) => value,
-            Err(err) => return same_err_for_all(n, err),
-        };
+        let buffer = encode_versions(&versions);
         // storageLogIf(ctx, encoder.Flush()) -- Vec<u8> writer cannot fail to flush
 
         let request = RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buffer)), -1);
@@ -222,7 +206,7 @@ pub(crate) async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: Rea
             Err(err) => return same_err_for_all(n, err),
             Ok(value) => value,
         };
-        let d_err_resp = match read_delete_versions_errs(resp_body, n).await {
+        let d_err_resp = match read_delete_versions_errs(resp_body, n) {
             Ok(value) => value,
             Err(errs) => return errs,
         };

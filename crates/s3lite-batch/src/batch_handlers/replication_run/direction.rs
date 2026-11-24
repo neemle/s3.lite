@@ -45,3 +45,7 @@ pub(super) fn judge(self, ctx: &Ctx, error: &Error) -> Verdict {
         Verdict::Fail
     }
 }
+
+#[cfg(test)]
+#[path = "direction_tests.rs"]
+mod direction_tests;

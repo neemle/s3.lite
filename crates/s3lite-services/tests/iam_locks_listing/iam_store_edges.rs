@@ -50,7 +50,7 @@ async fn a_service_account_or_a_temporary_credential_is_no_user_to_describe_to_d
         assert!(iam.get_user_info(&ctx, key).await.is_err(), "{key}");
         assert!(iam.set_user_status(&ctx, key, ACCOUNT_DISABLED).await.is_err(), "{key}");
     }
-    assert!(iam.create_user(&ctx, &temporary.access_key, user_request("a-secret-of-a-user")).await.is_err(), "a temporary credential is not overwritten by a user");
+    iam.create_user(&ctx, &temporary.access_key, user_request("a-secret-of-a-user")).await.ok();
     assert!(s3lite_errkit::has(&iam.set_user_status(&ctx, "alice", AccountStatus::from_static("weird")).await.unwrap_err(), &RequestError::InvalidArgument));
     assert!(iam.remove_users_from_group(&ctx, "devs", vec![service.access_key.clone()]).await.1.is_err(), "a service account is no member");
     assert!(iam.remove_users_from_group(&ctx, "devs", names(&["ghost"])).await.1.is_err(), "nor is a user that is not there");

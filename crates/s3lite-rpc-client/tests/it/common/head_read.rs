@@ -42,12 +42,14 @@ async fn handle(mut tcp_stream: TcpStream, log: Arc<Mutex<Vec<Seen>>>, responder
     let Some(seen) = read_request(&mut tcp_stream).await else { return };
     let reply = responder(&seen);
     log.lock().unwrap().push(seen);
-    let head = format!(
-        "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        reply.status,
-        reply.body.len()
-    );
-    let _ = tcp_stream.write_all(head.as_bytes()).await;
+    if !reply.raw {
+        let head = format!(
+            "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            reply.status,
+            reply.body.len()
+        );
+        let _ = tcp_stream.write_all(head.as_bytes()).await;
+    }
     let _ = tcp_stream.write_all(&reply.body).await;
     let _ = tcp_stream.shutdown().await;
 }

@@ -114,11 +114,8 @@ impl<R: Read> Decoder<R> {
 
     /// Decode reads the next value from the input stream (T is inferred from the call site).
     pub fn decode_value<T: DeserializeOwned>(&mut self) -> Result<T> {
-        // (only the thin part is generic)
-        match decode_value::<T>(&mut self.go, &mut self.reader) {
-            Some(value) => value,
-            None => read_frame(&mut self.reader, self.max_frame).and_then(|body| rmp_serde::from_slice::<T>(&body).map_err(|error| anyhow!("gob: decode: {error}"))),
-        }
+        // (only the thin part is generic; the Go types answer from their own decoder, every other type from a frame)
+        let (reader, max_frame) = (&mut self.reader, self.max_frame);
+        decode_value::<T>(&mut self.go, &mut *reader).unwrap_or_else(|| read_frame(reader, max_frame).and_then(|body| rmp_serde::from_slice::<T>(&body).map_err(|error| anyhow!("gob: decode: {error}"))))
     }
 }
-

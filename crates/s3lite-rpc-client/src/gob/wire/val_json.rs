@@ -3,27 +3,9 @@ use std::io::Read;
 use serde_json::Value;
 use crate::gob::wire::Schema;
 use crate::gob::wire::Val;
-use crate::gob::wire::put_result::{json_bytes, json_fields, json_list, schema_for};
+use crate::gob::wire::put_result::schema_for;
 use crate::gob::wire::Encoder;
 use crate::gob::wire::Decoder;
-
-/// to_val converts the JSON form of a Rust value into a gob value of type `s` (null and missing members are zero).
-pub(crate) fn to_val(schema: &Schema, value: &Value) -> Result<Val> {
-    Ok(match schema {
-        Schema::Int => Val::Int(value.as_i64().unwrap_or(0)),
-        Schema::Uint => Val::Uint(value.as_u64().unwrap_or(0)),
-        Schema::Str => Val::Str(value.as_str().unwrap_or("").to_string()),
-        Schema::Bytes => Val::Bytes(json_bytes(value)),
-        Schema::Slice(element) => Val::List(json_list(element, value)?),
-        Schema::Map(k, element) => Val::Map(map_pairs(k, element, value)?),
-        Schema::Struct(_, f) => Val::Struct(json_fields(f, value)?),
-    })
-}
-
-fn map_pairs(k: &Schema, element: &Schema, value: &Value) -> Result<Vec<(Val, Val)>> {
-    let Some(object) = value.as_object() else { return Ok(Vec::new()) };
-    object.iter().map(|(key, x)| Ok((to_val(k, &Value::String(key.clone()))?, to_val(element, x)?))).collect()
-}
 
 fn zero_json(schema: &Schema) -> Value {
     match schema {
@@ -59,21 +41,19 @@ pub(crate) fn from_val(schema: &Schema, value: &Val) -> Value {
 }
 
 fn map_json(k: &Schema, element: &Schema, map: &[(Val, Val)]) -> Value {
-    Value::Object(map.iter().filter_map(|(key, x)| match from_val(k, key) {
-        Value::String(name) => Some((name, from_val(element, x))),
-        _ => None,
-    }).collect())
+    Value::Object(map.iter().filter_map(|(key, x)| from_val(k, key).as_str().map(|name| (name.to_string(), from_val(element, x)))).collect())
 }
 
-/// encode_value is the gob bytes of `v` when the Rust type is one of the Go types (None otherwise).
+/// encode_value is the gob bytes of `v` when the Rust type is one of the Go types (None otherwise); the JSON form of the
+/// value is made only for those.
 pub(crate) fn encode_value<T: serde::Serialize + ?Sized>(enc: &mut Encoder, item: &T) -> Option<Result<Vec<u8>>> {
     // (only the thin part is generic)
-    encode_json(enc, std::any::type_name::<T>(), serde_json::to_value(item).map_err(|error| anyhow!("gob: encode: {error}")))
+    encode_json(enc, std::any::type_name::<T>(), &|| serde_json::to_value(item).map_err(|error| anyhow!("gob: encode: {error}")))
 }
 
-fn encode_json(enc: &mut Encoder, type_name: &str, json: Result<Value>) -> Option<Result<Vec<u8>>> {
+fn encode_json(enc: &mut Encoder, type_name: &str, json: &dyn Fn() -> Result<Value>) -> Option<Result<Vec<u8>>> {
     let schema = schema_for(type_name)?;
-    Some(json.and_then(|json| to_val(&schema, &json)).and_then(|value| enc.encode(&schema, &value)))
+    Some(json().map(|json| enc.encode(&schema, &json)))
 }
 
 /// decode_value reads the next gob value as `T` when the Rust type is one of the Go types (None otherwise).

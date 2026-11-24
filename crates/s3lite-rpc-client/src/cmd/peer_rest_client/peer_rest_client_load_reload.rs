@@ -3,14 +3,12 @@ use crate::internal::http as xhttp;
 use std::sync::Arc;
 use crate::internal::{grid, rest};
 use crate::admin_types;
-use crate::logging::bug_log_if;
 use s3lite_rpc_proto::cmd::{
     PEER_RESTURL, PEER_REST_GROUP, PEER_REST_LOG_MASK, PEER_REST_METHOD_COMMIT_BINARY,
     PEER_REST_METHOD_VERIFY_BINARY, PEER_REST_RELEASE_INFO, PEER_REST_SHA256_SUM, PEER_REST_START_REBALANCE,
     PEER_REST_UPLOAD_ID, PEER_REST_USER,
 };
 use std::collections::HashMap;
-use s3lite_ctx::Ctx;
 use crate::prelude::Result;
 use tokio::sync::mpsc;
 use s3lite_kernel::domain::kernel::gojson;
@@ -131,13 +129,8 @@ pub(crate) async fn do_trace(&self, ctx: &grid::Ctx, trace_ch: &mpsc::Sender<Vec
             return;
         }
 
-        let payload = match gojson::to_vec(&trace_opts).map_err(anyhow::Error::from) {
-            Ok(value) => value,
-            Err(err) => {
-                bug_log_if(&Ctx::background(), Some(&err), &[]);
-                return;
-            }
-        };
+        // the trace options are plain data: they always serialize
+        let payload = gojson::to_vec(&trace_opts).unwrap_or_default();
 
         let state = as_streamer(&grid_conn).unwrap().new_stream(ctx.clone(), grid::HANDLER_TRACE, &payload).await;
         let mut state = match state {

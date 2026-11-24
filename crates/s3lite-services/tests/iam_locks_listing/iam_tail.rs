@@ -105,6 +105,30 @@ async fn a_user_whose_policy_mapping_cannot_be_read_is_deleted_and_the_failed_cl
 
     let failure = iam.delete_user(&ctx, "alice", true).await.expect_err("the mapping of the user could not be deleted");
 
-    assert!(s3lite_errkit::find::<_, IamCommittedCleanupError>(&failure).is_some(), "{failure:#}");
+    let committed = s3lite_errkit::find::<_, IamCommittedCleanupError>(&failure).expect("the cleanup failed after the commit");
+    assert!(committed.error().starts_with("IAM revocation committed; cleanup failed: "), "{failure:#}");
+    assert!(committed.to_string().contains("cleanup failed"));
     assert!(!iam.get_user(&ctx, "alice").await.1, "the user is gone all the same");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_load_whose_caller_gave_up_ends_with_the_error_of_the_caller_and_keeps_the_cache() {
+    let server = TestServer::start("tail-load-gave-up").await;
+    let iam = server.iam();
+    let ctx = ctx();
+    iam.create_user(&ctx, "alice", user_request("alice-secret-key")).await.unwrap();
+    iam.add_users_to_group(&ctx, "devs", names(&["alice"])).await.unwrap();
+    iam.new_service_account(&ctx, "alice", Vec::new(), NewServiceAccountOpts { access_key: "svc-gave-up".into(), secret_key: "svc-gave-up-secret".into(), ..Default::default() }).await.unwrap();
+    let gone = ctx.child();
+    gone.cancel();
+
+    iam.load(&gone, false).await.ok();
+    let store = iam.store();
+    for user_type in [REG_USER, STS_USER, SVC_USER] {
+        store.load_users(&gone, user_type, &mut std::collections::HashMap::new()).await.ok();
+    }
+    store.load_groups(&gone, &mut std::collections::HashMap::new()).await.ok();
+    store.load_policy_docs(&gone, &mut std::collections::HashMap::new()).await.ok();
+
+    assert!(iam.get_user(&ctx, "alice").await.1, "what was loaded stays");
 }

@@ -4,7 +4,7 @@ use crate::internal::ioutil as xioutil;
 use crate::pkg::net as xnet;
 use std::sync::Arc;
 use crate::internal::{grid, logger, rest};
-use crate::cmd::storage_rest_client::{is_network_error, wait_for_http_response};
+use crate::cmd::storage_rest_client::{StorageRespBody, is_network_error, wait_for_http_response};
 use crate::env::{RpcClientHost, internode_transport};
 use crate::logging::{bug_log_if, peers_log_if};
 use s3lite_rpc_proto::cmd::{
@@ -157,11 +157,12 @@ pub fn new_peer_rest_clients(endpoints: &EndpointServerPools, rpc: Arc<dyn RpcCl
 
 // peerWaitForHTTPResponse feeds the (buffered) peer response body through waitForHTTPResponse and
 // returns the payload bytes that follow the filler bytes.
-pub async fn peer_wait_for_http_response(resp_body: &mut Box<dyn xioutil::IoReadCloser + Send>) -> Result<Vec<u8>> {
-    let mut buffer: Vec<u8> = Vec::new();
-    s3lite_rt::blocking(|| std::io::Read::read_to_end(&mut **resp_body, &mut buffer))?;
-    let mut response = wait_for_http_response(Box::new(std::io::Cursor::new(buffer))).await?;
-    let mut out: Vec<u8> = Vec::new();
-    tokio::io::AsyncReadExt::read_to_end(&mut response, &mut out).await?;
-    Ok(out)
+pub fn peer_wait_for_http_response(resp_body: &mut Box<dyn xioutil::IoReadCloser + Send>) -> Result<Vec<u8>> {
+    s3lite_rt::blocking(|| {
+        let mut buffer: Vec<u8> = Vec::new();
+        std::io::Read::read_to_end(&mut **resp_body, &mut buffer).map(|_| buffer)
+    })
+    .map_err(anyhow::Error::from)
+    .and_then(|buffer| wait_for_http_response(StorageRespBody::new(buffer)))
+    .map(|reader| reader.get_ref()[reader.position() as usize..].to_vec())
 }

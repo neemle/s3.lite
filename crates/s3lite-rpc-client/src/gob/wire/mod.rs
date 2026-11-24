@@ -20,7 +20,7 @@ mod cursor;
 
 pub(crate) use schema::Schema;
 pub(crate) use val::Val;
-pub(crate) use val_json::{decode_value, encode_value, to_val};
+pub(crate) use val_json::{decode_value, encode_value};
 pub(crate) use encoder::Encoder;
 pub use decoder::Decoder;
 

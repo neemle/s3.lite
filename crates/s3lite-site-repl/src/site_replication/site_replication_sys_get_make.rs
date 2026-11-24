@@ -89,7 +89,7 @@ pub async fn validate_idp_settings(&self, peers: &[PeerSiteInfo]) -> Result<()> 
 
 /// Netperf for site-replication net perf
     pub async fn netperf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfResult> {
-        let infos = self.get_cluster_info().await?;
+        let infos = self.cluster_info();
         let node_results = futures::future::join_all(infos.sites.iter().map(|site| self.site_netperf_result(&site.deployment_id, duration))).await;
         Ok(admin_types::SiteNetPerfResult { node_results, ..Default::default() })
     }
@@ -114,23 +114,25 @@ pub async fn validate_idp_settings(&self, peers: &[PeerSiteInfo]) -> Result<()> 
 
 /// GetClusterInfo - returns site replication information.
     pub async fn get_cluster_info(&self) -> Result<admin_types::SiteReplicationInfo> {
+        Ok(self.cluster_info())
+    }
+
+/// The site replication information of this site: empty while site replication is off.
+    pub fn cluster_info(&self) -> admin_types::SiteReplicationInfo {
         let mut info = admin_types::SiteReplicationInfo::default();
         let _g = self.r_lock();
         if !*self.enabled.read() {
-            return Ok(info);
+            return info;
         }
 
         let state = self.state.read();
         info.enabled = true;
         info.name = state.name.clone();
-        info.sites = Vec::with_capacity(state.peers.len());
-        for peer in state.peers.values() {
-            info.sites.push(peer.clone());
-        }
+        info.sites = state.peers.values().cloned().collect();
         info.sites.sort_by(|left, right| left.name.cmp(&right.name));
 
         info.service_account_access_key = state.service_account_access_key.clone();
-        Ok(info)
+        info
     }
 }
 

@@ -6,16 +6,16 @@ use futures::future::BoxFuture;
 use s3lite_services::cmd::PoolDecommissionInfo;
 use s3lite_testkit::drive_faults::Op;
 
-type Layout = fn(&Cluster) -> BoxFuture<'_, ()>;
+pub(crate) type Layout = fn(&Cluster) -> BoxFuture<'_, ()>;
 
-fn suspend(cluster: &Cluster, pool: usize) {
+pub(crate) fn suspend(cluster: &Cluster, pool: usize) {
     let mut meta = cluster.pools().pool_meta.write();
     if let Some(status) = meta.pools.get_mut(pool) {
         status.decommission = Some(PoolDecommissionInfo::default());
     }
 }
 
-fn unsuspend(cluster: &Cluster) {
+pub(crate) fn unsuspend(cluster: &Cluster) {
     for status in cluster.pools().pool_meta.write().pools.iter_mut() {
         status.decommission = None;
     }
@@ -37,7 +37,7 @@ async fn twice_with_two_times(cluster: &Cluster) {
     cluster.put_version(0, "a", V2, 1).await;
 }
 
-const LAYOUTS: [(&str, Layout); 6] = [
+pub(crate) const LAYOUTS: [(&str, Layout); 6] = [
     ("pool 0 suspended", |cluster| Box::pin(async move { suspend(cluster, 0) })),
     ("pool 1 suspended", |cluster| Box::pin(async move { suspend(cluster, 1) })),
     ("versions in both pools", |cluster| Box::pin(versions_in_both(cluster))),
@@ -48,7 +48,7 @@ const LAYOUTS: [(&str, Layout); 6] = [
 
 const SWEPT: [Op; 4] = [Op::ReadXl, Op::ReadVersion, Op::RenameData, Op::DeleteVersion];
 
-async fn prepared(cluster: &Cluster, layout: Layout) {
+pub(crate) async fn prepared(cluster: &Cluster, layout: Layout) {
     unsuspend(cluster);
     set_up(cluster).await;
     layout(cluster).await;
