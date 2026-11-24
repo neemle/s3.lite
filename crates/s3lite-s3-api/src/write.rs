@@ -11,13 +11,13 @@ use s3lite_services::cmd::{
     is_put_action_allowed_caller_with, AuthCtx, PutCaller,
 };
 use s3lite_services::internal::auth;
-use s3lite_services::internal::crypto::{self, Type as _};
+
 use s3lite_services::internal::bucket::encryption as sse;
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::pkg::policy;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_services::internal::bucket::replication;
-use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_ACCESS_DENIED, ERR_INSECURE_SSE_CUSTOMER_REQUEST, ERR_NONE, ERR_REPLICATION_PERMISSION_CHECK_ERROR};
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_ACCESS_DENIED, ERR_NONE, ERR_REPLICATION_PERMISSION_CHECK_ERROR};
 use s3lite_types::reloc::replication::{REPLICA_STATUS, REPLICA_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use std::collections::HashMap;
