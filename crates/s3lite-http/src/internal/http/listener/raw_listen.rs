@@ -18,9 +18,9 @@ pub(crate) fn raw_conn_of(socket: &tokio::net::TcpSocket) -> RawConn {
 // net_ListenConfig_Listen - stand-in for (&net.ListenConfig{Control: control}).Listen(ctx, "tcp", address)
 /// A TCP socket of the family of `address` (nothing is bound or connected yet).
 pub(crate) fn new_socket(address: std::net::SocketAddr) -> std::io::Result<tokio::net::TcpSocket> {
-    let socket = socket2::Socket::new(socket2::Domain::for_address(address), socket2::Type::STREAM, Some(socket2::Protocol::TCP))?;
-    socket.set_nonblocking(true)?;
-    Ok(tokio::net::TcpSocket::from_std_stream(socket.into()))
+    socket2::Socket::new(socket2::Domain::for_address(address), socket2::Type::STREAM, Some(socket2::Protocol::TCP))
+        .and_then(|socket| socket.set_nonblocking(true).map(|()| socket))
+        .map(|socket| tokio::net::TcpSocket::from_std_stream(socket.into()))
 }
 
 pub(crate) async fn net_listen_config_listen(control: &ControlFn, network: &str, address: &str) -> Result<tokio::net::TcpListener> {
@@ -33,21 +33,22 @@ pub(crate) async fn net_listen_config_listen(control: &ControlFn, network: &str,
         ],
         _ => tokio::net::lookup_host(address.to_string()).await?.collect(),
     };
-    let mut last: Option<Error> = None;
+    let mut last: Error = anyhow!("listen {} {}: no suitable address found", network, address);
     for addr in addrs {
-        let bound: Result<tokio::net::TcpListener> = (|| {
-            let sock = new_socket(addr)?;
-            sock.set_reuseaddr(true)?;
-            let _ = control(network, address, raw_conn_of(&sock));
-            sock.bind(addr)?;
-            Ok(sock.listen(1024)?)
-        })();
+        let bound = new_socket(addr)
+            .and_then(|sock| sock.set_reuseaddr(true).map(|()| sock))
+            .map(|sock| {
+                let _ = control(network, address, raw_conn_of(&sock));
+                sock
+            })
+            .and_then(|sock| sock.bind(addr).map(|()| sock))
+            .and_then(|sock| sock.listen(1024));
         match bound {
             Ok(listener) => return Ok(listener),
-            Err(error) => last = Some(error),
+            Err(error) => last = error.into(),
         }
     }
-    Err(last.unwrap_or_else(|| anyhow!("listen {} {}: no suitable address found", network, address)))
+    Err(last)
 }
 
 pub(super) fn idle_timed_out(sleep: &mut Option<std::pin::Pin<Box<tokio::time::Sleep>>>, timeout: Duration, cx: &mut std::task::Context<'_>) -> bool {

@@ -31,7 +31,7 @@ use crate::internal::http::server::ConnStateFn;
 pub(super) struct ServeCfg {
     pub(super) fallback: Fallback,
     pub(super) tls: Option<ServerTls>,
-    pub(super) conn_state: Option<ConnStateFn>,
+    pub(super) conn_state: ConnStateFn,
     pub(super) idle_timeout: Duration,
     pub(super) read_timeout: Duration,
     pub(super) read_header_timeout: Duration,
@@ -47,8 +47,6 @@ pub(super) struct ServeCfg {
 
 impl ServeCfg {
 pub(super) fn state(&self, connection: &dyn std::any::Any, state: ConnState) {
-        if let Some(f) = &self.conn_state {
-            f(connection, state);
-        }
+        (self.conn_state)(connection, state);
     }
 }

@@ -40,14 +40,14 @@ pub struct HttpServer {
 
 impl HttpServer {
 // Serve accepts incoming connections on the Listener l.
-    pub(crate) async fn serve(&self, listener: Arc<HttpListener>, tls_config: Option<ServerTlsConfig>) -> Result<()> {
+    pub(crate) async fn serve(&self, listener: Arc<HttpListener>, tls_config: Option<ServerTlsConfig>, conn_state: ConnStateFn) -> Result<()> {
         let Some(fallback) = self.fallback.clone() else {
             return Err(anyhow!("http: nil Handler"));
         };
         let config = Arc::new(ServeCfg {
             fallback,
             tls: tls_config.as_ref().map(ServerTls::new).transpose()?,
-            conn_state: self.conn_state.clone(),
+            conn_state,
             idle_timeout: self.idle_timeout,
             read_timeout: self.read_timeout,
             read_header_timeout: if self.read_header_timeout.is_zero() { self.read_timeout } else { self.read_header_timeout },

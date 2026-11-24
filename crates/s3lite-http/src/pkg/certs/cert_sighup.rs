@@ -24,30 +24,27 @@ pub fn new_cert_pool() -> CertPool {
 
 /// loadSystemRoots loads the platform root CAs (best effort).
 pub(super) fn load_system_roots() -> Option<CertPool> {
-    let mut pool = new_cert_pool();
-    let mut files: Vec<String> = Vec::new();
-    if let Ok(f) = std::env::var("SSL_CERT_FILE") {
-        files.push(f);
-    }
-    for f in [
-        "/etc/ssl/certs/ca-certificates.crt",                // Debian/Ubuntu/Gentoo etc.
-        "/etc/pki/tls/certs/ca-bundle.crt",                  // Fedora/RHEL 6
-        "/etc/ssl/ca-bundle.pem",                            // OpenSUSE
-        "/etc/pki/tls/cacert.pem",                           // OpenELEC
-        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", // CentOS/RHEL 7
-        "/etc/ssl/cert.pem",                                 // Alpine Linux
-    ] {
-        files.push(f.to_string());
-    }
-    let mut loaded = false;
-    for f in files {
-        if let Ok(data) = std::fs::read(&f)
-            && pool.append_certs_from_pem(&data) {
-                loaded = true;
-                break;
-            }
-    }
-    if loaded { Some(pool) } else { None }
+    let mut files: Vec<String> = s3lite_kernel::pkg::envname::var("SSL_CERT_FILE").into_iter().collect();
+    files.extend(
+        [
+            "/etc/ssl/certs/ca-certificates.crt",                // Debian/Ubuntu/Gentoo etc.
+            "/etc/pki/tls/certs/ca-bundle.crt",                  // Fedora/RHEL 6
+            "/etc/ssl/ca-bundle.pem",                            // OpenSUSE
+            "/etc/pki/tls/cacert.pem",                           // OpenELEC
+            "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", // CentOS/RHEL 7
+            "/etc/ssl/cert.pem",                                 // Alpine Linux
+        ]
+        .map(String::from),
+    );
+    load_roots_from(&files)
+}
+
+/// The pool of the first of the files that holds a certificate.
+pub(super) fn load_roots_from(files: &[String]) -> Option<CertPool> {
+    files.iter().find_map(|file| {
+        let mut pool = new_cert_pool();
+        std::fs::read(file).ok().filter(|data| pool.append_certs_from_pem(data)).map(|_| pool)
+    })
 }
 
 /// GetRootCAs - returns all the root CAs into certPool: `path` is a PEM file or a directory of PEM files
@@ -58,58 +55,53 @@ pub fn get_root_c_as(certs_c_as_dir: &str) -> Result<CertPool> {
     // Open the file path and check whether its a regular file or a directory.
     let meta = match std::fs::metadata(certs_c_as_dir) {
         Ok(metadata) => metadata,
-        Err(ioe) => match ioe.kind() {
-            // Return success if CA's directory is missing.
-            std::io::ErrorKind::NotFound => return Ok(root_c_as),
-            // Return success if CA's directory is not accessible.
-            std::io::ErrorKind::PermissionDenied => return Ok(root_c_as),
-            _ => return Err(anyhow::Error::new(ioe)),
-        },
+        // Return success if CA's directory is missing or not accessible.
+        Err(ioe) if matches!(ioe.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied) => return Ok(root_c_as),
+        Err(ioe) => return Err(anyhow::Error::new(ioe)),
     };
 
     // In case of a file add it to the root CAs.
     if !meta.is_dir() {
-        let bytes = std::fs::read(certs_c_as_dir)?;
-        if !root_c_as.append_certs_from_pem(&bytes) {
-            return Err(anyhow!("cert: {:?} does not contain a valid X.509 PEM-encoded certificate", certs_c_as_dir));
-        }
-        return Ok(root_c_as);
+        return std::fs::read(certs_c_as_dir).map_err(anyhow::Error::from).and_then(|bytes| {
+            if root_c_as.append_certs_from_pem(&bytes) {
+                Ok(root_c_as)
+            } else {
+                Err(anyhow!("cert: {:?} does not contain a valid X.509 PEM-encoded certificate", certs_c_as_dir))
+            }
+        });
     }
 
     // Otherwise iterate over the files in the directory and add each on to the root CAs.
-    let fis = read_dir(certs_c_as_dir)?;
-    for file_info in fis {
-        let ca_cert = match std::fs::read(std::path::Path::new(certs_c_as_dir).join(&file_info)) {
-            Ok(bytes) => bytes,
-            Err(_) => {
-                // ignore files which are not readable.
-                continue;
+    read_dir(certs_c_as_dir).map(|names| {
+        for name in names {
+            // ignore files which are not readable.
+            if let Ok(ca_cert) = std::fs::read(std::path::Path::new(certs_c_as_dir).join(&name)) {
+                root_c_as.append_certs_from_pem(&ca_cert);
             }
-        };
-        root_c_as.append_certs_from_pem(&ca_cert);
-    }
-
-    Ok(root_c_as)
+        }
+        root_c_as
+    })
 }
 
 /// readDir - returns the (sorted) names of all entries of the directory (directories get a trailing '/').
 pub(super) fn read_dir(dirname: &str) -> Result<Vec<String>> {
-    let mut names = Vec::new();
-    for entry in std::fs::read_dir(dirname)? {
-        let entry = entry?;
+    let described = |entry: std::fs::DirEntry| {
         let mut name = entry.file_name().to_string_lossy().to_string();
-        let is_dir = match entry.file_type() {
-            Ok(file_type) if file_type.is_symlink() => std::fs::metadata(entry.path()).map(|metadata| metadata.is_dir()).unwrap_or(false),
-            Ok(file_type) => file_type.is_dir(),
-            Err(_) => false,
-        };
+        let is_dir = entry.file_type().is_ok_and(|file_type| {
+            if file_type.is_symlink() { std::fs::metadata(entry.path()).is_ok_and(|metadata| metadata.is_dir()) } else { file_type.is_dir() }
+        });
         if is_dir {
             name.push('/');
         }
-        names.push(name);
-    }
-    names.sort();
-    Ok(names)
+        name
+    };
+    std::fs::read_dir(dirname)
+        .and_then(|entries| entries.map(|entry| entry.map(described)).collect::<std::io::Result<Vec<String>>>())
+        .map(|mut names| {
+            names.sort();
+            names
+        })
+        .map_err(Into::into)
 }
 
 pub(super) async fn recv_sig(stream: &mut Option<SigStream>) {
@@ -142,12 +134,20 @@ pub(super) fn spawn_reloader(
     sig: Option<i32>,
     reload: Arc<dyn Fn() + Send + Sync>,
 ) {
+    spawn_reloader_ticking(token, interval, sig, reload, Duration::from_millis(500));
+}
+
+/// The reloader that looks at its interval every `tick`.
+pub(super) fn spawn_reloader_ticking(
+    token: CancellationToken,
+    interval: Option<Arc<dyn Fn() -> Duration + Send + Sync>>,
+    sig: Option<i32>,
+    reload: Arc<dyn Fn() + Send + Sync>,
+    tick: Duration,
+) {
     std::thread::spawn(move || {
-        let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-            Ok(rt) => rt,
-            Err(_) => return,
-        };
-        rt.block_on(async move {
+        // a runtime that cannot be built leaves the reloader without a thread to run on, nothing else
+        let _ = tokio::runtime::Builder::new_current_thread().enable_all().build().map(|rt| rt.block_on(async move {
             let mut sigs: Option<SigStream> =
                 sig.and_then(|signal| tokio::signal::unix::signal(tokio::signal::unix::SignalKind::from_raw(signal)).ok());
             mark_sighup_reload(sig, sigs.is_some());
@@ -155,7 +155,7 @@ pub(super) fn spawn_reloader(
             loop {
                 tokio::select! {
                     _ = token.cancelled() => return,
-                    _ = tokio::time::sleep(Duration::from_millis(500)) => {
+                    _ = tokio::time::sleep(tick) => {
                         if let Some(f) = &interval {
                             let duration = f();
                             if duration > Duration::ZERO && last.elapsed() >= duration {
@@ -170,7 +170,7 @@ pub(super) fn spawn_reloader(
                     }
                 }
             }
-        });
+        }));
     });
 }
 
@@ -235,3 +235,6 @@ pub(super) fn verify_hostname(der: &[u8], host: &str) -> bool {
         Err(_) => false,
     }
 }
+
+#[cfg(test)]
+mod tests;

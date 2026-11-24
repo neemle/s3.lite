@@ -25,3 +25,6 @@ impl AcceptResult {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

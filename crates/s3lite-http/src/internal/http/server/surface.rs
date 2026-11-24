@@ -257,3 +257,6 @@ pub(super) async fn serve_surface(call: SurfaceCall, req: hyper::Request<hyper::
     };
     guarded(resp, guard, end)
 }
+
+#[cfg(test)]
+mod tests;
