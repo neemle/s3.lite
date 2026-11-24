@@ -28,6 +28,7 @@ mod delete_run;
 mod resync_ctl;
 mod object_run;
 mod pool_ops;
+mod robust;
 mod unreadable;
 mod mrf_heal;
 mod creation;
