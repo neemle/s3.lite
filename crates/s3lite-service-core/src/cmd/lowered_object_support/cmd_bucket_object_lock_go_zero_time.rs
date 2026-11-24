@@ -11,7 +11,7 @@ use s3lite_bucket_rules::internal::bucket::versioning;
 // fail-closed so delete handlers never fall back to unversioned/unlocked
 // defaults when bucket metadata cannot be read.
 pub async fn check_bucket_delete_metadata(buckets: &BucketsState, bucket_name: &str) -> Result<(Option<Arc<versioning::Versioning>>, objectlock::Retention)> {
-    let versioning = Some(Arc::new(buckets.bucket_versioning_sys.get_value(bucket_name).await?));
-    let retention_config = buckets.bucket_object_lock_sys.get_value(bucket_name).await?;
-    Ok((versioning, retention_config))
+    let versioning = buckets.bucket_versioning_sys.get_value(bucket_name).await;
+    let retention_config = buckets.bucket_object_lock_sys.get_value(bucket_name).await;
+    versioning.and_then(|versioning| retention_config.map(|retention| (Some(Arc::new(versioning)), retention)))
 }

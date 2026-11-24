@@ -202,3 +202,15 @@ async fn the_options_of_a_request_with_a_flag_that_is_no_flag_are_not_made() {
     let head = ReqHead::new(&::http::Method::GET, &"/b/o".parse::<::http::Uri>().unwrap(), &map, "10.0.0.1:1234", false);
     assert!(get_opts(&app().buckets, &Ctx::background(), &head, "b", "o").await.is_err());
 }
+
+#[test]
+fn an_expiry_configuration_that_is_no_base64_or_no_lifecycle_is_not_merged() {
+    use base64::Engine;
+    let metadata = BucketMetadata::default();
+    let now = s3lite_time::Timestamp::now();
+    assert!(merge_expiry_with_lc_config("bucket", &metadata, Some("%%% not base64"), now).is_err());
+    let garbage = base64::engine::general_purpose::STANDARD.encode("this is no lifecycle");
+    assert!(merge_expiry_with_lc_config("bucket", &metadata, Some(&garbage), now).is_err());
+    assert!(merge_expiry_with_lc_config("bucket", &BucketMetadata { lifecycle_config_xml: b"this is no lifecycle".to_vec(), ..Default::default() }, None, now).is_err());
+    assert!(merge_expiry_with_lc_config("bucket", &metadata, None, now).unwrap().is_empty(), "no rules at all");
+}
