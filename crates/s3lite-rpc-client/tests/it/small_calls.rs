@@ -129,3 +129,13 @@ async fn a_lock_client_is_connected_when_the_lock_grid_knows_the_host_of_its_end
     assert!(newlock_rest_client(unknown, &host).connection.is_none());
     grid.cleanup();
 }
+
+#[tokio::test(start_paused = true)]
+async fn after_a_stream_ended_the_retry_waits_five_seconds_unless_the_context_is_done() {
+    let before = tokio::time::Instant::now();
+    assert!(pause_before_retry(&Ctx::background()).await, "the retry follows");
+    assert_eq!(before.elapsed(), std::time::Duration::from_secs(5));
+    let done = Ctx::background().child();
+    done.cancel();
+    assert!(!pause_before_retry(&done).await, "a context that is done ends the retries");
+}

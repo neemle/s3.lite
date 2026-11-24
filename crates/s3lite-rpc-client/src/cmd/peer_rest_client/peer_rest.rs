@@ -105,7 +105,7 @@ pub fn new_peer_rest_client(peer: &xnet::Host, grid_host: &str, host: Arc<dyn Rp
 
 // After a stream ended: false when the context is done, else (there was error in the REST request) the retry comes after
 // sometime as probably the peer is down.
-pub(super) async fn pause_before_retry(ctx: &grid::Ctx) -> bool {
+pub async fn pause_before_retry(ctx: &grid::Ctx) -> bool {
     if ctx.is_cancelled() {
         return false;
     }
