@@ -48,11 +48,6 @@ pub(super) async fn add_pool(&mut self, index: usize, endpoints: &PoolEndpoints)
         }).await?;
         self.server_pools.push(pool);
 
-        // NOTE: Go compares a 16 byte slice against an empty slice here, which is never equal.
-        if !self.deployment_id.is_empty() && self.deployment_id_bytes[..] == b""[..] {
-            self.deployment_id_bytes = *uuid::Uuid::parse_str(&self.deployment_id).unwrap().as_bytes();
-        }
-
         self.local_drives.extend(storage_disks.iter().flatten().filter(|storage_disk| storage_disk.is_local()).cloned());
         Ok(())
     }

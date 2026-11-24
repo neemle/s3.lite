@@ -119,8 +119,9 @@ async fn the_healing_of_the_iam_of_a_site_whose_peer_is_down_survives_the_loss_o
 
 /// The bucket forgets its metadata file on every drive: the bucket is there, and nothing records when it was created.
 fn forget_metadata(site: &SiteNode, bucket: &str) {
+    let meta = site.server.app.cells.rt.sys_dirs().meta().to_string();
     for path in site.server.app.cells.rt.endpoints.read().local_disks_paths() {
-        let _ = std::fs::remove_file(std::path::Path::new(&path).join(".minio.sys").join("buckets").join(bucket).join(".metadata.bin"));
+        let _ = std::fs::remove_file(std::path::Path::new(&path).join(&meta).join("buckets").join(bucket).join(".metadata.bin"));
     }
 }
 

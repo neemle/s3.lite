@@ -133,22 +133,28 @@ async fn hadoop_probe(&self) -> Result<Option<ListObjectsInfo>> {
         Ok(None)
     }
 
+// The success marker of a directory. A marker that is the latest version answers with an error that carries it: the marker
+    // is what the error tells, and nothing at all when the read failed for another reason.
+    async fn success_marker(&self, object: &str) -> ObjectInfo {
+        let read = self.pools.get_object_info(self.ctx, self.args.bucket, object, ObjectOptions { no_lock: true, ..Default::default() }).await;
+        read.unwrap_or_else(|err| object_info_of_err(&err).unwrap_or_default())
+    }
+
 // Lists the directory recursively, including delete markers.
     async fn list_directory(&self) -> Result<ListObjectsInfo> {
-        let bucket = self.args.bucket;
         let mut page = self.list_page(self.options.clone(), self.args.max_keys).await?;
         if !page.objects.is_empty() {
             return Ok(page);
         }
         let mut prefixes: Vec<String> = Vec::new();
         for prefix in page.prefixes.iter() {
-            let marker = self.pools.get_object_info(self.ctx, bucket, &path_join(&[prefix, "_SUCCESS"]), ObjectOptions { no_lock: true, ..Default::default() }).await.unwrap_or_default();
+            let marker = self.success_marker(&path_join(&[prefix, "_SUCCESS"])).await;
             if !(marker.is_latest && marker.delete_marker) {
                 prefixes.push(prefix.clone());
             }
         }
         if !prefixes.is_empty() {
-            let marker = self.pools.get_object_info(self.ctx, bucket, &path_join(&[&self.options.prefix, "_SUCCESS"]), ObjectOptions { no_lock: true, ..Default::default() }).await.unwrap_or_default();
+            let marker = self.success_marker(&path_join(&[&self.options.prefix, "_SUCCESS"])).await;
             if marker.is_latest && marker.delete_marker {
                 return Ok(ListObjectsInfo::default());
             }

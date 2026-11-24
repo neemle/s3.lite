@@ -253,3 +253,17 @@ fn the_stats_of_a_status_request_keep_the_entities_with_a_mismatch_or_the_one_as
     cors_replication::collect_status_stats(&mut info, &sinfo, &asked);
     assert_eq!(info.user_stats.len(), 1);
 }
+
+#[test]
+fn the_event_of_a_configuration_file_carries_the_payload_under_the_field_of_its_kind_and_a_file_of_no_kind_carries_none() {
+    use crate::{BUCKET_VERSIONING_CONFIG, BucketConfigState};
+    let state = BucketConfigState { data: b"<VersioningConfiguration/>".to_vec(), at: at(7), ..Default::default() };
+    let versioning = crate::new_bucket_config_replication_event("photos", BUCKET_VERSIONING_CONFIG, &state);
+    assert_eq!(versioning.type_, admin_types::SR_BUCKET_META_TYPE_VERSION_CONFIG);
+    assert_eq!(versioning.versioning, Some(b64("<VersioningConfiguration/>")));
+    assert_eq!(versioning.updated_at, at(7));
+
+    let unknown = crate::new_bucket_config_replication_event("photos", "unknown.xml", &state);
+    assert!(unknown.type_.is_empty() && unknown.versioning.is_none() && unknown.tags.is_none());
+    assert_eq!((unknown.bucket.as_str(), unknown.updated_at), ("photos", at(7)));
+}

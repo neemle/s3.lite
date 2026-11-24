@@ -31,3 +31,8 @@ mod heal_config_more;
 mod heal_iam_temp;
 mod gap_batch;
 mod gap_batch2;
+mod heal_routine;
+mod bad_endpoints;
+mod missing_bucket;
+mod openid_site;
+mod equal_sites;

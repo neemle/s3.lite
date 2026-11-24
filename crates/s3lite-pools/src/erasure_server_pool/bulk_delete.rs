@@ -178,9 +178,6 @@ fn decode_names(&mut self) {
 
 // Puts the object with the markers or the data deletes, or fails it.
     async fn classify(&mut self, position: usize, ilm: &mut HashMap<String, LifecycleAllPools>, markers: &mut PoolBatch, data: &mut DataDeletes) {
-        if self.errs[position].is_some() {
-            return;
-        }
         let object = self.objects[position].clone();
         let protection = match self.approve_ilm_expiry(&object, ilm).await {
             Ok(protection) => protection,

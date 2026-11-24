@@ -104,3 +104,12 @@ async fn a_local_bucket_deletion_that_the_object_layer_refuses_is_named() {
     let error = system(&first).heal_bucket(&first.server.objects(), "photos", &info).await.unwrap_err();
     assert!(error.to_string().contains("error healing bucket"), "the drives of the site refuse the deletion: {error}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_this_site_misses_is_made_here_and_the_replication_that_needs_the_bucket_of_the_peer_fails_without_it() {
+    let Linked { first, second, .. } = linked("cov3-heal-local-missing").await;
+    let info = status("photos", &[(&first, Report::live(10).has(false)), (&second, Report::live(20))]);
+    let healed = system(&first).heal_bucket(&first.server.objects(), "photos", &info).await;
+    assert!(healed.is_err(), "the peer has no bucket to replicate to: {healed:?}");
+    assert!(first.server.objects().get_bucket_info(&s3lite_ctx::Ctx::background(), "photos", Default::default()).await.is_ok(), "the bucket is made here first");
+}

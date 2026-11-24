@@ -57,7 +57,6 @@ fn the_drives_that_lag_behind_the_common_counter_are_left_out_of_the_listing() {
 }
 
 #[test]
-#[ignore = "bug of the common value: a value that most drives report but that is smaller than another reported value is lost when the map is walked in that order, so the result changes from run to run"]
 fn the_value_that_most_drives_report_is_the_common_one_whatever_the_order_of_the_values() {
     // three drives report 5 writes and one reports 7: every run must choose 5 (the map of the counts is walked in a different order each time)
     for _ in 0..200 {

@@ -100,7 +100,7 @@ async fn rewrite_on_every_drive(set: &DriveSet, object: &str, change: impl Fn(us
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_object_whose_metadata_was_edited_by_hand_is_refused_and_one_whose_drives_disagree_has_no_quorum() {
     let set = DriveSet::start("sa-edited").await;
-    for object in ["wrong-distribution", "wrong-index", "disagreeing", "healthy"] {
+    for object in ["wrong-distribution", "short-layout", "wrong-index", "disagreeing", "healthy"] {
         set.put(BUCKET, object, b"data").await.expect("object");
     }
     // a layout of two drives that is valid in itself, on a set of four
@@ -111,9 +111,17 @@ async fn an_object_whose_metadata_was_edited_by_hand_is_refused_and_one_whose_dr
         info.erasure.distribution = vec![1, 2];
     })
     .await;
+    // a layout of three drives that is valid in itself too: every check of the metadata passes and the distribution is too short
+    rewrite_on_every_drive(&set, "short-layout", |_, info| {
+        info.erasure.data_blocks = 2;
+        info.erasure.parity_blocks = 1;
+        info.erasure.index = 1;
+        info.erasure.distribution = vec![1, 2, 3];
+    })
+    .await;
     rewrite_on_every_drive(&set, "wrong-index", |_, info| info.erasure.index = 0).await;
     rewrite_on_every_drive(&set, "disagreeing", |index, info| info.mod_time = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000 + index as i64, 0)).await;
-    for object in ["wrong-distribution", "wrong-index", "disagreeing", "healthy"] {
+    for object in ["wrong-distribution", "short-layout", "wrong-index", "disagreeing", "healthy"] {
         calls_on(&set, object).await;
     }
 }
