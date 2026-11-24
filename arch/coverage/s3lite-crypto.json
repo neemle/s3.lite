@@ -3,22 +3,22 @@
  "crate": "s3lite-crypto",
  "gate": 100,
  "lines": {
-  "covered": 1548,
+  "covered": 1554,
   "total": 1554,
-  "percent": 99.6139,
-  "uncovered": 6
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 290,
+  "covered": 293,
   "total": 293,
-  "percent": 98.9761,
-  "uncovered": 3
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 2104,
+  "covered": 2113,
   "total": 2113,
-  "percent": 99.5741,
-  "uncovered": 9
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 290,
@@ -142,9 +142,9 @@
    "branches": [12, 12]
   },
   "crates/s3lite-crypto/src/internal/kms/kms/latency_by_nanoseconds.rs": {
-   "lines": [4, 10],
-   "functions": [2, 5],
-   "regions": [6, 15],
+   "lines": [10, 10],
+   "functions": [5, 5],
+   "regions": [15, 15],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/kms/secret_key/b64vec.rs": {
@@ -192,8 +192,8 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "unwrap_expect": 10,
+ "tool": "cargo-llvm-cov 0.9.1 --branch",
+ "mode": "pkg-own-tests",
  "measured": "2026-11-24"
 }

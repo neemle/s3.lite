@@ -186,3 +186,18 @@ async fn metrics_count_server_errors_as_failures_and_everything_else_as_defined_
     let metrics = k.metrics().await.unwrap();
     assert_eq!((metrics.req_ok, metrics.req_err, metrics.req_fail), (0, 2, 1));
 }
+
+#[test]
+fn metrics_keep_the_latency_bounds_as_nanosecond_strings() {
+    use std::time::Duration;
+    let mut metrics = kms::Metrics { req_ok: 3, ..Default::default() };
+    metrics.latency.insert(Duration::from_millis(5), 2);
+    let text = serde_json::to_string(&metrics).unwrap();
+    assert!(text.contains(r#""kms_resp_time":{"5000000":2}"#), "{text}");
+    let back: kms::Metrics = serde_json::from_str(&text).unwrap();
+    assert_eq!((back.req_ok, back.latency.get(&Duration::from_millis(5))), (3, Some(&2)));
+    let bound = r#"{"kms_req_success":0,"kms_req_error":0,"kms_req_failure":0,"kms_resp_time":{"soon":1}}"#;
+    assert!(serde_json::from_str::<kms::Metrics>(bound).is_err(), "a bound that is no number of nanoseconds");
+    let shape = r#"{"kms_req_success":0,"kms_req_error":0,"kms_req_failure":0,"kms_resp_time":[1]}"#;
+    assert!(serde_json::from_str::<kms::Metrics>(shape).is_err(), "a histogram that is no map");
+}
