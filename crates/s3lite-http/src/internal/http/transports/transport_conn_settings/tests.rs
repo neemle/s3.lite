@@ -81,6 +81,7 @@ async fn tunnel_proxy(answer: &'static str) -> std::net::SocketAddr {
 
 #[tokio::test]
 async fn an_https_target_is_reached_through_a_connect_tunnel_and_a_refused_tunnel_is_an_error() {
+    install_provider();
     let address = tunnel_proxy("HTTP/1.1 200 Connection established\r\n\r\n").await;
     let connected = settings(Some(format!("http://{address}")), Duration::from_secs(10)).connect("https://node2:443/".parse().unwrap()).await.unwrap();
     assert!(!connected.via_proxy && !connected.negotiated_h2);
@@ -127,6 +128,7 @@ async fn a_plain_target_is_dialed_directly_and_a_loopback_target_never_goes_thro
 
 #[tokio::test]
 async fn a_server_that_picks_http2_by_alpn_is_noted() {
+    install_provider();
     let (server, address) = listener().await;
     tokio::spawn(async move {
         let (tcp, _) = server.accept().await.unwrap();
@@ -153,4 +155,9 @@ async fn a_host_that_is_no_server_name_cannot_be_handshaken() {
     let (client, _server) = tokio::io::duplex(64);
     let error = settings(None, Duration::ZERO).handshake("not a name", Box::new(client)).await.err().unwrap();
     assert!(error.to_string().starts_with("tls: invalid server name \"not a name\""), "{error}");
+}
+
+/// Several providers are built into a process of the whole workspace: the one the tests use is named once.
+fn install_provider() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }

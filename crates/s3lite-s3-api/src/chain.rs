@@ -1,6 +1,7 @@
 //! The reader chain of the write pipeline: the hash reader, the S2 compressor and the encryptor wrap each other as blocking
 //! `Read`s; the chain keeps the ETag source (`etag::Tagger`) of the innermost content reader so the object layer reports the
 //! MD5 of the client's bytes whatever sits between.
+use crate::sure::sure;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_rt::io;
 use s3lite_services::internal::{crypto, etag, hash};
@@ -103,5 +104,5 @@ impl Drop for CloseGuard {
 /// The hash reader over `source`. The digests it is given (the Content-MD5 and the payload hash) were checked with the request,
 /// and the sizes of the stages of a write agree, so it cannot refuse them.
 pub(crate) fn hash_reader(ctx: &Ctx, source: Box<dyn hash::AnyReader>, options: hash::Options) -> hash::Reader {
-    hash::new_reader(ctx, source, options).expect("the digests and sizes of a write were checked before its reader is made")
+    sure(hash::new_reader(ctx, source, options))
 }

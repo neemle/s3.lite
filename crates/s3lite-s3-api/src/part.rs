@@ -1,6 +1,7 @@
 //! UploadPart: one part of a multipart upload through the same compress / hash / encrypt chain as PutObject. The upload
 //! decides the treatment (its metadata says whether the object is compressed or encrypted); the client may only add the
 //! SSE-C key.
+use crate::sure::sure;
 use s3lite_services::cmd::ReqHead;
 use http::HeaderMap;
 use crate::chain::{ArcHashRead, Chain};
@@ -137,13 +138,13 @@ impl PartJob {
         };
         let nonce = part_nonce(&self.upload_id, self.part_id);
         let config = sio::Config { key: part_key.to_vec(), nonce: Some(nonce), ..Default::default() };
-        let reader: Box<dyn std::io::Read + Send> = sio::encrypt_reader(plain, config).expect("the key of an object has the size the cipher takes");
+        let reader: Box<dyn std::io::Read + Send> = sure(sio::encrypt_reader(plain, config));
         let sealed = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
         let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
         let encrypted = crate::chain::hash_reader(&self.w.cx.ctx, stream, hash::Options { size: sealed, actual_size: pipe.actual, ..Default::default() });
         encrypted.add_checksum(&self.w.head.headers, Some(self.trailers.clone()), true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
         pipe.hash = Arc::new(encrypted);
-        pipe.preader.with_encryption(pipe.hash.clone(), key).expect("the reader of a write is made before it is encrypted");
+        sure(pipe.preader.with_encryption(pipe.hash.clone(), key));
         self.opts.encrypt_fn = Some(metadata_encrypter(key.clone()));
         Ok(())
     }
