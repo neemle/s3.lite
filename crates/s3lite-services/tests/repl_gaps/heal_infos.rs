@@ -124,6 +124,29 @@ async fn a_delete_or_a_purge_of_any_status_is_queued_when_it_is_due_and_dropped_
         let info = enqueue_replication_heal_in(app, &ctx, case, rcfg.clone(), 0).await;
         assert_eq!(info.bucket, SOURCE);
     }
+    // a reset of the target asks for the marker once more, whatever it was done with before
+    let in_a_day = s3lite_time::Timestamp(chrono::Utc::now() + chrono::Duration::days(1));
+    let target = admin_types::BucketTarget { arn: arn.clone(), reset_id: "reset-1".to_string(), reset_before_date: in_a_day, ..Default::default() };
+    let reset = ReplicationConfig { remotes: Some(admin_types::BucketTargets { targets: vec![target], ..Default::default() }), ..rcfg.clone() };
+    for status in ["COMPLETED", "REPLICA", ""] {
+        let mut marker = version(&replication, "marker");
+        marker.delete_marker = true;
+        marker.replication_status = bucket_replication::StatusType(status.to_string());
+        marker.replication_status_internal = if status.is_empty() { String::new() } else { format!("{arn}={status};") };
+        assert_eq!(enqueue_replication_heal_in(app, &ctx, marker, reset.clone(), 0).await.bucket, SOURCE);
+    }
+    let mut finished = version(&replication, "purged");
+    finished.replication_status = bucket_replication::StatusType(String::new());
+    finished.replication_status_internal = String::new();
+    finished.version_purge_status = bucket_replication::VersionPurgeStatusType("COMPLETE".to_string());
+    finished.version_purge_status_internal = format!("{arn}=COMPLETE;");
+    assert_eq!(enqueue_replication_heal_in(app, &ctx, finished, rcfg.clone(), 0).await.bucket, SOURCE);
+    let mut completed_purge = version(&replication, "purged");
+    completed_purge.replication_status = bucket_replication::COMPLETED.clone();
+    completed_purge.replication_status_internal = format!("{arn}=COMPLETED;");
+    completed_purge.version_purge_status = bucket_replication::VERSION_PURGE_PENDING.clone();
+    completed_purge.version_purge_status_internal = format!("{arn}=PENDING;");
+    assert_eq!(enqueue_replication_heal_in(app, &ctx, completed_purge, rcfg.clone(), 0).await.bucket, SOURCE);
     let mut queued = 0;
     while tasks.try_recv().is_ok() {
         queued += 1;

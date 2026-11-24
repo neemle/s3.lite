@@ -99,6 +99,8 @@ async fn a_delete_for_other_targets_a_target_nobody_holds_and_a_delete_without_a
 
     let mut declined = task.clone();
     declined.deleted_object.replication_state.replicate_decision_str = format!("{}=\"false;false;{};id\"", replication.arn, replication.arn);
+    let (parsed, error) = parse_replicate_decision(&Ctx::background(), SOURCE, &declined.deleted_object.replication_state.replicate_decision_str);
+    assert!(error.is_none() && parsed.targets_map.values().all(|target| !target.replicate), "{error:?}");
     assert!(run(&replication, declined).await.targets.is_empty(), "the decision refuses the target");
 
     let mut without_marker = task;

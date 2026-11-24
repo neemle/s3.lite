@@ -258,7 +258,8 @@ async fn a_heal_run_after_a_failed_one_goes_on_after_the_object_it_reached_and_a
     for name in ["a", "b", "c"] {
         replication.server.put_object(SOURCE, name, DATA).await;
     }
-    let purged = replication.server.put_object(SOURCE, "d", DATA).await;
+    let versioned = ObjectOptions { versioned: true, ..Default::default() };
+    let purged = replication.server.put_object_with(SOURCE, "d", DATA, versioned).await.expect("a version");
     let decision = crate::bed::decision_for(&replication.server, "d").await;
     let state = ReplicationState {
         version_purge_status_internal: format!("{}=PENDING;", replication.arn),
@@ -278,4 +279,31 @@ async fn a_heal_run_after_a_failed_one_goes_on_after_the_object_it_reached_and_a
 
 fn options_of(id: &str, arn: &str) -> ResyncOpts {
     options(SOURCE, arn, id)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_run_stopped_while_a_worker_is_stuck_hands_out_nothing_more() {
+    let replication = Replication::start("rs-run-stuck").await;
+    let (app, pool, ctx, objects) = (replication.server.app, pool_of(&replication), Ctx::background(), replication.server.objects());
+    // more objects than the queue of a worker holds, all for the same worker of the run
+    let names: Vec<String> = (0..).map(|index| format!("w0-{index:05}")).filter(|name| xxhash_rust::xxh3::xxh3_64(format!("{SOURCE}{name}").as_bytes()) % 10 == 0).take(150).collect();
+    for name in &names {
+        replication.server.put_object(SOURCE, name, DATA).await;
+    }
+    // the worker waits for the lock of the first object, which is held here
+    let first = names.iter().min().expect("names").clone();
+    let lock = objects.new_ns_lock(SOURCE, &[&format!("/[replicate]/{first}")]);
+    let held = lock.get_lock(&ctx, &app.infra.operation_timeout).await.expect("the lock of the first object");
+    let run = options(SOURCE, &replication.arn, "stuck");
+    announce(&pool, &run, RESYNC_PENDING);
+    let running = {
+        let (pool, objects, run, ctx) = (pool.clone(), objects.clone(), run.clone(), ctx.clone());
+        tokio::spawn(async move { pool.resyncer.resync_bucket(&ctx, objects, false, run).await })
+    };
+    eventually("the run started", || status_of(&pool, &run) == Some(RESYNC_STARTED)).await;
+    // the hand out of 150 objects to a queue of 100 comes to a stop long before the lock times out
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    pool.resyncer.cancel_resyncs.lock().values().for_each(|cancel| cancel.cancel());
+    tokio::time::timeout(Duration::from_secs(120), running).await.expect("the run ends").expect("without a panic");
+    lock.unlock_exclusive(held);
 }
