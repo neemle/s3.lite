@@ -3,10 +3,10 @@
  "crate": "s3lite-objects",
  "gate": null,
  "lines": {
-  "covered": 4721,
+  "covered": 4717,
   "total": 5058,
-  "percent": 93.3373,
-  "uncovered": 337
+  "percent": 93.2582,
+  "uncovered": 341
  },
  "functions": {
   "covered": 842,
@@ -15,16 +15,16 @@
   "uncovered": 56
  },
  "regions": {
-  "covered": 7274,
+  "covered": 7259,
   "total": 7912,
-  "percent": 91.9363,
-  "uncovered": 638
+  "percent": 91.7467,
+  "uncovered": 653
  },
  "branches": {
-  "covered": 1186,
+  "covered": 1182,
   "total": 1440,
-  "percent": 82.3611,
-  "uncovered": 254
+  "percent": 82.0833,
+  "uncovered": 258
  },
  "files": {
   "crates/s3lite-objects/src/delete_all_errors.rs": {
@@ -94,10 +94,10 @@
    "branches": [6, 8]
   },
   "crates/s3lite-objects/src/erasure_healing/erasure_objects.rs": {
-   "lines": [92, 96],
+   "lines": [93, 96],
    "functions": [12, 12],
-   "regions": [157, 167],
-   "branches": [21, 28]
+   "regions": [158, 167],
+   "branches": [23, 28]
   },
   "crates/s3lite-objects/src/erasure_healing/heal_meta_error.rs": {
    "lines": [6, 6],
@@ -144,7 +144,7 @@
   "crates/s3lite-objects/src/erasure_healing/object_heal/object_heal.rs": {
    "lines": [194, 200],
    "functions": [27, 29],
-   "regions": [323, 341],
+   "regions": [322, 341],
    "branches": [40, 46]
   },
   "crates/s3lite-objects/src/erasure_healing/object_heal/object_heal_functions.rs": {
@@ -154,10 +154,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-objects/src/erasure_healing/object_heal/object_heal_heal_part.rs": {
-   "lines": [133, 137],
+   "lines": [131, 137],
    "functions": [14, 15],
-   "regions": [204, 217],
-   "branches": [29, 32]
+   "regions": [200, 217],
+   "branches": [27, 32]
   },
   "crates/s3lite-objects/src/erasure_object/bulk_deletion.rs": {
    "lines": [36, 36],
@@ -196,10 +196,10 @@
    "branches": [48, 58]
   },
   "crates/s3lite-objects/src/erasure_object/erasure_objects_metadata.rs": {
-   "lines": [132, 144],
+   "lines": [130, 144],
    "functions": [24, 27],
-   "regions": [258, 295],
-   "branches": [22, 34]
+   "regions": [249, 295],
+   "branches": [20, 34]
   },
   "crates/s3lite-objects/src/erasure_object/erasure_objects_put.rs": {
    "lines": [131, 138],
@@ -282,8 +282,8 @@
   "crates/s3lite-objects/src/erasure_object/put_object.rs": {
    "lines": [209, 210],
    "functions": [36, 37],
-   "regions": [311, 317],
-   "branches": [59, 60]
+   "regions": [310, 317],
+   "branches": [58, 60]
   },
   "crates/s3lite-objects/src/erasure_object/put_object_fill_commit.rs": {
    "lines": [147, 160],
@@ -382,10 +382,10 @@
    "branches": [4, 4]
   },
   "crates/s3lite-objects/src/metacache_walk/walk_dir_state.rs": {
-   "lines": [172, 194],
+   "lines": [171, 194],
    "functions": [31, 36],
-   "regions": [252, 294],
-   "branches": [50, 60]
+   "regions": [251, 294],
+   "branches": [49, 60]
   },
   "crates/s3lite-objects/src/metacache_walk/walk_dir_state_visit_log.rs": {
    "lines": [62, 78],

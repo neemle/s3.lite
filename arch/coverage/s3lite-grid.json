@@ -3,28 +3,28 @@
  "crate": "s3lite-grid",
  "gate": null,
  "lines": {
-  "covered": 4394,
+  "covered": 4401,
   "total": 4488,
-  "percent": 97.9055,
-  "uncovered": 94
+  "percent": 98.0615,
+  "uncovered": 87
  },
  "functions": {
-  "covered": 732,
+  "covered": 733,
   "total": 738,
-  "percent": 99.187,
-  "uncovered": 6
+  "percent": 99.3225,
+  "uncovered": 5
  },
  "regions": {
-  "covered": 5730,
+  "covered": 5738,
   "total": 5859,
-  "percent": 97.7983,
-  "uncovered": 129
+  "percent": 97.9348,
+  "uncovered": 121
  },
  "branches": {
-  "covered": 754,
+  "covered": 755,
   "total": 826,
-  "percent": 91.2833,
-  "uncovered": 72
+  "percent": 91.4044,
+  "uncovered": 71
  },
  "files": {
   "crates/s3lite-grid/src/internal/grid/connection/conn_debug.rs": {
@@ -370,9 +370,9 @@
    "branches": [3, 4]
   },
   "crates/s3lite-grid/src/internal/grid/muxclient/chan_tx.rs": {
-   "lines": [28, 33],
-   "functions": [8, 9],
-   "regions": [31, 36],
+   "lines": [30, 33],
+   "functions": [9, 9],
+   "regions": [33, 36],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/muxclient/connection_impls.rs": {
@@ -394,9 +394,9 @@
    "branches": [29, 32]
   },
   "crates/s3lite-grid/src/internal/grid/muxclient/muxclient_functions.rs": {
-   "lines": [35, 37],
+   "lines": [37, 37],
    "functions": [5, 5],
-   "regions": [38, 40],
+   "regions": [40, 40],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/muxserver/ack_gate.rs": {
@@ -424,10 +424,10 @@
    "branches": [4, 4]
   },
   "crates/s3lite-grid/src/internal/grid/stream.rs": {
-   "lines": [41, 46],
+   "lines": [44, 46],
    "functions": [9, 9],
-   "regions": [46, 52],
-   "branches": [8, 10]
+   "regions": [50, 52],
+   "branches": [9, 10]
   },
   "crates/s3lite-grid/src/internal/grid/trace.rs": {
    "lines": [96, 97],

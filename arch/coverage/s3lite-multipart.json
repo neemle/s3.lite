@@ -3,10 +3,10 @@
  "crate": "s3lite-multipart",
  "gate": null,
  "lines": {
-  "covered": 1567,
+  "covered": 1565,
   "total": 1673,
-  "percent": 93.6641,
-  "uncovered": 106
+  "percent": 93.5445,
+  "uncovered": 108
  },
  "functions": {
   "covered": 247,
@@ -15,16 +15,16 @@
   "uncovered": 8
  },
  "regions": {
-  "covered": 2431,
+  "covered": 2428,
   "total": 2641,
-  "percent": 92.0485,
-  "uncovered": 210
+  "percent": 91.9349,
+  "uncovered": 213
  },
  "branches": {
-  "covered": 439,
+  "covered": 437,
   "total": 532,
-  "percent": 82.5188,
-  "uncovered": 93
+  "percent": 82.1429,
+  "uncovered": 95
  },
  "files": {
   "crates/s3lite-multipart/src/erasure_multipart/complete_upload/complete_upload.rs": {
@@ -66,8 +66,8 @@
   "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart4_erasure_objects_erasure_multipart4.rs": {
    "lines": [174, 180],
    "functions": [30, 30],
-   "regions": [311, 328],
-   "branches": [45, 52]
+   "regions": [310, 328],
+   "branches": [44, 52]
   },
   "crates/s3lite-multipart/src/erasure_multipart/erasure_objects_erasure_multipart5.rs": {
    "lines": [100, 106],
@@ -106,10 +106,10 @@
    "branches": [7, 8]
   },
   "crates/s3lite-multipart/src/erasure_multipart/parts_quorum.rs": {
-   "lines": [36, 36],
+   "lines": [35, 36],
    "functions": [5, 5],
-   "regions": [37, 37],
-   "branches": [7, 8]
+   "regions": [36, 37],
+   "branches": [6, 8]
   },
   "crates/s3lite-multipart/src/erasure_multipart/read_part.rs": {
    "lines": [92, 110],
@@ -172,9 +172,9 @@
    "branches": [2, 4]
   },
   "crates/s3lite-multipart/src/erasure_multipart_listing/scan_progress.rs": {
-   "lines": [16, 17],
+   "lines": [15, 17],
    "functions": [1, 1],
-   "regions": [21, 23],
+   "regions": [20, 23],
    "branches": [11, 16]
   }
  },

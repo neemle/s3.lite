@@ -3,35 +3,35 @@
  "crate": "s3lite-notify-svc",
  "gate": null,
  "lines": {
-  "covered": 974,
-  "total": 996,
-  "percent": 97.7912,
-  "uncovered": 22
+  "covered": 987,
+  "total": 989,
+  "percent": 99.7978,
+  "uncovered": 2
  },
  "functions": {
-  "covered": 293,
-  "total": 300,
-  "percent": 97.6667,
-  "uncovered": 7
+  "covered": 301,
+  "total": 302,
+  "percent": 99.6689,
+  "uncovered": 1
  },
  "regions": {
-  "covered": 1406,
-  "total": 1436,
-  "percent": 97.9109,
-  "uncovered": 30
+  "covered": 1426,
+  "total": 1429,
+  "percent": 99.7901,
+  "uncovered": 3
  },
  "branches": {
   "covered": 60,
-  "total": 66,
-  "percent": 90.9091,
-  "uncovered": 6
+  "total": 60,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-notify-svc/src/event_notifier.rs": {
-   "lines": [62, 63],
+   "lines": [58, 58],
    "functions": [10, 10],
-   "regions": [72, 75],
-   "branches": [9, 10]
+   "regions": [67, 67],
+   "branches": [6, 6]
   },
   "crates/s3lite-notify-svc/src/notification/notification_deps.rs": {
    "lines": [3, 3],
@@ -52,15 +52,15 @@
    "branches": [0, 0]
   },
   "crates/s3lite-notify-svc/src/notification/notification_sys_get.rs": {
-   "lines": [239, 240],
+   "lines": [240, 240],
    "functions": [88, 88],
-   "regions": [376, 377],
-   "branches": [11, 12]
+   "regions": [377, 377],
+   "branches": [12, 12]
   },
   "crates/s3lite-notify-svc/src/notification/notification_sys_get_log.rs": {
-   "lines": [198, 199],
-   "functions": [47, 47],
-   "regions": [316, 317],
+   "lines": [200, 200],
+   "functions": [49, 49],
+   "regions": [319, 319],
    "branches": [16, 16]
   },
   "crates/s3lite-notify-svc/src/notification/notification_sys_load_delete.rs": {
@@ -70,22 +70,22 @@
    "branches": [4, 4]
   },
   "crates/s3lite-notify-svc/src/notification/notification_sys_storage_server.rs": {
-   "lines": [44, 60],
-   "functions": [11, 17],
-   "regions": [54, 76],
-   "branches": [1, 2]
+   "lines": [60, 60],
+   "functions": [17, 17],
+   "regions": [76, 76],
+   "branches": [2, 2]
   },
   "crates/s3lite-notify-svc/src/notification/peer_call.rs": {
-   "lines": [21, 21],
+   "lines": [19, 19],
    "functions": [2, 2],
    "regions": [32, 32],
-   "branches": [8, 10]
+   "branches": [10, 10]
   },
   "crates/s3lite-notify-svc/src/notification/peer_notification.rs": {
-   "lines": [111, 114],
+   "lines": [111, 113],
    "functions": [25, 26],
-   "regions": [147, 150],
-   "branches": [11, 12]
+   "regions": [146, 149],
+   "branches": [10, 10]
   }
  },
  "exempt": [],

@@ -1,7 +1,7 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-restore",
- "gate": null,
+ "gate": 100,
  "lines": {
   "covered": 494,
   "total": 494,
@@ -9,16 +9,16 @@
   "uncovered": 0
  },
  "functions": {
-  "covered": 84,
-  "total": 84,
+  "covered": 90,
+  "total": 90,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 781,
-  "total": 793,
-  "percent": 98.4868,
-  "uncovered": 12
+  "covered": 787,
+  "total": 787,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 114,
@@ -36,13 +36,13 @@
   "crates/s3lite-restore/src/restore_stage/erasure_objects_restore_stage2.rs": {
    "lines": [100, 100],
    "functions": [18, 18],
-   "regions": [168, 171],
+   "regions": [169, 169],
    "branches": [10, 10]
   },
   "crates/s3lite-restore/src/restore_stage/erasure_objects_restore_stage3.rs": {
    "lines": [73, 73],
    "functions": [13, 13],
-   "regions": [115, 116],
+   "regions": [116, 116],
    "branches": [12, 12]
   },
   "crates/s3lite-restore/src/restore_stage/erasure_objects_restore_stage4.rs": {
@@ -52,21 +52,21 @@
    "branches": [4, 4]
   },
   "crates/s3lite-restore/src/restore_stage/publish_plan.rs": {
-   "lines": [18, 18],
+   "lines": [16, 16],
    "functions": [1, 1],
-   "regions": [25, 27],
+   "regions": [24, 24],
    "branches": [6, 6]
   },
   "crates/s3lite-restore/src/restore_stage/restore_owner.rs": {
-   "lines": [105, 105],
-   "functions": [19, 19],
-   "regions": [152, 155],
+   "lines": [107, 107],
+   "functions": [22, 22],
+   "regions": [156, 156],
    "branches": [58, 58]
   },
   "crates/s3lite-restore/src/restore_stage/restore_publication.rs": {
    "lines": [37, 37],
-   "functions": [6, 6],
-   "regions": [54, 55],
+   "functions": [9, 9],
+   "regions": [53, 53],
    "branches": [6, 6]
   },
   "crates/s3lite-restore/src/restore_stage/restore_stage.rs": {
@@ -78,7 +78,7 @@
   "crates/s3lite-restore/src/restore_stage/stage_plan.rs": {
    "lines": [103, 103],
    "functions": [19, 19],
-   "regions": [179, 181],
+   "regions": [181, 181],
    "branches": [16, 16]
   }
  },

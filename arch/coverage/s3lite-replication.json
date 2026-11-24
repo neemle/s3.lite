@@ -3,10 +3,10 @@
  "crate": "s3lite-replication",
  "gate": null,
  "lines": {
-  "covered": 3171,
-  "total": 3357,
-  "percent": 94.4593,
-  "uncovered": 186
+  "covered": 3164,
+  "total": 3353,
+  "percent": 94.3633,
+  "uncovered": 189
  },
  "functions": {
   "covered": 550,
@@ -15,15 +15,15 @@
   "uncovered": 20
  },
  "regions": {
-  "covered": 4658,
-  "total": 5006,
-  "percent": 93.0483,
-  "uncovered": 348
+  "covered": 4642,
+  "total": 4998,
+  "percent": 92.8772,
+  "uncovered": 356
  },
  "branches": {
-  "covered": 746,
-  "total": 904,
-  "percent": 82.5221,
+  "covered": 742,
+  "total": 900,
+  "percent": 82.4444,
   "uncovered": 158
  },
  "files": {
@@ -78,8 +78,8 @@
   "crates/s3lite-replication/src/bucket_replication/object_replication.rs": {
    "lines": [117, 134],
    "functions": [27, 29],
-   "regions": [177, 206],
-   "branches": [16, 22]
+   "regions": [176, 206],
+   "branches": [15, 22]
   },
   "crates/s3lite-replication/src/bucket_replication/pool_sizing.rs": {
    "lines": [7, 7],
@@ -132,14 +132,14 @@
   "crates/s3lite-replication/src/bucket_replication/replication_pool_get.rs": {
    "lines": [10, 10],
    "functions": [2, 2],
-   "regions": [15, 16],
+   "regions": [15, 15],
    "branches": [0, 0]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_pool_persist_save.rs": {
-   "lines": [159, 187],
+   "lines": [158, 183],
    "functions": [27, 31],
-   "regions": [227, 276],
-   "branches": [29, 44]
+   "regions": [226, 269],
+   "branches": [29, 40]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_pool_queue_grow.rs": {
    "lines": [149, 150],
@@ -226,10 +226,10 @@
    "branches": [41, 48]
   },
   "crates/s3lite-replication/src/bucket_replication/target_replication_task.rs": {
-   "lines": [185, 206],
+   "lines": [179, 206],
    "functions": [25, 25],
-   "regions": [282, 319],
-   "branches": [48, 66]
+   "regions": [268, 319],
+   "branches": [45, 66]
   },
   "crates/s3lite-replication/src/bucket_replication/target_resync.rs": {
    "lines": [180, 189],

@@ -20,10 +20,10 @@
   "crates/s3lite-iam-store/src/iam_object_store/object_store_load.rs"
  ],
  "lines": {
-  "covered": 3423,
+  "covered": 3424,
   "total": 3666,
-  "percent": 93.3715,
-  "uncovered": 243
+  "percent": 93.3988,
+  "uncovered": 242
  },
  "functions": {
   "covered": 627,
@@ -32,16 +32,16 @@
   "uncovered": 41
  },
  "regions": {
-  "covered": 5151,
+  "covered": 5150,
   "total": 5576,
-  "percent": 92.378,
-  "uncovered": 425
+  "percent": 92.3601,
+  "uncovered": 426
  },
  "branches": {
-  "covered": 934,
+  "covered": 936,
   "total": 1140,
-  "percent": 81.9298,
-  "uncovered": 206
+  "percent": 82.1053,
+  "uncovered": 204
  },
  "files": {
   "crates/s3lite-iam-store/src/auth_ports.rs": {
@@ -144,7 +144,7 @@
    "lines": [37, 41],
    "functions": [7, 7],
    "regions": [62, 69],
-   "branches": [15, 20]
+   "branches": [16, 20]
   },
   "crates/s3lite-iam-store/src/iam_revision/iam_store_sys.rs": {
    "lines": [81, 81],
@@ -153,10 +153,10 @@
    "branches": [9, 10]
   },
   "crates/s3lite-iam-store/src/iam_revision/revision_write.rs": {
-   "lines": [208, 210],
+   "lines": [209, 210],
    "functions": [25, 26],
-   "regions": [301, 313],
-   "branches": [86, 96]
+   "regions": [302, 313],
+   "branches": [87, 96]
   },
   "crates/s3lite-iam-store/src/iam_revision/revision_write_order_check.rs": {
    "lines": [153, 153],
@@ -165,9 +165,9 @@
    "branches": [92, 96]
   },
   "crates/s3lite-iam-store/src/iam_store/access_key_load.rs": {
-   "lines": [94, 106],
+   "lines": [93, 106],
    "functions": [15, 17],
-   "regions": [154, 180],
+   "regions": [152, 180],
    "branches": [19, 24]
   },
   "crates/s3lite-iam-store/src/iam_store/constants.rs": {
@@ -209,8 +209,8 @@
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_forget_delete.rs": {
    "lines": [161, 168],
    "functions": [23, 24],
-   "regions": [283, 299],
-   "branches": [49, 62]
+   "regions": [282, 299],
+   "branches": [48, 62]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_get_list.rs": {
    "lines": [102, 114],
@@ -219,10 +219,10 @@
    "branches": [18, 36]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_get_lock.rs": {
-   "lines": [114, 119],
+   "lines": [115, 119],
    "functions": [21, 21],
-   "regions": [172, 178],
-   "branches": [21, 28]
+   "regions": [173, 178],
+   "branches": [22, 28]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_get_policy.rs": {
    "lines": [151, 183],

@@ -3,28 +3,28 @@
  "crate": "s3lite-bucket-types",
  "gate": null,
  "lines": {
-  "covered": 1157,
-  "total": 1176,
-  "percent": 98.3844,
-  "uncovered": 19
+  "covered": 1151,
+  "total": 1160,
+  "percent": 99.2241,
+  "uncovered": 9
  },
  "functions": {
-  "covered": 198,
-  "total": 198,
+  "covered": 199,
+  "total": 199,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 1764,
-  "total": 1800,
-  "percent": 98.0,
-  "uncovered": 36
+  "covered": 1756,
+  "total": 1779,
+  "percent": 98.7071,
+  "uncovered": 23
  },
  "branches": {
-  "covered": 278,
-  "total": 298,
-  "percent": 93.2886,
-  "uncovered": 20
+  "covered": 277,
+  "total": 286,
+  "percent": 96.8531,
+  "uncovered": 9
  },
  "files": {
   "crates/s3lite-bucket-types/src/bucket_meta_ports.rs": {
@@ -130,10 +130,10 @@
    "branches": [8, 8]
   },
   "crates/s3lite-bucket-types/src/policy_strict.rs": {
-   "lines": [67, 77],
-   "functions": [8, 8],
-   "regions": [85, 98],
-   "branches": [19, 30]
+   "lines": [61, 61],
+   "functions": [9, 9],
+   "regions": [77, 77],
+   "branches": [18, 18]
   },
   "crates/s3lite-bucket-types/src/pool_object_state.rs": {
    "lines": [10, 10],

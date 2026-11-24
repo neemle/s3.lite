@@ -15,10 +15,10 @@
   "uncovered": 3
  },
  "regions": {
-  "covered": 1151,
+  "covered": 1152,
   "total": 1202,
-  "percent": 95.7571,
-  "uncovered": 51
+  "percent": 95.8403,
+  "uncovered": 50
  },
  "branches": {
   "covered": 143,
@@ -120,7 +120,7 @@
   "crates/s3lite-heal/src/lowered/cmd_mrf.rs": {
    "lines": [125, 128],
    "functions": [23, 23],
-   "regions": [199, 206],
+   "regions": [200, 206],
    "branches": [29, 32]
   },
   "crates/s3lite-heal/src/mrf.rs": {

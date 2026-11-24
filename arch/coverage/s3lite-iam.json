@@ -3,10 +3,10 @@
  "crate": "s3lite-iam",
  "gate": null,
  "lines": {
-  "covered": 2454,
+  "covered": 2453,
   "total": 2558,
-  "percent": 95.9343,
-  "uncovered": 104
+  "percent": 95.8952,
+  "uncovered": 105
  },
  "functions": {
   "covered": 472,
@@ -15,16 +15,16 @@
   "uncovered": 9
  },
  "regions": {
-  "covered": 3565,
+  "covered": 3563,
   "total": 3789,
-  "percent": 94.0881,
-  "uncovered": 224
+  "percent": 94.0354,
+  "uncovered": 226
  },
  "branches": {
-  "covered": 643,
+  "covered": 642,
   "total": 730,
-  "percent": 88.0822,
-  "uncovered": 87
+  "percent": 87.9452,
+  "uncovered": 88
  },
  "files": {
   "crates/s3lite-iam/src/auth_handler_unread_tags/authorize_versioned.rs": {
@@ -172,10 +172,10 @@
    "branches": [20, 30]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_start_list.rs": {
-   "lines": [182, 185],
+   "lines": [180, 185],
    "functions": [35, 35],
-   "regions": [276, 284],
-   "branches": [40, 42]
+   "regions": [273, 284],
+   "branches": [38, 42]
   },
   "crates/s3lite-iam/src/iam_sys/keypair_normalizer.rs": {
    "lines": [35, 35],
@@ -196,10 +196,10 @@
    "branches": [8, 8]
   },
   "crates/s3lite-iam/src/iam_sys/provider_init.rs": {
-   "lines": [95, 99],
+   "lines": [96, 99],
    "functions": [17, 17],
-   "regions": [144, 150],
-   "branches": [22, 26]
+   "regions": [145, 150],
+   "branches": [23, 26]
   },
   "crates/s3lite-iam/src/iam_sys/refresh_schedule.rs": {
    "lines": [8, 8],
