@@ -146,3 +146,18 @@ async fn the_routine_of_the_failed_objects_ends_when_nobody_can_send_it_an_entry
     assert_eq!(pool.stats.mrf_stats.total_dropped_count.load(Ordering::SeqCst), 1);
     ctx.cancel();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_target_that_is_down_is_marked_offline_once() {
+    let replication = Replication::start("pool-mark-offline").await;
+    let app = replication.server.app;
+    let client = app.repl.targets().get_remote_target_client(SOURCE, &replication.arn).expect("the target client");
+    let url = client.endpoint_url();
+    replication.remote.state.lock().health_status = 503;
+    eventually("the target is marked offline", || {
+        mark_offline_when_down(&app.repl, &client, &anyhow::anyhow!("connection refused"));
+        app.repl.bucket_target_sys.is_offline(&url)
+    }).await;
+    mark_offline_when_down(&app.repl, &client, &anyhow::anyhow!("connection refused"));
+    mark_offline_when_down(&app.repl, &client, &anyhow::anyhow!("access denied"));
+}

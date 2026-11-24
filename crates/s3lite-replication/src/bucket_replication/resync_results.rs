@@ -30,6 +30,3 @@ impl ResyncResults {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

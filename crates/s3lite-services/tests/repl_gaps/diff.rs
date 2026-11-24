@@ -2,6 +2,8 @@
 use crate::prelude::*;
 use crate::replication::{Replication, SOURCE};
 use s3lite_admin_types as admin_types;
+use s3lite_testkit::faulty_objects::FaultyObjects;
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 
 async fn diff_of(replication: &Replication, options: admin_types::ReplDiffOpts) -> Vec<admin_types::DiffInfo> {
     let mut receiver = get_replication_diff(replication.server.app, &Ctx::background(), replication.server.objects(), SOURCE, options).await.expect("the difference");
@@ -104,4 +106,35 @@ async fn the_overall_status_of_a_replicated_object_is_the_same_when_it_is_read_a
     }
     let walked = walked.expect("the object is walked");
     assert_eq!((walked.replication_status_internal.as_str(), walked.replication_status.0.as_str()), (read.replication_status_internal.as_str(), "COMPLETED"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_objects_a_replica_status_marks_as_done_are_a_difference_only_when_it_is_verbose() {
+    let replication = Replication::start("diff-replica").await;
+    for (name, status) in [("completed", "COMPLETED"), ("replica", "REPLICA")] {
+        let options = ObjectOptions { user_defined: std::collections::HashMap::from([(format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICA_STATUS}"), status.to_string())]), ..Default::default() };
+        replication.server.put_object_with(SOURCE, name, b"data", options).await.expect("the version is stored as it is");
+    }
+    assert!(diff_of(&replication, admin_types::ReplDiffOpts::default()).await.is_empty(), "what is replicated is no difference");
+    let verbose = diff_of(&replication, admin_types::ReplDiffOpts { verbose: true, ..Default::default() }).await;
+    assert_eq!(names(&verbose), ["completed", "replica"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_walk_that_breaks_ends_the_difference_with_its_error_and_a_canceled_request_gets_nothing() {
+    let replication = Replication::start("diff-walk-ends").await;
+    replication.server.put_object(SOURCE, "obj", b"data").await;
+    let faulty = FaultyObjects::install(replication.server.app);
+    let app = replication.server.app;
+    faulty.fail("walk_items");
+    let mut receiver = get_replication_diff(app, &Ctx::background(), faulty.clone(), SOURCE, Default::default()).await.expect("the difference");
+    assert!(receiver.recv().await.expect("the error of the walk").err.is_some());
+    assert!(receiver.recv().await.is_none());
+    faulty.heal("walk_items");
+
+    faulty.fail("walk_detached");
+    let canceled = Ctx::background().child();
+    canceled.cancel();
+    let mut receiver = get_replication_diff(app, &canceled, faulty.clone(), SOURCE, Default::default()).await.expect("the difference");
+    assert!(receiver.recv().await.is_none(), "a canceled request gets no difference");
 }

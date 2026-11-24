@@ -39,8 +39,9 @@ pub fn retention_removed_at_source(oi: &ObjectInfo) -> bool {
     // Representation (2): a recorded retention ordering timestamp with the mode value absent or
     // empty is a removal restoreRetention persisted without the empty public keys.
     if oi.user_defined.contains_key(&format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}")) {
-        let (value, ok) = lk_map.lookup(xhttp::AMZ_OBJECT_LOCK_MODE);
-        if !ok || value.is_empty() {
+        // a mode that is present and empty was answered by the first representation
+        let (_, ok) = lk_map.lookup(xhttp::AMZ_OBJECT_LOCK_MODE);
+        if !ok {
             return true;
         }
     }
@@ -121,10 +122,10 @@ pub async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &Ctx, obj
     } else if error.is_some() && !serr_is(is_err_method_not_allowed, &error) {
         return CREATION_UNVERIFIED;
     }
-    if !object_info.delete_marker || object_info.version_id != dobj.deleted_object.delete_marker_version_id {
+    if !object_info.delete_marker {
         return CREATION_STALE;
     }
-    if !object_info.version_purge_status.empty() || !object_info.version_purge_status_internal.is_empty() {
+    if !object_info.version_purge_status.empty() {
         return CREATION_STALE;
     }
     CREATION_CURRENT

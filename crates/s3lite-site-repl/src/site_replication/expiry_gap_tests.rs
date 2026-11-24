@@ -128,21 +128,21 @@ fn the_expiry_rules_of_a_lifecycle_are_those_that_expire_the_current_or_the_olde
 fn the_expiry_rules_of_a_bucket_are_reported_with_their_time() {
     let mut metadata = BucketMetadata::default();
     let mut report = admin_types::SRBucketInfo::default();
-    fill_expiry_lifecycle(&mut report, &metadata).expect("no lifecycle");
+    fill_expiry_lifecycle(&mut report, &metadata);
     assert!(report.expiry_lc_config.is_none());
     let mut config = lifecycle_of(&[EXPIRING, TRANSITION]);
     metadata.lifecycle_config = Some(std::sync::Arc::new(config.clone()));
-    fill_expiry_lifecycle(&mut report, &metadata).expect("without a time");
+    fill_expiry_lifecycle(&mut report, &metadata);
     assert!(report.expiry_lc_config.is_some() && report.expiry_lc_config_updated_at.is_zero());
     config.expiry_updated_at = Some(at(50));
     metadata.lifecycle_config = Some(std::sync::Arc::new(config));
-    fill_expiry_lifecycle(&mut report, &metadata).expect("with a time");
+    fill_expiry_lifecycle(&mut report, &metadata);
     assert_eq!(report.expiry_lc_config_updated_at, at(50));
     let mut all = HashMap::new();
-    collect_expiry_rules(&mut all, "photos", &metadata).expect("rules");
+    collect_expiry_rules(&mut all, "photos", &metadata);
     assert_eq!(all.len(), 1);
     assert_eq!(all["old"].updated_at, at(50));
-    assert!(collect_expiry_rules(&mut all, "photos", &BucketMetadata::default()).is_ok());
+    collect_expiry_rules(&mut all, "photos", &BucketMetadata::default());
 }
 
 #[test]

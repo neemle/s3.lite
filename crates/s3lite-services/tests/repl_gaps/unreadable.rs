@@ -65,3 +65,17 @@ async fn a_null_version_that_is_newer_than_the_replica_is_left_alone_by_a_resync
     assert!(matches!(outcome, HeadOutcome::InSync { recorded: true }));
     assert_eq!(count(&replication, "PUT"), puts);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sealed_version_the_target_cannot_compare_is_sent_whole() {
+    let replication = Replication::start("unreadable-sealed").await;
+    let options = ObjectOptions { user_defined: HashMap::from([(s3lite_services::internal::crypto::META_SEALED_KEY_SSEC.to_string(), "c2VhbGVk".to_string())]), ..Default::default() };
+    let sealed = replication.server.put_object_with(SOURCE, "sealed", DATA, options).await.expect("the version is stored as it is");
+    // the target refuses the head of a sealed object with the answer of an object that was stored with a key
+    let description: &'static str = Box::leak(ERROR_CODES.to_api_err(ERR_SSE_ENCRYPTED_OBJECT).description.clone().into_boxed_str());
+    replication.remote.fail_always("HEAD", "/dst/sealed", 400, description);
+    let puts = count(&replication, "PUT");
+    let infos = run(&replication, task_of(&sealed, bucket_replication::HEAL_REPLICATION_TYPE)).await;
+    assert_eq!(infos.targets.len(), 1);
+    assert!(count(&replication, "PUT") >= puts);
+}

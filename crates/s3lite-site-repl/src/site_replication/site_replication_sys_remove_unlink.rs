@@ -1,7 +1,7 @@
 use crate::prelude::Result;
 use crate::sr_deps_ports::SrDepsPorts;
 use crate::{
-    BUCKET_REPLICATION_CONFIG, BUCKET_TARGETS_FILE, BucketOptions, BucketRemoteTargetNotFound,
+    BUCKET_REPLICATION_CONFIG, BucketOptions, BucketRemoteTargetNotFound,
     BucketReplicationConfigNotFound, ERR_SR_NOT_ENABLED, GLOBAL_CONTEXT, ObjectLayer,
     ReplState, SrState, admin_types, xml_marshal,
 };
@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use crate::admin_types::gomap::GoMap;
 use crate::site_replication::SiteReplicationSys;
+use crate::site_replication::site_replication_sys_update_peer::store_bucket_targets;
 use crate::site_replication::err_sr::{err_sr_backend_issue, err_sr_peer_resp};
 use crate::site_replication::cors_replication::{collect_status_stats, plan_removal, targets_to_remove};
 use crate::site_replication::constants::ERR_SR_REQUESTOR_NOT_FOUND;
@@ -25,7 +26,7 @@ impl SiteReplicationSys {
         if !self.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
-        let info = self.get_cluster_info().await.map_err(err_sr_backend_issue)?;
+        let info = self.cluster_info();
         let plan = plan_removal(&info.sites, &rreq)?;
         let errs = self.unlink_sites(replication, object_api, &plan, &rreq).await;
         let failed_id = self.find_failed_peer(&plan, &rreq, &errs)?;
@@ -64,7 +65,7 @@ impl SiteReplicationSys {
         futures::future::join_all(unlink_actions).await.into_iter().flatten().collect()
     }
 
-/// Asks a peer to remove the sites; the failure of that, `None` when it worked or the peer is already gone.
+/// Asks a peer to remove the sites; the failure of that, `None` when it worked.
     pub(super) async fn unlink_peer(&self, site: &admin_types::PeerInfo, rreq: &admin_types::SRRemoveReq) -> Option<(String, Result<()>)> {
         let site_client = match self.get_site_client(&site.deployment_id).await {
             Ok(client) => client,
@@ -75,8 +76,6 @@ impl SiteReplicationSys {
         request.requesting_dep_id = self.deployment_id();
         match site_client.remove_peer(&request).await {
             Ok(_) => None,
-            // ignore if peer is already removed.
-            Err(err) if s3lite_errkit::has(&err, &SrConfigError::MissingConfig) => None,
             Err(err) => Some((site.deployment_id.clone(), Err(err_sr_peer_resp(anyhow!("unable to update peer {}: {}", site.name, err))))),
         }
     }
@@ -212,10 +211,7 @@ pub(super) async fn remove_bucket_target(&self, replication: &ReplState, arn: &s
             }
             return Err(error);
         }
-        let targets = replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &target.source_bucket)?;
-        let targets_json = serde_json::to_vec(&targets)?;
-        self.deps().bucket_metadata_sys().update(&GLOBAL_CONTEXT, &target.source_bucket, BUCKET_TARGETS_FILE, targets_json).await?;
-        Ok(())
+        store_bucket_targets(self.deps(), replication, &target.source_bucket).await
     }
 }
 

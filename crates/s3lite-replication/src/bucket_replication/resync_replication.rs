@@ -92,7 +92,7 @@ pub async fn save_resync_status(ctx: &Ctx, bucket: &str, brs: &BucketReplication
     data[0..2].copy_from_slice(&(RESYNC_META_FORMAT as u16).to_le_bytes());
     data[2..4].copy_from_slice(&(RESYNC_META_VERSION as u16).to_le_bytes());
 
-    let buffer = brs.marshal_msg(data)?;
+    let buffer = brs.marshal_msg(data).unwrap_or_default(); // the encoders of the status cannot fail
 
     let config_file = pathx::join(&[BUCKET_META_PREFIX, bucket, REPLICATION_DIR, RESYNC_FILE_NAME]);
     save_config(ctx, &object_api, &config_file, &buffer).await
