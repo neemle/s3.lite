@@ -80,3 +80,42 @@ async fn a_user_and_a_token_revocation_are_completed_from_the_stored_record_befo
     let revoke = sender_item(IAM_STS_DELETE_TYPE, |item| item.name = "token-1".into());
     assert!(site.replication_item(&ctx, revoke).await.1.is_ok());
 }
+
+/// Rewrites the record stored for the service account `access_key` as it is, behind the back of the IAM system.
+async fn rewrite_service_account(server: &TestServer, access_key: &str, edit: impl FnOnce(&mut UserIdentity)) {
+    let store = server.iam().store();
+    let path = get_user_identity_path(access_key, SVC_USER);
+    let mut identity = UserIdentity::default();
+    store.iam_storage_api.load_iam_config(&ctx(), &mut identity, &path).await.expect("the stored account");
+    edit(&mut identity);
+    store.iam_storage_api.save_iam_config(&ctx(), &identity, &path, Vec::new()).await.expect("the rewritten account");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_service_account_that_cannot_be_loaded_is_not_sent_and_the_reason_tells_a_stale_account_from_a_damaged_one() {
+    let server = server_for_sending("protocol-send-unloadable").await;
+    let iam = server.iam();
+    let ctx = ctx();
+    let site = &server.app.repl.site_replication_sys;
+    iam.create_user(&ctx, "bob", user_request("bob-secret-key")).await.unwrap();
+    let create = |key: &str| sender_item(admin_types::SRIAM_ITEM_SVC_ACC, |item| item.svc_acc_change = Some(admin_types::SRSvcAccChange { create: Some(admin_types::SRSvcAccCreate { access_key: key.into(), ..Default::default() }), ..Default::default() }));
+    for (parent, key) in [("bob", "svc-orphan"), ("alice", "svc-expired"), ("alice", "svc-damaged")] {
+        iam.new_service_account(&ctx, parent, Vec::new(), NewServiceAccountOpts { access_key: key.into(), secret_key: format!("{key}-secret"), ..Default::default() }).await.unwrap();
+    }
+
+    // the parent was revoked meanwhile: the record is fine, and the account is stale
+    let store = iam.store();
+    store.iam_storage_api.save_iam_config(&ctx, &UserIdentity { version: 1, deleted: true, ..Default::default() }, &get_user_identity_path("bob", REG_USER), Vec::new()).await.unwrap();
+    assert!(text(site.replication_item(&ctx, create("svc-orphan")).await.1).contains("predates a stored revision"), "an account of a revoked parent is not sent");
+
+    // an account that expired while the cleanup of expired records is off is stale as well
+    rewrite_service_account(&server, "svc-expired", |identity| identity.credentials.expiration = Timestamp::now() - Duration::from_secs(60)).await;
+    let cleanup_off = with_iam_expiration_cleanup(&ctx);
+    cleanup_off.value::<std::sync::Arc<IamExpirationCleanupState>>().unwrap().failed.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(text(site.replication_item(&cleanup_off, create("svc-expired")).await.1).contains("predates a stored revision"), "an account that expired is not sent");
+
+    // a token that cannot be read is no reason to take the account for sent
+    rewrite_service_account(&server, "svc-damaged", |identity| identity.credentials.session_token = "not-a-token".into()).await;
+    let damaged = text(site.replication_item(&ctx, create("svc-damaged")).await.1);
+    assert!(!damaged.contains("predates a stored revision"), "{damaged}");
+}

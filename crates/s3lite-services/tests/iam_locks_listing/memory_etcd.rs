@@ -13,6 +13,8 @@ struct Cluster {
     keys: BTreeMap<Vec<u8>, Vec<u8>>,
     /// every call fails with this text
     failure: Option<String>,
+    /// the reads below this key prefix fail with this text
+    range_failure: Option<(Vec<u8>, String)>,
     /// the next watch ends at once
     end_watches: bool,
     /// the next watch fails to start
@@ -66,8 +68,15 @@ impl MemoryEtcd {
         self.cluster.lock().failure = Some(text.to_string());
     }
 
+    /// The reads of the keys below `prefix` (a full key prefix) fail with this text until [`MemoryEtcd::recover`].
+    pub fn fail_reads_below(&self, prefix: &str, text: &str) {
+        self.cluster.lock().range_failure = Some((prefix.as_bytes().to_vec(), text.to_string()));
+    }
+
     pub fn recover(&self) {
-        self.cluster.lock().failure = None;
+        let mut cluster = self.cluster.lock();
+        cluster.failure = None;
+        cluster.range_failure = None;
     }
 
     /// The next watch is confirmed and ends at once.
@@ -130,6 +139,10 @@ impl KvBackend for MemoryEtcd {
     async fn range(&self, key: Vec<u8>, prefix: bool, keys_only: bool) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
         self.check()?;
         let cluster = self.cluster.lock();
+        if let Some((prefix, text)) = &cluster.range_failure
+            && key.starts_with(prefix) {
+                return Err(anyhow!("{text}"));
+            }
         Ok(cluster
             .keys
             .iter()

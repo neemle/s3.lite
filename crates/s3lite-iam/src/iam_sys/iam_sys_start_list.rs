@@ -201,14 +201,9 @@ impl IAMSys {
 
         let policy_doc = self.store().get_policy_doc(policy_name)?;
 
-        let policy_json = serde_json::to_vec(&policy_doc.policy)?;
-
-        Ok(admin_types::PolicyInfo {
-            policy_name: policy_name.to_string(),
-            policy: policy_json,
-            create_date: policy_doc.create_date,
-            update_date: policy_doc.update_date,
-        })
+        serde_json::to_vec(&policy_doc.policy)
+            .map(|policy_json| admin_types::PolicyInfo { policy_name: policy_name.to_string(), policy: policy_json, create_date: policy_doc.create_date, update_date: policy_doc.update_date })
+            .map_err(anyhow::Error::from)
     }
 
     // ListPolicies - lists all canned policies.

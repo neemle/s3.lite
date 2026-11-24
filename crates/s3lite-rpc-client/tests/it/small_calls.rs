@@ -3,6 +3,7 @@ use crate::common::*;
 use s3lite_ctx::Ctx;
 use s3lite_dsync::{LockArgs, LockResp, NetLocker};
 use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, TestGrid};
+use s3lite_rpc_client::cmd::peer_rest_client::pause_before_retry;
 use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_client::logging::{bug_log_if, peers_log_if};
 use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};

@@ -23,12 +23,12 @@ impl IAMSys {
         let jwt_claims = if cred.is_service_account() {
             auth::extract_claims(&cred.session_token, &cred.secret_key)
                 .or_else(|_| auth::extract_claims(&cred.session_token, &self.auth.active_cred().read().secret_key))
+                .ok()
         } else {
-            let secret_key = get_token_signing_key(&self.auth).ok()?;
-            auth::extract_claims(&cred.session_token, &secret_key)
+            get_token_signing_key(&self.auth).ok().and_then(|secret_key| auth::extract_claims(&cred.session_token, &secret_key).ok())
         };
         // skip this cred - session token seems invalid
-        let jwt_claims = jwt_claims.ok()?;
+        let jwt_claims = jwt_claims?;
 
         let (ldap_username, has_username) = jwt_claims.lookup(LDAP_USER_N);
         let (ldap_actual_dn, has_actual_dn) = jwt_claims.lookup(LDAP_ACTUAL_USER);
@@ -159,12 +159,11 @@ impl IAMSys {
         let (mut user, mut found) = self.store().get_user(access_key);
         if !found && !load_user_called {
             load_error = self.store().load_user_by_access_key(ctx, access_key).await.err();
-            load_user_called = true;
 
             (user, found) = self.store().get_user(access_key);
         }
 
-        if !found && load_user_called && load_error.is_some() {
+        if !found && load_error.is_some() {
             iam_log_once_if(ctx, load_error.as_ref(), access_key, &[]);
 
             // return 503 to application
