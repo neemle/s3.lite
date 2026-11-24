@@ -19,3 +19,6 @@ impl WorkerKind {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

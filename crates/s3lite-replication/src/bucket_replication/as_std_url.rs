@@ -21,3 +21,6 @@ impl AsStdUrl for url::URL {
         ::url::Url::parse(&self.string()).unwrap_or_else(|_| ::url::Url::parse("http://invalid.invalid").unwrap())
     }
 }
+
+#[cfg(test)]
+mod tests;
