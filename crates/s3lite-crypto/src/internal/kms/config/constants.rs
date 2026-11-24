@@ -47,6 +47,9 @@ pub(crate) const ENV_KMS_SECRET_KEY_FILE: &str = "S3LITE_KMS_SECRET_KEY_FILE";
 pub const ENV_KMS_REPLICATE_KEY_ID: &str = "S3LITE_KMS_REPLICATE_KEYID";
 
 // By default, replicating KMS key IDs is enabled.
-pub(super) static REPLICATE_KEY_ID: LazyLock<bool> = LazyLock::new(|| {
-    !s3lite_kernel::pkg::envname::var(ENV_KMS_REPLICATE_KEY_ID).is_some_and(|value| value.eq_ignore_ascii_case("off"))
-});
+pub(super) static REPLICATE_KEY_ID: LazyLock<bool> = LazyLock::new(|| replicate_unless_off(s3lite_kernel::pkg::envname::var(ENV_KMS_REPLICATE_KEY_ID)));
+
+/// Whether the key IDs are replicated for the setting: all but `off` (in any case) replicate.
+pub(super) fn replicate_unless_off(value: Option<String>) -> bool {
+    !value.is_some_and(|value| value.eq_ignore_ascii_case("off"))
+}

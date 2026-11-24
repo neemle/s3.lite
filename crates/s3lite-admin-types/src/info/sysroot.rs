@@ -1,18 +1,11 @@
 //! Root of the pseudo file systems the node collectors read (`/proc`, `/sys`, `/etc`, `/run`). Production code reads the
-//! real paths; unit tests point the collectors at a fixture directory (per thread, so tests run in parallel).
+//! real paths (no root is ever set there); unit tests point the collectors at a fixture directory (per thread, so tests run in parallel).
 
-#[cfg(not(test))]
-pub(super) fn sys_path(path: &str) -> String {
-    path.to_string()
-}
-
-#[cfg(test)]
 thread_local! {
     static ROOT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Maps an absolute path into the fixture root of this thread; paths that already live there stay as they are.
-#[cfg(test)]
+/// Maps an absolute path into the fixture root of this thread (none outside the tests); paths that already live there stay as they are.
 pub(super) fn sys_path(path: &str) -> String {
     ROOT.with(|stored_root| match stored_root.borrow().as_deref() {
         Some(root) if !path.starts_with(root) => format!("{root}{path}"),

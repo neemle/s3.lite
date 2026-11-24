@@ -3,22 +3,22 @@
  "crate": "s3lite-tlskit",
  "gate": 100,
  "lines": {
-  "covered": 120,
-  "total": 123,
-  "percent": 97.561,
-  "uncovered": 3
+  "covered": 128,
+  "total": 128,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 22,
-  "total": 23,
-  "percent": 95.6522,
-  "uncovered": 1
+  "covered": 24,
+  "total": 24,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 133,
-  "total": 136,
-  "percent": 97.7941,
-  "uncovered": 3
+  "covered": 142,
+  "total": 142,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 10,
@@ -46,9 +46,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-tlskit/src/lib.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 3],
+   "lines": [8, 8],
+   "functions": [2, 2],
+   "regions": [9, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-tlskit/src/peer.rs": {
@@ -59,7 +59,7 @@
   }
  },
  "exempt": [],
- "inline_test_modules": 0,
+ "inline_test_modules": 1,
  "unwrap_expect": 0,
  "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",

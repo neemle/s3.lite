@@ -3,58 +3,58 @@
  "crate": "s3lite-errkit",
  "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 186,
   "total": 186,
-  "percent": 0.0,
-  "uncovered": 186
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 0,
+  "covered": 60,
   "total": 60,
-  "percent": 0.0,
-  "uncovered": 60
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 0,
+  "covered": 217,
   "total": 217,
-  "percent": 0.0,
-  "uncovered": 217
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
+  "covered": 32,
   "total": 32,
-  "percent": 0.0,
-  "uncovered": 32
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-errkit/src/chain.rs": {
-   "lines": [0, 87],
-   "functions": [0, 30],
-   "regions": [0, 102],
-   "branches": [0, 16]
+   "lines": [87, 87],
+   "functions": [30, 30],
+   "regions": [102, 102],
+   "branches": [16, 16]
   },
   "crates/s3lite-errkit/src/set.rs": {
-   "lines": [0, 16],
-   "functions": [0, 3],
-   "regions": [0, 14],
-   "branches": [0, 2]
+   "lines": [16, 16],
+   "functions": [3, 3],
+   "regions": [14, 14],
+   "branches": [2, 2]
   },
   "crates/s3lite-errkit/src/shared.rs": {
-   "lines": [0, 51],
-   "functions": [0, 15],
-   "regions": [0, 57],
-   "branches": [0, 2]
+   "lines": [51, 51],
+   "functions": [15, 15],
+   "regions": [57, 57],
+   "branches": [2, 2]
   },
   "crates/s3lite-errkit/src/stream.rs": {
-   "lines": [0, 28],
-   "functions": [0, 10],
-   "regions": [0, 39],
-   "branches": [0, 12]
+   "lines": [28, 28],
+   "functions": [10, 10],
+   "regions": [39, 39],
+   "branches": [12, 12]
   },
   "crates/s3lite-errkit/src/wire.rs": {
-   "lines": [0, 4],
-   "functions": [0, 2],
-   "regions": [0, 5],
+   "lines": [4, 4],
+   "functions": [2, 2],
+   "regions": [5, 5],
    "branches": [0, 0]
   }
  },

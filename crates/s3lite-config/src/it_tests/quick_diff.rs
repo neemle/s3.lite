@@ -48,7 +48,8 @@ fn load_case(directory: &std::path::Path, index: usize, case: &serde_json::Value
             (got != want).then(|| format!("{:?}: remarshal rust {} go {}", input, got, want))
         }
         (Err(error), false) => {
-            let (got, want) = (error.to_string(), case["err"].as_str().unwrap().to_string());
+            // the Go type `main.X` is the type of the root of the test module here
+            let (got, want) = (error.to_string().replace("it_tests.", "main."), case["err"].as_str().unwrap().to_string());
             (got != want).then(|| format!("{:?}: error\n   rust {:?}\n   go   {:?}", input, got, want))
         }
         _ => Some(format!("{:?}: ok rust {} go {} ({:?})", input, result.is_ok(), want_ok, result.err().map(|error| error.to_string()))),

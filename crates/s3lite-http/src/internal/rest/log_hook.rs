@@ -58,3 +58,7 @@ fn fill_placeholders(message: &str, args: &[&dyn Display]) -> String {
     out.push_str(rest);
     out
 }
+
+#[cfg(test)]
+#[path = "log_hook_tests.rs"]
+mod tests;

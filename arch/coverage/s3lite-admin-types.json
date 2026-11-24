@@ -4,21 +4,21 @@
  "gate": 100,
  "lines": {
   "covered": 2752,
-  "total": 2755,
-  "percent": 99.8911,
-  "uncovered": 3
+  "total": 2752,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
   "covered": 543,
-  "total": 544,
-  "percent": 99.8162,
-  "uncovered": 1
+  "total": 543,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
   "covered": 3643,
-  "total": 3646,
-  "percent": 99.9177,
-  "uncovered": 3
+  "total": 3643,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 306,
@@ -226,9 +226,9 @@
    "branches": [8, 8]
   },
   "crates/s3lite-admin-types/src/info/sysroot.rs": {
-   "lines": [44, 47],
-   "functions": [13, 14],
-   "regions": [57, 60],
+   "lines": [44, 44],
+   "functions": [13, 13],
+   "regions": [57, 57],
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/kernel.rs": {

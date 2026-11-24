@@ -10,6 +10,11 @@ use crate::domain::policy::statement::constants::LEGACY_BUCKET_RESOURCE_MATCH;
 /// sensitive_bucket_resource - the resource string of a bucket level request and whether its trailing slash was
 /// withheld (an Allow statement evaluated for a sensitive bucket-level write with the legacy shim off).
 pub(super) fn build_resource(statement: &Statement, args: &Args) -> (String, bool) {
+    build_resource_with(statement, args, *LEGACY_BUCKET_RESOURCE_MATCH)
+}
+
+/// [`build_resource`] with the legacy switch given (the switch is read once per process).
+pub(super) fn build_resource_with(statement: &Statement, args: &Args, legacy_match: bool) -> (String, bool) {
     let mut resource = args.bucket_name.clone();
     if args.object_name != "" {
         if !args.object_name.starts_with('/') {
@@ -23,7 +28,7 @@ pub(super) fn build_resource(statement: &Statement, args: &Args) -> (String, boo
         resource.push('/');
         return (resource, false);
     }
-    if *LEGACY_BUCKET_RESOURCE_MATCH
+    if legacy_match
         || statement.effect != ALLOW
         || !is_sensitive_bucket_mutation(args.action)
     {

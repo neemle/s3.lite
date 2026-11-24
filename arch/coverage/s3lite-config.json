@@ -3,370 +3,370 @@
  "crate": "s3lite-config",
  "gate": 100,
  "lines": {
-  "covered": 143,
+  "covered": 3203,
   "total": 3203,
-  "percent": 4.4646,
-  "uncovered": 3060
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 28,
+  "covered": 397,
   "total": 397,
-  "percent": 7.0529,
-  "uncovered": 369
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 182,
+  "covered": 3599,
   "total": 3599,
-  "percent": 5.057,
-  "uncovered": 3417
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 28,
+  "covered": 510,
   "total": 510,
-  "percent": 5.4902,
-  "uncovered": 482
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-config/src/consts.rs": {
-   "lines": [0, 48],
-   "functions": [0, 3],
-   "regions": [0, 47],
+   "lines": [48, 48],
+   "functions": [3, 3],
+   "regions": [47, 47],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/api/api/constants.rs": {
-   "lines": [0, 95],
-   "functions": [0, 1],
-   "regions": [0, 40],
+   "lines": [95, 95],
+   "functions": [1, 1],
+   "regions": [40, 40],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/api/api/env_lookup.rs": {
-   "lines": [0, 103],
-   "functions": [0, 10],
-   "regions": [0, 185],
-   "branches": [0, 28]
+   "lines": [103, 103],
+   "functions": [10, 10],
+   "regions": [185, 185],
+   "branches": [28, 28]
   },
   "crates/s3lite-config/src/internal/config/api/help.rs": {
-   "lines": [0, 112],
-   "functions": [0, 2],
-   "regions": [0, 81],
+   "lines": [112, 112],
+   "functions": [2, 2],
+   "regions": [81, 81],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/batch/batch.rs": {
-   "lines": [0, 70],
-   "functions": [0, 7],
-   "regions": [0, 76],
-   "branches": [0, 12]
+   "lines": [70, 70],
+   "functions": [7, 7],
+   "regions": [76, 76],
+   "branches": [12, 12]
   },
   "crates/s3lite-config/src/internal/config/batch/help.rs": {
-   "lines": [0, 28],
-   "functions": [0, 2],
-   "regions": [0, 22],
+   "lines": [28, 28],
+   "functions": [2, 2],
+   "regions": [22, 22],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/bool_flag.rs": {
-   "lines": [0, 42],
-   "functions": [0, 7],
-   "regions": [0, 46],
-   "branches": [0, 10]
+   "lines": [42, 42],
+   "functions": [7, 7],
+   "regions": [46, 46],
+   "branches": [10, 10]
   },
   "crates/s3lite-config/src/internal/config/certs.rs": {
-   "lines": [0, 157],
-   "functions": [0, 24],
-   "regions": [0, 216],
-   "branches": [0, 40]
+   "lines": [157, 157],
+   "functions": [24, 24],
+   "regions": [216, 216],
+   "branches": [40, 40]
   },
   "crates/s3lite-config/src/internal/config/compress/compress.rs": {
-   "lines": [0, 97],
-   "functions": [0, 9],
-   "regions": [0, 112],
-   "branches": [0, 18]
+   "lines": [97, 97],
+   "functions": [9, 9],
+   "regions": [112, 112],
+   "branches": [18, 18]
   },
   "crates/s3lite-config/src/internal/config/compress/help.rs": {
-   "lines": [0, 43],
-   "functions": [0, 2],
-   "regions": [0, 30],
+   "lines": [43, 43],
+   "functions": [2, 2],
+   "regions": [30, 30],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/compress/legacy.rs": {
-   "lines": [0, 22],
-   "functions": [0, 1],
-   "regions": [0, 14],
-   "branches": [0, 2]
+   "lines": [22, 22],
+   "functions": [1, 1],
+   "regions": [14, 14],
+   "branches": [2, 2]
   },
   "crates/s3lite-config/src/internal/config/config/config.rs": {
-   "lines": [0, 151],
-   "functions": [0, 20],
-   "regions": [0, 196],
-   "branches": [0, 28]
+   "lines": [151, 151],
+   "functions": [20, 20],
+   "regions": [196, 196],
+   "branches": [28, 28]
   },
   "crates/s3lite-config/src/internal/config/config/config_get.rs": {
-   "lines": [0, 115],
-   "functions": [0, 7],
-   "regions": [0, 159],
-   "branches": [0, 46]
+   "lines": [115, 115],
+   "functions": [7, 7],
+   "regions": [159, 159],
+   "branches": [46, 46]
   },
   "crates/s3lite-config/src/internal/config/config/constants_default.rs": {
-   "lines": [0, 97],
-   "functions": [0, 16],
-   "regions": [0, 94],
-   "branches": [0, 6]
+   "lines": [97, 97],
+   "functions": [16, 16],
+   "regions": [94, 94],
+   "branches": [6, 6]
   },
   "crates/s3lite-config/src/internal/config/config/constants_resolvable.rs": {
-   "lines": [0, 7],
-   "functions": [0, 1],
-   "regions": [0, 6],
+   "lines": [7, 7],
+   "functions": [1, 1],
+   "regions": [6, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/config/err_config_generic.rs": {
-   "lines": [0, 12],
-   "functions": [0, 4],
-   "regions": [0, 14],
+   "lines": [12, 12],
+   "functions": [4, 4],
+   "regions": [14, 14],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/config/err_config_not_found.rs": {
-   "lines": [0, 9],
-   "functions": [0, 3],
-   "regions": [0, 11],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [11, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/config/keys_env.rs": {
-   "lines": [0, 139],
-   "functions": [0, 14],
-   "regions": [0, 212],
-   "branches": [0, 48]
+   "lines": [139, 139],
+   "functions": [14, 14],
+   "regions": [212, 212],
+   "branches": [48, 48]
   },
   "crates/s3lite-config/src/internal/config/config/kv.rs": {
-   "lines": [0, 18],
-   "functions": [0, 2],
-   "regions": [0, 20],
-   "branches": [0, 4]
+   "lines": [18, 18],
+   "functions": [2, 2],
+   "regions": [20, 20],
+   "branches": [4, 4]
   },
   "crates/s3lite-config/src/internal/config/config/kvs.rs": {
-   "lines": [0, 87],
-   "functions": [0, 13],
-   "regions": [0, 88],
-   "branches": [0, 16]
+   "lines": [87, 87],
+   "functions": [13, 13],
+   "regions": [88, 88],
+   "branches": [16, 16]
   },
   "crates/s3lite-config/src/internal/config/config/merge_tables.rs": {
-   "lines": [0, 23],
-   "functions": [0, 3],
-   "regions": [0, 37],
-   "branches": [0, 4]
+   "lines": [23, 23],
+   "functions": [3, 3],
+   "regions": [37, 37],
+   "branches": [4, 4]
   },
   "crates/s3lite-config/src/internal/config/config/name_pattern.rs": {
-   "lines": [0, 4],
-   "functions": [0, 1],
-   "regions": [0, 6],
-   "branches": [0, 4]
+   "lines": [4, 4],
+   "functions": [1, 1],
+   "regions": [6, 6],
+   "branches": [4, 4]
   },
   "crates/s3lite-config/src/internal/config/config/register_kvs.rs": {
-   "lines": [0, 157],
-   "functions": [0, 21],
-   "regions": [0, 185],
-   "branches": [0, 42]
+   "lines": [157, 157],
+   "functions": [21, 21],
+   "regions": [185, 185],
+   "branches": [42, 42]
   },
   "crates/s3lite-config/src/internal/config/config/site.rs": {
-   "lines": [0, 10],
-   "functions": [0, 3],
-   "regions": [0, 10],
+   "lines": [10, 10],
+   "functions": [3, 3],
+   "regions": [10, 10],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/config/subsys_info.rs": {
-   "lines": [0, 40],
-   "functions": [0, 2],
-   "regions": [0, 42],
-   "branches": [0, 16]
+   "lines": [40, 40],
+   "functions": [2, 2],
+   "regions": [42, 42],
+   "branches": [16, 16]
   },
   "crates/s3lite-config/src/internal/config/drive/drive.rs": {
-   "lines": [0, 47],
-   "functions": [0, 6],
-   "regions": [0, 62],
-   "branches": [0, 10]
+   "lines": [47, 47],
+   "functions": [6, 6],
+   "regions": [62, 62],
+   "branches": [10, 10]
   },
   "crates/s3lite-config/src/internal/config/drive/help.rs": {
-   "lines": [0, 11],
-   "functions": [0, 1],
-   "regions": [0, 7],
+   "lines": [11, 11],
+   "functions": [1, 1],
+   "regions": [7, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/errors.rs": {
-   "lines": [0, 219],
-   "functions": [0, 31],
-   "regions": [0, 159],
+   "lines": [219, 219],
+   "functions": [31, 31],
+   "regions": [159, 159],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/errors_utils.rs": {
-   "lines": [0, 100],
-   "functions": [0, 10],
-   "regions": [0, 104],
-   "branches": [0, 26]
+   "lines": [100, 100],
+   "functions": [10, 10],
+   "regions": [104, 104],
+   "branches": [26, 26]
   },
   "crates/s3lite-config/src/internal/config/heal/heal.rs": {
-   "lines": [0, 82],
-   "functions": [0, 7],
-   "regions": [0, 91],
-   "branches": [0, 12]
+   "lines": [82, 82],
+   "functions": [7, 7],
+   "regions": [91, 91],
+   "branches": [12, 12]
   },
   "crates/s3lite-config/src/internal/config/heal/help.rs": {
-   "lines": [0, 35],
-   "functions": [0, 2],
-   "regions": [0, 27],
+   "lines": [35, 35],
+   "functions": [2, 2],
+   "regions": [27, 27],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/help.rs": {
-   "lines": [0, 63],
-   "functions": [0, 6],
-   "regions": [0, 48],
-   "branches": [0, 6]
+   "lines": [63, 63],
+   "functions": [6, 6],
+   "regions": [48, 48],
+   "branches": [6, 6]
   },
   "crates/s3lite-config/src/internal/config/ilm/help.rs": {
-   "lines": [0, 21],
-   "functions": [0, 2],
-   "regions": [0, 17],
+   "lines": [21, 21],
+   "functions": [2, 2],
+   "regions": [17, 17],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/ilm/ilm.rs": {
-   "lines": [0, 45],
-   "functions": [0, 3],
-   "regions": [0, 44],
-   "branches": [0, 2]
+   "lines": [45, 45],
+   "functions": [3, 3],
+   "regions": [44, 44],
+   "branches": [2, 2]
   },
   "crates/s3lite-config/src/internal/config/ilm/ilm_config.rs": {
-   "lines": [0, 12],
-   "functions": [0, 3],
-   "regions": [0, 12],
+   "lines": [12, 12],
+   "functions": [3, 3],
+   "regions": [12, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/legacy.rs": {
-   "lines": [0, 15],
-   "functions": [0, 1],
-   "regions": [0, 10],
-   "branches": [0, 2]
+   "lines": [15, 15],
+   "functions": [1, 1],
+   "regions": [10, 10],
+   "branches": [2, 2]
   },
   "crates/s3lite-config/src/internal/config/scanner/help.rs": {
-   "lines": [0, 28],
-   "functions": [0, 2],
-   "regions": [0, 22],
+   "lines": [28, 28],
+   "functions": [2, 2],
+   "regions": [22, 22],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/scanner/scanner.rs": {
-   "lines": [0, 99],
-   "functions": [0, 4],
-   "regions": [0, 129],
-   "branches": [0, 14]
+   "lines": [99, 99],
+   "functions": [4, 4],
+   "regions": [129, 129],
+   "branches": [14, 14]
   },
   "crates/s3lite-config/src/internal/config/storageclass/help.rs": {
-   "lines": [0, 35],
-   "functions": [0, 2],
-   "regions": [0, 26],
+   "lines": [35, 35],
+   "functions": [2, 2],
+   "regions": [26, 26],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/storageclass/legacy.rs": {
-   "lines": [0, 20],
-   "functions": [0, 1],
-   "regions": [0, 13],
-   "branches": [0, 4]
+   "lines": [20, 20],
+   "functions": [1, 1],
+   "regions": [13, 13],
+   "branches": [4, 4]
   },
   "crates/s3lite-config/src/internal/config/storageclass/storage_class/config.rs": {
-   "lines": [0, 38],
-   "functions": [0, 5],
-   "regions": [0, 43],
-   "branches": [0, 16]
+   "lines": [38, 38],
+   "functions": [5, 5],
+   "regions": [43, 43],
+   "branches": [16, 16]
   },
   "crates/s3lite-config/src/internal/config/storageclass/storage_class/constants.rs": {
-   "lines": [0, 25],
-   "functions": [0, 1],
-   "regions": [0, 12],
+   "lines": [25, 25],
+   "functions": [1, 1],
+   "regions": [12, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/storageclass/storage_class/storage_class.rs": {
-   "lines": [0, 18],
-   "functions": [0, 4],
-   "regions": [0, 19],
-   "branches": [0, 4]
+   "lines": [18, 18],
+   "functions": [4, 4],
+   "regions": [19, 19],
+   "branches": [4, 4]
   },
   "crates/s3lite-config/src/internal/config/storageclass/storage_class/validate_parity.rs": {
-   "lines": [0, 100],
-   "functions": [0, 11],
-   "regions": [0, 148],
-   "branches": [0, 36]
+   "lines": [100, 100],
+   "functions": [11, 11],
+   "regions": [148, 148],
+   "branches": [36, 36]
   },
   "crates/s3lite-config/src/internal/config/trustedproxies.rs": {
-   "lines": [0, 28],
-   "functions": [0, 6],
-   "regions": [0, 35],
-   "branches": [0, 8]
+   "lines": [28, 28],
+   "functions": [6, 6],
+   "regions": [35, 35],
+   "branches": [8, 8]
   },
   "crates/s3lite-config/src/pkg/console.rs": {
-   "lines": [51, 78],
-   "functions": [13, 19],
-   "regions": [65, 101],
-   "branches": [14, 16]
+   "lines": [78, 78],
+   "functions": [19, 19],
+   "regions": [101, 101],
+   "branches": [16, 16]
   },
   "crates/s3lite-config/src/pkg/quick.rs": {
-   "lines": [72, 116],
-   "functions": [12, 25],
-   "regions": [97, 167],
-   "branches": [14, 20]
+   "lines": [116, 116],
+   "functions": [25, 25],
+   "regions": [167, 167],
+   "branches": [20, 20]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/de_err.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 6],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [6, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/go_de.rs": {
-   "lines": [0, 133],
-   "functions": [0, 31],
-   "regions": [0, 170],
-   "branches": [0, 4]
+   "lines": [133, 133],
+   "functions": [31, 31],
+   "regions": [170, 170],
+   "branches": [4, 4]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/go_map.rs": {
-   "lines": [0, 13],
-   "functions": [0, 3],
-   "regions": [0, 15],
+   "lines": [13, 13],
+   "functions": [3, 3],
+   "regions": [15, 15],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/go_seq.rs": {
-   "lines": [0, 5],
-   "functions": [0, 1],
-   "regions": [0, 6],
+   "lines": [5, 5],
+   "functions": [1, 1],
+   "regions": [6, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/kind_type.rs": {
-   "lines": [9, 44],
-   "functions": [1, 9],
-   "regions": [9, 54],
-   "branches": [0, 4]
+   "lines": [44, 44],
+   "functions": [9, 9],
+   "regions": [54, 54],
+   "branches": [4, 4]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/mod.rs": {
-   "lines": [0, 11],
-   "functions": [0, 5],
-   "regions": [0, 16],
+   "lines": [11, 11],
+   "functions": [5, 5],
+   "regions": [16, 16],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/names.rs": {
-   "lines": [11, 14],
-   "functions": [2, 3],
-   "regions": [11, 16],
+   "lines": [14, 14],
+   "functions": [3, 3],
+   "regions": [16, 16],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/probe.rs": {
-   "lines": [0, 41],
-   "functions": [0, 10],
-   "regions": [0, 54],
+   "lines": [41, 41],
+   "functions": [10, 10],
+   "regions": [54, 54],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/probe_map.rs": {
-   "lines": [0, 11],
-   "functions": [0, 2],
-   "regions": [0, 12],
-   "branches": [0, 2]
+   "lines": [11, 11],
+   "functions": [2, 2],
+   "regions": [12, 12],
+   "branches": [2, 2]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/probe_seq.rs": {
-   "lines": [0, 4],
-   "functions": [0, 1],
-   "regions": [0, 5],
+   "lines": [4, 4],
+   "functions": [1, 1],
+   "regions": [5, 5],
    "branches": [0, 0]
   }
  },

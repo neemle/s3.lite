@@ -6,6 +6,7 @@ use crate::hubs::runtime::ManualClock;
 use crate::hubs::runtime::SeededRng;
 use crate::hubs::runtime::ConfigView;
 use crate::hubs::runtime::SettingCell;
+use crate::hubs::runtime::ConfigPublisher;
 
 #[test]
 fn a_setting_is_published_on_every_write_and_views_follow() {
@@ -53,4 +54,32 @@ impl Rng for FixedRng {
     fn next_u64(&self) -> u64 {
         self.0
     }
+}
+
+#[test]
+fn the_views_by_reference_follow_the_setting_and_the_publisher() {
+    let cell: SettingCell<u32> = SettingCell::new(|| 1);
+    assert_eq!(*cell.view_ref().snapshot(), 1);
+    cell.set(2);
+    assert_eq!(*cell.view_ref().snapshot(), 2);
+    let publisher = ConfigPublisher::new(10_u32);
+    publisher.publish(11);
+    assert_eq!(*publisher.view_ref().snapshot(), 11);
+}
+
+#[test]
+fn an_edit_of_a_setting_reads_the_value_it_edits_and_publishes_it_when_it_ends() {
+    let cell: SettingCell<Vec<u32>> = SettingCell::new(Vec::new);
+    let mut edit = cell.write();
+    assert!(edit.is_empty(), "the edit starts from the current value");
+    edit.push(7);
+    drop(edit);
+    assert_eq!(*cell.read(), vec![7]);
+}
+
+#[test]
+fn the_system_clock_tells_the_time_of_the_system() {
+    let before = Timestamp::now();
+    let now = SystemClock.now();
+    assert!(now >= before, "the clock does not run backwards");
 }

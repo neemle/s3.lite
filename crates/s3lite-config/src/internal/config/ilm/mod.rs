@@ -7,3 +7,6 @@ mod ilm;
 pub use ilm::*;
 mod ilm_config;
 pub use ilm_config::*;
+
+#[cfg(test)]
+mod ilm_config_tests;

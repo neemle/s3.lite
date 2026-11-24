@@ -5,4 +5,9 @@ use std::sync::LazyLock;
 /// "arn:aws:s3:::bucket/*" also matches bucket-level actions. It is read once from
 /// S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH=on.
 pub(super) static LEGACY_BUCKET_RESOURCE_MATCH: LazyLock<bool> =
-    LazyLock::new(|| s3lite_kernel::pkg::envname::var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH").is_some_and(|mode| mode == "on"));
+    LazyLock::new(|| legacy_match_of(s3lite_kernel::pkg::envname::var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH")));
+
+/// Whether the setting asks for the legacy match: only `on` does.
+pub(super) fn legacy_match_of(mode: Option<String>) -> bool {
+    mode.is_some_and(|mode| mode == "on")
+}
