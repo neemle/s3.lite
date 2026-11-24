@@ -16,3 +16,6 @@ pub use prometheus::core::{Collector, Desc};
 pub use prometheus::proto::{self, MetricFamily};
 pub use prometheus::{GaugeVec, HistogramOpts, HistogramVec, Opts, Registry};
 pub use sample::{families, fq_name, Kind, Sample, SampleSource, Shared, Unchecked};
+
+#[cfg(test)]
+mod prom_tests;

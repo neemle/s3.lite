@@ -3,34 +3,34 @@
  "crate": "s3lite-promkit",
  "gate": 100,
  "lines": {
-  "covered": 107,
+  "covered": 126,
   "total": 126,
-  "percent": 84.9206,
-  "uncovered": 19
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 26,
+  "covered": 31,
   "total": 31,
-  "percent": 83.871,
-  "uncovered": 5
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 135,
+  "covered": 159,
   "total": 159,
-  "percent": 84.9057,
-  "uncovered": 24
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 14,
+  "covered": 18,
   "total": 18,
-  "percent": 77.7778,
-  "uncovered": 4
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-promkit/src/gather.rs": {
-   "lines": [15, 16],
+   "lines": [16, 16],
    "functions": [3, 3],
-   "regions": [17, 19],
+   "regions": [19, 19],
    "branches": [0, 0]
   },
   "crates/s3lite-promkit/src/process.rs": {
@@ -40,10 +40,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-promkit/src/sample.rs": {
-   "lines": [89, 107],
-   "functions": [22, 27],
-   "regions": [113, 135],
-   "branches": [14, 18]
+   "lines": [107, 107],
+   "functions": [27, 27],
+   "regions": [135, 135],
+   "branches": [18, 18]
   }
  },
  "exempt": [],
