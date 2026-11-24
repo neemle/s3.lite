@@ -71,10 +71,10 @@ async fn an_endpoint_that_cannot_be_told_does_not_fail_the_job() {
     server.make_bucket("bucket").await;
     server.put_object("bucket", "a.log", b"log").await;
     // a transport that fails at once, one that is slower than the notification waits, and an endpoint that is no address
-    for (endpoint, delay) in [("http://127.0.0.1:1/", Duration::ZERO), ("http://127.0.0.1:1/", Duration::from_secs(12)), ("http://not a host/", Duration::ZERO)] {
+    for (round, (endpoint, delay)) in [("http://127.0.0.1:1/", Duration::ZERO), ("http://127.0.0.1:1/", Duration::from_secs(12)), ("http://not a host/", Duration::ZERO)].into_iter().enumerate() {
         install_transport(&server, std::sync::Arc::new(BrokenTransport { delay }));
         let expire = BatchJobExpire { notification_cfg: BatchJobNotification { endpoint: endpoint.into(), token: "token".into(), ..Default::default() }, ..expire_of("bucket", vec![rule("object", "*.log")]) };
-        let (outcome, _) = run_as_root(&server, "job-endpoint", expire).await;
+        let (outcome, _) = run_as_root(&server, &format!("job-endpoint-{round}"), expire).await;
         outcome.unwrap();
     }
 }
