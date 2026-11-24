@@ -22,3 +22,6 @@ impl BucketTargetSysSlot for Svc<dyn BucketTargetsHandle> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

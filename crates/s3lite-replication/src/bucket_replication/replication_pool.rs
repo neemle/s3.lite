@@ -4,7 +4,7 @@ use crate::internal::ioutil as xioutil;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use s3lite_rt::supervisor::spawn_supervised;
-use crate::bucket_replication::constants::{MRF_WORKER_AUTO_DEFAULT, WORKER_AUTO_DEFAULT};
+use crate::bucket_replication::constants::{MRF_MAX_ENTRIES, MRF_WORKER_AUTO_DEFAULT, WORKER_AUTO_DEFAULT};
 use crate::bucket_replication::replication_replicate::replicate_delete;
 use crate::bucket_replication::target_replication::{capped, replicate_object, workers_of_priority};
 use crate::bucket_replication::target_resync::newresyncer;
@@ -50,6 +50,8 @@ pub struct ReplicationPool {
     pub mrf_save: SharedQueue<MRFReplicateEntry>,
     pub mrf_stop: SharedQueue<()>,
     pub mrf_worker_size: AtomicUsize,
+    /// The number of failed objects that is saved at once, before the save interval is over.
+    pub mrf_max_entries: AtomicUsize,
 }
 
 impl ReplicationPool {
@@ -76,6 +78,7 @@ impl ReplicationPool {
             mu: parking_lot::RwLock::new(()),
             mrf_mu: tokio::sync::Mutex::new(()),
             mrf_worker_size: AtomicUsize::new(0),
+            mrf_max_entries: AtomicUsize::new(MRF_MAX_ENTRIES),
         }
     }
 

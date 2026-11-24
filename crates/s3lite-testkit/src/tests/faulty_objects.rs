@@ -131,6 +131,11 @@ impl ObjectLayer for FaultyObjects {
         if let Some(error) = self.injected("walk") {
             return Err(error);
         }
+        if let Some(error) = self.injected("walk_items") {
+            // the walk starts and tells its reader that it broke
+            let _ = results.send(ItemOrErr { item: ObjectInfo::default(), err: Some(error) }).await;
+            return Ok(());
+        }
         self.inner.walk(ctx, scope, results, options).await
     }
     async fn get_object_n_info(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {

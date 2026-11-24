@@ -217,3 +217,22 @@ async fn a_caller_without_the_permission_is_refused_before_any_tag_is_returned_o
     assert!(tags.is_none() && code == ERR_ACCESS_DENIED, "an unreadable replica is authorized too");
     assert_eq!(remote_tags(&replication.remote, "obj"), vec![("color".to_string(), "blue".to_string())], "nothing changed");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_tags_of_a_replica_on_a_target_that_is_offline_are_not_asked_for() {
+    let replication = Replication::start("tagging-offline").await;
+    let server = &replication.server;
+    replication.remote.store("obj", b"data", &[]);
+    set_remote_tags(&replication.remote, "obj", &[("color", "blue")]);
+    let targets = targets_for(server, "obj").await;
+    let url = target_system(server).get_remote_target_client(SOURCE, &replication.arn).expect("the client of the target").endpoint_url();
+    replication.remote.state.lock().health_status = 503;
+    crate::replication::eventually("the target goes offline", || {
+        server.app.repl.bucket_target_sys.mark_offline(&url);
+        server.app.repl.bucket_target_sys.is_offline(&url)
+    }).await;
+    let requests = replication.remote.fake.requests().len();
+    let (tags, _, _) = read_as(server, "obj", &ObjectOptions::default(), &targets, None).await;
+    assert!(tags.is_none(), "nobody was asked");
+    assert_eq!(replication.remote.fake.requests().iter().skip(requests).filter(|request| request.method != "GET" || !request.path.contains("health")).count(), 0);
+}

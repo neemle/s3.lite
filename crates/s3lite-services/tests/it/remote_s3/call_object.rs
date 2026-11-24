@@ -59,7 +59,10 @@ pub(super) fn handle(state: &Arc<Mutex<RemoteState>>, request: &Req) -> Resp {
 
 fn take_injected(state: &mut RemoteState, request: &Req) -> Option<Resp> {
     let injected = state.injected.iter().find(|injected| injected.method == request.method && request.path.contains(injected.path_contains) && (injected.query.is_empty() || request.has_query(injected.query)))?;
-    Some(error(injected.status, injected.code, "injected failure"))
+    let failure = error(injected.status, injected.code, "injected failure");
+    // a HEAD has no body: the error code travels in the header the servers of s3.lite set
+    let failure = if request.method == "HEAD" { failure.header("x-minio-error-code", injected.code) } else { failure };
+    Some(if injected.ready { failure.header("x-minio-replication-ready", "true") } else { failure })
 }
 
 pub(super) fn error(status: u16, code: &str, message: &str) -> Resp {

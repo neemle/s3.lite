@@ -250,3 +250,6 @@ pub(super) fn comparable_metadata<'a>(entries: impl Iterator<Item = (&'a str, St
         .map(|(key, value)| (key.to_lowercase(), value))
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

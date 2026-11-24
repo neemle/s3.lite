@@ -28,8 +28,7 @@ pub fn has_replica_status(headers: &::http::HeaderMap) -> bool {
 // Replication peers are authenticated principals; an anonymous bucket-policy
 // grant must not turn client-controlled internal headers into trusted state.
 pub async fn replication_permission_allowed(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, target: ObjRef<'_>, action: policy::Action) -> bool {
-    let req_info = logger::get_req_info(ctx);
-    let Some(req_info) = req_info else { return false };
+    let req_info = logger::request_info(ctx);
     if req_info.cred.read().access_key.is_empty() || !replication_headers_signed(request_head) {
         return false;
     }

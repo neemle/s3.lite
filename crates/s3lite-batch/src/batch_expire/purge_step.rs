@@ -30,3 +30,6 @@ pub(super) fn after_failure(error: &Error, progressed: bool, counts: &mut BatchC
         PurgeStep::Retry
     }
 }
+
+#[cfg(test)]
+mod purge_step_tests;
