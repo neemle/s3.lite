@@ -169,3 +169,16 @@ async fn a_request_that_was_proxied_already_or_a_suspended_version_has_no_target
     assert!(get_proxy_targets(app, &ctx, "plain", "there", &ObjectOptions::default()).await.targets.is_empty(), "no replication configuration, no targets");
     assert!(get_proxy_targets(app, &ctx, "no-such-bucket", "there", &ObjectOptions::default()).await.targets.is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_target_nobody_holds_is_passed_over() {
+    let replication = Replication::start("proxy-part-unheld").await;
+    let app = replication.server.app;
+    replication.remote.store("there", b"0123456789", &[]);
+    let ctx = Ctx::background();
+    let unheld = admin_types::BucketTargets { targets: vec![admin_types::BucketTarget { arn: "arn:minio:replication::unheld:dst".to_string(), ..Default::default() }], ..Default::default() };
+    let options = ObjectOptions::default();
+    let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "there", options: &options, targets: &unheld };
+    let (info, proxy) = proxy_head_to_replication_target(&app.repl, &request, None).await;
+    assert!(info.name.is_empty() && !proxy.proxy && proxy.err.is_none(), "a target nobody holds is not asked");
+}

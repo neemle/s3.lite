@@ -192,7 +192,7 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     if let Some((first, _)) = range
         && first >= version.data.len()
     {
-        return if head { Resp::new(416) } else { error(416, "InvalidRange", "the requested range is not satisfiable") };
+        return if head { Resp::new(416).header("x-minio-error-code", "InvalidRange") } else { error(416, "InvalidRange", "the requested range is not satisfiable") };
     }
     let (body, response) = ranged_response(&version, range);
     let response = with_object_headers(response, &version, body.len());
