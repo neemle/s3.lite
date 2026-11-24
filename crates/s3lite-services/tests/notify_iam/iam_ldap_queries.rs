@@ -71,7 +71,7 @@ async fn a_query_finds_the_mappings_of_the_users_and_groups_under_their_normaliz
     attach(&iam, "alice", "", "readonly").await;
     attach(&iam, "", DEVS, "diagnostics").await;
 
-    let query = PolicyEntitiesQuery { users: vec!["UID=Alice,OU=People,DC=Example,DC=Org".to_string(), "uid=ghost,ou=people,dc=example,dc=org".to_string()], groups: vec!["CN=Devs,OU=Groups,DC=Example,DC=Org".to_string()], policy: Vec::new() };
+    let query = PolicyEntitiesQuery { users: vec!["UID=Alice,OU=People,DC=Example,DC=Org".to_string(), ALICE.to_string(), "uid=ghost,ou=people,dc=example,dc=org".to_string()], groups: vec!["CN=Devs,OU=Groups,DC=Example,DC=Org".to_string(), "cn=ghost,ou=groups,dc=example,dc=org".to_string()], policy: Vec::new() };
     let found = iam.query_ldap_policy_entities(&ctx(), query).await.expect("the entities");
 
     let alice = found.user_mappings.iter().find(|entry| entry.user == ALICE).expect("alice under her normalized DN");
@@ -92,6 +92,8 @@ async fn the_builtin_query_of_a_directory_node_leaves_out_the_directory_entities
     attach(&iam, "alice", "", "readonly").await;
     iam.create_user(&ctx(), "local-user", AddOrUpdateUserReq { secret_key: "local-user-secret".to_string(), policy: String::new(), status: ACCOUNT_ENABLED }).await.expect("a built-in user");
     iam.policy_db_set(&ctx(), MappedPolicyKey { name: "local-user", user_type: REG_USER, is_group: false }, "readonly").await.expect("the mapping");
+    iam.add_users_to_group(&ctx(), "locals", vec!["local-user".to_string()]).await.expect("a built-in group");
+    iam.policy_db_set(&ctx(), MappedPolicyKey { name: "locals", user_type: REG_USER, is_group: true }, "readonly").await.expect("the group mapping");
 
     let found = iam.query_policy_entities(&ctx(), PolicyEntitiesQuery { policy: vec!["readonly".to_string()], ..Default::default() }).await.expect("the entities");
 
@@ -105,4 +107,48 @@ async fn only_a_node_with_builtin_users_can_change_the_status_of_an_account() {
     let (server, _directory) = directory_node("ldap-status").await;
     let refused = server.iam().set_user_status(&ctx(), "alice", s3lite_services::admin_types::ACCOUNT_DISABLED).await.unwrap_err();
     assert_eq!(refused.to_string(), IamError::IAMActionNotAllowed.to_string());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mapping_is_detached_from_a_user_or_group_however_the_directory_names_it_and_a_missing_one_cannot_get_a_mapping() {
+    let (server, directory) = directory_node("ldap-detach").await;
+    let iam = server.iam();
+    attach(&iam, "alice", "", "readonly").await;
+    attach(&iam, "", DEVS, "diagnostics").await;
+    let ghost_user = "uid=ghost,ou=people,dc=example,dc=org";
+    let ghost_group = "cn=ghost,ou=groups,dc=example,dc=org";
+
+    // a user or a group that is not in the directory gets no mapping, but may lose one it was given before
+    let refused = iam.policy_db_update_ldap(&ctx(), true, association(ghost_user, "", "readonly")).await.unwrap_err();
+    assert_eq!(refused.to_string(), IamError::NoSuchUser.to_string());
+    let refused = iam.policy_db_update_ldap(&ctx(), true, association("", ghost_group, "readonly")).await.unwrap_err();
+    assert_eq!(refused.to_string(), IamError::NoSuchGroup.to_string());
+    let detached = iam.policy_db_update_ldap(&ctx(), false, association(ghost_user, "", "readonly")).await;
+    assert_ne!(detached.err().map(|error| error.to_string()), Some(IamError::NoSuchUser.to_string()));
+    let detached = iam.policy_db_update_ldap(&ctx(), false, association("", ghost_group, "readonly")).await;
+    assert_ne!(detached.err().map(|error| error.to_string()), Some(IamError::NoSuchGroup.to_string()));
+
+    let refused = iam.policy_db_update_ldap(&ctx(), true, association("", ALICE, "readonly")).await.unwrap_err();
+    assert_eq!(refused.to_string(), IamError::NoSuchGroup.to_string(), "an entry outside the group base is no group to attach to");
+    let detached = iam.policy_db_update_ldap(&ctx(), false, association("", ALICE, "readonly")).await;
+    assert_ne!(detached.err().map(|error| error.to_string()), Some(IamError::NoSuchGroup.to_string()));
+    let refused = iam.policy_db_update_ldap(&ctx(), false, association("nobody", "", "readonly")).await.unwrap_err();
+    assert_eq!(refused.to_string(), IamError::NoSuchUser.to_string(), "a name that is no DN and not in the directory");
+
+    // a mapping is found and detached by the DN as the caller writes it
+    iam.policy_db_update_ldap(&ctx(), false, association("UID=Alice,OU=People,DC=Example,DC=Org", "", "readonly")).await.expect("detached by a DN that is not normalized");
+    iam.policy_db_update_ldap(&ctx(), false, association("", "CN=Devs,OU=Groups,DC=Example,DC=Org", "diagnostics")).await.expect("detached by a group DN that is not normalized");
+    drop(directory);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_directory_that_fails_its_searches_fails_the_attaching_of_a_policy() {
+    let failing = standard_directory::standard().fail_search(PEOPLE, 2, 1).fail_search(DEVS, 0, 1);
+    let directory = LdapServer::dir(failing);
+    let setup = Setup { pools: 1, config_lines: vec![identity_line(&directory.addr())], ..Default::default() };
+    let server = TestServer::start_with("ldap-failing", setup).await;
+    let iam = server.iam();
+
+    assert!(iam.policy_db_update_ldap(&ctx(), true, association("alice", "", "readonly")).await.is_err(), "the user cannot be looked up");
+    assert!(iam.policy_db_update_ldap(&ctx(), true, association("", DEVS, "readonly")).await.is_err(), "the group cannot be looked up");
 }

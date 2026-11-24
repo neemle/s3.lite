@@ -6,6 +6,7 @@ mod iam_accounts;
 mod iam_damage;
 mod iam_cache_locks;
 mod iam_decisions;
+mod iam_edges;
 mod iam_encryption;
 mod iam_entities;
 mod iam_etcd;

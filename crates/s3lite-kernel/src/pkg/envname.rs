@@ -110,8 +110,12 @@ pub fn var(name: &str) -> Option<String> {
 
 /// Sets the variable under its primary spelling (so it wins over a legacy spelling inherited from the shell).
 pub fn set_var(name: &str, value: impl AsRef<std::ffi::OsStr>) {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(canonical(name).as_ref(), value.as_ref()) };
+    // The environment of a process that runs threads is changed only when it has to be: a call that changes nothing would
+    // still race with the readers of the environment that are not Rust.
+    if std::env::var_os(canonical(name).as_ref()).as_deref() != Some(value.as_ref()) {
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var(canonical(name).as_ref(), value.as_ref()) };
+    }
     // a variable a test overrides keeps following what the process sets
     if let Some(slot) = OVERRIDES.lock().get_mut(canonical(name).as_ref()) {
         *slot = Some(value.as_ref().to_os_string());
@@ -120,8 +124,11 @@ pub fn set_var(name: &str, value: impl AsRef<std::ffi::OsStr>) {
 
 /// Removes the variable under every spelling.
 pub fn remove_var(name: &str) {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    spellings(name).iter().for_each(|n| unsafe { std::env::remove_var(n) });
+    // (a spelling that is not set is left alone, for the reason given in `set_var`)
+    for n in spellings(name).iter().filter(|n| std::env::var_os(n).is_some()) {
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var(n) };
+    }
     // a variable a test overrides is removed for the readers too
     let mut overrides = OVERRIDES.lock();
     for n in spellings(name) {

@@ -2,6 +2,8 @@
 //! is configured.
 use crate::common::{ctx, get_object, put_object, user_request};
 use s3lite_services::cmd::*;
+use s3lite_types::cmd::*;
+use s3lite_ports::cmd::*;
 use crate::server::{Setup, TestServer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -136,4 +138,38 @@ async fn a_plugin_that_cannot_be_reached_denies_everything() {
     let iam = Arc::new(new_iam_sys_with(AuthCtx::of(server.app)));
     IAMSys::initialize(&iam, &ctx(), server.objects(), None, std::time::Duration::from_secs(3600)).await;
     assert!(!iam.is_allowed(get_object("anyone", "data", "x")).await, "nobody answers, nobody is allowed");
+}
+
+fn request_head() -> ReqHead {
+    let mut headers = ::http::HeaderMap::new();
+    headers.insert(::http::header::HOST, "127.0.0.1:9000".parse().unwrap());
+    ReqHead::new(&::http::Method::GET, &"/bucket/key".parse::<::http::Uri>().unwrap(), &headers, "10.0.0.1:1234", false)
+}
+
+/// A context that carries the request info the authorization reads: who calls, and the object the request is about.
+pub(crate) fn request_ctx(caller: &s3lite_services::internal::auth::Credentials, owner: bool, bucket: &str) -> s3lite_ctx::Ctx {
+    let info = s3lite_services::internal::logger::ReqInfo::default();
+    info.set_cred(caller.clone());
+    info.set_owner(owner);
+    info.set_bucket_name(bucket.to_string());
+    info.set_object_name("key".to_string());
+    s3lite_services::internal::logger::set_req_info(&ctx(), info)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_plugin_decides_what_is_denied_explicitly_and_leaves_nothing_to_guess_about_tags() {
+    use s3lite_services::pkg::policy;
+    let plugin = PluginServer::start().await;
+    let server = server_with_plugin("plugin-explicit", &plugin).await;
+    let auth = AuthCtx::of(server.app);
+    let (head, target) = (request_head(), ObjRef { bucket: "bucket", object: "key" });
+    let caller = s3lite_services::internal::auth::Credentials { access_key: "someone".into(), secret_key: "somesecret123456789".into(), ..Default::default() };
+    let request = request_ctx(&caller, false, "bucket");
+
+    plugin.deny.store(true, Ordering::SeqCst);
+    assert!(is_action_explicitly_denied_with(&auth, &request, &head, policy::GET_OBJECT_ACTION, TagCtx::default()).await, "the plugin denies");
+    assert!(can_potentially_allow_action_with(&auth, &request, &head, policy::GET_OBJECT_ACTION, target).await, "the plugin may allow once the conditions are known");
+    plugin.deny.store(false, Ordering::SeqCst);
+    assert!(!is_action_explicitly_denied_with(&auth, &request, &head, policy::GET_OBJECT_ACTION, TagCtx::default()).await);
+    assert!(policy_existing_object_tags_with(&auth, &request, &head, policy::GET_OBJECT_ACTION).await.is_empty(), "a plugin names no tags");
 }

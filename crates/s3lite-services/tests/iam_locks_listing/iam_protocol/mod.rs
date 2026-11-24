@@ -2,5 +2,6 @@
 //! the items of a peer are applied here, and what the status of a site says.
 
 mod names_peer;
+mod edges;
 mod completed_stored;
 

@@ -66,3 +66,12 @@ pub fn status(bucket: &str, sites: &[(&SiteNode, Report)]) -> SrStatusInfo {
     }
     info
 }
+
+/// A tagging configuration that was set `updated` seconds from now.
+pub fn tags(updated: i64) -> impl Fn(&mut SRBucketInfo) {
+    use base64::Engine;
+    move |info| {
+        info.tags = Some(base64::engine::general_purpose::STANDARD.encode("<Tagging><TagSet><Tag><Key>team</Key><Value>blue</Value></Tag></TagSet></Tagging>"));
+        info.tag_config_updated_at = ahead(updated);
+    }
+}
