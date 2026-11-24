@@ -45,22 +45,13 @@ pub(crate) struct Write {
     pub host: HostPorts<'static>,
 }
 
-/// SSE-C keys travel in request headers: they are accepted over TLS only.
-fn refuse_insecure_ssec(rt: HostPorts<'_>, head: &ReqHead) -> S3Result<()> {
-    let ssec = crypto::SSEC.is_requested(&head.headers) || crypto::SSE_COPY.is_requested(&head.headers);
-    if ssec && !rt.node.is_tls() {
-        return Err(from_code(ERR_INSECURE_SSE_CUSTOMER_REQUEST));
-    }
-    Ok(())
-}
-
 impl Write {
     pub(crate) fn open<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
         let context = Cx::of(request);
         let head = (*context.head).clone();
         let state = context.state;
-        refuse_insecure_ssec(state.host_ports(), &head)?;
-        let caller = request.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
+        // the access hook (or the form) put the caller there; a request without credentials carries the anonymous one
+        let caller = request.extensions.get::<Caller>().cloned().unwrap_or(Caller { cred: auth::Credentials::default(), owner: false });
         Ok(Write { host: context.host, cx: context, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
     }
 

@@ -18,6 +18,7 @@ mod buckets;
 mod compression;
 mod config_bad;
 mod copies;
+mod cors_matrix;
 mod depth;
 mod edges;
 mod errors;
