@@ -6,7 +6,12 @@ use crate::tests::faults::site::Site;
 use crate::tests::faults::start::Start;
 
 pub(super) async fn site() -> Site {
-    let gateway: &'static Gateway = Box::leak(Box::new(Gateway::start(Setup { faulty: true, ..Setup::full() }).await));
+    site_with(Setup::full()).await
+}
+
+/// A server of the given set up whose object layer fails where it is told to.
+pub(super) async fn site_with(setup: Setup) -> Site {
+    let gateway: &'static Gateway = Box::leak(Box::new(Gateway::start(Setup { faulty: true, ..setup }).await));
     let faulty = gateway.faulty.clone().expect("the object layer of the gateway is a faulty one");
     Site { gateway, faulty, cold: std::cell::Cell::new(false) }
 }

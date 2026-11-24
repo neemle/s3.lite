@@ -2,7 +2,7 @@
 //! versioned bucket and reachable destinations; with site replication on, only the root credential edits it. The
 //! Legacy-only sub-resources (metrics, reset, check) are not part of the S3 surface.
 use crate::access::Caller;
-use crate::cfg_common::{api_error, from_stored_xml, to_xml};
+use crate::cfg_common::{api_error, from_stored_xml, marshaled, to_xml};
 use crate::ctx::Cx;
 use crate::errors::from_api;
 use s3lite_services::cmd::{
@@ -43,7 +43,7 @@ pub(crate) async fn put_bucket_replication(
         return Err(from_api(api_err));
     }
     config.ensure_valid(&bucket, same_target).map_err(|error| context.fail(&error))?;
-    let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
+    let data = marshaled(&config);
     context.state
         .buckets
         .bucket_metadata_sys
@@ -72,7 +72,7 @@ fn check_editable(context: &Cx, request: &S3Request<PutBucketReplicationInput>) 
 }
 
 fn parsed(dto: &ReplicationConfiguration) -> S3Result<Config> {
-    let xml = to_xml(dto)?;
+    let xml = to_xml(dto);
     replication::parse_config(&mut xml.as_slice()).map_err(|error| api_error(ERR_MALFORMED_XML, None, error.to_string()))
 }
 
@@ -89,9 +89,8 @@ pub(crate) async fn get_bucket_replication(
         .get_replication_config(&context.ctx, &bucket)
         .await
         .map_err(|error| context.fail(&error))?;
-    let xml = s3lite_xmlio::marshal(&*config).map_err(|error| context.fail(&error))?;
-    let dto: ReplicationConfiguration = from_stored_xml(&xml, &OURS)?;
-    Ok(S3Response::new(GetBucketReplicationOutput {
+    let xml = marshaled(&*config);
+    from_stored_xml(&xml, &OURS).map(|dto: ReplicationConfiguration| S3Response::new(GetBucketReplicationOutput {
         replication_configuration: Some(dto),
     }))
 }

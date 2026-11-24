@@ -1,6 +1,7 @@
 //! GetBucketVersioning / PutBucketVersioning: the versioning state of a bucket, kept in its metadata and replicated to the
 //! other sites. Suspending versioning is refused where object locking, replication or site replication depend on it.
 use crate::convert::non_empty;
+use crate::cfg_common::marshaled;
 use crate::ctx::Cx;
 use crate::errors::{from_api, from_code};
 use crate::reply::XmlDocument;
@@ -119,7 +120,7 @@ async fn store(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> 
 
 /// Writes the configuration into the metadata of the bucket and returns the parsed result.
 async fn save_in_bucket_metadata(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<BucketMetadataUpdate> {
-    let data = s3lite_xmlio::marshal(wanted).map_err(|error| context.fail(&error))?;
+    let data = marshaled(wanted);
     let buckets = &context.state.buckets.bucket_metadata_sys;
     let (updated, failure) = buckets.update_and_parse_metadata(&context.ctx, BucketConfigChange::new(bucket, BUCKET_VERSIONING_CONFIG, data).unparsed()).await;
     match failure {

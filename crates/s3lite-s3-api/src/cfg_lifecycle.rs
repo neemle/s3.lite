@@ -39,7 +39,7 @@ pub(crate) async fn put_bucket_lifecycle_configuration(
     if lc.has_expiry() || removed {
         lc.expiry_updated_at = Some(Timestamp::now());
     }
-    let data = lc.marshal_xml_bytes().map_err(|error| context.fail(&error))?;
+    let data = lc.marshal_xml_bytes().expect("a lifecycle configuration is written as XML");
     context.state
         .buckets
         .bucket_metadata_sys
@@ -58,7 +58,7 @@ async fn parsed(context: &Cx, bucket: &str, dto: &BucketLifecycleConfiguration) 
         .get_value(bucket)
         .await
         .map_err(|error| context.fail(&error))?;
-    let xml = to_xml(dto)?;
+    let xml = to_xml(dto);
     let lc = lifecycle::parse_lifecycle_config_with_id(xml.as_slice()).map_err(|error| context.fail(&error))?;
     lc.ensure_valid(&retention).map_err(|error| context.fail(&error))?;
     validate_transition_tier(&context.state.tiers.tier_config_mgr, &lc)
@@ -104,9 +104,8 @@ pub(crate) async fn get_bucket_lifecycle_configuration(
         .map_err(|error| context.fail(&error))?;
     let mut config = (*config).clone();
     config.expiry_updated_at = None; // internal bookkeeping, never part of the answer
-    let xml = config.marshal_xml_bytes().map_err(|error| context.fail(&error))?;
-    let dto: BucketLifecycleConfiguration = from_stored_xml(&xml, &OURS)?;
-    Ok(S3Response::new(GetBucketLifecycleConfigurationOutput {
+    let xml = config.marshal_xml_bytes().expect("a lifecycle configuration is written as XML");
+    from_stored_xml(&xml, &OURS).map(|dto: BucketLifecycleConfiguration| S3Response::new(GetBucketLifecycleConfigurationOutput {
         rules: Some(dto.rules),
         ..Default::default()
     }))
