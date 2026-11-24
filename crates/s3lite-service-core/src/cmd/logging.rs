@@ -6,7 +6,7 @@ use crate::internal::logger;
 use s3lite_ctx::Ctx;
 
 // errors.Is(err, grid.ErrDisconnected)
-fn is_err_disconnected(error: impl logger::AsLogErr) -> bool {
+pub(super) fn is_err_disconnected(error: impl logger::AsLogErr) -> bool {
     let error = error.as_log_err();
     error.is_some_and(|error| logger::error_matches(error, &grid::err_disconnected()))
 }

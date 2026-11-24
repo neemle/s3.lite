@@ -9,6 +9,8 @@ mod first_start;
 mod local_buckets;
 mod memory_s3;
 mod node;
+mod site_resync_meta;
+mod null_hubs;
 mod tier_bed;
 mod tier_manager;
 mod veeam;

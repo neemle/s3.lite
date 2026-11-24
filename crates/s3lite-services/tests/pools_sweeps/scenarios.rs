@@ -108,6 +108,85 @@ pub async fn completed_uploads(cluster: &Cluster) {
     let _ = objects.complete_multipart_upload(&ctx, UploadRef::new(BUCKET, "assembled", &started.upload_id), parts, versioned()).await;
 }
 
+pub async fn tier_history(cluster: &Cluster) {
+    use s3lite_services::cmd::TierRemoteTuple;
+    let (ctx, pools) = (Ctx::background(), cluster.pools());
+    let tuple = TierRemoteTuple { tier: "WARM".to_string(), object: "remote-key".to_string(), version_id: String::new() };
+    for object in ["a", "big", "missing"] {
+        let _ = pools.read_tier_history(&ctx, BUCKET, object).await;
+        let _ = pools.tier_ownership(&ctx, BUCKET, object, tuple.clone()).await;
+        let _ = pools.delete_tier_tuple(&ctx, BUCKET, object, tuple.clone()).await;
+    }
+}
+
+/// Uploads that were started in the second pool and are driven through the node.
+pub async fn foreign_uploads(cluster: &Cluster) {
+    use s3lite_ports::cmd::PartsPage;
+    use s3lite_types::cmd::CompletePart;
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let pool = cluster.pools().server_pools[1].clone();
+    for (name, finish) in [("foreign-complete", true), ("foreign-abort", false)] {
+        let Ok(started) = pool.new_multipart_upload(&ctx, BUCKET, name, ObjectOptions::default()).await else { continue };
+        let upload = || UploadRef::new(BUCKET, name, &started.upload_id);
+        let part = PartRef { upload: upload(), part_id: 1 };
+        let stored = objects.put_object_part(&ctx, part, reader_of(&payload(5_000)), ObjectOptions::default()).await;
+        let _ = objects.list_object_parts(&ctx, upload(), PartsPage { part_number_marker: 0, max_parts: 10 }, ObjectOptions::default()).await;
+        let _ = objects.get_multipart_info(&ctx, upload(), ObjectOptions::default()).await;
+        if finish {
+            let parts = stored.into_iter().map(|stored| CompletePart { part_number: stored.part_number, e_tag: stored.e_tag.clone(), ..Default::default() }).collect();
+            let _ = objects.complete_multipart_upload(&ctx, upload(), parts, ObjectOptions::default()).await;
+        } else {
+            let _ = objects.abort_multipart_upload(&ctx, upload(), ObjectOptions::default()).await;
+        }
+    }
+}
+
+/// Copies of an object onto itself that only change its metadata (what a copy with a REPLACE directive does).
+pub async fn metadata_copies(cluster: &Cluster) {
+    use s3lite_ports::cmd::CopySpec;
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    for (name, version) in [("a", ""), ("a", V1), ("b/c", ""), ("gone", ""), ("missing", "")] {
+        let src_opts = ObjectOptions { version_id: version.to_string(), ..Default::default() };
+        let Ok(mut info) = objects.get_object_info(&ctx, BUCKET, name, src_opts.clone()).await else { continue };
+        info.metadata_only = true;
+        info.user_defined.insert("x-amz-meta-copied".to_string(), "yes".to_string());
+        let dst_opts = ObjectOptions { versioned: true, version_id: version.to_string(), ..Default::default() };
+        let spec = CopySpec { src_bucket: BUCKET, src_object: name, dst_bucket: BUCKET, dst_object: name, src_info: info, src_opts, dst_opts };
+        let _ = objects.copy_object(&ctx, spec).await;
+    }
+}
+
+/// Requests that name things the layer refuses or handles specially: invalid names, the system bucket, a bucket that exists,
+/// options that skip the lock or force a creation.
+pub async fn inputs(cluster: &Cluster) {
+    let (ctx, objects) = (Ctx::background(), cluster.objects());
+    let meta = objects.sys_dirs().meta().to_string();
+    for (bucket, options) in [
+        ("Bad_Name", MakeBucketOptions::default()),
+        ("ab", MakeBucketOptions::default()),
+        (BUCKET, MakeBucketOptions::default()),
+        (BUCKET, MakeBucketOptions { force_create: true, ..Default::default() }),
+        ("nolock", MakeBucketOptions { no_lock: true, ..Default::default() }),
+        ("locked", MakeBucketOptions { lock_enabled: true, versioning_enabled: true, ..Default::default() }),
+        (meta.as_str(), MakeBucketOptions::default()),
+    ] {
+        let _ = objects.make_bucket(&ctx, bucket, options).await;
+    }
+    for (bucket, options) in [("nolock", DeleteBucketOptions { no_lock: true, ..Default::default() }), ("locked", DeleteBucketOptions { force: true, no_recreate: true, ..Default::default() }), (BUCKET, DeleteBucketOptions::default()), ("ghost", DeleteBucketOptions::default())] {
+        let _ = objects.delete_bucket(&ctx, bucket, options).await;
+    }
+    let long = "x".repeat(1100);
+    for name in ["", "a//b", "../escape", long.as_str(), "dir/", "with space", "dot/./dot"] {
+        let _ = objects.put_object(&ctx, ObjectRef::new(BUCKET, name), reader_of(&payload(10)), ObjectOptions::default()).await;
+        let _ = objects.get_object_info(&ctx, BUCKET, name, ObjectOptions::default()).await;
+        let _ = objects.delete_object(&ctx, BUCKET, name, ObjectOptions::default()).await;
+    }
+    let _ = objects.put_object(&ctx, ObjectRef::new("missing-bucket", "a"), reader_of(&payload(10)), ObjectOptions::default()).await;
+    let _ = objects.get_object_info(&ctx, "missing-bucket", "a", ObjectOptions::default()).await;
+    let _ = objects.get_object_info(&ctx, BUCKET, "a", ObjectOptions { version_id: "not-a-uuid".to_string(), ..Default::default() }).await;
+    let _ = objects.delete_object(&ctx, BUCKET, "a", ObjectOptions { versioned: true, version_id: "not-a-uuid".to_string(), ..Default::default() }).await;
+}
+
 pub async fn healing(cluster: &Cluster) {
     let (ctx, objects) = (Ctx::background(), cluster.objects());
     let _ = objects.heal_object(&ctx, ObjectRef::new(BUCKET, "a"), "", admin_types::HealOpts::default()).await;
@@ -145,6 +224,9 @@ sweep!(deletes_survive_a_failing_drive_call_each, deletes);
 sweep!(listings_survive_a_failing_drive_call_each, listings);
 sweep!(uploads_survive_a_failing_drive_call_each, uploads);
 sweep!(completed_uploads_survive_a_failing_drive_call_each, completed_uploads);
+sweep!(tier_history_survives_a_failing_drive_call_each, tier_history);
+sweep!(metadata_copies_survive_a_failing_drive_call_each, metadata_copies);
+sweep!(inputs_survive_a_failing_drive_call_each, inputs);
 sweep!(healing_survives_a_failing_drive_call_each, healing);
 sweep!(buckets_survive_a_failing_drive_call_each, buckets);
 

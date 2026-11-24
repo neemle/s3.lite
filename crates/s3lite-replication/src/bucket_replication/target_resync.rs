@@ -259,3 +259,6 @@ pub fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &ReplicateObj
     state.failed_size += roi.size;
     state
 }
+
+#[cfg(test)]
+mod tests;
