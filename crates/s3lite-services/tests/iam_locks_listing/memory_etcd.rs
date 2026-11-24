@@ -23,6 +23,9 @@ struct Cluster {
     refuse_watches: bool,
     /// the number of watches started
     watches_started: usize,
+    /// the number of calls made, and the number of the one call that fails once
+    calls: usize,
+    fail_at: Option<usize>,
 }
 
 /// The cluster; clones share it.
@@ -80,6 +83,17 @@ impl MemoryEtcd {
         self.cluster.lock().write_failure = Some((prefix.as_bytes().to_vec(), text.to_string()));
     }
 
+    /// The call made `offset` calls from now fails once (0: the next one).
+    pub fn fail_call_in(&self, offset: usize) {
+        let mut cluster = self.cluster.lock();
+        cluster.fail_at = Some(cluster.calls + offset);
+    }
+
+    /// The number of calls made so far.
+    pub fn calls(&self) -> usize {
+        self.cluster.lock().calls
+    }
+
     pub fn recover(&self) {
         let mut cluster = self.cluster.lock();
         cluster.failure = None;
@@ -109,7 +123,14 @@ impl MemoryEtcd {
     }
 
     fn check(&self) -> Result<()> {
-        match &self.cluster.lock().failure {
+        let mut cluster = self.cluster.lock();
+        let call = cluster.calls;
+        cluster.calls += 1;
+        if cluster.fail_at == Some(call) {
+            cluster.fail_at = None;
+            return Err(anyhow!("etcd call {call} failed"));
+        }
+        match &cluster.failure {
             Some(text) => Err(anyhow!("{text}")),
             None => Ok(()),
         }

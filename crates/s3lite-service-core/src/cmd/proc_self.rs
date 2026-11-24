@@ -43,12 +43,11 @@ mod imp {
     }
 
     pub fn open_fds() -> Result<usize> {
-        Ok(Process::myself()?.fd_count()?)
+        Process::myself().and_then(|process| process.fd_count()).map_err(anyhow::Error::from)
     }
 
     pub fn io() -> Result<ProcIo> {
-        let io = Process::myself()?.io()?;
-        Ok(ProcIo {
+        Process::myself().and_then(|process| process.io()).map_err(anyhow::Error::from).map(|io| ProcIo {
             rchar: io.rchar,
             wchar: io.wchar,
             syscr: io.syscr,
@@ -59,18 +58,18 @@ mod imp {
     }
 
     pub fn limits() -> Result<ProcLimits> {
-        let l = Process::myself()?.limits()?;
-        Ok(ProcLimits { open_files: soft(&l.max_open_files), address_space: soft(&l.max_address_space) })
+        Process::myself().and_then(|process| process.limits()).map_err(anyhow::Error::from).map(|l| ProcLimits { open_files: soft(&l.max_open_files), address_space: soft(&l.max_address_space) })
     }
 
     pub fn stat() -> Result<ProcStat> {
-        let state = Process::myself()?.stat()?;
         let ticks = procfs::ticks_per_second() as f64;
-        Ok(ProcStat {
-            cpu_seconds: (state.utime + state.stime) as f64 / ticks,
-            resident_bytes: state.rss.saturating_mul(procfs::page_size()),
-            virtual_bytes: state.vsize,
-            start_time: procfs::boot_time_secs()? as f64 + state.starttime as f64 / ticks,
+        Process::myself().and_then(|process| process.stat()).map_err(anyhow::Error::from).and_then(|state| {
+            procfs::boot_time_secs().map_err(anyhow::Error::from).map(|boot| ProcStat {
+                cpu_seconds: (state.utime + state.stime) as f64 / ticks,
+                resident_bytes: state.rss.saturating_mul(procfs::page_size()),
+                virtual_bytes: state.vsize,
+                start_time: boot as f64 + state.starttime as f64 / ticks,
+            })
         })
     }
 }

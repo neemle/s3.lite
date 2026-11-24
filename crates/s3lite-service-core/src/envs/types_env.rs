@@ -29,3 +29,7 @@ pub fn with_endpoint_ctx<R>(life: &LifeState, rt: &RuntimeState, f: impl FnOnce(
     f(&ctx)
 }
 
+
+#[cfg(test)]
+#[path = "types_env_tests.rs"]
+mod types_env_tests;

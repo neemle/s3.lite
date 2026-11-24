@@ -1,4 +1,5 @@
 //! Gaps of the pool layer: rebalance, decommission, migration, listing and the operations that span several pools.
+mod admin;
 mod decom;
 mod fixture;
 mod ilm_moves;

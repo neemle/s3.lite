@@ -7,4 +7,5 @@ mod assert_remote;
 mod registration_cannot;
 mod named_rounds_serve;
 mod rounds_serve;
+mod recycle_switch;
 

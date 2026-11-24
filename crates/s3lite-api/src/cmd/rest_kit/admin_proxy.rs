@@ -28,7 +28,7 @@ impl AdminCall {
     pub(crate) async fn proxy_to_host(&self, host: &str) -> Option<Response> {
         let endpoints = self.host.node.proxy_endpoints();
         for (node, endpoint) in endpoints.iter().enumerate() {
-            if endpoint.host == host && !endpoint.is_local && let Some(reply) = self.proxy_by_node(i32::try_from(node).ok()?, false).await {
+            if endpoint.host == host && !endpoint.is_local && let Some(reply) = self.proxy_by_node(node as i32, false).await {
                 return Some(reply);
             }
         }

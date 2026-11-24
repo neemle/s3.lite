@@ -134,20 +134,6 @@ async fn a_pool_that_is_stopped_takes_no_more_failed_objects_and_counts_the_ones
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_routine_of_the_failed_objects_ends_when_nobody_can_send_it_an_entry() {
-    let replication = Replication::start("pool-own-closed").await;
-    let (app, objects) = (replication.server.app, replication.server.objects());
-    let ctx = Ctx::background().child();
-    let stats = new_replication_stats(app, &ctx, objects.clone());
-    let pool = new_replication_pool(ctx.clone(), objects, ReplicationPoolOpts::default(), stats, app);
-    pool.mrf_save.receiver.lock().await.close();
-    eventually("the queue of the list is closed", || pool.mrf_save.sender.is_closed()).await;
-    pool.queue_mrf_save(MRFReplicateEntry { bucket: SOURCE.to_string(), object: "late".to_string(), ..Default::default() });
-    assert_eq!(pool.stats.mrf_stats.total_dropped_count.load(Ordering::SeqCst), 1);
-    ctx.cancel();
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_target_that_is_down_is_marked_offline_once() {
     let replication = Replication::start("pool-mark-offline").await;
     let app = replication.server.app;

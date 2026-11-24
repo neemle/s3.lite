@@ -9,4 +9,6 @@ pub(super) struct Injected {
     pub(super) code: &'static str,
     /// The answer carries the header with which a target tells that it is ready for the replication of a delete marker.
     pub(super) ready: bool,
+    /// What the answer says of the failure.
+    pub(super) message: &'static str,
 }

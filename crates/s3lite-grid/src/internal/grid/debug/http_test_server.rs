@@ -6,8 +6,6 @@ pub struct HttpTestServer {
 
 impl HttpTestServer {
 pub fn close(&self) {
-        if let Some(handle) = &self.handle {
-            handle.abort();
-        }
+        self.handle.iter().for_each(|handle| handle.abort());
     }
 }

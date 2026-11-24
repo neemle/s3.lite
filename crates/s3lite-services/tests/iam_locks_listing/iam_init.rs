@@ -99,7 +99,8 @@ async fn providers_that_cannot_be_configured_keep_the_start_waiting() {
     );
     let iam = fresh_iam(&server);
 
-    let start = tokio::time::timeout(Duration::from_millis(1500), IAMSys::initialize(&iam, &ctx(), server.objects(), None, HOUR)).await;
+    // (the wait between two attempts is random, up to three seconds: the providers are asked at least twice)
+    let start = tokio::time::timeout(Duration::from_secs(5), IAMSys::initialize(&iam, &ctx(), server.objects(), None, HOUR)).await;
 
     assert!(start.is_err(), "the providers are never ready: the start keeps waiting");
     assert!(!iam.initialized(), "the store of the IAM is not created before the providers are ready");

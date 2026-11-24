@@ -252,3 +252,7 @@ pub fn new_internode_http_transport(runtime: HostPorts<'_>, max_idle_conns_per_h
     }
     .new_internode_http_transport(max_idle_conns_per_host)
 }
+
+#[cfg(test)]
+#[path = "err_resp_tests.rs"]
+mod err_resp_tests;

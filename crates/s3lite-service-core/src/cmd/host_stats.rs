@@ -7,9 +7,13 @@ use s3lite_admin_types::{AvgStat, TimesStat};
 
 /// Memory that can be given to processes without swapping, in bytes (None when the system does not report it).
 pub fn available_memory() -> Option<u64> {
-    let mut sys = sysinfo::System::new().ok()?;
-    sys.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
-    Some(sys.available_memory()).filter(|v| *v > 0)
+    sysinfo::System::new()
+        .ok()
+        .map(|mut sys| {
+            sys.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
+            sys.available_memory()
+        })
+        .filter(|available| *available > 0)
 }
 
 /// Number of logical CPUs usable by the process.
@@ -37,41 +41,45 @@ pub struct CpuModel {
 
 pub fn cpu_times() -> Result<TimesStat> {
     use procfs::CurrentSI as _;
-    let total = procfs::KernelStats::current()?.total;
-    let tps = procfs::ticks_per_second() as f64;
-    let secs = |v: u64| v as f64 / tps;
-    let opt = |v: Option<u64>| secs(v.unwrap_or(0));
-    Ok(TimesStat {
-        cpu: "cpu-total".to_string(),
-        user: secs(total.user),
-        nice: secs(total.nice),
-        system: secs(total.system),
-        idle: secs(total.idle),
-        iowait: opt(total.iowait),
-        irq: opt(total.irq),
-        softirq: opt(total.softirq),
-        steal: opt(total.steal),
-        guest: opt(total.guest),
-        guest_nice: opt(total.guest_nice),
+    procfs::KernelStats::current().map_err(anyhow::Error::from).map(|stats| {
+        let total = stats.total;
+        let tps = procfs::ticks_per_second() as f64;
+        let secs = |v: u64| v as f64 / tps;
+        let opt = |v: Option<u64>| secs(v.unwrap_or(0));
+        TimesStat {
+            cpu: "cpu-total".to_string(),
+            user: secs(total.user),
+            nice: secs(total.nice),
+            system: secs(total.system),
+            idle: secs(total.idle),
+            iowait: opt(total.iowait),
+            irq: opt(total.irq),
+            softirq: opt(total.softirq),
+            steal: opt(total.steal),
+            guest: opt(total.guest),
+            guest_nice: opt(total.guest_nice),
+        }
     })
 }
 
 pub fn cpu_model() -> Option<CpuModel> {
     use procfs::Current as _;
-    let info = procfs::CpuInfo::current().ok()?;
-    let first = info.cpus.first()?;
-    let field = |k: &str| first.get(k).cloned().unwrap_or_default();
-    let distinct = |k: &str| {
-        let values = info.cpus.iter().map(|c| c.get(k).cloned().unwrap_or_default());
-        values.collect::<std::collections::HashSet<_>>().len()
-    };
-    Some(CpuModel {
-        total_cpus: distinct("physical id"),
-        total_cores: distinct("core id"),
-        vendor: field("vendor_id"),
-        family: field("cpu family"),
-        model: field("model"),
-        stepping: field("stepping"),
-        model_name: field("model name"),
+    procfs::CpuInfo::current().ok().and_then(|info| {
+        info.cpus.first().map(|first| {
+            let field = |k: &str| first.get(k).cloned().unwrap_or_default();
+            let distinct = |k: &str| {
+                let values = info.cpus.iter().map(|c| c.get(k).cloned().unwrap_or_default());
+                values.collect::<std::collections::HashSet<_>>().len()
+            };
+            CpuModel {
+                total_cpus: distinct("physical id"),
+                total_cores: distinct("core id"),
+                vendor: field("vendor_id"),
+                family: field("cpu family"),
+                model: field("model"),
+                stepping: field("stepping"),
+                model_name: field("model name"),
+            }
+        })
     })
 }

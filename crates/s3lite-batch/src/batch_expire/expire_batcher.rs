@@ -95,9 +95,7 @@ async fn add(&mut self, version: ObjectInfo) {
             return;
         };
         let retain_versions = rule.purge.retain_versions;
-        if self.key != version.name {
-            self.key_finished().await;
-        }
+        self.key_finished().await;
         self.key = version.name.clone();
         self.retain_versions = retain_versions;
         self.versions_seen = 1;

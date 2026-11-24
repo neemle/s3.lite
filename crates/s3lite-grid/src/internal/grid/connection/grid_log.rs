@@ -179,15 +179,18 @@ pub(super) async fn drain_out_queue(connection: Arc<Connection>, stop: Cancellat
     }
 }
 
-// Logs a failed read of the websocket, unless the peer merely went away.
-pub(super) fn log_read_error(ctx: &Ctx, err: &Error) {
-    // The peer went away between two frames (Go: io.EOF, ignored by gridLogIfNot); tokio's read_exact
-    // reports it as UnexpectedEof ("early eof").
-    let closed = err.chain().any(|cause| {
+// The peer went away between two frames (Go: io.EOF, ignored by gridLogIfNot); tokio's read_exact
+// reports it as UnexpectedEof ("early eof").
+pub(crate) fn peer_went_away(err: &Error) -> bool {
+    err.chain().any(|cause| {
         s3lite_errkit::find::<_, std::io::Error>(&cause)
             .is_some_and(|io| wsutil::is_eof(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)
-    });
-    if !closed && !xnet::is_network_or_host_down(err, true) {
+    })
+}
+
+// Logs a failed read of the websocket, unless the peer merely went away.
+pub(super) fn log_read_error(ctx: &Ctx, err: &Error) {
+    if !peer_went_away(err) && !xnet::is_network_or_host_down(err, true) {
         grid_log_if_not(ctx, anyhow!("ws read: {err}"), &["use of closed network connection", "EOF"]);
     }
 }
@@ -265,3 +268,6 @@ pub(super) fn duration_arg(args: &[DebugArg]) -> Duration {
         _ => Duration::ZERO,
     }
 }
+
+#[cfg(test)]
+mod tests;

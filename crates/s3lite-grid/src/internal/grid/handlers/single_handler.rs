@@ -120,9 +120,7 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
         }
         payload.truncate(0);
         let res = response.marshal_msg(payload);
-        if !self.shared_resp {
-            self.put_response(response);
-        }
+        (!self.shared_resp).then(|| self.put_response(response));
         match res {
             Err(error) => {
                 let remote_error = RemoteErr(error.to_string());

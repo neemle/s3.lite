@@ -1,6 +1,6 @@
 use crate::internal::grid::handlers;
 use crate::internal::grid::connection::{
-    Connection, ConnectionParams, grid_log_if, grid_log_once_if, new_connection, ws,
+    Connection, ConnectionParams, grid_log_if, grid_log_once_if, new_connection, peer_went_away, ws,
     wsutil,
 };
 use crate::internal::grid::grid::{NetConn, ValidateTokenFn};
@@ -131,10 +131,7 @@ impl Manager {
 
 // will write an OpConnectResponse message to the remote and log it once locally.
     pub(super) async fn write_err(&self, ctx: &Ctx, remote_addr: &str, connection: &mut NetConn, err: Option<Error>) {
-        let Some(err) = err else { return };
-        if err.chain().any(|cause| s3lite_errkit::find::<_, std::io::Error>(&cause).is_some_and(|io| wsutil::is_eof(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)) {
-            return;
-        }
+        let Some(err) = err.filter(|err| !peer_went_away(err)) else { return };
         grid_log_once_if(ctx, &err, remote_addr);
         let response = ConnectResp { id: *self.id.as_bytes(), accepted: false, rejected_reason: err.to_string() };
         if let Ok(bytes) = response.marshal_msg(Vec::new()) {

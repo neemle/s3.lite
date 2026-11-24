@@ -95,3 +95,7 @@ impl ReplStat {
         stat
     }
 }
+
+#[cfg(test)]
+#[path = "repl_stat_tests.rs"]
+mod repl_stat_tests;

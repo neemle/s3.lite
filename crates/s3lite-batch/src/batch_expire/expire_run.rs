@@ -42,6 +42,8 @@ pub(crate) struct ExpireRun {
     pub(super) versioning: versioning::Versioning,
     pub(super) retry_attempts: i64,
     pub(super) delay: Duration,
+    /// How long one save of the state of the job may take.
+    pub(super) persist_limit: Duration,
 }
 
 impl ExpireRun {
@@ -67,6 +69,7 @@ pub async fn new(expire: &BatchJobExpire, launch: ExpireLaunch<'_>) -> Result<Ex
             versioning,
             retry_attempts,
             delay,
+            persist_limit: Duration::from_secs(env::get_value("_S3LITE_BATCH_PERSIST_TIMEOUT_SECS", "30").parse().unwrap_or(30)),
         })
     }
 
@@ -128,11 +131,7 @@ pub(super) async fn wait_between_batches(&self, sequence: u64) {
     pub(super) async fn expire_batch(self: Arc<Self>, batch: Vec<ExpireObjInfo>, progress: Arc<BatchProgress>, sequence: u64) {
         let mut counts = BatchCounts::default();
         match self.expire_entries(&batch, &mut counts).await {
-            Ok(()) => {
-                if let Some(last) = batch.last() {
-                    progress.done(sequence, last.name.clone(), counts);
-                }
-            }
+            Ok(()) => progress.done(sequence, batch.last().map(|last| last.name.clone()).unwrap_or_default(), counts),
             // The batch is not done; a later run does it again.
             Err(error) if is_batch_job_stopped(&error) => self.refuse(error),
             Err(_) => {}

@@ -7,6 +7,7 @@ use crate::bucket_replication::replication_replicate::replicate_delete;
 use crate::bucket_replication::target_replication::replicate_object;
 use crate::bucket_replication::target_resync::resync_result_for;
 use crate::bucket_replication::deleted_object_replication_info::DeletedObjectReplicationInfo;
+use crate::bucket_replication::replication_heal::is_delete;
 
 /// A worker of a resync: replicates the objects it receives to the target and reports the outcome.
 pub(super) struct ResyncWorker {
@@ -43,7 +44,7 @@ impl ResyncWorker {
 
     pub(super) async fn replicate(&self, info: &mut ReplicateObjectInfo) -> ReplicatedInfos {
         let app = self.resyncer.app;
-        if info.delete_marker || !info.version_purge_status.empty() {
+        if is_delete(info) {
             return replicate_delete(app, &self.ctx, Self::delete_info(info), self.object_api.clone()).await;
         }
         info.op_type = replication::EXISTING_OBJECT_REPLICATION_TYPE;

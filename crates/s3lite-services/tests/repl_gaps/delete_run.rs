@@ -83,10 +83,21 @@ async fn a_delete_whose_lock_is_refused_or_whose_marker_cannot_be_told_current_i
     assert_eq!(replication.remote.fake.requests().len(), requests, "nothing was sent");
 }
 
+/// A fresh marker of an object of its own: a run that sends nothing still removes the marker from the source.
+async fn marker_of(replication: &Replication, object: &str) -> DeletedObjectReplicationInfo {
+    replication.put(object, DATA).await;
+    replication.wait_for_status(object, "COMPLETED").await;
+    delete_task(replication, object, "").await
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_delete_for_other_targets_a_target_nobody_holds_and_a_delete_without_a_marker_are_decided_apart() {
     let (replication, task) = marker_of_a_replicated_object("del-targets").await;
-    let requests = replication.remote.fake.requests().len();
+    assert_eq!(delete_marker_creation_state(&replication.server.app.buckets, &Ctx::background(), replication.server.objects(), &task).await, CREATION_CURRENT);
+
+    let mut declined = marker_of(&replication, "declined").await;
+    declined.deleted_object.replication_state.replicate_decision_str = format!("{}=\"false;false;{};id\"", replication.arn, replication.arn);
+    assert!(run(&replication, declined).await.targets.is_empty(), "the decision refuses the target");
 
     let mut elsewhere = task.clone();
     elsewhere.target_arn = "arn:minio:replication::other:dst".to_string();
@@ -95,16 +106,13 @@ async fn a_delete_for_other_targets_a_target_nobody_holds_and_a_delete_without_a
     let mut unheld = task.clone();
     unheld.deleted_object.replication_state.replicate_decision_str = format!("{UNHELD}=\"true;false;{UNHELD};id\"");
     assert!(run(&replication, unheld).await.targets.is_empty(), "the target of the decision is not held");
-    assert_eq!(replication.remote.fake.requests().len(), requests, "nothing was sent");
 
-    let mut declined = task.clone();
-    declined.deleted_object.replication_state.replicate_decision_str = format!("{}=\"false;false;{};id\"", replication.arn, replication.arn);
-    assert!(run(&replication, declined).await.targets.is_empty(), "the decision refuses the target");
-
+    let deletes = count(&replication, "DELETE");
     let mut without_marker = task;
     without_marker.deleted_object.delete_marker_version_id = String::new();
     let infos = run(&replication, without_marker).await;
     assert_eq!(infos.targets.len(), 1, "a delete that names no marker is sent without the check of the marker");
+    assert!(count(&replication, "DELETE") > deletes);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

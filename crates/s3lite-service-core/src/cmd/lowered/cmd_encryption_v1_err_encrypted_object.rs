@@ -200,3 +200,7 @@ impl KeyRotation<'_> {
     }
 }
 
+
+#[cfg(test)]
+#[path = "cmd_encryption_v1_err_encrypted_object_tests.rs"]
+mod cmd_encryption_v1_err_encrypted_object_tests;
