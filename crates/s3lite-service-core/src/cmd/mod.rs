@@ -92,6 +92,12 @@ pub(crate) mod rebalancemetric_string;
 pub(crate) mod rebalstatus_string;
 #[cfg(test)]
 mod stringers_tests;
+#[cfg(test)]
+mod mime_words_tests;
+#[cfg(test)]
+mod logging_tests;
+#[cfg(test)]
+mod service_tests;
 pub mod service;
 pub use service::*;
 pub(crate) mod site_client;
