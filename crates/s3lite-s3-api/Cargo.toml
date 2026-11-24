@@ -20,6 +20,7 @@ s3lite-ports = { path = "../s3lite-ports" }
 s3lite-services = { path = "../s3lite-services" }
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 s3lite-xmlio = { path = "../s3lite-xmlio" }
+serde = { workspace = true }
 
 # Apache-2.0 (AGPL-3.0-or-later compatible, one way). Exact pin: pre-1.0 protocol crate, fast release cadence.
 s3s = { version = "=0.17.0", features = ["minio"] }

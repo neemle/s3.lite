@@ -1,6 +1,6 @@
 //! The bucket encryption operations (Put, Get, Delete), step by step like the old handlers. A KMS key named by the
 //! configuration must exist (a test key generation proves it); the config is stored as the XML we marshal.
-use crate::cfg_common::{api_error, b64, from_stored_xml, to_xml};
+use crate::cfg_common::{api_error, b64, from_stored_xml, marshaled, to_xml};
 use crate::ctx::Cx;
 use s3lite_services::cmd::{EncryptionError, BUCKET_SSE_CONFIG, validate_bucket_sse_config};
 use s3lite_services::internal::bucket::encryption::BucketSSEConfig;
@@ -21,7 +21,7 @@ pub(crate) async fn put_bucket_encryption(
     context.require_bucket(&bucket).await?;
     let config = parsed(&request.input.server_side_encryption_configuration)?;
     check_kms(&context, &config).await?;
-    let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
+    let data = marshaled(&config);
     let sys = &context.state.buckets.bucket_metadata_sys;
     let updated_at = sys
         .update(&context.ctx, &bucket, BUCKET_SSE_CONFIG, data.clone())
@@ -41,7 +41,7 @@ pub(crate) async fn put_bucket_encryption(
 
 /// One rule, an algorithm we support, a key id only with `aws:kms`.
 fn parsed(dto: &ServerSideEncryptionConfiguration) -> S3Result<BucketSSEConfig> {
-    let xml = to_xml(dto)?;
+    let xml = to_xml(dto);
     validate_bucket_sse_config(&mut xml.as_slice()).map_err(|error| {
         let base = &ERROR_CODES[&ERR_MALFORMED_XML];
         api_error(ERR_MALFORMED_XML, None, format!("{} ({})", base.description, error))
@@ -85,9 +85,8 @@ pub(crate) async fn get_bucket_encryption(
         .get_sse_config(&bucket)
         .await
         .map_err(|error| context.fail(&error))?;
-    let xml = s3lite_xmlio::marshal(&*config).map_err(|error| context.fail(&error))?;
-    let dto: ServerSideEncryptionConfiguration = from_stored_xml(&xml, &[])?;
-    Ok(S3Response::new(GetBucketEncryptionOutput {
+    let xml = marshaled(&*config);
+    from_stored_xml(&xml, &[]).map(|dto: ServerSideEncryptionConfiguration| S3Response::new(GetBucketEncryptionOutput {
         server_side_encryption_configuration: Some(dto),
     }))
 }
