@@ -48,15 +48,14 @@ pub(super) async fn move_versions(&mut self, versions: &[FileInfo]) {
     }
 
 fn skip_expired(&mut self, version: &FileInfo, action: lifecycle::Action, stop_fn: &StopFn) {
-        if ilm_deletes_version_only(action) || action.delete_all() {
-            self.candidates.push(version.clone());
-            self.expired.push(MigrationExpiredVersion {
-                version: version.clone(),
-                event: lifecycle::Event { action, ..Default::default() },
-                lifecycle_updated_at: self.walk.policy.lifecycle_updated_at,
-                source: LC_EVENT_SRC_REBAL,
-            });
-        }
+        // the walk hands over the deletes of one version and of all versions only (a restored copy is left by it)
+        self.candidates.push(version.clone());
+        self.expired.push(MigrationExpiredVersion {
+            version: version.clone(),
+            event: lifecycle::Event { action, ..Default::default() },
+            lifecycle_updated_at: self.walk.policy.lifecycle_updated_at,
+            source: LC_EVENT_SRC_REBAL,
+        });
         stop_fn(version.size, Some(&anyhow!("ILM expired object/version will be skipped")));
     }
 

@@ -3,28 +3,28 @@
  "crate": "s3lite-batch",
  "gate": null,
  "lines": {
-  "covered": 129,
+  "covered": 109,
   "total": 4742,
-  "percent": 2.7204,
-  "uncovered": 4613
+  "percent": 2.2986,
+  "uncovered": 4633
  },
  "functions": {
-  "covered": 33,
+  "covered": 27,
   "total": 895,
-  "percent": 3.6872,
-  "uncovered": 862
+  "percent": 3.0168,
+  "uncovered": 868
  },
  "regions": {
-  "covered": 154,
+  "covered": 133,
   "total": 7267,
-  "percent": 2.1192,
-  "uncovered": 7113
+  "percent": 1.8302,
+  "uncovered": 7134
  },
  "branches": {
-  "covered": 36,
+  "covered": 34,
   "total": 1152,
-  "percent": 3.125,
-  "uncovered": 1116
+  "percent": 2.9514,
+  "uncovered": 1118
  },
  "files": {
   "crates/s3lite-batch/src/batch_authz/batch_authz_request.rs": {
@@ -322,16 +322,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_policy_port.rs": {
-   "lines": [3, 6],
-   "functions": [1, 2],
-   "regions": [4, 7],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_ports.rs": {
-   "lines": [17, 28],
-   "functions": [5, 8],
-   "regions": [17, 29],
-   "branches": [2, 2]
+   "lines": [0, 28],
+   "functions": [0, 8],
+   "regions": [0, 29],
+   "branches": [0, 2]
   },
   "crates/s3lite-batch/src/batch_principal.rs": {
    "lines": [0, 7],
@@ -457,7 +457,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 21,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov --branch -p <crate> --lib (unit tests only)",
+ "mode": "pkg-unit",
  "measured": "2026-11-24"
 }

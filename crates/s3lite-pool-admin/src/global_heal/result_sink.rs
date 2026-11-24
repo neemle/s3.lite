@@ -16,12 +16,7 @@ impl ResultSink {
 // Whether the result was handed over: false once the healing is canceled.
     pub(super) async fn send(&self, result: HealEntryResult) -> bool {
         tokio::select! {
-            _ = self.ctx.cancelled() => {
-                if !context_canceled(&self.ctx) {
-                    healing_log_if(&self.ctx, self.ctx.err().map(anyhow::Error::from).as_ref(), &[]);
-                }
-                false
-            }
+            _ = self.ctx.cancelled() => false,
             _ = self.results.send(result) => {
                 self.sequence.count_scanned(admin_types::HEAL_ITEM_OBJECT);
                 true

@@ -1,5 +1,6 @@
 use super::*;
 use std::time::Duration;
+use s3lite_types::reloc::api_errors::ERR_INTERNAL_ERROR;
 
 fn app() -> &'static crate::cmd::AppState {
     Box::leak(Box::new(crate::cmd::AppState::new()))
@@ -97,4 +98,59 @@ async fn the_root_account_is_refused_where_the_root_access_is_turned_off() {
     assert_eq!(owner_of(&auth, &static_user("alice"), None).ok(), Some(false));
     let (_, owner, code) = check_key_valid(&auth, &Ctx::background(), "", "root-key").await;
     assert_eq!((owner, code), (false, ERR_ACCESS_KEY_DISABLED));
+}
+
+fn service_account(secret: &str) -> auth::Credentials {
+    let mut claims = serde_json::Map::new();
+    claims.insert(auth::IAM_POLICY_CLAIM_NAME_SA.to_string(), serde_json::json!("inherited-policy"));
+    let session_token = auth::jwt_sign_with_access_key("svc", &mut claims.clone(), secret);
+    auth::Credentials { access_key: "svc".into(), secret_key: secret.into(), session_token, parent_user: "parent".into(), claims: claims.into_iter().collect(), ..Default::default() }
+}
+
+#[test]
+fn the_claims_of_a_service_account_are_the_ones_of_its_own_token_signed_with_its_own_key() {
+    let state = app();
+    *state.iam.active_cred.write() = static_user("root-key");
+    let auth = AuthCtx::of(state);
+    let account = service_account("service-secret-1");
+    let ctx = Ctx::background();
+
+    let (claims, code) = claims_from_token_with(&auth, &ctx, "", &account, &mut || Ok("service-secret-1".to_string()));
+    assert_eq!(code, ERR_NONE);
+    assert_eq!(claims.unwrap()["accessKey"], serde_json::json!("svc"));
+    let (claims, code) = claims_from_token_with(&auth, &ctx, "", &account, &mut || Ok("another-secret-2".to_string()));
+    assert!(claims.is_none() && code != ERR_NONE, "a token signed with another key is no token of the account");
+}
+
+#[test]
+fn an_account_whose_key_cannot_be_had_is_answered_with_the_error_of_that_and_only_when_its_token_passed_the_rules() {
+    let state = app();
+    let auth = AuthCtx::of(state);
+    let ctx = Ctx::background();
+    let lost = || -> Result<String> { Err(anyhow::anyhow!("the signing key of the site replication cannot be read")) };
+
+    let (claims, code) = claims_from_token_with(&auth, &ctx, "", &static_user("alice"), &mut || lost());
+    assert!(claims.is_none() && code == ERR_INTERNAL_ERROR, "{code:?}");
+    // the rules of the token come first: the key is not asked for
+    let mut asked = false;
+    let (_, code) = claims_from_token_with(&auth, &ctx, "t", &static_user("alice"), &mut || { asked = true; lost() });
+    assert!(code == ERR_INVALID_TOKEN && !asked);
+}
+
+#[test]
+fn the_key_that_signed_the_token_of_an_account_is_the_root_key_the_signing_key_of_the_site_replication_or_its_own() {
+    let root = static_user("root-key");
+    let signing = || Ok::<_, anyhow::Error>("signing-key-3".to_string());
+    let alice = auth::Credentials { parent_user: "someone".into(), ..static_user("alice") };
+    let child_of_root = auth::Credentials { parent_user: "root-key".into(), ..static_user("child") };
+    let temporary_of_root = auth::Credentials { access_key: "temp".into(), session_token: "t".into(), parent_user: "root-key".into(), expiration: s3lite_time::Timestamp::now() + Duration::from_secs(60), ..Default::default() };
+    let replicator = auth::Credentials { parent_user: "someone".into(), ..static_user(SITE_REPLICATOR_SVC_ACC) };
+
+    assert_eq!(token_secret_of(&root, false, &mut || signing(), &alice).unwrap(), "secret-key-1234", "without site replication it is the root key");
+    assert_eq!(token_secret_of(&root, true, &mut || signing(), &alice).unwrap(), "signing-key-3");
+    assert_eq!(token_secret_of(&root, true, &mut || signing(), &temporary_of_root).unwrap(), "signing-key-3", "a temporary account is signed with it whoever its parent is");
+    assert_eq!(token_secret_of(&root, true, &mut || signing(), &child_of_root).unwrap(), "secret-key-1234", "an account of the root account that is no temporary one keeps the root key");
+    assert_eq!(token_secret_of(&root, true, &mut || signing(), &replicator).unwrap(), "secret-key-1234", "the replicator account is no concern of the site replication key");
+    assert_eq!(token_secret_of(&root, true, &mut || signing(), &service_account("service-secret-1")).unwrap(), "service-secret-1");
+    assert!(token_secret_of(&root, true, &mut || Err(anyhow::anyhow!("no key")), &alice).is_err());
 }

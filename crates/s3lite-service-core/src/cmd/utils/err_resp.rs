@@ -199,7 +199,7 @@ pub fn validate_length_and_checksum(request_head: &ReqHead) -> bool {
         use base64::Engine;
         return base64::engine::general_purpose::STANDARD.decode(&md_five).is_ok();
     }
-    matches!(hash::get_content_checksum(&request_head.headers), Ok(Some(cs)) if cs.type_.is_set())
+    matches!(hash::get_content_checksum(&request_head.headers), Ok(Some(_)))
 }
 
 // isMaxObjectSize - verify if max object size

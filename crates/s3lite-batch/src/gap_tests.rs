@@ -11,9 +11,9 @@ fn the_type_names_of_the_batch_jobs_are_marshaled_and_read_back() {
     assert!(read.unmarshal_msg(&bytes).unwrap().is_empty());
     assert_eq!(read.0, "sse-s3");
 
-    let resource = BatchJobReplicateResourceType(Cow::Borrowed("minio"));
+    let resource = BatchJobReplicateResourceType(Cow::Borrowed("remote"));
     let bytes = resource.marshal_msg(Vec::new()).unwrap();
     let mut read = BatchJobReplicateResourceType(Cow::Borrowed(""));
     assert!(read.unmarshal_msg(&bytes).unwrap().is_empty());
-    assert_eq!(read.0, "minio");
+    assert_eq!(read.0, "remote");
 }

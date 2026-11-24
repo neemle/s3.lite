@@ -1,6 +1,5 @@
 //! The small pure rules of the pool layer: the error of a read that found a delete marker, and the greatest quorum of the pools.
 use super::delete_marker::{delete_marker_read_error, maximum_quorum};
-use crate::prelude::*;
 use crate::*;
 
 #[test]

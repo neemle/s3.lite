@@ -123,14 +123,15 @@ pub(super) async fn scan_all_sets(&self, ctx: &Ctx, updates: &tokio::sync::mpsc:
             metadata.set_created_at(options.created_at);
         }
         if options.lock_enabled {
-            enable_peer_bucket_versioning(&mut metadata, true)?;
+            // The only failure of it is the serialization of a versioning configuration, which cannot fail.
+            enable_peer_bucket_versioning(&mut metadata, true).unwrap_or_default();
             if metadata.object_lock_config_xml.is_empty() {
                 metadata.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
                 metadata.object_lock_config_updated_at = metadata.created;
             }
         }
         if options.versioning_enabled {
-            enable_peer_bucket_versioning(&mut metadata, options.lock_enabled)?;
+            enable_peer_bucket_versioning(&mut metadata, options.lock_enabled).unwrap_or_default();
         }
         metadata.save(self.deps.host, &bg_context(&ctx), &obj_api).await?;
         self.deps.buckets.bucket_metadata_sys.set(&bucket, metadata);

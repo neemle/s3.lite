@@ -3,58 +3,58 @@
  "crate": "s3lite-iam",
  "gate": null,
  "lines": {
-  "covered": 813,
+  "covered": 0,
   "total": 2520,
-  "percent": 32.2619,
-  "uncovered": 1707
+  "percent": 0.0,
+  "uncovered": 2520
  },
  "functions": {
-  "covered": 154,
+  "covered": 0,
   "total": 486,
-  "percent": 31.6872,
-  "uncovered": 332
+  "percent": 0.0,
+  "uncovered": 486
  },
  "regions": {
-  "covered": 1134,
+  "covered": 0,
   "total": 3743,
-  "percent": 30.2966,
-  "uncovered": 2609
+  "percent": 0.0,
+  "uncovered": 3743
  },
  "branches": {
-  "covered": 143,
+  "covered": 0,
   "total": 704,
-  "percent": 20.3125,
-  "uncovered": 561
+  "percent": 0.0,
+  "uncovered": 704
  },
  "files": {
   "crates/s3lite-iam/src/auth_handler_unread_tags/authorize_versioned.rs": {
-   "lines": [153, 188],
-   "functions": [25, 32],
-   "regions": [240, 296],
-   "branches": [29, 50]
+   "lines": [0, 188],
+   "functions": [0, 32],
+   "regions": [0, 296],
+   "branches": [0, 50]
   },
   "crates/s3lite-iam/src/auth_handler_unread_tags/explicit_deny_check.rs": {
-   "lines": [33, 56],
-   "functions": [3, 7],
-   "regions": [39, 63],
-   "branches": [8, 14]
+   "lines": [0, 56],
+   "functions": [0, 7],
+   "regions": [0, 63],
+   "branches": [0, 14]
   },
   "crates/s3lite-iam/src/auth_handler_unread_tags/object_tags.rs": {
-   "lines": [119, 150],
-   "functions": [20, 23],
-   "regions": [170, 238],
-   "branches": [20, 44]
+   "lines": [0, 150],
+   "functions": [0, 23],
+   "regions": [0, 238],
+   "branches": [0, 44]
   },
   "crates/s3lite-iam/src/auth_handler_unread_tags/tag_demands.rs": {
-   "lines": [23, 35],
-   "functions": [4, 5],
-   "regions": [28, 43],
-   "branches": [5, 8]
+   "lines": [0, 35],
+   "functions": [0, 5],
+   "regions": [0, 43],
+   "branches": [0, 8]
   },
   "crates/s3lite-iam/src/auth_handler_unread_tags/unread_tag_mappings.rs": {
-   "lines": [3, 7],
-   "functions": [1, 3],
-   "regions": [3, 7],
+   "lines": [0, 7],
+   "functions": [0, 3],
+   "regions": [0, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_replication_protocol/iam_apply.rs": {
@@ -100,9 +100,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys.rs": {
-   "lines": [19, 109],
-   "functions": [9, 50],
-   "regions": [19, 114],
+   "lines": [0, 109],
+   "functions": [0, 50],
+   "regions": [0, 114],
    "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_batch.rs": {
@@ -112,46 +112,46 @@
    "branches": [0, 30]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_directory_reload.rs": {
-   "lines": [9, 35],
-   "functions": [3, 16],
-   "regions": [9, 35],
+   "lines": [0, 35],
+   "functions": [0, 16],
+   "regions": [0, 35],
    "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_get_is.rs": {
-   "lines": [90, 131],
-   "functions": [19, 25],
-   "regions": [125, 188],
-   "branches": [23, 48]
+   "lines": [0, 131],
+   "functions": [0, 25],
+   "regions": [0, 188],
+   "branches": [0, 48]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_get_list.rs": {
-   "lines": [5, 178],
-   "functions": [2, 37],
-   "regions": [8, 288],
-   "branches": [1, 38]
+   "lines": [0, 178],
+   "functions": [0, 37],
+   "regions": [0, 288],
+   "branches": [0, 38]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_get_normalize.rs": {
-   "lines": [20, 160],
-   "functions": [2, 26],
-   "regions": [28, 237],
-   "branches": [11, 50]
+   "lines": [0, 160],
+   "functions": [0, 26],
+   "regions": [0, 237],
+   "branches": [0, 50]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_get_purge.rs": {
-   "lines": [19, 142],
-   "functions": [4, 20],
-   "regions": [26, 215],
-   "branches": [4, 46]
+   "lines": [0, 142],
+   "functions": [0, 20],
+   "regions": [0, 215],
+   "branches": [0, 46]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_iam_secret_keys.rs": {
-   "lines": [13, 68],
-   "functions": [4, 27],
-   "regions": [13, 97],
-   "branches": [1, 4]
+   "lines": [0, 68],
+   "functions": [0, 27],
+   "regions": [0, 97],
+   "branches": [0, 4]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_initialization.rs": {
-   "lines": [92, 118],
-   "functions": [14, 14],
-   "regions": [125, 171],
-   "branches": [13, 30]
+   "lines": [0, 118],
+   "functions": [0, 14],
+   "regions": [0, 171],
+   "branches": [0, 30]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_is_combined.rs": {
    "lines": [0, 98],
@@ -160,22 +160,22 @@
    "branches": [0, 42]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_list_delete.rs": {
-   "lines": [5, 76],
-   "functions": [2, 18],
-   "regions": [10, 122],
-   "branches": [1, 18]
+   "lines": [0, 76],
+   "functions": [0, 18],
+   "regions": [0, 122],
+   "branches": [0, 18]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_policy_ldap.rs": {
-   "lines": [16, 107],
-   "functions": [6, 18],
-   "regions": [32, 188],
-   "branches": [1, 28]
+   "lines": [0, 107],
+   "functions": [0, 18],
+   "regions": [0, 188],
+   "branches": [0, 28]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_start_list.rs": {
-   "lines": [36, 181],
-   "functions": [10, 36],
-   "regions": [50, 286],
-   "branches": [4, 42]
+   "lines": [0, 181],
+   "functions": [0, 36],
+   "regions": [0, 286],
+   "branches": [0, 42]
   },
   "crates/s3lite-iam/src/iam_sys/keypair_normalizer.rs": {
    "lines": [0, 35],
@@ -196,34 +196,34 @@
    "branches": [0, 8]
   },
   "crates/s3lite-iam/src/iam_sys/provider_init.rs": {
-   "lines": [73, 99],
-   "functions": [14, 17],
-   "regions": [109, 150],
-   "branches": [12, 26]
+   "lines": [0, 99],
+   "functions": [0, 17],
+   "regions": [0, 150],
+   "branches": [0, 26]
   },
   "crates/s3lite-iam/src/iam_sys/refresh_schedule.rs": {
-   "lines": [8, 8],
-   "functions": [2, 2],
-   "regions": [9, 9],
+   "lines": [0, 8],
+   "functions": [0, 2],
+   "regions": [0, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/service_account.rs": {
-   "lines": [29, 138],
-   "functions": [3, 20],
-   "regions": [27, 176],
-   "branches": [1, 52]
+   "lines": [0, 138],
+   "functions": [0, 20],
+   "regions": [0, 176],
+   "branches": [0, 52]
   },
   "crates/s3lite-iam/src/lowered/cmd_auth_handler_unread_tags_existing_object_tag_values.rs": {
-   "lines": [48, 50],
-   "functions": [7, 7],
-   "regions": [64, 67],
-   "branches": [9, 12]
+   "lines": [0, 50],
+   "functions": [0, 7],
+   "regions": [0, 67],
+   "branches": [0, 12]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 13,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov --branch -p <crate> --lib (unit tests only)",
+ "mode": "pkg-unit",
  "measured": "2026-11-24"
 }

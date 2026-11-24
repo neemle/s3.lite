@@ -107,11 +107,9 @@ async fn hadoop_lists_the_directories_that_are_not_deleted_as_they_are() {
     assert_eq!(other.prefixes, vec!["marked/a/".to_string()], "another client lists the directory");
 }
 
-// The listing of a directory reads the success marker of each prefix with `get_object_info(..).unwrap_or_default()`.
-// A marker that is the latest version is answered with a method-not-allowed error that carries the marker, so the
-// default object that this reads never says it is a delete marker and the check never hides a directory.
+// The success marker of a directory that is the latest version is answered with a method-not-allowed error that carries
+// the marker: the listing reads the marker from the error, and hides the directory.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "bug: the delete marker that the read of a success marker reports in its error is dropped, the directory is listed"]
 async fn hadoop_does_not_see_the_directories_whose_success_marker_is_deleted() {
     let cluster = node_with_directories("pg-list-hadoop-markers").await;
     let ctx = as_client(HADOOP);

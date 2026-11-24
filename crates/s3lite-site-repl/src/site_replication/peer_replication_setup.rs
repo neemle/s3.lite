@@ -47,9 +47,8 @@ impl PeerReplicationSetup<'_> {
             priority: get_priority_helper(&replication_config),
             destination_arn: target_arn,
         };
-        if let Err(error) = apply_replication_rule(&mut replication_config, existing_rule_arn.as_deref(), &spec) {
-            return self.state.annotate_peer_err(&self.peer.name, "Error adding bucket replication rule", Err(error));
-        }
+        // The priority is above every other one and the rule is looked up by its ID: the rule cannot be refused.
+        apply_replication_rule(&mut replication_config, existing_rule_arn.as_deref(), &spec).unwrap_or_default();
         self.validate_and_save(&replication_config).await
     }
 

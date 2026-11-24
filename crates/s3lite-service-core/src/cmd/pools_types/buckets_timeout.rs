@@ -39,14 +39,8 @@ pub fn is_all_buckets_not_found(errs: &[Option<Error>]) -> bool {
     if errs.is_empty() {
         return false;
     }
-    let mut not_found_count = 0;
-    for err in errs.iter().flatten() {
-        if s3lite_errkit::has(err, &StorageError::VolumeNotFound) {
-            not_found_count += 1;
-        } else if is_err_bucket_not_found(err) {
-            not_found_count += 1;
-        }
-    }
+    // (Both kinds are asked for every error: no branch tells them apart.)
+    let not_found_count = errs.iter().flatten().filter(|err| [s3lite_errkit::has(err, &StorageError::VolumeNotFound), is_err_bucket_not_found(err)].contains(&true)).count();
     errs.len() == not_found_count
 }
 
@@ -164,7 +158,11 @@ pub fn new_shared_lock_timeout() -> Arc<DynamicTimeout> {
 
 /// Counts the volumes of one disk into `heal_buckets`; returns the listing error of the disk.
 async fn count_volumes_of_disk(ctx: &Ctx, disk: Option<&Arc<dyn StorageAPI>>, heal_buckets: &dashmap::DashMap<String, VolInfo>, sys_dirs: &SysDirs) -> Option<Error> {
-    let disk = disk?;
+    // (A disk that is not there has no volumes to count.)
+    futures::future::OptionFuture::from(disk.map(|disk| count_volumes_listed_by(ctx, disk, heal_buckets, sys_dirs))).await.flatten()
+}
+
+async fn count_volumes_listed_by(ctx: &Ctx, disk: &Arc<dyn StorageAPI>, heal_buckets: &dashmap::DashMap<String, VolInfo>, sys_dirs: &SysDirs) -> Option<Error> {
     let vols_info = match disk.list_vols(ctx).await {
         Ok(vols_info) => vols_info,
         Err(err) => return Some(err),

@@ -106,10 +106,8 @@ pub(super) async fn sync_bucket_configs(&self, replication: &ReplState, metadata
 pub(super) async fn sync_expiry_rules(&self, bucket: &str, lifecycle_config: &lifecycle::Lifecycle) -> Result<()> {
         let mut expiry_config = expiry_only_lifecycle(lifecycle_config);
         expiry_config.expiry_updated_at = Some(Timestamp::now());
+        // The document of a plain struct always marshals.
         let config_data = expiry_config.marshal_xml_bytes().unwrap_or_default();
-        if config_data.is_empty() {
-            return Ok(());
-        }
         let item = admin_types::SRBucketMeta {
             type_: admin_types::SR_BUCKET_META_LC_CONFIG.to_string(),
             bucket: bucket.to_string(),

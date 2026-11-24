@@ -105,6 +105,11 @@ pub async fn account(auth: &AuthCtx<'_>, ctx: &Ctx, access_key: &str) -> Verdict
 /// The claims of the session token of a request for the account, checked against the rules of the token: the claims when the
 /// token is the one the account needs (empty claims when it needs none), the API error code otherwise.
 pub fn check_claims_from_token(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str, cred: &auth::Credentials) -> (Option<HashMap<String, serde_json::Value>>, APIErrorCode) {
+    claims_from_token_with(auth, ctx, token, cred, &mut || token_secret(auth, cred))
+}
+
+/// `check_claims_from_token` with the key of the account given by `secret_of`, which is asked only once the token passed the rules.
+pub(crate) fn claims_from_token_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str, cred: &auth::Credentials, secret_of: &mut dyn FnMut() -> Result<String>) -> (Option<HashMap<String, serde_json::Value>>, APIErrorCode) {
     if let Some(broken) = token_rule_broken(token, cred) {
         return (None, broken);
     }
@@ -112,7 +117,7 @@ pub fn check_claims_from_token(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str, cred:
     if cred.is_temp() && cred.is_expired() {
         return (None, to_api_error_code(ctx, anyhow::Error::new(AuthTokenError::InvalidAccessKeyID)));
     }
-    let secret = match token_secret(auth, cred) {
+    let secret = match secret_of() {
         Ok(secret) => secret,
         Err(err) => return (None, to_api_error_code(ctx, err)),
     };
@@ -205,13 +210,16 @@ pub fn token_rule_broken(token: &str, cred: &auth::Credentials) -> Option<APIErr
 /// The key that signed the token of an account: the root secret, or the signing key of the site replication for the accounts
 /// it replicates. A service account signs its own token.
 pub fn token_secret(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<String> {
-    let (root_key, mut secret) = {
-        let root = auth.iam.active_cred.read();
-        (root.access_key.clone(), root.secret_key.clone())
-    };
-    if auth.repl.site_replication_sys.is_enabled() && cred.access_key != SITE_REPLICATOR_SVC_ACC {
-        let signing = get_token_signing_key(auth)?;
-        if cred.parent_user != root_key || cred.is_temp() {
+    let root = auth.iam.active_cred.read().clone();
+    token_secret_of(&root, auth.repl.site_replication_sys.is_enabled(), &mut || get_token_signing_key(auth), cred)
+}
+
+/// The key that signed the token of an account, given the root account, whether site replication is on and where its signing key is.
+pub(crate) fn token_secret_of(root: &auth::Credentials, site_replication: bool, signing_key: &mut dyn FnMut() -> Result<String>, cred: &auth::Credentials) -> Result<String> {
+    let mut secret = root.secret_key.clone();
+    if site_replication && cred.access_key != SITE_REPLICATOR_SVC_ACC {
+        let signing = signing_key()?;
+        if cred.parent_user != root.access_key || cred.is_temp() {
             secret = signing;
         }
     }

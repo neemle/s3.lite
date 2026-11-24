@@ -48,7 +48,7 @@ async fn the_routine_heals_the_object_of_a_queued_operation_and_waits_for_a_fres
     std::fs::remove_dir_all(&lost).unwrap();
     std::fs::remove_dir_all(&lost_second).unwrap();
     let ctx = Ctx::background().child();
-    init_auto_heal(&ctx, server.objects()).await;
+    init_auto_heal(&ctx, server.objects().as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools").arc()).await;
 
     // a write that failed just now is retried after the network had a second to reconnect
     let started = std::time::Instant::now();
@@ -72,7 +72,7 @@ async fn an_operation_without_an_object_heals_the_bucket() {
     let lost = drives[2].join(BUCKET);
     std::fs::remove_dir_all(&lost).unwrap();
     let ctx = Ctx::background().child();
-    init_auto_heal(&ctx, server.objects()).await;
+    init_auto_heal(&ctx, server.objects().as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools").arc()).await;
 
     server.app.heal.add_partial_op(operation("", 10));
 
@@ -91,7 +91,7 @@ async fn an_operation_with_versions_heals_each_of_them() {
     let lost = drives[3].join(BUCKET).join("doc");
     std::fs::remove_dir_all(&lost).unwrap();
     let ctx = Ctx::background().child();
-    init_auto_heal(&ctx, server.objects()).await;
+    init_auto_heal(&ctx, server.objects().as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools").arc()).await;
 
     let mut versions = Vec::new();
     for version in [&first, &second] {
@@ -152,7 +152,7 @@ async fn the_operations_a_drive_kept_at_shutdown_are_healed_after_the_start_and_
     std::fs::write(&path, &list).unwrap();
     let ctx = Ctx::background().child();
 
-    init_auto_heal(&ctx, server.objects()).await;
+    init_auto_heal(&ctx, server.objects().as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools").arc()).await;
 
     eventually("the object of the saved operation is healed", || lost.join("xl.meta").exists()).await;
     eventually("the list is removed once its operations are queued", || !path.exists()).await;
@@ -178,7 +178,7 @@ async fn a_list_that_cannot_be_read_is_left_alone_and_the_next_drive_is_tried() 
     }
     let ctx = Ctx::background().child();
 
-    init_auto_heal(&ctx, server.objects()).await;
+    init_auto_heal(&ctx, server.objects().as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools").arc()).await;
 
     eventually("the list of the last drive is used and removed", || !paths[3].exists()).await;
     eventually("its operation is healed", || lost.join("xl.meta").exists()).await;
