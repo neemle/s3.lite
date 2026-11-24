@@ -73,3 +73,25 @@ async fn the_handlers_of_the_peers_survive_a_failing_storage_call_each() {
     let removal = SRRemoveReq { site_names: vec!["site-b".into()], ..Default::default() };
     faulty.sweep_values(|| async { sys.remove_peer_cluster(&first.server.app.repl, &first.server.objects(), removal.clone()).await.is_ok() }).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn linking_sites_survives_a_failing_storage_call_each() {
+    for nth in 0..45 {
+        let first = site_with_data(&format!("cov-link-{nth}")).await;
+        let second = SiteNode::start(&format!("cov-link-{nth}-b")).await;
+        let faulty = FaultyObjects::install(first.server.app);
+        faulty.fail_nth(nth);
+        let _ = crate::fixture::try_add_sites(&first, &[&first, &second], SRAddOptions { replicate_ilm_expiry: true }).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_site_that_joins_survives_a_failing_storage_call_each() {
+    for nth in 0..25 {
+        let first = SiteNode::start(&format!("cov-join-{nth}")).await;
+        let second = SiteNode::start(&format!("cov-join-{nth}-b")).await;
+        let faulty = FaultyObjects::install(second.server.app);
+        faulty.fail_nth(nth);
+        let _ = crate::fixture::try_add_sites(&first, &[&first, &second], SRAddOptions::default()).await;
+    }
+}

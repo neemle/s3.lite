@@ -127,6 +127,54 @@ impl Drives {
     }
 }
 
+/// What is done to the blocks of a listing cache that the drives hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CacheDamage {
+    /// The block files are gone.
+    Remove,
+    /// The block files are replaced by bytes that are no block.
+    Garble,
+    /// The block files are cut to a tenth of their size.
+    Cut,
+}
+
+impl Drives {
+    /// The files of the listing caches on a drive: everything below a `.metacache` directory.
+    pub fn cache_files(&self, drive: usize) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        collect_cache_files(&self.paths[drive], false, &mut found);
+        found.sort();
+        found
+    }
+
+    /// Does the damage to the cache files on each of the drives; whether anything changed.
+    pub fn damage_cache(&self, damage: CacheDamage, drives: &[usize]) -> bool {
+        let mut changed = false;
+        for &drive in drives {
+            for file in self.cache_files(drive) {
+                changed |= match damage {
+                    CacheDamage::Remove => std::fs::remove_file(&file).is_ok(),
+                    CacheDamage::Garble => rewrite(&file, |bytes| *bytes = b"not a block of a listing".to_vec()),
+                    CacheDamage::Cut => rewrite(&file, |bytes| bytes.truncate(bytes.len() / 10)),
+                };
+            }
+        }
+        changed
+    }
+}
+
+fn collect_cache_files(directory: &Path, inside: bool, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let in_cache = inside || entry.file_name() == ".metacache";
+        if path.is_dir() {
+            collect_cache_files(&path, in_cache, found);
+        } else if in_cache {
+            found.push(path);
+        }
+    }
+}
+
 /// What a drive held for an object at one moment.
 pub struct Snapshot {
     entries: Vec<(PathBuf, Vec<(PathBuf, Vec<u8>)>)>,

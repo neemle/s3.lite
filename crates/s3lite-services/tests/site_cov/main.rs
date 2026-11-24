@@ -17,3 +17,5 @@ mod topology_more;
 mod tombstones;
 mod object_layer_sweeps;
 mod broken_peer;
+mod ldap_peers;
+mod dns_peers;
