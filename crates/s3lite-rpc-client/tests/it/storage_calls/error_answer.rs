@@ -11,9 +11,25 @@ use crate::storage_calls::scanner_rest::{check_failed_bulk_calls, check_failed_f
 
 async fn check_failed_append_and_versions(api: &dyn StorageAPI, ctx: &Ctx, label: &str) {
     // an append reads no answer body: only the status of the response can fail it
-    assert_eq!(api.append_file(ctx, "vol".into(), "obj".into(), vec![1]).await.is_err(), label == "http 500", "{label}");
+    assert_eq!(api.append_file(ctx, "vol".into(), "obj".into(), vec![1]).await.is_err(), call_fails(label), "{label}");
     let errors = api.delete_versions(ctx, "vol".into(), vec![FileInfoVersions::default()], DeleteOptions::default()).await;
     assert!(errors[0].is_some(), "{label}");
+}
+
+// The answers whose call already fails: the transport cannot hand the body over (a status, a body that is cut or damaged).
+fn call_fails(label: &str) -> bool {
+    matches!(label, "http 500" | "cut body" | "bad chunks")
+}
+
+// The calls that stream a file and the one that sends it: the answer of the drive decides.
+async fn check_failed_file_streams(api: &dyn StorageAPI, ctx: &Ctx, label: &str) {
+    assert_eq!(api.read_file_stream(ctx, StoragePath::new("vol", "obj"), 0, 8).await.is_err(), call_fails(label), "{label}");
+    // a body that is shorter than the buffer is an unexpected end, whatever it holds
+    let mut buffer = [0u8; 4096];
+    assert!(api.read_file(ctx, StoragePath::new("vol", "obj"), FileSlice { offset: 0, buf: &mut buffer }, None).await.is_err(), "{label}");
+    let mut source = std::io::Cursor::new(b"data".to_vec());
+    let created = api.create_file(ctx, String::new(), StoragePath::new("vol", "obj"), FileSource { size: 4, reader: &mut source }).await;
+    assert_eq!(created.is_err(), label != "garbage msgp", "{label}");
 }
 
 async fn check_error_answer(answer: Reply, label: &str) {
@@ -22,7 +38,7 @@ async fn check_error_answer(answer: Reply, label: &str) {
     let server = FakeServer::start(move |_| {
         let guard = responder.lock().unwrap();
         let reply = guard.as_ref().unwrap();
-        Reply { status: reply.status, body: reply.body.clone() }
+        Reply { status: reply.status, body: reply.body.clone(), raw: reply.raw }
     })
     .await;
     let client = storage_client(&server, REST_DISK, false).await;
@@ -32,6 +48,7 @@ async fn check_error_answer(answer: Reply, label: &str) {
     check_failed_part_reads(api, &ctx, label).await;
     check_failed_bulk_calls(api, &ctx, label).await;
     check_failed_append_and_versions(api, &ctx, label).await;
+    check_failed_file_streams(api, &ctx, label).await;
 }
 
 // a peer that is gone: every call fails, and a delete of several versions fails for each of them

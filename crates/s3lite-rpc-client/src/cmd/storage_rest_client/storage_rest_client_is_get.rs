@@ -43,10 +43,15 @@ impl StorageRESTClient {
     pub(super) async fn rest_call(&self, ctx: &Ctx, http_method: &str, rpc_method: &str, request: RestReq) -> Result<StorageRespBody> {
         let mut values = request.values;
         values.set(STORAGE_REST_DISK_ID, &self.disk_id.read().clone());
-        match self.rest_client.call_with_http_method(&ctx.to_token(), http_method, rest::RestCall::new(rpc_method, &values.0).with_body(request.body, request.length)).await {
-            Err(error) => Err(to_storage_err(error)),
-            Ok(resp_body) => Ok(StorageRespBody(resp_body)),
-        }
+        self.rest_client
+            .call_with_http_method(&ctx.to_token(), http_method, rest::RestCall::new(rpc_method, &values.0).with_body(request.body, request.length))
+            .await
+            .and_then(|mut resp_body| {
+                // the transport hands the body over whole: it is read here once
+                let mut bytes = Vec::new();
+                std::io::Read::read_to_end(&mut resp_body, &mut bytes).map(|_| StorageRespBody::new(bytes)).map_err(anyhow::Error::from)
+            })
+            .map_err(to_storage_err)
     }
 
 // Wrapper to restClient.CallWithMethod to handle network errors, in case of network error the connection is disconnected
@@ -255,9 +260,7 @@ pub async fn disk_info(&self, ctx: &Ctx, mut options: DiskInfoOptions) -> Result
         let mut values = Values::new();
         values.set(STORAGE_REST_VOLUME, &volume);
         values.set(STORAGE_REST_FILE_PATH, &path);
-        let resp_body = self.call(&ctx, STORAGE_REST_METHOD_APPEND_FILE, RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buffer)), -1)).await?;
-        resp_body.drain();
-        Ok(())
+        self.call(&ctx, STORAGE_REST_METHOD_APPEND_FILE, RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buffer)), -1)).await.map(drop)
     }
 
 pub async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath, source: FileSource<'_>) -> Result<()> {
@@ -270,10 +273,6 @@ pub async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath
 
         let body = rest::RequestBody::Reader(Box::new(SyncReqBody(erase_reader_lifetime(source.reader))));
         let resp_body = self.call(&ctx, STORAGE_REST_METHOD_CREATE_FILE, RestReq::with_body(values, body, source.size)).await?;
-        // waitForHTTPResponse consumes the body (drain handled there).
-        match wait_for_http_response(Box::new(resp_body)).await {
-            Ok(_) => Ok(()),
-            Err(error) => Err(to_storage_err(error)),
-        }
+        wait_for_http_response(resp_body).map(drop).map_err(to_storage_err)
     }
 }

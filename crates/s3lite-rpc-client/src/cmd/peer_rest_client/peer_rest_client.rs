@@ -140,9 +140,8 @@ impl PeerRESTClient {
             && let Ok(mut ti) = serde_json::from_value::<admin_types::TimeInfo>(value.clone()) {
                 let runtime = sent.elapsed().as_millis() as i32;
                 ti.roundtrip_duration = runtime;
-                if let Ok(nv) = serde_json::to_value(&ti) {
-                    *value = nv;
-                }
+                // the time information is plain data: it always serializes
+                *value = serde_json::to_value(&ti).unwrap_or_default();
             }
         response.map(|_| info)
     }

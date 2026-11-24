@@ -14,6 +14,7 @@ mod peer_calls;
 mod peer_construct;
 mod peer_s3_calls;
 mod rest_peer;
+mod restore_gate;
 mod rest_storage;
 mod small_calls;
 mod storage_calls;

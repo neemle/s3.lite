@@ -157,4 +157,8 @@ async fn a_storage_client_needs_the_transport_of_the_node_and_a_connection_to_it
     let stranger = s3lite_types::cmd::new_endpoint(&format!("http://127.0.0.1:3{DISK}")).unwrap();
     let error = new_storage_rest_client(stranger, false, &manager, rpc_host()).err().expect("no connection");
     assert!(error.to_string().contains("unable to find connection"), "{error:#}");
+    // an endpoint whose host is no host
+    let mut unparsable = endpoint();
+    unparsable.url.host = "not a host".to_string();
+    assert!(new_storage_rest_client(unparsable, false, &manager, rpc_host()).is_err());
 }
