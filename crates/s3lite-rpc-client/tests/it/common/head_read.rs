@@ -24,10 +24,18 @@ pub(super) async fn accept_loop(tcp_listener: TcpListener, log: Arc<Mutex<Vec<Se
     }
 }
 
-/// A port nobody listens on: bind, remember, drop.
+/// A port nobody listens on. The ports come from below the range the system hands out for port 0 and each is given out once per
+/// process, so no server of another test (which binds port 0) can take it between the call and the use; the start depends on the
+/// process, so the test binaries that run side by side do not share them either.
 pub fn dead_addr() -> SocketAddr {
-    let tcp_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    tcp_listener.local_addr().unwrap()
+    static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+    let first = 12_000 + (std::process::id() % 1000) as u16 * 20;
+    loop {
+        let port = first + NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst) % 20;
+        if let Ok(tcp_listener) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+            return tcp_listener.local_addr().unwrap();
+        }
+    }
 }
 
 async fn handle(mut tcp_stream: TcpStream, log: Arc<Mutex<Vec<Seen>>>, responder: Responder) {

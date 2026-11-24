@@ -169,3 +169,50 @@ fn hand_written_streams_report_what_is_wrong_with_them() {
     assert_eq!(read(&gob_message(&[0xff, 0x81, 0x00])), "gob: empty type definition");
     assert_eq!(read(&gob_message(&[0xff, 0x81, 0x03])), "unexpected EOF");
 }
+
+#[test]
+fn a_frame_above_the_limit_of_the_encoder_is_refused_and_a_writer_that_fails_is_an_error() {
+    let mut buffer = Vec::new();
+    let error = new_encoder(&mut buffer).with_max_frame(4).encode_value(&vec!["a long enough value".to_string()]).unwrap_err();
+    assert_eq!(error.to_string(), "gob: encoded message too large");
+    assert!(buffer.is_empty());
+    new_encoder(&mut buffer).with_max_frame(4096).encode_value(&vec!["short".to_string()]).unwrap();
+    assert!(!buffer.is_empty());
+
+    struct Broken;
+    impl std::io::Write for Broken {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("the connection is gone"))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    assert!(new_encoder(Broken).encode_value(&vec!["x".to_string()]).unwrap_err().to_string().contains("connection is gone"));
+    // the Go types are written natively: the writer fails for them too
+    assert!(new_encoder(Broken).encode_value(&HashMap::from([("k".to_string(), vec![1u8])])).unwrap_err().to_string().contains("connection is gone"));
+}
+
+#[test]
+fn a_decoder_with_a_small_limit_refuses_what_is_above_it_and_a_reader_that_fails_is_an_error() {
+    let stream = encoded(&[vec!["a long enough value".to_string()]]);
+    let error = new_decoder(Cursor::new(stream)).with_max_frame(4).decode_value::<Vec<String>>().unwrap_err();
+    assert_eq!(error.to_string(), "gob: message too large");
+
+    struct Broken(usize);
+    impl std::io::Read for Broken {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if self.0 == 0 {
+                return Err(std::io::Error::other("the connection broke"));
+            }
+            self.0 -= 1;
+            buffer[0] = 0;
+            Ok(1)
+        }
+    }
+    // a header that is read whole, then a body whose read fails: not an end of the input but the failure of the reader
+    let mut header_then_failure = new_decoder(Broken(3));
+    assert!(header_then_failure.decode_value::<Vec<String>>().is_err());
+    let mut failing_at_once = new_decoder(Broken(0));
+    assert!(failing_at_once.decode_value::<Vec<String>>().unwrap_err().to_string().contains("connection broke"));
+}
