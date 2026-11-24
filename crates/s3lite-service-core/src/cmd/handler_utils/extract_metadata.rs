@@ -48,7 +48,7 @@ pub fn is_directive_replace(value: &str) -> bool {
 
 // extractMetadataFromReq extracts metadata from HTTP header and HTTP queryString.
 pub fn extract_metadata_from_req(ctx: &Ctx, request_head: &ReqHead) -> Result<HashMap<String, String>> {
-    let mut metadata = extract_metadata(ctx, &[&request_head.form().0, &xhttp::hdr::go_map(&request_head.headers)])?;
+    let mut metadata = extract_metadata(ctx, &[&request_head.form().0, &xhttp::hdr::go_map(&request_head.headers)]);
 
     // Keep the metadata consumed by object operations in lock-step with policy
     // conditions: an explicitly present header wins, otherwise use the query
@@ -68,12 +68,12 @@ pub fn get_request_header_or_query_value(request_head: &ReqHead, name: &str) -> 
     header_or_query_value(&xhttp::hdr::go_map(&request_head.headers), request_head.form(), name)
 }
 
-pub fn extract_metadata(ctx: &Ctx, mimes_header: &[&xhttp::hdr::GoMap]) -> Result<HashMap<String, String>> {
+pub fn extract_metadata(_ctx: &Ctx, mimes_header: &[&xhttp::hdr::GoMap]) -> HashMap<String, String> {
     let mut metadata: HashMap<String, String> = HashMap::new();
 
     for hdr in mimes_header {
         // Extract all query values.
-        extract_metadata_from_mime(ctx, Some(hdr), &mut metadata)?;
+        copy_metadata_headers(hdr, &mut metadata);
     }
 
     // Set content-type to default value if it is not set.
@@ -108,7 +108,7 @@ pub fn extract_metadata(ctx: &Ctx, mimes_header: &[&xhttp::hdr::GoMap]) -> Resul
     }
 
     // Success.
-    Ok(metadata)
+    metadata
 }
 
 // extractMetadata extracts metadata from map values.
@@ -117,7 +117,12 @@ pub fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, map:
         bug_log_if(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     };
+    copy_metadata_headers(v, map);
+    Ok(())
+}
 
+// Saves the ordinary object metadata of the map: the supported headers and the user metadata.
+fn copy_metadata_headers(v: &xhttp::hdr::GoMap, map: &mut HashMap<String, String>) {
     let mut nv = xhttp::hdr::GoMap::with_capacity(v.len());
     for (k, kv) in v.iter() {
         // Canonicalize all headers, to remove any duplicates.
@@ -145,7 +150,6 @@ pub fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, map:
             break;
         }
     }
-    Ok(())
 }
 
 // extractReplicationMetadataFromMime restores replication-only metadata after the

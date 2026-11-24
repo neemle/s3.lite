@@ -96,3 +96,26 @@ async fn the_mappings_of_users_and_groups_are_listed_by_the_names_the_caller_may
     assert_eq!(store.list_group_policy_mappings(&*cache.read(), group_set, None, None).len(), 1);
     assert!(store.list_group_policy_mappings(&*cache.read(), s3lite_s3client::pkg::set::create_string_set(["ops"]), None, None).is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_service_account_without_an_expiry_is_not_refused_and_an_expired_token_is_not_revoked() {
+    use crate::server::ROOT_SECRET_KEY;
+    use s3lite_services::internal::auth;
+    assert!(validate_svc_expiration_in_utc(&ctx(), Timestamp::default()).is_ok(), "the zero time is no expiry");
+    assert!(validate_svc_expiration_in_utc(&ctx(), Timestamp::epoch()).is_ok(), "nor is the time of old releases");
+
+    let server = server_with_policy("iam-gaps-expired-token").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    iam.create_user(&ctx, "alice", user_request("alice-secret-key")).await.unwrap();
+    let mut claims = serde_json::Map::new();
+    claims.insert("exp".to_string(), serde_json::json!((Timestamp::now() + Duration::from_secs(2)).unix()));
+    claims.insert("parent".to_string(), serde_json::json!("alice"));
+    let mut credentials = auth::get_new_credentials_with_metadata(&mut claims, ROOT_SECRET_KEY).unwrap();
+    credentials.parent_user = "alice".to_string();
+    iam.set_temp_user(&ctx, &credentials.access_key, credentials.clone(), "").await.unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    iam.revoke_tokens(&ctx, "alice", "").await.unwrap();
+
+    assert!(iam.list_sts_accounts(&ctx, "alice").await.unwrap().len() <= 1, "a token that expired already is left for the cleanup");
+}
