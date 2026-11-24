@@ -11,6 +11,8 @@ fn the_default_port_of_a_node_is_left_out_of_its_name() {
         ("[::1]:443", "::1"),
         ("[::1]:9000", "[::1]:9000"),
         ("::1:443", "::1:443"),
+        ("[::1:443", "[::1:443"),
+        ("::1]:80", "::1]:80"),
         ("node1", "node1"),
     ] {
         assert_eq!(without_default_port(name.to_string()), shown, "{name}");

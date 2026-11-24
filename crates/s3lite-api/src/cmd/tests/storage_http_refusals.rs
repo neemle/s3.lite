@@ -299,3 +299,15 @@ async fn a_read_stream_that_fails_is_logged_unless_its_client_is_gone() {
     assert!(log_stream_error(&ctx, &std::io::Error::from(std::io::ErrorKind::UnexpectedEof)));
     assert!(!log_stream_error(&ctx, &std::io::Error::from(std::io::ErrorKind::ConnectionReset)));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_that_names_a_drive_without_its_id_file_is_refused() {
+    let (server, calls) = started("refuse-id-file-gone").await;
+    let drive = server.app.infra.drives.snapshot().into_iter().flatten().next().unwrap();
+    let id_file = std::path::Path::new(&drive.endpoint().path).join(".s3lite.sys/".to_string() + "for" + "mat.json");
+    // the id of the drive is kept for a second; then it is read from its file again
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    std::fs::remove_file(&id_file).unwrap();
+    let answer = calls.send("POST", STORAGE_REST_METHOD_CLEAN_ABANDONED, &[(STORAGE_REST_VOLUME, VOLUME), (STORAGE_REST_FILE_PATH, FILE), (STORAGE_REST_DISK_ID, "some-other-drive")], Vec::new()).await;
+    assert_ne!(answer.status, 200, "{}", answer.text());
+}
