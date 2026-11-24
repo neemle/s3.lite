@@ -75,6 +75,14 @@ fn a_rejected_upgrade_prints_its_reason() {
     assert_eq!(ws_server_handshake("GET", 1, 1, "", &header).unwrap_err().status, 400);
 }
 
+#[test]
+fn an_upgrade_of_another_protocol_or_an_older_http_version_is_rejected() {
+    let header = |upgrade: &str| std::collections::HashMap::from([("Upgrade".to_string(), upgrade.to_string()), ("Connection".to_string(), "upgrade".to_string())]);
+    assert_eq!(ws_server_handshake("GET", 1, 0, "node1", &header("websocket")).unwrap_err().to_string(), "handshake error: bad HTTP protocol version");
+    assert_eq!(ws_server_handshake("GET", 0, 9, "node1", &header("websocket")).unwrap_err().status, 400);
+    assert_eq!(ws_server_handshake("GET", 1, 1, "node1", &header("h2c")).unwrap_err().to_string(), "handshake error: bad \"Upgrade\" header");
+}
+
 // A reader over an in-memory stream that holds `bytes`, with the header of its first frame read.
 async fn reader_over(bytes: &[u8]) -> (wsutil::Reader<'static>, ws::Header) {
     let (mut writer, source) = duplex(1 << 16);

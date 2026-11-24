@@ -65,7 +65,7 @@ pub(crate) async fn delete_options(app: &'static AppState, ctx: &Ctx, obj: &Obje
 pub async fn run(self) -> bool {
         let time_ilm = self.app.scanner.scanner_metrics.time_ilm(self.event.action);
         let ok = self.delete().await;
-        if ok && self.event.action != lifecycle::NONE_ACTION {
+        if ok & (self.event.action != lifecycle::NONE_ACTION) {
             let num_versions = if self.event.action.delete_all() { self.purge.lock().removed as u64 } else { 1 };
             time_ilm(num_versions);
         }
@@ -150,10 +150,10 @@ pub(crate) fn notify_deleted(&self, deleted: ObjectInfo) {
             self.report_partial(purge, &error);
             return false;
         }
-        if s3lite_errkit::has(&error, &DeleteAllError::DeleteAllTiered) {
-            // Kept until tiered versions can be purged; see deleteAllVersions.
+        // Kept until tiered versions can be purged; see deleteAllVersions.
+        s3lite_errkit::has(&error, &DeleteAllError::DeleteAllTiered).then(|| {
             ilm_log_once_if(self.ctx, anyhow!("ILM expiry of all versions of {}/{} refused: a version is in a remote tier, and a purge of all versions does not remove tiered versions yet", self.obj.bucket, self.obj.name), &self.log_id(), &[]);
-        }
+        });
         self.report_failure(&error);
         false
     }
@@ -184,10 +184,9 @@ pub(crate) fn notify_deleted(&self, deleted: ObjectInfo) {
         tags.insert("result".to_string(), "partial".to_string());
         tags.insert("reason".to_string(), reason);
         (self.trace_fn)(ILM_EXPIRY, Some(tags), Some(error));
-        if s3lite_errkit::has(error, &DeleteAllError::DeleteAllBudget) {
-            return; // a long history; the next expiry continues
-        }
-        // Assume it is still there.
-        ilm_log_once_if(self.ctx, anyhow!("ILM expiry of all versions of {}/{} stopped after it removed {}: {}", self.obj.bucket, self.obj.name, purge.removed, error), &self.log_id(), &[]);
+        // A long history (the budget is spent) is not logged: the next expiry continues. Otherwise assume it is still there.
+        (!s3lite_errkit::has(error, &DeleteAllError::DeleteAllBudget)).then(|| {
+            ilm_log_once_if(self.ctx, anyhow!("ILM expiry of all versions of {}/{} stopped after it removed {}: {}", self.obj.bucket, self.obj.name, purge.removed, error), &self.log_id(), &[]);
+        });
     }
 }

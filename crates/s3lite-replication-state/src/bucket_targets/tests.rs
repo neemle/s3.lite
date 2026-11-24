@@ -142,3 +142,10 @@ async fn the_stored_target_configuration_is_parsed_when_there_is_one() {
     let sealed = br#"{"X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key":"x","X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm":"DAREv2-HMAC-SHA256","X-Minio-Internal-Server-Side-Encryption-Iv":"x","X-Minio-Internal-Server-Side-Encryption-S3-Kms-Key-Id":"k","X-Minio-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key":"x"}"#;
     assert!(parse_bucket_target_config(app.host_ports(), "bkt", &stored, sealed).await.is_err(), "sealed by a KMS that is not there");
 }
+
+#[test]
+fn the_host_of_an_endpoint_has_its_port_when_it_names_one_and_is_empty_when_it_has_no_host() {
+    assert_eq!(url_host(&url::Url::parse("http://node:9000/path").unwrap()), "node:9000");
+    assert_eq!(url_host(&url::Url::parse("https://node/path").unwrap()), "node");
+    assert_eq!(url_host(&url::Url::parse("mailto:someone@example.org").unwrap()), "");
+}

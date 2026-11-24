@@ -3,34 +3,34 @@
  "crate": "s3lite-promkit",
  "gate": 100,
  "lines": {
-  "covered": 126,
+  "covered": 107,
   "total": 126,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 84.9206,
+  "uncovered": 19
  },
  "functions": {
-  "covered": 31,
+  "covered": 26,
   "total": 31,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 83.871,
+  "uncovered": 5
  },
  "regions": {
-  "covered": 159,
+  "covered": 135,
   "total": 159,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 84.9057,
+  "uncovered": 24
  },
  "branches": {
-  "covered": 18,
+  "covered": 14,
   "total": 18,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 77.7778,
+  "uncovered": 4
  },
  "files": {
   "crates/s3lite-promkit/src/gather.rs": {
-   "lines": [16, 16],
+   "lines": [15, 16],
    "functions": [3, 3],
-   "regions": [19, 19],
+   "regions": [17, 19],
    "branches": [0, 0]
   },
   "crates/s3lite-promkit/src/process.rs": {
@@ -40,16 +40,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-promkit/src/sample.rs": {
-   "lines": [107, 107],
-   "functions": [27, 27],
-   "regions": [135, 135],
-   "branches": [18, 18]
+   "lines": [89, 107],
+   "functions": [22, 27],
+   "regions": [113, 135],
+   "branches": [14, 18]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

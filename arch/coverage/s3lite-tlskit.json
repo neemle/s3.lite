@@ -3,35 +3,35 @@
  "crate": "s3lite-tlskit",
  "gate": 100,
  "lines": {
-  "covered": 123,
+  "covered": 34,
   "total": 123,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 27.6423,
+  "uncovered": 89
  },
  "functions": {
-  "covered": 23,
+  "covered": 5,
   "total": 23,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 21.7391,
+  "uncovered": 18
  },
  "regions": {
-  "covered": 136,
+  "covered": 32,
   "total": 136,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 23.5294,
+  "uncovered": 104
  },
  "branches": {
-  "covered": 10,
+  "covered": 0,
   "total": 10,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 0.0,
+  "uncovered": 10
  },
  "files": {
   "crates/s3lite-tlskit/src/cert.rs": {
-   "lines": [18, 18],
-   "functions": [5, 5],
-   "regions": [22, 22],
-   "branches": [2, 2]
+   "lines": [0, 18],
+   "functions": [0, 5],
+   "regions": [0, 22],
+   "branches": [0, 2]
   },
   "crates/s3lite-tlskit/src/ciphers.rs": {
    "lines": [31, 31],
@@ -40,9 +40,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-tlskit/src/config.rs": {
-   "lines": [10, 10],
-   "functions": [2, 2],
-   "regions": [10, 10],
+   "lines": [0, 10],
+   "functions": [0, 2],
+   "regions": [0, 10],
    "branches": [0, 0]
   },
   "crates/s3lite-tlskit/src/lib.rs": {
@@ -52,16 +52,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-tlskit/src/peer.rs": {
-   "lines": [61, 61],
-   "functions": [11, 11],
-   "regions": [72, 72],
-   "branches": [8, 8]
+   "lines": [0, 61],
+   "functions": [0, 11],
+   "regions": [0, 72],
+   "branches": [0, 8]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

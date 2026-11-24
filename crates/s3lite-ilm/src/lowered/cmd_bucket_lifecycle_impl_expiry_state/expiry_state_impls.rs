@@ -139,7 +139,7 @@ pub(crate) async fn expire_object(&self, task: &ExpiryTask) {
         match pools.delete_tier_tuple(&self.ctx, &object.bucket, &object.name, remote).await {
             Ok(_) => audit_log_lifecycle(self.app.host_ports(), &self.ctx, object.clone(), (ILM_FREE_VERSION_DELETE, HashMap::new()), Arc::from(trace)),
             // An object that is gone already needs no deletion.
-            Err(error) if is_err_version_not_found(&error) || is_err_object_not_found(&error) => {}
+            Err(error) if is_err_version_not_found(&error) | is_err_object_not_found(&error) => {}
             Err(error) => {
                 transition_log_if(&self.ctx, &error, &[]);
                 trace(ILM_FREE_VERSION_DELETE, None, Some(&error));

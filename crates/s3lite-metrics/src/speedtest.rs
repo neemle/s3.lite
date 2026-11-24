@@ -68,10 +68,10 @@ impl ObjectSpeedTest {
         let mut error = node.error.clone();
         let first_attempt = self.options.concurrency_start == self.concurrency;
         // if the default concurrency yields zero results, throw an error.
-        if node.downloads == 0 && first_attempt {
+        if (node.downloads == 0) & first_attempt {
             error = format!("no results for downloads upon first attempt, concurrency {} and duration {}", self.options.concurrency_start, s3lite_time::duration_string(self.options.duration));
         }
-        if node.uploads == 0 && first_attempt {
+        if (node.uploads == 0) & first_attempt {
             error = format!("no results for uploads upon first attempt, concurrency {} and duration {}", self.options.concurrency_start, s3lite_time::duration_string(self.options.duration));
         }
         error
@@ -191,7 +191,7 @@ impl ObjectSpeedTest {
             let failed = results.iter().any(|result| !result.error.is_empty());
             self.throughput_highest_results = results;
 
-            if !self.report().await || reached_peak || failed || !self.options.autotune {
+            if !(self.report().await & !reached_peak & !failed & self.options.autotune) {
                 return;
             }
 

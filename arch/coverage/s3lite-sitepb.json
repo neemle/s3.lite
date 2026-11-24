@@ -3,53 +3,53 @@
  "crate": "s3lite-sitepb",
  "gate": 100,
  "lines": {
-  "covered": 118,
+  "covered": 28,
   "total": 118,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 23.7288,
+  "uncovered": 90
  },
  "functions": {
-  "covered": 37,
+  "covered": 6,
   "total": 37,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 16.2162,
+  "uncovered": 31
  },
  "regions": {
-  "covered": 196,
+  "covered": 45,
   "total": 196,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 22.9592,
+  "uncovered": 151
  },
  "branches": {
-  "covered": 8,
+  "covered": 2,
   "total": 8,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 25.0,
+  "uncovered": 6
  },
  "files": {
   "crates/s3lite-sitepb/src/auth.rs": {
-   "lines": [36, 36],
-   "functions": [10, 10],
-   "regions": [54, 54],
+   "lines": [3, 36],
+   "functions": [1, 10],
+   "regions": [5, 54],
    "branches": [0, 0]
   },
   "crates/s3lite-sitepb/src/client.rs": {
-   "lines": [54, 54],
-   "functions": [16, 16],
-   "regions": [95, 95],
-   "branches": [4, 4]
+   "lines": [25, 54],
+   "functions": [5, 16],
+   "regions": [40, 95],
+   "branches": [2, 4]
   },
   "crates/s3lite-sitepb/src/service.rs": {
-   "lines": [28, 28],
-   "functions": [11, 11],
-   "regions": [47, 47],
-   "branches": [4, 4]
+   "lines": [0, 28],
+   "functions": [0, 11],
+   "regions": [0, 47],
+   "branches": [0, 4]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 3,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

@@ -2,7 +2,7 @@
 //! its /proc reports.
 
 use s3lite_ctx::Ctx;
-use crate::metrics_v3_system_process::load_or_log;
+use crate::metrics_v3_system_process::log_unread;
 use crate::*;
 use s3lite_service_core::cmd::{AppState, MetricValues, new_metric_values};
 use crate::{
@@ -43,10 +43,8 @@ fn the_open_files_are_reported_when_there_are_any() {
 #[test]
 fn a_part_of_proc_that_cannot_be_read_is_logged_and_what_can_be_read_is_loaded() {
     let mut metrics = fresh();
-    let mut loaded = Vec::new();
-    load_or_log(&Ctx::background(), Err::<u32, _>(anyhow!("/proc/self/io is gone")), |value| loaded.push(value));
-    load_or_log(&Ctx::background(), Ok(7_u32), |value| loaded.push(value));
-    assert_eq!(loaded, [7]);
+    log_unread(&Ctx::background(), Err(anyhow!("/proc/self/io is gone")));
+    log_unread(&Ctx::background(), Ok(()));
     load_proc_fs_metrics(&Ctx::background(), &mut metrics);
     assert!(!values(&metrics, "resident_memory_bytes").is_empty(), "this process can read its own /proc");
 }

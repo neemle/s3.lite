@@ -111,7 +111,7 @@ pub fn store_server_config(&self, server_config: &config::Config, sub_sys: &str)
         // if namespace was requested such as specifying etcdPathPrefix then
         // we assume that users are interested in global bucket support
         // but not federation.
-        self.app.cells.cfg.bucket_federation.store(etcd_cfg.path_prefix.is_empty() && etcd_cfg.enabled, Ordering::SeqCst);
+        self.app.cells.cfg.bucket_federation.store(etcd_cfg.path_prefix.is_empty() & etcd_cfg.enabled, Ordering::SeqCst);
         self.lookup_site_and_crypto(ctx, server_config);
         self.lookup_targets(ctx, server_config).await;
         bootstrap_trace_msg(self.app, "applying the dynamic configuration");
@@ -176,7 +176,7 @@ pub async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> et
 pub async fn lookup_core_dns(&self, ctx: &Ctx, etcd_cfg: &etcd::Config) {
         let host = self.host;
         let cfg = &self.app.cells.cfg;
-        if !(!host.node.domain_names().is_empty() && !host.options.domain_ips().is_blank() && host.etcd.etcd_client().is_some()) {
+        if !((!host.node.domain_names().is_empty()) & (!host.options.domain_ips().is_blank()) & host.etcd.etcd_client().is_some()) {
             return;
         }
         if host.dns.is_some() {
@@ -217,7 +217,7 @@ pub fn lookup_site_and_crypto(&self, ctx: &Ctx, server_config: &config::Config) 
         cfg.site.write().update(site_cfg);
 
         cfg.auto_encryption.store(crypto::lookup_auto_encryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
-        if cfg.auto_encryption.load(Ordering::SeqCst) && self.host.kms.kms().is_none() {
+        if cfg.auto_encryption.load(Ordering::SeqCst) & self.host.kms.kms().is_none() {
             logger::log_fatal(&anyhow!("no KMS configured"), "S3LITE_KMS_AUTO_ENCRYPTION requires a valid KMS configuration", &[]);
         }
     }

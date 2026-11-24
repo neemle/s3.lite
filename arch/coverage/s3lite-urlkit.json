@@ -3,65 +3,65 @@
  "crate": "s3lite-urlkit",
  "gate": 100,
  "lines": {
-  "covered": 366,
+  "covered": 262,
   "total": 366,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 71.5847,
+  "uncovered": 104
  },
  "functions": {
-  "covered": 76,
+  "covered": 52,
   "total": 76,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 68.4211,
+  "uncovered": 24
  },
  "regions": {
-  "covered": 549,
+  "covered": 372,
   "total": 549,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 67.7596,
+  "uncovered": 177
  },
  "branches": {
-  "covered": 158,
+  "covered": 89,
   "total": 158,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 56.3291,
+  "uncovered": 69
  },
  "files": {
   "crates/s3lite-urlkit/src/escape.rs": {
-   "lines": [75, 75],
-   "functions": [15, 15],
-   "regions": [117, 117],
-   "branches": [30, 30]
+   "lines": [61, 75],
+   "functions": [12, 15],
+   "regions": [88, 117],
+   "branches": [17, 30]
   },
   "crates/s3lite-urlkit/src/url/url.rs": {
-   "lines": [89, 89],
-   "functions": [15, 15],
-   "regions": [137, 137],
-   "branches": [60, 60]
+   "lines": [54, 89],
+   "functions": [10, 15],
+   "regions": [78, 137],
+   "branches": [27, 60]
   },
   "crates/s3lite-urlkit/src/url/userinfo.rs": {
-   "lines": [6, 6],
-   "functions": [1, 1],
-   "regions": [11, 11],
+   "lines": [0, 6],
+   "functions": [0, 1],
+   "regions": [0, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-urlkit/src/url/valid_parse.rs": {
-   "lines": [137, 137],
-   "functions": [28, 28],
-   "regions": [213, 213],
-   "branches": [66, 66]
+   "lines": [117, 137],
+   "functions": [22, 28],
+   "regions": [172, 213],
+   "branches": [44, 66]
   },
   "crates/s3lite-urlkit/src/values.rs": {
-   "lines": [59, 59],
-   "functions": [17, 17],
-   "regions": [71, 71],
-   "branches": [2, 2]
+   "lines": [30, 59],
+   "functions": [8, 17],
+   "regions": [34, 71],
+   "branches": [1, 2]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

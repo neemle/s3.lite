@@ -6,13 +6,14 @@ use crate::scripted_http::Resp;
 use crate::scripted_http::Handler;
 use crate::scripted_http::RequestLog;
 
-/// Serves every accepted connection of `listener` on its own task, until the listener fails.
+/// Serves every accepted connection of `listener` on its own task, until the task is aborted (a failed accept is tried again).
 pub(super) async fn accept_loop(listener: TcpListener, handler: Arc<Handler>, log: RequestLog) {
     loop {
-        let Ok((sock, _)) = listener.accept().await else { return };
-        let (handler, log) = (handler.clone(), log.clone());
-        tokio::spawn(async move {
-            let _ = serve(sock, handler, log).await;
+        listener.accept().await.into_iter().for_each(|(sock, _)| {
+            let (handler, log) = (handler.clone(), log.clone());
+            tokio::spawn(async move {
+                let _ = serve(sock, handler, log).await;
+            });
         });
     }
 }
@@ -20,9 +21,9 @@ pub(super) async fn accept_loop(listener: TcpListener, handler: Arc<Handler>, lo
 /// The accept loop of [`Fake::start_early`].
 pub(super) async fn accept_early(listener: TcpListener, response: Resp) {
     loop {
-        let Ok((sock, _)) = listener.accept().await else { return };
-        let response = response.clone();
-        tokio::spawn(answer_early(sock, response));
+        listener.accept().await.into_iter().for_each(|(sock, _)| {
+            tokio::spawn(answer_early(sock, response.clone()));
+        });
     }
 }
 

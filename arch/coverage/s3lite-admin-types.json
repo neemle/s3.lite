@@ -3,52 +3,52 @@
  "crate": "s3lite-admin-types",
  "gate": 100,
  "lines": {
-  "covered": 2755,
+  "covered": 1490,
   "total": 2755,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 54.0835,
+  "uncovered": 1265
  },
  "functions": {
-  "covered": 544,
+  "covered": 280,
   "total": 544,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 51.4706,
+  "uncovered": 264
  },
  "regions": {
-  "covered": 3646,
+  "covered": 2053,
   "total": 3646,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 56.3083,
+  "uncovered": 1593
  },
  "branches": {
-  "covered": 306,
+  "covered": 132,
   "total": 306,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 43.1373,
+  "uncovered": 174
  },
  "files": {
   "crates/s3lite-admin-types/src/account.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [10, 10],
-   "branches": [2, 2]
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 10],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/batch.rs": {
-   "lines": [49, 49],
-   "functions": [14, 14],
-   "regions": [50, 50],
+   "lines": [10, 49],
+   "functions": [2, 14],
+   "regions": [10, 50],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/bucket_targets/admin_duration_ns.rs": {
    "lines": [10, 10],
    "functions": [3, 3],
-   "regions": [14, 14],
-   "branches": [2, 2]
+   "regions": [12, 14],
+   "branches": [1, 2]
   },
   "crates/s3lite-admin-types/src/bucket_targets/arn.rs": {
-   "lines": [9, 9],
-   "functions": [3, 3],
-   "regions": [13, 13],
+   "lines": [3, 9],
+   "functions": [1, 3],
+   "regions": [7, 13],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/bucket_targets/bucket_quota.rs": {
@@ -58,10 +58,10 @@
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/bucket_targets/bucket_target.rs": {
-   "lines": [23, 23],
-   "functions": [5, 5],
-   "regions": [23, 23],
-   "branches": [2, 2]
+   "lines": [16, 23],
+   "functions": [3, 5],
+   "regions": [13, 23],
+   "branches": [1, 2]
   },
   "crates/s3lite-admin-types/src/bucket_targets/bucket_targets.rs": {
    "lines": [3, 3],
@@ -70,10 +70,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/bucket_targets/bucket_targets_functions.rs": {
-   "lines": [39, 39],
-   "functions": [4, 4],
-   "regions": [37, 37],
-   "branches": [10, 10]
+   "lines": [22, 39],
+   "functions": [3, 4],
+   "regions": [22, 37],
+   "branches": [5, 10]
   },
   "crates/s3lite-admin-types/src/bucket_targets/quota_type_impls.rs": {
    "lines": [3, 3],
@@ -88,52 +88,52 @@
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/bucket_targets/target_update_type.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/gomap.rs": {
-   "lines": [58, 58],
-   "functions": [15, 15],
-   "regions": [64, 64],
-   "branches": [4, 4]
+   "lines": [16, 58],
+   "functions": [5, 15],
+   "regions": [16, 64],
+   "branches": [0, 4]
   },
   "crates/s3lite-admin-types/src/heal/bg_heal_state.rs": {
-   "lines": [16, 16],
-   "functions": [2, 2],
-   "regions": [20, 20],
+   "lines": [0, 16],
+   "functions": [0, 2],
+   "regions": [0, 20],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/heal/heal_item_type.rs": {
-   "lines": [12, 12],
-   "functions": [4, 4],
-   "regions": [14, 14],
+   "lines": [0, 12],
+   "functions": [0, 4],
+   "regions": [0, 14],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/heal/heal_opts.rs": {
-   "lines": [18, 18],
-   "functions": [2, 2],
-   "regions": [19, 19],
-   "branches": [10, 10]
+   "lines": [0, 18],
+   "functions": [0, 2],
+   "regions": [0, 19],
+   "branches": [0, 10]
   },
   "crates/s3lite-admin-types/src/heal/heal_result_item.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [12, 12],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/heal/heal_scan_mode.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [8, 8],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/heal/zero_usize.rs": {
-   "lines": [29, 29],
-   "functions": [7, 7],
-   "regions": [32, 32],
-   "branches": [8, 8]
+   "lines": [0, 29],
+   "functions": [0, 7],
+   "regions": [0, 32],
+   "branches": [0, 8]
   },
   "crates/s3lite-admin-types/src/idp.rs": {
    "lines": [3, 3],
@@ -142,57 +142,57 @@
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/info/backend_disks_info.rs": {
-   "lines": [26, 26],
-   "functions": [6, 6],
-   "regions": [35, 35],
-   "branches": [4, 4]
+   "lines": [0, 26],
+   "functions": [0, 6],
+   "regions": [0, 35],
+   "branches": [0, 4]
   },
   "crates/s3lite-admin-types/src/info/collectors.rs": {
-   "lines": [216, 216],
+   "lines": [215, 216],
    "functions": [49, 49],
-   "regions": [300, 300],
+   "regions": [299, 300],
    "branches": [28, 28]
   },
   "crates/s3lite-admin-types/src/info/collectors_kauditd_running.rs": {
-   "lines": [157, 157],
+   "lines": [155, 157],
    "functions": [32, 32],
-   "regions": [199, 199],
-   "branches": [30, 30]
+   "regions": [197, 199],
+   "branches": [29, 30]
   },
   "crates/s3lite-admin-types/src/info/impl_timed_action.rs": {
-   "lines": [9, 9],
-   "functions": [2, 2],
-   "regions": [10, 10],
-   "branches": [2, 2]
+   "lines": [5, 9],
+   "functions": [1, 2],
+   "regions": [6, 10],
+   "branches": [1, 2]
   },
   "crates/s3lite-admin-types/src/info/impl_timed_action_nodecommon.rs": {
-   "lines": [9, 9],
-   "functions": [3, 3],
-   "regions": [9, 9],
+   "lines": [0, 9],
+   "functions": [0, 3],
+   "regions": [0, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/info/ioctl_socket_net_info.rs": {
-   "lines": [58, 58],
-   "functions": [8, 8],
-   "regions": [78, 78],
+   "lines": [53, 58],
+   "functions": [6, 8],
+   "regions": [68, 78],
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/info/kubernetes_info.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/info/lock_entries_profiler.rs": {
-   "lines": [17, 17],
-   "functions": [5, 5],
-   "regions": [23, 23],
-   "branches": [2, 2]
+   "lines": [0, 17],
+   "functions": [0, 5],
+   "regions": [0, 23],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/info/macro_static_str_newtype.rs": {
-   "lines": [77, 77],
-   "functions": [26, 26],
-   "regions": [82, 82],
+   "lines": [3, 77],
+   "functions": [1, 26],
+   "regions": [3, 82],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/info/proc_info.rs": {
@@ -208,15 +208,15 @@
    "branches": [8, 8]
   },
   "crates/s3lite-admin-types/src/info/sys_config.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/info/sys_config_procinfo.rs": {
-   "lines": [133, 133],
-   "functions": [29, 29],
-   "regions": [148, 148],
+   "lines": [130, 133],
+   "functions": [28, 29],
+   "regions": [145, 148],
    "branches": [10, 10]
   },
   "crates/s3lite-admin-types/src/info/sys_config_procinfo_mem_info.rs": {
@@ -226,87 +226,87 @@
    "branches": [8, 8]
   },
   "crates/s3lite-admin-types/src/info/sysroot.rs": {
-   "lines": [47, 47],
-   "functions": [14, 14],
-   "regions": [60, 60],
+   "lines": [44, 47],
+   "functions": [13, 14],
+   "regions": [57, 60],
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/kernel.rs": {
-   "lines": [19, 19],
-   "functions": [6, 6],
-   "regions": [23, 23],
+   "lines": [15, 19],
+   "functions": [5, 6],
+   "regions": [19, 23],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/logger/audit.rs": {
-   "lines": [31, 31],
-   "functions": [3, 3],
-   "regions": [28, 28],
+   "lines": [25, 31],
+   "functions": [1, 3],
+   "regions": [22, 28],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/logger/log.rs": {
-   "lines": [30, 30],
-   "functions": [4, 4],
-   "regions": [29, 29],
-   "branches": [6, 6]
+   "lines": [18, 30],
+   "functions": [1, 4],
+   "regions": [15, 29],
+   "branches": [0, 6]
   },
   "crates/s3lite-admin-types/src/logger/log_kind.rs": {
-   "lines": [20, 20],
-   "functions": [4, 4],
-   "regions": [20, 20],
+   "lines": [0, 20],
+   "functions": [0, 4],
+   "regions": [0, 20],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/logger/log_mask.rs": {
-   "lines": [36, 36],
-   "functions": [8, 8],
-   "regions": [42, 42],
-   "branches": [6, 6]
+   "lines": [0, 36],
+   "functions": [0, 8],
+   "regions": [0, 42],
+   "branches": [0, 6]
   },
   "crates/s3lite-admin-types/src/metrics/batch_job_metrics.rs": {
-   "lines": [9, 9],
-   "functions": [1, 1],
-   "regions": [11, 11],
-   "branches": [4, 4]
+   "lines": [0, 9],
+   "functions": [0, 1],
+   "regions": [0, 11],
+   "branches": [0, 4]
   },
   "crates/s3lite-admin-types/src/metrics/cpu_metrics.rs": {
-   "lines": [25, 25],
-   "functions": [1, 1],
-   "regions": [25, 25],
-   "branches": [2, 2]
+   "lines": [0, 25],
+   "functions": [0, 1],
+   "regions": [0, 25],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/metrics/disk_io_stats.rs": {
-   "lines": [19, 19],
-   "functions": [1, 1],
-   "regions": [19, 19],
+   "lines": [0, 19],
+   "functions": [0, 1],
+   "regions": [0, 19],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/metrics/disk_metric.rs": {
-   "lines": [11, 11],
-   "functions": [1, 1],
-   "regions": [13, 13],
-   "branches": [2, 2]
+   "lines": [0, 11],
+   "functions": [0, 1],
+   "regions": [0, 13],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/metrics/float64_histogram.rs": {
-   "lines": [8, 8],
-   "functions": [1, 1],
-   "regions": [8, 8],
-   "branches": [4, 4]
+   "lines": [0, 8],
+   "functions": [0, 1],
+   "regions": [0, 8],
+   "branches": [0, 4]
   },
   "crates/s3lite-admin-types/src/metrics/go_systime.rs": {
-   "lines": [8, 8],
-   "functions": [2, 2],
-   "regions": [9, 9],
+   "lines": [0, 8],
+   "functions": [0, 2],
+   "regions": [0, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/metrics/mem_metrics.rs": {
-   "lines": [12, 12],
-   "functions": [1, 1],
-   "regions": [19, 19],
-   "branches": [2, 2]
+   "lines": [0, 12],
+   "functions": [0, 1],
+   "regions": [0, 19],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/metrics/metric_type.rs": {
-   "lines": [15, 15],
-   "functions": [5, 5],
-   "regions": [15, 15],
+   "lines": [0, 15],
+   "functions": [0, 5],
+   "regions": [0, 15],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/metrics/metrics.rs": {
@@ -316,93 +316,93 @@
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/metrics/net_metrics.rs": {
-   "lines": [6, 6],
-   "functions": [1, 1],
-   "regions": [6, 6],
-   "branches": [2, 2]
+   "lines": [0, 6],
+   "functions": [0, 1],
+   "regions": [0, 6],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/metrics/opt_merge.rs": {
-   "lines": [69, 69],
-   "functions": [12, 12],
-   "regions": [62, 62],
-   "branches": [12, 12]
+   "lines": [30, 69],
+   "functions": [6, 12],
+   "regions": [23, 62],
+   "branches": [1, 12]
   },
   "crates/s3lite-admin-types/src/metrics/os_metrics.rs": {
-   "lines": [11, 11],
-   "functions": [1, 1],
-   "regions": [13, 13],
-   "branches": [6, 6]
+   "lines": [0, 11],
+   "functions": [0, 1],
+   "regions": [0, 13],
+   "branches": [0, 6]
   },
   "crates/s3lite-admin-types/src/metrics/realtime_metrics.rs": {
-   "lines": [14, 14],
+   "lines": [9, 14],
    "functions": [1, 1],
-   "regions": [16, 16],
-   "branches": [2, 2]
+   "regions": [9, 16],
+   "branches": [1, 2]
   },
   "crates/s3lite-admin-types/src/metrics/rpc_metrics.rs": {
-   "lines": [50, 50],
-   "functions": [2, 2],
-   "regions": [47, 47],
-   "branches": [8, 8]
+   "lines": [21, 50],
+   "functions": [1, 2],
+   "regions": [18, 47],
+   "branches": [0, 8]
   },
   "crates/s3lite-admin-types/src/metrics/runtime_metrics.rs": {
-   "lines": [9, 9],
-   "functions": [1, 1],
-   "regions": [9, 9],
+   "lines": [0, 9],
+   "functions": [0, 1],
+   "regions": [0, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/metrics/scanner_metrics.rs": {
-   "lines": [22, 22],
-   "functions": [1, 1],
-   "regions": [27, 27],
-   "branches": [10, 10]
+   "lines": [0, 22],
+   "functions": [0, 1],
+   "regions": [0, 27],
+   "branches": [0, 10]
   },
   "crates/s3lite-admin-types/src/metrics/site_resync_metrics.rs": {
-   "lines": [5, 5],
-   "functions": [1, 1],
-   "regions": [5, 5],
-   "branches": [2, 2]
+   "lines": [0, 5],
+   "functions": [0, 1],
+   "regions": [0, 5],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/perf/dur_ns.rs": {
-   "lines": [7, 7],
-   "functions": [2, 2],
-   "regions": [9, 9],
+   "lines": [0, 7],
+   "functions": [0, 2],
+   "regions": [0, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/perf/nil_when.rs": {
-   "lines": [9, 9],
-   "functions": [2, 2],
-   "regions": [10, 10],
-   "branches": [2, 2]
+   "lines": [0, 9],
+   "functions": [0, 2],
+   "regions": [0, 10],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/perf/sorted_durations.rs": {
-   "lines": [33, 33],
-   "functions": [7, 7],
-   "regions": [41, 41],
+   "lines": [0, 33],
+   "functions": [0, 7],
+   "regions": [0, 41],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/perf/time_durations.rs": {
-   "lines": [48, 48],
-   "functions": [9, 9],
-   "regions": [58, 58],
-   "branches": [2, 2]
+   "lines": [4, 48],
+   "functions": [1, 9],
+   "regions": [4, 58],
+   "branches": [1, 2]
   },
   "crates/s3lite-admin-types/src/site_replication/latency_stat.rs": {
-   "lines": [33, 33],
-   "functions": [3, 3],
-   "regions": [66, 66],
+   "lines": [29, 33],
+   "functions": [2, 3],
+   "regions": [59, 66],
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/site_replication/proxy_metric.rs": {
-   "lines": [70, 70],
-   "functions": [5, 5],
-   "regions": [122, 122],
+   "lines": [52, 70],
+   "functions": [3, 5],
+   "regions": [102, 122],
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/site_replication/r_stat.rs": {
-   "lines": [31, 31],
-   "functions": [4, 4],
-   "regions": [53, 53],
+   "lines": [27, 31],
+   "functions": [3, 4],
+   "regions": [46, 53],
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/site_replication/repl_proxy_metric.rs": {
@@ -412,40 +412,40 @@
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/site_replication/ser_go.rs": {
-   "lines": [15, 15],
-   "functions": [3, 3],
-   "regions": [21, 21],
-   "branches": [8, 8]
+   "lines": [3, 15],
+   "functions": [1, 3],
+   "regions": [5, 21],
+   "branches": [2, 8]
   },
   "crates/s3lite-admin-types/src/site_replication/sync_status.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/site_replication/timed_err_stats.rs": {
-   "lines": [60, 60],
-   "functions": [5, 5],
-   "regions": [104, 104],
-   "branches": [6, 6]
+   "lines": [55, 60],
+   "functions": [4, 5],
+   "regions": [95, 104],
+   "branches": [5, 6]
   },
   "crates/s3lite-admin-types/src/tier/b64bytes.rs": {
-   "lines": [9, 9],
-   "functions": [2, 2],
-   "regions": [11, 11],
+   "lines": [0, 9],
+   "functions": [0, 2],
+   "regions": [0, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/tier/tier_azure.rs": {
    "lines": [3, 3],
    "functions": [1, 1],
    "regions": [5, 5],
-   "branches": [4, 4]
+   "branches": [3, 4]
   },
   "crates/s3lite-admin-types/src/tier/tier_config.rs": {
-   "lines": [80, 80],
-   "functions": [22, 22],
-   "regions": [89, 89],
-   "branches": [12, 12]
+   "lines": [18, 80],
+   "functions": [2, 22],
+   "regions": [24, 89],
+   "branches": [3, 12]
   },
   "crates/s3lite-admin-types/src/tier/tier_gcs.rs": {
    "lines": [3, 3],
@@ -454,82 +454,82 @@
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/tier/tier_type.rs": {
-   "lines": [29, 29],
-   "functions": [6, 6],
-   "regions": [30, 30],
+   "lines": [3, 29],
+   "functions": [1, 6],
+   "regions": [3, 30],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/tier/zero_i64.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/tier_msgp.rs": {
-   "lines": [179, 179],
-   "functions": [27, 27],
-   "regions": [393, 393],
-   "branches": [10, 10]
+   "lines": [91, 179],
+   "functions": [11, 27],
+   "regions": [195, 393],
+   "branches": [7, 10]
   },
   "crates/s3lite-admin-types/src/trace/go_bytes.rs": {
-   "lines": [8, 8],
-   "functions": [2, 2],
-   "regions": [10, 10],
+   "lines": [0, 8],
+   "functions": [0, 2],
+   "regions": [0, 10],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/trace/go_duration.rs": {
-   "lines": [7, 7],
-   "functions": [2, 2],
-   "regions": [11, 11],
-   "branches": [2, 2]
+   "lines": [0, 7],
+   "functions": [0, 2],
+   "regions": [0, 11],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/trace/go_headers.rs": {
-   "lines": [17, 17],
-   "functions": [3, 3],
-   "regions": [23, 23],
+   "lines": [0, 17],
+   "functions": [0, 3],
+   "regions": [0, 23],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/trace/service_trace_opts.rs": {
-   "lines": [42, 42],
-   "functions": [2, 2],
-   "regions": [75, 75],
-   "branches": [2, 2]
+   "lines": [0, 42],
+   "functions": [0, 2],
+   "regions": [0, 75],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/trace/sorted_map.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [7, 7],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/trace/trace_info.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [3, 6],
+   "functions": [1, 2],
+   "regions": [3, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/trace/trace_type.rs": {
-   "lines": [60, 60],
-   "functions": [14, 14],
-   "regions": [62, 62],
-   "branches": [2, 2]
+   "lines": [6, 60],
+   "functions": [2, 14],
+   "regions": [6, 62],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/trace/zero_i64.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/users/add_service_account_req.rs": {
-   "lines": [10, 10],
-   "functions": [1, 1],
-   "regions": [14, 14],
-   "branches": [6, 6]
+   "lines": [0, 10],
+   "functions": [0, 1],
+   "regions": [0, 14],
+   "branches": [0, 6]
   },
   "crates/s3lite-admin-types/src/users/admin_rawjson.rs": {
-   "lines": [15, 15],
-   "functions": [2, 2],
-   "regions": [16, 16],
-   "branches": [4, 4]
+   "lines": [0, 15],
+   "functions": [0, 2],
+   "regions": [0, 16],
+   "branches": [0, 4]
   },
   "crates/s3lite-admin-types/src/users/credentials.rs": {
    "lines": [8, 8],
@@ -538,46 +538,46 @@
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/users/iam_err_entity.rs": {
-   "lines": [13, 13],
-   "functions": [4, 4],
-   "regions": [19, 19],
-   "branches": [2, 2]
+   "lines": [0, 13],
+   "functions": [0, 4],
+   "regions": [0, 19],
+   "branches": [0, 2]
   },
   "crates/s3lite-admin-types/src/users/iam_err_policy_entity.rs": {
-   "lines": [13, 13],
-   "functions": [4, 4],
-   "regions": [23, 23],
-   "branches": [4, 4]
+   "lines": [0, 13],
+   "functions": [0, 4],
+   "regions": [0, 23],
+   "branches": [0, 4]
   },
   "crates/s3lite-admin-types/src/users/mod.rs": {
-   "lines": [45, 45],
-   "functions": [15, 15],
-   "regions": [45, 45],
+   "lines": [18, 45],
+   "functions": [6, 15],
+   "regions": [18, 45],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/users/policy_association_req.rs": {
-   "lines": [16, 16],
-   "functions": [1, 1],
-   "regions": [22, 22],
-   "branches": [12, 12]
+   "lines": [0, 16],
+   "functions": [0, 1],
+   "regions": [0, 22],
+   "branches": [0, 12]
   },
   "crates/s3lite-admin-types/src/users/ser_nil.rs": {
-   "lines": [18, 18],
-   "functions": [6, 6],
-   "regions": [27, 27],
-   "branches": [4, 4]
+   "lines": [3, 18],
+   "functions": [1, 6],
+   "regions": [4, 27],
+   "branches": [0, 4]
   },
   "crates/s3lite-admin-types/src/users/update_service_account_req.rs": {
-   "lines": [12, 12],
-   "functions": [1, 1],
-   "regions": [18, 18],
-   "branches": [8, 8]
+   "lines": [0, 12],
+   "functions": [0, 1],
+   "regions": [0, 18],
+   "branches": [0, 8]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 8,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

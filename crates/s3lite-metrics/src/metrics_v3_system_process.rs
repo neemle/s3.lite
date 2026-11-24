@@ -77,10 +77,10 @@ pub(crate) fn load_proc_io_metrics(io: &proc_self::ProcIo, metrics: &mut MetricV
 }
 
 pub(crate) fn load_proc_fs_metrics(ctx: &Ctx, metrics: &mut MetricValues) {
-    load_or_log(ctx, proc_self::stat(), |stat| load_proc_stat_metrics(&stat, metrics));
-    load_or_log(ctx, proc_self::io(), |io| load_proc_io_metrics(&io, metrics));
-    load_or_log(ctx, proc_self::limits(), |limits| load_proc_limit_metrics(&limits, metrics));
-    load_or_log(ctx, proc_self::open_fds(), |open_fds| load_proc_open_fds_metrics(open_fds, metrics));
+    log_unread(ctx, proc_self::stat().map(|stat| load_proc_stat_metrics(&stat, metrics)));
+    log_unread(ctx, proc_self::io().map(|io| load_proc_io_metrics(&io, metrics)));
+    log_unread(ctx, proc_self::limits().map(|limits| load_proc_limit_metrics(&limits, metrics)));
+    log_unread(ctx, proc_self::open_fds().map(|open_fds| load_proc_open_fds_metrics(open_fds, metrics)));
 }
 
 pub(crate) fn load_proc_open_fds_metrics(open_fds: usize, metrics: &mut MetricValues) {
@@ -89,12 +89,9 @@ pub(crate) fn load_proc_open_fds_metrics(open_fds: usize, metrics: &mut MetricVa
     }
 }
 
-/// Hands what /proc said to `load`; when it could not be read, logs why.
-fn load_or_log<T>(ctx: &Ctx, read: Result<T>, load: impl FnOnce(T)) {
-    match read {
-        Err(error) => metrics_log_if(ctx, Some(&error), &[]),
-        Ok(value) => load(value),
-    }
+/// Logs why /proc could not be read (nothing when it was).
+fn log_unread(ctx: &Ctx, loaded: Result<()>) {
+    metrics_log_if(ctx, loaded.err().as_ref(), &[]);
 }
 
 pub(crate) fn load_proc_limit_metrics(limits: &proc_self::ProcLimits, metrics: &mut MetricValues) {

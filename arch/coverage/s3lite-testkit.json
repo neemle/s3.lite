@@ -3,107 +3,119 @@
  "crate": "s3lite-testkit",
  "gate": null,
  "lines": {
-  "covered": 1653,
-  "total": 1768,
-  "percent": 93.4955,
-  "uncovered": 115
+  "covered": 476,
+  "total": 1971,
+  "percent": 24.1502,
+  "uncovered": 1495
  },
  "functions": {
-  "covered": 401,
-  "total": 428,
-  "percent": 93.6916,
-  "uncovered": 27
+  "covered": 112,
+  "total": 482,
+  "percent": 23.2365,
+  "uncovered": 370
  },
  "regions": {
-  "covered": 2499,
-  "total": 2706,
-  "percent": 92.3503,
-  "uncovered": 207
+  "covered": 671,
+  "total": 2983,
+  "percent": 22.4941,
+  "uncovered": 2312
  },
  "branches": {
-  "covered": 190,
-  "total": 228,
-  "percent": 83.3333,
-  "uncovered": 38
+  "covered": 63,
+  "total": 234,
+  "percent": 26.9231,
+  "uncovered": 171
  },
  "files": {
   "crates/s3lite-testkit/src/drive_faults/drive_faults.rs": {
-   "lines": [27, 27],
-   "functions": [9, 9],
-   "regions": [35, 35],
-   "branches": [8, 8]
+   "lines": [0, 28],
+   "functions": [0, 10],
+   "regions": [0, 38],
+   "branches": [0, 8]
   },
   "crates/s3lite-testkit/src/drive_faults/faulty_drive.rs": {
-   "lines": [100, 122],
-   "functions": [37, 46],
-   "regions": [107, 129],
-   "branches": [11, 12]
+   "lines": [0, 120],
+   "functions": [0, 48],
+   "regions": [0, 131],
+   "branches": [0, 8]
   },
   "crates/s3lite-testkit/src/drive_faults/rule.rs": {
-   "lines": [21, 21],
-   "functions": [7, 7],
-   "regions": [36, 36],
+   "lines": [0, 24],
+   "functions": [0, 8],
+   "regions": [0, 41],
    "branches": [0, 0]
   },
+  "crates/s3lite-testkit/src/drive_faults/sweep.rs": {
+   "lines": [0, 53],
+   "functions": [0, 7],
+   "regions": [0, 57],
+   "branches": [0, 4]
+  },
   "crates/s3lite-testkit/src/http_server.rs": {
-   "lines": [115, 116],
-   "functions": [27, 27],
-   "regions": [158, 166],
-   "branches": [12, 14]
+   "lines": [0, 115],
+   "functions": [0, 27],
+   "regions": [0, 162],
+   "branches": [0, 12]
   },
   "crates/s3lite-testkit/src/kafka_broker/broker_settings.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [7, 7],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-testkit/src/kafka_broker/fake_kafka.rs": {
-   "lines": [25, 25],
-   "functions": [7, 7],
-   "regions": [35, 35],
+   "lines": [0, 25],
+   "functions": [0, 7],
+   "regions": [0, 35],
    "branches": [0, 0]
   },
   "crates/s3lite-testkit/src/kafka_broker/reader.rs": {
-   "lines": [44, 44],
-   "functions": [12, 12],
-   "regions": [53, 53],
-   "branches": [2, 2]
+   "lines": [0, 44],
+   "functions": [0, 12],
+   "regions": [0, 53],
+   "branches": [0, 2]
   },
   "crates/s3lite-testkit/src/kafka_broker/serve_sasl.rs": {
-   "lines": [168, 171],
-   "functions": [21, 21],
-   "regions": [219, 224],
-   "branches": [19, 22]
+   "lines": [0, 172],
+   "functions": [0, 22],
+   "regions": [0, 225],
+   "branches": [0, 12]
   },
   "crates/s3lite-testkit/src/kafka_broker/writer.rs": {
-   "lines": [19, 19],
-   "functions": [6, 6],
-   "regions": [19, 19],
+   "lines": [0, 19],
+   "functions": [0, 6],
+   "regions": [0, 19],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-testkit/src/kms_faults.rs": {
+   "lines": [21, 33],
+   "functions": [6, 12],
+   "regions": [24, 36],
    "branches": [0, 0]
   },
   "crates/s3lite-testkit/src/ldap_server/ber.rs": {
-   "lines": [91, 91],
-   "functions": [19, 19],
-   "regions": [133, 143],
-   "branches": [16, 22]
+   "lines": [56, 91],
+   "functions": [12, 19],
+   "regions": [74, 143],
+   "branches": [9, 22]
   },
   "crates/s3lite-testkit/src/ldap_server/fake/acceptor.rs": {
-   "lines": [13, 13],
-   "functions": [3, 3],
-   "regions": [19, 19],
-   "branches": [2, 2]
+   "lines": [0, 13],
+   "functions": [0, 3],
+   "regions": [0, 19],
+   "branches": [0, 2]
   },
   "crates/s3lite-testkit/src/ldap_server/fake/decode_result.rs": {
-   "lines": [112, 141],
-   "functions": [29, 32],
-   "regions": [178, 212],
-   "branches": [14, 20]
+   "lines": [64, 141],
+   "functions": [10, 32],
+   "regions": [85, 212],
+   "branches": [6, 20]
   },
   "crates/s3lite-testkit/src/ldap_server/fake/dir.rs": {
-   "lines": [59, 61],
-   "functions": [11, 12],
-   "regions": [106, 109],
-   "branches": [12, 12]
+   "lines": [17, 61],
+   "functions": [4, 12],
+   "regions": [19, 109],
+   "branches": [2, 12]
   },
   "crates/s3lite-testkit/src/ldap_server/fake/entry.rs": {
    "lines": [9, 9],
@@ -112,52 +124,52 @@
    "branches": [0, 0]
   },
   "crates/s3lite-testkit/src/ldap_server/fake/filter.rs": {
-   "lines": [27, 57],
-   "functions": [9, 17],
-   "regions": [43, 116],
-   "branches": [4, 10]
+   "lines": [57, 57],
+   "functions": [17, 17],
+   "regions": [116, 116],
+   "branches": [10, 10]
   },
   "crates/s3lite-testkit/src/ldap_server/fake/server.rs": {
-   "lines": [68, 68],
-   "functions": [25, 25],
-   "regions": [107, 108],
-   "branches": [1, 2]
+   "lines": [0, 68],
+   "functions": [0, 25],
+   "regions": [0, 108],
+   "branches": [0, 2]
   },
   "crates/s3lite-testkit/src/ldap_server/fake/stream.rs": {
-   "lines": [19, 19],
-   "functions": [4, 4],
-   "regions": [21, 21],
+   "lines": [0, 19],
+   "functions": [0, 4],
+   "regions": [0, 21],
    "branches": [0, 0]
   },
   "crates/s3lite-testkit/src/ldap_server/standard_directory.rs": {
-   "lines": [27, 27],
-   "functions": [4, 4],
-   "regions": [76, 76],
+   "lines": [0, 27],
+   "functions": [0, 4],
+   "regions": [0, 76],
    "branches": [0, 0]
   },
   "crates/s3lite-testkit/src/ldap_server/tls.rs": {
-   "lines": [36, 36],
-   "functions": [7, 7],
-   "regions": [45, 45],
+   "lines": [17, 36],
+   "functions": [3, 7],
+   "regions": [24, 45],
    "branches": [0, 0]
   },
   "crates/s3lite-testkit/src/lib.rs": {
-   "lines": [13, 13],
+   "lines": [11, 13],
    "functions": [3, 3],
-   "regions": [14, 14],
-   "branches": [4, 4]
+   "regions": [12, 14],
+   "branches": [3, 4]
   },
   "crates/s3lite-testkit/src/oidc_provider.rs": {
-   "lines": [96, 96],
-   "functions": [12, 12],
-   "regions": [181, 181],
-   "branches": [26, 26]
+   "lines": [0, 96],
+   "functions": [0, 12],
+   "regions": [0, 181],
+   "branches": [0, 26]
   },
   "crates/s3lite-testkit/src/scripted_http/accept_head.rs": {
-   "lines": [139, 147],
-   "functions": [23, 23],
-   "regions": [196, 216],
-   "branches": [35, 44]
+   "lines": [142, 205],
+   "functions": [25, 34],
+   "regions": [199, 309],
+   "branches": [33, 60]
   },
   "crates/s3lite-testkit/src/scripted_http/fake.rs": {
    "lines": [36, 36],
@@ -178,40 +190,40 @@
    "branches": [0, 0]
   },
   "crates/s3lite-testkit/src/services_server.rs": {
-   "lines": [150, 163],
-   "functions": [36, 41],
-   "regions": [310, 330],
-   "branches": [5, 6]
+   "lines": [0, 197],
+   "functions": [0, 52],
+   "regions": [0, 379],
+   "branches": [0, 6]
   },
   "crates/s3lite-testkit/src/site_pair/answer_object.rs": {
-   "lines": [90, 94],
-   "functions": [25, 25],
-   "regions": [155, 163],
-   "branches": [15, 18]
+   "lines": [0, 99],
+   "functions": [0, 27],
+   "regions": [0, 169],
+   "branches": [0, 16]
   },
   "crates/s3lite-testkit/src/site_pair/faults.rs": {
-   "lines": [29, 32],
-   "functions": [8, 9],
-   "regions": [34, 37],
-   "branches": [2, 2]
+   "lines": [0, 38],
+   "functions": [0, 9],
+   "regions": [0, 45],
+   "branches": [0, 6]
   },
   "crates/s3lite-testkit/src/site_pair/faulty_backend.rs": {
-   "lines": [28, 28],
-   "functions": [14, 14],
-   "regions": [28, 28],
+   "lines": [0, 28],
+   "functions": [0, 14],
+   "regions": [0, 28],
    "branches": [0, 0]
   },
   "crates/s3lite-testkit/src/site_pair/site_node.rs": {
-   "lines": [43, 43],
-   "functions": [10, 10],
-   "regions": [66, 66],
-   "branches": [2, 2]
+   "lines": [0, 55],
+   "functions": [0, 16],
+   "regions": [0, 87],
+   "branches": [0, 2]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 105,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "unwrap_expect": 111,
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

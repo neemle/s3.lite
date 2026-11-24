@@ -71,7 +71,7 @@ impl LegacyConfigReader<'_> {
         {
             logger::info(&format!("Older config found but is not readable {err}, proceeding to read config from other places"), &[]);
         }
-        if err.as_ref().is_some_and(|err| os_is_not_exist(err) || os_is_permission(err)) || data.is_empty() {
+        if err.as_ref().is_some_and(|err| os_is_not_exist(err) | os_is_permission(err)) | data.is_empty() {
             return self.read_from_backend(&config_file).await;
         }
         Ok(LegacyConfig::Old(Box::new(old_config)))

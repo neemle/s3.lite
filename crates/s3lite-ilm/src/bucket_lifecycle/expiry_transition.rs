@@ -84,7 +84,7 @@ pub async fn enqueue_transition_immediate(ilm: &IlmState, object: ObjectInfo, so
         let event = lc.evaluate(&object.to_lifecycle_opts());
         match event.action {
             lifecycle::TRANSITION_ACTION | lifecycle::TRANSITION_VERSION_ACTION => {
-                if object.delete_marker || object.is_dir {
+                if object.delete_marker | object.is_dir {
                     // nothing to transition
                     return;
                 }

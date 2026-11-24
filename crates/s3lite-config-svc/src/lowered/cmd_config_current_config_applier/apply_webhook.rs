@@ -61,7 +61,7 @@ pub async fn apply_audit_kafka(host: HostPorts<'_>, apply_args: &ApplyArgs<'_>) 
     };
     for (_n, target) in logger_cfg.audit_kafka.iter_mut() {
         if target.tls.enable {
-            target.tls.root_c_as = global_root_cert_store(host).map(|apply_args| (*apply_args).clone());
+            target.tls.root_c_as = global_root_cert_store(host).as_deref().cloned();
         }
         target.log_once = Some(config_log_once_fn());
     }

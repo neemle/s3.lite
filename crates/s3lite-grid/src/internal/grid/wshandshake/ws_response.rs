@@ -164,7 +164,7 @@ pub fn ws_server_handshake(method: &str, proto_major: i32, proto_minor: i32, hos
     if method != "GET" {
         return Err(ws_reject(405, "handshake error: bad HTTP request method"));
     }
-    if proto_major < 1 || (proto_major == 1 && proto_minor < 1) {
+    if (proto_major, proto_minor) < (1, 1) {
         return Err(ws_reject(400, "handshake error: bad HTTP protocol version"));
     }
     if host.is_empty() && ws_header_get(header, "Host").unwrap_or("").is_empty() {

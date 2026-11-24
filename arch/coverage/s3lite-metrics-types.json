@@ -3,59 +3,59 @@
  "crate": "s3lite-metrics-types",
  "gate": 100,
  "lines": {
-  "covered": 1265,
+  "covered": 929,
   "total": 1265,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 73.4387,
+  "uncovered": 336
  },
  "functions": {
-  "covered": 260,
+  "covered": 173,
   "total": 260,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 66.5385,
+  "uncovered": 87
  },
  "regions": {
-  "covered": 1740,
+  "covered": 1154,
   "total": 1740,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 66.3218,
+  "uncovered": 586
  },
  "branches": {
-  "covered": 156,
+  "covered": 128,
   "total": 156,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 82.0513,
+  "uncovered": 28
  },
  "files": {
   "crates/s3lite-metrics-types/src/bootstrap_tracer.rs": {
-   "lines": [17, 17],
-   "functions": [4, 4],
-   "regions": [17, 17],
-   "branches": [4, 4]
+   "lines": [6, 17],
+   "functions": [1, 4],
+   "regions": [6, 17],
+   "branches": [1, 4]
   },
   "crates/s3lite-metrics-types/src/console_logger.rs": {
-   "lines": [156, 156],
-   "functions": [36, 36],
-   "regions": [189, 189],
-   "branches": [22, 22]
+   "lines": [61, 156],
+   "functions": [13, 36],
+   "regions": [72, 189],
+   "branches": [6, 22]
   },
   "crates/s3lite-metrics-types/src/http_stats_conn_stats.rs": {
-   "lines": [112, 112],
-   "functions": [27, 27],
-   "regions": [124, 124],
-   "branches": [24, 24]
+   "lines": [99, 112],
+   "functions": [23, 27],
+   "regions": [109, 124],
+   "branches": [18, 24]
   },
   "crates/s3lite-metrics-types/src/http_stats_counters.rs": {
-   "lines": [44, 44],
-   "functions": [9, 9],
-   "regions": [48, 48],
+   "lines": [41, 44],
+   "functions": [8, 9],
+   "regions": [45, 48],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/ilm_incomplete.rs": {
-   "lines": [14, 14],
+   "lines": [13, 14],
    "functions": [5, 5],
-   "regions": [18, 18],
-   "branches": [2, 2]
+   "regions": [17, 18],
+   "branches": [1, 2]
   },
   "crates/s3lite-metrics-types/src/lowered/cmd_data_scanner_metric/scanner_metrics.rs": {
    "lines": [190, 190],
@@ -88,9 +88,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_v2_gen.rs": {
-   "lines": [185, 185],
-   "functions": [51, 51],
-   "regions": [404, 404],
+   "lines": [0, 185],
+   "functions": [0, 51],
+   "regions": [0, 404],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_v2_get_srv_proc_metrics.rs": {
@@ -124,10 +124,10 @@
    "branches": [6, 6]
   },
   "crates/s3lite-metrics-types/src/netperf_rx.rs": {
-   "lines": [28, 28],
-   "functions": [5, 5],
-   "regions": [35, 35],
-   "branches": [2, 2]
+   "lines": [0, 28],
+   "functions": [0, 5],
+   "regions": [0, 35],
+   "branches": [0, 2]
   },
   "crates/s3lite-metrics-types/src/server_http_stats.rs": {
    "lines": [7, 7],
@@ -157,7 +157,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 6,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

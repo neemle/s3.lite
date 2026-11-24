@@ -3,70 +3,70 @@
  "crate": "s3lite-pool-listing",
  "gate": null,
  "lines": {
-  "covered": 493,
+  "covered": 321,
   "total": 581,
-  "percent": 84.8537,
-  "uncovered": 88
+  "percent": 55.2496,
+  "uncovered": 260
  },
  "functions": {
-  "covered": 85,
+  "covered": 53,
   "total": 96,
-  "percent": 88.5417,
-  "uncovered": 11
+  "percent": 55.2083,
+  "uncovered": 43
  },
  "regions": {
-  "covered": 712,
+  "covered": 468,
   "total": 850,
-  "percent": 83.7647,
-  "uncovered": 138
+  "percent": 55.0588,
+  "uncovered": 382
  },
  "branches": {
-  "covered": 131,
+  "covered": 79,
   "total": 172,
-  "percent": 76.1628,
-  "uncovered": 41
+  "percent": 45.9302,
+  "uncovered": 93
  },
  "files": {
   "crates/s3lite-pool-listing/src/metacache_server_pool/entry_forwarder.rs": {
-   "lines": [28, 29],
+   "lines": [25, 29],
    "functions": [4, 4],
-   "regions": [37, 38],
-   "branches": [11, 12]
+   "regions": [33, 38],
+   "branches": [8, 12]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool1_erasure_server_pools_metacache_server_pool1.rs": {
-   "lines": [177, 211],
-   "functions": [28, 31],
-   "regions": [269, 326],
-   "branches": [75, 94]
+   "lines": [129, 211],
+   "functions": [21, 31],
+   "regions": [197, 326],
+   "branches": [49, 94]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool2.rs": {
-   "lines": [49, 50],
-   "functions": [11, 11],
-   "regions": [77, 79],
-   "branches": [3, 4]
+   "lines": [36, 50],
+   "functions": [7, 11],
+   "regions": [55, 79],
+   "branches": [1, 4]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/erasure_server_pools_metacache_server_pool3.rs": {
-   "lines": [65, 65],
+   "lines": [58, 65],
    "functions": [9, 9],
-   "regions": [105, 105],
-   "branches": [4, 4]
+   "regions": [97, 105],
+   "branches": [2, 4]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/group_resolution.rs": {
-   "lines": [77, 110],
-   "functions": [15, 19],
-   "regions": [108, 159],
-   "branches": [12, 24]
+   "lines": [0, 110],
+   "functions": [0, 19],
+   "regions": [0, 159],
+   "branches": [0, 24]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/listing_terminal.rs": {
-   "lines": [38, 39],
-   "functions": [8, 8],
-   "regions": [43, 44],
-   "branches": [9, 10]
+   "lines": [29, 39],
+   "functions": [6, 8],
+   "regions": [33, 44],
+   "branches": [5, 10]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/mark_cache.rs": {
-   "lines": [9, 20],
-   "functions": [3, 6],
-   "regions": [10, 28],
+   "lines": [0, 20],
+   "functions": [0, 6],
+   "regions": [0, 28],
    "branches": [0, 2]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/returned_flag.rs": {
@@ -76,16 +76,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-pool-listing/src/metacache_server_pool/set_listing_errors.rs": {
-   "lines": [47, 54],
-   "functions": [6, 7],
-   "regions": [59, 67],
-   "branches": [17, 22]
+   "lines": [41, 54],
+   "functions": [5, 7],
+   "regions": [49, 67],
+   "branches": [14, 22]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 13,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

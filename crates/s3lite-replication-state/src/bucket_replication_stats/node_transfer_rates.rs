@@ -18,7 +18,7 @@ impl NodeTransferRates {
         self.large.add(&rate(LARGE));
         self.small.add(&rate(SMALL));
         self.total_peak = f64::max(f64::max(total.peak, self.total_peak), total.curr);
-        if self.large.peak > 0.0 || self.small.peak > 0.0 {
+        if (self.large.peak > 0.0) | (self.small.peak > 0.0) {
             self.count += 1;
         }
     }

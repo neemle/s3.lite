@@ -3,83 +3,83 @@
  "crate": "s3lite-hash",
  "gate": 100,
  "lines": {
-  "covered": 1461,
+  "covered": 1044,
   "total": 1461,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 71.4579,
+  "uncovered": 417
  },
  "functions": {
-  "covered": 179,
+  "covered": 141,
   "total": 179,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 78.7709,
+  "uncovered": 38
  },
  "regions": {
-  "covered": 1794,
+  "covered": 1252,
   "total": 1794,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 69.7882,
+  "uncovered": 542
  },
  "branches": {
-  "covered": 502,
+  "covered": 291,
   "total": 502,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 57.9681,
+  "uncovered": 211
  },
  "files": {
   "crates/s3lite-hash/src/internal/etag/etag/content_dare.rs": {
-   "lines": [153, 153],
-   "functions": [14, 14],
-   "regions": [210, 210],
-   "branches": [64, 64]
+   "lines": [120, 153],
+   "functions": [11, 14],
+   "regions": [153, 210],
+   "branches": [29, 64]
   },
   "crates/s3lite-hash/src/internal/etag/etag/e_tag.rs": {
-   "lines": [36, 36],
-   "functions": [9, 9],
-   "regions": [46, 46],
-   "branches": [10, 10]
+   "lines": [25, 36],
+   "functions": [6, 9],
+   "regions": [33, 46],
+   "branches": [7, 10]
   },
   "crates/s3lite-hash/src/internal/etag/reader.rs": {
-   "lines": [63, 63],
-   "functions": [11, 11],
-   "regions": [66, 66],
-   "branches": [14, 14]
+   "lines": [57, 63],
+   "functions": [10, 11],
+   "regions": [63, 66],
+   "branches": [12, 14]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/algorithm_checksum.rs": {
-   "lines": [58, 58],
+   "lines": [49, 58],
    "functions": [4, 4],
-   "regions": [73, 73],
-   "branches": [22, 22]
+   "regions": [62, 73],
+   "branches": [14, 22]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/checksum.rs": {
-   "lines": [83, 83],
-   "functions": [5, 5],
-   "regions": [96, 96],
-   "branches": [38, 38]
+   "lines": [46, 83],
+   "functions": [3, 5],
+   "regions": [55, 96],
+   "branches": [22, 38]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/checksum_header.rs": {
-   "lines": [180, 180],
-   "functions": [18, 18],
-   "regions": [225, 225],
-   "branches": [76, 76]
+   "lines": [143, 180],
+   "functions": [17, 18],
+   "regions": [178, 225],
+   "branches": [47, 76]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/checksum_read.rs": {
-   "lines": [182, 182],
-   "functions": [17, 17],
-   "regions": [243, 243],
-   "branches": [74, 74]
+   "lines": [154, 182],
+   "functions": [16, 17],
+   "regions": [208, 243],
+   "branches": [48, 74]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/checksum_type.rs": {
-   "lines": [121, 121],
-   "functions": [17, 17],
-   "regions": [130, 130],
-   "branches": [64, 64]
+   "lines": [94, 121],
+   "functions": [16, 17],
+   "regions": [102, 130],
+   "branches": [48, 64]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/crc_hasher.rs": {
-   "lines": [33, 33],
-   "functions": [7, 7],
-   "regions": [40, 40],
-   "branches": [2, 2]
+   "lines": [29, 33],
+   "functions": [6, 7],
+   "regions": [35, 40],
+   "branches": [1, 2]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/crc_kind.rs": {
    "lines": [5, 5],
@@ -88,27 +88,27 @@
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/crc.rs": {
-   "lines": [112, 112],
-   "functions": [11, 11],
-   "regions": [158, 158],
-   "branches": [26, 26]
+   "lines": [22, 112],
+   "functions": [2, 11],
+   "regions": [23, 158],
+   "branches": [5, 26]
   },
   "crates/s3lite-hash/src/internal/hash/errors.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/any_reader.rs": {
-   "lines": [9, 9],
-   "functions": [3, 3],
-   "regions": [9, 9],
+   "lines": [6, 9],
+   "functions": [2, 3],
+   "regions": [6, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/arc_reader_io.rs": {
-   "lines": [11, 11],
-   "functions": [2, 2],
-   "regions": [11, 11],
+   "lines": [8, 11],
+   "functions": [1, 2],
+   "regions": [8, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/async_adapter.rs": {
@@ -130,9 +130,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/invalid_checksum_error.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [5, 5],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 5],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/plain_reader.rs": {
@@ -142,22 +142,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/plain_reader2.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/read_reader.rs": {
-   "lines": [141, 141],
-   "functions": [13, 13],
-   "regions": [182, 182],
-   "branches": [54, 54]
+   "lines": [76, 141],
+   "functions": [9, 13],
+   "regions": [94, 182],
+   "branches": [15, 54]
   },
   "crates/s3lite-hash/src/internal/hash/reader/reader.rs": {
-   "lines": [119, 119],
-   "functions": [21, 21],
-   "regions": [126, 126],
-   "branches": [16, 16]
+   "lines": [73, 119],
+   "functions": [14, 21],
+   "regions": [78, 126],
+   "branches": [12, 16]
   },
   "crates/s3lite-hash/src/internal/hash/reader/reader_ptr.rs": {
    "lines": [9, 9],
@@ -166,10 +166,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/reader_state.rs": {
-   "lines": [95, 95],
+   "lines": [86, 95],
    "functions": [8, 8],
-   "regions": [108, 108],
-   "branches": [42, 42]
+   "regions": [94, 108],
+   "branches": [31, 42]
   },
   "crates/s3lite-hash/src/internal/hash/reader/shared_any.rs": {
    "lines": [6, 6],
@@ -193,7 +193,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 11,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

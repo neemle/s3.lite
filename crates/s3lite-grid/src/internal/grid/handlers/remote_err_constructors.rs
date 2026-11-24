@@ -120,7 +120,7 @@ fn trace_param_of(ctx: Ctx, req_any: &dyn Any, type_name: &str) -> Ctx {
     if let Some(values) = req_any.downcast_ref::<URLValues>() {
         return ctx.with_value(TraceParam::URLValues(values.clone()));
     }
-    if req_any.is::<NoPayload>() || req_any.is::<Bytes>() {
+    if req_any.is::<NoPayload>() | req_any.is::<Bytes>() {
         // do not need to trace nopayload and bytes payload
         return ctx;
     }

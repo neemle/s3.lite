@@ -6,106 +6,106 @@
   "crates/s3lite-locks/src/local_locker_calls.rs"
  ],
  "lines": {
-  "covered": 659,
+  "covered": 126,
   "total": 659,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 19.1199,
+  "uncovered": 533
  },
  "functions": {
-  "covered": 135,
+  "covered": 25,
   "total": 135,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 18.5185,
+  "uncovered": 110
  },
  "regions": {
-  "covered": 879,
+  "covered": 150,
   "total": 879,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 17.0648,
+  "uncovered": 729
  },
  "branches": {
-  "covered": 108,
+  "covered": 12,
   "total": 108,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 11.1111,
+  "uncovered": 96
  },
  "files": {
   "crates/s3lite-locks/src/local_locker/holder_tally.rs": {
-   "lines": [5, 5],
-   "functions": [1, 1],
-   "regions": [5, 5],
-   "branches": [2, 2]
+   "lines": [0, 5],
+   "functions": [0, 1],
+   "regions": [0, 5],
+   "branches": [0, 2]
   },
   "crates/s3lite-locks/src/local_locker/local_locker.rs": {
-   "lines": [150, 150],
-   "functions": [24, 24],
-   "regions": [160, 160],
-   "branches": [34, 34]
+   "lines": [11, 150],
+   "functions": [1, 24],
+   "regions": [9, 160],
+   "branches": [0, 34]
   },
   "crates/s3lite-locks/src/local_locker/local_locker_state.rs": {
-   "lines": [129, 129],
-   "functions": [19, 19],
-   "regions": [151, 151],
-   "branches": [36, 36]
+   "lines": [3, 129],
+   "functions": [1, 19],
+   "regions": [4, 151],
+   "branches": [0, 36]
   },
   "crates/s3lite-locks/src/local_locker/lock_listing.rs": {
-   "lines": [19, 19],
-   "functions": [6, 6],
-   "regions": [24, 24],
-   "branches": [10, 10]
+   "lines": [0, 19],
+   "functions": [0, 6],
+   "regions": [0, 24],
+   "branches": [0, 10]
   },
   "crates/s3lite-locks/src/local_locker/queue_ticket.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [4, 4],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 4],
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker/uid_index.rs": {
-   "lines": [20, 20],
-   "functions": [6, 6],
-   "regions": [21, 21],
-   "branches": [2, 2]
+   "lines": [3, 20],
+   "functions": [1, 6],
+   "regions": [3, 21],
+   "branches": [0, 2]
   },
   "crates/s3lite-locks/src/local_locker/wait_queue.rs": {
-   "lines": [10, 10],
-   "functions": [3, 3],
-   "regions": [11, 11],
+   "lines": [0, 10],
+   "functions": [0, 3],
+   "regions": [0, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker_calls.rs": {
-   "lines": [24, 24],
-   "functions": [10, 10],
-   "regions": [24, 24],
+   "lines": [0, 24],
+   "functions": [0, 10],
+   "regions": [0, 24],
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker_gen.rs": {
-   "lines": [91, 91],
-   "functions": [21, 21],
-   "regions": [209, 209],
+   "lines": [0, 91],
+   "functions": [0, 21],
+   "regions": [0, 209],
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker_msgp.rs": {
-   "lines": [13, 13],
-   "functions": [8, 8],
-   "regions": [29, 29],
+   "lines": [0, 13],
+   "functions": [0, 8],
+   "regions": [0, 29],
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/namespace_lock.rs": {
-   "lines": [89, 89],
-   "functions": [12, 12],
-   "regions": [103, 103],
-   "branches": [16, 16]
+   "lines": [55, 89],
+   "functions": [8, 12],
+   "regions": [59, 103],
+   "branches": [9, 16]
   },
   "crates/s3lite-locks/src/namespace_lock_instances.rs": {
-   "lines": [34, 34],
-   "functions": [7, 7],
-   "regions": [49, 49],
-   "branches": [4, 4]
+   "lines": [19, 34],
+   "functions": [5, 7],
+   "regions": [28, 49],
+   "branches": [1, 4]
   },
   "crates/s3lite-locks/src/namespace_lock_rw.rs": {
-   "lines": [12, 12],
-   "functions": [4, 4],
-   "regions": [12, 12],
+   "lines": [0, 12],
+   "functions": [0, 4],
+   "regions": [0, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/namespace_lock_rw_local.rs": {
@@ -115,16 +115,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/shared_lock.rs": {
-   "lines": [50, 50],
-   "functions": [9, 9],
-   "regions": [65, 65],
-   "branches": [4, 4]
+   "lines": [25, 50],
+   "functions": [5, 9],
+   "regions": [35, 65],
+   "branches": [2, 4]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 1,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

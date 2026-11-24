@@ -95,7 +95,7 @@ pub fn parse(buffer: &[u8]) -> Option<(El, usize)> {
 }
 
 /// Reads one complete TLV from a stream (the raw bytes, header included).
-pub(crate) fn read_frame<R: Read>(reader: &mut R) -> io::Result<Vec<u8>> {
+pub fn read_frame<R: Read>(reader: &mut R) -> io::Result<Vec<u8>> {
     let mut raw = vec![0u8; 2];
     reader.read_exact(&mut raw)?;
     let length = if raw[1] & 0x80 == 0 {

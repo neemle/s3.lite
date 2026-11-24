@@ -3,101 +3,101 @@
  "crate": "s3lite-dsync",
  "gate": 100,
  "lines": {
-  "covered": 504,
+  "covered": 7,
   "total": 504,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 1.3889,
+  "uncovered": 497
  },
  "functions": {
-  "covered": 71,
+  "covered": 4,
   "total": 71,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 5.6338,
+  "uncovered": 67
  },
  "regions": {
-  "covered": 644,
+  "covered": 9,
   "total": 644,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 1.3975,
+  "uncovered": 635
  },
  "branches": {
-  "covered": 96,
+  "covered": 1,
   "total": 96,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 1.0417,
+  "uncovered": 95
  },
  "files": {
   "crates/s3lite-dsync/src/drwmutex/background_release.rs": {
-   "lines": [9, 9],
-   "functions": [2, 2],
-   "regions": [17, 17],
-   "branches": [4, 4]
+   "lines": [0, 9],
+   "functions": [0, 2],
+   "regions": [0, 17],
+   "branches": [0, 4]
   },
   "crates/s3lite-dsync/src/drwmutex/cancel_func.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-dsync/src/drwmutex/constants.rs": {
-   "lines": [10, 10],
-   "functions": [4, 4],
-   "regions": [11, 11],
+   "lines": [3, 10],
+   "functions": [3, 4],
+   "regions": [5, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-dsync/src/drwmutex/drw_mutex.rs": {
-   "lines": [133, 133],
-   "functions": [20, 20],
-   "regions": [180, 180],
-   "branches": [18, 18]
+   "lines": [0, 133],
+   "functions": [0, 20],
+   "regions": [0, 180],
+   "branches": [0, 18]
   },
   "crates/s3lite-dsync/src/drwmutex/granted.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-dsync/src/drwmutex/lock_attempt.rs": {
-   "lines": [4, 4],
-   "functions": [1, 1],
-   "regions": [11, 11],
+   "lines": [0, 4],
+   "functions": [0, 1],
+   "regions": [0, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-dsync/src/drwmutex/lock_owner.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [4, 4],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 4],
    "branches": [0, 0]
   },
   "crates/s3lite-dsync/src/drwmutex/lock_refresher.rs": {
-   "lines": [23, 23],
-   "functions": [4, 4],
-   "regions": [36, 36],
-   "branches": [8, 8]
+   "lines": [0, 23],
+   "functions": [0, 4],
+   "regions": [0, 36],
+   "branches": [0, 8]
   },
   "crates/s3lite-dsync/src/drwmutex/log_lock.rs": {
-   "lines": [147, 147],
-   "functions": [19, 19],
-   "regions": [173, 173],
-   "branches": [28, 28]
+   "lines": [4, 147],
+   "functions": [1, 19],
+   "regions": [4, 173],
+   "branches": [1, 28]
   },
   "crates/s3lite-dsync/src/drwmutex/release_lock.rs": {
-   "lines": [147, 147],
-   "functions": [15, 15],
-   "regions": [184, 184],
-   "branches": [34, 34]
+   "lines": [0, 147],
+   "functions": [0, 15],
+   "regions": [0, 184],
+   "branches": [0, 34]
   },
   "crates/s3lite-dsync/src/utils.rs": {
-   "lines": [19, 19],
-   "functions": [2, 2],
-   "regions": [19, 19],
-   "branches": [4, 4]
+   "lines": [0, 19],
+   "functions": [0, 2],
+   "regions": [0, 19],
+   "branches": [0, 4]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

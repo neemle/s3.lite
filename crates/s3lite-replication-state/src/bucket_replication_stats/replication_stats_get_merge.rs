@@ -167,16 +167,8 @@ impl ReplicationStats {
         qs.xfer_stats = HashMap::new();
         qs.q_stats = self.q_cache.get_site_stats();
         qs.mrf_stats = self.mrf_stats.snapshot();
-        let cache = self.rw_mutex.read();
-        let sender = new_xfer_stats();
-        for (_, brs) in cache.iter() {
-            for (_, stat) in brs.stats.iter() {
-                // NOTE: Go shadows `tx` here, so the outer tx is never updated
-                let sender = sender.merge(&stat.xfer_rate_lrg);
-                let _tx = sender.merge(&stat.xfer_rate_sml);
-            }
-        }
-        qs.xfer_stats.insert(TOTAL.to_string(), sender);
+        // Go merges the rates of every bucket into variables it shadows, so the total of the node stays empty.
+        qs.xfer_stats.insert(TOTAL.to_string(), new_xfer_stats());
         qs
     }
 }

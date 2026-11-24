@@ -142,22 +142,57 @@ pub fn chunk_frames(filler: &'static [u8]) -> impl FnMut(Frame<Vec<u8>>) -> Opti
     }
 }
 
-/// Forwards the items of `rx` to the client, encoded by `encode` (`None` writes nothing), and asks `encode` for a filler
+/// The items of one channel with their encoder, as [`pump_frames`] reads them (one instance of the loop for every item type).
+trait Frames: Send {
+    /// The next item of the channel, encoded; `None` when the channel is closed.
+    fn next(&mut self) -> futures::future::BoxFuture<'_, Option<Option<Bytes>>>;
+    /// The filler of one idle tick.
+    fn idle(&mut self) -> Option<Bytes>;
+}
+
+struct Channel<T, E> {
+    receiver: mpsc::Receiver<T>,
+    encode: E,
+}
+
+impl<T: Send, E: FnMut(Frame<T>) -> Option<Bytes> + Send> Frames for Channel<T, E> {
+    fn next(&mut self) -> futures::future::BoxFuture<'_, Option<Option<Bytes>>> {
+        Box::pin(async move { self.receiver.recv().await.map(|item| (self.encode)(Frame::Item(item))) })
+    }
+
+    fn idle(&mut self) -> Option<Bytes> {
+        (self.encode)(Frame::Idle)
+    }
+}
+
+/// What woke the loop of [`pump_frames`].
+enum Wake {
+    Item(Option<Option<Bytes>>),
+    Tick,
+}
+
+/// Forwards the items of `receiver` to the client, encoded by `encode` (`None` writes nothing), and asks `encode` for a filler
 /// whenever the channel was empty for `tick`. Returns when the channel is closed, the context is cancelled or the client
 /// is gone.
-pub async fn pump<T>(out: &StreamOut, ctx: &Ctx, mut receiver: mpsc::Receiver<T>, tick: Duration, mut encode: impl FnMut(Frame<T>) -> Option<Bytes>) {
+pub async fn pump<T: Send>(out: &StreamOut, ctx: &Ctx, receiver: mpsc::Receiver<T>, tick: Duration, encode: impl FnMut(Frame<T>) -> Option<Bytes> + Send) {
+    pump_frames(out, ctx, tick, &mut Channel { receiver, encode }).await;
+}
+
+async fn pump_frames(out: &StreamOut, ctx: &Ctx, tick: Duration, frames: &mut dyn Frames) {
     let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick, tick);
     loop {
         // The end of the stream is asked first, then what is queued: a filler only goes out when nothing is.
-        let chunk = tokio::select! {
+        let wake = tokio::select! {
             biased;
             () = ctx.cancelled() => return,
             () = out.closed() => return,
-            item = receiver.recv() => match item {
-                Some(item) => encode(Frame::Item(item)),
-                None => return,
-            },
-            _ = ticker.tick() => encode(Frame::Idle),
+            item = frames.next() => Wake::Item(item),
+            _ = ticker.tick() => Wake::Tick,
+        };
+        let chunk = match wake {
+            Wake::Item(Some(chunk)) => chunk,
+            Wake::Item(None) => return,
+            Wake::Tick => frames.idle(),
         };
         // nothing to write counts as written
         if !futures::future::OptionFuture::from(chunk.map(|chunk| out.send(chunk))).await.unwrap_or(true) {

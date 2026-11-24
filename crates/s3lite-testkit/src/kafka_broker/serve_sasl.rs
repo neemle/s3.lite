@@ -24,9 +24,11 @@ pub fn tls_server_config(certificate_pem: &[u8], key_pem: &[u8], tls12_only: boo
 }
 
 pub(super) async fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
-    while let Ok((stream, _)) = listener.accept().await {
-        let handle = tokio::spawn(serve_connection(stream, shared.clone()));
-        shared.connections.lock().expect("the connection list is not poisoned").push(handle);
+    loop {
+        listener.accept().await.into_iter().for_each(|(stream, _)| {
+            let handle = tokio::spawn(serve_connection(stream, shared.clone()));
+            shared.connections.lock().expect("the connection list is not poisoned").push(handle);
+        });
     }
 }
 

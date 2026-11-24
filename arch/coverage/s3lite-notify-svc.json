@@ -3,35 +3,35 @@
  "crate": "s3lite-notify-svc",
  "gate": 100,
  "lines": {
-  "covered": 984,
+  "covered": 164,
   "total": 984,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 16.6667,
+  "uncovered": 820
  },
  "functions": {
-  "covered": 302,
+  "covered": 43,
   "total": 302,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 14.2384,
+  "uncovered": 259
  },
  "regions": {
-  "covered": 1427,
+  "covered": 199,
   "total": 1427,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 13.9453,
+  "uncovered": 1228
  },
  "branches": {
-  "covered": 58,
+  "covered": 5,
   "total": 58,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 8.6207,
+  "uncovered": 53
  },
  "files": {
   "crates/s3lite-notify-svc/src/event_notifier.rs": {
-   "lines": [58, 58],
-   "functions": [10, 10],
-   "regions": [67, 67],
-   "branches": [6, 6]
+   "lines": [31, 58],
+   "functions": [6, 10],
+   "regions": [30, 67],
+   "branches": [2, 6]
   },
   "crates/s3lite-notify-svc/src/notification/notification_deps.rs": {
    "lines": [3, 3],
@@ -40,58 +40,58 @@
    "branches": [0, 0]
   },
   "crates/s3lite-notify-svc/src/notification/notification_group.rs": {
-   "lines": [18, 18],
-   "functions": [6, 6],
-   "regions": [25, 25],
+   "lines": [9, 18],
+   "functions": [3, 6],
+   "regions": [10, 25],
    "branches": [0, 0]
   },
   "crates/s3lite-notify-svc/src/notification/notification_sys.rs": {
-   "lines": [99, 99],
-   "functions": [48, 48],
-   "regions": [100, 100],
+   "lines": [18, 99],
+   "functions": [8, 48],
+   "regions": [19, 100],
    "branches": [0, 0]
   },
   "crates/s3lite-notify-svc/src/notification/notification_sys_get.rs": {
-   "lines": [240, 240],
-   "functions": [88, 88],
-   "regions": [377, 377],
-   "branches": [12, 12]
+   "lines": [28, 240],
+   "functions": [6, 88],
+   "regions": [38, 377],
+   "branches": [0, 12]
   },
   "crates/s3lite-notify-svc/src/notification/notification_sys_get_log.rs": {
-   "lines": [200, 200],
-   "functions": [49, 49],
-   "regions": [319, 319],
-   "branches": [16, 16]
+   "lines": [0, 200],
+   "functions": [0, 49],
+   "regions": [0, 319],
+   "branches": [0, 16]
   },
   "crates/s3lite-notify-svc/src/notification/notification_sys_load_delete.rs": {
-   "lines": [179, 179],
-   "functions": [55, 55],
-   "regions": [274, 274],
-   "branches": [4, 4]
+   "lines": [36, 179],
+   "functions": [10, 55],
+   "regions": [43, 274],
+   "branches": [0, 4]
   },
   "crates/s3lite-notify-svc/src/notification/notification_sys_storage_server.rs": {
-   "lines": [60, 60],
-   "functions": [17, 17],
-   "regions": [76, 76],
-   "branches": [2, 2]
+   "lines": [7, 60],
+   "functions": [2, 17],
+   "regions": [9, 76],
+   "branches": [1, 2]
   },
   "crates/s3lite-notify-svc/src/notification/peer_call.rs": {
-   "lines": [19, 19],
-   "functions": [2, 2],
-   "regions": [32, 32],
-   "branches": [10, 10]
+   "lines": [0, 19],
+   "functions": [0, 2],
+   "regions": [0, 32],
+   "branches": [0, 10]
   },
   "crates/s3lite-notify-svc/src/notification/peer_notification.rs": {
-   "lines": [108, 108],
-   "functions": [26, 26],
-   "regions": [147, 147],
-   "branches": [8, 8]
+   "lines": [32, 108],
+   "functions": [7, 26],
+   "regions": [40, 147],
+   "branches": [2, 8]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 18,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

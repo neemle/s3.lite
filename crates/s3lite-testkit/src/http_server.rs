@@ -91,18 +91,17 @@ impl Drop for HttpServer {
 }
 
 fn accept_loop(listener: TcpListener, port: u16, handler: Arc<Handler>, log: Arc<Mutex<Vec<Req>>>, stop: Arc<AtomicBool>) {
-    for connection in listener.incoming() {
+    for connection in listener.incoming().flatten() {
         if stop.load(Ordering::SeqCst) {
             return;
         }
-        let Ok(connection) = connection else { continue };
         let (handler, log) = (handler.clone(), log.clone());
         std::thread::spawn(move || serve(connection, port, &*handler, &log));
     }
 }
 
 fn read_request(connection: &TcpStream) -> Option<Req> {
-    let mut reader = BufReader::new(connection.try_clone().ok()?);
+    let mut reader = BufReader::new(connection);
     let mut line = String::new();
     reader.read_line(&mut line).ok()?;
     let mut parts = line.split_whitespace();

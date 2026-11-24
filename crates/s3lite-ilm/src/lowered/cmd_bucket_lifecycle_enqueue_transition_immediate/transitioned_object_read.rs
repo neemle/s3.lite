@@ -33,11 +33,9 @@ impl TransitionedObjectRead<'_> {
             .map_err(|error| error_resp_to_object_error(error, &[self.object.bucket, self.object.object]))?;
         let mut get_options = WarmBackendGetOpts::default();
 
-        // get correct offsets for object
-        if offset >= 0 && length >= 0 {
-            get_options.start_offset = offset;
-            get_options.length = length;
-        }
+        // get correct offsets for object (a negative one is none: the whole object)
+        get_options.start_offset = offset.max(0);
+        get_options.length = length.max(0);
 
         let time_tier_action = audit_tier_actions(self.tiers, self.ctx, &transitioned.tier, length);
         let reader = tier_client.get_value(&transitioned.name, RemoteVersionID(transitioned.version_id.clone()), get_options).await?;

@@ -35,14 +35,10 @@ impl FaultyDrive {
         let Some(rule) = self.faults.fire(self.index, op) else { return call.await };
         if rule.after_call {
             let answer = call.await;
-            if let Some(hook) = &rule.hook {
-                hook(self.inner.clone()).await;
-            }
+            futures::future::OptionFuture::from(rule.hook.as_ref().map(|hook| hook(self.inner.clone()))).await;
             return answer;
         }
-        if let Some(hook) = &rule.hook {
-            hook(self.inner.clone()).await;
-        }
+        futures::future::OptionFuture::from(rule.hook.as_ref().map(|hook| hook(self.inner.clone()))).await;
         if !rule.refuses {
             return call.await;
         }

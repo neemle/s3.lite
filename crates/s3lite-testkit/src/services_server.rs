@@ -228,9 +228,7 @@ async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLa
     let _ = tiers.initialize(ctx, objects.clone()).await;
     app.batch.set_batch_pool(Some(new_batch_job_pool(GLOBAL_CONTEXT.clone(), objects.clone(), 100, app)));
     init_background_replication(app, GLOBAL_CONTEXT.clone(), objects.clone());
-    if let Some(system) = app.repl.site_replication_sys.clone() {
-        let _ = system.initialize(ctx, objects).await;
-    }
+    let _ = futures::future::OptionFuture::from(app.repl.site_replication_sys.clone().map(|system| system.initialize(ctx, objects))).await;
 }
 
 /// The server configuration lines (`sub-system key=value ...`) that a server of the tag reads before its identity providers

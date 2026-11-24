@@ -103,12 +103,13 @@ async fn answer_call(mut routes: tonic::service::Routes, app: &'static AppState,
 pub(super) async fn accept_peers(listener: TcpListener, routes: tonic::service::Routes, app: &'static AppState, front: (Scratch, Arc<Faults>)) {
     let mut connections = JoinSet::new();
     loop {
-        let Ok((stream, _)) = listener.accept().await else { return };
-        let (routes, front) = (routes.clone(), front.clone());
-        let service = hyper::service::service_fn(move |request: http::Request<hyper::body::Incoming>| answer_call(routes.clone(), app, front.clone(), request));
-        connections.spawn(async move {
-            let builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
-            let _ = builder.serve_connection(TokioIo::new(stream), service).await;
+        listener.accept().await.into_iter().for_each(|(stream, _)| {
+            let (routes, front) = (routes.clone(), front.clone());
+            let service = hyper::service::service_fn(move |request: http::Request<hyper::body::Incoming>| answer_call(routes.clone(), app, front.clone(), request));
+            connections.spawn(async move {
+                let builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
+                let _ = builder.serve_connection(TokioIo::new(stream), service).await;
+            });
         });
     }
 }

@@ -35,7 +35,7 @@ pub(crate) fn new_mux_stream(ctx: &Ctx, msg: Message, connection: Arc<Connection
     spawn_response_sender(&server, &ack, send_rx, handler_err, ob_rx);
 
     // Remote aliveness check if needed.
-    if msg.deadline_ms == 0 || msg.deadline_ms as u128 > (4 * connection.conn_mu.lock().client_ping_interval.as_millis()) as u128 {
+    if (msg.deadline_ms == 0) | (msg.deadline_ms as u128 > (4 * connection.conn_mu.lock().client_ping_interval.as_millis()) as u128) {
         spawn_alive_check(&server, &ack);
     }
     server

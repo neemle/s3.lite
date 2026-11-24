@@ -199,3 +199,7 @@ pub fn dummy_token_validate(token: &str) -> Result<()> {
 pub fn dummy_new_token() -> String {
     "debug".to_string()
 }
+
+#[cfg(test)]
+#[path = "grid_request_tests.rs"]
+mod tests;

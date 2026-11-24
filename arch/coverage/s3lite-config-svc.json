@@ -3,95 +3,95 @@
  "crate": "s3lite-config-svc",
  "gate": null,
  "lines": {
-  "covered": 831,
+  "covered": 431,
   "total": 845,
-  "percent": 98.3432,
-  "uncovered": 14
+  "percent": 51.0059,
+  "uncovered": 414
  },
  "functions": {
-  "covered": 128,
+  "covered": 75,
   "total": 129,
-  "percent": 99.2248,
-  "uncovered": 1
+  "percent": 58.1395,
+  "uncovered": 54
  },
  "regions": {
-  "covered": 1290,
+  "covered": 619,
   "total": 1326,
-  "percent": 97.2851,
-  "uncovered": 36
+  "percent": 46.6817,
+  "uncovered": 707
  },
  "branches": {
-  "covered": 107,
+  "covered": 28,
   "total": 120,
-  "percent": 89.1667,
-  "uncovered": 13
+  "percent": 23.3333,
+  "uncovered": 92
  },
  "files": {
   "crates/s3lite-config-svc/src/config.rs": {
-   "lines": [67, 67],
-   "functions": [12, 12],
-   "regions": [119, 119],
-   "branches": [12, 12]
+   "lines": [3, 67],
+   "functions": [1, 12],
+   "regions": [3, 119],
+   "branches": [0, 12]
   },
   "crates/s3lite-config-svc/src/config_current/described_keys.rs": {
-   "lines": [31, 31],
-   "functions": [4, 4],
-   "regions": [39, 39],
-   "branches": [4, 4]
+   "lines": [0, 31],
+   "functions": [0, 4],
+   "regions": [0, 39],
+   "branches": [0, 4]
   },
   "crates/s3lite-config-svc/src/config_current/help_sub.rs": {
-   "lines": [191, 191],
-   "functions": [21, 21],
-   "regions": [275, 275],
-   "branches": [20, 20]
+   "lines": [128, 191],
+   "functions": [12, 21],
+   "regions": [167, 275],
+   "branches": [2, 20]
   },
   "crates/s3lite-config-svc/src/config_current/sub_sys_validator.rs": {
-   "lines": [68, 68],
-   "functions": [15, 15],
-   "regions": [105, 106],
-   "branches": [10, 10]
+   "lines": [0, 68],
+   "functions": [0, 15],
+   "regions": [0, 106],
+   "branches": [0, 10]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config.rs": {
-   "lines": [57, 57],
-   "functions": [11, 11],
-   "regions": [104, 104],
-   "branches": [8, 8]
+   "lines": [34, 57],
+   "functions": [9, 11],
+   "regions": [59, 104],
+   "branches": [3, 8]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_apply_dynamic_config_for_sub_sys.rs": {
-   "lines": [15, 15],
-   "functions": [5, 5],
-   "regions": [21, 21],
+   "lines": [3, 15],
+   "functions": [1, 5],
+   "regions": [3, 21],
    "branches": [0, 0]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_config_applier/apply_webhook.rs": {
-   "lines": [46, 49],
+   "lines": [29, 49],
    "functions": [6, 7],
-   "regions": [77, 84],
-   "branches": [6, 8]
+   "regions": [43, 84],
+   "branches": [3, 8]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_config_applier/config_applier.rs": {
-   "lines": [176, 180],
-   "functions": [30, 30],
-   "regions": [280, 287],
-   "branches": [25, 28]
+   "lines": [148, 180],
+   "functions": [29, 30],
+   "regions": [215, 287],
+   "branches": [11, 28]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_config_applier/config_applier_apply.rs": {
-   "lines": [50, 52],
+   "lines": [42, 52],
    "functions": [6, 6],
-   "regions": [70, 74],
-   "branches": [5, 6]
+   "regions": [60, 74],
+   "branches": [3, 6]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_migrate.rs": {
-   "lines": [130, 135],
-   "functions": [18, 18],
-   "regions": [200, 217],
-   "branches": [17, 24]
+   "lines": [44, 135],
+   "functions": [11, 18],
+   "regions": [69, 217],
+   "branches": [6, 24]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

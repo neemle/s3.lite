@@ -53,10 +53,7 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
         // enc.Encode appends a trailing newline
         let result = serde_json::to_writer(&mut buffer, &**value);
         buffer.push(b'\n');
-        let res = match result {
-            Err(err) => Err(Error::from(err)),
-            Ok(()) => Ok(msgp_append_bytes(bytes, &buffer)),
-        };
+        let res = result.map_err(Error::from).map(|()| msgp_append_bytes(bytes, &buffer));
         put_byte_buffer(buffer);
         res
     }

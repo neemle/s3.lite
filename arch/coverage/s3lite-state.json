@@ -3,22 +3,22 @@
  "crate": "s3lite-state",
  "gate": 100,
  "lines": {
-  "covered": 110,
+  "covered": 83,
   "total": 110,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 75.4545,
+  "uncovered": 27
  },
  "functions": {
-  "covered": 31,
+  "covered": 23,
   "total": 31,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 74.1935,
+  "uncovered": 8
  },
  "regions": {
-  "covered": 118,
+  "covered": 91,
   "total": 118,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 77.1186,
+  "uncovered": 27
  },
  "branches": {
   "covered": 4,
@@ -34,28 +34,28 @@
    "branches": [0, 0]
   },
   "crates/s3lite-state/src/macros.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [3, 6],
+   "functions": [1, 2],
+   "regions": [3, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-state/src/pointer.rs": {
-   "lines": [17, 17],
-   "functions": [5, 5],
-   "regions": [17, 17],
+   "lines": [0, 17],
+   "functions": [0, 5],
+   "regions": [0, 17],
    "branches": [0, 0]
   },
   "crates/s3lite-state/src/svc.rs": {
-   "lines": [76, 76],
-   "functions": [20, 20],
-   "regions": [82, 82],
+   "lines": [69, 76],
+   "functions": [18, 20],
+   "regions": [75, 82],
    "branches": [4, 4]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

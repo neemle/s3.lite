@@ -3,53 +3,53 @@
  "crate": "s3lite-xmlio",
  "gate": 100,
  "lines": {
-  "covered": 126,
+  "covered": 106,
   "total": 126,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 84.127,
+  "uncovered": 20
  },
  "functions": {
-  "covered": 22,
+  "covered": 18,
   "total": 22,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 81.8182,
+  "uncovered": 4
  },
  "regions": {
-  "covered": 166,
+  "covered": 132,
   "total": 166,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 79.5181,
+  "uncovered": 34
  },
  "branches": {
-  "covered": 18,
+  "covered": 13,
   "total": 18,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 72.2222,
+  "uncovered": 5
  },
  "files": {
   "crates/s3lite-xmlio/src/gostyle.rs": {
-   "lines": [58, 58],
+   "lines": [53, 58],
    "functions": [8, 8],
-   "regions": [77, 77],
-   "branches": [6, 6]
+   "regions": [69, 77],
+   "branches": [3, 6]
   },
   "crates/s3lite-xmlio/src/lib.rs": {
-   "lines": [8, 8],
-   "functions": [3, 3],
-   "regions": [13, 13],
+   "lines": [5, 8],
+   "functions": [2, 3],
+   "regions": [7, 13],
    "branches": [0, 0]
   },
   "crates/s3lite-xmlio/src/read.rs": {
-   "lines": [60, 60],
-   "functions": [11, 11],
-   "regions": [76, 76],
-   "branches": [12, 12]
+   "lines": [48, 60],
+   "functions": [8, 11],
+   "regions": [56, 76],
+   "branches": [10, 12]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
+ "mode": "pkg-unit-lib",
  "measured": "2026-11-24"
 }

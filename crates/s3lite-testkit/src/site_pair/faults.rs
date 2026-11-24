@@ -44,11 +44,6 @@ impl Faults {
         self.s3_failing.store(false, std::sync::atomic::Ordering::SeqCst);
     }
 
-/// The calls that reached the site, in order.
-    pub fn calls(&self) -> Vec<String> {
-        self.calls.lock().unwrap().clone()
-    }
-
 /// How many times `call` reached the site.
     pub fn count(&self, call: &str) -> usize {
         self.calls.lock().unwrap().iter().filter(|name| name.as_str() == call).count()
