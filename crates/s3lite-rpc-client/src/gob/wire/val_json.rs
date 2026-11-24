@@ -67,20 +67,21 @@ fn map_json(k: &Schema, element: &Schema, map: &[(Val, Val)]) -> Value {
 
 /// encode_value is the gob bytes of `v` when the Rust type is one of the Go types (None otherwise).
 pub(crate) fn encode_value<T: serde::Serialize + ?Sized>(enc: &mut Encoder, item: &T) -> Option<Result<Vec<u8>>> {
-    let schema = schema_for(std::any::type_name::<T>())?;
-    let json = match serde_json::to_value(item) {
-        Ok(j) => j,
-        Err(error) => return Some(Err(anyhow!("gob: encode: {error}"))),
-    };
-    Some(to_val(&schema, &json).and_then(|value| enc.encode(&schema, &value)))
+    // (only the thin part is generic)
+    encode_json(enc, std::any::type_name::<T>(), serde_json::to_value(item).map_err(|error| anyhow!("gob: encode: {error}")))
+}
+
+fn encode_json(enc: &mut Encoder, type_name: &str, json: Result<Value>) -> Option<Result<Vec<u8>>> {
+    let schema = schema_for(type_name)?;
+    Some(json.and_then(|json| to_val(&schema, &json)).and_then(|value| enc.encode(&schema, &value)))
 }
 
 /// decode_value reads the next gob value as `T` when the Rust type is one of the Go types (None otherwise).
-pub(crate) fn decode_value<T: serde::de::DeserializeOwned, R: Read>(dec: &mut Decoder, reader: &mut R) -> Option<Result<T>> {
-    let schema = schema_for(std::any::type_name::<T>())?;
-    let json = match dec.decode(reader) {
-        Ok(value) => from_val(&schema, &value),
-        Err(error) => return Some(Err(error)),
-    };
-    Some(serde_json::from_value(json).map_err(|error| anyhow!("gob: decode: {error}")))
+pub(crate) fn decode_value<T: serde::de::DeserializeOwned>(dec: &mut Decoder, reader: &mut dyn Read) -> Option<Result<T>> {
+    decode_json(dec, reader, std::any::type_name::<T>()).map(|json| json.and_then(|json| serde_json::from_value(json).map_err(|error| anyhow!("gob: decode: {error}"))))
+}
+
+fn decode_json(dec: &mut Decoder, reader: &mut dyn Read, type_name: &str) -> Option<Result<Value>> {
+    let schema = schema_for(type_name)?;
+    Some(dec.decode(reader).map(|value| from_val(&schema, &value)))
 }
