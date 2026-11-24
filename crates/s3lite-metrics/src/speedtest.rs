@@ -52,6 +52,11 @@ struct ObjectSpeedTest {
     throughput_highest_results: Vec<SpeedTestResult>,
 }
 
+/// The order of the results of a run: by the endpoint of the node.
+fn by_endpoint(left: &SpeedTestResult, right: &SpeedTestResult) -> std::cmp::Ordering {
+    left.endpoint.cmp(&right.endpoint)
+}
+
 impl ObjectSpeedTest {
     fn new(app: &'static AppState, ctx: CancellationToken, options: SpeedTestOpts, sender: mpsc::Sender<admin_types::SpeedTestResult>) -> Self {
         let concurrency = if options.autotune { autotuned_start_concurrency(app.host_ports(), options.concurrency_start) } else { options.concurrency_start };
@@ -157,7 +162,7 @@ impl ObjectSpeedTest {
             }
 
             let mut results = self.app.notify.notification_sys.speed_test(&Ctx::from(&self.ctx), self.node_options()).await;
-            results.sort_by(|left, right| left.endpoint.cmp(&right.endpoint));
+            results.sort_by(by_endpoint);
             let total_put: u64 = results.iter().map(|result| result.uploads).sum();
             let total_get: u64 = results.iter().map(|result| result.downloads).sum();
 
@@ -204,9 +209,6 @@ pub fn object_speed_test(app: &'static AppState, ctx: &Ctx, options: SpeedTestOp
     receiver
 }
 
-
-
-
-
-
-
+#[cfg(test)]
+#[path = "speedtest_tests.rs"]
+mod tests;
