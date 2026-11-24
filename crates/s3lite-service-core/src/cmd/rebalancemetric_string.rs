@@ -16,7 +16,7 @@ impl RebalanceMetric {
     pub fn string(&self) -> String {
         let i = self.0 as i64;
         let index = i as i64 - 0;
-        if i < 0 || index >= (_REBALANCE_METRIC_INDEX.len() as i64) - 1 {
+        if index >= (_REBALANCE_METRIC_INDEX.len() as i64) - 1 {
             return "rebalanceMetric(".to_string() + &i.to_string() + ")";
         }
         let index = index as usize;

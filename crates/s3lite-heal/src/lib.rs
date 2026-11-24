@@ -42,3 +42,6 @@ pub mod healingmetric_string;
 
 pub(crate) mod lowered;
 pub use lowered::*;
+
+#[cfg(test)]
+mod healing_metric_tests;

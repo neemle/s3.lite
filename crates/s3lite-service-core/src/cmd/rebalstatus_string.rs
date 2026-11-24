@@ -16,7 +16,7 @@ impl RebalStatus {
     pub fn string(&self) -> String {
         let i = self.0 as i64;
         let index = i as i64 - 0;
-        if i < 0 || index >= (_REBAL_STATUS_INDEX.len() as i64) - 1 {
+        if index >= (_REBAL_STATUS_INDEX.len() as i64) - 1 {
             return "rebalStatus(".to_string() + &i.to_string() + ")";
         }
         let index = index as usize;

@@ -90,6 +90,8 @@ pub mod peer_rest_client;
 pub use peer_rest_client::*;
 pub(crate) mod rebalancemetric_string;
 pub(crate) mod rebalstatus_string;
+#[cfg(test)]
+mod stringers_tests;
 pub mod service;
 pub use service::*;
 pub(crate) mod site_client;
