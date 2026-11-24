@@ -33,6 +33,3 @@ impl MrfQueue for HealState {
 
 
 
-#[cfg(test)]
-#[path = "mrf_tests.rs"]
-mod tests;

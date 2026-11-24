@@ -1,13 +1,15 @@
 //! The queue of partial writes: the list a drive keeps at shutdown, the operations that need no healing, and a queue that is
-//! closing, closed or full.
-use s3lite_time::Timestamp;
-use std::time::Duration;
-use crate::cmd::{
-    AppState, HEAL_MRF_META_FORMAT, HEAL_MRF_META_VERSION_V1, MRF_OPS_QUEUE_SIZE,
-    PartialOperation, is_temporary_operation, new_mrf_state, parse_mrf_list,
+//! closing, closed or full; the list that a restart finds on the drives.
+use s3lite_heal::{
+    AppState, HEAL_MRF_META_FORMAT, HEAL_MRF_META_VERSION_V1, MRF_OPS_QUEUE_SIZE, PartialOperation, is_temporary_operation, new_mrf_state,
+    parse_mrf_list,
 };
 use s3lite_ports::cmd::LocalDrives;
+use s3lite_testkit::drive_faults::{Op, Rule};
+use s3lite_testkit::services_server::TestServer;
+use s3lite_time::Timestamp;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 fn operation(object: &str) -> PartialOperation {
     PartialOperation { bucket: "bucket".to_string(), object: object.to_string(), ..Default::default() }
@@ -157,4 +159,59 @@ async fn a_shutdown_without_drives_closes_the_queue_after_the_calls_that_are_add
     let mut receiver = state.op_ch_rx.lock().await;
     assert_eq!(receiver.try_recv().unwrap().object, "queued");
     assert!(receiver.try_recv().is_err(), "the closed queue takes nothing");
+}
+
+#[tokio::test]
+async fn a_shutdown_with_nothing_queued_saves_nothing_and_says_nothing() {
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let state = new_mrf_state();
+    state.shutdown(&LocalDrives::default(), &app.cells.rt.sys_dirs()).await;
+    assert_eq!((state.closing.load(Ordering::SeqCst), state.closed.load(Ordering::SeqCst)), (1, 1));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_queue_is_kept_on_the_first_drive_that_takes_it_and_found_again_after_a_restart() {
+    let (server, faults) = TestServer::start_faulty("mrf-persist").await;
+    let app = server.app;
+    let sys_dirs = app.cells.rt.sys_dirs();
+    let before = new_mrf_state();
+    for object in ["one", "two"] {
+        before.add_partial_op(operation(object));
+    }
+    // the first drive refuses the list: the next one keeps it
+    faults.inject(Rule::failing(Op::CreateFile, 0).times(4));
+    before.shutdown(&app.infra.drives, &sys_dirs).await;
+    faults.clear();
+
+    let after = new_mrf_state();
+    after.start_mrf_persistence(&app.infra.drives, &sys_dirs).await;
+    let mut receiver = after.op_ch_rx.lock().await;
+    assert_eq!(receiver.try_recv().unwrap().object, "one");
+    assert_eq!(receiver.try_recv().unwrap().object, "two");
+    assert!(receiver.try_recv().is_err());
+    drop(receiver);
+
+    // the list is deleted once it was read: a second restart finds nothing
+    let again = new_mrf_state();
+    again.start_mrf_persistence(&app.infra.drives, &sys_dirs).await;
+    assert!(again.op_ch_rx.lock().await.try_recv().is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_list_a_drive_keeps_that_cannot_be_read_back_is_skipped() {
+    let (server, _) = TestServer::start_faulty("mrf-damaged").await;
+    let app = server.app;
+    let sys_dirs = app.cells.rt.sys_dirs();
+    // a damaged list on every drive: no operation comes back, and the start does not stop
+    let damaged = new_mrf_state();
+    damaged.add_partial_op(operation("lost"));
+    let mut list = damaged.serialise_queue().await.into_inner();
+    list[0] = 9;
+    for drive in app.infra.drives.snapshot().into_iter().flatten() {
+        let mut reader = std::io::Cursor::new(list.clone());
+        drive.create_file(&s3lite_ctx::Ctx::background(), String::new(), s3lite_heal::mrf_list_path(&sys_dirs), s3lite_ports::ports::storage::FileSource { size: -1, reader: &mut reader }).await.unwrap();
+    }
+    let restarted = new_mrf_state();
+    restarted.start_mrf_persistence(&app.infra.drives, &sys_dirs).await;
+    assert!(restarted.op_ch_rx.lock().await.try_recv().is_err());
 }

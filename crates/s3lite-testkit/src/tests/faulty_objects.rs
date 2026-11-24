@@ -1,26 +1,32 @@
-use crate::cmd::*;
-use crate::prelude::*;
-use crate::admin_types;
-use crate::s3_client::pkg::tags;
+//! An object layer that does what the real one does until it is told that a call fails: the handlers and the services are driven through
+//! it (`install`) to reach the error branches of the calls that go to the storage. `fail("put_object")` makes every call of that
+//! method fail, `fail_after("put_object", 1)` lets one call pass first, `fail_nth(n)` fails the n-th call of any method, and `sweep`
+//! runs a scenario once for each storage call it makes, with that call failing.
+//!
+//! This is test-support code: it lives under `tests/` like the tests themselves, which keeps it out of the coverage of the crate.
+use s3lite_services::cmd::*;
+use s3lite_services::{admin_types, s3_client};
+use s3lite_types::cmd::*;
+use s3lite_ports::cmd::*;
+use anyhow::{anyhow, Error, Result};
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use crate::cmd::tests::faulty_objects::refused_lock::RefusedLock;
 
-pub(crate) struct FaultyObjects {
-    pub(super) inner: Arc<dyn ObjectLayer>,
+pub struct FaultyObjects {
+    pub(crate) inner: Arc<dyn ObjectLayer>,
     /// The calls still to pass for each method that fails after them.
-    pub(super) failing: parking_lot::Mutex<HashMap<&'static str, usize>>,
+    pub(crate) failing: parking_lot::Mutex<HashMap<&'static str, usize>>,
     /// The number of calls so far (of the methods that can fail) and the number of the one call that fails.
-    pub(super) calls: AtomicUsize,
-    pub(super) nth: AtomicUsize,
+    pub(crate) calls: AtomicUsize,
+    pub(crate) nth: AtomicUsize,
     /// The layer says a bucket is made without making it.
-    pub(super) pretend_buckets: std::sync::atomic::AtomicBool,
+    pub(crate) pretend_buckets: std::sync::atomic::AtomicBool,
     /// The locks of the layer cannot be taken.
-    pub(super) failing_locks: std::sync::atomic::AtomicBool,
+    pub(crate) failing_locks: std::sync::atomic::AtomicBool,
 }
 
 #[async_trait]
@@ -28,7 +34,7 @@ impl ObjectLayer for FaultyObjects {
     fn as_any(&self) -> &dyn std::any::Any {
         self.inner.as_any()
     }
-    fn sys_dirs(&self) -> &s3lite_kernel::domain::kernel::sysdirs::SysDirs {
+    fn sys_dirs(&self) -> &s3lite_services::domain::kernel::sysdirs::SysDirs {
         self.inner.sys_dirs()
     }
     fn new_ns_lock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
@@ -280,7 +286,7 @@ impl ObjectLayer for FaultyObjects {
         }
         self.inner.put_object_tags(ctx, object, tags, options).await
     }
-    async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Option<tags::Tags>> {
+    async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Option<s3_client::pkg::tags::Tags>> {
         if let Some(error) = self.injected("get_object_tags") {
             return Err(error);
         }
@@ -292,4 +298,107 @@ impl ObjectLayer for FaultyObjects {
         }
         self.inner.delete_object_tags(ctx, bucket, object, options).await
     }
+}
+
+impl FaultyObjects {
+/// Puts a faulty layer over the object layer of the server; the handlers see it from the next call on.
+    pub fn install(app: &'static AppState) -> Arc<FaultyObjects> {
+        let inner = app.infra.object_layer().unwrap_or_else(|| std::panic::panic_any("the server has an object layer"));
+        let faulty = Arc::new(FaultyObjects { inner, failing: parking_lot::Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX), pretend_buckets: std::sync::atomic::AtomicBool::new(false), failing_locks: std::sync::atomic::AtomicBool::new(false) });
+        *app.infra.objects.write() = Some(faulty.clone());
+        faulty
+    }
+
+/// Every call of the method fails from now on.
+    pub fn fail(&self, method: &'static str) {
+        self.fail_after(method, 0);
+    }
+
+/// The method passes the given number of calls, then fails.
+    pub fn fail_after(&self, method: &'static str, passes: usize) {
+        self.failing.lock().insert(method, passes);
+    }
+
+/// From now on the layer answers a request for a bucket with success and makes none.
+    pub fn pretend_buckets_are_made(&self) {
+        self.pretend_buckets.store(true, Ordering::SeqCst);
+    }
+
+/// From now on the locks of the namespace are refused (the other calls are not counted for it).
+    pub fn refuse_locks(&self) {
+        self.failing_locks.store(true, Ordering::SeqCst);
+    }
+
+/// The method works again.
+    pub fn heal(&self, method: &'static str) {
+        self.failing.lock().remove(method);
+    }
+
+/// The call of the given number (counted from now on, all methods together) fails, the others pass.
+    pub fn fail_nth(&self, nth: usize) {
+        self.calls.store(0, Ordering::SeqCst);
+        self.nth.store(nth, Ordering::SeqCst);
+    }
+
+/// Runs the call once for each storage call it makes, with that storage call failing, and gives the status of each
+    /// reply: every error branch behind a storage call of the handler is taken once.
+    pub async fn sweep_values<F, Fut, R>(&self, call: F) -> Vec<R>
+    where
+        F: FnMut() -> Fut,
+        Fut: std::future::Future<Output = R>,
+    {
+        self.sweep_values_after(|| async {}, call).await
+    }
+
+/// The same, with something to set up before each run of the call (its storage calls do not fail).
+    pub async fn sweep_values_after<S, SetUp, F, Fut, R>(&self, mut set_up: S, mut call: F) -> Vec<R>
+    where
+        S: FnMut() -> SetUp,
+        SetUp: std::future::Future<Output = ()>,
+        F: FnMut() -> Fut,
+        Fut: std::future::Future<Output = R>,
+    {
+        let mut statuses = Vec::new();
+        for nth in 0.. {
+            self.fail_nth(usize::MAX);
+            set_up().await;
+            self.fail_nth(nth);
+            let reply = call().await;
+            if self.calls.load(Ordering::SeqCst) <= nth {
+                break;
+            }
+            statuses.push(reply);
+        }
+        self.fail_nth(usize::MAX);
+        statuses
+    }
+
+pub(super) fn injected(&self, method: &'static str) -> Option<Error> {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+        if call == self.nth.load(Ordering::SeqCst) {
+            return Some(anyhow!("injected failure of call {call}: {method}"));
+        }
+        let mut failing = self.failing.lock();
+        let passes = failing.get_mut(method)?;
+        if *passes > 0 {
+            *passes -= 1;
+            return None;
+        }
+        Some(anyhow!("injected failure of {method}"))
+    }
+}
+
+/// A lock that is never granted.
+pub(crate) struct RefusedLock;
+
+#[async_trait]
+impl RWLocker for RefusedLock {
+    async fn get_lock(&self, _ctx: &Ctx, _timeout: &DynamicTimeout) -> Result<LockContext> {
+        Err(anyhow!("injected failure of the lock"))
+    }
+    fn unlock_exclusive(&self, _lock_context: LockContext) {}
+    async fn get_r_lock(&self, _ctx: &Ctx, _timeout: &DynamicTimeout) -> Result<LockContext> {
+        Err(anyhow!("injected failure of the read lock"))
+    }
+    fn r_unlock(&self, _lock_context: LockContext) {}
 }

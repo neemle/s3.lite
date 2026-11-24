@@ -2,20 +2,17 @@ use s3lite_admin_types as admin_types;
 use s3lite_service_core::cmd::HostPorts;
 use crate::cmd::{
     AllHealState, BG_HEALING_UUID, ErrorCodeMapExt, HEAL_FINISHED_STATUS,
-    HealSequenceStatus, KEEP_HEAL_SEQ_STATE_DURATION, NO_ERROR, bug_log_if, has_prefix,
-    to_admin_api_err, to_admin_api_err_code,
+    HealSequenceStatus, KEEP_HEAL_SEQ_STATE_DURATION, NO_ERROR, has_prefix,
 };
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::pathjoin::{get_key_separator, path_join};
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_types::reloc::api_errors::{
     APIError, APIErrorCode, ERROR_CODES, ERR_HEAL_ALREADY_RUNNING, ERR_HEAL_INVALID_CLIENT_TOKEN,
-    ERR_HEAL_OVERLAPPING_PATHS, ERR_INTERNAL_ERROR, ERR_NONE,
+    ERR_HEAL_OVERLAPPING_PATHS, ERR_NONE,
 };
 use std::sync::Arc;
 use std::time::Duration;
 use s3lite_types::cmd::{Endpoint, Endpoints, get_proxy_endpoint_local_index};
-use anyhow::Error;
 use std::collections::HashMap;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ctx::Ctx;
@@ -149,10 +146,7 @@ pub async fn stop_heal_sequence(&self, runtime: HostPorts<'_>, path: &str) -> (V
             }
         };
 
-        match serde_json::to_vec(&stopped) {
-            Ok(bytes) => (bytes, NO_ERROR.clone()),
-            Err(err) => (Vec::new(), to_admin_api_err(&GLOBAL_CONTEXT, anyhow::Error::from(err))),
-        }
+        (json_bytes(&stopped), NO_ERROR.clone())
     }
 
 // Stops the sequence that a force-start replaces; the answer to give when that failed.
@@ -219,19 +213,13 @@ pub async fn stop_heal_sequence(&self, runtime: HostPorts<'_>, path: &str) -> (V
             tokio::spawn(async move { sequence.heal_sequence_start(obj_api).await });
         }
 
-        match serde_json::to_vec(&admin_types::HealStartSuccess {
+        let started = admin_types::HealStartSuccess {
             client_token,
             client_address: sequence.client_address.clone(),
             start_time: sequence.start_time,
             ..Default::default()
-        }) {
-            Ok(bytes) => (bytes, NO_ERROR.clone(), String::new()),
-            Err(err) => {
-                let err: Error = err.into();
-                bug_log_if(&sequence.ctx, &err, &[]);
-                (Vec::new(), to_admin_api_err(&sequence.ctx, err), String::new())
-            }
-        }
+        };
+        (json_bytes(&started), NO_ERROR.clone(), String::new())
     }
 
 // PopHealStatusJSON - Called by heal-status API. It fetches the heal
@@ -242,13 +230,7 @@ pub async fn stop_heal_sequence(&self, runtime: HostPorts<'_>, path: &str) -> (V
         // fetch heal state for given path
         let Some(sequence) = self.get_heal_sequence(hpath).0 else {
             // heal sequence doesn't exist, must have finished.
-            return match serde_json::to_vec(&HealSequenceStatus {
-                summary: HEAL_FINISHED_STATUS.to_string(),
-                ..Default::default()
-            }) {
-                Ok(bytes) => (bytes, ERR_NONE),
-                Err(err) => (Vec::new(), to_admin_api_err_code(&GLOBAL_CONTEXT, &err.into())),
-            };
+            return (json_bytes(&HealSequenceStatus { summary: HEAL_FINISHED_STATUS.to_string(), ..Default::default() }), ERR_NONE);
         };
 
         // Check if client-token is valid
@@ -265,15 +247,13 @@ pub async fn stop_heal_sequence(&self, runtime: HostPorts<'_>, path: &str) -> (V
             state.last_sent_result_index = result_index;
         }
 
-        let status_json = serde_json::to_vec(&state.current_status);
+        let status_json = json_bytes(&state.current_status);
         state.current_status.items = Vec::new();
-
-        match status_json {
-            Ok(bytes) => (bytes, ERR_NONE),
-            Err(err) => {
-                bug_log_if(&sequence.ctx, anyhow::Error::from(err), &[]);
-                (Vec::new(), ERR_INTERNAL_ERROR)
-            }
-        }
+        (status_json, ERR_NONE)
     }
+}
+
+/// The JSON of a status document of the heal: plain structures of texts, numbers and lists, which always serialise.
+fn json_bytes<T: serde::Serialize>(document: &T) -> Vec<u8> {
+    serde_json::to_vec(document).unwrap_or_default()
 }

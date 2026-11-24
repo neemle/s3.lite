@@ -1,7 +1,7 @@
 //! The export of bucket metadata with every config of a bucket set, with a suspended versioning, and with the storage failing
 //! under each read of the configs.
 use super::bucket_metadata_edges::{S3_NS, accepted, archive};
-use super::faulty_objects::FaultyObjects;
+use super::faulty_objects::{FaultyObjects, StatusSweeps};
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::*;
 use s3lite_ctx::Ctx;

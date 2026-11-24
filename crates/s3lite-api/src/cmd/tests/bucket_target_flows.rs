@@ -1,6 +1,6 @@
 //! The remote targets and the quota of a bucket where they refuse or fail: a body beyond the limit, a target that points at the
 //! server itself, a pair of sites that does not take new targets, and the storage failing under the save of the targets.
-use super::faulty_objects::FaultyObjects;
+use super::faulty_objects::{FaultyObjects, StatusSweeps};
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::*;
 use s3lite_ctx::Ctx;

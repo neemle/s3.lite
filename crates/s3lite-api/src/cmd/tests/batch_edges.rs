@@ -131,7 +131,7 @@ async fn a_definition_that_is_too_large_or_not_allowed_is_refused() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_that_cannot_be_saved_is_not_started_and_one_that_cannot_be_removed_is_not_canceled() {
-    use super::faulty_objects::FaultyObjects;
+    use super::faulty_objects::{FaultyObjects, StatusSweeps};
     let server = TestServer::start("batch-faulty").await;
     server.make_bucket("docs").await;
     let objects = FaultyObjects::install(server.app);

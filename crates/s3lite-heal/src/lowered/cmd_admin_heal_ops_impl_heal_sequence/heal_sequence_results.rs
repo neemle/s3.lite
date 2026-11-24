@@ -67,7 +67,7 @@ impl HealSequence {
         }
     }
 
-    pub(crate) fn heal_result_item(result: HealResult, heal_type: admin_types::HealItemType) -> admin_types::HealResultItem {
+    pub fn heal_result_item(result: HealResult, heal_type: admin_types::HealItemType) -> admin_types::HealResultItem {
         let mut item = result.result;
         item.type_ = heal_type;
         if let Some(error) = &result.err {

@@ -52,7 +52,7 @@ pub fn active_listeners(tele: &TeleState) -> i64 {
     tele.trace.subscribers() as i64
 }
 
-pub async fn wait_for_low_io(max_io: i64, max_wait: Duration, current_io: impl Fn() -> i64) {
+pub async fn wait_for_low_io(max_io: i64, max_wait: Duration, current_io: &(dyn Fn() -> i64 + Sync)) {
     // No need to wait run at full speed.
     if max_io <= 0 {
         return;
@@ -83,7 +83,7 @@ pub fn current_httpio(app: &AppState) -> i64 {
 
 pub async fn wait_for_low_http_req(app: &AppState) {
     let (max_io, max_wait, _) = app.heal.heal_config.read().duplicate();
-    wait_for_low_io(max_io, max_wait, || current_httpio(app)).await;
+    wait_for_low_io(max_io, max_wait, &|| current_httpio(app)).await;
 }
 
 pub async fn init_background_healing(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {

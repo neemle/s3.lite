@@ -78,7 +78,7 @@ pub async fn start_heal_routine(self: Arc<Self>, replication: &ReplState, ctx: t
             logger::info(&format!("Site replication healing refresh took {:.2}s", took.as_secs_f64()), &[]);
         }
         // wait for 200 millisecond, if we are experience lot of I/O
-        wait_for_low_io(num_cpus::get() as i64, Duration::from_millis(200), || current_httpio(self.deps().app)).await;
+        wait_for_low_io(num_cpus::get() as i64, Duration::from_millis(200), &|| current_httpio(self.deps().app)).await;
     }
 }
 

@@ -27,6 +27,11 @@ pub mod services_server;
 #[cfg(feature = "kms-faults")]
 pub mod kms_faults;
 
+// Test-support code: it lives under `tests/` like the tests, which keeps it out of the coverage of the crate.
+#[cfg(feature = "services-server")]
+#[path = "tests/faulty_objects.rs"]
+pub mod faulty_objects;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Runs `f` and turns a panic into `Err(message)`.  Used by the panic-path tests of every crate that

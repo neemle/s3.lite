@@ -1,7 +1,7 @@
 //! The import of bucket metadata under a failing storage, from an archive that is damaged, from a connection that breaks, and
 //! the hooks of the configs it changes.
 use super::bucket_metadata_edges::{S3_NS, accepted, archive, import, lock_xml, refused, status, versioning_xml};
-use super::faulty_objects::FaultyObjects;
+use super::faulty_objects::{FaultyObjects, StatusSweeps};
 use super::server::TestServer;
 use crate::admin_types;
 use crate::cmd::*;

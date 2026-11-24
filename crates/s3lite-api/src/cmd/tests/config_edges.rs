@@ -1,6 +1,6 @@
 //! The edges of the configuration calls: the key of a subsystem and its target, a body of unknown length, a subsystem that
 //! needs a restart, and each storage call of a change failing in turn.
-use super::faulty_objects::FaultyObjects;
+use super::faulty_objects::{FaultyObjects, StatusSweeps};
 use super::server::TestServer;
 use crate::admin_types;
 use crate::cmd::rest_kit::{AdminCall, RestReq};

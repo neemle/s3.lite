@@ -21,16 +21,16 @@ use s3lite_admin_types as admin_types;
 use s3lite_kernel::domain::kernel::wildcard;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 
-pub(crate) const MRF_OPS_QUEUE_SIZE: usize = 100000;
+pub const MRF_OPS_QUEUE_SIZE: usize = 100000;
 
 pub(crate) const HEAL_DIR: &str = ".heal";
 
 pub(crate) static HEAL_MRF_DIR: LazyLock<String> =
     LazyLock::new(|| format!("{}{}{}{}{}", BUCKET_META_PREFIX, SLASH_SEPARATOR, HEAL_DIR, SLASH_SEPARATOR, "mrf"));
 
-pub(crate) const HEAL_MRF_META_FORMAT: u16 = 1;
+pub const HEAL_MRF_META_FORMAT: u16 = 1;
 
-pub(crate) const HEAL_MRF_META_VERSION_V1: u16 = 1;
+pub const HEAL_MRF_META_VERSION_V1: u16 = 1;
 
 /// mrfState sncapsulates all the information
 /// related to the global background MRF.
@@ -48,7 +48,7 @@ pub struct MrfState {
     pub quit: tokio_util::sync::CancellationToken,
 }
 
-pub(crate) fn new_mrf_state() -> MrfState {
+pub fn new_mrf_state() -> MrfState {
     let (sender, receiver) = tokio::sync::mpsc::channel(MRF_OPS_QUEUE_SIZE);
     MrfState {
         op_ch: sender,
@@ -61,12 +61,12 @@ pub(crate) fn new_mrf_state() -> MrfState {
 }
 
 /// Where a drive keeps the operations that were queued when the server stopped.
-pub(crate) fn mrf_list_path(sys_dirs: &SysDirs) -> StoragePath {
+pub fn mrf_list_path(sys_dirs: &SysDirs) -> StoragePath {
     StoragePath::new(sys_dirs.meta().to_string(), path_join(&[&HEAL_MRF_DIR, "list.bin"]))
 }
 
 /// The operations a drive persisted at shutdown: a header (format, version), then the operations one after the other.
-pub(crate) fn parse_mrf_list(data: &[u8]) -> Result<Vec<PartialOperation>> {
+pub fn parse_mrf_list(data: &[u8]) -> Result<Vec<PartialOperation>> {
     let [format_low, format_high, version_low, version_high, operations_data @ ..] = data else {
         return Err(anyhow!("heal mrf: no data"));
     };
@@ -94,7 +94,7 @@ pub(crate) fn parse_mrf_list(data: &[u8]) -> Result<Vec<PartialOperation>> {
 }
 
 /// Temporary objects of the system bucket (metacache, tmp, multipart) need no healing.
-pub(crate) fn is_temporary_operation(operation: &PartialOperation, meta_bucket: &str) -> bool {
+pub fn is_temporary_operation(operation: &PartialOperation, meta_bucket: &str) -> bool {
     operation.bucket == meta_bucket && ["buckets/*/.metacache/*", "tmp/*", "multipart/*", "tmp-old/*"].iter().any(|pattern| wildcard::match_(pattern, &operation.object))
 }
 
@@ -134,7 +134,7 @@ impl MrfState {
 
     /// The queued operations, serialised as a drive keeps them (Go streams through an io.Pipe fed by a goroutine; here the
     /// whole stream is serialised into memory and handed over as a reader).
-    pub(crate) async fn serialise_queue(&self) -> std::io::Cursor<Vec<u8>> {
+    pub async fn serialise_queue(&self) -> std::io::Cursor<Vec<u8>> {
         let mut buffer: Vec<u8> = Vec::new();
         // Initialize MRF meta header.
         buffer.extend_from_slice(&HEAL_MRF_META_FORMAT.to_le_bytes());
@@ -164,8 +164,13 @@ impl MrfState {
             healing_log_event(&Ctx::background(), &format!("Saving MRF healing data ({queued} entries)"), &[]);
         }
 
+        // The queue is emptied once, into the list: a drive that does not take it leaves the list for the next one.
+        let mut list: Option<Vec<u8>> = None;
         for local_drive in drives.snapshot().into_iter().flatten() {
-            let mut reader = self.serialise_queue().await;
+            if list.is_none() {
+                list = Some(self.serialise_queue().await.into_inner());
+            }
+            let mut reader = std::io::Cursor::new(list.clone().unwrap_or_default());
             let saved = local_drive.create_file(&Ctx::background(), "".to_string(), mrf_list_path(sys_dirs), FileSource { size: -1, reader: &mut reader }).await;
             if saved.is_ok() {
                 break;
@@ -177,8 +182,9 @@ impl MrfState {
     pub(crate) async fn load_persisted(&self, local_drive: &Arc<dyn StorageAPI>, sys_dirs: &SysDirs) -> Result<()> {
         let mut stream = local_drive.read_file_stream(&Ctx::background(), mrf_list_path(sys_dirs), 0, -1).await?;
         let mut data: Vec<u8> = Vec::new();
-        tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut data).await?;
-        for operation in parse_mrf_list(&data)? {
+        // (a list that cannot be read and one that cannot be parsed are one failure of the load)
+        let parsed = tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut data).await.map_err(anyhow::Error::from).and_then(|_| parse_mrf_list(&data));
+        for operation in parsed? {
             let _ = self.op_ch.send(operation).await;
         }
         Ok(())
