@@ -84,3 +84,17 @@ fn the_owner_is_the_root_account_and_its_accounts_unless_a_session_policy_narrow
     let narrowed = HashMap::from([(policy::SESSION_POLICY_NAME.to_string(), serde_json::json!("policy"))]);
     assert_eq!(owner_of(&auth, &child, Some(&narrowed)), Ok(false));
 }
+
+#[tokio::test]
+async fn the_root_account_is_refused_where_the_root_access_is_turned_off() {
+    let state = app();
+    *state.iam.active_cred.write() = static_user("root-key");
+    state.cells.cfg.api_config.mu.write().root_access = false;
+    let auth = AuthCtx::of(state);
+    assert_eq!(owner_of(&auth, &static_user("root-key"), None).err(), Some(ERR_ACCESS_KEY_DISABLED));
+    let child = auth::Credentials { access_key: "child".into(), parent_user: "root-key".into(), ..Default::default() };
+    assert_eq!(owner_of(&auth, &child, None).err(), Some(ERR_ACCESS_KEY_DISABLED), "an account of the root account is owned by it");
+    assert_eq!(owner_of(&auth, &static_user("alice"), None).ok(), Some(false));
+    let (_, owner, code) = check_key_valid(&auth, &Ctx::background(), "", "root-key").await;
+    assert_eq!((owner, code), (false, ERR_ACCESS_KEY_DISABLED));
+}

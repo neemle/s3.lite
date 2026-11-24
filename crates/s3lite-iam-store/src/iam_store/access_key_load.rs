@@ -18,9 +18,8 @@ pub(super) struct AccessKeyLoad<'a> {
 
 impl AccessKeyLoad<'_> {
     // Loads the user (service account first, then regular, then STS account) with its parent and the mapped policies
-    // into `cache`. Gives the failure of the last lookup (an absence is still reported) and the access key of the STS
-    // account found (empty when none), or the error that aborts the load.
-    async fn load_identity(&self, ctx: &Ctx, cache: &mut IamCache) -> std::result::Result<(Option<Error>, String), Error> {
+    // into `cache`. Gives the failure of the last lookup (an absence is still reported), or the error that aborts the load.
+    async fn load_identity(&self, ctx: &Ctx, cache: &mut IamCache) -> std::result::Result<Option<Error>, Error> {
         let (mut error, mut found) = self.load_service_account(ctx, cache).await?;
 
         if !found {
@@ -32,16 +31,14 @@ impl AccessKeyLoad<'_> {
         }
 
         // Check for STS account
-        let mut sts_access_key = String::new();
         if !found {
             error = self.store.load_user(ctx, self.access_key, STS_USER, &mut cache.iam_sts_accounts_map).await.err();
             if let Some(sts_account) = cache.iam_sts_accounts_map.get(self.access_key).cloned() {
-                sts_access_key = sts_account.credentials.access_key.clone();
                 // Load mapped policy
                 self.load_mapping(ctx, cache, &sts_account.credentials.parent_user, STS_USER).await;
             }
         }
-        Ok((error, sts_access_key))
+        Ok(error)
     }
 
     // Looks for a service account first; when there is one, its parent user and mapped policies are loaded too.
@@ -86,16 +83,13 @@ impl AccessKeyLoad<'_> {
         let mut new_cache = new_iam_cache();
         new_cache.revisions = Some(self.store.revision_index());
 
-        let (error, sts_access_key) = match self.load_identity(ctx, &mut new_cache).await {
+        let error = match self.load_identity(ctx, &mut new_cache).await {
             Ok(loaded) => loaded,
             Err(error) => return (None, Some(error)),
         };
 
         let user_policies = new_cache.iam_user_policy_map.get(self.access_key).map_or_default(|entry| entry.value().clone());
         self.load_policy_docs(ctx, &mut new_cache, &user_policies).await;
-
-        let sts_policies = new_cache.iam_sts_policy_map.get(&sts_access_key).map_or_default(|entry| entry.value().clone());
-        self.load_policy_docs(ctx, &mut new_cache, &sts_policies).await;
 
         if self.group_load {
             // NOTE: we are not worried about loading errors from groups.

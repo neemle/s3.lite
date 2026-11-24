@@ -166,3 +166,57 @@ async fn an_object_whose_metadata_or_key_is_not_to_be_trusted_or_a_node_without_
     let mut wrong_target = sealed_with_kms(app, false, &kms::Context::default()).await;
     assert!(rotate_key_with_target_with(config, &ctx, kms_rotation(Some(&crypto::SSEC), "", kms::Context::default()), &mut wrong_target).await.is_err());
 }
+
+fn app_with_faulty_kms() -> (&'static crate::cmd::AppState, s3lite_testkit::kms_faults::KmsFaults) {
+    let app: &'static crate::cmd::AppState = Box::leak(Box::new(crate::cmd::AppState::new()));
+    let (kms, faults) = s3lite_testkit::kms_faults::faulty_kms(KEY_ID).expect("the faulty KMS");
+    app.cells.cfg.kms.svc_set(Some(kms));
+    (app, faults)
+}
+
+#[tokio::test]
+async fn a_rotation_meets_a_kms_that_fails_and_sealed_keys_that_were_tampered_with() {
+    use s3lite_testkit::kms_faults::KmsFaults;
+    let (app, faults) = app_with_faulty_kms();
+    let config = app.host_ports();
+    let ctx = Ctx::background();
+
+    // the KMS gives no key for the new seal: the default key, and a named one
+    let mut sealed = sealed_with_kms(app, false, &kms::Context::default()).await;
+    KmsFaults::set(&faults.generate_key, true);
+    assert!(rotate_key_with_target_with(config, &ctx, kms_rotation(None, "", kms::Context::default()), &mut sealed.clone()).await.is_err());
+    assert!(rotate_key_with_target_with(config, &ctx, kms_rotation(Some(&crypto::S3KMS), KEY_ID, bucket_object_context()), &mut sealed).await.is_err());
+    KmsFaults::set(&faults.generate_key, false);
+
+    // a sealed key that was changed on the way is no key the KMS key opens
+    let mut tampered = sealed_with_kms(app, false, &kms::Context::default()).await;
+    let value = tampered.get_mut(crypto::META_SEALED_KEY_S3).expect("the sealed key");
+    let first = if value.starts_with('A') { "B" } else { "A" };
+    value.replace_range(..1, first);
+    assert!(rotate_key_with_target_with(config, &ctx, kms_rotation(None, "", kms::Context::default()), &mut tampered).await.is_err());
+
+    // an object of the KMS keeps the context it has when the rotation to a key of the KMS brings one of its own: the one given
+    let stored = kms::Context::from([("project".to_string(), "x".to_string())]);
+    let mut kms_object = sealed_with_kms(app, true, &stored).await;
+    let given = kms::Context::from([("other".to_string(), "y".to_string())]);
+    rotate_key_with_target_with(config, &ctx, kms_rotation(Some(&crypto::S3KMS), KEY_ID, given.clone()), &mut kms_object).await.unwrap();
+    assert_eq!(crypto::S3KMS.parse_metadata(&kms_object).unwrap().3.map(|context| context.0), Some(given.0));
+}
+
+#[test]
+fn the_keys_of_the_ssec_object_that_cannot_be_read_or_that_were_requested_beside_the_kms_are_refused() {
+    let headers_of = |pairs: &[(&str, &str)]| {
+        let mut map = ::http::HeaderMap::new();
+        for (name, value) in pairs {
+            map.insert(::http::HeaderName::from_bytes(name.as_bytes()).unwrap(), value.parse().unwrap());
+        }
+        map
+    };
+    // SSE-S3 asked for alone is no SSE-C key to parse; the copy of an SSE-S3 object without a key of the copy source
+    assert!(parse_sse_customer_header(&headers_of(&[("x-amz-server-side-encryption", "AES256")])).is_err());
+    let s3_object = HashMap::from([(crypto::META_SEALED_KEY_S3.to_string(), "sealed".to_string())]);
+    assert!(parse_sse_copy_customer_request(&headers_of(&[]), &s3_object).is_err());
+    // metadata without the sealed key of the client
+    let mut empty = HashMap::new();
+    assert!(rotation(&OLD_KEY, &NEW_KEY).rotate_ssec(&mut empty).is_err());
+}

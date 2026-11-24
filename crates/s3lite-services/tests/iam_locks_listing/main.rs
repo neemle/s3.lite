@@ -12,6 +12,13 @@ mod iam_entities;
 mod iam_etcd;
 mod ims_tail;
 mod etcd_sweep;
+#[path = "../iam_sweeps/flaky_storage.rs"]
+mod flaky_storage;
+#[path = "../iam_sweeps/scenarios.rs"]
+mod scenarios;
+mod store_failures;
+mod store_forged;
+mod store_sweeps;
 mod iam_groups;
 mod iam_init;
 mod iam_plugin;

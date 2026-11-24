@@ -21,6 +21,10 @@ struct Cluster {
     end_watches: bool,
     /// the next watch fails to start
     refuse_watches: bool,
+    /// the stream of the next watch answers its first read with an error
+    fail_streams: bool,
+    /// a lock is never given
+    hold_locks: bool,
     /// the number of watches started
     watches_started: usize,
     /// the number of calls made, and the number of the one call that fails once
@@ -111,6 +115,16 @@ impl MemoryEtcd {
         self.cluster.lock().refuse_watches = true;
     }
 
+    /// The next watch starts and its stream fails at the first read.
+    pub fn fail_next_watch_stream(&self) {
+        self.cluster.lock().fail_streams = true;
+    }
+
+    /// Every lock that is asked for is awaited for good (until the caller gives up).
+    pub fn hold_locks(&self) {
+        self.cluster.lock().hold_locks = true;
+    }
+
     pub fn watches_started(&self) -> usize {
         self.cluster.lock().watches_started
     }
@@ -141,11 +155,15 @@ struct Changes {
     prefix: Vec<u8>,
     receiver: broadcast::Receiver<RawEvent>,
     ends_now: bool,
+    fails_now: bool,
 }
 
 #[async_trait]
 impl RawWatch for Changes {
     async fn next(&mut self) -> Result<Option<Vec<RawEvent>>> {
+        if std::mem::take(&mut self.fails_now) {
+            return Err(anyhow!("the watch stream failed"));
+        }
         if self.ends_now {
             return Ok(None);
         }
@@ -233,10 +251,15 @@ impl KvBackend for MemoryEtcd {
         }
         cluster.watches_started += 1;
         let ends_now = std::mem::take(&mut cluster.end_watches);
-        Ok(Box::new(Changes { prefix, receiver: self.changes.subscribe(), ends_now }))
+        let fails_now = std::mem::take(&mut cluster.fail_streams);
+        Ok(Box::new(Changes { prefix, receiver: self.changes.subscribe(), ends_now, fails_now }))
     }
 
     async fn lock(&self, _name: Vec<u8>, _lease: i64) -> Result<()> {
-        self.check()
+        self.check()?;
+        if self.cluster.lock().hold_locks {
+            std::future::pending::<()>().await;
+        }
+        Ok(())
     }
 }

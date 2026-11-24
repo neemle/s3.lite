@@ -159,6 +159,9 @@ impl ObjectLayer for FaultyObjects {
         if let Some(error) = self.injected("get_object_n_info") {
             return Err(error);
         }
+        if self.injected("get_object_n_info_volume").is_some() {
+            return Err(StorageError::VolumeNotFound.into());
+        }
         if self.injected("reader_bogus_size").is_some() {
             // the version is read, but what it says of its stored size cannot be told
             let mut reader = ObjectLayer::get_object_n_info(&*self.inner, ctx, object, request, options).await?;

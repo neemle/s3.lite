@@ -32,18 +32,15 @@ pub async fn new_encrypt_metadata_with(config: HostPorts<'_>, request: SealReque
 pub async fn new_encrypt_reader(cfg: HostPorts<'_>, _ctx: &CancellationToken, content: Box<dyn Read + Send>, request: SealRequest<'_>, metadata: &mut HashMap<String, String>) -> Result<(Box<dyn Read + Send>, crypto::ObjectKey)> {
     let object_encryption_key = new_encrypt_metadata_with(cfg, request, metadata).await?;
 
-    let Ok(reader) = sio::encrypt_reader(
+    // (the key of an object is 32 bytes long, the one length an encrypter takes)
+    sio::encrypt_reader(
         content,
         sio::Config {
             key: object_encryption_key.0[..].to_vec(),
             min_version: sio::VERSION20,
             ..Default::default()
         },
-    ) else {
-        return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey));
-    };
-
-    Ok((reader, object_encryption_key))
+    ).map(|reader| (reader, object_encryption_key))
 }
 
 pub async fn decrypt_object_meta_with(config: HostPorts<'_>, key: &[u8], bucket: &str, object: &str, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
@@ -137,7 +134,7 @@ pub async fn decrypt_blocks_request_r(config: HostPorts<'_>, input_reader: Box<d
     let object_encryption_key = decrypt_object_meta_with(config, &ssec_client_key, &oi.bucket, &oi.name, &oi.user_defined).await?;
     let mut reader = DecryptBlocksReader::new(input_reader, seq_number, part_start, oi.parts.clone(), object_encryption_key);
     let count = reader.parts[reader.part_index].number;
-    reader.build_decrypter(count as i32)?;
+    reader.build_decrypter(count as i32);
     Ok(Box::new(reader))
 }
 

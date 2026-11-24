@@ -133,9 +133,6 @@ pub fn filter_policies(cache: &IamCache, policy_name: &str, bucket_name: &str) -
     let mut policies: Vec<String> = Vec::new();
     let mut to_merge: Vec<policy::Policy> = Vec::new();
     for policy in new_mapped_policy(policy_name).to_slice() {
-        if policy.is_empty() {
-            continue;
-        }
         let Some(policy_doc) = cache.iam_policy_docs_map.get(&policy) else {
             continue;
         };
