@@ -47,14 +47,19 @@ impl RemoteS3 {
 
 /// Every later call of the method whose path contains the text is answered with the error.
     pub fn fail_always(&self, method: &'static str, path_contains: &'static str, status: u16, code: &'static str) {
-        self.state.lock().injected.push(Injected { method, path_contains, query: "", status, code });
+        self.state.lock().injected.push(Injected { method, path_contains, query: "", status, code, ready: false });
     }
 
 /// The same for the calls that carry the query parameter (the part uploads and the completion of an upload have `uploadId`);
     /// the failure is the status and the code of the answer.
     #[allow(dead_code)]
     pub fn fail_always_with_query(&self, method: &'static str, path_contains: &'static str, query: &'static str, (status, code): (u16, &'static str)) {
-        self.state.lock().injected.push(Injected { method, path_contains, query, status, code });
+        self.state.lock().injected.push(Injected { method, path_contains, query, status, code, ready: false });
+    }
+
+/// The same failure of a call of the method, with the header that tells that the target is ready for a delete marker.
+    pub fn fail_always_ready(&self, method: &'static str, path_contains: &'static str, status: u16, code: &'static str) {
+        self.state.lock().injected.push(Injected { method, path_contains, query: "", status, code, ready: true });
     }
 
 pub fn clear_failures(&self) {

@@ -7,4 +7,6 @@ pub(super) struct Injected {
     pub(super) query: &'static str,
     pub(super) status: u16,
     pub(super) code: &'static str,
+    /// The answer carries the header with which a target tells that it is ready for the replication of a delete marker.
+    pub(super) ready: bool,
 }

@@ -60,3 +60,6 @@ impl ReplicationWorkerOperation for DeletedObjectReplicationInfo {
         self
     }
 }
+
+#[cfg(test)]
+mod tests;

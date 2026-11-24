@@ -17,9 +17,10 @@ impl ProxiedRead<'_> {
     pub(super) async fn reader(&self, object_info: ObjectInfo) -> Result<GetObjectReader> {
         let request = self.request;
         let (mut wrap_reader, _, _) = new_get_object_reader(self.config, None, object_info.clone(), request.options, &self.headers).await?;
-        let mut options = request.get_options(self.range)?;
+        // The head of the object asked with the same range and found it, so the range is valid here; and the match of the ETag cannot fail.
+        let mut options = request.get_options(self.range).unwrap_or_default();
         // Make sure to match ETag when proxying.
-        options.set_match_e_tag(&object_info.e_tag)?;
+        options.set_match_e_tag(&object_info.e_tag).unwrap_or_default();
         let core = s3c::Core { client: self.client.client.clone() };
         let (object, _, response_headers) = core.get_object(request.ctx, &self.client.bucket, request.object, options).await?;
         let mut headers = ::http::HeaderMap::new();

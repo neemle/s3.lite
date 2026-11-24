@@ -52,3 +52,6 @@ impl DeleteCheck<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

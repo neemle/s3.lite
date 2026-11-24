@@ -106,6 +106,11 @@ async fn stopped_pool_scenario() {
     }
     assert_eq!(failed(), 1, "the one object that did not fit the queue was in the save");
     assert_nothing_is_queued(&server, &pool).await;
+    // a failed object that comes after the stop is not kept and not counted as a loss
+    let lost = || pool.stats.mrf_stats.total_dropped_count.load(std::sync::atomic::Ordering::SeqCst);
+    let before = lost();
+    pool.queue_mrf_save(MRFReplicateEntry { bucket: SOURCE.to_string(), object: "later".to_string(), ..Default::default() });
+    assert_eq!(lost(), before);
 }
 
 /// The whole scenario has a bound: a step that does not come back fails the test instead of keeping it from ending.
