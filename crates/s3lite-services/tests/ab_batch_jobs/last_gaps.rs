@@ -103,3 +103,29 @@ async fn the_version_of_a_key_from_before_the_bucket_was_versioned_is_expired_by
     assert!(holds(newest).await);
     assert!(!holds(NULL_VERSION_ID.to_string()).await, "the null version is gone");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_worker_skips_a_job_that_was_canceled_in_the_queue_and_leaves_when_it_is_told_to() {
+    let server = TestServer::start("gaps-worker-kill").await;
+    let pool = pool_of(&server);
+    pool.queue_job(BatchJobRequest { id: "job-canceled".into(), ..Default::default() }).unwrap();
+    pool.canceler("job-canceled", true).unwrap();
+    let worker = {
+        let pool = pool.clone();
+        tokio::spawn(async move { pool.add_worker().await })
+    };
+    // the job is taken from the queue and found canceled; then the worker is told to leave
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    pool.worker_kill_ch.send(()).await.unwrap();
+
+    tokio::time::timeout(std::time::Duration::from_secs(30), worker).await.expect("the worker leaves").unwrap();
+    assert_eq!(owner_state(&pool, "job-canceled").as_deref(), Some("canceled"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_service_account_whose_keys_cannot_make_credentials_is_refused() {
+    let server = TestServer::start("gaps-short-keys").await;
+    let iam = s3lite_services::cmd::iam_system(&server.app.iam);
+    let options = NewServiceAccountOpts { access_key: "ab".into(), secret_key: "short".into(), ..Default::default() };
+    assert!(iam.new_service_account(&Ctx::background(), "rootaccesskey", Vec::new(), options).await.is_err());
+}
