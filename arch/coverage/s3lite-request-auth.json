@@ -6,58 +6,58 @@
   "crates/s3lite-request-auth/src/jwt.rs"
  ],
  "lines": {
-  "covered": 264,
+  "covered": 61,
   "total": 452,
-  "percent": 58.4071,
-  "uncovered": 188
+  "percent": 13.4956,
+  "uncovered": 391
  },
  "functions": {
-  "covered": 55,
+  "covered": 16,
   "total": 94,
-  "percent": 58.5106,
-  "uncovered": 39
+  "percent": 17.0213,
+  "uncovered": 78
  },
  "regions": {
-  "covered": 345,
+  "covered": 76,
   "total": 645,
-  "percent": 53.4884,
-  "uncovered": 300
+  "percent": 11.7829,
+  "uncovered": 569
  },
  "branches": {
-  "covered": 50,
+  "covered": 16,
   "total": 104,
-  "percent": 48.0769,
-  "uncovered": 54
+  "percent": 15.3846,
+  "uncovered": 88
  },
  "files": {
   "crates/s3lite-request-auth/src/auth_handler/auth_head.rs": {
-   "lines": [3, 45],
-   "functions": [1, 10],
-   "regions": [4, 67],
+   "lines": [0, 45],
+   "functions": [0, 10],
+   "regions": [0, 67],
    "branches": [0, 10]
   },
   "crates/s3lite-request-auth/src/auth_handler/authorize_delete.rs": {
-   "lines": [57, 63],
-   "functions": [8, 10],
-   "regions": [85, 97],
-   "branches": [16, 20]
+   "lines": [0, 63],
+   "functions": [0, 10],
+   "regions": [0, 97],
+   "branches": [0, 20]
   },
   "crates/s3lite-request-auth/src/auth_handler/put_caller.rs": {
-   "lines": [27, 27],
-   "functions": [4, 4],
-   "regions": [35, 35],
+   "lines": [0, 27],
+   "functions": [0, 4],
+   "regions": [0, 35],
    "branches": [0, 0]
   },
   "crates/s3lite-request-auth/src/authority.rs": {
-   "lines": [5, 7],
-   "functions": [2, 3],
-   "regions": [6, 8],
+   "lines": [0, 7],
+   "functions": [0, 3],
+   "regions": [0, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-request-auth/src/jwt.rs": {
-   "lines": [7, 76],
-   "functions": [1, 14],
-   "regions": [11, 117],
+   "lines": [0, 76],
+   "functions": [0, 14],
+   "regions": [0, 117],
    "branches": [0, 28]
   },
   "crates/s3lite-request-auth/src/lowered/cmd_auth_handler_auth_head.rs": {
@@ -67,28 +67,28 @@
    "branches": [0, 2]
   },
   "crates/s3lite-request-auth/src/lowered/cmd_auth_handler_authenticate_request.rs": {
-   "lines": [82, 82],
-   "functions": [15, 15],
-   "regions": [104, 104],
-   "branches": [14, 14]
+   "lines": [0, 82],
+   "functions": [0, 15],
+   "regions": [0, 104],
+   "branches": [0, 14]
   },
   "crates/s3lite-request-auth/src/lowered/cmd_sigv4_verify_header.rs": {
-   "lines": [69, 125],
-   "functions": [18, 30],
-   "regions": [85, 183],
-   "branches": [18, 28]
+   "lines": [61, 125],
+   "functions": [16, 30],
+   "regions": [76, 183],
+   "branches": [16, 28]
   },
   "crates/s3lite-request-auth/src/sigv4_verify/region.rs": {
-   "lines": [14, 14],
-   "functions": [6, 6],
-   "regions": [15, 15],
-   "branches": [2, 2]
+   "lines": [0, 14],
+   "functions": [0, 6],
+   "regions": [0, 15],
+   "branches": [0, 2]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

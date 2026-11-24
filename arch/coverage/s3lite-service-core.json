@@ -8,28 +8,28 @@
   "crates/s3lite-service-core/src/cmd/http_stats/part_02_impl_http_stats.rs"
  ],
  "lines": {
-  "covered": 3088,
-  "total": 8340,
-  "percent": 37.0264,
-  "uncovered": 5252
+  "covered": 3005,
+  "total": 8517,
+  "percent": 35.2824,
+  "uncovered": 5512
  },
  "functions": {
-  "covered": 553,
-  "total": 1701,
-  "percent": 32.5103,
-  "uncovered": 1148
+  "covered": 539,
+  "total": 1732,
+  "percent": 31.1201,
+  "uncovered": 1193
  },
  "regions": {
-  "covered": 4351,
-  "total": 11908,
-  "percent": 36.5385,
-  "uncovered": 7557
+  "covered": 4267,
+  "total": 12185,
+  "percent": 35.0185,
+  "uncovered": 7918
  },
  "branches": {
-  "covered": 776,
-  "total": 1756,
-  "percent": 44.1913,
-  "uncovered": 980
+  "covered": 761,
+  "total": 1822,
+  "percent": 41.7673,
+  "uncovered": 1061
  },
  "files": {
   "crates/s3lite-service-core/src/cmd/admin_handler_utils.rs": {
@@ -159,10 +159,10 @@
    "branches": [1, 4]
   },
   "crates/s3lite-service-core/src/cmd/batch_types.rs": {
-   "lines": [76, 88],
-   "functions": [14, 18],
-   "regions": [77, 94],
-   "branches": [12, 12]
+   "lines": [3, 88],
+   "functions": [1, 18],
+   "regions": [4, 94],
+   "branches": [0, 12]
   },
   "crates/s3lite-service-core/src/cmd/bucket_metadata_loading.rs": {
    "lines": [0, 82],
@@ -507,10 +507,10 @@
    "branches": [0, 2]
   },
   "crates/s3lite-service-core/src/cmd/lowered/cmd_object_api_input_checks.rs": {
-   "lines": [17, 111],
-   "functions": [3, 16],
-   "regions": [21, 148],
-   "branches": [5, 28]
+   "lines": [7, 111],
+   "functions": [2, 16],
+   "regions": [10, 148],
+   "branches": [2, 28]
   },
   "crates/s3lite-service-core/src/cmd/lowered/cmd_object_api_options_parse_rfc3339.rs": {
    "lines": [45, 68],
@@ -713,7 +713,7 @@
   "crates/s3lite-service-core/src/cmd/lowered_object_support/cmd_bucket_object_lock_go_zero_time.rs": {
    "lines": [0, 8],
    "functions": [0, 4],
-   "regions": [0, 11],
+   "regions": [0, 14],
    "branches": [0, 0]
   },
   "crates/s3lite-service-core/src/cmd/metacache_peer.rs": {
@@ -771,10 +771,10 @@
    "branches": [0, 10]
   },
   "crates/s3lite-service-core/src/cmd/pools_types/buckets_timeout.rs": {
-   "lines": [21, 122],
-   "functions": [6, 33],
-   "regions": [26, 184],
-   "branches": [3, 12]
+   "lines": [21, 228],
+   "functions": [6, 57],
+   "regions": [26, 345],
+   "branches": [3, 26]
   },
   "crates/s3lite-service-core/src/cmd/pools_types/constants.rs": {
    "lines": [0, 14],
@@ -927,10 +927,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-service-core/src/cmd/request_auth_types.rs": {
-   "lines": [96, 120],
-   "functions": [16, 22],
-   "regions": [161, 196],
-   "branches": [54, 58]
+   "lines": [96, 187],
+   "functions": [16, 28],
+   "regions": [161, 301],
+   "branches": [54, 106]
   },
   "crates/s3lite-service-core/src/cmd/rpc_host.rs": {
    "lines": [0, 33],
@@ -939,10 +939,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-service-core/src/cmd/service.rs": {
-   "lines": [10, 37],
-   "functions": [2, 10],
-   "regions": [14, 47],
-   "branches": [0, 4]
+   "lines": [10, 40],
+   "functions": [2, 11],
+   "regions": [14, 50],
+   "branches": [0, 6]
   },
   "crates/s3lite-service-core/src/cmd/shared_with_handlers/proxy_request.rs": {
    "lines": [0, 62],
@@ -975,9 +975,9 @@
    "branches": [0, 2]
   },
   "crates/s3lite-service-core/src/cmd/site_replication_types/bucket_sr.rs": {
-   "lines": [0, 186],
+   "lines": [0, 187],
    "functions": [0, 29],
-   "regions": [0, 259],
+   "regions": [0, 263],
    "branches": [0, 50]
   },
   "crates/s3lite-service-core/src/cmd/site_replication_types/constants.rs": {
@@ -1085,8 +1085,8 @@
   "crates/s3lite-service-core/src/cmd/utils/err_resp.rs": {
    "lines": [22, 128],
    "functions": [5, 26],
-   "regions": [27, 170],
-   "branches": [2, 16]
+   "regions": [27, 171],
+   "branches": [2, 18]
   },
   "crates/s3lite-service-core/src/cmd/utils/http_transport.rs": {
    "lines": [114, 177],
@@ -1140,7 +1140,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 29,
- "tool": "cargo-llvm-cov --branch -p <crate> --lib (unit tests only)",
- "mode": "pkg-unit",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

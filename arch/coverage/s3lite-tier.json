@@ -3,28 +3,28 @@
  "crate": "s3lite-tier",
  "gate": null,
  "lines": {
-  "covered": 472,
+  "covered": 421,
   "total": 657,
-  "percent": 71.8417,
-  "uncovered": 185
+  "percent": 64.0791,
+  "uncovered": 236
  },
  "functions": {
-  "covered": 82,
+  "covered": 66,
   "total": 136,
-  "percent": 60.2941,
-  "uncovered": 54
+  "percent": 48.5294,
+  "uncovered": 70
  },
  "regions": {
-  "covered": 554,
+  "covered": 498,
   "total": 839,
-  "percent": 66.031,
-  "uncovered": 285
+  "percent": 59.3564,
+  "uncovered": 341
  },
  "branches": {
-  "covered": 103,
+  "covered": 98,
   "total": 138,
-  "percent": 74.6377,
-  "uncovered": 35
+  "percent": 71.0145,
+  "uncovered": 40
  },
  "files": {
   "crates/s3lite-tier/src/lowered/cmd_tier_err_tier_missing_credentials.rs": {
@@ -46,10 +46,10 @@
    "branches": [0, 24]
   },
   "crates/s3lite-tier/src/lowered/cmd_tier_impl_tier_config_mgr/tier_config_mgr_impls.rs": {
-   "lines": [26, 101],
-   "functions": [6, 29],
-   "regions": [26, 149],
-   "branches": [2, 8]
+   "lines": [2, 101],
+   "functions": [1, 29],
+   "regions": [2, 149],
+   "branches": [0, 8]
   },
   "crates/s3lite-tier/src/lowered/cmd_tier_impl_tier_config_mgr/tier_config_mgr_reload.rs": {
    "lines": [0, 8],
@@ -70,10 +70,10 @@
    "branches": [0, 2]
   },
   "crates/s3lite-tier/src/lowered/cmd_warm_backend.rs": {
-   "lines": [15, 30],
-   "functions": [5, 12],
-   "regions": [20, 50],
-   "branches": [2, 4]
+   "lines": [0, 30],
+   "functions": [0, 12],
+   "regions": [0, 50],
+   "branches": [0, 4]
   },
   "crates/s3lite-tier/src/lowered/cmd_warm_backend_azure.rs": {
    "lines": [45, 45],
@@ -106,10 +106,10 @@
    "branches": [26, 26]
   },
   "crates/s3lite-tier/src/tier_sweeper.rs": {
-   "lines": [65, 65],
+   "lines": [64, 65],
    "functions": [7, 7],
-   "regions": [55, 55],
-   "branches": [17, 18]
+   "regions": [54, 55],
+   "branches": [16, 18]
   },
   "crates/s3lite-tier/src/warm_backend_azure.rs": {
    "lines": [10, 10],
@@ -130,16 +130,16 @@
    "branches": [6, 6]
   },
   "crates/s3lite-tier/src/warm_backend_s3.rs": {
-   "lines": [11, 14],
-   "functions": [6, 9],
-   "regions": [11, 20],
+   "lines": [0, 14],
+   "functions": [0, 9],
+   "regions": [0, 20],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

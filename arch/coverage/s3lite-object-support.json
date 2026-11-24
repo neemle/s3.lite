@@ -3,41 +3,41 @@
  "crate": "s3lite-object-support",
  "gate": 100,
  "lines": {
-  "covered": 290,
+  "covered": 171,
   "total": 302,
-  "percent": 96.0265,
-  "uncovered": 12
+  "percent": 56.6225,
+  "uncovered": 131
  },
  "functions": {
-  "covered": 44,
+  "covered": 28,
   "total": 48,
-  "percent": 91.6667,
-  "uncovered": 4
+  "percent": 58.3333,
+  "uncovered": 20
  },
  "regions": {
-  "covered": 411,
+  "covered": 220,
   "total": 452,
-  "percent": 90.9292,
-  "uncovered": 41
+  "percent": 48.6726,
+  "uncovered": 232
  },
  "branches": {
-  "covered": 79,
+  "covered": 42,
   "total": 86,
-  "percent": 91.8605,
-  "uncovered": 7
+  "percent": 48.8372,
+  "uncovered": 44
  },
  "files": {
   "crates/s3lite-object-support/src/object_api_options/opts_put.rs": {
-   "lines": [109, 117],
-   "functions": [15, 19],
-   "regions": [172, 203],
-   "branches": [35, 40]
+   "lines": [0, 117],
+   "functions": [0, 19],
+   "regions": [0, 203],
+   "branches": [0, 40]
   },
   "crates/s3lite-object-support/src/object_api_options/replication_source.rs": {
-   "lines": [10, 10],
-   "functions": [1, 1],
-   "regions": [18, 22],
-   "branches": [2, 2]
+   "lines": [0, 10],
+   "functions": [0, 1],
+   "regions": [0, 22],
+   "branches": [0, 2]
   },
   "crates/s3lite-object-support/src/object_api_utils/compress_options.rs": {
    "lines": [157, 161],
@@ -48,7 +48,7 @@
   "crates/s3lite-object-support/src/object_api_utils/s2_read_closer.rs": {
    "lines": [8, 8],
    "functions": [2, 2],
-   "regions": [10, 10],
+   "regions": [9, 10],
    "branches": [0, 0]
   },
   "crates/s3lite-object-support/src/object_api_utils/sync_get_object_reader.rs": {
@@ -61,7 +61,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 1,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

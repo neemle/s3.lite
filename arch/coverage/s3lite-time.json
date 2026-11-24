@@ -3,35 +3,35 @@
  "crate": "s3lite-time",
  "gate": 100,
  "lines": {
-  "covered": 253,
+  "covered": 0,
   "total": 488,
-  "percent": 51.8443,
-  "uncovered": 235
+  "percent": 0.0,
+  "uncovered": 488
  },
  "functions": {
-  "covered": 58,
+  "covered": 0,
   "total": 86,
-  "percent": 67.4419,
-  "uncovered": 28
+  "percent": 0.0,
+  "uncovered": 86
  },
  "regions": {
-  "covered": 314,
+  "covered": 0,
   "total": 625,
-  "percent": 50.24,
-  "uncovered": 311
+  "percent": 0.0,
+  "uncovered": 625
  },
  "branches": {
-  "covered": 40,
+  "covered": 0,
   "total": 130,
-  "percent": 30.7692,
-  "uncovered": 90
+  "percent": 0.0,
+  "uncovered": 130
  },
  "files": {
   "crates/s3lite-time/src/duration.rs": {
-   "lines": [25, 131],
-   "functions": [8, 22],
-   "regions": [34, 167],
-   "branches": [2, 42]
+   "lines": [0, 131],
+   "functions": [0, 22],
+   "regions": [0, 167],
+   "branches": [0, 42]
   },
   "crates/s3lite-time/src/go_duration.rs": {
    "lines": [0, 8],
@@ -40,28 +40,28 @@
    "branches": [0, 0]
   },
   "crates/s3lite-time/src/go_json.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [7, 7],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-time/src/go_syntax.rs": {
-   "lines": [95, 180],
-   "functions": [11, 15],
-   "regions": [122, 236],
-   "branches": [30, 76]
+   "lines": [0, 180],
+   "functions": [0, 15],
+   "regions": [0, 236],
+   "branches": [0, 76]
   },
   "crates/s3lite-time/src/timestamp.rs": {
-   "lines": [127, 163],
-   "functions": [37, 45],
-   "regions": [151, 203],
-   "branches": [8, 12]
+   "lines": [0, 163],
+   "functions": [0, 45],
+   "regions": [0, 203],
+   "branches": [0, 12]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

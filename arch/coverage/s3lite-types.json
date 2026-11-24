@@ -3,28 +3,28 @@
  "crate": "s3lite-types",
  "gate": 100,
  "lines": {
-  "covered": 12904,
+  "covered": 10824,
   "total": 12953,
-  "percent": 99.6217,
-  "uncovered": 49
+  "percent": 83.5637,
+  "uncovered": 2129
  },
  "functions": {
-  "covered": 2031,
+  "covered": 2010,
   "total": 2040,
-  "percent": 99.5588,
-  "uncovered": 9
+  "percent": 98.5294,
+  "uncovered": 30
  },
  "regions": {
-  "covered": 18279,
+  "covered": 16524,
   "total": 18332,
-  "percent": 99.7109,
-  "uncovered": 53
+  "percent": 90.1375,
+  "uncovered": 1808
  },
  "branches": {
-  "covered": 1892,
+  "covered": 1887,
   "total": 1900,
-  "percent": 99.5789,
-  "uncovered": 8
+  "percent": 99.3158,
+  "uncovered": 13
  },
  "files": {
   "crates/s3lite-types/src/cmd/bucket_options.rs": {
@@ -820,9 +820,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/domain/types/hasher.rs": {
-   "lines": [16, 16],
-   "functions": [4, 4],
-   "regions": [18, 18],
+   "lines": [0, 16],
+   "functions": [0, 4],
+   "regions": [0, 18],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/domain/types/last_minute.rs": {
@@ -838,9 +838,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/api_error.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/api_error_code.rs": {
@@ -850,69 +850,69 @@
    "branches": [0, 4]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_code_map.rs": {
-   "lines": [16, 17],
-   "functions": [2, 2],
-   "regions": [19, 20],
-   "branches": [5, 6]
+   "lines": [0, 17],
+   "functions": [0, 2],
+   "regions": [0, 20],
+   "branches": [0, 6]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table.rs": {
-   "lines": [13, 13],
-   "functions": [1, 1],
-   "regions": [13, 13],
+   "lines": [0, 13],
+   "functions": [0, 1],
+   "regions": [0, 13],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table_from_admin_no_such_quota_configuration.rs": {
-   "lines": [236, 236],
-   "functions": [1, 1],
-   "regions": [197, 197],
+   "lines": [0, 236],
+   "functions": [0, 1],
+   "regions": [0, 197],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table_from_invalid_copy_dest.rs": {
-   "lines": [248, 248],
-   "functions": [1, 1],
-   "regions": [207, 207],
+   "lines": [0, 248],
+   "functions": [0, 1],
+   "regions": [0, 207],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table_from_invalid_file_header_info.rs": {
-   "lines": [248, 248],
-   "functions": [1, 1],
-   "regions": [207, 207],
+   "lines": [0, 248],
+   "functions": [0, 1],
+   "regions": [0, 207],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table_from_lambda_arn_invalid.rs": {
-   "lines": [56, 56],
-   "functions": [1, 1],
-   "regions": [47, 47],
+   "lines": [0, 56],
+   "functions": [0, 1],
+   "regions": [0, 47],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table_from_max_versions_exceeded.rs": {
-   "lines": [248, 248],
-   "functions": [1, 1],
-   "regions": [207, 207],
+   "lines": [0, 248],
+   "functions": [0, 1],
+   "regions": [0, 207],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table_from_no_such_upload.rs": {
-   "lines": [248, 248],
-   "functions": [1, 1],
-   "regions": [207, 207],
+   "lines": [0, 248],
+   "functions": [0, 1],
+   "regions": [0, 207],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table_from_object_restore_already_in_progress.rs": {
-   "lines": [242, 242],
-   "functions": [1, 1],
-   "regions": [202, 202],
+   "lines": [0, 242],
+   "functions": [0, 1],
+   "regions": [0, 202],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table_from_parse_expected_left_paren_value_constructor.rs": {
-   "lines": [248, 248],
-   "functions": [1, 1],
-   "regions": [207, 207],
+   "lines": [0, 248],
+   "functions": [0, 1],
+   "regions": [0, 207],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_errors/error_table_from_request_body_parse.rs": {
-   "lines": [242, 242],
-   "functions": [1, 1],
-   "regions": [204, 204],
+   "lines": [0, 242],
+   "functions": [0, 1],
+   "regions": [0, 204],
    "branches": [0, 0]
   },
   "crates/s3lite-types/src/reloc/api_shapes.rs": {
@@ -1066,9 +1066,9 @@
    "branches": [2, 2]
   },
   "crates/s3lite-types/src/reloc/readers.rs": {
-   "lines": [95, 95],
-   "functions": [15, 15],
-   "regions": [100, 100],
+   "lines": [79, 95],
+   "functions": [11, 15],
+   "regions": [83, 100],
    "branches": [20, 20]
   },
   "crates/s3lite-types/src/reloc/replication/active_worker_stat.rs": {
@@ -1375,7 +1375,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 56,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

@@ -3,22 +3,22 @@
  "crate": "s3lite-tlskit",
  "gate": 100,
  "lines": {
-  "covered": 34,
+  "covered": 0,
   "total": 123,
-  "percent": 27.6423,
-  "uncovered": 89
+  "percent": 0.0,
+  "uncovered": 123
  },
  "functions": {
-  "covered": 5,
+  "covered": 0,
   "total": 23,
-  "percent": 21.7391,
-  "uncovered": 18
+  "percent": 0.0,
+  "uncovered": 23
  },
  "regions": {
-  "covered": 32,
+  "covered": 0,
   "total": 136,
-  "percent": 23.5294,
-  "uncovered": 104
+  "percent": 0.0,
+  "uncovered": 136
  },
  "branches": {
   "covered": 0,
@@ -34,9 +34,9 @@
    "branches": [0, 2]
   },
   "crates/s3lite-tlskit/src/ciphers.rs": {
-   "lines": [31, 31],
-   "functions": [4, 4],
-   "regions": [29, 29],
+   "lines": [0, 31],
+   "functions": [0, 4],
+   "regions": [0, 29],
    "branches": [0, 0]
   },
   "crates/s3lite-tlskit/src/config.rs": {
@@ -46,9 +46,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-tlskit/src/lib.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-tlskit/src/peer.rs": {
@@ -61,7 +61,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

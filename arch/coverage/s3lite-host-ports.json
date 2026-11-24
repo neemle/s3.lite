@@ -3,41 +3,41 @@
  "crate": "s3lite-host-ports",
  "gate": 100,
  "lines": {
-  "covered": 100,
+  "covered": 0,
   "total": 270,
-  "percent": 37.037,
-  "uncovered": 170
+  "percent": 0.0,
+  "uncovered": 270
  },
  "functions": {
-  "covered": 26,
+  "covered": 0,
   "total": 67,
-  "percent": 38.806,
-  "uncovered": 41
+  "percent": 0.0,
+  "uncovered": 67
  },
  "regions": {
-  "covered": 106,
+  "covered": 0,
   "total": 275,
-  "percent": 38.5455,
-  "uncovered": 169
+  "percent": 0.0,
+  "uncovered": 275
  },
  "branches": {
-  "covered": 11,
+  "covered": 0,
   "total": 20,
-  "percent": 55.0,
-  "uncovered": 9
+  "percent": 0.0,
+  "uncovered": 20
  },
  "files": {
   "crates/s3lite-host-ports/src/access.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-host-ports/src/api_config.rs": {
-   "lines": [75, 141],
-   "functions": [17, 34],
-   "regions": [81, 149],
-   "branches": [11, 20]
+   "lines": [0, 141],
+   "functions": [0, 34],
+   "regions": [0, 149],
+   "branches": [0, 20]
   },
   "crates/s3lite-host-ports/src/bed.rs": {
    "lines": [0, 46],
@@ -46,9 +46,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-host-ports/src/config_dir.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-host-ports/src/host.rs": {
@@ -58,22 +58,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-host-ports/src/hub_any.rs": {
-   "lines": [16, 17],
-   "functions": [6, 7],
-   "regions": [16, 17],
+   "lines": [0, 17],
+   "functions": [0, 7],
+   "regions": [0, 17],
    "branches": [0, 0]
   },
   "crates/s3lite-host-ports/src/plain.rs": {
-   "lines": [3, 57],
-   "functions": [1, 19],
-   "regions": [3, 57],
+   "lines": [0, 57],
+   "functions": [0, 19],
+   "regions": [0, 57],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

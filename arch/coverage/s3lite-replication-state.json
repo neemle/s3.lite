@@ -3,34 +3,34 @@
  "crate": "s3lite-replication-state",
  "gate": null,
  "lines": {
-  "covered": 815,
+  "covered": 390,
   "total": 1194,
-  "percent": 68.258,
-  "uncovered": 379
+  "percent": 32.6633,
+  "uncovered": 804
  },
  "functions": {
-  "covered": 141,
+  "covered": 59,
   "total": 199,
-  "percent": 70.8543,
-  "uncovered": 58
+  "percent": 29.6482,
+  "uncovered": 140
  },
  "regions": {
-  "covered": 1023,
+  "covered": 472,
   "total": 1523,
-  "percent": 67.1701,
-  "uncovered": 500
+  "percent": 30.9915,
+  "uncovered": 1051
  },
  "branches": {
-  "covered": 115,
+  "covered": 61,
   "total": 204,
-  "percent": 56.3725,
-  "uncovered": 89
+  "percent": 29.902,
+  "uncovered": 143
  },
  "files": {
   "crates/s3lite-replication-state/src/bucket_replication_metrics/active_worker_stat_update.rs": {
-   "lines": [5, 5],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [0, 5],
+   "functions": [0, 2],
+   "regions": [0, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-replication-state/src/bucket_replication_metrics/in_queue_stats.rs": {
@@ -76,21 +76,21 @@
    "branches": [0, 0]
   },
   "crates/s3lite-replication-state/src/bucket_replication_stats/replication_stats.rs": {
-   "lines": [75, 124],
-   "functions": [17, 21],
-   "regions": [86, 135],
-   "branches": [9, 12]
+   "lines": [0, 124],
+   "functions": [0, 21],
+   "regions": [0, 135],
+   "branches": [0, 12]
   },
   "crates/s3lite-replication-state/src/bucket_replication_stats/replication_stats_construction.rs": {
-   "lines": [49, 49],
-   "functions": [7, 7],
-   "regions": [73, 75],
+   "lines": [15, 49],
+   "functions": [2, 7],
+   "regions": [28, 75],
    "branches": [2, 2]
   },
   "crates/s3lite-replication-state/src/bucket_replication_stats/replication_stats_get_merge.rs": {
-   "lines": [19, 123],
-   "functions": [3, 17],
-   "regions": [29, 158],
+   "lines": [0, 123],
+   "functions": [0, 17],
+   "regions": [0, 158],
    "branches": [0, 6]
   },
   "crates/s3lite-replication-state/src/bucket_replication_stats/replication_totals.rs": {
@@ -100,28 +100,28 @@
    "branches": [0, 0]
   },
   "crates/s3lite-replication-state/src/bucket_targets/bucket_target_sys.rs": {
-   "lines": [29, 30],
-   "functions": [6, 6],
-   "regions": [35, 36],
+   "lines": [26, 30],
+   "functions": [5, 6],
+   "regions": [32, 36],
    "branches": [5, 6]
   },
   "crates/s3lite-replication-state/src/bucket_targets/bucket_target_sys_check_list.rs": {
-   "lines": [171, 194],
-   "functions": [27, 28],
-   "regions": [231, 268],
-   "branches": [32, 46]
+   "lines": [111, 194],
+   "functions": [18, 28],
+   "regions": [142, 268],
+   "branches": [22, 46]
   },
   "crates/s3lite-replication-state/src/bucket_targets/bucket_target_sys_get_update.rs": {
-   "lines": [72, 102],
-   "functions": [6, 8],
-   "regions": [73, 121],
-   "branches": [14, 32]
+   "lines": [18, 102],
+   "functions": [3, 8],
+   "regions": [19, 121],
+   "branches": [7, 32]
   },
   "crates/s3lite-replication-state/src/bucket_targets/bucket_target_sys_mark_get.rs": {
-   "lines": [93, 126],
-   "functions": [18, 20],
-   "regions": [120, 164],
-   "branches": [17, 48]
+   "lines": [0, 126],
+   "functions": [0, 20],
+   "regions": [0, 164],
+   "branches": [0, 48]
   },
   "crates/s3lite-replication-state/src/bucket_targets/health_client.rs": {
    "lines": [13, 13],
@@ -136,34 +136,34 @@
    "branches": [3, 4]
   },
   "crates/s3lite-replication-state/src/replication_destination_validation.rs": {
-   "lines": [41, 99],
-   "functions": [9, 20],
-   "regions": [64, 150],
-   "branches": [11, 26]
+   "lines": [0, 99],
+   "functions": [0, 20],
+   "regions": [0, 150],
+   "branches": [0, 26]
   },
   "crates/s3lite-replication-state/src/replication_state_ports/bucket_targets_impl.rs": {
-   "lines": [18, 48],
-   "functions": [7, 17],
-   "regions": [25, 70],
+   "lines": [0, 48],
+   "functions": [0, 17],
+   "regions": [0, 70],
    "branches": [0, 0]
   },
   "crates/s3lite-replication-state/src/replication_state_ports/replication_stats_impl.rs": {
-   "lines": [9, 38],
-   "functions": [3, 14],
-   "regions": [15, 47],
+   "lines": [0, 38],
+   "functions": [0, 14],
+   "regions": [0, 47],
    "branches": [0, 0]
   },
   "crates/s3lite-replication-state/src/replication_state_slots.rs": {
-   "lines": [14, 15],
-   "functions": [5, 6],
-   "regions": [15, 16],
+   "lines": [0, 15],
+   "functions": [0, 6],
+   "regions": [0, 16],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 8,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

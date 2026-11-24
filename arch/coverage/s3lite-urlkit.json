@@ -3,41 +3,41 @@
  "crate": "s3lite-urlkit",
  "gate": 100,
  "lines": {
-  "covered": 262,
+  "covered": 0,
   "total": 366,
-  "percent": 71.5847,
-  "uncovered": 104
+  "percent": 0.0,
+  "uncovered": 366
  },
  "functions": {
-  "covered": 52,
+  "covered": 0,
   "total": 76,
-  "percent": 68.4211,
-  "uncovered": 24
+  "percent": 0.0,
+  "uncovered": 76
  },
  "regions": {
-  "covered": 372,
+  "covered": 0,
   "total": 549,
-  "percent": 67.7596,
-  "uncovered": 177
+  "percent": 0.0,
+  "uncovered": 549
  },
  "branches": {
-  "covered": 89,
+  "covered": 0,
   "total": 158,
-  "percent": 56.3291,
-  "uncovered": 69
+  "percent": 0.0,
+  "uncovered": 158
  },
  "files": {
   "crates/s3lite-urlkit/src/escape.rs": {
-   "lines": [61, 75],
-   "functions": [12, 15],
-   "regions": [88, 117],
-   "branches": [17, 30]
+   "lines": [0, 75],
+   "functions": [0, 15],
+   "regions": [0, 117],
+   "branches": [0, 30]
   },
   "crates/s3lite-urlkit/src/url/url.rs": {
-   "lines": [54, 89],
-   "functions": [10, 15],
-   "regions": [78, 137],
-   "branches": [27, 60]
+   "lines": [0, 89],
+   "functions": [0, 15],
+   "regions": [0, 137],
+   "branches": [0, 60]
   },
   "crates/s3lite-urlkit/src/url/userinfo.rs": {
    "lines": [0, 6],
@@ -46,22 +46,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-urlkit/src/url/valid_parse.rs": {
-   "lines": [117, 137],
-   "functions": [22, 28],
-   "regions": [172, 213],
-   "branches": [44, 66]
+   "lines": [0, 137],
+   "functions": [0, 28],
+   "regions": [0, 213],
+   "branches": [0, 66]
   },
   "crates/s3lite-urlkit/src/values.rs": {
-   "lines": [30, 59],
-   "functions": [8, 17],
-   "regions": [34, 71],
-   "branches": [1, 2]
+   "lines": [0, 59],
+   "functions": [0, 17],
+   "regions": [0, 71],
+   "branches": [0, 2]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

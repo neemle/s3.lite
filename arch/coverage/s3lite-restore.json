@@ -3,41 +3,41 @@
  "crate": "s3lite-restore",
  "gate": 100,
  "lines": {
-  "covered": 351,
+  "covered": 85,
   "total": 494,
-  "percent": 71.0526,
-  "uncovered": 143
+  "percent": 17.2065,
+  "uncovered": 409
  },
  "functions": {
-  "covered": 65,
+  "covered": 15,
   "total": 90,
-  "percent": 72.2222,
-  "uncovered": 25
+  "percent": 16.6667,
+  "uncovered": 75
  },
  "regions": {
-  "covered": 543,
+  "covered": 123,
   "total": 787,
-  "percent": 68.9962,
-  "uncovered": 244
+  "percent": 15.629,
+  "uncovered": 664
  },
  "branches": {
-  "covered": 76,
+  "covered": 56,
   "total": 114,
-  "percent": 66.6667,
-  "uncovered": 38
+  "percent": 49.1228,
+  "uncovered": 58
  },
  "files": {
   "crates/s3lite-restore/src/restore_stage/erasure_objects_restore_stage1.rs": {
-   "lines": [7, 10],
-   "functions": [2, 3],
-   "regions": [14, 21],
+   "lines": [0, 10],
+   "functions": [0, 3],
+   "regions": [0, 21],
    "branches": [0, 0]
   },
   "crates/s3lite-restore/src/restore_stage/erasure_objects_restore_stage2.rs": {
-   "lines": [91, 100],
-   "functions": [17, 18],
-   "regions": [147, 169],
-   "branches": [5, 10]
+   "lines": [0, 100],
+   "functions": [0, 18],
+   "regions": [0, 169],
+   "branches": [0, 10]
   },
   "crates/s3lite-restore/src/restore_stage/erasure_objects_restore_stage3.rs": {
    "lines": [0, 73],
@@ -46,22 +46,22 @@
    "branches": [0, 12]
   },
   "crates/s3lite-restore/src/restore_stage/erasure_objects_restore_stage4.rs": {
-   "lines": [18, 32],
-   "functions": [4, 4],
-   "regions": [32, 53],
-   "branches": [1, 4]
+   "lines": [0, 32],
+   "functions": [0, 4],
+   "regions": [0, 53],
+   "branches": [0, 4]
   },
   "crates/s3lite-restore/src/restore_stage/publish_plan.rs": {
-   "lines": [14, 16],
-   "functions": [1, 1],
-   "regions": [22, 24],
-   "branches": [3, 6]
+   "lines": [0, 16],
+   "functions": [0, 1],
+   "regions": [0, 24],
+   "branches": [0, 6]
   },
   "crates/s3lite-restore/src/restore_stage/restore_owner.rs": {
-   "lines": [98, 107],
-   "functions": [21, 22],
-   "regions": [144, 156],
-   "branches": [54, 58]
+   "lines": [72, 107],
+   "functions": [13, 22],
+   "regions": [109, 156],
+   "branches": [52, 58]
   },
   "crates/s3lite-restore/src/restore_stage/restore_publication.rs": {
    "lines": [13, 37],
@@ -70,22 +70,22 @@
    "branches": [4, 6]
   },
   "crates/s3lite-restore/src/restore_stage/restore_stage.rs": {
-   "lines": [15, 16],
-   "functions": [1, 1],
-   "regions": [13, 14],
-   "branches": [1, 2]
+   "lines": [0, 16],
+   "functions": [0, 1],
+   "regions": [0, 14],
+   "branches": [0, 2]
   },
   "crates/s3lite-restore/src/restore_stage/stage_plan.rs": {
-   "lines": [95, 103],
-   "functions": [17, 19],
-   "regions": [157, 181],
-   "branches": [8, 16]
+   "lines": [0, 103],
+   "functions": [0, 19],
+   "regions": [0, 181],
+   "branches": [0, 16]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

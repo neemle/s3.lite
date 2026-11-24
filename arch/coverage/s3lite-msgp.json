@@ -3,65 +3,65 @@
  "crate": "s3lite-msgp",
  "gate": 100,
  "lines": {
-  "covered": 742,
+  "covered": 0,
   "total": 947,
-  "percent": 78.3527,
-  "uncovered": 205
+  "percent": 0.0,
+  "uncovered": 947
  },
  "functions": {
-  "covered": 117,
+  "covered": 0,
   "total": 154,
-  "percent": 75.974,
-  "uncovered": 37
+  "percent": 0.0,
+  "uncovered": 154
  },
  "regions": {
-  "covered": 959,
+  "covered": 0,
   "total": 1229,
-  "percent": 78.0309,
-  "uncovered": 270
+  "percent": 0.0,
+  "uncovered": 1229
  },
  "branches": {
-  "covered": 83,
+  "covered": 0,
   "total": 96,
-  "percent": 86.4583,
-  "uncovered": 13
+  "percent": 0.0,
+  "uncovered": 96
  },
  "files": {
   "crates/s3lite-msgp/src/append.rs": {
-   "lines": [120, 141],
-   "functions": [20, 22],
-   "regions": [143, 174],
-   "branches": [30, 32]
+   "lines": [0, 141],
+   "functions": [0, 22],
+   "regions": [0, 174],
+   "branches": [0, 32]
   },
   "crates/s3lite-msgp/src/codec_helpers/append_read.rs": {
-   "lines": [137, 189],
-   "functions": [13, 19],
-   "regions": [144, 192],
-   "branches": [8, 8]
+   "lines": [0, 189],
+   "functions": [0, 19],
+   "regions": [0, 192],
+   "branches": [0, 8]
   },
   "crates/s3lite-msgp/src/codec_helpers/from_wire.rs": {
-   "lines": [18, 18],
-   "functions": [6, 6],
-   "regions": [19, 19],
+   "lines": [0, 18],
+   "functions": [0, 6],
+   "regions": [0, 19],
    "branches": [0, 0]
   },
   "crates/s3lite-msgp/src/codec_helpers/map_slot.rs": {
-   "lines": [6, 9],
-   "functions": [2, 3],
-   "regions": [8, 12],
+   "lines": [0, 9],
+   "functions": [0, 3],
+   "regions": [0, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-msgp/src/codec_helpers/mod.rs": {
-   "lines": [7, 8],
-   "functions": [2, 2],
-   "regions": [7, 8],
+   "lines": [0, 8],
+   "functions": [0, 2],
+   "regions": [0, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-msgp/src/codec_helpers/read_option.rs": {
-   "lines": [84, 116],
-   "functions": [10, 13],
-   "regions": [86, 116],
-   "branches": [6, 6]
+   "lines": [0, 116],
+   "functions": [0, 13],
+   "regions": [0, 116],
+   "branches": [0, 6]
   },
   "crates/s3lite-msgp/src/codec_helpers/set_slot.rs": {
    "lines": [0, 6],
@@ -70,34 +70,34 @@
    "branches": [0, 0]
   },
   "crates/s3lite-msgp/src/error.rs": {
-   "lines": [40, 71],
-   "functions": [9, 17],
-   "regions": [54, 97],
-   "branches": [2, 2]
+   "lines": [0, 71],
+   "functions": [0, 17],
+   "regions": [0, 97],
+   "branches": [0, 2]
   },
   "crates/s3lite-msgp/src/go.rs": {
-   "lines": [85, 116],
-   "functions": [15, 24],
-   "regions": [91, 122],
-   "branches": [13, 16]
+   "lines": [0, 116],
+   "functions": [0, 24],
+   "regions": [0, 122],
+   "branches": [0, 16]
   },
   "crates/s3lite-msgp/src/read/read_bytes.rs": {
-   "lines": [153, 167],
-   "functions": [24, 27],
-   "regions": [265, 300],
-   "branches": [19, 24]
+   "lines": [0, 167],
+   "functions": [0, 27],
+   "regions": [0, 300],
+   "branches": [0, 24]
   },
   "crates/s3lite-msgp/src/read/read_uint_bytes.rs": {
-   "lines": [92, 106],
-   "functions": [16, 19],
-   "regions": [142, 183],
-   "branches": [5, 8]
+   "lines": [0, 106],
+   "functions": [0, 19],
+   "regions": [0, 183],
+   "branches": [0, 8]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

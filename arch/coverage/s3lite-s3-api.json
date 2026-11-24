@@ -3,10 +3,10 @@
  "crate": "s3lite-s3-api",
  "gate": null,
  "lines": {
-  "covered": 7221,
+  "covered": 7220,
   "total": 7412,
-  "percent": 97.4231,
-  "uncovered": 191
+  "percent": 97.4096,
+  "uncovered": 192
  },
  "functions": {
   "covered": 1454,
@@ -15,16 +15,16 @@
   "uncovered": 63
  },
  "regions": {
-  "covered": 10820,
+  "covered": 10817,
   "total": 11254,
-  "percent": 96.1436,
-  "uncovered": 434
+  "percent": 96.1169,
+  "uncovered": 437
  },
  "branches": {
-  "covered": 1289,
+  "covered": 1287,
   "total": 1494,
-  "percent": 86.2784,
-  "uncovered": 205
+  "percent": 86.1446,
+  "uncovered": 207
  },
  "files": {
   "crates/s3lite-s3-api/src/access.rs": {
@@ -256,10 +256,10 @@
    "branches": [28, 34]
   },
   "crates/s3lite-s3-api/src/envelope.rs": {
-   "lines": [67, 67],
+   "lines": [66, 67],
    "functions": [12, 12],
-   "regions": [109, 109],
-   "branches": [10, 10]
+   "regions": [106, 109],
+   "branches": [9, 10]
   },
   "crates/s3lite-s3-api/src/errdoc.rs": {
    "lines": [65, 65],
@@ -547,7 +547,7 @@
    "lines": [37, 38],
    "functions": [7, 7],
    "regions": [60, 61],
-   "branches": [7, 8]
+   "branches": [6, 8]
   },
   "crates/s3lite-s3-api/src/trace.rs": {
    "lines": [72, 74],
@@ -571,7 +571,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 15,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
- "mode": "pkg-workspace-tests",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }
