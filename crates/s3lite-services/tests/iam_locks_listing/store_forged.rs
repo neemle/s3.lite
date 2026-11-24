@@ -325,6 +325,20 @@ async fn accounts_in_the_cache_that_the_parents_of_credentials_cannot_be_told_fr
     for (name, identity) in variants {
         cache.write().iam_users_map.insert(format!("forged-{name}"), identity);
     }
+    // accounts the cache holds with their session tokens: one of the root user, one with a token nobody can read, a temporary
+    // credential without a parent and one of the parent whose mapping the directory of the temporary users holds
+    let (root_account, _) = iam.new_service_account(&ctx, crate::server::ROOT_ACCESS_KEY, Vec::new(), NewServiceAccountOpts { access_key: "forged-root-svc".into(), secret_key: "forged-root-svc-secret".into(), ..Default::default() }).await.unwrap();
+    let mut unreadable = root_account.clone();
+    unreadable.access_key = "forged-unreadable-svc".to_string();
+    unreadable.session_token = "not-a-token".to_string();
+    let mut orphan = crate::scenarios::temporary_credentials("alice", &[]);
+    orphan.parent_user = String::new();
+    let mut virtual_child = crate::scenarios::temporary_credentials("cn=virtual", &[]);
+    virtual_child.access_key = "forged-virtual-child".to_string();
+    for credentials in [root_account, unreadable, orphan.clone(), virtual_child] {
+        cache.write().iam_users_map.insert(credentials.access_key.clone(), UserIdentity { credentials, ..Default::default() });
+    }
+    cache.write().iam_user_policy_map.insert("alice-twin".to_string(), new_mapped_policy("read-data"));
     let parents = store.get_all_parent_users();
     assert!(parents.contains_key("alice"));
     assert!(!parents.contains_key(crate::server::ROOT_ACCESS_KEY));
@@ -357,6 +371,8 @@ async fn a_member_that_was_revoked_after_it_was_granted_is_no_member_of_the_grou
     // an older deletion by another site: the user was changed after it, so it stays and the deletion is a boundary
     let event = ctx_at(granted + Duration::from_millis(20));
     iam.delete_user(&event, "dora", false).await.unwrap();
+    // the same deletion as a batch of users: the retained boundary is no failure of the batch
+    iam.store().delete_users(&event, names(&["dora"])).await.unwrap();
     assert!(iam.get_user(&ctx, "dora").await.1);
     let description = iam.get_group_description("bounded").await.unwrap();
     assert!(!description.members.contains(&"dora".to_string()), "granted before the boundary: {:?}", description.members);
