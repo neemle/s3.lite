@@ -108,3 +108,25 @@ async fn a_heal_run_and_a_run_after_a_failed_one_send_what_the_target_lacks() {
     let state = pool.resyncer.status_map.lock().get(SOURCE).and_then(|status| status.targets_map.get(&replication.arn)).cloned().expect("a status");
     assert_eq!(state.resync_id, "after-failure");
 }
+
+fn rules_naming(arn: &str) -> String {
+    format!(
+        "<ReplicationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Rule><ID>r</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>{arn}</Bucket></Destination></Rule></ReplicationConfiguration>"
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_run_for_a_target_the_configuration_names_but_nobody_holds_ends_without_work() {
+    let replication = Replication::start("resync-run-broken").await;
+    let (ctx, objects) = (Ctx::background(), replication.server.objects());
+    let pool = pool_of(&replication).await;
+    let metadata = replication.server.app.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system");
+    let unheld = "arn:minio:replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst";
+    replication.server.make_bucket("orphan").await;
+    metadata.update(&ctx, "orphan", "replication.xml", rules_naming(unheld).into_bytes()).await.expect("stored as it is");
+    for (bucket, arn) in [("orphan", unheld)] {
+        let run = options(bucket, arn, "broken");
+        announce(&pool, &run, RESYNC_PENDING, "");
+        pool.resyncer.resync_bucket(&ctx, objects.clone(), false, run).await;
+    }
+}
