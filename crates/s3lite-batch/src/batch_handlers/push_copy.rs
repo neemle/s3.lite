@@ -9,6 +9,7 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::batch_handlers::replication_run::ReplicationEnv;
 use crate::batch_handlers::batch_object::authorize_all;
 use crate::batch_handlers::batch_spawn::batch_replication_opts;
+use crate::chain::continue_with;
 
 // The copy of one version from a bucket of this cluster to the remote target.
 pub(super) struct PushCopy<'a> {
@@ -98,15 +99,20 @@ pub(super) async fn send(&self, reader: &mut GetObjectReader) -> Result<()> {
         // Authorize the version as it is read, with the metadata of all its
         // copies.
         let at = ObjRef { bucket: &self.replication.source.bucket, object: &self.source.name };
-        let logical = batch_authoritative_read(app.infra.pools.clone().as_deref().map(|pools| pools as &dyn BatchRotatePools), ctx, at, opened.clone()).await?;
+        let logical = batch_authoritative_read(app.infra.pools.clone().as_deref().map(|pools| pools as &dyn BatchRotatePools), ctx, at, opened.clone()).await;
         // What is sent comes from the opened copy; both it and the version as
         // all copies describe it must be authorized.
-        let mut requests = self.replication.push_authz_requests(&opened);
-        requests.extend(self.replication.push_authz_requests(&logical));
-        authorize_all(&self.principal, requests).await?;
+        let requests = logical.map(|logical| {
+            let mut requests = self.replication.push_authz_requests(&opened);
+            requests.extend(self.replication.push_authz_requests(&logical));
+            requests
+        });
+        continue_with(requests, |requests| authorize_all(&self.principal, requests)).await?;
 
-        let size = opened.get_actual_size()?;
-        let (mut options, is_multipart) = batch_replication_opts(app.host_ports(), ctx, &opened).await?;
+        // (The size of a version that was just authorized is read from its own metadata.)
+        let opened_ref = &opened;
+        let planned = continue_with(opened.get_actual_size(), |size| async move { batch_replication_opts(app.host_ports(), ctx, opened_ref).await.map(|(options, is_multipart)| (size, options, is_multipart)) }).await;
+        let (size, mut options, is_multipart) = planned?;
         if self.replication.involves_s3() {
             options.internal = s3c::AdvancedPutOptions::default();
         }

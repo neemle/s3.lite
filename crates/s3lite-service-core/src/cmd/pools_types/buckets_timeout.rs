@@ -83,10 +83,12 @@ pub async fn list_deleted_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn Sto
             }
         };
         for vol_name in &vols_info {
-            if let Ok(mut vi) = disk.stat_vol(ctx, (path_join(&[sys_dirs.meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, vol_name])).to_string()).await {
+            // (A volume that cannot be stat'ed is not listed as deleted.)
+            let stat = disk.stat_vol(ctx, (path_join(&[sys_dirs.meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, vol_name])).to_string()).await;
+            let _ = stat.map(|mut vi| {
                 vi.name = vol_name.strip_suffix(SLASH_SEPARATOR).unwrap_or(vol_name).to_string();
                 del_buckets.insert(vol_name.clone(), vi);
-            }
+            });
         }
         None
     });

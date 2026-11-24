@@ -2,7 +2,7 @@ use crate::prelude::Result;
 use crate::{
     AppState, BATCH_EXPIRE_NAME, BATCH_KEY_ROTATION_NAME, BatchError, BatchJobExpire,
     BatchJobKeyRotateV1, BatchJobReplicateV1, BatchJobSubmitter, ConfigError, ObjectLayer,
-    RequestError, admin_types, delete_config, is_err_object_not_found, read_config,
+    RequestError, admin_types, delete_config, read_config,
     save_config,
 };
 use std::sync::Arc;
@@ -138,7 +138,7 @@ pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, name: &str) -> Re
         let mut job = match read_config(ctx, &api, name).await {
             Ok(job) => job,
             Err(error) => {
-                if s3lite_errkit::has(&error, &ConfigError::NotFound) || is_err_object_not_found(&error) {
+                if s3lite_errkit::has(&error, &ConfigError::NotFound) {
                     return Err(BatchError::NoSuchJob.into());
                 }
                 return Err(error);

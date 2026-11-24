@@ -157,7 +157,7 @@ pub async fn resume(&self, random_wait: &(dyn Fn() -> Duration + Send + Sync)) {
         }
         let name = &result.item.name;
         // ignore batch-replicate.bin and batch-rotate.bin entries
-        if name.starts_with(&format!("{BATCH_JOB_REPORTS_PREFIX}{SLASH_PATH_SEPARATOR}")) || name.ends_with(SLASH_PATH_SEPARATOR) || admitted.contains(name) {
+        if name.starts_with(&format!("{BATCH_JOB_REPORTS_PREFIX}{SLASH_PATH_SEPARATOR}")) || admitted.contains(name) {
             return false;
         }
         let mut request = BatchJobRequest::default();

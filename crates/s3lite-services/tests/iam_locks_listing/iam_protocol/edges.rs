@@ -97,6 +97,8 @@ async fn an_item_with_a_boundary_a_stale_revocation_or_a_record_that_cannot_be_r
     let mut group = item_of(SRIAMItem { type_: IAM_GROUP_BOUNDARY_TYPE.into(), updated_at: at.clone(), ..Default::default() });
     group.group_revocation = Some(IamGroupBoundary { group: "broken".into(), before: at.clone() });
     assert!(apply_iam_replication_item(&auth, &ctx, group.clone()).await.is_err());
+    group.group_revocation = Some(IamGroupBoundary { group: String::new(), before: at.clone() });
+    assert!(apply_iam_replication_item(&auth, &ctx, group.clone()).await.is_err(), "a boundary of no group");
     group.group_revocation = Some(IamGroupBoundary { group: "devs".into(), before: zero_time() });
     assert!(apply_iam_replication_item(&auth, &ctx, group).await.is_err(), "a boundary of no time");
 }

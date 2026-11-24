@@ -215,3 +215,35 @@ async fn a_rewrite_that_cannot_get_the_new_key_the_context_or_the_encryption_fai
     server.app.cells.cfg.kms.svc_set(None);
     assert!(rewrite.rewrite(&submitter, "legacy", legacy, -1).await.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_kms_version_that_is_given_a_context_by_the_job_does_not_keep_its_own() {
+    use base64::Engine;
+    let server = TestServer::start("rot-legacy-new-context").await;
+    install_kms(&server);
+    server.make_bucket(BUCKET).await;
+    let before = put_sealed(&server, "kms", &[7u8; 100], &sse_kms_with_context()).await;
+    let (objects, ctx) = (server.objects(), Ctx::background());
+    let mut rotate = rotation(SSEKMS);
+    rotate.encryption.context = base64::engine::general_purpose::STANDARD.encode(r#"{"team":"y"}"#);
+    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, (true, false));
+
+    let mut plan = RewritePlan { destination: rewrite.options_of(""), object: before.duplicate(), pool: -1, encryption: rewrite.new_encryption().await.expect("encryption") };
+    rewrite.carry_over_kms_context(&mut plan).expect("nothing to carry over");
+
+    assert_eq!(plan.encryption.context.0.get("team").map(String::as_str), Some("y"));
+    assert!(!plan.encryption.context.0.contains_key("project"), "the context of the version is replaced");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_version_that_is_not_in_the_bucket_is_not_rewritten() {
+    let server = TestServer::start("rot-rewrite-missing").await;
+    install_kms(&server);
+    server.make_bucket(BUCKET).await;
+    let (objects, ctx, rotate) = (server.objects(), Ctx::background(), rotation(SSES3));
+    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, (false, false));
+
+    let missing = ObjectInfo { name: "never-written".into(), ..Default::default() };
+
+    assert!(rewrite.rewrite(&root_submitter(&server), "never-written", missing, -1).await.is_err());
+}

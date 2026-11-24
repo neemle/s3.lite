@@ -2,7 +2,7 @@ use crate::prelude::Result;
 use crate::{
     BATCH_EXPIRE_NAME, BATCH_KEY_ROTATION_NAME, BatchError, BatchJobInfo, ConfigError,
     ObjectInfo, ObjectLayer, RequestError, SERVER_DEBUG_LOG, admin_types,
-    is_err_object_not_found, read_config, save_config, utc_now,
+    read_config, save_config, utc_now,
 };
 use std::time::Duration;
 use anyhow::anyhow;
@@ -50,7 +50,7 @@ pub async fn load_by_path(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, path: &st
         let data = match read_config(ctx, &api, path).await {
             Ok(data) => data,
             Err(error) => {
-                if s3lite_errkit::has(&error, &ConfigError::NotFound) || is_err_object_not_found(&error) {
+                if s3lite_errkit::has(&error, &ConfigError::NotFound) {
                     return Err(BatchError::NoSuchJob.into());
                 }
                 return Err(error);

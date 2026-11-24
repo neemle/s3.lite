@@ -1,4 +1,4 @@
-use crate::bed::{Bed, client_without_grid, start};
+use crate::bed::{Bed, client_without_grid, host_without_grid, shared_client, start};
 use s3lite_grid::internal::grid;
 use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_rpc_proto::cmd::*;
@@ -210,4 +210,54 @@ async fn a_caller_that_drops_a_metric_stream_stops_its_forwarding() {
     // The forwarding tasks notice the closed channels on their next send and end; nothing is left to assert but that the peer is still served.
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     assert!(bed.client.get_resource_metrics(&ctx()).await.is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_peer_of_a_listing_cache_is_the_remote_node_or_the_local_manager() {
+    let bed = start().await;
+    GET_METACACHE_LISTING_RPC.register_handler(bed.peer(), Arc::new(|options: &mut ListPathOptions| (Metacache { id: "cache-2".to_string(), bucket: options.bucket.clone(), ..Default::default() }, None)), &[]).unwrap();
+    UPDATE_METACACHE_LISTING_RPC.register_handler(bed.peer(), Arc::new(|cache: &mut Metacache| (Metacache { error: format!("updated {}", cache.id), ..cache.clone() }, None)), &[]).unwrap();
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let local = app.infra.metacache();
+
+    let remote = metacache_peer(Some(shared_client(&bed)), &local);
+    let cache = remote.get_metacache_listing(&ctx(), ListPathOptions { bucket: "photos".to_string(), ..Default::default() }).await.expect("the cache of the peer");
+    assert_eq!((cache.id.as_str(), cache.bucket.as_str()), ("cache-2", "photos"));
+    assert_eq!(remote.update_metacache_listing(&ctx(), cache).await.expect("updated").error, "updated cache-2");
+
+    let _local_peer = metacache_peer(None, &local);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_lock_api_of_a_node_that_is_not_this_one_is_a_client_of_its_grid() {
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let host = host_without_grid();
+    let endpoint = s3lite_types::cmd::Endpoint { is_local: false, ..Default::default() };
+
+    let remote = new_lock_api(app, endpoint, host.as_ref(), &app.infra.lock_server);
+
+    assert!(!remote.is_local() && !remote.is_online(), "a client of a grid that is not there is no local locker and not online");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancelled_caller_stops_the_forwarding_of_the_peer_metric_streams_too() {
+    let bed = start().await;
+    let names: Vec<String> = (0..50).map(|number| format!("metric-{number}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let items = metrics(&names);
+    for handler in [&GET_PEER_METRICS_RPC, &GET_PEER_BUCKET_METRICS_RPC] {
+        let items = items.clone();
+        handler.register_handler(bed.peer(), Arc::new(move |_params: &mut grid::MSS| (answer_of(items.clone()), None)), &[]).unwrap();
+    }
+    for bucket in [false, true] {
+        let caller = ctx();
+        let mut receiver = if bucket { bed.client.get_peer_bucket_metrics(&caller).await } else { bed.client.get_peer_metrics(&caller).await }.expect("the metrics of the peer");
+        assert!(receiver.recv().await.is_some());
+        caller.cancel();
+        let mut rest = 0;
+        while receiver.recv().await.is_some() {
+            rest += 1;
+        }
+        assert!(rest < 49, "the forwarding went on after the cancel: {rest}");
+    }
 }
