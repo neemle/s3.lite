@@ -39,7 +39,8 @@ impl ReplicationPool {
         } else {
             (self.get_worker_ch(&ri.bucket, &ri.name, ri.size), None)
         };
-        if channel.is_none() && heal_channel.is_none() {
+        // a heal channel exists only next to the channel of the failed objects, so no channel means none at all
+        if channel.is_none() {
             return;
         }
 

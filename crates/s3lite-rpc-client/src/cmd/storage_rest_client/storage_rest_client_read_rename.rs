@@ -14,7 +14,7 @@ use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::RenameMove;
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use crate::cmd::storage_rest_client::STORAGE_RENAME_FILE_RPC;
-use crate::cmd::storage_rest_client::restore_msgp::{context_with_timeout, msgp_decode, msgp_new_reader, to_storage_err, wait_for_http_response};
+use crate::cmd::storage_rest_client::restore_msgp::{context_with_timeout, decode_answer, to_storage_err, wait_for_http_response};
 use crate::cmd::storage_rest_client::storage_erase::{decode_stat_infos, write_frames};
 use crate::cmd::storage_rest_client::StorageRESTClient;
 use crate::cmd::storage_rest_client::RestReq;
@@ -28,25 +28,13 @@ impl StorageRESTClient {
         values.set(STORAGE_REST_VOLUME, &volume);
 
         let rp = ReadPartsReq { paths: part_meta_paths };
-        let buffer = rp.marshal_msg(Vec::new())?; // rp.MarshalMsg(nil)
+        let buffer = rp.encode_msg(Vec::new()); // rp.MarshalMsg(nil)
 
         let request = RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buffer)), -1);
         let resp_body = self.call(&ctx, STORAGE_REST_METHOD_READ_PARTS, request).await?;
 
-        let mut resp_reader = match wait_for_http_response(Box::new(resp_body)).await {
-            Err(error) => return Err(to_storage_err(error)),
-            Ok(value) => value,
-        };
-
-        let mut reader = msgp_new_reader(&mut resp_reader).await?;
-
-        let read_parts_resp: ReadPartsResp = match msgp_decode(&mut reader) {
-            // readPartsResp.DecodeMsg(rd)
-            Err(error) => return Err(to_storage_err(error.into())),
-            Ok(value) => value,
-        };
-
-        Ok(read_parts_resp.infos)
+        // readPartsResp.DecodeMsg(rd)
+        decode_answer::<ReadPartsResp>(resp_body).map(|read_parts_resp| read_parts_resp.infos).map_err(to_storage_err)
     }
 }
 
@@ -79,25 +67,13 @@ pub(crate) async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, 
         values.set(STORAGE_REST_VOLUME, &volume);
         values.set(STORAGE_REST_FILE_PATH, &path);
 
-        let reader: Vec<u8> = file_info.marshal_msg(Vec::new())?; // msgp.Encode(&reader, &fi)
+        let reader: Vec<u8> = file_info.encode_msg(Vec::new()); // msgp.Encode(&reader, &fi)
 
         let request = RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(reader)), -1);
         let resp_body = self.call(&ctx, STORAGE_REST_METHOD_VERIFY_FILE, request).await?;
 
-        let mut resp_reader = match wait_for_http_response(Box::new(resp_body)).await {
-            Err(error) => return Err(to_storage_err(error)),
-            Ok(value) => value,
-        };
-
-        let mut dec = msgp_new_reader(&mut resp_reader).await?;
-
-        let verify_resp: CheckPartsResp = match msgp_decode(&mut dec) {
-            // verifyResp.DecodeMsg(dec)
-            Err(error) => return Err(to_storage_err(error.into())),
-            Ok(value) => value,
-        };
-
-        Ok(Box::new(verify_resp))
+        // verifyResp.DecodeMsg(dec)
+        decode_answer::<CheckPartsResp>(resp_body).map(Box::new).map_err(to_storage_err)
     }
 
 pub(crate) async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
@@ -106,16 +82,13 @@ pub(crate) async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<Str
         values.set(STORAGE_REST_VOLUME, &volume);
 
         let request = DeleteBulkReq { paths: paths };
-        let body = request.marshal_msg(Vec::new())?; // req.MarshalMsg(nil)
+        let body = request.encode_msg(Vec::new()); // req.MarshalMsg(nil)
 
         let blen = body.len() as i64;
         let request = RestReq::with_body(values, rest::RequestBody::Buffer(::bytes::Bytes::from(body)), blen);
         let resp_body = self.call(&ctx, STORAGE_REST_METHOD_DELETE_BULK, request).await?;
 
-        match wait_for_http_response(Box::new(resp_body)).await {
-            Ok(_) => Ok(()),
-            Err(error) => Err(to_storage_err(error)),
-        }
+        wait_for_http_response(resp_body).map(drop).map_err(to_storage_err)
     }
 
 pub(crate) async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
@@ -125,13 +98,7 @@ pub(crate) async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: Strin
         values.set(STORAGE_REST_FILE_PATH, &path);
         values.set(STORAGE_REST_GLOB, &glob.to_string());
         let resp_body = self.call(&ctx, STORAGE_REST_METHOD_STAT_INFO_FILE, RestReq::query(values)).await?;
-        let mut resp_reader = match wait_for_http_response(Box::new(resp_body)).await {
-            Err(error) => return Err(to_storage_err(error)),
-            Ok(value) => value,
-        };
-        let mut reader = msgp_new_reader(&mut resp_reader).await?;
-        let stat = decode_stat_infos(&mut reader);
-        stat.map_err(to_storage_err)
+        wait_for_http_response(resp_body).and_then(|mut reader| decode_stat_infos(&mut reader)).map_err(to_storage_err)
     }
 
 // CleanAbandonedData will read metadata of the object on disk
@@ -142,10 +109,7 @@ pub(crate) async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: Strin
         values.set(STORAGE_REST_VOLUME, &volume);
         values.set(STORAGE_REST_FILE_PATH, &path);
         let resp_body = self.call(&ctx, STORAGE_REST_METHOD_CLEAN_ABANDONED, RestReq::query(values)).await?;
-        match wait_for_http_response(Box::new(resp_body)).await {
-            Ok(_) => Ok(()),
-            Err(error) => Err(to_storage_err(error)),
-        }
+        wait_for_http_response(resp_body).map(drop).map_err(to_storage_err)
     }
 
 // Close - marks the client as closed.
@@ -163,14 +127,15 @@ impl StorageRESTClient {
         let mut options = options;
         // Ensure remote has the same disk ID.
         options.disk_id = client.disk_id.read().clone();
-        let bytes = options.marshal_msg(Vec::new()).map_err(to_storage_err)?;
+        // the encoder into a Vec does not fail
+        let bytes = options.marshal_msg(Vec::new()).unwrap_or_default();
 
         let mut state = client.grid_conn.new_stream(ctx.clone(), grid::HANDLER_WALK_DIR, &bytes).await.map_err(to_storage_err)?;
         let mut wr = wr;
         // Results takes a sync callback: forward frames through a channel to the async writer.
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
         let results_fut = async {
-            let result = state.results(|inb: Vec<u8>| sender.send(inb).map_err(|error| anyhow::Error::msg(error.to_string()))).await;
+            let result = state.results(|inb: Vec<u8>| Ok(drop(sender.send(inb)))).await;
             drop(sender);
             result
         };

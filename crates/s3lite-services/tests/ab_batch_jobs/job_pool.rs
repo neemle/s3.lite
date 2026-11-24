@@ -196,3 +196,41 @@ async fn the_reports_of_jobs_that_finished_long_ago_are_removed_with_their_jobs(
     assert!(exists("batch-jobs/recent-done").await && exists("batch-jobs/reports/recent-done/batch-expire.bin").await);
     assert!(exists("batch-jobs/reports/unreadable/batch-expire.bin").await);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn drives_that_cannot_list_leave_the_discovery_incomplete_and_the_cleanup_waiting() {
+    let (server, faults) = TestServer::start_faulty("pool-no-drives").await;
+    server.make_bucket("bucket").await;
+    store_job(&server, "job-a").await;
+    for drive in 0..4 {
+        faults.inject(s3lite_testkit::drive_faults::Rule::failing(s3lite_testkit::drive_faults::Op::DiskInfo, drive));
+    }
+    let pool = pool_of(&server, 0);
+
+    let mut admitted = HashSet::new();
+    assert!(pool.resume_once(&mut admitted).await, "the discovery could not list");
+    assert!(admitted.is_empty());
+
+    let cleaning = {
+        let pool = pool.clone();
+        tokio::spawn(async move { pool.cleanup_reports(&quick()).await })
+    };
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    pool.ctx.cancel();
+    cleaning.await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_job_that_does_not_fit_the_queue_is_paused_and_waits_for_room() {
+    let server = TestServer::start("pool-full").await;
+    let pool = pool_of(&server, 0);
+    for index in 0..10_001 {
+        pool.queue_job(BatchJobRequest { id: format!("job-{index}"), ..Default::default() }).unwrap();
+    }
+    assert_eq!(owner_state(&pool, "job-10000").as_deref(), Some("paused"));
+
+    pool.retry_due(std::time::Instant::now());
+
+    assert_eq!(owner_state(&pool, "job-10000").as_deref(), Some("paused"), "there is no room yet");
+    pool.ctx.cancel();
+}

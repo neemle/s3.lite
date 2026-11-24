@@ -3,4 +3,5 @@
 mod constants;
 mod kms_rotation;
 mod job_its;
+mod rotate_faults;
 

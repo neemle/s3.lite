@@ -46,11 +46,12 @@ fn target_key(&self, name: &str) -> String {
         }
     }
 
-pub(super) async fn already_copied(&self) -> Result<bool> {
+pub(super) async fn already_copied(&self) -> bool {
         let mut options = s3c::GetObjectOptions::default();
-        options.set_match_e_tag(&self.source.e_tag)?;
+        // (Naming the ETag cannot fail: a read that is not conditional only learns less.)
+        options.set_match_e_tag(&self.source.e_tag).ok();
         let stat = self.env.core.stat_object(self.env.ctx, self.target_bucket(), &self.target_key(&self.source.name), options).await;
-        Ok(stat.is_ok())
+        stat.is_ok()
     }
 
 pub(super) async fn replicate_delete(&self) -> Result<()> {

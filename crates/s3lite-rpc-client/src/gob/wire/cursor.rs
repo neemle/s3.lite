@@ -26,7 +26,7 @@ pub(super) fn uint(&mut self) -> Result<u64> {
             return Ok(byte as u64);
         }
         let n = 256 - byte as usize;
-        if n == 0 || n > 8 {
+        if n > 8 {
             return Err(anyhow!("gob: encoded unsigned integer out of range"));
         }
         Ok(self.take(n)?.iter().fold(0u64, |accumulator, x| (accumulator << 8) | *x as u64))

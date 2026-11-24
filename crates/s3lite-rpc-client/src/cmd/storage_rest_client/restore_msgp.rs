@@ -12,7 +12,6 @@ use crate::prelude::Result;
 use s3lite_errkit::WireCode;
 use std::time::Duration;
 use parking_lot::Mutex;
-use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 use tokio::sync::mpsc;
@@ -99,9 +98,6 @@ fn restore_transport(text: &str) -> Option<anyhow::Error> {
     if text == grid::MuxProtoError::UnknownHandler.to_string() || text.starts_with(INVALID_HANDLER) {
         return Some(StorageError::InconsistentDisk.into());
     }
-    if text == grid::ERR_DISCONNECTED.to_string() {
-        return Some(StorageError::DiskNotFound.into());
-    }
     restore_grid_sentinel(text)
 }
 
@@ -113,32 +109,20 @@ fn restore_grid_sentinel(text: &str) -> Option<anyhow::Error> {
         .or_else(|| grid::StreamError::from_wire(text).map(anyhow::Error::from))
 }
 
-// waitForHTTPResponse will wait for responses where keepHTTPResponseAlive
-// has been used.
-// The returned reader contains the payload.
-pub(crate) async fn wait_for_http_response(resp_body: Box<dyn AsyncRead + Unpin + Send>) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-    let mut reader = BufReader::new(resp_body);
-    loop {
-        let byte = match reader.read_u8().await {
-            Err(error) => {
-                if error.kind() == std::io::ErrorKind::UnexpectedEof {
-                    return Err(anyhow::anyhow!("EOF")); // io.EOF
-                }
-                return Err(error.into());
-            }
-            Ok(byte) => byte,
-        };
-        // Check if we have a response ready or a filler byte.
-        match byte {
-            0 => return Ok(Box::new(reader)),
-            1 => {
-                let mut error_text = Vec::new();
-                reader.read_to_end(&mut error_text).await?;
-                return Err(anyhow::anyhow!("{}", String::from_utf8_lossy(&error_text)));
-            }
-            32 => continue,
-            _ => return Err(anyhow::anyhow!("unexpected filler byte: {byte}")),
+// waitForHTTPResponse will wait for responses where keepHTTPResponseAlive has been used: filler bytes (32), then
+// 0 and the payload, or 1 and the text of the error. The returned reader is positioned at the payload.
+pub(crate) fn wait_for_http_response(resp_body: StorageRespBody) -> Result<MsgpReader> {
+    let bytes = resp_body.0.into_inner();
+    let filler = bytes.iter().take_while(|byte| **byte == 32).count();
+    match bytes.get(filler) {
+        None => Err(anyhow::anyhow!("EOF")), // io.EOF
+        Some(0) => {
+            let mut reader = std::io::Cursor::new(bytes);
+            reader.set_position(filler as u64 + 1);
+            Ok(reader)
         }
+        Some(1) => Err(anyhow::anyhow!("{}", String::from_utf8_lossy(&bytes[filler + 1..]))),
+        Some(byte) => Err(anyhow::anyhow!("unexpected filler byte: {byte}")),
     }
 }
 
@@ -190,42 +174,30 @@ pub fn msgp_decode_bytes<T: MsgpType>(raw: &[u8]) -> Result<T> {
     Ok(value)
 }
 
-// mspNewReader returns a *Reader that reads from the provided reader.
-// The reader will be buffered.
-// Return with readMsgpReaderPoolPut when done.
-pub(crate) async fn msgp_new_reader(reader: &mut (dyn AsyncRead + Unpin + Send)) -> Result<MsgpReader> {
-    // TODO(port): streaming decode; whole stream is buffered here.
-    let mut buffer = Vec::new();
-    reader.read_to_end(&mut buffer).await?;
-    Ok(std::io::Cursor::new(buffer))
+// The msgp object of a REST answer body (fi.DecodeMsg(dec)).
+pub(super) fn decode_msgp_body<T: MsgpType>(body: StorageRespBody) -> Result<T> {
+    msgp_decode(&mut body.into_reader())
 }
 
-// The msgp object of a REST answer body (fi.DecodeMsg(dec)).
-pub(super) async fn decode_msgp_body<T: MsgpType>(body: &mut (dyn AsyncRead + Unpin + Send)) -> Result<T> {
-    let mut dec = msgp_new_reader(body).await?;
-    let value: T = msgp_decode(&mut dec)?;
-    Ok(value)
+// The msgp object behind the filler bytes of a bulk answer.
+pub(super) fn decode_answer<T: MsgpType>(body: StorageRespBody) -> Result<T> {
+    wait_for_http_response(body).and_then(|mut reader| msgp_decode(&mut reader))
 }
 
 // io.ReadFull(r, buf): how much was read and what stopped it (an early end of the body is an unexpected EOF).
-pub(super) async fn read_full(body: &mut StorageRespBody, buffer: &mut [u8]) -> (usize, Option<anyhow::Error>) {
-    let mut n = 0usize;
-    while n < buffer.len() {
-        match body.read(&mut buffer[n..]).await {
-            Ok(0) => return (n, Some(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into())), // io.EOF / io.ErrUnexpectedEOF
-            Ok(count) => n += count,
-            Err(error) => return (n, Some(error.into())),
-        }
-    }
-    (n, None)
+pub(super) fn read_full(body: StorageRespBody, buffer: &mut [u8]) -> (usize, Option<anyhow::Error>) {
+    let data = body.0.into_inner();
+    let n = data.len().min(buffer.len());
+    buffer[..n].copy_from_slice(&data[..n]);
+    (n, (n < buffer.len()).then(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into())) // io.EOF / io.ErrUnexpectedEOF
 }
 
 // The per-version errors a DeleteVersions answer carries; when it cannot be read, the error of every one of the `n`
 // versions (one failure for all of them, or the decode failure for each).
-pub(super) async fn read_delete_versions_errs(resp_body: StorageRespBody, n: usize) -> std::result::Result<DeleteVersionsErrsResp, Vec<Option<anyhow::Error>>> {
-    let mut decoder = match read_msgp_body(resp_body).await {
+pub(super) fn read_delete_versions_errs(resp_body: StorageRespBody, n: usize) -> std::result::Result<DeleteVersionsErrsResp, Vec<Option<anyhow::Error>>> {
+    let mut decoder = match wait_for_http_response(resp_body) {
         Ok(value) => value,
-        Err(err) => return Err(same_err_for_all(n, err)),
+        Err(err) => return Err(same_err_for_all(n, to_storage_err(err))),
     };
     // dErrResp.DecodeMsg(decoder)
     let d_err_resp: DeleteVersionsErrsResp = match msgp_decode(&mut decoder) {
@@ -236,19 +208,9 @@ pub(super) async fn read_delete_versions_errs(resp_body: StorageRespBody, n: usi
 }
 
 // The versions of a DeleteVersions call as consecutive msgp objects.
-pub(super) fn encode_versions(versions: &[FileInfoVersions]) -> Result<Vec<u8>> {
-    let mut buffer: Vec<u8> = Vec::new();
-    for version in versions {
-        // version.EncodeMsg(encoder)
-        buffer = version.marshal_msg(buffer)?;
-    }
-    Ok(buffer)
-}
-
-// The msgp reader of a bulk answer: the payload behind the keep-alive filler bytes, buffered.
-async fn read_msgp_body(resp_body: StorageRespBody) -> Result<MsgpReader> {
-    let mut reader = wait_for_http_response(Box::new(resp_body)).await.map_err(to_storage_err)?;
-    msgp_new_reader(&mut reader).await.map_err(to_storage_err)
+pub(super) fn encode_versions(versions: &[FileInfoVersions]) -> Vec<u8> {
+    // version.EncodeMsg(encoder): an encoder into a Vec does not fail
+    versions.iter().fold(Vec::new(), |buffer, version| version.encode_msg(buffer))
 }
 
 // sameErrForAll answers every slot of a bulk call with the one failure that hit the whole call.

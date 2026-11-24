@@ -216,3 +216,72 @@ fn a_decoder_with_a_small_limit_refuses_what_is_above_it_and_a_reader_that_fails
     let mut failing_at_once = new_decoder(Broken(0));
     assert!(failing_at_once.decode_value::<Vec<String>>().unwrap_err().to_string().contains("connection broke"));
 }
+
+// Types that refuse to serialize or to deserialize: one named like a Go type (it takes the gob path of the Go types), one that
+// travels in a frame.
+mod refusing {
+    pub struct NetperfNodeResult;
+    pub struct Framed;
+
+    macro_rules! refuse {
+        ($t:ty) => {
+            impl serde::Serialize for $t {
+                fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                    Err(serde::ser::Error::custom("no value"))
+                }
+            }
+            impl<'de> serde::Deserialize<'de> for $t {
+                fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
+                    Err(serde::de::Error::custom("no value"))
+                }
+            }
+        };
+    }
+    refuse!(NetperfNodeResult);
+    refuse!(Framed);
+}
+
+#[test]
+fn a_value_that_cannot_be_serialized_or_deserialized_is_an_error_of_the_gob_layer() {
+    let mut buffer = Vec::new();
+    for error in [new_encoder(&mut buffer).encode_value(&refusing::NetperfNodeResult).unwrap_err(), new_encoder(&mut buffer).encode_value(&refusing::Framed).unwrap_err()] {
+        assert!(error.to_string().starts_with("gob: encode:"), "{error}");
+    }
+    assert!(buffer.is_empty());
+    let stream = encoded(&[netperf()]);
+    let error = new_decoder(Cursor::new(stream)).decode_value::<refusing::NetperfNodeResult>().err().unwrap();
+    assert!(error.to_string().starts_with("gob: decode:"), "{error}");
+}
+
+#[test]
+fn a_reader_that_fails_inside_a_frame_is_an_error_that_is_not_an_end_of_input() {
+    struct HeaderThenFailure(Vec<u8>);
+    impl std::io::Read for HeaderThenFailure {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if self.0.is_empty() {
+                return Err(std::io::Error::other("the connection broke"));
+            }
+            let n = buffer.len().min(self.0.len());
+            buffer[..n].copy_from_slice(&self.0[..n]);
+            self.0.drain(..n);
+            Ok(n)
+        }
+    }
+    let error = new_decoder(HeaderThenFailure(vec![0, 0, 0, 3])).decode_value::<Vec<String>>().unwrap_err();
+    assert!(error.to_string().contains("the connection broke"), "{error}");
+    // for the Go types the first byte of a message is the one that fails
+    let error = new_decoder(HeaderThenFailure(vec![])).decode_value::<admin_types::NetperfNodeResult>().unwrap_err();
+    assert!(error.to_string().contains("the connection broke"), "{error}");
+}
+
+#[test]
+fn basic_values_of_the_other_types_a_struct_may_carry_are_read_and_dropped() {
+    let read = |bytes: &[u8]| new_decoder(Cursor::new(bytes.to_vec())).decode_value::<admin_types::NetperfNodeResult>();
+    // a bool (type id 1) and a float (type id 4) sent alone: the value is no netperf result, the stream is still well formed
+    for id in [2u8, 8] {
+        assert_eq!(serde_json::to_value(read(&gob_message(&[id, 0, 1])).unwrap()).unwrap(), serde_json::to_value(admin_types::NetperfNodeResult::default()).unwrap());
+        assert_eq!(read(&gob_message(&[id, 0])).unwrap_err().to_string(), "unexpected EOF");
+    }
+    // an unsigned number that announces more than eight bytes
+    assert_eq!(read(&gob_message(&[0x80])).unwrap_err().to_string(), "gob: encoded unsigned integer out of range");
+}

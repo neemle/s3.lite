@@ -18,3 +18,6 @@ impl xioutil::IoCloser for SyncReqBody {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

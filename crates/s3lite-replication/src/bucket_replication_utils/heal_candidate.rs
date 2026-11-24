@@ -42,9 +42,8 @@ impl<'a> HealCandidate<'a> {
         let reset_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_RESET}");
         let keys: Vec<String> = self.user_defined.keys().filter(|key| key.eq_ignore_ascii_case(&reset_key)).cloned().collect();
         for key in keys {
-            if let Some(value) = self.user_defined.remove(&key) {
-                self.user_defined.insert(target_reset_header(role_arn), value);
-            }
+            let value = self.user_defined.remove(&key).unwrap_or_default();
+            self.user_defined.insert(target_reset_header(role_arn), value);
         }
     }
 

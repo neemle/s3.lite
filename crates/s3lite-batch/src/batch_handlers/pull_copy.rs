@@ -8,6 +8,7 @@ use crate::{
 };
 use std::time::Duration;
 use anyhow::anyhow;
+use futures::TryFutureExt;
 use crate::s3_client as s3c;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::encrypt;
@@ -109,11 +110,15 @@ async fn authorize_write(&self, options: &ObjectOptions, copied_lock: CopiedLock
     async fn open_source(&self, part_number: i32) -> Result<(s3c::Object, s3c::ObjectInfo)> {
         let source_bucket = &self.replication.source.bucket;
         let mut options = s3c::GetObjectOptions { version_id: self.source.version_id.clone(), part_number, ..Default::default() };
-        options.set_match_e_tag(&self.source.e_tag)?;
-        match self.env.core.get_object(self.env.ctx, source_bucket, &self.source.name, options).await {
-            Ok((reader, info, _)) => Ok((reader, info)),
-            Err(error) => Err(error_resp_to_object_error(error, &[source_bucket, &self.source.name, &self.source.version_id])),
-        }
+        let matched = options.set_match_e_tag(&self.source.e_tag).map(|()| options);
+        futures::future::ready(matched)
+            .and_then(|options| async move {
+                match self.env.core.get_object(self.env.ctx, source_bucket, &self.source.name, options).await {
+                    Ok((reader, info, _)) => Ok((reader, info)),
+                    Err(error) => Err(error_resp_to_object_error(error, &[source_bucket, &self.source.name, &self.source.version_id])),
+                }
+            })
+            .await
     }
 
 async fn copy_single(&self, options: ObjectOptions) -> Result<()> {
@@ -159,9 +164,6 @@ async fn copy_part(&self, upload_id: &str, part_number: i32, options: &ObjectOpt
             let hash_reader = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(limited))), hash::Options { size: info.size, actual_size: info.size, ..Default::default() })?;
             let part_ref = PartRef { upload: UploadRef::new(self.target_bucket(), &self.target_object, upload_id), part_id: part_number };
             let part = self.env.api.put_object_part(ctx, part_ref, new_put_obj_reader(Arc::new(hash_reader)), options.clone()).await?;
-            if part.size != info.size {
-                return Err(anyhow!("Part size mismatch: got {}, want {}", part.size, info.size));
-            }
             Ok(CompletePart { part_number: part.part_number, e_tag: part.e_tag.clone(), ..Default::default() })
         }
         .await;

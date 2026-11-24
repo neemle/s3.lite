@@ -4,7 +4,7 @@ use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use std::sync::atomic::Ordering;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use crate::bucket_replication::constants::{MRF_MAX_ENTRIES, MRF_QUEUE_INTERVAL, MRF_RETRY_LIMIT, MRF_SAVE_INTERVAL};
+use crate::bucket_replication::constants::{MRF_QUEUE_INTERVAL, MRF_RETRY_LIMIT, MRF_SAVE_INTERVAL};
 use crate::bucket_replication::resync_replication::{is_valid_marker, queue_replication_heal};
 use crate::bucket_replication::replication_pool::ReplicationPool;
 use crate::bucket_replication::mrf_event::MrfEvent;
@@ -45,7 +45,7 @@ impl ReplicationPool {
     /// Collects an entry of a failed object, and saves the entries when there are many.
     pub(super) async fn collect_mrf(self: &Arc<Self>, entries: &mut HashMap<String, MRFReplicateEntry>, received: MRFReplicateEntry) {
         entries.insert(received.version_id.clone(), received);
-        if entries.len() >= MRF_MAX_ENTRIES {
+        if entries.len() >= self.mrf_max_entries.load(Ordering::SeqCst) {
             self.save_mrf_to_disk(entries).await;
         }
     }
@@ -243,7 +243,7 @@ impl ReplicationPool {
             Ok(object_info) => (object_info, None),
             Err(error) => (object_info_of_err(&error).unwrap_or_default(), Some(error)),
         };
-        if err.is_some() && !is_valid_marker(err.as_ref(), &object_info, version_id, entry) || object_info.name.is_empty() {
+        if err.is_some() && !is_valid_marker(err.as_ref(), &object_info, version_id, entry) {
             return;
         }
 

@@ -218,3 +218,46 @@ async fn a_built_in_policy_cannot_be_deleted_from_an_etcd_either_until_it_is_sto
     etcd.recover();
     iam.delete_policy(&ctx, "readonly", true).await.expect("the stored policy of that name goes");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_etcd_that_refuses_a_part_of_what_the_store_asks_for_fails_that_call_and_no_other() {
+    let etcd = MemoryEtcd::new();
+    let server = TestServer::start_over_etcd("etcd-parts", &etcd).await;
+    let iam = server.iam();
+    let ctx = ctx();
+    iam.create_user(&ctx, "alice", user_request("alice-secret-key")).await.unwrap();
+    iam.add_users_to_group(&ctx, "devs", names(&["alice"])).await.unwrap();
+
+    etcd.fail_writes_below("s3lite/config/iam/users/", "etcdserver: request timed out");
+    assert!(iam.create_user(&ctx, "bob", user_request("bob-secret-key")).await.is_err(), "the record cannot be written");
+    assert!(iam.delete_user(&ctx, "alice", false).await.is_err(), "nor deleted");
+    etcd.recover();
+
+    for prefix in ["s3lite/config/iam/users/", "s3lite/config/iam/groups/", "s3lite/config/iam/policydb/sts-users/", "s3lite/config/iam/policies/"] {
+        etcd.fail_reads_below(prefix, "etcdserver: request timed out");
+        assert!(iam.load(&ctx, false).await.is_err(), "{prefix}");
+        etcd.recover();
+    }
+    iam.load(&ctx, false).await.unwrap();
+
+    etcd.write("s3lite/config/iam/policies/broken/policy.json", b"this is no policy");
+    assert!(iam.load(&ctx, false).await.is_err(), "a policy that cannot be parsed stops the load");
+    assert!(iam.load_policy(&ctx, "broken").await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_record_that_the_key_of_the_cluster_cannot_open_is_an_error_and_not_a_missing_record() {
+    let etcd = MemoryEtcd::new();
+    let server = TestServer::start_with("etcd-sealed", crate::server::Setup { pools: 1, etcd: Some(etcd.client("s3lite/")), kms: true, ..Default::default() }).await;
+    let iam = server.iam();
+    let ctx = ctx();
+    iam.create_user(&ctx, "alice", user_request("alice-secret-key")).await.unwrap();
+    iam.set_policy(&ctx, "read-data", policy_of(READ_DATA_POLICY)).await.unwrap();
+
+    etcd.write("s3lite/config/iam/users/alice/identity.json", b"sealed with another key");
+    etcd.write("s3lite/config/iam/policies/read-data/policy.json", b"sealed with another key");
+
+    assert!(iam.load_user_by_access_key(&ctx, "alice", REG_USER).await.is_err());
+    assert!(iam.load_policy(&ctx, "read-data").await.is_err());
+    assert!(iam.load(&ctx, false).await.is_err());
+}

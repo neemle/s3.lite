@@ -38,7 +38,7 @@ pub async fn drive_speed_test(&self, ctx: &grid::Ctx, options: admin_types::Driv
         query_vals.set("filesize", &options.file_size.to_string());
 
         let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_DRIVE_SPEED_TEST, PeerRequest::query(query_vals)).await?;
-        let wait_reader = peer_wait_for_http_response(&mut resp_body).await;
+        let wait_reader = peer_wait_for_http_response(&mut resp_body);
         let wait_reader = match wait_reader {
             Ok(value) => value,
             Err(err) => {

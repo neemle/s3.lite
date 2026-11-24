@@ -139,6 +139,8 @@ fn network_errors_are_recognised_by_kind_and_by_the_server_closed_texts() {
     assert!(is_network_error(Some(&plain("server closed idle connection"))));
     assert!(is_network_error(Some(&plain(&grid::err_disconnected().to_string()))));
     assert!(!is_network_error(Some(&plain("file not found"))));
+    // a network error whose cause is neither a down host nor a closed client is not one that takes the drive offline
+    assert!(!is_network_error(Some(&NetworkError { err: plain("the answer made no sense") }.into())));
 }
 
 #[test]

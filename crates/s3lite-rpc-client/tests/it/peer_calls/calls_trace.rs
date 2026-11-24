@@ -40,6 +40,9 @@ async fn check_status_errors(client: &PeerRESTClient, ctx: &grid::Ctx, release: 
 async fn check_status_errors_of_plain_calls(client: &PeerRESTClient, ctx: &grid::Ctx) {
     assert!(client.start_profiling(ctx, "cpu").await.is_err());
     assert!(client.commit_binary(ctx).await.is_err());
+    assert!(client.drive_speed_test(ctx, admin_types::DriveSpeedTestOpts::default()).await.is_err());
+    assert!(client.netperf(ctx, Duration::from_secs(1)).await.is_err());
+    assert!(client.download_profile_data(ctx).await.is_err());
 }
 
 async fn check_status_errors_of_body_calls(client: &PeerRESTClient, ctx: &grid::Ctx, release: &BinaryRelease<'_>) {
@@ -53,6 +56,8 @@ async fn check_failing_calls(client: &PeerRESTClient, ctx: &grid::Ctx, mode: &Mu
     check_reported_speed_error(client, ctx).await;
     *mode.lock().unwrap() = "broken";
     check_broken_bodies(client, ctx).await;
+    *mode.lock().unwrap() = "garbled";
+    assert!(client.drive_speed_test(ctx, admin_types::DriveSpeedTestOpts::default()).await.is_err());
     *mode.lock().unwrap() = "error";
     check_status_errors(client, ctx, release).await;
 }
@@ -77,7 +82,10 @@ async fn the_rest_calls_of_a_peer_decode_gob_answers_and_report_failures() {
     check_failing_calls(&client, &ctx, &mode, &release).await;
     // the receiver of the MRF entries goes away: the reader task ends
     *mode.lock().unwrap() = "ok";
+    let tasks = tokio::runtime::Handle::current().metrics();
+    let before = tasks.num_alive_tasks();
     drop(client.get_replication_mrf(&ctx, "b").await.unwrap());
+    eventually("the reader of the entries to end", 20, || tasks.num_alive_tasks() <= before).await;
     assert_eq!(client.string(), client.host.string());
     client.close().unwrap();
 }

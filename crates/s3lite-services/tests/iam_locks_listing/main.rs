@@ -17,6 +17,7 @@ mod iam_policies;
 mod iam_protocol;
 mod iam_refresh;
 mod iam_storage;
+mod iam_store_edges;
 mod iam_tail;
 mod iam_replicated;
 mod iam_users;

@@ -5,22 +5,27 @@ use super::*;
 use crate::prelude::*;
 
 impl BatchJobExpire {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 6);
         output = msgp::append_string(output, "APIVersion");
         output = msgp::append_string(output, &self.api_version);
         output = msgp::append_string(output, "Bucket");
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "Prefix");
-        output = self.prefix.marshal_msg(output)?;
+        output = self.prefix.encode_msg(output);
         output = msgp::append_string(output, "NotificationCfg");
         output = self.notification_cfg.encode_msg(output);
         output = msgp::append_string(output, "Retry");
         output = self.retry.encode_msg(output);
         output = msgp::append_string(output, "Rules");
-        output = msgp::append_array_of(output, self.rules.iter(), |output, item| item.marshal_msg(output))?;
-        Ok(output)
+        output = msgp::append_array_with(output, self.rules.iter(), |output, item| item.encode_msg(output));
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -63,8 +68,8 @@ const BATCH_JOB_EXPIRE_FIELDS: &[msgp::FieldDecoder<BatchJobExpire>] = &[
 ];
 
 impl BatchJobExpireFilter {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 8);
         output = msgp::append_string(output, "OlderThan");
         output = msgp::append_duration(output, self.older_than.0.as_nanos() as i64);
@@ -81,8 +86,13 @@ impl BatchJobExpireFilter {
         output = msgp::append_string(output, "Name");
         output = msgp::append_string(output, &self.name);
         output = msgp::append_string(output, "Purge");
-        output = self.purge.marshal_msg(output)?;
-        Ok(output)
+        output = self.purge.encode_msg(output);
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -135,12 +145,17 @@ const BATCH_JOB_EXPIRE_FILTER_FIELDS: &[msgp::FieldDecoder<BatchJobExpireFilter>
 ];
 
 impl BatchJobExpirePurge {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 1);
         output = msgp::append_string(output, "RetainVersions");
         output = msgp::append_int(output, self.retain_versions as i64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

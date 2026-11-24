@@ -6,8 +6,8 @@ use crate::msgp;
 use crate::prelude::Result;
 
 impl BatchReplicateFilter {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 6);
         output = msgp::append_string(output, "NewerThan");
         output = msgp::append_duration(output, self.newer_than.0.as_nanos() as i64);
@@ -21,7 +21,12 @@ impl BatchReplicateFilter {
         output = msgp::append_array_with(output, self.tags.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "Metadata");
         output = msgp::append_array_with(output, self.metadata.iter(), |output, item| item.encode_msg(output));
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

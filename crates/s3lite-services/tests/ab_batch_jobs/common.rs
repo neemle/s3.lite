@@ -126,7 +126,20 @@ impl s3lite_services::internal::http::RoundTripper for RecordingTransport {
     }
 }
 
-pub fn install_transport(server: &TestServer, transport: std::sync::Arc<RecordingTransport>) {
+/// A transport that cannot reach its endpoint: it fails after `delay`, which may be longer than a notification waits.
+pub struct BrokenTransport {
+    pub delay: std::time::Duration,
+}
+
+#[async_trait::async_trait]
+impl s3lite_services::internal::http::RoundTripper for BrokenTransport {
+    async fn round_trip_streaming(&self, _request: ::http::Request<s3lite_services::internal::http::ReqBody>) -> Result<::http::Response<s3lite_services::internal::http::ReqBody>> {
+        tokio::time::sleep(self.delay).await;
+        Err(anyhow!("the endpoint cannot be reached"))
+    }
+}
+
+pub fn install_transport<T: s3lite_services::internal::http::RoundTripper + 'static>(server: &TestServer, transport: std::sync::Arc<T>) {
     *server.app.repl.remote_instance_transport.write().unwrap() = Some(transport);
 }
 
@@ -153,4 +166,10 @@ pub fn request_head(method: &str, target: &str) -> ReqHead {
     let mut headers = ::http::HeaderMap::new();
     headers.insert(::http::header::HOST, "127.0.0.1:9000".parse().unwrap());
     ReqHead::new(&::http::Method::from_bytes(method.as_bytes()).unwrap(), &target.parse::<::http::Uri>().unwrap(), &headers, "10.0.0.1:1234", false)
+}
+
+/// Every call of `op` on any drive fails from the `nth` call on, until the faults are cleared.
+pub fn fail_from(faults: &s3lite_testkit::drive_faults::DriveFaults, op: s3lite_testkit::drive_faults::Op, nth: usize) {
+    faults.clear();
+    faults.inject(s3lite_testkit::drive_faults::Rule { drive: None, ..s3lite_testkit::drive_faults::Rule::failing(op, 0) }.after(nth));
 }
