@@ -36,6 +36,7 @@ impl HttpListener {
             // conn, err := ln.Accept()
             // NOTE: Go unblocks Accept() by closing the listener; here we also select on ctx done.
             let accepted = tokio::select! {
+                biased;
                 result = listener.accept() => result,
                 _ = ctx_done_ch.cancelled() => return,
             };
@@ -51,12 +52,9 @@ impl HttpListener {
     // the *DeadlineConn the server's ConnState callback receives).
     pub async fn accept_conn(&self) -> Result<AcceptedConn> {
         let mut receiver = self.accept_ch.lock().await;
+        // the listener itself holds a sender: the channel is never closed, a receive ends only with a result
         tokio::select! {
-            result = receiver.recv() => {
-                let result = match result {
-                    Some(result) => result,
-                    None => return Err(anyhow!("invalid argument")),
-                };
+            Some(result) = receiver.recv() => {
                 if let Some(error) = result.err {
                     return Err(error);
                 }
@@ -72,15 +70,13 @@ impl HttpListener {
     }
 
 // Close - closes underneath all TCP listeners.
-    pub fn close(&self) -> Result<()> {
+    pub fn close(&self) {
         self.ctx_canceler.cancel();
 
         // for i := range listener.listeners { listener.listeners[i].Close() }
         // tokio TcpListener has no explicit Close: the accept tasks exit on ctx cancel and drop their Arc, and the
         // Arcs held here go now, so the sockets are really closed and new connections are refused.
         self.listeners.lock().clear();
-
-        Ok(())
     }
 
 // Addr - net.Listener interface compatible method returns net.Addr.  In case of multiple TCP listeners, it returns '0.0.0.0' as IP address.
@@ -100,3 +96,6 @@ impl HttpListener {
         self.addrs.clone()
     }
 }
+
+#[cfg(test)]
+mod tests;

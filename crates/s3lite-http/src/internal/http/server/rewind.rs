@@ -36,3 +36,6 @@ impl tokio::io::AsyncWrite for Rewind {
         self.inner.is_write_vectored()
     }
 }
+
+#[cfg(test)]
+mod tests;

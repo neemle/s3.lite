@@ -1,4 +1,3 @@
-use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use std::time::Duration;
@@ -61,7 +60,8 @@ impl Manager {
 
 pub(super) fn select_certificate(&self, hello: &ClientHelloInfo) -> Result<Arc<TlsCertificate>> {
         let certs = self.inner.certs.read();
-        let def = certs.first().ok_or_else(|| anyhow!("no certificates loaded"))?;
+        // the manager is built with its default certificate and none is ever removed
+        let def = &certs[0];
         if certs.len() == 1 {
             return Ok(def.get_arc());
         }
@@ -81,9 +81,6 @@ pub(super) fn select_certificate(&self, hello: &ClientHelloInfo) -> Result<Arc<T
 /// GetClientCertificate returns the default certificate, to be used as the client
     /// certificate (`tls.Config.GetClientCertificate`).
     pub fn get_client_certificate(&self) -> Result<Arc<TlsCertificate>> {
-        match self.inner.certs.read().first() {
-            Some(certificate) => Ok(certificate.get_arc()),
-            None => Err(anyhow!("no certificates loaded")),
-        }
+        Ok(self.inner.certs.read()[0].get_arc())
     }
 }

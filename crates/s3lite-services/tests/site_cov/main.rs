@@ -15,3 +15,5 @@ mod heal_iam;
 mod sync_sweeps;
 mod topology_more;
 mod tombstones;
+mod object_layer_sweeps;
+mod broken_peer;

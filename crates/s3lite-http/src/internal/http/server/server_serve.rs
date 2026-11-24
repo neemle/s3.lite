@@ -124,13 +124,16 @@ pub(super) async fn linger_close(mut io: Conn) {
 
 // drainRequestBody discards the unread part of a request body (up to maxDrainBytes / maxDrainTime).
 pub(super) async fn drain_request_body(mut body: SharedIncoming) {
+    drain_within(&mut body, 256 << 20, std::time::Duration::from_secs(30)).await;
+}
+
+// Reads `body` until its end, an error, `max_bytes` or `max_time`.
+async fn drain_within(body: &mut (dyn tokio::io::AsyncRead + Send + Unpin), max_bytes: u64, max_time: std::time::Duration) {
     use tokio::io::AsyncReadExt;
-    const MAX_DRAIN_BYTES: u64 = 256 << 20;
-    const MAX_DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(30);
-    let _ = tokio::time::timeout(MAX_DRAIN_TIME, async {
+    let _ = tokio::time::timeout(max_time, async {
         let mut buffer = vec![0u8; 64 << 10];
         let mut total: u64 = 0;
-        while total < MAX_DRAIN_BYTES {
+        while total < max_bytes {
             match body.read(&mut buffer).await {
                 Ok(0) | Err(_) => return,
                 Ok(n) => total += n as u64,
@@ -220,3 +223,6 @@ pub fn new_server(addrs: Vec<String>) -> Server {
     http_server.http_server.get_mut().max_header_bytes = DEFAULT_MAX_HEADER_BYTES;
     http_server
 }
+
+#[cfg(test)]
+mod tests;

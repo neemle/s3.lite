@@ -16,3 +16,6 @@ impl IoCloser for NoBody {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

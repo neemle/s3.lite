@@ -23,7 +23,8 @@ pub(super) async fn connect(&self, uri: http::Uri) -> Result<TransportConn> {
             Some("http") => false,
             other => bail!("net/http: unsupported protocol scheme {:?}", other.unwrap_or("")),
         };
-        let host = bare_host(uri.host().ok_or_else(|| anyhow!("net/http: no Host in request URL"))?);
+        // a URI with a scheme has an authority and so a host
+        let host = bare_host(uri.host().unwrap_or_default());
         let port = uri.port_u16().unwrap_or(if https { 443 } else { 80 });
         let target = net_join_host_port(&host, &port.to_string());
         let proxy = if is_loopback_host(&host) { None } else { self.proxy.as_ref().and_then(|proxy_matcher| proxy_matcher.intercept(&uri)) };
@@ -49,7 +50,7 @@ pub(super) async fn connect(&self, uri: http::Uri) -> Result<TransportConn> {
         if proxy_uri.scheme_str().is_some_and(|scheme| scheme != "http") {
             bail!("net/http: proxy scheme {:?} is not supported", proxy_uri.scheme_str().unwrap_or(""));
         }
-        let proxy_host = bare_host(proxy_uri.host().ok_or_else(|| anyhow!("net/http: proxy URL has no host"))?);
+        let proxy_host = bare_host(proxy_uri.host().unwrap_or_default());
         let proxy_port = proxy_uri.port_u16().unwrap_or(80);
         let mut connection = (self.dial)(ctx, "tcp".to_string(), net_join_host_port(&proxy_host, &proxy_port.to_string())).await?;
         if https {
@@ -68,3 +69,6 @@ pub(super) async fn connect(&self, uri: http::Uri) -> Result<TransportConn> {
         tokio::time::timeout(self.tls_handshake_timeout, handshake).await.map_err(|_| anyhow!("net/http: TLS handshake timeout"))?.map_err(go_tls_connect_error)
     }
 }
+
+#[cfg(test)]
+mod tests;

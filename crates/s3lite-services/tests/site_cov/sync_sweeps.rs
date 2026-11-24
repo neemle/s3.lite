@@ -20,7 +20,7 @@ async fn configure(site: &SiteNode, bucket: &str, file: &str, document: &[u8]) {
 }
 
 /// A site with a locked bucket that has every kind of configuration, and IAM entities of every kind a site keeps.
-async fn site_with_data(tag: &str) -> SiteNode {
+pub(crate) async fn site_with_data(tag: &str) -> SiteNode {
     let site = SiteNode::start(tag).await;
     let ctx = Ctx::background();
     let options = MakeBucketOptions { lock_enabled: true, versioning_enabled: true, ..Default::default() };

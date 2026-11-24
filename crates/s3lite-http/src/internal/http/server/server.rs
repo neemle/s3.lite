@@ -37,10 +37,15 @@ impl Server {
     }
 
 // Init - init HTTP server
-    pub async fn initialize(&self, listen_ctx: &Ctx, listen_err_callback: impl Fn(&str, &Error)) -> Result<ServeFn> {
+    pub async fn initialize(&self, listen_ctx: &Ctx, listen_err_callback: impl Fn(&str, &Error) + Sync) -> Result<ServeFn> {
+        // one instance of the body, whatever the callback is
+        self.bind_and_prepare(listen_ctx, &listen_err_callback).await
+    }
+
+    async fn bind_and_prepare(&self, listen_ctx: &Ctx, listen_err_callback: &(dyn Fn(&str, &Error) + Sync)) -> Result<ServeFn> {
         let listen_ctx: tokio_util::sync::CancellationToken = listen_ctx.to_token();
         // Take a copy of server fields.
-        let (tls_config, conn_state): (Option<ServerTlsConfig>, Option<ConnStateFn>) = {
+        let (tls_config, user_conn_state): (Option<ServerTlsConfig>, Option<ConnStateFn>) = {
             let guard = self.http_server.lock();
             (guard.tls_config.clone(), guard.conn_state.clone())
         };
@@ -51,25 +56,25 @@ impl Server {
         let listener = listener.unwrap();
         self.open_gate(&listener);
 
-        self.http_server.lock().conn_state = Some(Arc::new(move |connection: &dyn std::any::Any, state: ConnState| {
+        let conn_state: ConnStateFn = Arc::new(move |connection: &dyn std::any::Any, state: ConnState| {
             rearm_read_deadline(connection, state);
-            if let Some(conn_state) = &conn_state {
+            if let Some(conn_state) = &user_conn_state {
                 conn_state(connection, state);
             }
-        }));
+        });
 
         // var l net.Listener = listener
         // if tlsConfig != nil { l = tls.NewListener(listener, tlsConfig) }
         // (TLS wrapping is performed inside HttpServer::Serve, TODO(port))
 
         let http_server = self.http_server.lock().clone();
-        let serve: ServeFn = Box::new(move || async move { http_server.serve(listener, tls_config).await }.boxed());
+        let serve: ServeFn = Box::new(move || async move { http_server.serve(listener, tls_config, conn_state).await }.boxed());
 
         Ok(serve)
     }
 
 // Reports every address that could not be bound; no address bound at all is an error.
-    fn report_listen_errors(&self, listen_errs: &[Option<Error>], listen_err_callback: impl Fn(&str, &Error)) -> Result<()> {
+    fn report_listen_errors(&self, listen_errs: &[Option<Error>], listen_err_callback: &(dyn Fn(&str, &Error) + Sync)) -> Result<()> {
         let mut interface_found = false;
         for (address, listen_error) in self.addrs.iter().zip(listen_errs) {
             match listen_error {
@@ -105,9 +110,8 @@ impl Server {
 
         // Close underneath HTTP listener.
         let guard = self.listener_mutex.lock();
-        let error = self.listener.lock().as_ref().unwrap().close();
+        self.listener.lock().as_ref().unwrap().close();
         drop(guard);
-        error?;
 
         // Wait for opened connection to be closed up to Shutdown timeout.
         Ok(())

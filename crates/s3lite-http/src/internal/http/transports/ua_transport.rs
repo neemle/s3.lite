@@ -29,3 +29,6 @@ impl RoundTripper for UaTransport {
         self.rt.round_trip_streaming(req).await
     }
 }
+
+#[cfg(test)]
+mod tests;
