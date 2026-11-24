@@ -69,8 +69,7 @@ impl SiteClient {
     }
 
     pub async fn idp_settings(&self) -> Result<admin_types::IDPSettings> {
-        let doc = done(self.rpc.clone().idp_settings(pb::Empty {}).await)?;
-        Ok(serde_json::from_slice(&doc.json)?)
+        done(self.rpc.clone().idp_settings(pb::Empty {}).await).and_then(|doc| serde_json::from_slice(&doc.json).map_err(Into::into))
     }
 
     pub async fn edit_peer(&self, peer: &admin_types::PeerInfo) -> Result<()> {
@@ -89,8 +88,7 @@ impl SiteClient {
 
     /// The metadata the peer holds.
     pub async fn meta_info(&self, options: &admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
-        let doc = done(self.rpc.clone().meta_info(status_opts_to_pb(options)).await)?;
-        Ok(serde_json::from_slice(&doc.json)?)
+        done(self.rpc.clone().meta_info(status_opts_to_pb(options)).await).and_then(|doc| serde_json::from_slice(&doc.json).map_err(Into::into))
     }
 
     /// The IAM revision protocol: the status of the peer and, with a batch, the application of its items. The reply carries

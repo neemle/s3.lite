@@ -86,6 +86,5 @@ pub async fn stored_role_arn(obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Op
     if stored.replication_config_xml.is_empty() {
         return None;
     }
-    let config = s3lite_bucket_rules::internal::bucket::replication::parse_config(&mut std::io::Cursor::new(&stored.replication_config_xml)).ok()?;
-    (!config.role_arn.is_empty()).then_some(config.role_arn)
+    s3lite_bucket_rules::internal::bucket::replication::parse_config(&mut std::io::Cursor::new(&stored.replication_config_xml)).ok().map(|config| config.role_arn).filter(|role_arn| !role_arn.is_empty())
 }

@@ -44,10 +44,10 @@ async fn load_client_cert_transport(settings: &xhttp::ConnSettings, client_cert:
     let ctx = Ctx::from(&token);
     // context.WithTimeout(context.Background(), time.Second); defer cancel()
     let _cancel = token.clone().drop_guard();
-    let failure = match tokio::time::timeout(Duration::from_secs(1), settings.new_http_transport_with_client_certs(token.clone(), client_cert, client_key)).await {
-        Ok(Ok(transport)) => return Some(transport),
-        Ok(Err(error)) => error.to_string(),
-        Err(error) => error.to_string(),
+    let loaded = tokio::time::timeout(Duration::from_secs(1), settings.new_http_transport_with_client_certs(token.clone(), client_cert, client_key)).await;
+    let failure = match loaded.map_err(anyhow::Error::from).and_then(|inner| inner.map_err(anyhow::Error::from)) {
+        Ok(transport) => return Some(transport),
+        Err(failure) => failure,
     };
     internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {failure}")), &[]);
     None
