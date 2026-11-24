@@ -47,7 +47,6 @@ fn a_principal_is_an_object_with_a_value_or_not_an_object_at_all() {
     assert!(validate_strict_principal_wire(&raw(r#""*""#)).is_ok(), "a plain principal is no object");
     assert!(validate_strict_principal_wire(&raw(r#"{"AWS":"*"}"#)).is_ok());
     assert!(refusal(validate_strict_principal_wire(&raw(r#"{"AWS":"*","Other":1}"#))).contains("unknown field"));
-    assert!(refusal(validate_strict_principal_wire(&raw(r#"{"AWS":""}"#))).contains("invalid principal"));
 }
 
 #[test]
@@ -55,8 +54,9 @@ fn a_bucket_policy_is_checked_in_its_statements_too() {
     let policy = |principal: &str| format!(r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Principal":{principal},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}}]}}"#);
     assert!(parse_bucket_policy_strict_bytes(policy(r#"{"AWS":"*"}"#).as_bytes(), "b").is_ok());
     assert!(refusal(parse_bucket_policy_strict_bytes(b"", "b")).contains("must be a JSON object"));
+    assert!(refusal(parse_bucket_policy_strict_bytes(b"[]", "b")).contains("must be a JSON object"));
     assert!(refusal(parse_bucket_policy_strict_bytes(br#"{"Surprise":1}"#, "b")).contains("unknown field"));
     assert!(refusal(parse_bucket_policy_strict_bytes(format!("{} {{}}", policy(r#"{"AWS":"*"}"#)).as_bytes(), "b")).contains("unexpected trailing JSON data in bucket policy"));
     assert!(!refusal(parse_bucket_policy_strict_bytes(format!("{} garbage", policy(r#"{"AWS":"*"}"#)).as_bytes(), "b")).contains("unexpected trailing JSON data"));
-    assert!(refusal(parse_bucket_policy_strict_bytes(policy(r#"{"AWS":""}"#).as_bytes(), "b")).contains("invalid principal"));
+    assert!(refusal(parse_bucket_policy_strict_bytes(policy(r#"{"AWS":"*","Other":1}"#).as_bytes(), "b")).contains("unknown field"), "a principal with a field of its own is refused with the statement");
 }

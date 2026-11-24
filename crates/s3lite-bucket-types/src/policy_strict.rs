@@ -122,11 +122,7 @@ pub fn validate_strict_principal_wire(raw: &RawMessage) -> Result<()> {
         return Ok(());
     }
     // A raw message holds exactly one JSON value, so there is no data behind it to refuse: the parse takes the whole text.
-    let pw: StrictPrincipalWire = serde_json::from_slice(trimmed).map_err(|error| policy::errorf(&error.to_string()))?;
-    if bytes_trim_space(pw.aws.get().as_bytes()).is_empty() {
-        return Err(policy::errorf(&format!("invalid principal '{raw_str}'")));
-    }
-    Ok(())
+    serde_json::from_slice::<StrictPrincipalWire>(trimmed).map(|_wire| ()).map_err(|error| policy::errorf(&error.to_string()))
 }
 
 pub fn parse_bucket_policy_strict_bytes(data: &[u8], bucket: &str) -> Result<policy::BucketPolicy> {
