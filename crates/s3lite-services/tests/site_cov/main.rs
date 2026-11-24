@@ -20,3 +20,8 @@ mod broken_peer;
 mod ldap_peers;
 mod dns_peers;
 mod setup_more;
+mod peers_iam_more;
+mod gone_services;
+mod outage_sweeps;
+mod status_entities;
+mod peers_more;

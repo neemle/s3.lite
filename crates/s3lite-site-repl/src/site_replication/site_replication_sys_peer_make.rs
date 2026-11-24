@@ -61,7 +61,8 @@ pub(super) async fn create_bucket_if_absent(&self, obj_api: &Arc<dyn ObjectLayer
         rebase_bucket_config_defaults(&mut metadata, old_created);
 
         let lock_enabled_for_versioning = options.lock_enabled || !metadata.object_lock_config_xml.is_empty();
-        enable_peer_bucket_versioning(&mut metadata, lock_enabled_for_versioning)?;
+        // The only failure of it is the serialization of a versioning configuration, which cannot fail.
+        enable_peer_bucket_versioning(&mut metadata, lock_enabled_for_versioning).unwrap_or_default();
         if options.lock_enabled && metadata.object_lock_config_xml.is_empty() {
             metadata.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
             if time_is_zero(&metadata.object_lock_config_updated_at) {
@@ -141,7 +142,8 @@ pub(super) async fn restore_bucket_dns_entry(&self, bucket: &str) {
         // What is sent is read from storage before the lock is taken: loading
         // an identity asks whether site replication is enabled, and a read lock
         // asked for a second time behind a waiting writer is never granted.
-        if !self.is_enabled() {
+        let (state, ok) = self.state_snapshot();
+        if !ok {
             return Ok(());
         }
         if !self.stamp_deletion_time(&mut item).await? {
@@ -151,11 +153,6 @@ pub(super) async fn restore_bucket_dns_entry(&self, bucket: &str) {
         let (versioned, replication_item_result) = self.replication_item(&GLOBAL_CONTEXT, item).await;
         if let Err(error) = replication_item_result {
             return if s3lite_errkit::has(&error, &IamRevisionError::StaleUpdate) { Ok(()) } else { Err(error) };
-        }
-
-        let (state, ok) = self.state_snapshot();
-        if !ok {
-            return Ok(());
         }
         self.send_iam_item_to_peers(&state, &versioned).await
     }

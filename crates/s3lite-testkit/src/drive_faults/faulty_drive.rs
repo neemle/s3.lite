@@ -113,7 +113,7 @@ impl StorageAPI for FaultyDrive {
         self.inner.delete_vol(ctx, volume, force_delete).await
     }
     async fn walk_dir(&self, ctx: &Ctx, options: WalkDirOptions, wr: &mut (dyn AsyncWrite + Unpin + Send)) -> Result<()> {
-        self.inner.walk_dir(ctx, options, wr).await
+        self.guarded(Op::WalkDir, self.inner.walk_dir(ctx, options, wr)).await
     }
     async fn delete_version(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, del: DeleteVersionOpts) -> Result<()> {
         self.guarded(Op::DeleteVersion, self.inner.delete_version(ctx, path, file_info, del)).await
@@ -122,7 +122,7 @@ impl StorageAPI for FaultyDrive {
         self.inner.delete_versions(ctx, volume, versions, options).await
     }
     async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
-        self.inner.delete_bulk(ctx, volume, paths).await
+        self.guarded(Op::DeleteBulk, self.inner.delete_bulk(ctx, volume, paths)).await
     }
     async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
         self.guarded(Op::WriteMetadata, self.inner.write_metadata(ctx, origvolume, path, file_info)).await
@@ -140,19 +140,19 @@ impl StorageAPI for FaultyDrive {
         self.guarded(Op::RenameData, self.inner.rename_data(ctx, mv, file_info, options)).await
     }
     async fn list_dir(&self, ctx: &Ctx, origvolume: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
-        self.inner.list_dir(ctx, origvolume, directory, count).await
+        self.guarded(Op::ListDir, self.inner.list_dir(ctx, origvolume, directory, count)).await
     }
     async fn read_file(&self, ctx: &Ctx, path: StoragePath, destination: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
-        self.inner.read_file(ctx, path, destination, verifier).await
+        self.guarded(Op::ReadFile, self.inner.read_file(ctx, path, destination, verifier)).await
     }
     async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
-        self.inner.append_file(ctx, volume, path, buffer).await
+        self.guarded(Op::AppendFile, self.inner.append_file(ctx, volume, path, buffer)).await
     }
     async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath, source: FileSource<'_>) -> Result<()> {
         self.guarded(Op::CreateFile, self.inner.create_file(ctx, origvolume, path, source)).await
     }
     async fn read_file_stream(&self, ctx: &Ctx, path: StoragePath, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-        self.inner.read_file_stream(ctx, path, offset, length).await
+        self.guarded(Op::ReadFileStream, self.inner.read_file_stream(ctx, path, offset, length)).await
     }
     async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         self.guarded(Op::RenameFile, self.inner.rename_file(ctx, mv)).await
@@ -168,7 +168,7 @@ impl StorageAPI for FaultyDrive {
         Ok(response)
     }
     async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
-        self.inner.delete(ctx, volume, path, options).await
+        self.guarded(Op::Delete, self.inner.delete(ctx, volume, path, options)).await
     }
     async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         self.inner.verify_file(ctx, volume, path, file_info).await
@@ -183,9 +183,9 @@ impl StorageAPI for FaultyDrive {
         self.inner.clean_abandoned_data(ctx, volume, path).await
     }
     async fn write_all(&self, ctx: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {
-        self.inner.write_all(ctx, volume, path, bytes).await
+        self.guarded(Op::WriteAll, self.inner.write_all(ctx, volume, path, bytes)).await
     }
     async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
-        self.inner.read_all(ctx, volume, path).await
+        self.guarded(Op::ReadAll, self.inner.read_all(ctx, volume, path)).await
     }
 }
