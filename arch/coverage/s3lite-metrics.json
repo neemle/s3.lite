@@ -3,28 +3,28 @@
  "crate": "s3lite-metrics",
  "gate": null,
  "lines": {
-  "covered": 3923,
+  "covered": 3925,
   "total": 3929,
-  "percent": 99.8473,
-  "uncovered": 6
+  "percent": 99.8982,
+  "uncovered": 4
  },
  "functions": {
-  "covered": 768,
+  "covered": 769,
   "total": 770,
-  "percent": 99.7403,
-  "uncovered": 2
+  "percent": 99.8701,
+  "uncovered": 1
  },
  "regions": {
-  "covered": 6409,
+  "covered": 6411,
   "total": 6417,
-  "percent": 99.8753,
-  "uncovered": 8
+  "percent": 99.9065,
+  "uncovered": 6
  },
  "branches": {
-  "covered": 277,
+  "covered": 278,
   "total": 284,
-  "percent": 97.5352,
-  "uncovered": 7
+  "percent": 97.8873,
+  "uncovered": 6
  },
  "files": {
   "crates/s3lite-metrics/src/lowered/srv_resource_metrics.rs": {
@@ -52,9 +52,9 @@
    "branches": [16, 16]
   },
   "crates/s3lite-metrics/src/metrics_realtime.rs": {
-   "lines": [186, 187],
-   "functions": [33, 34],
-   "regions": [232, 233],
+   "lines": [187, 187],
+   "functions": [34, 34],
+   "regions": [233, 233],
    "branches": [44, 44]
   },
   "crates/s3lite-metrics/src/metrics_resource/resource_metrics.rs": {
@@ -124,10 +124,10 @@
    "branches": [16, 16]
   },
   "crates/s3lite-metrics/src/metrics_v2/scrape_source.rs": {
-   "lines": [9, 10],
+   "lines": [10, 10],
    "functions": [2, 2],
-   "regions": [14, 15],
-   "branches": [3, 4]
+   "regions": [15, 15],
+   "branches": [4, 4]
   },
   "crates/s3lite-metrics/src/metrics_v2/srv_bucket_collector_impls.rs": {
    "lines": [6, 6],
