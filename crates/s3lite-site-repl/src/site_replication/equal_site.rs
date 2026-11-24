@@ -22,13 +22,16 @@ pub fn latest_cors_config(bs: &HashMap<String, SrBucketStatsSummary>) -> (String
     let mut latest_id = String::new();
     let mut latest = CorsReplicationState::default();
     let mut ok = false;
-    for (d_id, status) in bs.iter() {
+    // In the order of the ids: the sites that are equal to the latest one so far are later in it, and the larger id wins the tie.
+    let mut sites: Vec<(&String, &SrBucketStatsSummary)> = bs.iter().collect();
+    sites.sort_by(|left, right| left.0.cmp(right.0));
+    for (d_id, status) in sites {
         let Ok(state) = cors_replication_state_from_info(&status.meta.sr_bucket_info) else { continue };
         if state.kind == CORS_REPLICATION_BASELINE {
             continue;
         }
         let cmp = compare_cors_replication_states(&latest, &state);
-        if !ok || cmp < 0 || (cmp == 0 && *d_id > latest_id) {
+        if !ok || cmp <= 0 {
             latest_id = d_id.clone();
             latest = state;
             ok = true;

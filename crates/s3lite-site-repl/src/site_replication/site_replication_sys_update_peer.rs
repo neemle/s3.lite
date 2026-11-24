@@ -178,8 +178,7 @@ pub async fn update_target_endpoints(&self, replication: &ReplState, prev_info: 
         let prev_endpoint = url::Url::parse(&prev_info.endpoint).unwrap();
         let Ok(targets) = replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, bucket) else { return };
         let stale_targets = targets.targets.iter().filter(|target| {
-            target.source_bucket == bucket
-                && target.target_bucket == bucket
+            target.target_bucket == bucket
                 && target.endpoint == site_url_host(&prev_endpoint)
                 && target.secure == (prev_endpoint.scheme() == "https")
                 && target.type_ == admin_types::REPLICATION_SERVICE

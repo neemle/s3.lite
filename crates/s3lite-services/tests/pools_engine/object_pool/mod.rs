@@ -63,3 +63,4 @@ mod sets_tests;
 mod locks_tests;
 
 mod purge_records_tests;
+mod small_gaps;

@@ -15,7 +15,10 @@ pub(super) struct LatestIlmExpiryConfig {
 impl LatestIlmExpiryConfig {
 pub(super) fn pick(bucket_stats: &HashMap<String, SrBucketStatsSummary>) -> Self {
         let mut latest = Self::default();
-        for (deployment_id, summary) in bucket_stats.iter() {
+        // In the order of the ids, so that the site that is taken does not depend on the order of the map.
+        let mut sites: Vec<(&String, &SrBucketStatsSummary)> = bucket_stats.iter().collect();
+        sites.sort_by(|left, right| left.0.cmp(right.0));
+        for (deployment_id, summary) in sites {
             if time_is_zero(&latest.updated_at) {
                 latest.take(deployment_id, &summary.meta);
             }
