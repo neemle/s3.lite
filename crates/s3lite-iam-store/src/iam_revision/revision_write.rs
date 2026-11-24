@@ -55,7 +55,7 @@ impl RevisionWrite<'_> {
             let name = format!("{}/iam-revision-locks/{}", SYS_CONFIG_PREFIX, hex::encode(digest));
             let lock = tokio::select! {
                 lock = etcd_store.client.lock(&name, 60) => lock?,
-                _ = self.ctx.cancelled() => return Err(self.ctx.err().map_or_else(|| anyhow!("context canceled"), Error::from)),
+                _ = self.ctx.cancelled() => return Err(Error::from(self.ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))),
             };
             return Ok(Some(Box::new(lock)));
         }

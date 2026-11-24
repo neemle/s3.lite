@@ -217,8 +217,8 @@ async fn the_peer_of_a_listing_cache_is_the_remote_node_or_the_local_manager() {
     let bed = start().await;
     GET_METACACHE_LISTING_RPC.register_handler(bed.peer(), Arc::new(|options: &mut ListPathOptions| (Metacache { id: "cache-2".to_string(), bucket: options.bucket.clone(), ..Default::default() }, None)), &[]).unwrap();
     UPDATE_METACACHE_LISTING_RPC.register_handler(bed.peer(), Arc::new(|cache: &mut Metacache| (Metacache { error: format!("updated {}", cache.id), ..cache.clone() }, None)), &[]).unwrap();
-    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    let local = app.infra.metacache();
+    let server = s3lite_testkit::services_server::TestServer::start("peer-rest-metacache").await;
+    let local = server.app.infra.metacache();
 
     let remote = metacache_peer(Some(shared_client(&bed)), &local);
     let cache = remote.get_metacache_listing(&ctx(), ListPathOptions { bucket: "photos".to_string(), ..Default::default() }).await.expect("the cache of the peer");

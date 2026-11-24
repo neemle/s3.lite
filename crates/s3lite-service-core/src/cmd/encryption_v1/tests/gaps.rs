@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::io::Cursor;
 use crate::cmd::encryption_v1::decrypt_meta::decrypt_meta;
 use crate::cmd::encryption_v1::tests::constants::{BUCKET, OBJECT};
-use crate::cmd::encryption_v1::tests::headers_key::{config, customer_headers, headers_of, info_of, no_headers, request, sealing_key, stored};
+use crate::cmd::encryption_v1::tests::headers_key::{config, copy_source_headers, customer_headers, headers_of, info_of, no_headers, read_all, request, sealing_key, stored};
 use tokio_util::sync::CancellationToken;
 
 fn kms_headers_with_a_context_that_is_no_context() -> ::http::HeaderMap {
@@ -156,4 +156,19 @@ async fn an_object_with_an_unknown_compression_or_a_size_that_is_no_size_cannot_
     let options = s3lite_ports::cmd::ObjectOptions::default();
     assert!(new_get_object_reader(config(), None, compressed("bogus", None), &options, &no_headers()).await.is_err());
     assert!(new_get_object_reader(config(), None, compressed(COMPRESSION_ALGORITHM_V2, Some("not a size")), &options, &no_headers()).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_object_of_one_part_is_opened_with_the_key_of_the_request_or_with_the_key_of_the_copy_source() {
+    let (config, key) = (config(), [3u8; 32]);
+    let (metadata, data) = stored(config, customer_headers(&key), &[5u8; 100]).await;
+    let info = info_of(metadata, &data);
+
+    let own = BlocksRequest { seq_number: 0, part_start: 0, object_info: &info, copy_source: false };
+    let reader = decrypt_blocks_request_r(config, Box::new(Cursor::new(data.clone())), &customer_headers(&key), own).await.expect("opened by the key of the request");
+    assert_eq!(read_all(reader).unwrap(), vec![5u8; 100]);
+
+    let copied = BlocksRequest { seq_number: 0, part_start: 0, object_info: &info, copy_source: true };
+    let reader = decrypt_blocks_request_r(config, Box::new(Cursor::new(data)), &copy_source_headers(&key), copied).await.expect("opened by the key of the copy source");
+    assert_eq!(read_all(reader).unwrap(), vec![5u8; 100]);
 }

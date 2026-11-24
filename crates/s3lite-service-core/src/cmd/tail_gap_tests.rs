@@ -4,6 +4,7 @@ use super::*;
 use s3lite_ctx::Ctx;
 use crate::internal::auth;
 use crate::pkg::policy;
+use crate::admin_types;
 use std::time::Duration;
 
 fn app() -> &'static AppState {
@@ -50,4 +51,81 @@ impl serde::Serialize for Unwritable {
 #[test]
 fn a_response_that_cannot_be_written_is_answered_with_nothing() {
     assert!(encode_response(&Unwritable).is_empty());
+}
+
+#[test]
+fn a_value_that_cannot_be_written_is_no_xml() {
+    assert!(xml_marshal(&Unwritable).is_err());
+}
+
+#[test]
+fn the_status_of_a_resync_is_marshaled_as_a_number() {
+    let bytes = ResyncStatusType(3).marshal_msg(Vec::new()).expect("a number");
+    let mut read = ResyncStatusType(0);
+    assert!(read.unmarshal_msg(&bytes).expect("read back").is_empty());
+    assert_eq!(read.0, 3);
+}
+
+#[test]
+fn the_host_of_a_site_names_its_port_only_when_the_endpoint_does() {
+    assert_eq!(site_url_host(&url::Url::parse("https://site2.example.com").unwrap()), "site2.example.com");
+    assert_eq!(site_url_host(&url::Url::parse("https://site2.example.com:9443").unwrap()), "site2.example.com:9443");
+}
+
+#[tokio::test]
+async fn the_resync_metrics_of_a_site_save_and_load_until_their_context_ends() {
+    let state = app();
+    let ctx = Ctx::background().child();
+    let metrics = new_site_resync_metrics(&state.repl, &state.infra, &ctx);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    ctx.cancel();
+    drop(metrics);
+}
+
+#[tokio::test]
+async fn an_audit_of_a_lifecycle_event_that_is_none_of_the_three_has_no_api_name() {
+    let state = app();
+    audit_log_lifecycle(state.host_ports(), &Ctx::background(), ObjectInfo::default(), ("ilm:other", std::collections::HashMap::new()), std::sync::Arc::new(|_, _, _| {}));
+}
+
+#[test]
+fn a_node_that_is_not_up_does_not_satisfy_the_dependencies_of_a_group_of_metrics() {
+    let state = AppState::new();
+    let depends_on = |opts: MetricsGroupOpts| state.dependencies_are_up(&opts);
+    assert!(depends_on(MetricsGroupOpts::default()));
+    assert!(!depends_on(MetricsGroupOpts { depend_global_iam_sys: true, ..Default::default() }));
+    assert!(!depends_on(MetricsGroupOpts { depend_global_is_dist_erasure: true, ..Default::default() }));
+}
+
+#[tokio::test]
+async fn a_subscriber_of_the_bootstrap_trace_is_told_of_the_events_of_the_start() {
+    let state = app();
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(10);
+    let stop = tokio_util::sync::CancellationToken::new();
+    state.tele.trace.subscribe(admin_types::TRACE_BOOTSTRAP, sender, stop.clone(), None).unwrap();
+
+    bootstrap_trace_msg(state, "one event");
+    assert_eq!(bootstrap_trace(state, "an event of a step", async { 7 }).await, 7);
+
+    assert!(receiver.recv().await.unwrap().message.ends_with(" one event"));
+    assert!(receiver.recv().await.unwrap().message.contains(" an event of a step (duration: "));
+    stop.cancel();
+}
+
+#[tokio::test]
+async fn a_speed_test_of_a_node_that_has_no_object_layer_is_refused() {
+    let state = app();
+    let refused = self_speed_test(state, &Ctx::background(), SpeedTestOpts::default()).await.unwrap_err();
+    assert!(s3lite_errkit::has(&refused, &PeerError::ServerNotInitialized));
+}
+
+#[derive(serde::Serialize)]
+struct Reply {
+    value: u32,
+}
+
+#[test]
+fn a_response_that_can_be_written_is_written_behind_the_xml_header() {
+    let written = String::from_utf8(encode_response(&Reply { value: 7 })).unwrap();
+    assert!(written.starts_with("<?xml") && written.contains("<value>7</value>"), "{written}");
 }

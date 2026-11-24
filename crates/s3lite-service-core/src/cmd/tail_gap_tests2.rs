@@ -49,7 +49,7 @@ async fn the_options_of_a_request_with_a_wrong_key_or_a_wrong_flag_are_not_made(
 
 #[tokio::test]
 async fn a_site_is_dialed_with_the_root_certificates_of_the_server_and_a_host_that_is_no_host_is_not() {
-    let mut state = AppState::new();
+    let state = AppState::new();
     state.cells.rt.root_c_as.svc_set(Some(std::sync::Arc::new(vec![vec![1u8, 2, 3]])));
     let state: &'static AppState = Box::leak(Box::new(state));
 

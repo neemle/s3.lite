@@ -1,8 +1,21 @@
 //! Corners of the IAM system that no request reaches: the mappings of an unread request, and an IAM system whose store is not set yet.
-use crate::common::ctx;
+use crate::common::{READ_DATA_POLICY, ctx, policy_of, user_request};
 use crate::server::TestServer;
 use s3lite_services::cmd::*;
+use s3lite_time::Timestamp;
+use s3lite_types::reloc::iam::{MappedPolicy, get_mapped_policy_path};
 use std::collections::HashMap;
+use std::time::Duration;
+
+async fn server_with_policy(tag: &str) -> TestServer {
+    let server = TestServer::start(tag).await;
+    server.iam().set_policy(&ctx(), "read-data", policy_of(READ_DATA_POLICY)).await.unwrap();
+    server
+}
+
+fn mapping_key(name: &str) -> MappedPolicyKey<'_> {
+    MappedPolicyKey { name, user_type: REG_USER, is_group: false }
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_mappings_of_an_unread_request_name_no_policy_and_no_group() {
@@ -22,4 +35,64 @@ async fn a_temporary_account_is_not_read_before_the_store_of_the_iam_system_is_s
     let idle = new_iam_sys_with(AuthCtx::of(server.app));
 
     assert!(idle.get_temporary_account(&ctx(), "session-1").await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mapping_older_than_the_deletion_of_its_user_is_not_admitted_by_the_load() {
+    let server = server_with_policy("iam-gaps-old-mapping").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    let store = iam.store();
+    iam.create_user(&ctx, "ghosty", user_request("ghosty-secret-key")).await.unwrap();
+    iam.delete_user(&ctx, "ghosty", true).await.unwrap();
+    let old = MappedPolicy { version: 1, policies: "read-data".to_string(), updated_at: Timestamp::now() - Duration::from_secs(3600), ..Default::default() };
+    store.iam_storage_api.save_iam_config(&ctx, &old, &get_mapped_policy_path("ghosty", REG_USER, false), Vec::new()).await.unwrap();
+
+    let admitted = s3lite_types::reloc::iam::MappedPolicyMap::default();
+    let refused = store.iam_storage_api.load_mapped_policy_with_retry(&ctx, mapping_key("ghosty"), &admitted, 1).await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&refused, &IamError::NoSuchPolicy), "{refused:#}");
+    assert!(admitted.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mapping_that_is_set_again_at_the_time_of_its_deletion_is_stale() {
+    let server = server_with_policy("iam-gaps-same-time").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    let store = iam.store();
+    store.policy_db_set(&ctx, mapping_key("virtual"), "read-data").await.unwrap();
+    store.policy_db_set(&ctx, mapping_key("virtual"), "").await.unwrap();
+    let revision = store.iam_storage_api.revision_index().get(&get_mapped_policy_path("virtual", REG_USER, false));
+    assert!(revision.deleted, "the removal is a tombstone");
+
+    let at = s3lite_ctx::Ctx::background().with_value(IamReplicationAt(revision.timestamp()));
+    let stale = store.policy_db_set(&at, mapping_key("virtual"), "read-data").await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&stale, &IamRevisionError::StaleUpdate), "{stale:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_mappings_of_users_and_groups_are_listed_by_the_names_the_caller_may_see() {
+    let server = server_with_policy("iam-gaps-listing").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    let store = iam.store();
+    for name in ["alice", "bob"] {
+        iam.create_user(&ctx, name, user_request(&format!("{name}-secret-key"))).await.unwrap();
+        store.policy_db_set(&ctx, mapping_key(name), "read-data").await.unwrap();
+    }
+    iam.add_users_to_group(&ctx, "devs", vec!["alice".to_string()]).await.unwrap();
+    store.policy_db_set(&ctx, MappedPolicyKey { name: "devs", user_type: REG_USER, is_group: true }, "read-data").await.unwrap();
+    let cache = store.iam_storage_api.cache_lock().clone();
+    let only_alice: &(dyn Fn(&str) -> bool + Send + Sync) = &|name| name == "alice";
+    let nobody: &(dyn Fn(&str) -> bool + Send + Sync) = &|_| false;
+
+    let everyone = store.list_user_policy_mappings(&*cache.read(), &HashMap::new(), None, None).await;
+    assert_eq!(everyone.iter().map(|entities| entities.user.as_str()).collect::<Vec<_>>(), ["alice", "bob"]);
+    let alice = store.list_user_policy_mappings(&*cache.read(), &HashMap::new(), Some(only_alice), None).await;
+    assert_eq!(alice.len(), 1);
+    let asked = HashMap::from([("alice".to_string(), s3lite_s3client::pkg::set::create_string_set(Vec::<String>::new()))]);
+    assert!(store.list_user_policy_mappings(&*cache.read(), &asked, Some(nobody), None).await.is_empty());
+
+    let group_set = s3lite_s3client::pkg::set::create_string_set(["devs"]);
+    assert_eq!(store.list_group_policy_mappings(&*cache.read(), group_set, None, None).len(), 1);
+    assert!(store.list_group_policy_mappings(&*cache.read(), s3lite_s3client::pkg::set::create_string_set(["ops"]), None, None).is_empty());
 }
