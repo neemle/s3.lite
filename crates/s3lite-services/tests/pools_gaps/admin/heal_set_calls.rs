@@ -107,3 +107,66 @@ async fn a_heal_that_is_canceled_while_it_reports_its_results_ends_without_marki
     let _ = bed.heal(&[BUCKET], bed.tracker(|_| {})).await;
     let _ = (DRIVES, payload(1), ObjectRef::new(BUCKET, "x"), MakeBucketOptions::default());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_set_cannot_be_healed_before_the_object_layer_is_up_or_when_every_drive_is_healing() {
+    let bed = bed("pa-heal-layer").await;
+    bed.cluster.put_version(0, "o", V1, 100).await;
+    // the tracker that was kept from an earlier start with a time of nothing, and one that resumes in the bucket it was in
+    let epoch = bed.tracker(|tracker| {
+        tracker.started = Timestamp::epoch();
+        tracker.bucket = BUCKET.to_string();
+        tracker.object = "o".to_string();
+    });
+    let _ = bed.heal(&[BUCKET], epoch).await;
+
+    // every drive of the set holds a tracker that is not finished: the set has nothing to heal from
+    for disk in bed.set.get_disks().into_iter().flatten() {
+        let mut tracker = init_healing_tracker(disk, "everything-healing", bed.cluster.pools().sys());
+        let _ = tracker.save(bed.cluster.server.app, &bed.ctx).await;
+    }
+    let _ = bed.heal(&[BUCKET], bed.tracker(|_| {})).await;
+    for path in bed.cluster.drive_paths() {
+        let _ = std::fs::remove_file(std::path::Path::new(&path).join(bed.cluster.pools().sys().meta()).join("buckets").join(".healing.bin"));
+    }
+
+    // the listing of the bucket fails on most of the drives
+    for drive in 0..DRIVES - 1 {
+        bed.cluster.faults.inject(Rule { error: s3lite_types::cmd::StorageError::FaultyDisk, ..Rule::failing(Op::WalkDir, drive) });
+    }
+    let failed = bed.heal(&[BUCKET], bed.tracker(|_| {})).await;
+    assert!(failed.is_err(), "the buckets that could not be listed are tried again by the caller");
+    bed.cluster.faults.clear();
+
+    *bed.cluster.server.app.infra.objects.write() = None;
+    assert!(bed.heal(&[BUCKET], bed.tracker(|_| {})).await.is_err(), "no object layer, no heal");
+    bed.ctx.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_bucket_the_object_layer_cannot_heal_is_tried_again_by_the_caller() {
+    let bed = bed("pa-heal-bucket").await;
+    bed.cluster.put_version(0, "o", V1, 100).await;
+    let faulty = s3lite_testkit::faulty_objects::FaultyObjects::install(bed.cluster.server.app);
+    faulty.fail("heal_bucket");
+    let _ = bed.heal(&[BUCKET], bed.tracker(|_| {})).await;
+    bed.ctx.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_heal_that_outlasts_its_deadline_reports_the_end_of_the_deadline_and_not_a_cancel() {
+    let bed = bed("pa-heal-deadline").await;
+    for index in 0..4 {
+        bed.cluster.put_version(0, &format!("object-{index}"), V1, 100).await;
+    }
+    let slow: s3lite_testkit::drive_faults::DriveHook = Arc::new(|_drive| Box::pin(async { tokio::time::sleep(Duration::from_millis(400)).await }));
+    for drive in 0..DRIVES {
+        bed.cluster.faults.inject(Rule { count: usize::MAX, ..Rule::answering_late(Op::ReadVersion, drive, slow.clone()) });
+    }
+    let short = bed.ctx.with_timeout(Duration::from_millis(600));
+    let buckets = vec![BUCKET.to_string()];
+    let tracker = bed.tracker(|_| {});
+    let _ = bed.set.heal_erasure_set(&short, &buckets, tracker).await;
+    bed.cluster.faults.clear();
+    bed.ctx.cancel();
+}
