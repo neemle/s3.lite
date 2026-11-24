@@ -44,14 +44,11 @@ impl DeploymentEnvironment {
         let serialized = env::lock_set_env();
         // The decision of an orchestrated process is taken once; take it before the variables change.
         let _ = *ORCHESTRATED;
-        // SAFETY: the variables are read by the deployment checks only, and the lock above serializes the tests that set them.
-        unsafe {
-            for name in DEPLOYMENT_VARIABLES {
-                std::env::remove_var(name);
-            }
-            for (name, value) in variables {
-                std::env::set_var(name, value);
-            }
+        for name in DEPLOYMENT_VARIABLES {
+            s3lite_kernel::pkg::envname::override_var(name, None);
+        }
+        for (name, value) in variables {
+            s3lite_kernel::pkg::envname::override_var(name, Some(value));
         }
         DeploymentEnvironment { _serialized: serialized }
     }
@@ -59,11 +56,8 @@ impl DeploymentEnvironment {
 
 impl Drop for DeploymentEnvironment {
     fn drop(&mut self) {
-        // SAFETY: as in `with`: the lock is still held.
-        unsafe {
-            for name in DEPLOYMENT_VARIABLES {
-                std::env::remove_var(name);
-            }
+        for name in DEPLOYMENT_VARIABLES {
+            s3lite_kernel::pkg::envname::drop_override(name);
         }
     }
 }

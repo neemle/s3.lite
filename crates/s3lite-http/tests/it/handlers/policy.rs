@@ -12,11 +12,9 @@ impl Policy {
         let guard = env::lock_set_env();
         env::set_env_on();
         if value.is_empty() {
-            // FIXME: Audit that the environment access only happens in single-threaded code.
-            unsafe { std::env::remove_var(handlers::ENV_TRUSTED_PROXIES) };
+            s3lite_kernel::pkg::envname::override_var(handlers::ENV_TRUSTED_PROXIES, None);
         } else {
-            // FIXME: Audit that the environment access only happens in single-threaded code.
-            unsafe { std::env::set_var(handlers::ENV_TRUSTED_PROXIES, value) };
+            s3lite_kernel::pkg::envname::override_var(handlers::ENV_TRUSTED_PROXIES, Some(value));
         }
         let verdict = match handlers::SourceTrust::from_env().1 {
             Some(error) => Err(error),
@@ -28,7 +26,6 @@ impl Policy {
 
 impl Drop for Policy {
     fn drop(&mut self) {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::remove_var(handlers::ENV_TRUSTED_PROXIES) };
+        s3lite_kernel::pkg::envname::drop_override(handlers::ENV_TRUSTED_PROXIES);
     }
 }

@@ -82,15 +82,16 @@ async fn the_environment_of_the_server_is_reported_with_its_secrets_redacted() {
     // The legacy prefix is assembled from pieces: the name guard keeps the legacy words out of the tree.
     const LEGACY_PLAIN: &str = concat!("MI", "NIO_ABSRVINFO_LEGACY");
     const LEGACY_KEY: &str = concat!("MI", "NIO_ABSRVINFO_LEGACY_KEY");
-    // SAFETY: the variables are private to this test binary and no other test of it reads them.
-    unsafe {
-        std::env::set_var("S3LITE_ABSRVINFO_PLAIN", "visible");
-        std::env::set_var("S3LITE_ABSRVINFO_PASSWORD", "hidden");
-        std::env::set_var("S3LITE_ABSRVINFO_TOKEN_KEY", "hidden");
-        std::env::set_var(LEGACY_PLAIN, "legacy-visible");
-        std::env::set_var(LEGACY_KEY, "hidden");
-        std::env::set_var("UNRELATED_ABSRVINFO", "not reported");
-        std::env::set_var("S3LITE_ROOT_USER", "root-name");
+    for (name, value) in [
+        ("S3LITE_ABSRVINFO_PLAIN", "visible"),
+        ("S3LITE_ABSRVINFO_PASSWORD", "hidden"),
+        ("S3LITE_ABSRVINFO_TOKEN_KEY", "hidden"),
+        (LEGACY_PLAIN, "legacy-visible"),
+        (LEGACY_KEY, "hidden"),
+        ("UNRELATED_ABSRVINFO", "not reported"),
+        ("S3LITE_ROOT_USER", "root-name"),
+    ] {
+        s3lite_kernel::pkg::envname::override_var(name, Some(value));
     }
     let bare: &'static AppState = Box::leak(Box::new(AppState::new()));
     let properties = get_local_server_property(bare, EndpointServerPools::default(), None, false).await;

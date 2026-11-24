@@ -73,7 +73,8 @@ fn server_env_vars() -> HashMap<String, String> {
         kms::ENV_KMS_SECRET_KEY,
     ].into_iter().collect();
     let mut env_vars = HashMap::with_capacity(10);
-    for (key, value) in std::env::vars() {
+    for (key, value) in envname::all_vars_os() {
+        let (key, value) = (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned());
         // The variables of the server, under their primary or a legacy spelling.
         if !envname::canonical(&key).trim_start_matches('_').starts_with("S3LITE_") {
             continue;

@@ -100,14 +100,13 @@ async fn the_http_load_is_the_requests_in_flight_without_the_trace_listeners() {
 
 #[test]
 fn the_number_of_workers_follows_the_environment_and_falls_back_to_a_default() {
-    // SAFETY: the variable is private to this test, which is the only one of the binary that reads it.
-    unsafe { std::env::set_var("_S3LITE_HEAL_WORKERS", "3") };
+    s3lite_kernel::pkg::envname::override_var("_S3LITE_HEAL_WORKERS", Some("3"));
     assert_eq!(new_heal_routine().workers, 3);
-    unsafe { std::env::set_var("_S3LITE_HEAL_WORKERS", "0") };
+    s3lite_kernel::pkg::envname::override_var("_S3LITE_HEAL_WORKERS", Some("0"));
     assert_eq!(new_heal_routine().workers, 4, "zero workers is not a choice");
-    unsafe { std::env::set_var("_S3LITE_HEAL_WORKERS", "many") };
+    s3lite_kernel::pkg::envname::override_var("_S3LITE_HEAL_WORKERS", Some("many"));
     assert!(new_heal_routine().workers >= 1, "an invalid value is logged and ignored");
-    unsafe { std::env::remove_var("_S3LITE_HEAL_WORKERS") };
+    s3lite_kernel::pkg::envname::drop_override("_S3LITE_HEAL_WORKERS");
     assert!(new_heal_routine().workers >= 1);
 }
 
@@ -202,13 +201,12 @@ async fn the_background_healing_starts_with_its_workers_and_the_sequence_that_ne
 async fn the_automatic_healing_starts_the_monitor_of_the_drives_unless_it_is_turned_off() {
     let server = TestServer::start("bgheal-auto").await;
     let ctx = Ctx::background().child();
-    // SAFETY: the variable is private to this test, which is the only one of the binary that sets it.
-    unsafe { std::env::set_var("_S3LITE_AUTO_DRIVE_HEALING", "off") };
+    s3lite_kernel::pkg::envname::override_var("_S3LITE_AUTO_DRIVE_HEALING", Some("off"));
     init_auto_heal(&ctx, server.objects()).await;
     assert!(server.app.heal.background_heal_state().get_heal_local_disk_endpoints().is_empty());
-    unsafe { std::env::set_var("_S3LITE_AUTO_DRIVE_HEALING", "on") };
+    s3lite_kernel::pkg::envname::override_var("_S3LITE_AUTO_DRIVE_HEALING", Some("on"));
     init_auto_heal(&ctx, server.objects()).await;
-    unsafe { std::env::remove_var("_S3LITE_AUTO_DRIVE_HEALING") };
+    s3lite_kernel::pkg::envname::drop_override("_S3LITE_AUTO_DRIVE_HEALING");
     ctx.cancel();
 }
 

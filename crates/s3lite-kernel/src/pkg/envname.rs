@@ -111,13 +111,24 @@ pub fn var(name: &str) -> Option<String> {
 /// Sets the variable under its primary spelling (so it wins over a legacy spelling inherited from the shell).
 pub fn set_var(name: &str, value: impl AsRef<std::ffi::OsStr>) {
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(canonical(name).as_ref(), value) };
+    unsafe { std::env::set_var(canonical(name).as_ref(), value.as_ref()) };
+    // a variable a test overrides keeps following what the process sets
+    if let Some(slot) = OVERRIDES.lock().get_mut(canonical(name).as_ref()) {
+        *slot = Some(value.as_ref().to_os_string());
+    }
 }
 
 /// Removes the variable under every spelling.
 pub fn remove_var(name: &str) {
     // FIXME: Audit that the environment access only happens in single-threaded code.
     spellings(name).iter().for_each(|n| unsafe { std::env::remove_var(n) });
+    // a variable a test overrides is removed for the readers too
+    let mut overrides = OVERRIDES.lock();
+    for n in spellings(name) {
+        if let Some(slot) = overrides.get_mut(&n) {
+            *slot = None;
+        }
+    }
 }
 
 /// The legacy variables in use: `used` are read, `shadowed` are set but ignored because the primary spelling is set too.

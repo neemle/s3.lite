@@ -21,8 +21,7 @@ pub struct Env {
 
 impl Env {
     pub fn set(&mut self, key: &str, value: &str) {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var(key, value) };
+        s3lite_kernel::pkg::envname::override_var(key, Some(value));
         self.keys.push(key.to_string());
     }
 }
@@ -55,8 +54,7 @@ pub fn clean() -> Env {
 impl Drop for Env {
     fn drop(&mut self) {
         for k in &self.keys {
-            // FIXME: Audit that the environment access only happens in single-threaded code.
-            unsafe { std::env::remove_var(k) };
+            s3lite_kernel::pkg::envname::drop_override(k);
         }
         reset();
     }

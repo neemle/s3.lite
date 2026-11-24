@@ -7,6 +7,7 @@
 mod amqp_target;
 mod args_validation;
 mod common;
+mod env_guard;
 mod config_errors;
 mod config_parse;
 mod disabled_kinds;

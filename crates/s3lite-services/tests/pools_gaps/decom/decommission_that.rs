@@ -243,8 +243,7 @@ async fn a_decommission_that_is_canceled_while_the_listing_is_retried_ends_cance
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worker_count_that_is_not_a_number_falls_back_to_the_default() {
-    // SAFETY: the variable is only read when a decommission starts, and every reader falls back to the same default.
-    unsafe { std::env::set_var("_S3LITE_DECOMMISSION_WORKERS", "many") };
+    s3lite_kernel::pkg::envname::override_var("_S3LITE_DECOMMISSION_WORKERS", Some("many"));
     let cluster = Cluster::start("pg-decom-workers", 2).await;
     cluster.put_version(0, "w", V1, 300).await;
 

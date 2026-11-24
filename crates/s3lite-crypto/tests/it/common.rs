@@ -47,8 +47,7 @@ pub struct Env {
 
 fn clear() {
     for k in KMS_VARS {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::remove_var(k) };
+        s3lite_kernel::pkg::envname::override_var(k, None);
     }
 }
 
@@ -58,15 +57,16 @@ pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     s3lite_kernel::pkg::env::set_env_on();
     clear();
     for (k, value) in pairs {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var(k, value) };
+        s3lite_kernel::pkg::envname::override_var(k, Some(value));
     }
     Env { _guard: guard }
 }
 
 impl Drop for Env {
     fn drop(&mut self) {
-        clear();
+        for k in KMS_VARS {
+            s3lite_kernel::pkg::envname::drop_override(k);
+        }
     }
 }
 

@@ -18,12 +18,9 @@ fn certificate_source() -> GetCertificateFunc {
 fn with_env<Run: FnOnce()>(identity_tls: Option<&str>, secure_ciphers: Option<&str>, run: Run) {
     let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let set = |name: &str, value: Option<&str>| {
-        // SAFETY: the tests of this binary that read these variables hold the lock above.
-        unsafe {
-            match value {
-                Some(value) => std::env::set_var(name, value),
-                None => std::env::remove_var(name),
-            }
+        match value {
+            Some(value) => s3lite_kernel::pkg::envname::override_var(name, Some(value)),
+            None => s3lite_kernel::pkg::envname::drop_override(name),
         }
     };
     set(IDENTITY_TLS, identity_tls);

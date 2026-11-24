@@ -1,92 +1,16 @@
 //! Shared fixtures: the environment gate, a recording event target, an event builder, a temp dir and a tiny HTTP server.
 use anyhow::Result;
-use parking_lot::{Mutex, MutexGuard};
+use parking_lot::Mutex;
 use s3lite_bucket_rules::internal::event::{Event, TargetID};
-use s3lite_kernel::pkg::env;
 use s3lite_logger::internal::store::{self, Store};
 use s3lite_notify::internal::event::EventTarget;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
+pub use crate::env_guard::{clean, env_with, Env};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-/// Holds the global environment lock; removes every variable it set when dropped.
-pub struct Env {
-    _guard: MutexGuard<'static, ()>,
-    keys: Vec<String>,
-    /// Set when the test is done: the watchdog of the lock stops looking.
-    done: Arc<AtomicBool>,
-}
-
-/// The longest a test may hold the environment lock. Every other test of the binary waits for it, so one that never ends would
-/// hang the whole run for good; it is stopped with the name of the culprit instead.
-const ENV_LOCK_LIMIT: Duration = Duration::from_secs(180);
-
-fn watch_the_lock(done: Arc<AtomicBool>) {
-    let test = std::thread::current().name().unwrap_or("a test").to_string();
-    std::thread::spawn(move || {
-        let deadline = Instant::now() + ENV_LOCK_LIMIT;
-        while Instant::now() < deadline {
-            if done.load(Ordering::SeqCst) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        eprintln!("the test {test} holds the environment lock for more than {ENV_LOCK_LIMIT:?}: stopped");
-        std::process::abort();
-    });
-}
-
-impl Env {
-    pub fn set(&mut self, key: &str, value: &str) {
-        if of_the_family(key) {
-            // an override for the readers of the process, never a change of the environment of a process that runs threads
-            s3lite_kernel::pkg::envname::override_var(key, Some(value));
-        } else {
-            // a variable of a library (the TLS roots) is read by the library itself, from the process environment
-            // FIXME: Audit that the environment access only happens in single-threaded code.
-            unsafe { std::env::set_var(key, value) };
-        }
-        self.keys.push(key.to_string());
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        self.done.store(true, Ordering::SeqCst);
-        for k in &self.keys {
-            if of_the_family(k) {
-                s3lite_kernel::pkg::envname::drop_override(k);
-            } else {
-                // FIXME: Audit that the environment access only happens in single-threaded code.
-                unsafe { std::env::remove_var(k) };
-            }
-        }
-    }
-}
-
-/// The variables of the process that its own readers look up (the others belong to libraries).
-fn of_the_family(key: &str) -> bool {
-    ["S3LITE_", "MINIO_", "SILO_"].iter().any(|prefix| key.starts_with(prefix))
-}
-
-pub fn env_with(pairs: &[(&str, &str)]) -> Env {
-    let guard = env::lock_set_env();
-    env::set_env_on();
-    let done = Arc::new(AtomicBool::new(false));
-    watch_the_lock(done.clone());
-    let mut test_env = Env { _guard: guard, keys: Vec::new(), done };
-    for (k, value) in pairs {
-        test_env.set(k, value);
-    }
-    test_env
-}
-
-pub fn clean() -> Env {
-    env_with(&[])
-}
 
 /// A put event for `bucket/key`.
 pub fn ev(bucket: &str, key: &str) -> Event {

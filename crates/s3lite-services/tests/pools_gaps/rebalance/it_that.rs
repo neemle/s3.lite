@@ -64,8 +64,7 @@ async fn the_progress_of_a_long_rebalance_is_saved_while_it_runs() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worker_count_that_is_not_a_number_falls_back_to_the_default() {
-    // SAFETY: the variable is only read when a rebalance starts, and every reader falls back to the same default.
-    unsafe { std::env::set_var("_S3LITE_REBALANCE_WORKERS", "many") };
+    s3lite_kernel::pkg::envname::override_var("_S3LITE_REBALANCE_WORKERS", Some("many"));
     let cluster = Cluster::start_unversioned("pg-rebal-workers", 2).await;
     cluster.put_null(0, "w", 10).await;
 

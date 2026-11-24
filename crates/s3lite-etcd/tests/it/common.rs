@@ -15,8 +15,7 @@ pub struct Env {
 impl Drop for Env {
     fn drop(&mut self) {
         for k in &self.keys {
-            // FIXME: Audit that the environment access only happens in single-threaded code.
-            unsafe { std::env::remove_var(k) };
+            s3lite_kernel::pkg::envname::drop_override(k);
         }
     }
 }
@@ -30,8 +29,7 @@ pub fn env_with(pairs: &[(&str, &str)]) -> Env {
         keys: Vec::new(),
     };
     for (k, value) in pairs {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var(k, value) };
+        s3lite_kernel::pkg::envname::override_var(k, Some(value));
         test_env.keys.push(k.to_string());
     }
     test_env

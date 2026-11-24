@@ -33,8 +33,8 @@ async fn reload_with(server: &TestServer, lines: &[&str]) -> anyhow::Result<()> 
 
 fn set_env(value: Option<&str>) {
     match value {
-        Some(value) => unsafe { std::env::set_var(DNS_ENV, value) },
-        None => unsafe { std::env::remove_var(DNS_ENV) },
+        Some(value) => s3lite_kernel::pkg::envname::override_var(DNS_ENV, Some(value)),
+        None => s3lite_kernel::pkg::envname::drop_override(DNS_ENV),
     }
 }
 

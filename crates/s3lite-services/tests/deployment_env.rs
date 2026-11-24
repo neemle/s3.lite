@@ -5,12 +5,13 @@ use s3lite_services::cmd::*;
 
 #[tokio::test]
 async fn a_process_in_a_pod_with_the_debug_log_on_is_orchestrated_and_prints_its_start() {
-    // SAFETY: this is the only test of the binary and nothing has read the environment of the deployment yet.
-    unsafe {
-        std::env::set_var("_S3LITE_SERVER_DEBUG", "on");
-        std::env::set_var("KUBERNETES_SERVICE_HOST", "10.0.0.1");
-        std::env::set_var("S3LITE_OPERATOR_VERSION", "4.1");
-        std::env::set_var("S3LITE_VSPHERE_PLUGIN_VERSION", "2.2");
+    for (name, value) in [
+        ("_S3LITE_SERVER_DEBUG", "on"),
+        ("KUBERNETES_SERVICE_HOST", "10.0.0.1"),
+        ("S3LITE_OPERATOR_VERSION", "4.1"),
+        ("S3LITE_VSPHERE_PLUGIN_VERSION", "2.2"),
+    ] {
+        s3lite_kernel::pkg::envname::override_var(name, Some(value));
     }
     assert!(*SERVER_DEBUG_LOG, "the debug switch is read from the environment");
     assert!(*ORCHESTRATED, "a pod is an orchestrated deployment");

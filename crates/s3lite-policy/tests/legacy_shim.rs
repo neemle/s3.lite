@@ -14,8 +14,7 @@ fn bucket_level() -> Args {
 #[test]
 fn legacy_environment_switch_restores_the_bucket_slash_form() {
     // the environment variable is read once, at the first evaluation
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH", "on") };
+    s3lite_kernel::pkg::envname::override_var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH", Some("on"));
     let state = statement();
     assert!(state.is_allowed(&bucket_level()), "with the variable set to on the historical match is active");
     // object requests are not affected

@@ -15,21 +15,15 @@ fn names(n: &str) -> Option<Vec<String>> {
 
 #[test]
 fn bootstrap_variables_accept_all_three_spellings_in_order() {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    KEYS.iter().for_each(|k| unsafe { std::env::remove_var(k) });
+    KEYS.iter().for_each(|k| s3lite_kernel::pkg::envname::drop_override(k));
     assert_eq!(bucket_names(), None, "nothing set means no bootstrap");
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("SILO_DEFAULT_BUCKETS", "oldest") };
+    s3lite_kernel::pkg::envname::override_var("SILO_DEFAULT_BUCKETS", Some("oldest"));
     assert_eq!(bucket_names(), names("oldest"));
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("MINIO_DEFAULT_BUCKETS", "legacy") };
+    s3lite_kernel::pkg::envname::override_var("MINIO_DEFAULT_BUCKETS", Some("legacy"));
     assert_eq!(bucket_names(), names("legacy"), "MINIO_ beats SILO_");
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_DEFAULT_BUCKETS", "native") };
+    s3lite_kernel::pkg::envname::override_var("S3LITE_DEFAULT_BUCKETS", Some("native"));
     assert_eq!(bucket_names(), names("native"), "S3LITE_ beats both aliases");
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_DEFAULT_BUCKETS", "  ") };
+    s3lite_kernel::pkg::envname::override_var("S3LITE_DEFAULT_BUCKETS", Some("  "));
     assert_eq!(bucket_names(), names("legacy"), "a blank primary value falls through to the alias");
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    KEYS.iter().for_each(|k| unsafe { std::env::remove_var(k) });
+    KEYS.iter().for_each(|k| s3lite_kernel::pkg::envname::drop_override(k));
 }
