@@ -26,6 +26,8 @@ fn an_authorization_header_is_parsed_or_refused_with_the_error_of_its_defect() {
     assert!(parse_authorization(&head(&[("authorization", &ok)])).is_ok());
     assert_eq!(parse_authorization(&head(&[])).err(), Some(ERR_ACCESS_DENIED));
     assert_eq!(parse_authorization(&head(&[("authorization", "AWS4-HMAC-SHA256 nonsense")])).err(), Some(ERR_AUTHORIZATION_HEADER_MALFORMED));
+    let short_signature = authorization(ALGORITHM).replace(SIGNATURE, "abc");
+    assert_eq!(parse_authorization(&head(&[("authorization", &short_signature)])).err(), Some(ERR_SIGNATURE_DOES_NOT_MATCH));
     let other_algorithm = authorization("AWS4-HMAC-SHA256A");
     assert_eq!(parse_authorization(&head(&[("authorization", &other_algorithm)])).err(), Some(ERR_SIGNATURE_VERSION_NOT_SUPPORTED));
 }
@@ -49,6 +51,32 @@ fn the_headers_the_server_loop_keeps_out_of_the_map_are_taken_from_the_head() {
     assert_eq!(header_values(&request, "expect").unwrap(), vec!["100-continue".to_string()]);
     assert_eq!(header_values(&request, "content-length").unwrap(), vec!["42".to_string()]);
     assert_eq!(header_values(&request, "x-amz-meta-absent").err(), Some(ERR_UNSIGNED_HEADERS));
+}
+
+/// `YYYYMMDD` and `YYYYMMDDTHHMMSSZ` of now (civil date from the days since the epoch, Hinnant's algorithm).
+fn now() -> (String, String) {
+    let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    let (days, rest) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_part = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_part + 2) / 5 + 1;
+    let month = if month_part < 10 { month_part + 3 } else { month_part - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let date = format!("{year:04}{month:02}{day:02}");
+    let stamp = format!("{date}T{:02}{:02}{:02}Z", rest / 3600, rest % 3600 / 60, rest % 60);
+    (date, stamp)
+}
+
+#[test]
+fn a_request_dated_now_passes_the_date_check() {
+    let (date, stamp) = now();
+    let scope = format!("AKIAEXAMPLE/{date}/us-east-1/s3/aws4_request");
+    let credential = CredentialV4::parse(&scope).unwrap();
+    assert_eq!(request_date(&head(&[("x-amz-date", &stamp)]), &credential).unwrap().fmt_iso8601().as_str(), stamp);
 }
 
 #[test]

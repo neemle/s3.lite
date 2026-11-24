@@ -6,16 +6,21 @@ use s3lite_msgp as msgp;
 use crate::prelude::Result;
 
 impl HealingTracker {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 29);
-        output = self.encode_fields_1(output)?;
-        output = self.encode_fields_2(output)?;
-        output = self.encode_fields_3(output)?;
-        Ok(output)
+        output = self.encode_fields_1(output);
+        output = self.encode_fields_2(output);
+        output = self.encode_fields_3(output);
+        output
     }
 
-    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "ID");
         output = msgp::append_string(output, &self.id);
         output = msgp::append_string(output, "PoolIndex");
@@ -38,10 +43,10 @@ impl HealingTracker {
         output = msgp::append_uint64(output, self.objects_total_size as u64);
         output = msgp::append_string(output, "ItemsHealed");
         output = msgp::append_uint64(output, self.items_healed as u64);
-        Ok(output)
+        output
     }
 
-    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "ItemsFailed");
         output = msgp::append_uint64(output, self.items_failed as u64);
         output = msgp::append_string(output, "BytesDone");
@@ -64,10 +69,10 @@ impl HealingTracker {
         output = msgp::append_uint64(output, self.resume_bytes_failed as u64);
         output = msgp::append_string(output, "ResumeBytesSkipped");
         output = msgp::append_uint64(output, self.resume_bytes_skipped as u64);
-        Ok(output)
+        output
     }
 
-    fn encode_fields_3(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    fn encode_fields_3(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "QueuedBuckets");
         output = msgp::append_array_with(output, self.queued_buckets.iter(), |output, item| msgp::append_string(output, item));
         output = msgp::append_string(output, "HealedBuckets");
@@ -82,7 +87,7 @@ impl HealingTracker {
         output = msgp::append_uint64(output, self.retry_attempts as u64);
         output = msgp::append_string(output, "Finished");
         output = msgp::append_bool(output, self.finished);
-        Ok(output)
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

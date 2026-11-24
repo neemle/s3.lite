@@ -4,7 +4,7 @@ use s3lite_host_ports::{
     ApiBackgroundSettings, ApiRequestLimits, ApiStorageSettings, ConfigDirectories, ConfigStoreAccess, HostBed, ServerOptions, StorageTuning,
     ThreadRng, TlsMaterial,
 };
-use s3lite_ports::hubs::runtime::Rng;
+use s3lite_ports::hubs::runtime::{Clock, Rng};
 use s3lite_time::Timestamp;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -52,4 +52,18 @@ fn the_api_settings_of_the_bed_are_read_through_the_narrow_traits() {
     let _ = (view.get_transition_workers(), view.get_replication_opts());
     let _ = (view.odirect_enabled(), view.get_list_quorum(), view.is_sync_events_enabled());
     assert_eq!(view.get_object_max_versions(), i64::MAX, "unset means no limit");
+}
+
+struct Thing;
+s3lite_host_ports::impl_hub_any!(Thing);
+
+#[test]
+fn a_slot_hands_out_the_concrete_service_it_was_given_and_panics_when_it_has_none() {
+    use s3lite_host_ports::{HubAny, HubSlot};
+    let slot: s3lite_state::Svc<dyn HubAny> = s3lite_state::Svc::new();
+    assert!(slot.concrete_now::<Thing>().is_none());
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| slot.concrete::<Thing>())).is_err(), "an empty slot has nothing to give");
+    slot.install_concrete(std::sync::Arc::new(Thing));
+    let _ = slot.concrete::<Thing>();
+    assert!(slot.concrete_now::<Thing>().is_some());
 }
