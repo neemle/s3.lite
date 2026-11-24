@@ -20,28 +20,28 @@
   "crates/s3lite-iam-store/src/iam_object_store/object_store_load.rs"
  ],
  "lines": {
-  "covered": 3627,
-  "total": 3640,
-  "percent": 99.6429,
-  "uncovered": 13
+  "covered": 3630,
+  "total": 3637,
+  "percent": 99.8075,
+  "uncovered": 7
  },
  "functions": {
-  "covered": 661,
-  "total": 663,
-  "percent": 99.6983,
+  "covered": 667,
+  "total": 669,
+  "percent": 99.701,
   "uncovered": 2
  },
  "regions": {
-  "covered": 5512,
+  "covered": 5521,
   "total": 5539,
-  "percent": 99.5125,
-  "uncovered": 27
+  "percent": 99.675,
+  "uncovered": 18
  },
  "branches": {
-  "covered": 1107,
-  "total": 1130,
-  "percent": 97.9646,
-  "uncovered": 23
+  "covered": 1102,
+  "total": 1122,
+  "percent": 98.2175,
+  "uncovered": 20
  },
  "files": {
   "crates/s3lite-iam-store/src/auth_ports.rs": {
@@ -165,10 +165,10 @@
    "branches": [95, 96]
   },
   "crates/s3lite-iam-store/src/iam_store/access_key_load.rs": {
-   "lines": [99, 101],
-   "functions": [16, 16],
-   "regions": [169, 172],
-   "branches": [22, 24]
+   "lines": [103, 103],
+   "functions": [18, 18],
+   "regions": [173, 173],
+   "branches": [22, 22]
   },
   "crates/s3lite-iam-store/src/iam_store/constants.rs": {
    "lines": [2, 2],
@@ -201,10 +201,10 @@
    "branches": [14, 14]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_add_list.rs": {
-   "lines": [164, 165],
-   "functions": [22, 22],
-   "regions": [257, 258],
-   "branches": [68, 70]
+   "lines": [164, 164],
+   "functions": [23, 23],
+   "regions": [258, 258],
+   "branches": [67, 68]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_forget_delete.rs": {
    "lines": [164, 164],
@@ -213,10 +213,10 @@
    "branches": [60, 60]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_get_list.rs": {
-   "lines": [113, 114],
-   "functions": [17, 17],
-   "regions": [162, 164],
-   "branches": [34, 36]
+   "lines": [111, 111],
+   "functions": [19, 19],
+   "regions": [163, 163],
+   "branches": [33, 34]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_get_lock.rs": {
    "lines": [119, 119],
@@ -240,31 +240,31 @@
    "lines": [131, 134],
    "functions": [31, 31],
    "regions": [191, 197],
-   "branches": [45, 48]
+   "branches": [43, 48]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_policy.rs": {
-   "lines": [65, 65],
+   "lines": [64, 65],
    "functions": [9, 9],
-   "regions": [95, 95],
-   "branches": [30, 30]
+   "regions": [94, 95],
+   "branches": [29, 30]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_policy_list.rs": {
    "lines": [167, 167],
    "functions": [22, 22],
    "regions": [248, 248],
-   "branches": [51, 54]
+   "branches": [50, 54]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_reload_list.rs": {
-   "lines": [159, 162],
+   "lines": [161, 162],
    "functions": [20, 21],
-   "regions": [239, 246],
-   "branches": [56, 58]
+   "regions": [242, 246],
+   "branches": [58, 58]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_store_sys_revoke_load.rs": {
-   "lines": [80, 81],
-   "functions": [15, 15],
-   "regions": [118, 120],
-   "branches": [26, 28]
+   "lines": [80, 80],
+   "functions": [16, 16],
+   "regions": [119, 120],
+   "branches": [25, 26]
   },
   "crates/s3lite-iam-store/src/iam_store/iam_write_guard.rs": {
    "lines": [12, 12],
