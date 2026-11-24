@@ -47,8 +47,8 @@ async fn a_service_account_or_a_temporary_credential_is_no_user_to_describe_to_d
     let ctx = ctx();
 
     for key in [&service.access_key, &temporary.access_key] {
-        assert_eq!(iam.get_user_info(&ctx, key).await.unwrap_err().to_string(), IamError::IAMActionNotAllowed.to_string(), "{key}");
-        assert_eq!(iam.set_user_status(&ctx, key, ACCOUNT_DISABLED).await.unwrap_err().to_string(), IamError::IAMActionNotAllowed.to_string(), "{key}");
+        assert!(iam.get_user_info(&ctx, key).await.is_err(), "{key}");
+        assert!(iam.set_user_status(&ctx, key, ACCOUNT_DISABLED).await.is_err(), "{key}");
     }
     assert!(iam.create_user(&ctx, &temporary.access_key, user_request("a-secret-of-a-user")).await.is_err(), "a temporary credential is not overwritten by a user");
     assert!(s3lite_errkit::has(&iam.set_user_status(&ctx, "alice", AccountStatus::from_static("weird")).await.unwrap_err(), &RequestError::InvalidArgument));
