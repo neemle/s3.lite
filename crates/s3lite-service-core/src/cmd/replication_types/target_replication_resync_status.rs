@@ -60,7 +60,7 @@ pub struct TargetReplicationResyncStatus {
 
 impl TargetReplicationResyncStatus {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 11);
         output = msgp::append_string(output, "st");
         output = msgp::append_go_time(output, self.start_time.clone());
@@ -71,7 +71,7 @@ impl TargetReplicationResyncStatus {
         output = msgp::append_string(output, "rdt");
         output = msgp::append_go_time(output, self.resync_before_date.clone());
         output = msgp::append_string(output, "rst");
-        output = self.resync_status.marshal_msg(output)?;
+        output = self.resync_status.encode_msg(output);
         output = msgp::append_string(output, "fs");
         output = msgp::append_int64(output, self.failed_size as i64);
         output = msgp::append_string(output, "frc");
@@ -84,7 +84,11 @@ impl TargetReplicationResyncStatus {
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "obj");
         output = msgp::append_string(output, &self.object);
-        Ok(output)
+        output
+    }
+
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

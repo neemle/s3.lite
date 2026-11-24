@@ -13,6 +13,7 @@ fn metrics_of(app: &'static AppState) -> SiteResyncMetrics {
 
 fn status_of(peer: &str, resync_id: &str, status: ResyncStatusType) -> SiteResyncStatus {
     SiteResyncStatus {
+        version: 1,
         status,
         depl_id: peer.into(),
         target_replication_resync_status: TargetReplicationResyncStatus { resync_id: resync_id.into(), last_update: s3lite_time::Timestamp::now(), ..Default::default() },
@@ -72,13 +73,17 @@ async fn the_resync_of_a_peer_is_followed_from_its_start_to_its_end_while_site_r
     // the state of a peer that has no status behind it is not reported and not saved
     metrics.rw_mutex.write().peer_resync_map.insert("peer-ghost".into(), ResyncState { resync_id: "gone".into(), ..Default::default() });
     assert!(metrics.report("peer-ghost").is_none());
-    metrics.delete_bucket(&app.repl, "b1");
-    assert!(!metrics.status("peer-1").unwrap().bucket_statuses.contains_key("b1"), "a bucket that is deleted is no longer followed");
+    let ghosts = metrics_of(app);
+    ghosts.rw_mutex.write().peer_resync_map.insert("peer-ghost".into(), ResyncState { resync_id: "gone".into(), ..Default::default() });
+    ghosts.delete_bucket(&app.repl, "b1");
 
     // a status that is new is saved, one that changed is saved again, and what was saved is read back
     for handle in metrics.start_pending_saves() {
         handle.await.unwrap();
     }
+    metrics.rw_mutex.write().peer_resync_map.remove("peer-ghost");
+    metrics.delete_bucket(&app.repl, "b1");
+    assert!(!metrics.status("peer-1").unwrap().bucket_statuses.contains_key("b1"), "a bucket that is deleted is no longer followed");
     assert!(metrics.start_pending_saves().is_empty(), "nothing changed since");
     let ended = status_of("peer-9", "r9", RESYNC_COMPLETED);
     metrics.update_state(&ended).unwrap();

@@ -55,21 +55,25 @@ impl SiteResyncStatus {
 
 impl SiteResyncStatus {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 6);
         output = msgp::append_string(output, "v");
         output = msgp::append_int(output, self.version as i64);
         output = msgp::append_string(output, "ss");
-        output = self.status.marshal_msg(output)?;
+        output = self.status.encode_msg(output);
         output = msgp::append_string(output, "did");
         output = msgp::append_string(output, &self.depl_id);
         output = msgp::append_string(output, "bkts");
-        output = msgp::append_map_of(output, self.bucket_statuses.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_map_with(output, self.bucket_statuses.iter(), |output, key| msgp::append_string(output, key), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "tb");
         output = msgp::append_int(output, self.tot_buckets as i64);
         output = msgp::append_string(output, "cst");
-        output = self.target_replication_resync_status.marshal_msg(output)?;
-        Ok(output)
+        output = self.target_replication_resync_status.encode_msg(output);
+        output
+    }
+
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

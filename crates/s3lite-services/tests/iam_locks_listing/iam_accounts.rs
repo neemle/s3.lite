@@ -299,3 +299,39 @@ async fn with_an_authorization_plugin_the_session_policy_of_a_temporary_credenti
 
     assert!(iam.get_temp_account(&ctx, &key).await.is_err(), "the session policy cannot be decoded");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_policy_mappings_of_virtual_parents_are_listed_from_the_store_they_are_kept_in() {
+    let etcd = crate::memory_etcd::MemoryEtcd::new();
+    for server in [server_with_alice("sts-list-object").await, TestServer::start_over_etcd("sts-list-etcd", &etcd).await] {
+        let (iam, ctx) = (server.iam(), ctx());
+        iam.set_policy(&ctx, "read-data", policy_of(READ_DATA_POLICY)).await.unwrap();
+        let mapped = temporary_credentials("carol-virtual", &[]);
+        iam.set_temp_user(&ctx, &mapped.access_key, mapped.clone(), "read-data").await.unwrap();
+        let everything = iam.query_policy_entities(&ctx, s3lite_services::admin_types::PolicyEntitiesQuery::default()).await.unwrap();
+        assert!(format!("{everything:?}").contains("carol-virtual"), "{everything:?}");
+        let others = iam.query_policy_entities(&ctx, s3lite_services::admin_types::PolicyEntitiesQuery { users: names(&["someone-else"]), ..Default::default() }).await.unwrap();
+        assert!(!format!("{others:?}").contains("carol-virtual"), "{others:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_done_to_users_is_refused_for_service_accounts_and_temporary_credentials() {
+    let server = server_with_alice("sts-refused").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    let (account, _) = iam.new_service_account(&ctx, "alice", Vec::new(), NewServiceAccountOpts { access_key: "svc-refused".into(), secret_key: "svc-refused-secret".into(), ..Default::default() }).await.unwrap();
+    let temporary = temporary_credentials("alice", &[]);
+    iam.set_temp_user(&ctx, &temporary.access_key, temporary.clone(), "").await.unwrap();
+    iam.add_users_to_group(&ctx, "devs", names(&["alice"])).await.unwrap();
+
+    for name in [account.access_key.as_str(), temporary.access_key.as_str()] {
+        assert!(iam.add_users_to_group(&ctx, "devs", names(&[name])).await.is_err(), "{name} joins no group");
+        assert!(iam.remove_users_from_group(&ctx, "devs", names(&[name])).await.1.is_err(), "{name} leaves no group");
+        assert!(iam.create_user(&ctx, name, user_request("some-other-secret")).await.is_err(), "{name} is no user to create");
+        let _ = iam.set_user_status(&ctx, name, s3lite_services::admin_types::ACCOUNT_DISABLED).await;
+        let _ = iam.policy_db_set(&ctx, user_key(name), "read-data").await;
+        let _ = iam.policy_db_get(name, &[]).await;
+        let _ = iam.get_user_info(&ctx, name).await;
+        let _ = iam.delete_user(&ctx, name, true).await;
+    }
+}

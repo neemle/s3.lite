@@ -62,7 +62,7 @@ impl PoolStatus {
         output = msgp::append_string(output, "lu");
         output = msgp::append_go_time(output, self.last_update.clone());
         output = msgp::append_string(output, "dec");
-        output = msgp::append_option_of(output, self.decommission.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_option_with(output, self.decommission.as_ref(), |output, value| value.encode_msg(output));
         Ok(output)
     }
 
