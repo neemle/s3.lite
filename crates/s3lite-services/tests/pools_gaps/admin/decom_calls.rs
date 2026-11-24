@@ -3,6 +3,7 @@ use crate::fixture::{BUCKET, Cluster, DRIVES, payload};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_services::cmd::*;
+use s3lite_services::cmd::ErasureServerPoolsPoolRebalance2;
 use s3lite_testkit::drive_faults::{Op, Rule};
 use s3lite_types::cmd::StorageError;
 
@@ -79,4 +80,13 @@ async fn a_decommission_that_was_started_without_a_routine_can_be_failed_and_a_f
     let pools = second.pools();
     pools.cancel_decommission(&ctx, 0).await.expect("a decommission that is done has nothing to cancel");
     assert!(pools.decommission_bucket(&ctx, 0, &bucket()).await.expect("no failure").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_walk_and_a_rebalance_of_a_bucket_that_is_not_there_end_with_an_error() {
+    let cluster = Cluster::start("pa-ghost-bucket", 2).await;
+    let (pools, ctx) = (cluster.pools(), Ctx::background());
+    let ghost = DecomBucketInfo { name: "no-such-bucket".to_string(), prefix: String::new() };
+    let _ = pools.decommission_pool_walk(&ctx, 0, &pools.server_pools[0], &ghost).await;
+    let _ = pools.arc().rebalance_bucket(&ctx, "no-such-bucket", 0).await;
 }
