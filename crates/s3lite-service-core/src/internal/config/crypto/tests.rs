@@ -85,3 +85,20 @@ async fn metadata_that_is_no_json_is_refused() {
     ciphertext.extend_from_slice(b"body");
     assert!(!open_error(&ciphertext).await.is_empty());
 }
+
+/// The sealed config with its metadata document changed by `change`.
+async fn with_metadata(change: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+    let sealed = sealed(b"x").await;
+    let size = u32::from_le_bytes([sealed[1], sealed[2], sealed[3], sealed[4]]) as usize;
+    let mut metadata: serde_json::Value = serde_json::from_slice(&sealed[5..5 + size]).unwrap();
+    change(&mut metadata);
+    let document = serde_json::to_vec(&metadata).unwrap();
+    [vec![1], (document.len() as u32).to_le_bytes().to_vec(), document, sealed[5 + size..].to_vec()].concat()
+}
+
+#[tokio::test]
+async fn a_metadata_that_is_not_ours_is_refused() {
+    assert!(open_error(&with_metadata(|metadata| metadata["kmskey"] = serde_json::json!(5)).await).await.contains("invalid type"), "a key that is no text");
+    assert!(open_error(&with_metadata(|metadata| metadata["kmskey"] = serde_json::json!("%%% not base64")).await).await.to_lowercase().contains("invalid"), "a key that is no base64");
+    assert!(!open_error(&with_metadata(|metadata| metadata["nonce"] = serde_json::json!("AAAA")).await).await.is_empty(), "a nonce of another size is not authentic");
+}

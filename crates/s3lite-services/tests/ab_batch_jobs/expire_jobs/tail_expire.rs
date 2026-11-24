@@ -169,16 +169,15 @@ async fn a_job_that_expires_older_versions_over_drives_that_fail_from_any_point_
     let (server, faults) = TestServer::start_faulty("tail-expire-sweep").await;
     server.make_bucket("bucket").await;
     enable_versioning(&server, "bucket").await;
-    for nth in 0..48 {
+    // the reads of the metadata of a version fail from the k-th call on, for each k a job makes them in
+    for (index, (op, call)) in [Op::ReadXl, Op::ReadVersion].into_iter().flat_map(|op| (0..40).map(move |call| (op, call))).enumerate() {
         faults.clear();
-        for key in ["a", "b"] {
-            for round in 0..2 {
-                server.put_object_with("bucket", &format!("n{nth}/{key}"), format!("round {round}").as_bytes(), versioned()).await;
-            }
+        for round in 0..2 {
+            server.put_object_with("bucket", &format!("n{index}/a"), format!("round {round}").as_bytes(), versioned()).await;
         }
-        fail_from(&faults, [Op::ReadXl, Op::ReadVersion, Op::DeleteVersion, Op::DiskInfo][nth % 4], nth / 4);
-        let expire = BatchJobExpire { prefix: BatchJobPrefix(vec![format!("n{nth}/")]), ..expire_of("bucket", vec![retaining(1)]) };
-        let job = job_of(&format!("tail-sweep-{nth}"), expire, submitter_of(&server, &root_credentials()));
+        fail_from(&faults, op, call);
+        let expire = BatchJobExpire { prefix: BatchJobPrefix(vec![format!("n{index}/")]), ..expire_of("bucket", vec![retaining(1)]) };
+        let job = job_of(&format!("tail-sweep-{index}"), expire, submitter_of(&server, &root_credentials()));
         let ended = tokio::time::timeout(Duration::from_secs(60), job.expire.as_ref().unwrap().start(&Ctx::background(), server.objects(), &job, server.app)).await;
         assert!(ended.is_ok(), "the job ends");
         faults.clear();

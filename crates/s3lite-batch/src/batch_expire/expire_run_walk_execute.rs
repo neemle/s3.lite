@@ -93,7 +93,7 @@ impl ExpireRun {
 /// Saves the state of the job under a context of its own, which the end of the run does not cancel.
     pub(super) async fn persist(&self, after: Duration) {
         let save_ctx = Ctx::from(GLOBAL_CONTEXT.to_token());
-        let saved = tokio::time::timeout(Duration::from_secs(30), self.info.get().update_after(&save_ctx, &*self.api, after, &self.job)).await;
+        let saved = tokio::time::timeout(self.persist_limit, self.info.get().update_after(&save_ctx, &*self.api, after, &self.job)).await;
         match saved {
             Ok(Err(error)) => batch_log_if(&save_ctx, error, &[]),
             Err(_) => batch_log_if(&save_ctx, anyhow!("context deadline exceeded"), &[]),

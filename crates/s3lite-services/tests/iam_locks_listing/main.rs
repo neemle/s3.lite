@@ -10,6 +10,7 @@ mod iam_edges;
 mod iam_encryption;
 mod iam_entities;
 mod iam_etcd;
+mod ims_tail;
 mod etcd_sweep;
 mod iam_groups;
 mod iam_init;

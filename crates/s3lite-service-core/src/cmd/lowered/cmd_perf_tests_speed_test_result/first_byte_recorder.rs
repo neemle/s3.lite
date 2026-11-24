@@ -20,3 +20,7 @@ impl Read for FirstByteRecorder {
         read
     }
 }
+
+#[cfg(test)]
+#[path = "first_byte_recorder_tests.rs"]
+mod first_byte_recorder_tests;

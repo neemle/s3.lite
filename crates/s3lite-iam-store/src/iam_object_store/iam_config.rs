@@ -16,7 +16,7 @@ pub fn new_iam_object_store(obj_api: Option<Arc<dyn ObjectLayer>>, users_sys_typ
         iam_cache: Arc::new(parking_lot::RwLock::new(cache)),
         index: index,
         obj_api: obj_api,
-        slow_load_after: MAX_IAM_LOAD_OP_TIME,
+        slow_load_after: s3lite_kernel::pkg::env::get_value("_S3LITE_IAM_SLOW_LOAD_AFTER_MS", "").parse().map_or(MAX_IAM_LOAD_OP_TIME, Duration::from_millis),
         users_sys_type: users_sys_type,
         auth,
     }

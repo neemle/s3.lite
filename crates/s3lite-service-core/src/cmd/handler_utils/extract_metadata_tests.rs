@@ -10,7 +10,7 @@ fn head_for(host: &str, with_length: bool) -> ReqHead {
 }
 
 fn endpoint_at(host: &str) -> ProxyEndpoint {
-    ProxyEndpoint { endpoint: Endpoint { host: host.into(), ..Default::default() }, transport: None }
+    ProxyEndpoint { endpoint: Endpoint { url: s3lite_urlkit::URL { host: host.into(), ..Default::default() }, ..Default::default() }, transport: None }
 }
 
 #[test]

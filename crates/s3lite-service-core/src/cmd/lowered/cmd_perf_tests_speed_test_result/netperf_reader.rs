@@ -35,3 +35,7 @@ impl Read for &NetperfReader {
         NetperfReader::read_into(self, bytes)
     }
 }
+
+#[cfg(test)]
+#[path = "netperf_reader_tests.rs"]
+mod netperf_reader_tests;

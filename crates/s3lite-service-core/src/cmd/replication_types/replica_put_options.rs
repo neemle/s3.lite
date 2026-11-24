@@ -51,7 +51,7 @@ impl<'a> ReplicaPutOptions<'a> {
         self.set_content_headers();
         self.set_retention()?;
         self.set_legal_hold()?;
-        self.set_encryption()?;
+        self.set_encryption();
         Ok((self.options, multipart))
     }
 
@@ -157,7 +157,7 @@ impl<'a> ReplicaPutOptions<'a> {
         Ok(())
     }
 
-    fn set_encryption(&mut self) -> Result<()> {
+    fn set_encryption(&mut self) {
         if crypto::S3.is_encrypted(&self.source.user_defined) {
             self.options.server_side_encryption = Some(encrypt::new_sse());
         }
@@ -170,7 +170,6 @@ impl<'a> ReplicaPutOptions<'a> {
             let key_id = if kms::replicate_key_id() { self.source.kms_key_id() } else { String::new() };
             self.options.server_side_encryption = Some(encrypt::new_ssekms(&key_id, None));
         }
-        Ok(())
     }
 
     /// The ordering timestamp the source records under the reserved metadata `name`, if it records one.
@@ -179,3 +178,7 @@ impl<'a> ReplicaPutOptions<'a> {
         recorded.map(|text| parse_rfc3339_nano(text)).transpose()
     }
 }
+
+#[cfg(test)]
+#[path = "replica_put_options_tests.rs"]
+mod replica_put_options_tests;

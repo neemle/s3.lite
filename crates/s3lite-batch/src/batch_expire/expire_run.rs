@@ -42,6 +42,8 @@ pub(crate) struct ExpireRun {
     pub(super) versioning: versioning::Versioning,
     pub(super) retry_attempts: i64,
     pub(super) delay: Duration,
+    /// How long one save of the state of the job may take.
+    pub(super) persist_limit: Duration,
 }
 
 impl ExpireRun {
@@ -67,6 +69,7 @@ pub async fn new(expire: &BatchJobExpire, launch: ExpireLaunch<'_>) -> Result<Ex
             versioning,
             retry_attempts,
             delay,
+            persist_limit: Duration::from_secs(env::get_value("_S3LITE_BATCH_PERSIST_TIMEOUT_SECS", "30").parse().unwrap_or(30)),
         })
     }
 

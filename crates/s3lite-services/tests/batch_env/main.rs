@@ -20,6 +20,7 @@ static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const EXPIRE_WORKERS: &str = "_S3LITE_BATCH_EXPIRATION_WORKERS";
 const ROTATE_WORKERS: &str = "_S3LITE_BATCH_KEYROTATION_WORKERS";
 const REPLICATE_WORKERS: &str = "_S3LITE_BATCH_REPLICATION_WORKERS";
+const PERSIST_TIMEOUT: &str = "_S3LITE_BATCH_PERSIST_TIMEOUT_SECS";
 
 fn set(name: &str, value: &str) {
     s3lite_kernel::pkg::envname::override_var(name, Some(value));
@@ -101,6 +102,21 @@ async fn a_worker_count_that_is_no_number_or_no_count_stops_a_replication_before
         s3lite_kernel::pkg::envname::drop_override(REPLICATE_WORKERS);
         assert!(refused.is_err(), "{value}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_expire_job_whose_report_cannot_be_saved_in_time_goes_on_without_saving_it() {
+    let _turn = TURN.lock().await;
+    set(PERSIST_TIMEOUT, "0");
+    let server = TestServer::start("expire-env-persist").await;
+    server.make_bucket("bucket").await;
+    for index in 0..3 {
+        server.put_object("bucket", &format!("logs/{index}.log"), b"log").await;
+    }
+    let job = expire_request("job-expire-persist", submitter_of(&server, &root_credentials()));
+    let outcome = job.expire.as_ref().unwrap().start(&Ctx::background(), server.objects(), &job, server.app).await;
+    s3lite_kernel::pkg::envname::drop_override(PERSIST_TIMEOUT);
+    outcome.unwrap();
 }
 
 /// What happens to the cluster while the job runs.

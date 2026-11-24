@@ -13,6 +13,7 @@ mod rotate_jobs;
 mod job_requests;
 mod job_info;
 mod job_pool;
+mod tail_iam_sweep;
 mod tail_pool;
 mod tail_principal;
 mod store_faults;

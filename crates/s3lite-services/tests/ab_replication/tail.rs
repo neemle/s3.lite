@@ -166,3 +166,15 @@ async fn a_push_and_a_pull_go_through_a_cluster_without_a_pool_layer() {
     assert_eq!(env.remote.latest("remote", "a").unwrap().data(), b"1");
     assert!(env.local_info("dest", "b").await.is_ok());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_object_whose_recorded_lock_times_are_no_times_fails_the_push_of_it() {
+    let env = push_env("tail-bad-lock").await;
+    let stamp = format!("{}{}", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER, s3lite_types::reloc::replication::OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP);
+    let user_defined = std::collections::HashMap::from([("x-amz-object-lock-legal-hold".to_string(), "ON".to_string()), (stamp, "yesterday".to_string())]);
+    env.server.put_object_with("local", "held", b"data", ObjectOptions { user_defined, ..Default::default() }).await;
+    run(&env, "tail-bad-lock", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap();
+    let outcome = report(&env, "tail-bad-lock");
+    assert_eq!((outcome.objects, outcome.objects_failed), (0, 1), "{outcome:?}");
+    assert!(env.remote.keys("remote").is_empty());
+}
