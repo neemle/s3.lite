@@ -206,6 +206,19 @@ async fn a_run_canceled_in_the_status_before_it_starts_ends_canceled_and_a_walk_
         assert_eq!(status_of(&pool, &run), Some(RESYNC_FAILED), "{method}");
         faulty.heal(method);
     }
+
+    // a walk that hands nothing over is waited for until the run is canceled
+    faulty.fail("walk_idle");
+    let run = options(SOURCE, &replication.arn, "walk-idle");
+    announce(&pool, &run, RESYNC_PENDING);
+    let running = {
+        let (pool, faulty, run, ctx) = (pool.clone(), faulty.clone(), run.clone(), ctx.clone());
+        tokio::spawn(async move { pool.resyncer.resync_bucket(&ctx, faulty, false, run).await })
+    };
+    eventually("the run started", || status_of(&pool, &run) == Some(RESYNC_STARTED)).await;
+    pool.resyncer.cancel_resyncs.lock().values().for_each(|cancel| cancel.cancel());
+    tokio::time::timeout(Duration::from_secs(60), running).await.expect("the run ends").expect("without a panic");
+    faulty.heal("walk_idle");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

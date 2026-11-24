@@ -88,6 +88,7 @@ async fn a_delete_for_other_targets_a_target_nobody_holds_and_a_delete_without_a
     let (replication, task) = marker_of_a_replicated_object("del-targets").await;
     let requests = replication.remote.fake.requests().len();
 
+    assert_eq!(delete_marker_creation_state(&replication.server.app.buckets, &Ctx::background(), replication.server.objects(), &task).await, CREATION_CURRENT);
     let mut elsewhere = task.clone();
     elsewhere.target_arn = "arn:minio:replication::other:dst".to_string();
     assert!(run(&replication, elsewhere).await.targets.is_empty(), "the delete names another target");
