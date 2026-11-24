@@ -74,3 +74,6 @@ pub fn new(sender: mpsc::Sender<T>) -> ChanTx<T> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

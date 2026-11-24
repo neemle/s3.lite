@@ -23,9 +23,7 @@ impl Connection {
 pub(crate) async fn handle_pong(&self, ctx: &Ctx, mut message: Message) {
         let mut pong = PongMsg::default();
         let error = pong.unmarshal_msg(message.payload.as_deref().unwrap_or(&[])).map(|_| ());
-        if let Some(payload) = message.payload.take() {
-            put_byte_buffer(payload);
-        }
+        message.payload.take().into_iter().for_each(put_byte_buffer);
         message.payload = None;
 
         if message.mux_id == 0 {
@@ -78,15 +76,11 @@ pub(crate) fn handle_disconnect_client_mux(&self, message: Message) {
             }
             return;
         }
-        if let Some(payload) = message.payload {
-            put_byte_buffer(payload);
-        }
+        message.payload.into_iter().for_each(put_byte_buffer);
     }
 
 pub(crate) fn handle_disconnect_server_mux(&self, mut message: Message) {
-        if let Some(payload) = message.payload.take() {
-            put_byte_buffer(payload);
-        }
+        message.payload.take().into_iter().for_each(put_byte_buffer);
         message.payload = None;
         if let Some(mux_server) = self.in_stream.load(&message.mux_id) {
             mux_server.close();
@@ -94,9 +88,7 @@ pub(crate) fn handle_disconnect_server_mux(&self, mut message: Message) {
     }
 
 pub(crate) fn handle_unblock_srv_mux(&self, mut message: Message) {
-        if let Some(payload) = message.payload.take() {
-            put_byte_buffer(payload);
-        }
+        message.payload.take().into_iter().for_each(put_byte_buffer);
         message.payload = None;
         if let Some(mux_server) = self.in_stream.load(&message.mux_id) {
             mux_server.unblock_send(message.seq);
@@ -108,9 +100,7 @@ pub(crate) fn handle_unblock_srv_mux(&self, mut message: Message) {
 pub(crate) async fn handle_mux_client_msg(&self, ctx: &Ctx, mut message: Message) {
         let Some(mux_server) = self.in_stream.load(&message.mux_id) else {
             grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: message.mux_id, ..Default::default() }, None).await);
-            if let Some(payload) = message.payload.take() {
-                put_byte_buffer(payload);
-            }
+            message.payload.take().into_iter().for_each(put_byte_buffer);
             return;
         };
         mux_server.message(message);
@@ -118,16 +108,12 @@ pub(crate) async fn handle_mux_client_msg(&self, ctx: &Ctx, mut message: Message
 
 pub(crate) fn handle_response(&self, mut message: Message) {
         let Some(mux_client) = self.outgoing.load(&message.mux_id) else {
-            if let Some(payload) = message.payload.take() {
-                put_byte_buffer(payload);
-            }
+            message.payload.take().into_iter().for_each(put_byte_buffer);
             return;
         };
         if message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0) {
             mux_client.response(message.seq, Response { msg: None, err: Some(Error::from(RemoteErr(String::from_utf8_lossy(message.payload.as_deref().unwrap_or(&[])).to_string()))) });
-            if let Some(payload) = message.payload.take() {
-                put_byte_buffer(payload);
-            }
+            message.payload.take().into_iter().for_each(put_byte_buffer);
         } else {
             mux_client.response(message.seq, Response { msg: message.payload.take(), err: None });
         }
@@ -139,9 +125,7 @@ pub(crate) async fn handle_mux_server_msg(&self, ctx: &Ctx, mut message: Message
             if message.flags & FLAG_EOF == Flags(0) {
                 grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: message.mux_id, ..Default::default() }, None).await);
             }
-            if let Some(payload) = message.payload.take() {
-                put_byte_buffer(payload);
-            }
+            message.payload.take().into_iter().for_each(put_byte_buffer);
             return;
         };
         if message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0) {
@@ -163,9 +147,7 @@ pub(crate) async fn handle_mux_server_msg(&self, ctx: &Ctx, mut message: Message
         let rerr = RemoteErr(String::from_utf8_lossy(message.payload.as_deref().unwrap_or(&[])).to_string());
         mux_client.response(message.seq, Response { msg: None, err: Some(Error::from(rerr.clone())) });
         mux_client.cancel_fn.cancel_with_cause(Some(Error::from(rerr)));
-        if let Some(payload) = message.payload.take() {
-            put_byte_buffer(payload);
-        }
+        message.payload.take().into_iter().for_each(put_byte_buffer);
         mux_client.close();
         self.outgoing.delete(&message.mux_id);
     }

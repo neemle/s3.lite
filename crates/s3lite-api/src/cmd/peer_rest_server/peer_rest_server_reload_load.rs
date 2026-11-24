@@ -158,9 +158,11 @@ pub async fn background_heal_status_handler(&self, _: &mut grid::MSS) -> (grid::
         let Some(object_api) = self.app.infra.object_layer() else {
             return (grid::NoPayload::default(), Self::not_initialized());
         };
-        if let Some(system) = self.app.repl.site_replication_sys.clone() {
-            peers_log_if(&Ctx::background(), system.initialize(&Ctx::background(), object_api.clone()).await.err().as_ref(), &[]);
-        }
+        futures::future::OptionFuture::from(self.app.repl.site_replication_sys.clone().map(|system| {
+            let object_api = object_api.clone();
+            async move { peers_log_if(&Ctx::background(), system.initialize(&Ctx::background(), object_api).await.err().as_ref(), &[]) }
+        }))
+        .await;
         (grid::NoPayload::default(), None)
     }
 

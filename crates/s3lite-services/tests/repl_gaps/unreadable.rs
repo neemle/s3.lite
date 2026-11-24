@@ -34,20 +34,14 @@ async fn a_version_that_is_gone_is_not_healed_and_one_without_a_size_is_reported
     gone.version_id = "00000000-0000-4000-8000-0000000000ff".to_string();
     assert_eq!(run(&replication, gone).await.targets[0].replication_status, *bucket_replication::FAILED);
 
-    // a compressed version whose stored size is not a number
-    let options = ObjectOptions {
-        user_defined: HashMap::from([
-            (format!("{RESERVED_METADATA_PREFIX}compression"), "klauspost/compress/s2".to_string()),
-            (format!("{RESERVED_METADATA_PREFIX}actual-size"), "bogus".to_string()),
-        ]),
-        ..Default::default()
-    };
-    let compressed = replication.server.put_object_with(SOURCE, "compressed", DATA, options).await.expect("the version is stored as it is");
+    // a version sealed for the server, the stored size of which is not the size of a sealed one
+    let options = ObjectOptions { user_defined: HashMap::from([(s3lite_services::internal::crypto::META_ALGORITHM.to_string(), "DAREv2-HMAC-SHA256".to_string())]), ..Default::default() };
+    let sealed = replication.server.put_object_with(SOURCE, "sealed", DATA, options).await.expect("the version is stored as it is");
     for op_type in [bucket_replication::OBJECT_REPLICATION_TYPE, bucket_replication::HEAL_REPLICATION_TYPE] {
-        let infos = run(&replication, task_of(&compressed, op_type)).await;
+        let infos = run(&replication, task_of(&sealed, op_type)).await;
         assert_eq!(infos.targets[0].replication_status, *bucket_replication::FAILED, "{op_type:?}");
     }
-    assert!(replication.remote.latest("compressed").is_none());
+    assert!(replication.remote.latest("sealed").is_none());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -69,13 +63,43 @@ async fn a_null_version_that_is_newer_than_the_replica_is_left_alone_by_a_resync
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_sealed_version_the_target_cannot_compare_is_sent_whole() {
     let replication = Replication::start("unreadable-sealed").await;
-    let options = ObjectOptions { user_defined: HashMap::from([(s3lite_services::internal::crypto::META_SEALED_KEY_SSEC.to_string(), "c2VhbGVk".to_string())]), ..Default::default() };
+    let app = replication.server.app;
+    let options = ObjectOptions {
+        user_defined: HashMap::from([
+            (s3lite_services::internal::crypto::META_SEALED_KEY_SSEC.to_string(), "c2VhbGVk".to_string()),
+            (format!("{RESERVED_METADATA_PREFIX}actual-size"), DATA.len().to_string()),
+        ]),
+        ..Default::default()
+    };
     let sealed = replication.server.put_object_with(SOURCE, "sealed", DATA, options).await.expect("the version is stored as it is");
     // the target refuses the head of a sealed object with the answer of an object that was stored with a key
     let description: &'static str = Box::leak(ERROR_CODES.to_api_err(ERR_SSE_ENCRYPTED_OBJECT).description.clone().into_boxed_str());
-    replication.remote.fail_always("HEAD", "/dst/sealed", 400, description);
-    let puts = count(&replication, "PUT");
+    replication.remote.fail_always_saying("HEAD", "/dst/sealed", 400, "InvalidRequest", description);
     let infos = run(&replication, task_of(&sealed, bucket_replication::HEAL_REPLICATION_TYPE)).await;
     assert_eq!(infos.targets.len(), 1);
-    assert!(count(&replication, "PUT") >= puts);
+
+    // asked straight, the comparison tells that the whole version is to be sent
+    let info = task_of(&sealed, bucket_replication::HEAL_REPLICATION_TYPE);
+    let client = app.repl.targets().get_remote_target_client(SOURCE, &replication.arn).expect("the target client");
+    let source = ObjectInfo { user_defined: HashMap::from([(s3lite_services::internal::crypto::META_SEALED_KEY_SSEC.to_string(), "c2VhbGVk".to_string())]), ..sealed };
+    let ctx = Ctx::background();
+    assert!(matches!(TargetComparison::new(app, &ctx, &info, &client, &source).decide().await, HeadOutcome::Apply(action) if action == REPLICATE_ALL));
+    // another refusal of the head of a sealed version is the refusal of any other
+    replication.remote.clear_failures();
+    replication.remote.fail_always_saying("HEAD", "/dst/sealed", 403, "AccessDenied", "access denied");
+    assert!(matches!(TargetComparison::new(app, &ctx, &info, &client, &source).decide().await, HeadOutcome::Rejected(_)));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_large_version_for_a_throttled_target_is_sent_without_a_deadline() {
+    let replication = Replication::start("unreadable-large").await;
+    let (app, ctx) = (replication.server.app, Ctx::background());
+    let size = MIN_LARGE_OBJ_SIZE + 1;
+    let zeros = Box::new(s3lite_services::internal::hash::PlainReader(Box::new(std::io::Read::take(std::io::repeat(0), size as u64))));
+    let reader = s3lite_services::internal::hash::new_reader(&ctx, zeros, s3lite_services::internal::hash::Options { size, actual_size: size, ..Default::default() }).expect("reader");
+    let large = ObjectLayer::put_object(&*replication.server.objects(), &ctx, ObjectRef::new(SOURCE, "large"), new_put_obj_reader(std::sync::Arc::new(reader)), ObjectOptions::default()).await.expect("the large version");
+    app.repl.bucket_monitor.set_bandwidth_limit(SOURCE, &replication.arn, 1 << 40);
+    let infos = run(&replication, task_of(&large, bucket_replication::OBJECT_REPLICATION_TYPE)).await;
+    assert_eq!(infos.targets.len(), 1);
+    assert_eq!(infos.targets[0].size, size);
 }

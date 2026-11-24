@@ -36,27 +36,21 @@ pub fn err_disconnected() -> Error {
 pub(crate) fn grid_log_if(ctx: &Ctx, error: impl GridErr) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(cause) = error.as_err() {
-        logger::log_if(ctx, "grid", cause, &[]);
-    }
+    error.as_err().into_iter().for_each(|cause| logger::log_if(ctx, "grid", cause, &[]));
 }
 
 pub(crate) fn grid_log_if_not(ctx: &Ctx, error: impl GridErr, ignored: &[&str]) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(cause) = error.as_err() {
-        // the ignorable errors of the socket layer exist only as text (net.ErrClosed, a closed peer)
-        let texts: Vec<s3lite_errkit::ErrText> = ignored.iter().map(|text| s3lite_errkit::ErrText(text)).collect();
-        logger::log_if_not(ctx, "grid", Some(cause), &s3lite_errkit::as_matchers(&texts));
-    }
+    // the ignorable errors of the socket layer exist only as text (net.ErrClosed, a closed peer)
+    let texts: Vec<s3lite_errkit::ErrText> = ignored.iter().map(|text| s3lite_errkit::ErrText(text)).collect();
+    error.as_err().into_iter().for_each(|cause| logger::log_if_not(ctx, "grid", Some(cause), &s3lite_errkit::as_matchers(&texts)));
 }
 
 pub(crate) fn grid_log_once_if(ctx: &Ctx, error: impl GridErr, id: &str) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(cause) = error.as_err() {
-        logger::log_once_if(ctx, "grid", cause, id, &[]);
-    }
+    error.as_err().into_iter().for_each(|cause| logger::log_once_if(ctx, "grid", cause, id, &[]));
 }
 
 // newConnection will create an unconnected connection to a remote.
@@ -185,15 +179,18 @@ pub(super) async fn drain_out_queue(connection: Arc<Connection>, stop: Cancellat
     }
 }
 
-// Logs a failed read of the websocket, unless the peer merely went away.
-pub(super) fn log_read_error(ctx: &Ctx, err: &Error) {
-    // The peer went away between two frames (Go: io.EOF, ignored by gridLogIfNot); tokio's read_exact
-    // reports it as UnexpectedEof ("early eof").
-    let closed = err.chain().any(|cause| {
+// The peer went away between two frames (Go: io.EOF, ignored by gridLogIfNot); tokio's read_exact
+// reports it as UnexpectedEof ("early eof").
+pub(crate) fn peer_went_away(err: &Error) -> bool {
+    err.chain().any(|cause| {
         s3lite_errkit::find::<_, std::io::Error>(&cause)
             .is_some_and(|io| wsutil::is_eof(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)
-    });
-    if !closed && !xnet::is_network_or_host_down(err, true) {
+    })
+}
+
+// Logs a failed read of the websocket, unless the peer merely went away.
+pub(super) fn log_read_error(ctx: &Ctx, err: &Error) {
+    if !peer_went_away(err) && !xnet::is_network_or_host_down(err, true) {
         grid_log_if_not(ctx, anyhow!("ws read: {err}"), &["use of closed network connection", "EOF"]);
     }
 }
@@ -271,3 +268,6 @@ pub(super) fn duration_arg(args: &[DebugArg]) -> Duration {
         _ => Duration::ZERO,
     }
 }
+
+#[cfg(test)]
+mod tests;

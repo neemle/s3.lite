@@ -72,9 +72,7 @@ impl MuxClient {
         // If the context contains a TraceParam, add it to the trace path.
         // Should match SingleHandler.Call checks.
         trace.path = trace_param_path(std::mem::take(&mut trace.path), ctx.value::<TraceParam>());
-        if let Some(http) = trace.http.as_mut() {
-            http.req_info.path = trace.path.clone();
-        }
+        trace.http.as_mut().into_iter().for_each(|http| http.req_info.path = trace.path.clone());
 
         tracer.publisher.as_ref().unwrap().publish(trace);
         response

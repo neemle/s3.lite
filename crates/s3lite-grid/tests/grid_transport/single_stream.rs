@@ -156,6 +156,13 @@ async fn stream_roundtrip_and_error() {
     assert_eq!(got, want);
     eventually("muxes released", Duration::from_secs(2), || conn.outgoing.size() == 0 && conn.in_stream.size() == 0).await;
 
+    // a callback that fails ends the stream with its own error
+    let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST, b"Hello Grid World!").await.unwrap();
+    let mut seen = 0;
+    let error = stream.results(|_| { seen += 1; if seen == 3 { Err(anyhow::anyhow!("enough")) } else { Ok(()) } }).await.unwrap_err();
+    assert_eq!(error.to_string(), "enough");
+    eventually("muxes released", Duration::from_secs(2), || conn.outgoing.size() == 0 && conn.in_stream.size() == 0).await;
+
     // handler error: the stream ends with the RemoteErr
     let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"Hello Grid World! 1").await.unwrap();
     let error = stream.results(|_| Ok(())).await.unwrap_err();

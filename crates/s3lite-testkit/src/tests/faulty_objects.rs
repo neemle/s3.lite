@@ -140,6 +140,15 @@ impl ObjectLayer for FaultyObjects {
             let _ = results.send(ItemOrErr { item: ObjectInfo::default(), err: Some(error) }).await;
             return Ok(());
         }
+        if self.injected("walk_idle").is_some() {
+            // the walk starts and has nothing to hand over until the caller is told to stop
+            let ctx = ctx.clone();
+            tokio::spawn(async move {
+                ctx.cancelled().await;
+                drop(results);
+            });
+            return Ok(());
+        }
         if self.injected("walk_detached").is_some() {
             // the walk goes on although the caller was told to stop: what it hands over is the caller's to drop
             return self.inner.walk(&Ctx::background(), scope, results, options).await;

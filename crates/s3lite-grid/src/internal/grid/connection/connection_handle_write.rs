@@ -100,15 +100,11 @@ pub(crate) async fn handle_connect_mux(self: &Arc<Self>, ctx: &Ctx, message: Mes
             mux_client.error(RemoteErr(c_err.error));
             return;
         }
-        if let Some(payload) = message.payload {
-            put_byte_buffer(payload);
-        }
+        message.payload.into_iter().for_each(put_byte_buffer);
     }
 
 pub(crate) async fn handle_ack_mux(&self, ctx: &Ctx, message: Message) {
-        if let Some(payload) = message.payload {
-            put_byte_buffer(payload);
-        }
+        message.payload.into_iter().for_each(put_byte_buffer);
         let Some(mux_client) = self.outgoing.load(&message.mux_id) else {
             if message.flags & FLAG_EOF == Flags(0) {
                 grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: message.mux_id, ..Default::default() }, None).await);
@@ -193,9 +189,7 @@ pub(super) fn out_queue_len(&self) -> usize {
 
 pub(super) fn record_outgoing(&self, state: &WriteLoopState, to_send: &[u8]) {
         self.out_messages.fetch_add((state.queue.len() + 1) as i64, Ordering::SeqCst);
-        if let Some(f) = &self.outgoing_bytes {
-            f((to_send.len() + state.queue_size) as i64);
-        }
+        self.outgoing_bytes.iter().for_each(|f| f((to_send.len() + state.queue_size) as i64));
     }
 
 // Writes `toSend` (merged with the queued messages, if any) to the connection; false when it is unusable.
