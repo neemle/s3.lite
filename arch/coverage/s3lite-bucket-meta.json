@@ -3,34 +3,34 @@
  "crate": "s3lite-bucket-meta",
  "gate": null,
  "lines": {
-  "covered": 543,
+  "covered": 0,
   "total": 721,
-  "percent": 75.3121,
-  "uncovered": 178
+  "percent": 0.0,
+  "uncovered": 721
  },
  "functions": {
-  "covered": 159,
+  "covered": 0,
   "total": 189,
-  "percent": 84.127,
-  "uncovered": 30
+  "percent": 0.0,
+  "uncovered": 189
  },
  "regions": {
-  "covered": 774,
+  "covered": 0,
   "total": 1068,
-  "percent": 72.4719,
-  "uncovered": 294
+  "percent": 0.0,
+  "uncovered": 1068
  },
  "branches": {
-  "covered": 61,
+  "covered": 0,
   "total": 108,
-  "percent": 56.4815,
-  "uncovered": 47
+  "percent": 0.0,
+  "uncovered": 108
  },
  "files": {
   "crates/s3lite-bucket-meta/src/bucket_encryption.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/bucket_metadata_replication.rs": {
@@ -40,106 +40,106 @@
    "branches": [0, 2]
   },
   "crates/s3lite-bucket-meta/src/bucket_metadata_sys/bucket_metadata.rs": {
-   "lines": [15, 15],
-   "functions": [2, 2],
-   "regions": [14, 14],
+   "lines": [0, 15],
+   "functions": [0, 2],
+   "regions": [0, 14],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/bucket_object_lock_sys.rs": {
-   "lines": [11, 11],
-   "functions": [3, 3],
-   "regions": [14, 14],
-   "branches": [2, 2]
+   "lines": [0, 11],
+   "functions": [0, 3],
+   "regions": [0, 14],
+   "branches": [0, 2]
   },
   "crates/s3lite-bucket-meta/src/bucket_policy/policy_sys.rs": {
-   "lines": [3, 11],
-   "functions": [1, 2],
-   "regions": [3, 13],
+   "lines": [0, 11],
+   "functions": [0, 2],
+   "regions": [0, 13],
    "branches": [0, 2]
   },
   "crates/s3lite-bucket-meta/src/bucket_quota.rs": {
-   "lines": [8, 9],
-   "functions": [3, 3],
-   "regions": [14, 15],
+   "lines": [0, 9],
+   "functions": [0, 3],
+   "regions": [0, 15],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/bucket_versioning.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/lowered/bucket_metadata_sys_config.rs": {
-   "lines": [117, 135],
-   "functions": [40, 43],
-   "regions": [188, 234],
-   "branches": [14, 22]
+   "lines": [0, 135],
+   "functions": [0, 43],
+   "regions": [0, 234],
+   "branches": [0, 22]
   },
   "crates/s3lite-bucket-meta/src/lowered/bucket_metadata_sys_load.rs": {
-   "lines": [67, 148],
-   "functions": [13, 27],
-   "regions": [89, 231],
-   "branches": [10, 18]
+   "lines": [0, 148],
+   "functions": [0, 27],
+   "regions": [0, 231],
+   "branches": [0, 18]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_encryption.rs": {
-   "lines": [5, 5],
-   "functions": [2, 2],
-   "regions": [7, 7],
+   "lines": [0, 5],
+   "functions": [0, 2],
+   "regions": [0, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_metadata_sys_time_is_zero/bucket_metadata_sys.rs": {
-   "lines": [129, 162],
-   "functions": [27, 30],
-   "regions": [215, 263],
-   "branches": [19, 34]
+   "lines": [0, 162],
+   "functions": [0, 30],
+   "regions": [0, 263],
+   "branches": [0, 34]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_metadata_sys_time_is_zero/bucket_metadata_sys_data.rs": {
-   "lines": [1, 6],
-   "functions": [1, 2],
-   "regions": [3, 9],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 9],
    "branches": [0, 2]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_metadata_sys_time_is_zero/lifecycle_delete.rs": {
-   "lines": [8, 8],
-   "functions": [2, 2],
-   "regions": [9, 11],
-   "branches": [5, 6]
+   "lines": [0, 8],
+   "functions": [0, 2],
+   "regions": [0, 11],
+   "branches": [0, 6]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_metadata_time_is_zero.rs": {
-   "lines": [4, 4],
-   "functions": [2, 2],
-   "regions": [9, 9],
+   "lines": [0, 4],
+   "functions": [0, 2],
+   "regions": [0, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_policy_policy_sys.rs": {
-   "lines": [14, 14],
-   "functions": [4, 4],
-   "regions": [19, 19],
-   "branches": [2, 2]
+   "lines": [0, 14],
+   "functions": [0, 4],
+   "regions": [0, 19],
+   "branches": [0, 2]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_quota.rs": {
-   "lines": [41, 49],
-   "functions": [10, 11],
-   "regions": [58, 72],
-   "branches": [7, 16]
+   "lines": [0, 49],
+   "functions": [0, 11],
+   "regions": [0, 72],
+   "branches": [0, 16]
   },
   "crates/s3lite-bucket-meta/src/lowered/cmd_bucket_versioning.rs": {
-   "lines": [40, 40],
-   "functions": [13, 13],
-   "regions": [47, 47],
-   "branches": [2, 2]
+   "lines": [0, 40],
+   "functions": [0, 13],
+   "regions": [0, 47],
+   "branches": [0, 2]
   },
   "crates/s3lite-bucket-meta/src/ports_impl.rs": {
-   "lines": [71, 87],
-   "functions": [33, 39],
-   "regions": [76, 92],
+   "lines": [0, 87],
+   "functions": [0, 39],
+   "regions": [0, 92],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 4,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

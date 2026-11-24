@@ -3,22 +3,22 @@
  "crate": "s3lite-state",
  "gate": 100,
  "lines": {
-  "covered": 83,
+  "covered": 110,
   "total": 110,
-  "percent": 75.4545,
-  "uncovered": 27
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 23,
+  "covered": 31,
   "total": 31,
-  "percent": 74.1935,
-  "uncovered": 8
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 91,
+  "covered": 118,
   "total": 118,
-  "percent": 77.1186,
-  "uncovered": 27
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 4,
@@ -34,21 +34,21 @@
    "branches": [0, 0]
   },
   "crates/s3lite-state/src/macros.rs": {
-   "lines": [3, 6],
-   "functions": [1, 2],
-   "regions": [3, 6],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [6, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-state/src/pointer.rs": {
-   "lines": [0, 17],
-   "functions": [0, 5],
-   "regions": [0, 17],
+   "lines": [17, 17],
+   "functions": [5, 5],
+   "regions": [17, 17],
    "branches": [0, 0]
   },
   "crates/s3lite-state/src/svc.rs": {
-   "lines": [69, 76],
-   "functions": [18, 20],
-   "regions": [75, 82],
+   "lines": [76, 76],
+   "functions": [20, 20],
+   "regions": [82, 82],
    "branches": [4, 4]
   }
  },

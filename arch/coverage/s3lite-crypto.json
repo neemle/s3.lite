@@ -3,107 +3,107 @@
  "crate": "s3lite-crypto",
  "gate": 100,
  "lines": {
-  "covered": 824,
+  "covered": 109,
   "total": 1554,
-  "percent": 53.0245,
-  "uncovered": 730
+  "percent": 7.0142,
+  "uncovered": 1445
  },
  "functions": {
-  "covered": 141,
+  "covered": 15,
   "total": 293,
-  "percent": 48.1229,
-  "uncovered": 152
+  "percent": 5.1195,
+  "uncovered": 278
  },
  "regions": {
-  "covered": 1100,
+  "covered": 221,
   "total": 2113,
-  "percent": 52.0587,
-  "uncovered": 1013
+  "percent": 10.4591,
+  "uncovered": 1892
  },
  "branches": {
-  "covered": 143,
+  "covered": 8,
   "total": 290,
-  "percent": 49.3103,
-  "uncovered": 147
+  "percent": 2.7586,
+  "uncovered": 282
  },
  "files": {
   "crates/s3lite-crypto/src/internal/crypto/auto_encryption.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [5, 5],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 5],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/crypto/error.rs": {
-   "lines": [9, 13],
-   "functions": [3, 5],
-   "regions": [9, 14],
+   "lines": [0, 13],
+   "functions": [0, 5],
+   "regions": [0, 14],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/crypto/header.rs": {
-   "lines": [41, 43],
-   "functions": [9, 9],
-   "regions": [47, 49],
-   "branches": [6, 8]
+   "lines": [0, 43],
+   "functions": [0, 9],
+   "regions": [0, 49],
+   "branches": [0, 8]
   },
   "crates/s3lite-crypto/src/internal/crypto/key.rs": {
-   "lines": [96, 126],
-   "functions": [13, 14],
-   "regions": [115, 159],
-   "branches": [7, 24]
+   "lines": [0, 126],
+   "functions": [0, 14],
+   "regions": [0, 159],
+   "branches": [0, 24]
   },
   "crates/s3lite-crypto/src/internal/crypto/legacy_payload.rs": {
-   "lines": [11, 66],
-   "functions": [2, 12],
-   "regions": [13, 84],
+   "lines": [0, 66],
+   "functions": [0, 12],
+   "regions": [0, 84],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/crypto/metadata.rs": {
-   "lines": [69, 76],
-   "functions": [7, 7],
-   "regions": [69, 76],
-   "branches": [17, 24]
+   "lines": [0, 76],
+   "functions": [0, 7],
+   "regions": [0, 76],
+   "branches": [0, 24]
   },
   "crates/s3lite-crypto/src/internal/crypto/sse.rs": {
-   "lines": [76, 88],
-   "functions": [13, 14],
-   "regions": [106, 137],
-   "branches": [26, 42]
+   "lines": [0, 88],
+   "functions": [0, 14],
+   "regions": [0, 137],
+   "branches": [0, 42]
   },
   "crates/s3lite-crypto/src/internal/crypto/sse_c.rs": {
-   "lines": [33, 36],
-   "functions": [8, 8],
-   "regions": [47, 55],
-   "branches": [5, 8]
+   "lines": [0, 36],
+   "functions": [0, 8],
+   "regions": [0, 55],
+   "branches": [0, 8]
   },
   "crates/s3lite-crypto/src/internal/crypto/sse_kms.rs": {
-   "lines": [86, 98],
-   "functions": [13, 15],
-   "regions": [112, 126],
-   "branches": [25, 32]
+   "lines": [0, 98],
+   "functions": [0, 15],
+   "regions": [0, 126],
+   "branches": [0, 32]
   },
   "crates/s3lite-crypto/src/internal/crypto/sse_s3.rs": {
-   "lines": [56, 66],
-   "functions": [11, 12],
-   "regions": [83, 100],
-   "branches": [11, 18]
+   "lines": [0, 66],
+   "functions": [0, 12],
+   "regions": [0, 100],
+   "branches": [0, 18]
   },
   "crates/s3lite-crypto/src/internal/kms/config/constants.rs": {
-   "lines": [3, 4],
-   "functions": [1, 2],
-   "regions": [3, 5],
+   "lines": [0, 4],
+   "functions": [0, 2],
+   "regions": [0, 5],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/kms/config/kes_complete.rs": {
-   "lines": [22, 62],
-   "functions": [1, 4],
-   "regions": [23, 74],
-   "branches": [8, 20]
+   "lines": [0, 62],
+   "functions": [0, 4],
+   "regions": [0, 74],
+   "branches": [0, 20]
   },
   "crates/s3lite-crypto/src/internal/kms/config/key_kes.rs": {
-   "lines": [39, 162],
-   "functions": [10, 31],
-   "regions": [44, 217],
-   "branches": [10, 38]
+   "lines": [0, 162],
+   "functions": [0, 31],
+   "regions": [0, 217],
+   "branches": [0, 38]
   },
   "crates/s3lite-crypto/src/internal/kms/conn.rs": {
    "lines": [0, 35],
@@ -112,15 +112,15 @@
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/kms/context.rs": {
-   "lines": [40, 70],
-   "functions": [6, 9],
-   "regions": [48, 91],
-   "branches": [5, 10]
+   "lines": [0, 70],
+   "functions": [0, 9],
+   "regions": [0, 91],
+   "branches": [0, 10]
   },
   "crates/s3lite-crypto/src/internal/kms/errors.rs": {
-   "lines": [8, 38],
-   "functions": [3, 9],
-   "regions": [9, 33],
+   "lines": [0, 38],
+   "functions": [0, 9],
+   "regions": [0, 33],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/kms/kes.rs": {
@@ -130,16 +130,16 @@
    "branches": [0, 4]
   },
   "crates/s3lite-crypto/src/internal/kms/kms/constants.rs": {
-   "lines": [13, 13],
-   "functions": [1, 1],
-   "regions": [13, 13],
+   "lines": [0, 13],
+   "functions": [0, 1],
+   "regions": [0, 13],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/kms/kms/kms.rs": {
-   "lines": [52, 97],
-   "functions": [10, 20],
-   "regions": [66, 115],
-   "branches": [8, 12]
+   "lines": [0, 97],
+   "functions": [0, 20],
+   "regions": [0, 115],
+   "branches": [0, 12]
   },
   "crates/s3lite-crypto/src/internal/kms/kms/latency_by_nanoseconds.rs": {
    "lines": [0, 10],
@@ -160,15 +160,15 @@
    "branches": [0, 10]
   },
   "crates/s3lite-crypto/src/internal/kms/secret_key/parse_decrypt.rs": {
-   "lines": [50, 69],
-   "functions": [10, 14],
-   "regions": [59, 86],
-   "branches": [7, 12]
+   "lines": [0, 69],
+   "functions": [0, 14],
+   "regions": [0, 86],
+   "branches": [0, 12]
   },
   "crates/s3lite-crypto/src/internal/kms/secret_key/secret_key.rs": {
-   "lines": [8, 16],
-   "functions": [4, 8],
-   "regions": [8, 16],
+   "lines": [0, 16],
+   "functions": [0, 8],
+   "regions": [0, 16],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/kms_go/api_error.rs": {
@@ -193,7 +193,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 10,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

@@ -3,41 +3,41 @@
  "crate": "s3lite-erasure",
  "gate": 100,
  "lines": {
-  "covered": 1109,
+  "covered": 168,
   "total": 1612,
-  "percent": 68.7965,
-  "uncovered": 503
+  "percent": 10.4218,
+  "uncovered": 1444
  },
  "functions": {
-  "covered": 200,
+  "covered": 28,
   "total": 283,
-  "percent": 70.6714,
-  "uncovered": 83
+  "percent": 9.894,
+  "uncovered": 255
  },
  "regions": {
-  "covered": 1485,
+  "covered": 227,
   "total": 2261,
-  "percent": 65.6789,
-  "uncovered": 776
+  "percent": 10.0398,
+  "uncovered": 2034
  },
  "branches": {
-  "covered": 212,
+  "covered": 43,
   "total": 398,
-  "percent": 53.2663,
-  "uncovered": 186
+  "percent": 10.804,
+  "uncovered": 355
  },
  "files": {
   "crates/s3lite-erasure/src/cmd/bitrot.rs": {
-   "lines": [38, 49],
-   "functions": [6, 9],
-   "regions": [52, 69],
-   "branches": [7, 8]
+   "lines": [23, 49],
+   "functions": [2, 9],
+   "regions": [32, 69],
+   "branches": [6, 8]
   },
   "crates/s3lite-erasure/src/cmd/bitrot_streaming.rs": {
-   "lines": [124, 134],
-   "functions": [24, 26],
-   "regions": [159, 174],
-   "branches": [14, 18]
+   "lines": [0, 134],
+   "functions": [0, 26],
+   "regions": [0, 174],
+   "branches": [0, 18]
   },
   "crates/s3lite-erasure/src/cmd/bitrot_whole.rs": {
    "lines": [0, 13],
@@ -46,34 +46,34 @@
    "branches": [0, 0]
   },
   "crates/s3lite-erasure/src/cmd/erasure_coding.rs": {
-   "lines": [94, 104],
-   "functions": [17, 19],
-   "regions": [123, 142],
-   "branches": [17, 22]
+   "lines": [60, 104],
+   "functions": [11, 19],
+   "regions": [84, 142],
+   "branches": [11, 22]
   },
   "crates/s3lite-erasure/src/cmd/erasure_decode/decode_range.rs": {
-   "lines": [14, 14],
-   "functions": [2, 2],
-   "regions": [17, 17],
-   "branches": [6, 6]
+   "lines": [0, 14],
+   "functions": [0, 2],
+   "regions": [0, 17],
+   "branches": [0, 6]
   },
   "crates/s3lite-erasure/src/cmd/erasure_decode/erasure_impls.rs": {
-   "lines": [30, 53],
-   "functions": [4, 8],
-   "regions": [50, 98],
-   "branches": [7, 12]
+   "lines": [0, 53],
+   "functions": [0, 8],
+   "regions": [0, 98],
+   "branches": [0, 12]
   },
   "crates/s3lite-erasure/src/cmd/erasure_decode/new_parallel_reader.rs": {
-   "lines": [14, 15],
-   "functions": [1, 1],
-   "regions": [13, 14],
-   "branches": [1, 2]
+   "lines": [0, 15],
+   "functions": [0, 1],
+   "regions": [0, 14],
+   "branches": [0, 2]
   },
   "crates/s3lite-erasure/src/cmd/erasure_decode/parallel_reader.rs": {
-   "lines": [73, 86],
-   "functions": [10, 10],
-   "regions": [95, 118],
-   "branches": [14, 20]
+   "lines": [0, 86],
+   "functions": [0, 10],
+   "regions": [0, 118],
+   "branches": [0, 20]
   },
   "crates/s3lite-erasure/src/cmd/erasure_decode/read_round.rs": {
    "lines": [0, 9],
@@ -82,16 +82,16 @@
    "branches": [0, 6]
   },
   "crates/s3lite-erasure/src/cmd/erasure_encode.rs": {
-   "lines": [50, 72],
-   "functions": [10, 14],
-   "regions": [73, 106],
-   "branches": [11, 16]
+   "lines": [0, 72],
+   "functions": [0, 14],
+   "regions": [0, 106],
+   "branches": [0, 16]
   },
   "crates/s3lite-erasure/src/cmd/erasure_healing_common/common_list.rs": {
-   "lines": [41, 147],
-   "functions": [9, 24],
-   "regions": [61, 205],
-   "branches": [10, 42]
+   "lines": [0, 147],
+   "functions": [0, 24],
+   "regions": [0, 205],
+   "branches": [0, 42]
   },
   "crates/s3lite-erasure/src/cmd/erasure_healing_common/meta_corrupted.rs": {
    "lines": [0, 41],
@@ -106,67 +106,67 @@
    "branches": [0, 6]
   },
   "crates/s3lite-erasure/src/cmd/erasure_metadata/meta_writer.rs": {
-   "lines": [23, 32],
-   "functions": [6, 9],
-   "regions": [39, 55],
-   "branches": [5, 8]
+   "lines": [0, 32],
+   "functions": [0, 9],
+   "regions": [0, 55],
+   "branches": [0, 8]
   },
   "crates/s3lite-erasure/src/cmd/erasure_metadata/object_quorum.rs": {
-   "lines": [149, 168],
-   "functions": [21, 23],
-   "regions": [197, 224],
-   "branches": [42, 60]
+   "lines": [0, 168],
+   "functions": [0, 23],
+   "regions": [0, 224],
+   "branches": [0, 60]
   },
   "crates/s3lite-erasure/src/cmd/erasure_metadata_utils/constants.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [8, 8],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-erasure/src/cmd/erasure_metadata_utils/ignored_errs_list.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
+   "lines": [0, 3],
+   "functions": [0, 1],
+   "regions": [0, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-erasure/src/cmd/erasure_metadata_utils/reduce_errs.rs": {
-   "lines": [129, 164],
-   "functions": [19, 26],
-   "regions": [177, 221],
-   "branches": [25, 40]
+   "lines": [0, 164],
+   "functions": [0, 26],
+   "regions": [0, 221],
+   "branches": [0, 40]
   },
   "crates/s3lite-erasure/src/cmd/erasure_metadata_utils/shuffle_disks.rs": {
-   "lines": [8, 8],
-   "functions": [4, 4],
-   "regions": [9, 9],
+   "lines": [0, 8],
+   "functions": [0, 4],
+   "regions": [0, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-erasure/src/cmd/erasure_utils.rs": {
-   "lines": [23, 24],
-   "functions": [2, 2],
-   "regions": [27, 28],
-   "branches": [5, 6]
+   "lines": [0, 24],
+   "functions": [0, 2],
+   "regions": [0, 28],
+   "branches": [0, 6]
   },
   "crates/s3lite-erasure/src/cmd/format_erasure/format_erasure.rs": {
-   "lines": [116, 185],
-   "functions": [24, 37],
-   "regions": [153, 284],
-   "branches": [16, 40]
+   "lines": [0, 185],
+   "functions": [0, 37],
+   "regions": [0, 284],
+   "branches": [0, 40]
   },
   "crates/s3lite-erasure/src/cmd/format_erasure/format_erasure_quorum.rs": {
-   "lines": [90, 138],
-   "functions": [21, 25],
-   "regions": [129, 204],
-   "branches": [12, 34]
+   "lines": [18, 138],
+   "functions": [4, 25],
+   "regions": [29, 204],
+   "branches": [6, 34]
   },
   "crates/s3lite-erasure/src/cmd/format_erasure/format_erasure_v3.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [0, 6],
+   "functions": [0, 2],
+   "regions": [0, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-erasure/src/cmd/shard_coder.rs": {
-   "lines": [68, 87],
+   "lines": [67, 87],
    "functions": [11, 13],
    "regions": [82, 107],
    "branches": [20, 32]
@@ -178,16 +178,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-erasure/src/support.rs": {
-   "lines": [10, 13],
-   "functions": [4, 5],
-   "regions": [12, 18],
+   "lines": [0, 13],
+   "functions": [0, 5],
+   "regions": [0, 18],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 4,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

@@ -3,34 +3,34 @@
  "crate": "s3lite-etcd",
  "gate": 100,
  "lines": {
-  "covered": 151,
+  "covered": 0,
   "total": 676,
-  "percent": 22.3373,
-  "uncovered": 525
+  "percent": 0.0,
+  "uncovered": 676
  },
  "functions": {
-  "covered": 19,
+  "covered": 0,
   "total": 149,
-  "percent": 12.7517,
-  "uncovered": 130
+  "percent": 0.0,
+  "uncovered": 149
  },
  "regions": {
-  "covered": 142,
+  "covered": 0,
   "total": 906,
-  "percent": 15.6733,
-  "uncovered": 764
+  "percent": 0.0,
+  "uncovered": 906
  },
  "branches": {
-  "covered": 7,
+  "covered": 0,
   "total": 92,
-  "percent": 7.6087,
-  "uncovered": 85
+  "percent": 0.0,
+  "uncovered": 92
  },
  "files": {
   "crates/s3lite-etcd/src/client.rs": {
-   "lines": [7, 116],
-   "functions": [3, 40],
-   "regions": [12, 184],
+   "lines": [0, 116],
+   "functions": [0, 40],
+   "regions": [0, 184],
    "branches": [0, 10]
   },
   "crates/s3lite-etcd/src/cmd/etcd.rs": {
@@ -46,10 +46,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-etcd/src/grpc.rs": {
-   "lines": [17, 68],
-   "functions": [4, 23],
-   "regions": [23, 102],
-   "branches": [4, 16]
+   "lines": [0, 68],
+   "functions": [0, 23],
+   "regions": [0, 102],
+   "branches": [0, 16]
   },
   "crates/s3lite-etcd/src/internal/config/dns/dns_path.rs": {
    "lines": [0, 57],
@@ -58,16 +58,16 @@
    "branches": [0, 18]
   },
   "crates/s3lite-etcd/src/internal/config/dns/etcd_dns.rs": {
-   "lines": [17, 107],
-   "functions": [6, 24],
-   "regions": [21, 124],
+   "lines": [0, 107],
+   "functions": [0, 24],
+   "regions": [0, 124],
    "branches": [0, 14]
   },
   "crates/s3lite-etcd/src/internal/config/dns/operator_dns.rs": {
-   "lines": [22, 113],
-   "functions": [2, 26],
-   "regions": [22, 150],
-   "branches": [2, 12]
+   "lines": [0, 113],
+   "functions": [0, 26],
+   "regions": [0, 150],
+   "branches": [0, 12]
   },
   "crates/s3lite-etcd/src/internal/config/dns/store.rs": {
    "lines": [0, 11],
@@ -82,22 +82,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-etcd/src/internal/config/etcd/etcd.rs": {
-   "lines": [37, 95],
-   "functions": [2, 9],
-   "regions": [26, 110],
-   "branches": [1, 16]
+   "lines": [0, 95],
+   "functions": [0, 9],
+   "regions": [0, 110],
+   "branches": [0, 16]
   },
   "crates/s3lite-etcd/src/internal/config/etcd/help.rs": {
-   "lines": [51, 51],
-   "functions": [2, 2],
-   "regions": [38, 38],
+   "lines": [0, 51],
+   "functions": [0, 2],
+   "regions": [0, 38],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

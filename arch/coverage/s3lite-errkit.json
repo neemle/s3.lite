@@ -3,53 +3,53 @@
  "crate": "s3lite-errkit",
  "gate": 100,
  "lines": {
-  "covered": 139,
+  "covered": 0,
   "total": 186,
-  "percent": 74.7312,
-  "uncovered": 47
+  "percent": 0.0,
+  "uncovered": 186
  },
  "functions": {
-  "covered": 44,
+  "covered": 0,
   "total": 60,
-  "percent": 73.3333,
-  "uncovered": 16
+  "percent": 0.0,
+  "uncovered": 60
  },
  "regions": {
-  "covered": 160,
+  "covered": 0,
   "total": 217,
-  "percent": 73.7327,
-  "uncovered": 57
+  "percent": 0.0,
+  "uncovered": 217
  },
  "branches": {
-  "covered": 21,
+  "covered": 0,
   "total": 32,
-  "percent": 65.625,
-  "uncovered": 11
+  "percent": 0.0,
+  "uncovered": 32
  },
  "files": {
   "crates/s3lite-errkit/src/chain.rs": {
-   "lines": [70, 87],
-   "functions": [24, 30],
-   "regions": [83, 102],
-   "branches": [12, 16]
+   "lines": [0, 87],
+   "functions": [0, 30],
+   "regions": [0, 102],
+   "branches": [0, 16]
   },
   "crates/s3lite-errkit/src/set.rs": {
-   "lines": [7, 16],
-   "functions": [1, 3],
-   "regions": [5, 14],
-   "branches": [1, 2]
+   "lines": [0, 16],
+   "functions": [0, 3],
+   "regions": [0, 14],
+   "branches": [0, 2]
   },
   "crates/s3lite-errkit/src/shared.rs": {
-   "lines": [47, 51],
-   "functions": [14, 15],
-   "regions": [52, 57],
-   "branches": [2, 2]
+   "lines": [0, 51],
+   "functions": [0, 15],
+   "regions": [0, 57],
+   "branches": [0, 2]
   },
   "crates/s3lite-errkit/src/stream.rs": {
-   "lines": [15, 28],
-   "functions": [5, 10],
-   "regions": [20, 39],
-   "branches": [6, 12]
+   "lines": [0, 28],
+   "functions": [0, 10],
+   "regions": [0, 39],
+   "branches": [0, 12]
   },
   "crates/s3lite-errkit/src/wire.rs": {
    "lines": [0, 4],
@@ -61,7 +61,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch --lib (unit tests only)",
- "mode": "pkg-unit-lib",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

@@ -23,3 +23,6 @@ mod svc;
 pub use error::NotInitialized;
 pub use pointer::AtomicPointer;
 pub use svc::{Svc, SvcWrite};
+
+#[cfg(test)]
+mod contract_tests;

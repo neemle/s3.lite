@@ -457,7 +457,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 21,
- "tool": "cargo-llvm-cov --branch -p <crate> --lib (unit tests only)",
- "mode": "pkg-unit",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-11-24"
 }

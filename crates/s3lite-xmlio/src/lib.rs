@@ -40,3 +40,6 @@ pub fn marshal<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {
     let xml = quick_xml::se::to_string(value).map_err(|error| anyhow!("xml: {}", error))?;
     Ok(gostyle::go_style(&xml).into_bytes())
 }
+
+#[cfg(test)]
+mod xml_tests;
