@@ -117,3 +117,82 @@ async fn an_identity_plugin_that_answers_gives_the_node_the_role_it_stands_for()
     let roles = iam.roles_map.read().clone();
     assert_eq!(roles.values().collect::<Vec<_>>(), ["readonly"], "the plugin stands for one role: {roles:?}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_load_that_meets_a_storage_that_is_not_ready_is_repeated_until_it_answers() {
+    let etcd = MemoryEtcd::new();
+    let server = TestServer::start_over_etcd("init-load-retries", &etcd).await;
+    let iam = fresh_iam(&server);
+    etcd.fail_reads_below("s3lite/config/iam/users/", "Server not initialized, please try again");
+    let healer = etcd.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        healer.recover();
+    });
+
+    tokio::time::timeout(Duration::from_secs(30), IAMSys::initialize(&iam, &ctx(), server.objects(), etcd_client(&etcd), HOUR)).await.expect("the start succeeds once the storage answers");
+
+    assert!(tokio::time::timeout(Duration::from_secs(5), iam.list_users(&ctx())).await.is_ok(), "the data was loaded in the end");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_routines_of_a_node_end_with_the_context_they_were_started_with() {
+    let etcd = MemoryEtcd::new();
+    let server = TestServer::start_over_etcd("init-routines-end", &etcd).await;
+    let iam = fresh_iam(&server);
+    let routines = ctx().child();
+    IAMSys::initialize(&iam, &routines, server.objects(), etcd_client(&etcd), HOUR).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let started = etcd.watches_started();
+    assert!(started >= 1, "the watcher is up");
+
+    routines.cancel();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+
+    assert_eq!(etcd.watches_started(), started, "the watcher does not start again");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_x509_settings_of_the_sts_api_are_warned_about_when_they_are_unsafe_or_wrong() {
+    for (tag, enabled, expected) in [("init-tls-skip", "on", true), ("init-tls-wrong", "sometimes", false)] {
+        let server = TestServer::start(tag).await;
+        apply_config_lines(server.app, &["identity_tls skip_verify=on".to_string()]);
+        let iam = fresh_iam(&server);
+        s3lite_kernel::pkg::envname::override_var("S3LITE_IDENTITY_TLS_ENABLE", Some(enabled));
+        let started = tokio::time::timeout(Duration::from_secs(30), IAMSys::initialize(&iam, &ctx(), server.objects(), None, HOUR)).await;
+        s3lite_kernel::pkg::envname::drop_override("S3LITE_IDENTITY_TLS_ENABLE");
+        started.expect("the start goes on");
+        assert_eq!(iam.sts_tls_config().read().insecure_skip_verify, expected, "{enabled}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_authorization_plugin_that_cannot_be_configured_keeps_the_start_waiting_while_the_other_providers_are_ready() {
+    let server = TestServer::start("init-authz-bad").await;
+    let address = closed_address();
+    apply_config_lines(server.app, &[format!("policy_plugin url=http://{address}"), format!("policy_opa url=http://{address}")]);
+    let iam = fresh_iam(&server);
+
+    let start = tokio::time::timeout(Duration::from_millis(1500), IAMSys::initialize(&iam, &ctx(), server.objects(), None, HOUR)).await;
+
+    assert!(start.is_err(), "the plugin is never ready");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_identity_plugin_that_cannot_be_reached_keeps_the_start_waiting_while_the_other_providers_are_ready() {
+    let server = TestServer::start("init-authn-bad").await;
+    apply_config_lines(server.app, &[format!("identity_plugin url=http://{} role_policy=readonly", closed_address())]);
+    let iam = fresh_iam(&server);
+
+    let start = tokio::time::timeout(Duration::from_millis(1500), IAMSys::initialize(&iam, &ctx(), server.objects(), None, HOUR)).await;
+
+    assert!(start.is_err(), "the plugin is never ready");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_system_that_has_not_started_deletes_no_service_account() {
+    let server = TestServer::start("init-not-started").await;
+    let iam = fresh_iam(&server);
+
+    assert!(iam.delete_service_account(&ctx(), "svcacct1", false).await.is_err());
+}
