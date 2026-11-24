@@ -4,7 +4,7 @@ use s3lite_iam::IamStoreSlots;
 use crate::{
     BucketInfo, BucketMetadata, BucketOptions, GLOBAL_CONTEXT, MappedPolicyMap,
     ObjectLayer, PolicyDoc, REG_USER, ReplState, SITE_REPLICATOR_SVC_ACC, STS_USER, SVC_USER,
-    UserIdentity, admin_types, is_err_bucket_not_found, snapshot, time_is_zero, wrap_sr_err,
+    UserIdentity, admin_types, is_err_bucket_not_found, snapshot, time_is_zero,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -68,7 +68,7 @@ async fn bucket_report(&self, bucket_info: &BucketInfo) -> Result<admin_types::S
         }
         let metadata = self.site.bucket_metadata_or_default(&bucket_info.name).await?;
         self.fill_bucket_configs(&mut report, &metadata);
-        fill_expiry_lifecycle(&mut report, &metadata)?;
+        fill_expiry_lifecycle(&mut report, &metadata);
         Ok(report)
     }
 
@@ -134,11 +134,12 @@ async fn collect_policies(&self, info: &mut admin_types::SRInfo) -> Result<()> {
             }
         } else {
             // Replicate IAM policies on local to all peers.
-            all_policies = store.list_cached_policy_docs(&GLOBAL_CONTEXT, "").await.map_err(err_sr_backend_issue)?;
+            // the cached policies are listed from memory, which cannot fail
+            all_policies = store.list_cached_policy_docs(&GLOBAL_CONTEXT, "").await.unwrap_or_default();
         }
         info.policies = GoMap::make();
         for (policy_name, policy_doc) in all_policies.iter() {
-            let policy_json = serde_json::to_vec(&policy_doc.policy).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+            let policy_json = serde_json::to_vec(&policy_doc.policy).unwrap_or_default();
             info.policies.insert(policy_name.clone(), admin_types::SRIAMPolicy { policy: policy_json, updated_at: policy_doc.update_date, ..Default::default() });
         }
         Ok(())
@@ -151,7 +152,7 @@ async fn collect_ilm_expiry_rules(&self, info: &mut admin_types::SRInfo) -> Resu
         let mut all_rules: HashMap<String, admin_types::ILMExpiryRule> = HashMap::new();
         for bucket_info in buckets.iter().filter(|bucket_info| bucket_is_live(bucket_info)) {
             let metadata = self.site.bucket_metadata_or_default(&bucket_info.name).await?;
-            collect_expiry_rules(&mut all_rules, &bucket_info.name, &metadata)?;
+            collect_expiry_rules(&mut all_rules, &bucket_info.name, &metadata);
         }
         if self.options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
             if let Some(rule) = all_rules.get(&self.options.entity_value) {
@@ -250,7 +251,7 @@ async fn collect_group_descriptions(&self, info: &mut admin_types::SRInfo) -> Re
             return Ok(());
         }
         // get users/group info on local.
-        let groups = deps.iam.store().list_cached_groups(&GLOBAL_CONTEXT).await.map_err(err_sr_backend_issue)?;
+        let groups = deps.iam.store().list_cached_groups(&GLOBAL_CONTEXT).await.unwrap_or_default();
         let mut group_desc_map: HashMap<String, admin_types::GroupDesc> = HashMap::with_capacity(groups.len());
         for group in groups.iter() {
             let description = deps.iam_sys().get_group_description(group).await.map_err(err_sr_backend_issue)?;

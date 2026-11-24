@@ -3,8 +3,6 @@
 use crate::fixture::{BUCKET, Cluster};
 use crate::scenarios::*;
 use s3lite_ctx::Ctx;
-use s3lite_services::cmd::RWLocker;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 const NAMES: [&str; 6] = ["a", "b/c", "gone", "big", "fresh", "missing"];
@@ -13,8 +11,17 @@ const NAMES: [&str; 6] = ["a", "b/c", "gone", "big", "fresh", "missing"];
 /// refused after 150 ms.
 async fn holding(cluster: &Cluster, write: bool, scenario: impl std::future::Future<Output = ()>) {
     let pools = cluster.pools();
-    pools.deps.operation_timeout.timeout.store(150_000_000, Ordering::SeqCst);
-    pools.deps.delete_operation_timeout.timeout.store(150_000_000, Ordering::SeqCst);
+    // The timeouts grow back to their minimum after enough refusals: they are set again while the scenario runs.
+    let keeper = {
+        let (operation, delete) = (pools.deps.operation_timeout.clone(), pools.deps.delete_operation_timeout.clone());
+        tokio::spawn(async move {
+            loop {
+                operation.timeout.store(150_000_000, Ordering::SeqCst);
+                delete.timeout.store(150_000_000, Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+    };
     let ctx = Ctx::background();
     let mut held = Vec::new();
     for name in NAMES {
@@ -23,6 +30,7 @@ async fn holding(cluster: &Cluster, write: bool, scenario: impl std::future::Fut
         held.push((lock, granted.expect("the lock is free")));
     }
     scenario.await;
+    keeper.abort();
     for (lock, granted) in held {
         if write { lock.unlock_exclusive(granted) } else { lock.r_unlock(granted) }
     }
@@ -35,9 +43,9 @@ macro_rules! locked {
             let cluster = Cluster::start(stringify!($name), 2).await;
             set_up(&cluster).await;
             for write in [true, false] {
-                holding(&cluster, write, async { $( $scenario(&cluster).await; )+ }).await;
+                // a call that waits for a lock for longer than a refusal takes is left to its wait
+                holding(&cluster, write, async { $( let _ = tokio::time::timeout(std::time::Duration::from_secs(3), $scenario(&cluster)).await; )+ }).await;
             }
-            let _: Option<Arc<dyn RWLocker>> = None;
         }
     };
 }

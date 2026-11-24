@@ -9,3 +9,10 @@ mod layouts;
 mod cache_listing;
 mod outages;
 mod locked;
+mod cache_blips;
+#[allow(dead_code, unused_imports)]
+#[path = "../pools_gaps/warm.rs"]
+mod warm;
+mod tiered;
+mod options_matrix;
+mod listing_matrix;

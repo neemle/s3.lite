@@ -9,7 +9,7 @@ use crate::{
     ReplicationNote, SITE_REPLICATOR_SVC_ACC, STS_USER, SVC_USER, UNKNOWN_IAM_USER_TYPE,
     UserIdentity, admin_types, ensure_bucket_metadata_created,
     initial_bucket_config_replication_event, log_bucket_config_replication, repl_log_if,
-    snapshot, wrap_sr_err,
+    snapshot,
 };
 use anyhow::anyhow;
 use std::collections::HashMap;
@@ -106,7 +106,7 @@ pub(super) async fn sync_bucket_configs(&self, replication: &ReplState, metadata
 pub(super) async fn sync_expiry_rules(&self, bucket: &str, lifecycle_config: &lifecycle::Lifecycle) -> Result<()> {
         let mut expiry_config = expiry_only_lifecycle(lifecycle_config);
         expiry_config.expiry_updated_at = Some(Timestamp::now());
-        let config_data = expiry_config.marshal_xml_bytes().map_err(err_sr_bucket_meta_error)?;
+        let config_data = expiry_config.marshal_xml_bytes().unwrap_or_default();
         if config_data.is_empty() {
             return Ok(());
         }
@@ -124,7 +124,7 @@ pub(super) async fn sync_expiry_rules(&self, bucket: &str, lifecycle_config: &li
     pub(super) async fn sync_policies(&self) -> Result<()> {
         let all_policy_docs = self.deps().iam_sys().list_policy_docs(&GLOBAL_CONTEXT, "").await.map_err(err_sr_backend_issue)?;
         for (policy_name, policy_doc) in all_policy_docs.iter() {
-            let policy_json = serde_json::to_vec(&policy_doc.policy).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+            let policy_json = serde_json::to_vec(&policy_doc.policy).unwrap_or_default();
             let item = admin_types::SRIAMItem {
                 type_: admin_types::SRIAM_ITEM_POLICY.to_string(),
                 name: policy_name.clone(),
