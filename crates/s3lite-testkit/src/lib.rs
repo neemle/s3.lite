@@ -55,3 +55,6 @@ pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
     }
     "non-string panic payload".to_string()
 }
+
+#[cfg(test)]
+mod panic_helpers_tests;

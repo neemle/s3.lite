@@ -1,37 +1,37 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-testkit",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 13,
   "total": 13,
-  "percent": 0.0,
-  "uncovered": 13
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 0,
+  "covered": 3,
   "total": 3,
-  "percent": 0.0,
-  "uncovered": 3
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 0,
+  "covered": 14,
   "total": 14,
-  "percent": 0.0,
-  "uncovered": 14
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 0,
-  "percent": null,
+  "covered": 4,
+  "total": 4,
+  "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-testkit/src/lib.rs": {
-   "lines": [0, 13],
-   "functions": [0, 3],
-   "regions": [0, 14],
-   "branches": [0, 0]
+   "lines": [13, 13],
+   "functions": [3, 3],
+   "regions": [14, 14],
+   "branches": [4, 4]
   }
  },
  "exempt": [],
@@ -39,5 +39,5 @@
  "unwrap_expect": 0,
  "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "measured": "2026-11-25"
 }
