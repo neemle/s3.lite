@@ -254,3 +254,7 @@ pub fn deletion_replication_items(iam: &IamState, snapshot: &HashMap<String, Iam
     }
     DELETION_REPLAY_ORDER.iter().filter_map(|item_type| by_type.get(*item_type)).flatten().cloned().collect()
 }
+
+#[cfg(test)]
+#[path = "iam_deletion_tests.rs"]
+mod iam_deletion_tests;

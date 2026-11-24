@@ -20,6 +20,7 @@ use crate::batch_rotate::rewrite_plan::RewritePlan;
 use crate::batch_rotate::batch_rotate_src_reader::BatchRotateSrcReader;
 use crate::batch_rotate::batch_rotate_shared_hash::BatchRotateSharedHash;
 use crate::batch_rotate::batch_rotate_tagged::BatchRotateTagged;
+use crate::chain::continue_with;
 
 /// The rewrite of one object, under its write lock, with the new key of a rotation job.
 pub struct ObjectRewrite<'a> {
@@ -34,11 +35,16 @@ pub struct ObjectRewrite<'a> {
 
 impl ObjectRewrite<'_> {
 pub(super) async fn run(&self, submitter: &BatchJobSubmitter, listed: &ObjectInfo) -> Result<()> {
+        let (current, pool) = batch_rotate_read(self.pools().as_deref().map(|pools| pools as &dyn BatchRotatePools), self.ctx, self.api, &self.rotate.bucket, &listed.name, self.options_of(&listed.version_id)).await?;
+        self.rewrite(submitter, &listed.name, current, pool).await
+    }
+
+/// Rewrites the version `current` of the object `name`, as it was read from the pool `pool` (-1: no pools layer).
+    pub async fn rewrite(&self, submitter: &BatchJobSubmitter, name: &str, current: ObjectInfo, pool: i64) -> Result<()> {
         let bucket = &self.rotate.bucket;
-        let (current, pool) = batch_rotate_read(self.pools().as_deref().map(|pools| pools as &dyn BatchRotatePools), self.ctx, self.api, bucket, &listed.name, self.options_of(&listed.version_id)).await?;
         // Decide on the version as it is under the lock that the rewrite holds,
         // before any key is requested, with the metadata of all its copies.
-        let logical = batch_authoritative_version(self.pools().as_deref().map(|pools| pools as &dyn BatchRotatePools), self.ctx, bucket, &listed.name, current.clone()).await?;
+        let logical = batch_authoritative_version(self.pools().as_deref().map(|pools| pools as &dyn BatchRotatePools), self.ctx, bucket, name, current.clone()).await?;
         if enforce_retention_for_deletion(self.ctx, &logical) {
             return Err(ObjectLocked { bucket: bucket.clone(), object: current.name.clone(), version_id: current.version_id.clone(), ..Default::default() }.into());
         }
@@ -84,7 +90,12 @@ pub async fn new_encryption(&self) -> Result<NewEncryption> {
         self.carry_over_kms_context(plan)?;
         let source = self.open_source(plan).await?;
         let actual_size = source.obj_info.get_actual_size()?;
-        let raw_reader = Arc::new(hash::new_reader(self.ctx, Box::new(BatchRotateSrcReader(source)), hash::Options { size: actual_size, actual_size, ..Default::default() })?);
+        let raw = hash::new_reader(self.ctx, Box::new(BatchRotateSrcReader(source)), hash::Options { size: actual_size, actual_size, ..Default::default() });
+        continue_with(raw, |raw_reader| self.reencrypt_read(plan, Arc::new(raw_reader), actual_size)).await
+    }
+
+/// The data of the version is read through `raw_reader`, encrypted with the new key and put in place of the stored data.
+    async fn reencrypt_read(&self, plan: &mut RewritePlan, raw_reader: Arc<hash::Reader>, actual_size: i64) -> Result<()> {
         let mut put_reader = new_put_obj_reader(raw_reader.clone());
         let mut metadata: HashMap<String, String> = HashMap::new();
         let content = Box::new(BatchRotateSharedHash(raw_reader.clone()));
@@ -93,16 +104,18 @@ pub async fn new_encryption(&self) -> Result<NewEncryption> {
         replace_encryption_metadata(&mut object.user_defined, metadata);
         let target_size = ObjectInfo { size: actual_size, ..Default::default() }.encrypted_size();
         let wrapped = BatchRotateTagged { inner: encrypting, tag: raw_reader };
-        let hashed = Arc::new(hash::new_reader(self.ctx, Box::new(wrapped), hash::Options { size: target_size, actual_size, ..Default::default() })?);
-        put_reader.with_encryption(hashed, &object_key)?;
-        object.put_obj_reader = Some(Arc::new(put_reader));
-        object.metadata_only = false;
-        object.key_rotation = true;
-        plan.destination.encrypt_fn = Some(metadata_encrypter(object_key));
-        if plan.destination.version_id.is_empty() && (self.versioned || self.version_suspended) {
-            plan.destination.version_id = NULL_VERSION_ID.to_string();
-        }
-        Ok(())
+        // (Neither reader carries a digest to check, which is all that can make creating one fail.)
+        let encrypted = hash::new_reader(self.ctx, Box::new(wrapped), hash::Options { size: target_size, actual_size, ..Default::default() }).and_then(|hashed| put_reader.with_encryption(Arc::new(hashed), &object_key).map(drop));
+        let (versioned, destination) = (self.versioned || self.version_suspended, &mut plan.destination);
+        encrypted.map(|()| {
+            object.put_obj_reader = Some(Arc::new(put_reader));
+            object.metadata_only = false;
+            object.key_rotation = true;
+            destination.encrypt_fn = Some(metadata_encrypter(object_key));
+            if destination.version_id.is_empty() && versioned {
+                destination.version_id = NULL_VERSION_ID.to_string();
+            }
+        })
     }
 
 fn seal_request<'p>(&'p self, plan: &'p RewritePlan) -> SealRequest<'p> {
@@ -118,12 +131,10 @@ fn seal_request<'p>(&'p self, plan: &'p RewritePlan) -> SealRequest<'p> {
 
 /// An SSE-KMS version that is not given a context keeps the one it has.
     pub fn carry_over_kms_context(&self, plan: &mut RewritePlan) -> Result<()> {
-        let encryption = &mut plan.encryption;
-        if encryption.kms_target && !encryption.replace_context && encryption.context.0.is_empty() && self.sse_kms {
+        // (A version that is SSE-KMS makes the target SSE-KMS, and a target without a context replacing the stored one has none.)
+        if self.sse_kms && !plan.encryption.replace_context {
             let (_, _, _, context) = crypto::S3KMS.parse_metadata(&plan.object.user_defined)?;
-            if let Some(context) = context {
-                encryption.context = context;
-            }
+            plan.encryption.context = context.unwrap_or_default();
         }
         Ok(())
     }

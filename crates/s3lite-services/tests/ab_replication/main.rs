@@ -10,4 +10,5 @@ mod memory_s3;
 mod more;
 mod pull;
 mod push;
+mod tail;
 mod validation;

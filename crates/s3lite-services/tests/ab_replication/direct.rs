@@ -199,3 +199,13 @@ async fn an_object_that_vanished_from_the_source_fails_the_push_of_it() {
     let object = ObjectInfo { name: "vanished".into(), ..Default::default() };
     assert!(is_err_object_not_found(&copy.push(&object, false).await.unwrap_err()));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_retried_delete_of_a_version_the_target_has_is_sent_again() {
+    let env = push_env("direct-retry-present").await;
+    env.remote.put("remote", "gone", ObjectSpec::new(b"stale").version(&version(1)));
+    let copy = Copy::new(&env, Plan::push(REMOTE_TYPE, "local", "remote").definition(&env), env.root_submitter());
+    copy.push(&marker("gone", &version(1)), true).await.unwrap();
+    assert_eq!(env.remote.requests_of("HEAD", "remote/gone").len(), 1);
+    assert_eq!(env.remote.requests_of("DELETE", "remote/gone").len(), 1);
+}

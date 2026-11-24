@@ -21,6 +21,18 @@ fn a_regular_user_is_always_a_builtin_user() {
 }
 
 #[test]
+fn a_temporary_user_follows_the_claims_of_its_session_like_a_service_account() {
+    let temporary = Credentials {
+        access_key: "temporary".to_string(),
+        session_token: "token".to_string(),
+        expiration: s3lite_time::Timestamp::now() + std::time::Duration::from_secs(60),
+        claims: claims(&[(LDAP_USER, DN)]),
+        ..Default::default()
+    };
+    assert_eq!(guess_user_provider(&temporary), admin_types::LDAP_PROVIDER);
+}
+
+#[test]
 fn a_service_account_follows_the_claims_of_its_session() {
     assert_eq!(guess_user_provider(&service_account("alice", &[(LDAP_USER, DN)])), admin_types::LDAP_PROVIDER);
     assert_eq!(guess_user_provider(&service_account("custom:alice", &[(SUB_CLAIM, "alice")])), "custom", "the prefix of the parent names the provider");

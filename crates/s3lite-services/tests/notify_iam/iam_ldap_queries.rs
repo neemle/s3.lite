@@ -152,3 +152,14 @@ async fn a_directory_that_fails_its_searches_fails_the_attaching_of_a_policy() {
     assert!(iam.policy_db_update_ldap(&ctx(), true, association("alice", "", "readonly")).await.is_err(), "the user cannot be looked up");
     assert!(iam.policy_db_update_ldap(&ctx(), true, association("", DEVS, "readonly")).await.is_err(), "the group cannot be looked up");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_directory_user_is_known_by_its_normalized_dn_and_one_the_directory_does_not_know_only_when_it_is_not_checked() {
+    let (server, _directory) = directory_node("ldap-provider").await;
+    let auth = AuthCtx::of(server.app);
+    let known = get_user_with_provider_with(&auth, &ctx(), s3lite_services::admin_types::LDAP_PROVIDER, "alice", true).await.unwrap();
+    assert_eq!(known, ALICE);
+    assert!(get_user_with_provider_with(&auth, &ctx(), s3lite_services::admin_types::LDAP_PROVIDER, "nobody", true).await.is_err());
+    let ghost = "uid=ghost,ou=people,dc=example,dc=org";
+    assert_eq!(get_user_with_provider_with(&auth, &ctx(), s3lite_services::admin_types::LDAP_PROVIDER, ghost, false).await.unwrap(), ghost);
+}

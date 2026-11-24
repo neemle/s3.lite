@@ -126,7 +126,9 @@ pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration)
     };
 
     // Scale the number of connections from 32 -> 4 from small to large clusters.
-    let connections_per_peer = 3 + (29 + cluster_infos.sites.len() - 1) / cluster_infos.sites.len();
+    // (A cluster that lists no site is measured as one site.)
+    let sites = cluster_infos.sites.len().max(1);
+    let connections_per_peer = 3 + (29 + sites - 1) / sites;
 
     let errors: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
     let senders = SiteSenders { host: app.host_ports(), app, ctx: ctx.clone(), duration, reader: reader.clone(), errors: errors.clone() }.spawn(&cluster_infos.sites, connections_per_peer);

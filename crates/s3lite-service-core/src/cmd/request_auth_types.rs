@@ -217,3 +217,7 @@ pub fn token_secret(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<Stri
     }
     Ok(if cred.is_service_account() { cred.secret_key.clone() } else { secret })
 }
+
+#[cfg(test)]
+#[path = "request_auth_types_tests.rs"]
+mod request_auth_types_tests;

@@ -49,8 +49,8 @@ pub(super) fn info(&self, duration: Duration, object: &dyn ObjTraceInfoer, error
         let host = app.host_ports();
         let duration = self.start_time.elapsed().unwrap_or_default();
         let bus = &app.tele.trace;
-        let specific = self.specific_type();
-        if bus.num_subscribers(admin_types::TRACE_BATCH) > 0 || specific.is_some_and(|trace_type| bus.num_subscribers(trace_type) > 0) {
+        // (TRACE_BATCH is the union of the kinds: a subscriber of one kind is one of it.)
+        if bus.num_subscribers(admin_types::TRACE_BATCH) > 0 {
             let mut trace_info = self.info(duration, object, error);
             trace_info.node_name = host.node.local_node_name().to_string();
             bus.publish(trace_info);
