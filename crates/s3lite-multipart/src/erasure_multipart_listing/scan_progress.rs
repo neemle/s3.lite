@@ -28,7 +28,7 @@ pub(super) fn record(&mut self, read: Result<CandidateRead>, preflight: bool) {
             if timestamp_is_zero(&self.report.oldest_legacy) || upload.initiated < self.report.oldest_legacy {
                 self.report.oldest_legacy = upload.initiated;
             }
-        } else if found && !preflight {
+        } else if found & !preflight {
             self.uploads.push(upload);
         }
     }

@@ -43,7 +43,7 @@ impl ErasureObjectsErasureMultipart8 for ErasureObjects {
         };
         let decoded = String::from_utf8_lossy(&decoded);
         let internal_id = decoded.split_once('.').map_or("", |(_, id)| id);
-        if internal_id.is_empty() || internal_id == "." || internal_id == ".." || internal_id.contains(['/', '\\']) {
+        if internal_id.is_empty() | (internal_id == ".") | (internal_id == "..") | internal_id.contains(['/', '\\']) {
             return Err(InvalidUploadID { bucket: bucket.to_string(), object: object.to_string(), upload_id: upload_id.to_string() }.into());
         }
         Ok(())

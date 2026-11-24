@@ -69,7 +69,7 @@ impl XlStorage {
     // with files in it. Returns nil for a non-empty directory even when
     // recursive is set to false.
     pub(crate) async fn delete_file(&self, base_path: &str, delete_path: &str, recursive: bool, immediate: bool) -> Result<()> {
-        if base_path == "" || delete_path == "" {
+        if (base_path == "") | (delete_path == "") {
             return Ok(());
         }
 

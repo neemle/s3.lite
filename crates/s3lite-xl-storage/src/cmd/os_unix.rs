@@ -60,7 +60,7 @@ fn entry_mode(host: &dyn XlStorageHost, entry: &std::fs::DirEntry) -> Result<Opt
     let target_info = match fetch_stat(host, &entry.path().to_string_lossy()) {
         Ok(target_info) => target_info,
         // It got deleted in the meantime, not found or returns too many symlinks ignore this file/directory.
-        Err(error) if os_is_not_exist(&error) || is_sys_err_path_not_found(&error) || is_sys_err_too_many_symlinks(&error) => {
+        Err(error) if os_is_not_exist(&error) | is_sys_err_path_not_found(&error) | is_sys_err_too_many_symlinks(&error) => {
             return Ok(None);
         }
         Err(error) => return Err(error),
