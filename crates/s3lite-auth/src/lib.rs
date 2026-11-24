@@ -65,3 +65,6 @@ mod prelude;
 pub mod auth;
 pub mod jwt;
 pub mod jwt_v4;
+
+#[cfg(test)]
+mod it_tests;

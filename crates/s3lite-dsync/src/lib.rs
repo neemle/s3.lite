@@ -72,3 +72,6 @@ mod locker;
 pub use locker::*;
 mod utils;
 pub use utils::*;
+
+#[cfg(test)]
+mod it_tests;

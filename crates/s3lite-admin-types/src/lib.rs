@@ -86,3 +86,6 @@ pub use sites::*;
 pub use tier::*;
 pub use trace::*;
 pub use users::*;
+
+#[cfg(test)]
+mod it_tests;

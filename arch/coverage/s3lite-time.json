@@ -3,59 +3,59 @@
  "crate": "s3lite-time",
  "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 488,
   "total": 488,
-  "percent": 0.0,
-  "uncovered": 488
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 0,
+  "covered": 86,
   "total": 86,
-  "percent": 0.0,
-  "uncovered": 86
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 0,
+  "covered": 625,
   "total": 625,
-  "percent": 0.0,
-  "uncovered": 625
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
+  "covered": 130,
   "total": 130,
-  "percent": 0.0,
-  "uncovered": 130
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-time/src/duration.rs": {
-   "lines": [0, 131],
-   "functions": [0, 22],
-   "regions": [0, 167],
-   "branches": [0, 42]
+   "lines": [131, 131],
+   "functions": [22, 22],
+   "regions": [167, 167],
+   "branches": [42, 42]
   },
   "crates/s3lite-time/src/go_duration.rs": {
-   "lines": [0, 8],
-   "functions": [0, 2],
-   "regions": [0, 12],
+   "lines": [8, 8],
+   "functions": [2, 2],
+   "regions": [12, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-time/src/go_json.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 7],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [7, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-time/src/go_syntax.rs": {
-   "lines": [0, 180],
-   "functions": [0, 15],
-   "regions": [0, 236],
-   "branches": [0, 76]
+   "lines": [180, 180],
+   "functions": [15, 15],
+   "regions": [236, 236],
+   "branches": [76, 76]
   },
   "crates/s3lite-time/src/timestamp.rs": {
-   "lines": [0, 163],
-   "functions": [0, 45],
-   "regions": [0, 203],
-   "branches": [0, 12]
+   "lines": [163, 163],
+   "functions": [45, 45],
+   "regions": [203, 203],
+   "branches": [12, 12]
   }
  },
  "exempt": [],

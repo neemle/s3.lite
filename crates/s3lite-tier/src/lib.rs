@@ -33,3 +33,15 @@ pub mod warm_backend_gcs;
 pub mod warm_backend_remote;
 pub use warm_backend_remote::*;
 pub mod warm_backend_s3;
+
+#[cfg(test)]
+mod credentials_tests;
+
+#[cfg(test)]
+mod sweeper_tests;
+
+#[cfg(test)]
+mod tier_slot_tests;
+
+#[cfg(test)]
+mod warm_backends_tests;

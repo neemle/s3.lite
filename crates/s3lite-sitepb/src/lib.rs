@@ -21,3 +21,6 @@ pub use auth::{KEY_HEADER, MAX_SKEW, Signed, TIME_HEADER, TOKEN_HEADER, now_nano
 pub use backend::{Perm, SiteBackend};
 pub use client::{Rpc, Stream, dial, over};
 pub use service::{SERVICE_PREFIX, routes};
+
+#[cfg(test)]
+mod it_tests;

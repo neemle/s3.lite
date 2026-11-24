@@ -49,3 +49,9 @@ pub mod lifecycle_actions;
 pub use lifecycle_actions::*;
 pub mod expiry_batch;
 pub use expiry_batch::*;
+
+#[cfg(test)]
+mod debug_log_tests;
+
+#[cfg(test)]
+mod slots_tests;

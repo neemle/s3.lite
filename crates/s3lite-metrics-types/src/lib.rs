@@ -76,3 +76,6 @@ pub mod bootstrap_tracer;
 pub use bootstrap_tracer::*;
 pub mod console_logger;
 pub use console_logger::*;
+
+#[cfg(test)]
+mod console_target_tests;

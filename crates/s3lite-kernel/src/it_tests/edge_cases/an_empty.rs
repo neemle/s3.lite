@@ -1,0 +1,246 @@
+use anyhow::anyhow;
+use crate::domain::kernel::cachevalue::{AsyncUpdateFn, Opts, new, new_from_func};
+use crate::domain::kernel::{amztime, net, parse, pathx};
+use crate::internal::bucket::bandwidth::new_bucket_measurement;
+use crate::internal::ioutil::{IoPipeWriter, io_pipe, os_same_file};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use crate::it_tests::edge_cases::write_handle::WriteHandle;
+
+#[test]
+fn a_zone_name_in_an_http_date_must_not_be_empty() {
+    assert_eq!(amztime::parse_text("Sun, 30 Aug 2015 12:36:00 ").unwrap_err().to_string(), "malformed date");
+}
+
+#[test]
+fn a_boolean_error_names_the_rejected_text() {
+    assert_eq!(parse::parse_bool("maybe").unwrap_err().to_string(), "invalid boolean value \"maybe\"");
+}
+
+#[test]
+fn a_path_relative_to_itself_is_dot() {
+    assert_eq!(pathx::rel("/a/b", "/a/b").unwrap(), ".");
+}
+
+#[test]
+fn a_measurement_ignores_an_end_time_before_its_start() {
+    let later = Instant::now() + Duration::from_secs(5);
+    let measurement = new_bucket_measurement(later);
+    measurement.increment_bytes(100);
+    measurement.update_exponential_moving_average(Instant::now());
+    assert_eq!(measurement.get_exp_moving_avg_bytes_per_second(), 0.0);
+}
+
+#[test]
+fn only_a_lone_trailing_question_mark_forces_an_empty_query() {
+    let url = net::parse_go_url("http://host/path??").unwrap();
+    assert!(!url.force_query);
+    assert_eq!(url.raw_query, "?");
+}
+
+#[test]
+fn a_scheme_without_an_authority_is_not_split_into_user_and_host() {
+    assert!(net::parse_go_url("mailto:user@example.com").is_ok());
+    assert!(net::parse_go_url("file:/tmp/data").unwrap().omit_host);
+}
+
+#[tokio::test]
+async fn a_refused_connection_is_a_down_host_and_a_slow_peer_is_a_timeout() {
+    let refused = reqwest::Client::new().get("http://127.0.0.1:1/").send().await.unwrap_err();
+    assert!(net::is_network_or_host_down(&anyhow::Error::new(refused), true));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let silent_peer = tokio::spawn(async move {
+        let _connection = listener.accept().await.unwrap();
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    });
+    let client = reqwest::Client::builder().timeout(Duration::from_millis(100)).build().unwrap();
+    let slow = client.get(format!("http://{address}/")).send().await.unwrap_err();
+    assert!(slow.is_timeout());
+    let slow = anyhow::Error::new(slow);
+    assert!(!net::is_network_or_host_down(&slow, true), "a timeout is expected, not a down host");
+    assert!(net::is_network_or_host_down(&slow, false));
+    silent_peer.abort();
+}
+
+#[test]
+fn files_on_different_devices_are_never_the_same_file() {
+    let root = std::fs::metadata("/").unwrap();
+    let procfs = std::fs::metadata("/proc").unwrap();
+    assert!(!os_same_file(&root, &procfs));
+}
+
+#[test]
+fn a_value_that_is_too_old_for_no_wait_is_refreshed_before_it_is_returned() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = calls.clone();
+    let cache = new_from_func(
+        Duration::from_millis(20),
+        Opts { return_last_good: false, no_wait: true },
+        Arc::new(move || Ok(counter.fetch_add(1, Ordering::SeqCst) + 1)),
+    );
+    assert_eq!(cache.get_value().unwrap(), 1);
+    std::thread::sleep(Duration::from_millis(80)); // older than twice the ttl
+    assert_eq!(cache.get_value().unwrap(), 2, "refreshed in the foreground, not served stale");
+}
+
+#[test]
+fn a_caller_that_waited_for_the_update_lock_uses_the_fresh_value() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (started_sender, started) = std::sync::mpsc::channel::<()>();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = parking_lot::Mutex::new(released);
+    let counter = calls.clone();
+    let cache = new_from_func(
+        Duration::from_secs(60),
+        Opts::default(),
+        Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+            started_sender.send(()).unwrap();
+            released.lock().recv().unwrap();
+            Ok(7usize)
+        }),
+    );
+    let first = {
+        let cache = cache.clone();
+        std::thread::spawn(move || cache.get_value().unwrap())
+    };
+    started.recv().unwrap(); // the first caller is inside the update function
+    let second = {
+        let cache = cache.clone();
+        std::thread::spawn(move || cache.get_value().unwrap())
+    };
+    std::thread::sleep(Duration::from_millis(100)); // the second caller waits for the update lock
+    release.send(()).unwrap();
+    assert_eq!((first.join().unwrap(), second.join().unwrap()), (7, 7));
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "one update served both callers");
+}
+
+#[tokio::test]
+async fn an_async_error_without_last_good_is_returned_whatever_the_options() {
+    let failing: AsyncUpdateFn<usize> = Arc::new(|| Box::pin(async { Err(anyhow!("source down")) }));
+    let cache = new::<usize>();
+    cache.init_once_async(Duration::from_secs(60), Opts::default(), failing);
+    assert_eq!(cache.get_async().await.unwrap_err().to_string(), "source down");
+}
+
+fn spawn_write(writer: &Arc<IoPipeWriter>, bytes: &'static [u8]) -> WriteHandle {
+    let writer = writer.clone();
+    std::thread::spawn(move || writer.write_from(bytes))
+}
+
+/// Starts two writers on the pipe; the second one has to wait for the first one's data.
+fn spawn_two_writers(writer: &Arc<IoPipeWriter>) -> (WriteHandle, WriteHandle) {
+    let first = spawn_write(writer, b"one");
+    std::thread::sleep(Duration::from_millis(60));
+    let second = spawn_write(writer, b"two");
+    std::thread::sleep(Duration::from_millis(60));
+    (first, second)
+}
+
+#[test]
+fn a_pending_writer_fails_when_the_reader_closes_or_the_writer_is_closed_under_it() {
+    // reader side: the second writer waits for the first one's data, then the reader goes away
+    let (reader, writer) = io_pipe();
+    let writer = Arc::new(writer);
+    let (first, second) = spawn_two_writers(&writer);
+    reader.close_with_error(Some(anyhow!("reader gone"))).unwrap();
+    assert_eq!(second.join().unwrap().unwrap_err().to_string(), "reader gone");
+    assert_eq!(first.join().unwrap().unwrap_err().to_string(), "reader gone");
+
+    // writer side: the second writer waits, the pipe is closed from the writer end
+    let (reader, writer) = io_pipe();
+    let writer = Arc::new(writer);
+    let (first, second) = spawn_two_writers(&writer);
+    writer.close().unwrap();
+    assert_eq!(second.join().unwrap().unwrap_err().to_string(), "io: read/write on closed pipe");
+    let mut buffer = [0u8; 8];
+    assert_eq!(reader.read_into(&mut buffer).unwrap(), 3, "the data of the first writer is still delivered");
+    assert_eq!(first.join().unwrap().unwrap(), 3);
+}
+
+#[test]
+fn joining_path_elements_cleans_them_and_keeps_a_trailing_slash() {
+    use crate::domain::kernel::pathjoin::{has_suffix_byte, path_join};
+    assert_eq!(path_join(&["a", "b"]), "a/b");
+    assert_eq!(path_join(&["a", "", "b"]), "a/b");
+    assert_eq!(path_join(&["a/", "b/"]), "a/b/");
+    assert_eq!(path_join(&["a", "../b"]), "b");
+    assert_eq!(path_join(&["", "x"]), "x");
+    assert_eq!(path_join(&["", ""]), ".");
+    assert_eq!(path_join(&[]), ".");
+    assert!(has_suffix_byte("a/", b'/'));
+    assert!(!has_suffix_byte("a", b'/'));
+    assert!(!has_suffix_byte("", b'/'));
+}
+
+#[test]
+fn a_domain_name_has_labels_of_one_to_sixty_three_bytes_and_at_most_256_packed() {
+    use crate::domain::kernel::hostaddr::is_domain_name;
+    assert!(is_domain_name("example.com"));
+    assert!(is_domain_name("example.com."), "the trailing dot of a fully qualified name");
+    assert!(is_domain_name("."), "the root");
+    assert!(is_domain_name(&"a".repeat(63)));
+    assert!(!is_domain_name(&"a".repeat(64)));
+    assert!(!is_domain_name("a..b"), "an empty label");
+    assert!(!is_domain_name(".a"));
+    let long = vec!["a".repeat(63); 5].join(".");
+    assert!(!is_domain_name(&long), "more than 256 bytes packed");
+}
+
+#[test]
+fn a_duration_of_the_batch_jobs_prints_converts_and_round_trips() {
+    use crate::domain::kernel::xtime::Duration as BatchDuration;
+    let duration = BatchDuration::from(Duration::from_secs(90));
+    assert_eq!(format!("{duration}"), duration.string());
+    assert_eq!(format!("{duration:?}"), duration.string());
+    assert_eq!(Duration::from(duration), Duration::from_secs(90));
+    let json = serde_json::to_string(&duration).unwrap();
+    assert_eq!(json, format!("\"{}\"", duration.string()));
+    assert_eq!(serde_json::from_str::<BatchDuration>(&json).unwrap(), duration);
+    assert_eq!(serde_json::from_str::<BatchDuration>("1500").unwrap(), BatchDuration::from(Duration::from_nanos(1500)));
+    assert!(serde_json::from_str::<BatchDuration>("\"soon\"").is_err());
+    assert!(serde_json::from_str::<BatchDuration>("[1]").is_err(), "neither a text nor a number");
+}
+
+#[test]
+fn json_in_go_spelling_reports_truncated_input_in_the_texts_of_go() {
+    use crate::domain::kernel::gojson;
+    assert_eq!(gojson::from_slice::<Vec<u8>>(b"[1,2").unwrap_err().to_string(), "unexpected end of JSON input");
+    assert_eq!(gojson::from_slice::<Vec<u8>>(b"[1,2]").unwrap(), vec![1, 2]);
+    assert_eq!(gojson::from_slice::<Vec<u8>>(b"").unwrap_err().to_string(), "unexpected end of JSON input");
+    assert!(gojson::from_slice::<Vec<u8>>(b"not json").unwrap_err().to_string().contains("expected"));
+}
+
+#[test]
+fn the_server_context_ends_when_the_shutdown_is_requested() {
+    use crate::domain::kernel::global_context::{cancel_global_context, GLOBAL_CONTEXT};
+    assert!(GLOBAL_CONTEXT.err().is_none());
+    cancel_global_context();
+    assert!(GLOBAL_CONTEXT.err().is_some());
+}
+
+#[test]
+fn an_empty_text_is_the_default_host_and_url() {
+    let host: net::Host = serde_json::from_str("\"\"").unwrap();
+    assert_eq!(host, net::Host::default());
+    let url: net::URL = serde_json::from_str("\"\"").unwrap();
+    assert_eq!(url, net::URL::default());
+    let url: net::URL = serde_json::from_str("\"http://example.com/p?q=1\"").unwrap();
+    assert_eq!(url.host, "example.com");
+}
+
+#[test]
+fn only_the_upstream_spelling_is_upstream() {
+    use crate::domain::kernel::metaprefix::MetaPrefix;
+    assert!(MetaPrefix::Upstream.is_upstream());
+    assert!(!MetaPrefix::S3lite.is_upstream());
+}
+
+#[test]
+fn the_os_hands_out_a_free_port() {
+    let port = net::get_free_port().unwrap();
+    assert!(port.0 > 0);
+}

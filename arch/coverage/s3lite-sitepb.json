@@ -3,47 +3,47 @@
  "crate": "s3lite-sitepb",
  "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 118,
   "total": 118,
-  "percent": 0.0,
-  "uncovered": 118
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 0,
+  "covered": 37,
   "total": 37,
-  "percent": 0.0,
-  "uncovered": 37
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 0,
+  "covered": 196,
   "total": 196,
-  "percent": 0.0,
-  "uncovered": 196
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
+  "covered": 8,
   "total": 8,
-  "percent": 0.0,
-  "uncovered": 8
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-sitepb/src/auth.rs": {
-   "lines": [0, 36],
-   "functions": [0, 10],
-   "regions": [0, 54],
+   "lines": [36, 36],
+   "functions": [10, 10],
+   "regions": [54, 54],
    "branches": [0, 0]
   },
   "crates/s3lite-sitepb/src/client.rs": {
-   "lines": [0, 54],
-   "functions": [0, 16],
-   "regions": [0, 95],
-   "branches": [0, 4]
+   "lines": [54, 54],
+   "functions": [16, 16],
+   "regions": [95, 95],
+   "branches": [4, 4]
   },
   "crates/s3lite-sitepb/src/service.rs": {
-   "lines": [0, 28],
-   "functions": [0, 11],
-   "regions": [0, 47],
-   "branches": [0, 4]
+   "lines": [28, 28],
+   "functions": [11, 11],
+   "regions": [47, 47],
+   "branches": [4, 4]
   }
  },
  "exempt": [],

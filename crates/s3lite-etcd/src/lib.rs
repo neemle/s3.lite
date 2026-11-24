@@ -64,3 +64,6 @@ pub mod internal;
 mod pkg;
 mod prelude;
 pub use client::{EtcdClient, EtcdConfig, EtcdLock, EtcdTls, EtcdWatch, KeyValue, KvBackend, RawEvent, RawWatch, WatchEvent};
+
+#[cfg(test)]
+mod it_tests;

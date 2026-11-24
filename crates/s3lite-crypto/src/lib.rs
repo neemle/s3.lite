@@ -90,3 +90,7 @@ mod prelude;
 
 pub mod internal;
 pub mod kms_go;
+
+#[cfg(test)]
+mod it_tests;
+

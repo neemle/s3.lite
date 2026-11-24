@@ -3,47 +3,47 @@
  "crate": "s3lite-ldap",
  "gate": 100,
  "lines": {
-  "covered": 815,
+  "covered": 1973,
   "total": 1973,
-  "percent": 41.3077,
-  "uncovered": 1158
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 120,
+  "covered": 285,
   "total": 285,
-  "percent": 42.1053,
-  "uncovered": 165
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 1181,
+  "covered": 2865,
   "total": 2865,
-  "percent": 41.2216,
-  "uncovered": 1684
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 190,
+  "covered": 548,
   "total": 548,
-  "percent": 34.6715,
-  "uncovered": 358
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-ldap/src/pkg/go_ldap/attribute_type_and_value.rs": {
-   "lines": [0, 12],
-   "functions": [0, 4],
-   "regions": [0, 21],
-   "branches": [0, 4]
+   "lines": [12, 12],
+   "functions": [4, 4],
+   "regions": [21, 21],
+   "branches": [4, 4]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/compile_filter.rs": {
-   "lines": [78, 80],
+   "lines": [80, 80],
    "functions": [8, 8],
-   "regions": [119, 130],
-   "branches": [21, 24]
+   "regions": [130, 130],
+   "branches": [24, 24]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/conn.rs": {
-   "lines": [148, 171],
-   "functions": [21, 27],
-   "regions": [213, 277],
-   "branches": [23, 36]
+   "lines": [171, 171],
+   "functions": [27, 27],
+   "regions": [277, 277],
+   "branches": [36, 36]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/conn_stream.rs": {
    "lines": [20, 20],
@@ -52,34 +52,34 @@
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/control.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 3],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/control_string.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 6],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [6, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/decode_enc.rs": {
-   "lines": [161, 196],
-   "functions": [25, 30],
-   "regions": [216, 291],
-   "branches": [44, 62]
+   "lines": [196, 196],
+   "functions": [30, 30],
+   "regions": [291, 291],
+   "branches": [62, 62]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/dn.rs": {
-   "lines": [0, 48],
-   "functions": [0, 6],
-   "regions": [0, 54],
-   "branches": [0, 16]
+   "lines": [48, 48],
+   "functions": [6, 6],
+   "regions": [54, 54],
+   "branches": [16, 16]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/dn_parser.rs": {
-   "lines": [0, 34],
-   "functions": [0, 3],
-   "regions": [0, 53],
-   "branches": [0, 14]
+   "lines": [34, 34],
+   "functions": [3, 3],
+   "regions": [53, 53],
+   "branches": [14, 14]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/elem.rs": {
    "lines": [21, 21],
@@ -88,27 +88,27 @@
    "branches": [8, 8]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/error.rs": {
-   "lines": [4, 8],
-   "functions": [1, 2],
-   "regions": [8, 15],
+   "lines": [8, 8],
+   "functions": [2, 2],
+   "regions": [15, 15],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/error_fold.rs": {
-   "lines": [25, 174],
-   "functions": [9, 27],
-   "regions": [30, 232],
-   "branches": [0, 64]
+   "lines": [174, 174],
+   "functions": [27, 27],
+   "regions": [232, 232],
+   "branches": [64, 64]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/ldap_result.rs": {
-   "lines": [18, 23],
-   "functions": [3, 4],
-   "regions": [28, 38],
-   "branches": [4, 8]
+   "lines": [23, 23],
+   "functions": [4, 4],
+   "regions": [38, 38],
+   "branches": [8, 8]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/no_verify.rs": {
-   "lines": [9, 12],
-   "functions": [3, 4],
-   "regions": [12, 18],
+   "lines": [12, 12],
+   "functions": [4, 4],
+   "regions": [18, 18],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/pkt.rs": {
@@ -118,76 +118,76 @@
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/relative_dn.rs": {
-   "lines": [0, 30],
-   "functions": [0, 6],
-   "regions": [0, 40],
-   "branches": [0, 12]
+   "lines": [30, 30],
+   "functions": [6, 6],
+   "regions": [40, 40],
+   "branches": [12, 12]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/search_result.rs": {
-   "lines": [0, 5],
-   "functions": [0, 2],
-   "regions": [0, 8],
+   "lines": [5, 5],
+   "functions": [2, 2],
+   "regions": [8, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/simple_filter.rs": {
-   "lines": [61, 65],
+   "lines": [65, 65],
    "functions": [6, 6],
-   "regions": [86, 94],
-   "branches": [16, 22]
+   "regions": [94, 94],
+   "branches": [22, 22]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/tls_dial.rs": {
-   "lines": [81, 183],
-   "functions": [14, 30],
-   "regions": [121, 290],
-   "branches": [9, 34]
+   "lines": [183, 183],
+   "functions": [30, 30],
+   "regions": [290, 290],
+   "branches": [34, 34]
   },
   "crates/s3lite-ldap/src/pkg/ldap/config.rs": {
-   "lines": [0, 101],
-   "functions": [0, 14],
-   "regions": [0, 148],
-   "branches": [0, 26]
+   "lines": [101, 101],
+   "functions": [14, 14],
+   "regions": [148, 148],
+   "branches": [26, 26]
   },
   "crates/s3lite-ldap/src/pkg/ldap/config_check.rs": {
-   "lines": [0, 182],
-   "functions": [0, 15],
-   "regions": [0, 190],
-   "branches": [0, 50]
+   "lines": [182, 182],
+   "functions": [15, 15],
+   "regions": [190, 190],
+   "branches": [50, 50]
   },
   "crates/s3lite-ldap/src/pkg/ldap/config_validate.rs": {
-   "lines": [0, 35],
-   "functions": [0, 2],
-   "regions": [0, 61],
-   "branches": [0, 6]
+   "lines": [35, 35],
+   "functions": [2, 2],
+   "regions": [61, 61],
+   "branches": [6, 6]
   },
   "crates/s3lite-ldap/src/pkg/ldap/constants.rs": {
-   "lines": [0, 1],
-   "functions": [0, 1],
-   "regions": [0, 1],
+   "lines": [1, 1],
+   "functions": [1, 1],
+   "regions": [1, 1],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/ldap/dn_search.rs": {
-   "lines": [0, 158],
-   "functions": [0, 24],
-   "regions": [0, 222],
-   "branches": [0, 36]
+   "lines": [158, 158],
+   "functions": [24, 24],
+   "regions": [222, 222],
+   "branches": [36, 36]
   },
   "crates/s3lite-ldap/src/pkg/ldap/dns_srv/dns_conf.rs": {
-   "lines": [15, 54],
-   "functions": [2, 4],
-   "regions": [24, 81],
-   "branches": [4, 30]
+   "lines": [54, 54],
+   "functions": [4, 4],
+   "regions": [81, 81],
+   "branches": [30, 30]
   },
   "crates/s3lite-ldap/src/pkg/ldap/dns_srv/dns_error.rs": {
-   "lines": [0, 7],
-   "functions": [0, 1],
-   "regions": [0, 12],
-   "branches": [0, 2]
+   "lines": [7, 7],
+   "functions": [1, 1],
+   "regions": [12, 12],
+   "branches": [2, 2]
   },
   "crates/s3lite-ldap/src/pkg/ldap/dns_srv/lookup_srv.rs": {
-   "lines": [91, 181],
-   "functions": [12, 33],
-   "regions": [155, 303],
-   "branches": [19, 36]
+   "lines": [181, 181],
+   "functions": [33, 33],
+   "regions": [303, 303],
+   "branches": [36, 36]
   },
   "crates/s3lite-ldap/src/pkg/ldap/dns_srv/name_domain.rs": {
    "lines": [77, 77],
@@ -196,28 +196,28 @@
    "branches": [42, 42]
   },
   "crates/s3lite-ldap/src/pkg/ldap/result_kind.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 3],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/ldap/tls_config.rs": {
-   "lines": [0, 5],
-   "functions": [0, 2],
-   "regions": [0, 6],
+   "lines": [5, 5],
+   "functions": [2, 2],
+   "regions": [6, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/ldap/validate_dn.rs": {
-   "lines": [0, 44],
-   "functions": [0, 5],
-   "regions": [0, 59],
-   "branches": [0, 8]
+   "lines": [44, 44],
+   "functions": [5, 5],
+   "regions": [59, 59],
+   "branches": [8, 8]
   },
   "crates/s3lite-ldap/src/pkg/ldap/validation.rs": {
-   "lines": [0, 28],
-   "functions": [0, 5],
-   "regions": [0, 40],
-   "branches": [0, 8]
+   "lines": [28, 28],
+   "functions": [5, 5],
+   "regions": [40, 40],
+   "branches": [8, 8]
   }
  },
  "exempt": [],

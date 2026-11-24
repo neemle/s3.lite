@@ -3,28 +3,28 @@
  "crate": "s3lite-host-ports",
  "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 224,
   "total": 270,
-  "percent": 0.0,
-  "uncovered": 270
+  "percent": 82.963,
+  "uncovered": 46
  },
  "functions": {
-  "covered": 0,
+  "covered": 57,
   "total": 67,
-  "percent": 0.0,
-  "uncovered": 67
+  "percent": 85.0746,
+  "uncovered": 10
  },
  "regions": {
-  "covered": 0,
+  "covered": 223,
   "total": 275,
-  "percent": 0.0,
-  "uncovered": 275
+  "percent": 81.0909,
+  "uncovered": 52
  },
  "branches": {
-  "covered": 0,
+  "covered": 9,
   "total": 20,
-  "percent": 0.0,
-  "uncovered": 20
+  "percent": 45.0,
+  "uncovered": 11
  },
  "files": {
   "crates/s3lite-host-ports/src/access.rs": {
@@ -34,15 +34,15 @@
    "branches": [0, 0]
   },
   "crates/s3lite-host-ports/src/api_config.rs": {
-   "lines": [0, 141],
-   "functions": [0, 34],
-   "regions": [0, 149],
-   "branches": [0, 20]
+   "lines": [107, 141],
+   "functions": [28, 34],
+   "regions": [109, 149],
+   "branches": [9, 20]
   },
   "crates/s3lite-host-ports/src/bed.rs": {
-   "lines": [0, 46],
-   "functions": [0, 4],
-   "regions": [0, 43],
+   "lines": [46, 46],
+   "functions": [4, 4],
+   "regions": [43, 43],
    "branches": [0, 0]
   },
   "crates/s3lite-host-ports/src/config_dir.rs": {
@@ -58,15 +58,15 @@
    "branches": [0, 0]
   },
   "crates/s3lite-host-ports/src/hub_any.rs": {
-   "lines": [0, 17],
-   "functions": [0, 7],
-   "regions": [0, 17],
+   "lines": [14, 17],
+   "functions": [6, 7],
+   "regions": [14, 17],
    "branches": [0, 0]
   },
   "crates/s3lite-host-ports/src/plain.rs": {
-   "lines": [0, 57],
-   "functions": [0, 19],
-   "regions": [0, 57],
+   "lines": [57, 57],
+   "functions": [19, 19],
+   "regions": [57, 57],
    "branches": [0, 0]
   }
  },

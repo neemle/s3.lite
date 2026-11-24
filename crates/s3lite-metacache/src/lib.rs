@@ -135,3 +135,24 @@ pub(crate) mod pkg {
     
 }
 pub(crate) use s3lite_kernel::domain;
+
+
+
+
+
+
+
+
+
+
+#[cfg(test)]
+mod host_default_tests;
+
+#[cfg(test)]
+mod it_tests;
+
+#[cfg(test)]
+mod manager_delete_all_tests;
+
+#[cfg(test)]
+mod saver_tests;

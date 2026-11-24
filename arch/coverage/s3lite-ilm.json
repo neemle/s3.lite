@@ -3,28 +3,28 @@
  "crate": "s3lite-ilm",
  "gate": null,
  "lines": {
-  "covered": 3,
+  "covered": 41,
   "total": 947,
-  "percent": 0.3168,
-  "uncovered": 944
+  "percent": 4.3295,
+  "uncovered": 906
  },
  "functions": {
-  "covered": 1,
+  "covered": 12,
   "total": 164,
-  "percent": 0.6098,
-  "uncovered": 163
+  "percent": 7.3171,
+  "uncovered": 152
  },
  "regions": {
-  "covered": 5,
+  "covered": 58,
   "total": 1360,
-  "percent": 0.3676,
-  "uncovered": 1355
+  "percent": 4.2647,
+  "uncovered": 1302
  },
  "branches": {
-  "covered": 0,
+  "covered": 7,
   "total": 206,
-  "percent": 0.0,
-  "uncovered": 206
+  "percent": 3.3981,
+  "uncovered": 199
  },
  "files": {
   "crates/s3lite-ilm/src/bucket_lifecycle/expiry_transition.rs": {
@@ -46,21 +46,21 @@
    "branches": [0, 6]
   },
   "crates/s3lite-ilm/src/ilm_ports.rs": {
-   "lines": [0, 57],
-   "functions": [0, 20],
-   "regions": [0, 60],
+   "lines": [8, 57],
+   "functions": [4, 20],
+   "regions": [9, 60],
    "branches": [0, 0]
   },
   "crates/s3lite-ilm/src/lifecycle_actions/apply_expiry.rs": {
-   "lines": [0, 69],
-   "functions": [0, 14],
-   "regions": [0, 113],
-   "branches": [0, 24]
+   "lines": [29, 69],
+   "functions": [6, 14],
+   "regions": [42, 113],
+   "branches": [7, 24]
   },
   "crates/s3lite-ilm/src/lifecycle_actions/constants.rs": {
-   "lines": [0, 1],
-   "functions": [0, 1],
-   "regions": [0, 2],
+   "lines": [1, 1],
+   "functions": [1, 1],
+   "regions": [2, 2],
    "branches": [0, 0]
   },
   "crates/s3lite-ilm/src/lifecycle_actions/non_transitioned_expiry.rs": {

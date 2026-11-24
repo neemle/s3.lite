@@ -76,3 +76,6 @@ pub mod panics;
 pub mod pkg;
 mod prelude;
 pub mod fan_out;
+
+#[cfg(test)]
+mod it_tests;

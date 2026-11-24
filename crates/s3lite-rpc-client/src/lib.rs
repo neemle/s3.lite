@@ -101,3 +101,9 @@ pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::net;
     
 }
+
+#[cfg(test)]
+mod env_defaults_tests;
+
+#[cfg(test)]
+mod it_tests;

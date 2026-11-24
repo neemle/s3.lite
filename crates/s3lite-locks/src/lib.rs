@@ -31,3 +31,6 @@ pub use namespace_lock_rw::*;
 mod namespace_lock_rw_local;
 mod shared_lock;
 pub use shared_lock::*;
+
+#[cfg(test)]
+mod namespace_locks_tests;

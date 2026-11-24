@@ -46,3 +46,6 @@ pub(crate) use s3lite_kernel::domain;
 mod prelude;
 
 pub mod pkg;
+
+#[cfg(test)]
+mod it_tests;

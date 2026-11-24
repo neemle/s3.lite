@@ -125,3 +125,54 @@ pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::net;
 }
+
+#[cfg(test)]
+mod channel_writer_tests;
+
+#[cfg(test)]
+mod codec_gaps_tests;
+
+#[cfg(test)]
+mod contract_tests;
+
+#[cfg(test)]
+mod corrupt_length_tests;
+
+#[cfg(test)]
+mod env_default_tests;
+
+#[cfg(test)]
+mod grid_transport_tests;
+
+#[cfg(test)]
+mod grid_wire_tests;
+
+#[cfg(test)]
+mod handlers_tests;
+
+#[cfg(test)]
+mod message_codec_tests;
+
+#[cfg(test)]
+mod panic_isolation_tests;
+
+#[cfg(test)]
+mod panics_tests;
+
+#[cfg(test)]
+mod payload_types_tests;
+
+#[cfg(test)]
+mod request_timeout_tests;
+
+#[cfg(test)]
+mod sync_handler_load_tests;
+
+#[cfg(test)]
+mod transport_tests;
+
+#[cfg(test)]
+mod websocket_tests;
+
+#[cfg(test)]
+mod wire_texts_tests;

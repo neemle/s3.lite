@@ -29,3 +29,6 @@ pub use host::*;
 pub use hub_any::*;
 pub use plain::*;
 pub use replication_pool_opts::*;
+
+#[cfg(test)]
+mod bed_tests;

@@ -3,94 +3,94 @@
  "crate": "s3lite-etcd",
  "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 676,
   "total": 676,
-  "percent": 0.0,
-  "uncovered": 676
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 0,
+  "covered": 149,
   "total": 149,
-  "percent": 0.0,
-  "uncovered": 149
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 0,
+  "covered": 906,
   "total": 906,
-  "percent": 0.0,
-  "uncovered": 906
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
+  "covered": 92,
   "total": 92,
-  "percent": 0.0,
-  "uncovered": 92
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-etcd/src/client.rs": {
-   "lines": [0, 116],
-   "functions": [0, 40],
-   "regions": [0, 184],
-   "branches": [0, 10]
+   "lines": [116, 116],
+   "functions": [40, 40],
+   "regions": [184, 184],
+   "branches": [10, 10]
   },
   "crates/s3lite-etcd/src/cmd/etcd.rs": {
-   "lines": [0, 49],
-   "functions": [0, 13],
-   "regions": [0, 92],
-   "branches": [0, 6]
+   "lines": [49, 49],
+   "functions": [13, 13],
+   "regions": [92, 92],
+   "branches": [6, 6]
   },
   "crates/s3lite-etcd/src/cmd/support.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 13],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [13, 13],
    "branches": [0, 0]
   },
   "crates/s3lite-etcd/src/grpc.rs": {
-   "lines": [0, 68],
-   "functions": [0, 23],
-   "regions": [0, 102],
-   "branches": [0, 16]
+   "lines": [68, 68],
+   "functions": [23, 23],
+   "regions": [102, 102],
+   "branches": [16, 16]
   },
   "crates/s3lite-etcd/src/internal/config/dns/dns_path.rs": {
-   "lines": [0, 57],
-   "functions": [0, 6],
-   "regions": [0, 73],
-   "branches": [0, 18]
+   "lines": [57, 57],
+   "functions": [6, 6],
+   "regions": [73, 73],
+   "branches": [18, 18]
   },
   "crates/s3lite-etcd/src/internal/config/dns/etcd_dns.rs": {
-   "lines": [0, 107],
-   "functions": [0, 24],
-   "regions": [0, 124],
-   "branches": [0, 14]
+   "lines": [107, 107],
+   "functions": [24, 24],
+   "regions": [124, 124],
+   "branches": [14, 14]
   },
   "crates/s3lite-etcd/src/internal/config/dns/operator_dns.rs": {
-   "lines": [0, 113],
-   "functions": [0, 26],
-   "regions": [0, 150],
-   "branches": [0, 12]
+   "lines": [113, 113],
+   "functions": [26, 26],
+   "regions": [150, 150],
+   "branches": [12, 12]
   },
   "crates/s3lite-etcd/src/internal/config/dns/store.rs": {
-   "lines": [0, 11],
-   "functions": [0, 3],
-   "regions": [0, 17],
+   "lines": [11, 11],
+   "functions": [3, 3],
+   "regions": [17, 17],
    "branches": [0, 0]
   },
   "crates/s3lite-etcd/src/internal/config/dns/types.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 3],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-etcd/src/internal/config/etcd/etcd.rs": {
-   "lines": [0, 95],
-   "functions": [0, 9],
-   "regions": [0, 110],
-   "branches": [0, 16]
+   "lines": [95, 95],
+   "functions": [9, 9],
+   "regions": [110, 110],
+   "branches": [16, 16]
   },
   "crates/s3lite-etcd/src/internal/config/etcd/help.rs": {
-   "lines": [0, 51],
-   "functions": [0, 2],
-   "regions": [0, 38],
+   "lines": [51, 51],
+   "functions": [2, 2],
+   "regions": [38, 38],
    "branches": [0, 0]
   }
  },

@@ -66,3 +66,9 @@ pub use bucket_meta_ports::*;
 pub mod object_io;
 pub use object_io::*;
 pub mod config_common;
+
+#[cfg(test)]
+mod config_documents_tests;
+
+#[cfg(test)]
+mod policy_strict_tests;

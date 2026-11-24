@@ -35,3 +35,11 @@ impl KafkaError {
         matches!(self, KafkaError::Client(rskafka::client::error::Error::Connection(_)))
     }
 }
+
+
+
+#[cfg(test)]
+mod hostile_broker_tests;
+
+#[cfg(test)]
+mod producer_tests;

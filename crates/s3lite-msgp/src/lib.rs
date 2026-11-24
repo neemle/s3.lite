@@ -23,3 +23,23 @@ pub const UINT32_SIZE: usize = 5;
 pub const ARRAY_HEADER_SIZE: usize = 5;
 pub const MAP_HEADER_SIZE: usize = 5;
 pub const STRING_PREFIX_SIZE: usize = 5;
+
+
+
+
+
+
+#[cfg(test)]
+mod codec_helpers_tests;
+
+#[cfg(test)]
+mod contract_tests;
+
+#[cfg(test)]
+mod decode_errors_tests;
+
+#[cfg(test)]
+mod go_values_tests;
+
+#[cfg(test)]
+mod golden_msgp_primitives_tests;

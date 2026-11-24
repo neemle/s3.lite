@@ -44,3 +44,6 @@ pub use config_current::*;
 
 pub(crate) mod lowered;
 pub use lowered::*;
+
+#[cfg(test)]
+mod log_callbacks_tests;

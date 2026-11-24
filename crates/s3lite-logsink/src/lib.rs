@@ -83,3 +83,6 @@ pub mod pkg;
 mod prelude;
 pub(crate) use s3lite_kernel::domain;
 pub(crate) use s3lite_admin_types as admin_types;
+
+#[cfg(test)]
+mod it_tests;

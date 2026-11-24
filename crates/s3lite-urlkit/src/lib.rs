@@ -11,3 +11,6 @@ mod values;
 pub use escape::{path_unescape, query_unescape, s3_escape, EscapeError};
 pub use url::{parse_text, parse_request_uri, Userinfo, URL};
 pub use values::{parse_query, parse_query_partial, Values};
+
+#[cfg(test)]
+mod it_tests;

@@ -17,3 +17,23 @@ pub use stream::{
     SHORT_WRITE_TEXT, STREAM_END_TEXT, UNEXPECTED_EOF_TEXT,
 };
 pub use wire::WireCode;
+
+
+
+
+
+
+#[cfg(test)]
+mod canonical_tests;
+
+#[cfg(test)]
+mod chain_tests;
+
+#[cfg(test)]
+mod shared_tests;
+
+#[cfg(test)]
+mod sources_tests;
+
+#[cfg(test)]
+mod stream_tests;

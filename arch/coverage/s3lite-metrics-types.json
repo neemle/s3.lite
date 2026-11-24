@@ -3,22 +3,22 @@
  "crate": "s3lite-metrics-types",
  "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 22,
   "total": 1265,
-  "percent": 0.0,
-  "uncovered": 1265
+  "percent": 1.7391,
+  "uncovered": 1243
  },
  "functions": {
-  "covered": 0,
+  "covered": 5,
   "total": 260,
-  "percent": 0.0,
-  "uncovered": 260
+  "percent": 1.9231,
+  "uncovered": 255
  },
  "regions": {
-  "covered": 0,
+  "covered": 24,
   "total": 1740,
-  "percent": 0.0,
-  "uncovered": 1740
+  "percent": 1.3793,
+  "uncovered": 1716
  },
  "branches": {
   "covered": 0,
@@ -34,9 +34,9 @@
    "branches": [0, 4]
   },
   "crates/s3lite-metrics-types/src/console_logger.rs": {
-   "lines": [0, 156],
-   "functions": [0, 36],
-   "regions": [0, 189],
+   "lines": [22, 156],
+   "functions": [5, 36],
+   "regions": [24, 189],
    "branches": [0, 22]
   },
   "crates/s3lite-metrics-types/src/http_stats_conn_stats.rs": {

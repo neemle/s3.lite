@@ -99,3 +99,39 @@ mod xl_meta_misc_tests;
 mod xl_meta_codec_tests;
 #[cfg(test)]
 mod xl_meta_damage_tests;
+
+#[cfg(test)]
+mod byte_pool_tests;
+
+#[cfg(test)]
+mod endpoint_ctx_tests;
+
+#[cfg(test)]
+mod golden_usage_cache_tests;
+
+#[cfg(test)]
+mod golden_xlmeta_tests;
+
+#[cfg(test)]
+mod meta_decrypter_tests;
+
+#[cfg(test)]
+mod meta_prefix_tests;
+
+#[cfg(test)]
+mod ops_usage_json_tests;
+
+#[cfg(test)]
+mod reloc_api_tests;
+
+#[cfg(test)]
+mod relocated_items_tests;
+
+#[cfg(test)]
+mod server_env_tests;
+
+#[cfg(test)]
+mod type_stems_tests;
+
+#[cfg(test)]
+mod xl_meta_settings_tests;

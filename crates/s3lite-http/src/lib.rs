@@ -93,3 +93,12 @@
 pub mod internal;
 pub mod pkg;
 mod prelude;
+
+#[cfg(test)]
+mod hooks_tests;
+
+#[cfg(test)]
+mod it_tests;
+
+#[cfg(test)]
+mod rpc_stats_tests;

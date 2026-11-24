@@ -3,190 +3,190 @@
  "crate": "s3lite-hash",
  "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 1461,
   "total": 1461,
-  "percent": 0.0,
-  "uncovered": 1461
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 0,
+  "covered": 179,
   "total": 179,
-  "percent": 0.0,
-  "uncovered": 179
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 0,
+  "covered": 1794,
   "total": 1794,
-  "percent": 0.0,
-  "uncovered": 1794
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
+  "covered": 502,
   "total": 502,
-  "percent": 0.0,
-  "uncovered": 502
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-hash/src/internal/etag/etag/content_dare.rs": {
-   "lines": [0, 153],
-   "functions": [0, 14],
-   "regions": [0, 210],
-   "branches": [0, 64]
+   "lines": [153, 153],
+   "functions": [14, 14],
+   "regions": [210, 210],
+   "branches": [64, 64]
   },
   "crates/s3lite-hash/src/internal/etag/etag/e_tag.rs": {
-   "lines": [0, 36],
-   "functions": [0, 9],
-   "regions": [0, 46],
-   "branches": [0, 10]
+   "lines": [36, 36],
+   "functions": [9, 9],
+   "regions": [46, 46],
+   "branches": [10, 10]
   },
   "crates/s3lite-hash/src/internal/etag/reader.rs": {
-   "lines": [0, 63],
-   "functions": [0, 11],
-   "regions": [0, 66],
-   "branches": [0, 14]
+   "lines": [63, 63],
+   "functions": [11, 11],
+   "regions": [66, 66],
+   "branches": [14, 14]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/algorithm_checksum.rs": {
-   "lines": [0, 58],
-   "functions": [0, 4],
-   "regions": [0, 73],
-   "branches": [0, 22]
+   "lines": [58, 58],
+   "functions": [4, 4],
+   "regions": [73, 73],
+   "branches": [22, 22]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/checksum.rs": {
-   "lines": [0, 83],
-   "functions": [0, 5],
-   "regions": [0, 96],
-   "branches": [0, 38]
+   "lines": [83, 83],
+   "functions": [5, 5],
+   "regions": [96, 96],
+   "branches": [38, 38]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/checksum_header.rs": {
-   "lines": [0, 180],
-   "functions": [0, 18],
-   "regions": [0, 225],
-   "branches": [0, 76]
+   "lines": [180, 180],
+   "functions": [18, 18],
+   "regions": [225, 225],
+   "branches": [76, 76]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/checksum_read.rs": {
-   "lines": [0, 182],
-   "functions": [0, 17],
-   "regions": [0, 243],
-   "branches": [0, 74]
+   "lines": [182, 182],
+   "functions": [17, 17],
+   "regions": [243, 243],
+   "branches": [74, 74]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/checksum_type.rs": {
-   "lines": [0, 121],
-   "functions": [0, 17],
-   "regions": [0, 130],
-   "branches": [0, 64]
+   "lines": [121, 121],
+   "functions": [17, 17],
+   "regions": [130, 130],
+   "branches": [64, 64]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/crc_hasher.rs": {
-   "lines": [0, 33],
-   "functions": [0, 7],
-   "regions": [0, 40],
-   "branches": [0, 2]
+   "lines": [33, 33],
+   "functions": [7, 7],
+   "regions": [40, 40],
+   "branches": [2, 2]
   },
   "crates/s3lite-hash/src/internal/hash/checksum/crc_kind.rs": {
-   "lines": [0, 5],
-   "functions": [0, 1],
-   "regions": [0, 5],
+   "lines": [5, 5],
+   "functions": [1, 1],
+   "regions": [5, 5],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/crc.rs": {
-   "lines": [0, 112],
-   "functions": [0, 11],
-   "regions": [0, 158],
-   "branches": [0, 26]
+   "lines": [112, 112],
+   "functions": [11, 11],
+   "regions": [158, 158],
+   "branches": [26, 26]
   },
   "crates/s3lite-hash/src/internal/hash/errors.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 3],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/any_reader.rs": {
-   "lines": [0, 9],
-   "functions": [0, 3],
-   "regions": [0, 9],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [9, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/arc_reader_io.rs": {
-   "lines": [0, 11],
-   "functions": [0, 2],
-   "regions": [0, 11],
+   "lines": [11, 11],
+   "functions": [2, 2],
+   "regions": [11, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/async_adapter.rs": {
-   "lines": [0, 7],
-   "functions": [0, 1],
-   "regions": [0, 7],
+   "lines": [7, 7],
+   "functions": [1, 1],
+   "regions": [7, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/etag_reader.rs": {
-   "lines": [0, 9],
-   "functions": [0, 3],
-   "regions": [0, 10],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [10, 10],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/etag_wrap_reader.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 7],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [7, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/invalid_checksum_error.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 5],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [5, 5],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/plain_reader.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 3],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/plain_reader2.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 3],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/read_reader.rs": {
-   "lines": [0, 141],
-   "functions": [0, 13],
-   "regions": [0, 182],
-   "branches": [0, 54]
+   "lines": [141, 141],
+   "functions": [13, 13],
+   "regions": [182, 182],
+   "branches": [54, 54]
   },
   "crates/s3lite-hash/src/internal/hash/reader/reader.rs": {
-   "lines": [0, 119],
-   "functions": [0, 21],
-   "regions": [0, 126],
-   "branches": [0, 16]
+   "lines": [119, 119],
+   "functions": [21, 21],
+   "regions": [126, 126],
+   "branches": [16, 16]
   },
   "crates/s3lite-hash/src/internal/hash/reader/reader_ptr.rs": {
-   "lines": [0, 9],
-   "functions": [0, 3],
-   "regions": [0, 9],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [9, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/reader_state.rs": {
-   "lines": [0, 95],
-   "functions": [0, 8],
-   "regions": [0, 108],
-   "branches": [0, 42]
+   "lines": [95, 95],
+   "functions": [8, 8],
+   "regions": [108, 108],
+   "branches": [42, 42]
   },
   "crates/s3lite-hash/src/internal/hash/reader/shared_any.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 6],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [6, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/reader/sync_adapter.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 4],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [4, 4],
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/sha256/sh256.rs": {
-   "lines": [0, 8],
-   "functions": [0, 2],
-   "regions": [0, 9],
+   "lines": [8, 8],
+   "functions": [2, 2],
+   "regions": [9, 9],
    "branches": [0, 0]
   }
  },

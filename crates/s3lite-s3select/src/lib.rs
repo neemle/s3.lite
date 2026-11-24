@@ -82,3 +82,8 @@ mod vendor;
 pub(crate) mod pkg {
     pub use s3lite_kernel::pkg::env;
 }
+
+#[cfg(test)]
+mod it_tests;
+
+

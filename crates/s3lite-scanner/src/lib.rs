@@ -50,3 +50,6 @@ pub use lowered::*;
 
 pub mod xl_storage;
 pub use xl_storage::*;
+
+#[cfg(test)]
+mod usage_cache_tests;

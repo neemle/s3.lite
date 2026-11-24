@@ -54,3 +54,6 @@ pub use format::*;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod it_tests;

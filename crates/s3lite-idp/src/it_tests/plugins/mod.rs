@@ -1,0 +1,8 @@
+//! The AuthN plugin (`identity::plugin`), the AuthZ plugin and the OPA connector (`policy::{plugin,opa}`) against a
+//! fake endpoint, plus the STS TLS identity settings.
+
+mod close_fn;
+mod authn_lookup;
+mod lookup_opa;
+mod authn;
+

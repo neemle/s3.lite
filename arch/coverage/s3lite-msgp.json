@@ -3,95 +3,95 @@
  "crate": "s3lite-msgp",
  "gate": 100,
  "lines": {
-  "covered": 0,
+  "covered": 947,
   "total": 947,
-  "percent": 0.0,
-  "uncovered": 947
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 0,
+  "covered": 154,
   "total": 154,
-  "percent": 0.0,
-  "uncovered": 154
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 0,
+  "covered": 1229,
   "total": 1229,
-  "percent": 0.0,
-  "uncovered": 1229
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 96,
-  "percent": 0.0,
-  "uncovered": 96
+  "covered": 100,
+  "total": 100,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-msgp/src/append.rs": {
-   "lines": [0, 141],
-   "functions": [0, 22],
-   "regions": [0, 174],
-   "branches": [0, 32]
+   "lines": [141, 141],
+   "functions": [22, 22],
+   "regions": [174, 174],
+   "branches": [32, 32]
   },
   "crates/s3lite-msgp/src/codec_helpers/append_read.rs": {
-   "lines": [0, 189],
-   "functions": [0, 19],
-   "regions": [0, 192],
-   "branches": [0, 8]
+   "lines": [189, 189],
+   "functions": [19, 19],
+   "regions": [192, 192],
+   "branches": [10, 10]
   },
   "crates/s3lite-msgp/src/codec_helpers/from_wire.rs": {
-   "lines": [0, 18],
-   "functions": [0, 6],
-   "regions": [0, 19],
+   "lines": [18, 18],
+   "functions": [6, 6],
+   "regions": [19, 19],
    "branches": [0, 0]
   },
   "crates/s3lite-msgp/src/codec_helpers/map_slot.rs": {
-   "lines": [0, 9],
-   "functions": [0, 3],
-   "regions": [0, 12],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [12, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-msgp/src/codec_helpers/mod.rs": {
-   "lines": [0, 8],
-   "functions": [0, 2],
-   "regions": [0, 8],
+   "lines": [8, 8],
+   "functions": [2, 2],
+   "regions": [8, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-msgp/src/codec_helpers/read_option.rs": {
-   "lines": [0, 116],
-   "functions": [0, 13],
-   "regions": [0, 116],
-   "branches": [0, 6]
+   "lines": [116, 116],
+   "functions": [13, 13],
+   "regions": [116, 116],
+   "branches": [8, 8]
   },
   "crates/s3lite-msgp/src/codec_helpers/set_slot.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 6],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [6, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-msgp/src/error.rs": {
-   "lines": [0, 71],
-   "functions": [0, 17],
-   "regions": [0, 97],
-   "branches": [0, 2]
+   "lines": [71, 71],
+   "functions": [17, 17],
+   "regions": [97, 97],
+   "branches": [2, 2]
   },
   "crates/s3lite-msgp/src/go.rs": {
-   "lines": [0, 116],
-   "functions": [0, 24],
-   "regions": [0, 122],
-   "branches": [0, 16]
+   "lines": [116, 116],
+   "functions": [24, 24],
+   "regions": [122, 122],
+   "branches": [16, 16]
   },
   "crates/s3lite-msgp/src/read/read_bytes.rs": {
-   "lines": [0, 167],
-   "functions": [0, 27],
-   "regions": [0, 300],
-   "branches": [0, 24]
+   "lines": [167, 167],
+   "functions": [27, 27],
+   "regions": [300, 300],
+   "branches": [24, 24]
   },
   "crates/s3lite-msgp/src/read/read_uint_bytes.rs": {
-   "lines": [0, 106],
-   "functions": [0, 19],
-   "regions": [0, 183],
-   "branches": [0, 8]
+   "lines": [106, 106],
+   "functions": [19, 19],
+   "regions": [183, 183],
+   "branches": [8, 8]
   }
  },
  "exempt": [],
