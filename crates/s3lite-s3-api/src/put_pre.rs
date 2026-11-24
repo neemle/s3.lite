@@ -75,14 +75,12 @@ fn etag_equal(left: &str, right: &str) -> bool {
 pub(crate) fn precondition_failed(oi: &ObjectInfo) -> S3Error {
     let mut error = from_code(ERR_PRECONDITION_FAILED);
     let mut headers = http::HeaderMap::new();
-    if let Ok(header_value) = http::HeaderValue::from_str(&oi.mod_time.to_http_date()) {
+    http::HeaderValue::from_str(&oi.mod_time.to_http_date()).into_iter().for_each(|header_value| {
         headers.insert(http::header::LAST_MODIFIED, header_value);
-    }
-    if !oi.e_tag.is_empty()
-        && let Ok(header_value) = http::HeaderValue::from_str(&format!("\"{}\"", oi.e_tag))
-    {
+    });
+    Some(&oi.e_tag).filter(|tag| !tag.is_empty()).and_then(|tag| http::HeaderValue::from_str(&format!("\"{tag}\"")).ok()).into_iter().for_each(|header_value| {
         headers.insert(http::header::ETAG, header_value);
-    }
+    });
     error.set_headers(headers);
     error
 }

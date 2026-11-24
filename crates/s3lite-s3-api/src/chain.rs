@@ -5,6 +5,7 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_rt::io;
 use s3lite_services::internal::{crypto, etag, hash};
 use s3lite_services::cmd::compression_index_encrypter;
+use s3lite_ctx::Ctx;
 use std::sync::Arc;
 
 pub(crate) type IndexFn = Arc<dyn Fn() -> Vec<u8> + Send + Sync>;
@@ -97,4 +98,10 @@ impl Drop for CloseGuard {
             let _ = reader.close();
         }
     }
+}
+
+/// The hash reader over `source`. The digests it is given (the Content-MD5 and the payload hash) were checked with the request,
+/// and the sizes of the stages of a write agree, so it cannot refuse them.
+pub(crate) fn hash_reader(ctx: &Ctx, source: Box<dyn hash::AnyReader>, options: hash::Options) -> hash::Reader {
+    hash::new_reader(ctx, source, options).expect("the digests and sizes of a write were checked before its reader is made")
 }

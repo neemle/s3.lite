@@ -72,9 +72,7 @@ fn put_input(i: PostObjectInput) -> PutObjectInput {
 /// The typed fields of the form with the captured text fields over them.
 fn form_fields(request: &S3Request<PostObjectInput>) -> BTreeMap<String, String> {
     let mut fields = typed_fields(&request.input);
-    if let Some(captured) = request.extensions.get::<FormFields>() {
-        fields.extend(captured.0.iter().map(|(k, value)| (k.clone(), value.clone())));
-    }
+    fields.extend(request.extensions.get::<FormFields>().into_iter().flat_map(|captured| captured.0.iter().map(|(k, value)| (k.clone(), value.clone()))));
     fields
 }
 
@@ -172,10 +170,8 @@ fn reply(response: S3Response<PutObjectOutput>, location: Option<String>) -> S3R
         e_tag: out.e_tag.map(|etag| ETag::Strong(format!("\"{}\"", etag.value()))),
         ..Default::default()
     });
-    if let Some(location) = location.filter(|text| !text.is_empty())
-        && let Ok(value) = HeaderValue::from_str(&location)
-    {
+    location.filter(|text| !text.is_empty()).and_then(|text| HeaderValue::from_str(&text).ok()).into_iter().for_each(|value| {
         response.headers.insert(http::header::LOCATION, value);
-    }
+    });
     response
 }

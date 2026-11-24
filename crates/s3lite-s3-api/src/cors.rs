@@ -82,9 +82,9 @@ fn on_global_path(mut resp: Response) -> Response {
     // the identity headers are added by the envelope, outside of this layer
     let mut names: Vec<&str> = resp.headers().keys().map(HeaderName::as_str).filter(|n| !n.starts_with("access-control-")).collect();
     names.extend(["x-amz-request-id", "x-amz-id-2"]);
-    if let Ok(value) = HeaderValue::from_str(&names.join(", ")) {
+    HeaderValue::from_str(&names.join(", ")).into_iter().for_each(|value| {
         resp.headers_mut().insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, value);
-    }
+    });
     resp
 }
 
@@ -145,9 +145,7 @@ fn expose(headers: &mut HeaderMap, names: &[String]) {
 }
 
 fn set(headers: &mut HeaderMap, name: HeaderName, value: &str) {
-    if let Ok(header_value) = HeaderValue::from_str(value) {
-        headers.insert(name, header_value);
-    }
+    headers.extend(HeaderValue::from_str(value).ok().map(|header_value| (name, header_value)));
 }
 
 fn vary(headers: &mut HeaderMap, names: &[HeaderName]) {

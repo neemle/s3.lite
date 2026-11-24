@@ -117,9 +117,9 @@ async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, ProxyResult) {
     if !failed && proxy.proxy {
         return (reader, proxy);
     }
-    if let Some(mut unserved) = reader {
+    reader.into_iter().for_each(|mut unserved| {
         let _ = unserved.close();
-    }
+    });
     (None, proxy)
 }
 

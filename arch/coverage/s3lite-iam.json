@@ -15,10 +15,10 @@
   "uncovered": 2
  },
  "regions": {
-  "covered": 3738,
+  "covered": 3736,
   "total": 3742,
-  "percent": 99.8931,
-  "uncovered": 4
+  "percent": 99.8397,
+  "uncovered": 6
  },
  "branches": {
   "covered": 703,
@@ -138,7 +138,7 @@
   "crates/s3lite-iam/src/iam_sys/iam_sys_get_purge.rs": {
    "lines": [142, 142],
    "functions": [20, 20],
-   "regions": [215, 215],
+   "regions": [214, 215],
    "branches": [46, 46]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_iam_secret_keys.rs": {
@@ -210,7 +210,7 @@
   "crates/s3lite-iam/src/iam_sys/service_account.rs": {
    "lines": [139, 140],
    "functions": [18, 19],
-   "regions": [173, 175],
+   "regions": [172, 175],
    "branches": [52, 52]
   },
   "crates/s3lite-iam/src/lowered/cmd_auth_handler_unread_tags_existing_object_tag_values.rs": {

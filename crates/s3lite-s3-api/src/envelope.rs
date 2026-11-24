@@ -95,7 +95,7 @@ fn identify(headers: &mut HeaderMap, call: &Call) {
 }
 
 fn put(headers: &mut HeaderMap, name: &'static str, value: &str) {
-    if let Ok(header_value) = HeaderValue::from_str(value) {
+    HeaderValue::from_str(value).into_iter().for_each(|header_value| {
         headers.insert(HeaderName::from_static(name), header_value);
-    }
+    });
 }
