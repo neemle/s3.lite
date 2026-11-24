@@ -27,9 +27,7 @@ impl RWLocker for DistLockInstance {
 
     /// Unlock - block until write lock is released.
     fn unlock_exclusive(&self, lock_context: LockContext) {
-        if let Some(cancel) = &lock_context.cancel {
-            cancel();
-        }
+        lock_context.cancel();
         self.rw_mutex.unlock_exclusive(CancellationToken::new());
     }
 
@@ -40,9 +38,7 @@ impl RWLocker for DistLockInstance {
 
     /// RUnlock - block until read lock is released.
     fn r_unlock(&self, lock_context: LockContext) {
-        if let Some(cancel) = &lock_context.cancel {
-            cancel();
-        }
+        lock_context.cancel();
         self.rw_mutex.r_unlock(lock_context.ctx.into());
     }
 }

@@ -41,9 +41,7 @@ impl LocalLockInstance {
     }
 
     pub fn unlock_all(&self, lock_context: LockContext, read_lock: bool) {
-        if let Some(cancel) = &lock_context.cancel {
-            cancel();
-        }
+        lock_context.cancel();
         self.unlock_first(self.paths.len(), read_lock);
     }
 }
@@ -54,9 +52,8 @@ impl LocalLockInstance {
 pub fn get_source(_n: usize) -> String {
     let loc = std::panic::Location::caller();
     let func_name = "";
-    let filename = std::path::Path::new(loc.file())
-        .file_name()
-        .map_or_else(|| "<unknown>".to_string(), |f| f.to_string_lossy().to_string());
+    // The last component of the path of the source file (`rsplit` always has a first item).
+    let filename = loc.file().rsplit(['/', '\\']).next().unwrap_or_default();
     let line_num = loc.line();
 
     format!("[{filename}:{line_num}:{func_name}()]")
