@@ -84,3 +84,6 @@ impl std::fmt::Display for Filter {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

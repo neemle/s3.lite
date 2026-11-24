@@ -11,6 +11,7 @@ mod bootstrap_verification;
 mod bucket_metadata;
 mod bucket_admin_units;
 mod bucket_export_flows;
+mod json_replies;
 mod bucket_import_flows;
 mod bucket_import_site;
 mod bucket_target_flows;

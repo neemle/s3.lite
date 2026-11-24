@@ -90,3 +90,6 @@ fn search(&self, request: &Req, parameters: &SearchParameters<'_>) -> Vec<Out> {
         out
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -88,3 +88,26 @@ async fn the_export_answers_an_error_for_each_storage_call_that_fails() {
     let healthy = server.get("/api/v1/bucket-metadata?bucket=plain").await;
     assert_eq!(healthy.status, 200, "{}", healthy.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_quota_and_the_targets_of_a_bucket_answer_an_error_for_each_storage_call_that_fails() {
+    let server = TestServer::start("quota-faults").await;
+    server.make_bucket("plain").await;
+    let objects = FaultyObjects::install(server.app);
+    let drop_cache = || async { server.app.buckets.bucket_metadata_sys.remove_entries(&["plain".to_string()]) };
+    for path in ["/api/v1/buckets/plain/quota", "/api/v1/buckets/plain/replication-targets"] {
+        let statuses = objects.sweep_after(drop_cache, || server.get(path)).await;
+        assert!(statuses.iter().any(|status| *status == 500), "{path}: {statuses:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_targets_of_a_bucket_that_has_none_cannot_be_saved_and_a_diff_needs_a_replication_config() {
+    let server = TestServer::start("targets-none").await;
+    server.make_bucket("plain").await;
+    let handlers = AdminAPIHandlers::of(server.app);
+    let (call, _ctx) = super::admin_support::admin_call(&server, "POST", "/api/v1/buckets/plain/replication-targets", &[]);
+    assert!(handlers.save_bucket_targets(&call, "plain").await.is_err());
+    let diff = server.post("/api/v1/buckets/plain/replication/diff", "").await;
+    assert_ne!(diff.status, 200, "{}", diff.text());
+}
