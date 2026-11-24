@@ -28,7 +28,7 @@ pub use constants::{
     RELOAD_SITE_REPLICATION_CONFIG_RPC, RESTORE_CAPABILITY_RPC, SERVER_INFO_RPC,
     SIGNAL_SERVICE_RPC, STOP_REBALANCE_RPC,
 };
-pub use peer_rest::{as_requester, new_peer_rest_client, new_peer_rest_clients, peer_wait_for_http_response};
+pub use peer_rest::{as_requester, new_peer_rest_client, new_peer_rest_clients, pause_before_retry, peer_wait_for_http_response};
 pub use peer_rest_client::PeerRESTClient;
 pub use peer_reach_error::PeerReachError;
 pub use peer_request::PeerRequest;

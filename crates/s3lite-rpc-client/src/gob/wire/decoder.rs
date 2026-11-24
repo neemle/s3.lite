@@ -18,7 +18,7 @@ pub fn new() -> Decoder {
     }
 
 /// decode reads messages until one carries a value (type definitions are remembered) and returns it.
-    pub fn decode<R: Read>(&mut self, reader: &mut R) -> Result<Val> {
+    pub fn decode<R: Read + ?Sized>(&mut self, reader: &mut R) -> Result<Val> {
         loop {
             let body = read_message(reader)?;
             let mut cursor = Cursor::new(&body);

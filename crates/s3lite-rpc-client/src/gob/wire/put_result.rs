@@ -129,7 +129,7 @@ fn put_struct(bytes: &mut Vec<u8>, fields: &[(&'static str, &'static str, Schema
     Ok(())
 }
 
-pub(super) fn read_message<R: Read>(reader: &mut R) -> Result<Vec<u8>> {
+pub(super) fn read_message<R: Read + ?Sized>(reader: &mut R) -> Result<Vec<u8>> {
     let mut first = [0u8; 1];
     if reader.read(&mut first)? == 0 {
         return Err(anyhow!("EOF"));
