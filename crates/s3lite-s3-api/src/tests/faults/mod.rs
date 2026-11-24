@@ -12,3 +12,4 @@ mod failing_storage;
 mod start;
 mod variants;
 
+mod lock_refused;
