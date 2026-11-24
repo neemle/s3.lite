@@ -229,5 +229,4 @@ fn the_pools_of_a_peer_are_what_set_pools_stored_and_the_host_is_the_node_host()
     remote_peer_s3_client.set_pools(vec![2, 0, 1]);
 
     assert_eq!(remote_peer_s3_client.get_pools(), vec![2, 0, 1]);
-    assert_eq!(remote_peer_s3_client.get_host(), "peer-1:9000");
 }

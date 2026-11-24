@@ -183,11 +183,6 @@ pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::H
         }
     }
 
-pub(crate) fn get_host(&self) -> String {
-        let client = self;
-        client.node.host.clone()
-    }
-
 pub(crate) fn get_pools(&self) -> Vec<i64> {
         let client = self;
         client.pools.lock().clone()
@@ -217,9 +212,6 @@ impl PeerS3Client for RemotePeerS3Client {
     }
     async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         RemotePeerS3Client::delete_bucket(self, ctx, bucket, options).await
-    }
-    fn get_host(&self) -> String {
-        RemotePeerS3Client::get_host(self)
     }
     fn set_pools(&self, pools: Vec<i64>) {
         RemotePeerS3Client::set_pools(self, pools)
