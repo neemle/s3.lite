@@ -13,3 +13,4 @@ mod mrf_queue;
 mod rotate_gaps;
 mod scan_cycle;
 mod scan_heal;
+mod trace_gaps;
