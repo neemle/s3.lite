@@ -4,7 +4,7 @@ use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use std::sync::atomic::Ordering;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use crate::bucket_replication::constants::{MRF_QUEUE_INTERVAL, MRF_RETRY_LIMIT, MRF_SAVE_INTERVAL};
+use crate::bucket_replication::constants::{MRF_RETRY_LIMIT, MRF_SAVE_INTERVAL};
 use crate::bucket_replication::resync_replication::{is_valid_marker, queue_replication_heal};
 use crate::bucket_replication::replication_pool::ReplicationPool;
 use crate::bucket_replication::mrf_event::MrfEvent;
@@ -188,7 +188,7 @@ impl ReplicationPool {
     }
 
     pub async fn process_mrf(self: Arc<Self>) {
-        let queue_timer = tokio::time::sleep(MRF_QUEUE_INTERVAL);
+        let queue_timer = tokio::time::sleep(self.queue_interval());
         tokio::pin!(queue_timer);
         loop {
             tokio::select! {
@@ -197,13 +197,17 @@ impl ReplicationPool {
                     if !self.all_targets_offline() {
                         self.heal_mrf_logged().await;
                     }
-                    queue_timer.set(tokio::time::sleep(MRF_QUEUE_INTERVAL));
+                    queue_timer.set(tokio::time::sleep(self.queue_interval()));
                 }
                 _ = self.ctx.cancelled() => {
                     return;
                 }
             }
         }
+    }
+
+    fn queue_interval(&self) -> Duration {
+        Duration::from_millis(self.mrf_queue_interval.load(Ordering::SeqCst))
     }
 
     pub(super) fn all_targets_offline(&self) -> bool {

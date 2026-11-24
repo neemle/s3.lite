@@ -42,8 +42,13 @@ async fn an_entry_whose_metadata_cannot_be_read_is_healed_as_a_whole() {
     let bed = bed("pa-heal-unreadable").await;
     bed.cluster.put_version(0, "bad", V1, 100).await;
     bed.cluster.put_version(0, "ok", V1, 100).await;
-    for path in bed.cluster.drive_paths() {
-        std::fs::write(std::path::Path::new(&path).join(BUCKET).join("bad").join("xl.meta"), vec![0xA5u8; 64]).expect("the metadata of the drive");
+    for (name, ruined) in [("bad", 4), ("bad-one", 1), ("bad-two", 2), ("bad-three", 3)] {
+        if name != "bad" {
+            bed.cluster.put_version(0, name, V1, 100).await;
+        }
+        for path in bed.cluster.drive_paths().iter().take(ruined) {
+            std::fs::write(std::path::Path::new(path).join(BUCKET).join(name).join("xl.meta"), vec![0xA5u8; 64]).expect("the metadata of the drive");
+        }
     }
     let tracker = bed.tracker(|_| {});
     let _ = bed.heal(&[BUCKET], tracker.clone()).await;
@@ -168,5 +173,22 @@ async fn a_heal_that_outlasts_its_deadline_reports_the_end_of_the_deadline_and_n
     let tracker = bed.tracker(|_| {});
     let _ = bed.set.heal_erasure_set(&short, &buckets, tracker).await;
     bed.cluster.faults.clear();
+    bed.ctx.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_heal_status_of_the_node_lists_the_drives_that_are_healing() {
+    let bed = bed("pa-heal-status").await;
+    let (app, ctx, heal) = (bed.cluster.server.app, Ctx::background(), bed.cluster.pools().deps.heal);
+    let disk = bed.set.get_disks().into_iter().flatten().next().expect("a drive");
+    let mut tracker = init_healing_tracker(disk.clone(), "status-heal", bed.cluster.pools().sys());
+    let _ = tracker.save(app, &ctx).await;
+    let (status, found) = get_local_background_heal_status(heal, &ctx, Some(bed.cluster.objects().clone())).await;
+    assert!(found && !status.sets.is_empty());
+    heal.background_heal_state().push_heal_local_disks(&s3lite_types::cmd::Endpoints(vec![disk.endpoint()]));
+    heal.background_heal_state().set_disk_healing_status(disk.endpoint(), true);
+    let (status, found) = get_local_background_heal_status(heal, &ctx, None).await;
+    assert!(found);
+    let _ = status;
     bed.ctx.cancel();
 }

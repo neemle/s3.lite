@@ -24,6 +24,16 @@ struct RingSink {
     pool: Arc<crate::internal::bpool::BytePoolCap>,
 }
 
+// A writer that is dropped before it was closed (the encode was cancelled) must not leave the task that feeds the drive
+// waiting for bytes that never come: that task would keep a worker thread of the runtime for good.
+impl Drop for RingSink {
+    fn drop(&mut self) {
+        if !self.drained.is_closed() {
+            self.ring.close_with_error(Some(ringbuffer::RbErr::Other("the shard writer was dropped before it was closed".to_string())));
+        }
+    }
+}
+
 // Where a shard writer puts its bytes: the ring buffer a drive writer drains (with a per-write deadline), or a shared
 // in-memory buffer (inline data).
 enum ShardSink {

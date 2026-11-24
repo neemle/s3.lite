@@ -2,9 +2,9 @@ use crate::*;
 use crate::prelude::*;
 use crate::internal::ioutil as xioutil;
 use s3lite_ctx::Ctx;
-use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use s3lite_rt::supervisor::spawn_supervised;
-use crate::bucket_replication::constants::{MRF_MAX_ENTRIES, MRF_WORKER_AUTO_DEFAULT, WORKER_AUTO_DEFAULT};
+use crate::bucket_replication::constants::{MRF_MAX_ENTRIES, MRF_QUEUE_INTERVAL, MRF_WORKER_AUTO_DEFAULT, WORKER_AUTO_DEFAULT};
 use crate::bucket_replication::replication_replicate::replicate_delete;
 use crate::bucket_replication::target_replication::{capped, replicate_object, workers_of_priority};
 use crate::bucket_replication::target_resync::newresyncer;
@@ -52,6 +52,8 @@ pub struct ReplicationPool {
     pub mrf_worker_size: AtomicUsize,
     /// The number of failed objects that is saved at once, before the save interval is over.
     pub mrf_max_entries: AtomicUsize,
+    /// The time between two looks at the saved failed objects.
+    pub mrf_queue_interval: AtomicU64,
 }
 
 impl ReplicationPool {
@@ -79,6 +81,7 @@ impl ReplicationPool {
             mrf_mu: tokio::sync::Mutex::new(()),
             mrf_worker_size: AtomicUsize::new(0),
             mrf_max_entries: AtomicUsize::new(MRF_MAX_ENTRIES),
+            mrf_queue_interval: AtomicU64::new(MRF_QUEUE_INTERVAL.as_millis() as u64),
         }
     }
 
