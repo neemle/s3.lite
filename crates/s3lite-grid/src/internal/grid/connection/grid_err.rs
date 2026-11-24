@@ -32,12 +32,6 @@ impl GridErr for Error {
     }
 }
 
-impl GridErr for Option<Error> {
-    fn as_err(&self) -> Option<&Error> {
-        self.as_ref()
-    }
-}
-
 impl<T> GridErr for Result<T> {
     fn as_err(&self) -> Option<&Error> {
         self.as_ref().err()

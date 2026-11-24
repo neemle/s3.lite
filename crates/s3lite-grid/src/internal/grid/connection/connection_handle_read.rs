@@ -134,9 +134,7 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send>
             message = read;
             self.wait_unblocked().await;
 
-            if let Some(f) = &self.incoming_bytes {
-                f(message.len() as i64);
-            }
+            self.incoming_bytes.iter().for_each(|f| f(message.len() as i64));
             if !self.handle_received(&ctx, &message).await {
                 return;
             }

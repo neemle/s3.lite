@@ -36,27 +36,21 @@ pub fn err_disconnected() -> Error {
 pub(crate) fn grid_log_if(ctx: &Ctx, error: impl GridErr) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(cause) = error.as_err() {
-        logger::log_if(ctx, "grid", cause, &[]);
-    }
+    error.as_err().into_iter().for_each(|cause| logger::log_if(ctx, "grid", cause, &[]));
 }
 
 pub(crate) fn grid_log_if_not(ctx: &Ctx, error: impl GridErr, ignored: &[&str]) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(cause) = error.as_err() {
-        // the ignorable errors of the socket layer exist only as text (net.ErrClosed, a closed peer)
-        let texts: Vec<s3lite_errkit::ErrText> = ignored.iter().map(|text| s3lite_errkit::ErrText(text)).collect();
-        logger::log_if_not(ctx, "grid", Some(cause), &s3lite_errkit::as_matchers(&texts));
-    }
+    // the ignorable errors of the socket layer exist only as text (net.ErrClosed, a closed peer)
+    let texts: Vec<s3lite_errkit::ErrText> = ignored.iter().map(|text| s3lite_errkit::ErrText(text)).collect();
+    error.as_err().into_iter().for_each(|cause| logger::log_if_not(ctx, "grid", Some(cause), &s3lite_errkit::as_matchers(&texts)));
 }
 
 pub(crate) fn grid_log_once_if(ctx: &Ctx, error: impl GridErr, id: &str) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if let Some(cause) = error.as_err() {
-        logger::log_once_if(ctx, "grid", cause, id, &[]);
-    }
+    error.as_err().into_iter().for_each(|cause| logger::log_once_if(ctx, "grid", cause, id, &[]));
 }
 
 // newConnection will create an unconnected connection to a remote.
