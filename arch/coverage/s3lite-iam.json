@@ -15,10 +15,10 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 3742,
+  "covered": 3743,
   "total": 3743,
-  "percent": 99.9733,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 704,
@@ -210,7 +210,7 @@
   "crates/s3lite-iam/src/iam_sys/service_account.rs": {
    "lines": [138, 138],
    "functions": [20, 20],
-   "regions": [175, 176],
+   "regions": [176, 176],
    "branches": [52, 52]
   },
   "crates/s3lite-iam/src/lowered/cmd_auth_handler_unread_tags_existing_object_tag_values.rs": {
