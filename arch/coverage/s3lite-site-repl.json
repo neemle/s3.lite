@@ -3,10 +3,10 @@
  "crate": "s3lite-site-repl",
  "gate": null,
  "lines": {
-  "covered": 4290,
+  "covered": 4289,
   "total": 4598,
-  "percent": 93.3014,
-  "uncovered": 308
+  "percent": 93.2797,
+  "uncovered": 309
  },
  "functions": {
   "covered": 776,
@@ -15,16 +15,16 @@
   "uncovered": 51
  },
  "regions": {
-  "covered": 5918,
+  "covered": 5916,
   "total": 6595,
-  "percent": 89.7346,
-  "uncovered": 677
+  "percent": 89.7043,
+  "uncovered": 679
  },
  "branches": {
-  "covered": 952,
+  "covered": 951,
   "total": 1196,
-  "percent": 79.5987,
-  "uncovered": 244
+  "percent": 79.5151,
+  "uncovered": 245
  },
  "files": {
   "crates/s3lite-site-repl/src/site_replication/bucket_config_source.rs": {
@@ -94,10 +94,10 @@
    "branches": [43, 48]
   },
   "crates/s3lite-site-repl/src/site_replication/latest_ilm_expiry_config.rs": {
-   "lines": [30, 31],
+   "lines": [29, 31],
    "functions": [4, 4],
-   "regions": [31, 32],
-   "branches": [7, 8]
+   "regions": [29, 32],
+   "branches": [6, 8]
   },
   "crates/s3lite-site-repl/src/site_replication/latest_peer_state.rs": {
    "lines": [13, 13],

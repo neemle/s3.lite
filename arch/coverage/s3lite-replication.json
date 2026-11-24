@@ -3,10 +3,10 @@
  "crate": "s3lite-replication",
  "gate": null,
  "lines": {
-  "covered": 3165,
+  "covered": 3171,
   "total": 3357,
-  "percent": 94.2806,
-  "uncovered": 192
+  "percent": 94.4593,
+  "uncovered": 186
  },
  "functions": {
   "covered": 550,
@@ -15,16 +15,16 @@
   "uncovered": 20
  },
  "regions": {
-  "covered": 4644,
+  "covered": 4658,
   "total": 5006,
-  "percent": 92.7687,
-  "uncovered": 362
+  "percent": 93.0483,
+  "uncovered": 348
  },
  "branches": {
-  "covered": 743,
+  "covered": 746,
   "total": 904,
-  "percent": 82.1903,
-  "uncovered": 161
+  "percent": 82.5221,
+  "uncovered": 158
  },
  "files": {
   "crates/s3lite-replication/src/bucket_replication/as_std_url.rs": {
@@ -226,10 +226,10 @@
    "branches": [41, 48]
   },
   "crates/s3lite-replication/src/bucket_replication/target_replication_task.rs": {
-   "lines": [179, 206],
+   "lines": [185, 206],
    "functions": [25, 25],
-   "regions": [268, 319],
-   "branches": [45, 66]
+   "regions": [282, 319],
+   "branches": [48, 66]
   },
   "crates/s3lite-replication/src/bucket_replication/target_resync.rs": {
    "lines": [180, 189],

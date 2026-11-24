@@ -26,10 +26,10 @@
   "uncovered": 726
  },
  "branches": {
-  "covered": 1613,
+  "covered": 1612,
   "total": 1812,
-  "percent": 89.0177,
-  "uncovered": 199
+  "percent": 88.9625,
+  "uncovered": 200
  },
  "files": {
   "crates/s3lite-service-core/src/cmd/admin_handler_utils.rs": {
@@ -480,7 +480,7 @@
    "lines": [40, 40],
    "functions": [3, 3],
    "regions": [57, 57],
-   "branches": [18, 18]
+   "branches": [17, 18]
   },
   "crates/s3lite-service-core/src/cmd/lowered/cmd_lock_rest_client.rs": {
    "lines": [11, 13],

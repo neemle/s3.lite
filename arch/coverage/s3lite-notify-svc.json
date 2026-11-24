@@ -15,10 +15,10 @@
   "uncovered": 7
  },
  "regions": {
-  "covered": 1405,
+  "covered": 1406,
   "total": 1436,
-  "percent": 97.8412,
-  "uncovered": 31
+  "percent": 97.9109,
+  "uncovered": 30
  },
  "branches": {
   "covered": 60,
@@ -84,7 +84,7 @@
   "crates/s3lite-notify-svc/src/notification/peer_notification.rs": {
    "lines": [111, 114],
    "functions": [25, 26],
-   "regions": [146, 150],
+   "regions": [147, 150],
    "branches": [11, 12]
   }
  },

@@ -86,15 +86,7 @@ pub struct StrictBucketPolicyWire {
 
 // bytes.TrimSpace
 pub fn bytes_trim_space(bytes: &[u8]) -> &[u8] {
-    let mut s = 0;
-    let mut e = bytes.len();
-    while s < e && (bytes[s] as char).is_ascii_whitespace() {
-        s += 1;
-    }
-    while e > s && (bytes[e - 1] as char).is_ascii_whitespace() {
-        e -= 1;
-    }
-    &bytes[s..e]
+    bytes.trim_ascii()
 }
 
 pub fn validate_strict_iam_policy_wire(data: &[u8]) -> Result<Vec<u8>> {
@@ -129,16 +121,8 @@ pub fn validate_strict_principal_wire(raw: &RawMessage) -> Result<()> {
     if trimmed.is_empty() || trimmed[0] != b'{' {
         return Ok(());
     }
-    let mut dec = serde_json::Deserializer::from_slice(trimmed);
-    let pw: StrictPrincipalWire = match <StrictPrincipalWire as Deserialize>::deserialize(&mut dec) {
-        Err(error) => return Err(policy::errorf(&error.to_string())),
-        Ok(w) => w,
-    };
-    match <serde_json::Value as Deserialize>::deserialize(&mut dec) {
-        Err(error) if error.is_eof() => {}
-        Ok(_) => return Err(policy::errorf("unexpected trailing JSON data in principal")),
-        Err(error) => return Err(policy::errorf(&error.to_string())),
-    }
+    // A raw message holds exactly one JSON value, so there is no data behind it to refuse: the parse takes the whole text.
+    let pw: StrictPrincipalWire = serde_json::from_slice(trimmed).map_err(|error| policy::errorf(&error.to_string()))?;
     if bytes_trim_space(pw.aws.get().as_bytes()).is_empty() {
         return Err(policy::errorf(&format!("invalid principal '{raw_str}'")));
     }

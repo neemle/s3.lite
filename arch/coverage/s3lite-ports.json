@@ -1,36 +1,36 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-ports",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 1488,
-  "total": 1529,
-  "percent": 97.3185,
-  "uncovered": 41
+  "covered": 1517,
+  "total": 1517,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 342,
+  "covered": 356,
   "total": 356,
-  "percent": 96.0674,
-  "uncovered": 14
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 2096,
-  "total": 2141,
-  "percent": 97.8982,
-  "uncovered": 45
+  "covered": 2109,
+  "total": 2109,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 267,
-  "total": 274,
-  "percent": 97.4453,
-  "uncovered": 7
+  "covered": 260,
+  "total": 260,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-ports/src/cmd/background_newdisks_heal_ops_gen.rs": {
-   "lines": [168, 168],
-   "functions": [38, 38],
-   "regions": [391, 394],
+   "lines": [171, 171],
+   "functions": [39, 39],
+   "regions": [394, 394],
    "branches": [0, 0]
   },
   "crates/s3lite-ports/src/cmd/engine_vocab.rs": {
@@ -136,21 +136,21 @@
    "branches": [10, 10]
   },
   "crates/s3lite-ports/src/hubs/node.rs": {
-   "lines": [44, 71],
-   "functions": [12, 21],
-   "regions": [63, 90],
-   "branches": [6, 12]
+   "lines": [58, 58],
+   "functions": [20, 20],
+   "regions": [60, 60],
+   "branches": [0, 0]
   },
   "crates/s3lite-ports/src/hubs/runtime/config_publisher.rs": {
-   "lines": [13, 16],
-   "functions": [4, 5],
-   "regions": [15, 18],
+   "lines": [16, 16],
+   "functions": [5, 5],
+   "regions": [18, 18],
    "branches": [0, 0]
   },
   "crates/s3lite-ports/src/hubs/runtime/config_view.rs": {
-   "lines": [9, 13],
-   "functions": [3, 5],
-   "regions": [9, 14],
+   "lines": [13, 13],
+   "functions": [5, 5],
+   "regions": [14, 14],
    "branches": [0, 0]
   },
   "crates/s3lite-ports/src/hubs/runtime/manual_clock.rs": {
@@ -172,22 +172,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-ports/src/hubs/runtime/setting_cell.rs": {
-   "lines": [31, 34],
-   "functions": [10, 11],
-   "regions": [35, 38],
+   "lines": [34, 34],
+   "functions": [11, 11],
+   "regions": [38, 38],
    "branches": [0, 0]
   },
   "crates/s3lite-ports/src/hubs/runtime/setting_read.rs": {
-   "lines": [6, 9],
-   "functions": [2, 3],
-   "regions": [6, 9],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [9, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-ports/src/hubs/runtime/setting_write.rs": {
-   "lines": [10, 11],
+   "lines": [9, 9],
    "functions": [3, 3],
-   "regions": [10, 11],
-   "branches": [1, 2]
+   "regions": [9, 9],
+   "branches": [0, 0]
   },
   "crates/s3lite-ports/src/hubs/runtime/system_clock.rs": {
    "lines": [6, 6],
@@ -227,7 +227,7 @@
   }
  },
  "exempt": [],
- "inline_test_modules": 1,
+ "inline_test_modules": 0,
  "unwrap_expect": 3,
  "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",

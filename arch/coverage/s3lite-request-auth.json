@@ -1,15 +1,15 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-request-auth",
- "gate": null,
+ "gate": 100,
  "gated_files": [
   "crates/s3lite-request-auth/src/jwt.rs"
  ],
  "lines": {
-  "covered": 449,
+  "covered": 452,
   "total": 452,
-  "percent": 99.3363,
-  "uncovered": 3
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
   "covered": 94,
@@ -18,16 +18,16 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 642,
+  "covered": 645,
   "total": 645,
-  "percent": 99.5349,
-  "uncovered": 3
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 103,
+  "covered": 104,
   "total": 104,
-  "percent": 99.0385,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-request-auth/src/auth_handler/auth_head.rs": {
@@ -73,10 +73,10 @@
    "branches": [14, 14]
   },
   "crates/s3lite-request-auth/src/lowered/cmd_sigv4_verify_header.rs": {
-   "lines": [122, 125],
+   "lines": [125, 125],
    "functions": [30, 30],
-   "regions": [180, 183],
-   "branches": [27, 28]
+   "regions": [183, 183],
+   "branches": [28, 28]
   },
   "crates/s3lite-request-auth/src/sigv4_verify/region.rs": {
    "lines": [14, 14],
