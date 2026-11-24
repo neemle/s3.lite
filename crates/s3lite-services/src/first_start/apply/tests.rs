@@ -12,6 +12,8 @@ struct Fake {
     calls: Mutex<Vec<String>>,
     lock_fails: bool,
     make_fails: bool,
+    lookup_fails: bool,
+    create_fails: bool,
 }
 
 #[async_trait]
@@ -41,6 +43,9 @@ impl BootstrapPorts for Fake {
     }
 
     async fn key_state(&self, k: &AccessKeySpec) -> Result<KeyState> {
+        if self.lookup_fails {
+            return Err(anyhow!("store unreachable"));
+        }
         Ok(match self.keys.lock().unwrap().get(&k.access_key) {
             None => KeyState::Absent,
             Some((parent, secret)) => KeyState::Present {
@@ -51,6 +56,9 @@ impl BootstrapPorts for Fake {
     }
 
     async fn create_key(&self, k: &AccessKeySpec, parent: &str) -> Result<()> {
+        if self.create_fails {
+            return Err(anyhow!("store read-only"));
+        }
         let mut keys = self.keys.lock().unwrap();
         if keys.contains_key(&k.access_key) {
             return Err(anyhow!("taken"));
@@ -194,4 +202,26 @@ fn empty_spec_takes_no_lock() {
     let f = Fake::default();
     assert!(run(apply(&BootstrapSpec::default(), "root", &f)).unwrap().is_empty());
     assert!(f.calls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_spec_of_buckets_only_creates_no_key() {
+    let f = Fake::default();
+    let only_buckets = BootstrapSpec { buckets: vec![bucket("photos", false, false)], access_key: None };
+    assert_eq!(run(apply(&only_buckets, "root", &f)).unwrap(), vec![ReportItem::BucketCreated("photos".into())]);
+    assert!(f.keys.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_key_lookup_or_creation_that_fails_names_the_key_and_releases_the_lock() {
+    let lookup = Fake { lookup_fails: true, ..Default::default() };
+    let error = run(apply(&spec(), "root", &lookup)).unwrap_err().to_string();
+    assert!(error.contains("cannot look up access key \"appkey\"") && error.contains("store unreachable"), "{error}");
+    assert_eq!(lookup.calls.lock().unwrap().last().map(String::as_str), Some("unlock"));
+
+    let creation = Fake { create_fails: true, ..Default::default() };
+    let error = run(apply(&spec(), "root", &creation)).unwrap_err().to_string();
+    assert!(error.contains("cannot create access key \"appkey\"") && error.contains("store read-only"), "{error}");
+    assert!(!error.contains("appsecret"), "a secret is never part of a message");
+    assert_eq!(creation.calls.lock().unwrap().last().map(String::as_str), Some("unlock"));
 }

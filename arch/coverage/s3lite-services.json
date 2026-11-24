@@ -3,41 +3,41 @@
  "crate": "s3lite-services",
  "gate": 100,
  "lines": {
-  "covered": 185,
-  "total": 251,
-  "percent": 73.7052,
-  "uncovered": 66
+  "covered": 235,
+  "total": 259,
+  "percent": 90.7336,
+  "uncovered": 24
  },
  "functions": {
-  "covered": 27,
-  "total": 45,
-  "percent": 60.0,
-  "uncovered": 18
+  "covered": 40,
+  "total": 48,
+  "percent": 83.3333,
+  "uncovered": 8
  },
  "regions": {
-  "covered": 213,
-  "total": 292,
-  "percent": 72.9452,
-  "uncovered": 79
+  "covered": 276,
+  "total": 304,
+  "percent": 90.7895,
+  "uncovered": 28
  },
  "branches": {
-  "covered": 31,
+  "covered": 34,
   "total": 34,
-  "percent": 91.1765,
-  "uncovered": 3
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-services/src/first_start/apply.rs": {
-   "lines": [52, 57],
-   "functions": [10, 12],
-   "regions": [65, 74],
-   "branches": [7, 8]
+   "lines": [57, 57],
+   "functions": [12, 12],
+   "regions": [74, 74],
+   "branches": [8, 8]
   },
   "crates/s3lite-services/src/first_start/server.rs": {
-   "lines": [0, 61],
-   "functions": [0, 16],
-   "regions": [0, 70],
-   "branches": [0, 2]
+   "lines": [45, 69],
+   "functions": [11, 19],
+   "regions": [54, 82],
+   "branches": [2, 2]
   },
   "crates/s3lite-services/src/first_start/spec.rs": {
    "lines": [133, 133],

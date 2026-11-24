@@ -67,11 +67,22 @@ impl BootstrapEnv {
 
 /// run_server_bootstrap applies `spec` and logs one line per item; any failure is an error (the startup aborts).
 pub async fn run_server_bootstrap(spec: &BootstrapSpec, object: Arc<dyn ObjectLayer>, iam: Arc<dyn IamHandle>, env: BootstrapEnv) -> Result<()> {
+    refuse_federation(&env)?;
+    let ports = ServerPorts::new(object, iam, env.notify);
+    apply_and_log(spec, &env.root_access_key, &ports).await
+}
+
+/// The bootstrap buckets cannot be combined with bucket federation.
+fn refuse_federation(env: &BootstrapEnv) -> Result<()> {
     if env.federated {
         return Err(anyhow!("S3LITE_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + S3LITE_DOMAIN)"));
     }
-    let ports = ServerPorts::new(object, iam, env.notify);
-    let report = apply(spec, &env.root_access_key, &ports).await?;
+    Ok(())
+}
+
+/// Applies `spec` over `ports` and logs one line per item.
+async fn apply_and_log(spec: &BootstrapSpec, root_access_key: &str, ports: &dyn BootstrapPorts) -> Result<()> {
+    let report = apply(spec, root_access_key, ports).await?;
     report.iter().for_each(log_item);
     Ok(())
 }
@@ -169,3 +180,7 @@ impl BootstrapPorts for ServerPorts {
             .map(|_| ())
     }
 }
+
+#[cfg(test)]
+#[path = "server_tests.rs"]
+mod tests;
