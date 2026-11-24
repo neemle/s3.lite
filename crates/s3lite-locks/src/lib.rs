@@ -34,3 +34,6 @@ pub use shared_lock::*;
 
 #[cfg(test)]
 mod namespace_locks_tests;
+
+#[cfg(test)]
+mod local_locker_tests;

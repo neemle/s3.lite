@@ -109,3 +109,75 @@ async fn a_distributed_lock_that_the_lockers_lost_cancels_its_context() {
     }
     assert!(held.ctx.is_cancelled(), "the loss of the lock ends the context of the holder");
 }
+
+/// A locker that refuses every lock.
+struct Refuses;
+
+#[async_trait]
+impl NetLocker for Refuses {
+    async fn r_lock(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
+        Ok(false)
+    }
+    async fn lock_exclusive(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
+        Ok(false)
+    }
+    async fn r_unlock(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
+        Ok(true)
+    }
+    async fn unlock_exclusive(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
+        Ok(true)
+    }
+    async fn refresh(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
+        Ok(false)
+    }
+    async fn force_unlock(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
+        Ok(true)
+    }
+    fn string(&self) -> String {
+        "refuses".to_string()
+    }
+    fn close(&self) -> Result<()> {
+        Ok(())
+    }
+    fn is_online(&self) -> bool {
+        true
+    }
+    fn is_local(&self) -> bool {
+        false
+    }
+}
+
+fn no_lockers() -> Lockers {
+    Arc::new(|| (Vec::new(), String::new()))
+}
+
+fn short() -> Arc<s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout> {
+    new_dynamic_timeout(Duration::from_millis(40), Duration::from_millis(10))
+}
+
+#[tokio::test]
+async fn a_lock_that_cannot_be_had_in_time_times_out_and_the_paths_taken_before_it_are_released_again() {
+    let ns = new_ns_lock(false);
+    let holder = ns.new_ns_lock(no_lockers(), "vol", vec!["b".to_string()]);
+    let held = holder.get_lock(&Ctx::background(), &short()).await.unwrap();
+
+    let wants_both = ns.new_ns_lock(no_lockers(), "vol", vec!["b".to_string(), "a".to_string()]);
+    let error = wants_both.get_lock(&Ctx::background(), &short()).await.err().expect("the lock times out");
+    assert!(error.downcast_ref::<s3lite_types::cmd::OperationTimedOut>().is_some(), "{error}");
+    assert!(wants_both.get_r_lock(&Ctx::background(), &short()).await.is_err(), "a reader waits for the writer too");
+
+    let only_a = ns.new_ns_lock(no_lockers(), "vol", vec!["a".to_string()]);
+    let taken = only_a.get_lock(&Ctx::background(), &short()).await.expect("the path taken before the failure was released");
+    only_a.unlock_exclusive(taken);
+    holder.unlock_exclusive(held);
+    let both = wants_both.get_lock(&Ctx::background(), &short()).await.expect("free again");
+    wants_both.unlock_exclusive(both);
+}
+
+#[tokio::test]
+async fn a_cancelled_wait_fails_as_cancelled_and_a_wait_that_ran_out_as_timed_out() {
+    let ctx = Ctx::background().child();
+    assert!(crate::lock_failure(&Ctx::background()).downcast_ref::<s3lite_types::cmd::OperationTimedOut>().is_some());
+    ctx.cancel();
+    assert!(crate::lock_failure(&ctx).to_string().to_lowercase().contains("cancel"));
+}
