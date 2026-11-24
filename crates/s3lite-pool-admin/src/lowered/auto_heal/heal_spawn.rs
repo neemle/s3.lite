@@ -4,7 +4,6 @@ use crate::cmd::{
     DEFAULT_MONITOR_NEW_DISK_INTERVAL, ErasureServerPools, get_storage_via_endpoint, healing_log_if,
     init_background_healing, print_endpoint_error,
 };
-use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use std::sync::Arc;
 use s3lite_types::cmd::{
@@ -28,31 +27,27 @@ pub fn error_chain_has(error: &Error, sentinel: impl std::fmt::Display) -> bool 
     error.chain().any(|cause| cause.to_string() == sentinel_message)
 }
 
-pub async fn init_auto_heal(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
-    let Some(pools) = obj_api.as_any().downcast_ref::<ErasureServerPools>() else {
-        return;
-    };
-
+pub async fn init_auto_heal(ctx: &Ctx, pools: Arc<ErasureServerPools>) {
     let heal = pools.deps.heal;
-    init_background_healing(pools.deps.app, ctx, obj_api.clone()).await; // start quick background healing
+    init_background_healing(pools.deps.app, ctx, pools.clone()).await; // start quick background healing
     if env::get_value("_S3LITE_AUTO_DRIVE_HEALING", config::ENABLE_ON) == config::ENABLE_ON {
         heal.background_heal_state().push_heal_local_disks(&get_local_disks_to_heal(&pools.deps.drives, pools.deps.host).await);
-        spawn_disk_monitor(ctx, obj_api.clone());
+        spawn_disk_monitor(ctx, pools.clone());
     }
-    spawn_mrf_routines(ctx, obj_api.clone(), pools);
+    spawn_mrf_routines(ctx, &pools);
 }
 
 // Starts the routine that heals the disks that are replaced while the server runs.
-pub fn spawn_disk_monitor(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
+pub fn spawn_disk_monitor(ctx: &Ctx, pools: Arc<ErasureServerPools>) {
     let monitor_ctx = ctx.clone();
     spawn_supervised("monitor local disks and heal", ctx.to_token(), move || {
-        let (ctx, obj_api) = (monitor_ctx.clone(), obj_api.clone());
-        async move { monitor_local_disks_and_heal(&ctx, obj_api.as_any().downcast_ref::<ErasureServerPools>().unwrap()).await }
+        let (ctx, pools) = (monitor_ctx.clone(), pools.clone());
+        async move { monitor_local_disks_and_heal(&ctx, &pools).await }
     });
 }
 
 // Starts the routines of the most-recent-failure state: persisting it and healing what it lists.
-pub fn spawn_mrf_routines(ctx: &Ctx, _obj_api: Arc<dyn ObjectLayer>, pools: &ErasureServerPools) {
+pub fn spawn_mrf_routines(ctx: &Ctx, pools: &ErasureServerPools) {
     let heal = pools.deps.heal;
     let drives = pools.deps.drives.clone();
     let sys = pools.sys().clone();
@@ -120,8 +115,9 @@ pub async fn heal_fresh_disk(ctx: &Ctx, erasure_server_pools: &ErasureServerPool
     let lock_context = match locker.get_lock(ctx, &erasure_server_pools.deps.heal.new_disk_healing_timeout).await {
         Ok(lock_context) => lock_context,
         Err(error) => {
-            return Err(anyhow!("Healing of drive '{}' on {} pool, belonging to {} erasure set already in progress: {}",
-                disk, units::ordinal(pool_idx + 1), units::ordinal(set_idx + 1), error));
+            // the cause stays in the chain: a lock that timed out is told from one that failed
+            return Err(error.context(format!("Healing of drive '{}' on {} pool, belonging to {} erasure set already in progress",
+                disk, units::ordinal(pool_idx + 1), units::ordinal(set_idx + 1))));
         }
     };
     let locked_ctx = lock_context.context();
