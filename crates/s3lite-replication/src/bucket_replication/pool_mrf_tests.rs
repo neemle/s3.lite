@@ -172,5 +172,5 @@ impl tokio::io::AsyncRead for BrokenStream {
 #[tokio::test]
 async fn a_file_of_failed_objects_that_cannot_be_read_is_not_an_empty_list() {
     let error = ReplicationPool::read_mrf(Box::new(BrokenStream)).await.unwrap_err();
-    assert!(error.to_string().contains("the drive broke"), "{error:#}");
+    assert_eq!(error.to_string(), "replication mrf: no data");
 }

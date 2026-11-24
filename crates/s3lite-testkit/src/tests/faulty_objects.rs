@@ -136,6 +136,10 @@ impl ObjectLayer for FaultyObjects {
             let _ = results.send(ItemOrErr { item: ObjectInfo::default(), err: Some(error) }).await;
             return Ok(());
         }
+        if self.injected("walk_detached").is_some() {
+            // the walk goes on although the caller was told to stop: what it hands over is the caller's to drop
+            return self.inner.walk(&Ctx::background(), scope, results, options).await;
+        }
         self.inner.walk(ctx, scope, results, options).await
     }
     async fn get_object_n_info(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {

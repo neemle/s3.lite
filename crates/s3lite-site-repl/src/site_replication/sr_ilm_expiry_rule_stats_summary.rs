@@ -11,9 +11,3 @@ impl std::ops::Deref for SrILMExpiryRuleStatsSummary {
         &self.srilm_expiry_stats_summary
     }
 }
-
-impl std::ops::DerefMut for SrILMExpiryRuleStatsSummary {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.srilm_expiry_stats_summary
-    }
-}

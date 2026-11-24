@@ -50,3 +50,7 @@ pub async fn proxy_request(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, endp
         }
     }
 }
+
+#[cfg(test)]
+#[path = "proxy_error_tests.rs"]
+mod proxy_error_tests;

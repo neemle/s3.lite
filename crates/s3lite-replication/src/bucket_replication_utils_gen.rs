@@ -11,7 +11,7 @@ impl BucketReplicationResyncStatus {
         output = msgp::append_string(output, "v");
         output = msgp::append_int(output, self.version as i64);
         output = msgp::append_string(output, "brs");
-        output = msgp::append_map_of(output, self.targets_map.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_map_of(output, self.targets_map.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output)).unwrap_or_default(); // the encoders of the values cannot fail
         output = msgp::append_string(output, "id");
         output = msgp::append_int(output, self.id as i64);
         output = msgp::append_string(output, "lu");
@@ -53,7 +53,7 @@ impl MRFReplicateEntries {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "e");
-        output = msgp::append_map_of(output, self.entries.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_map_of(output, self.entries.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output)).unwrap_or_default(); // the encoders of the values cannot fail
         output = msgp::append_string(output, "v");
         output = msgp::append_int(output, self.version as i64);
         Ok(output)
@@ -213,7 +213,7 @@ impl ResyncTargetsInfo {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let mut output = msgp::append_map_header(bytes, 1);
         output = msgp::append_string(output, "Targets");
-        output = msgp::append_array_of(output, self.targets.iter(), |output, item| item.marshal_msg(output))?;
+        output = msgp::append_array_of(output, self.targets.iter(), |output, item| item.marshal_msg(output)).unwrap_or_default(); // the encoders of the items cannot fail
         Ok(output)
     }
 

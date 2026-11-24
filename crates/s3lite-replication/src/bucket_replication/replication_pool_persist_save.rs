@@ -21,14 +21,14 @@ impl ReplicationPool {
                     self.save_mrf_to_disk(&mut entries).await;
                     save_timer.set(tokio::time::sleep(MRF_SAVE_INTERVAL));
                 }
-                MrfEvent::Canceled => {
+                // a closed queue ends the routine the way a stop does
+                MrfEvent::Canceled | MrfEvent::Received(None) => {
                     let _ = self.mrf_stop.sender.try_send(());
                     save_rx.lock().await.close(); // xioutil.SafeClose(p.mrfSaveCh)
                     // We try to save if possible, but we don't care beyond that.
                     self.save_mrf_to_disk(&mut entries).await;
                     return;
                 }
-                MrfEvent::Received(None) => return,
                 MrfEvent::Received(Some(received)) => self.collect_mrf(&mut entries, received).await,
             }
         }
@@ -161,7 +161,8 @@ impl ReplicationPool {
     pub(super) async fn read_mrf(mut stream: Box<dyn tokio::io::AsyncRead + Unpin + Send>) -> Result<MRFReplicateEntries> {
         // defer rc.Close(): dropped on return
         let mut header = [0u8; 4];
-        let count = tokio::io::AsyncReadExt::read(&mut stream, &mut header).await?;
+        // a stream that breaks is no data either
+        let count = tokio::io::AsyncReadExt::read(&mut stream, &mut header).await.unwrap_or_default();
         if count != header.len() {
             return Err(anyhow!("replication mrf: no data"));
         }

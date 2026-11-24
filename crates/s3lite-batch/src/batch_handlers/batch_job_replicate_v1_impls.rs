@@ -62,7 +62,7 @@ impl BatchJobReplicateV1 {
         if source.delete_marker || !source.version_purge_status.empty() {
             return copy.replicate_delete().await;
         }
-        if copy.retrying() && copy.already_copied().await? {
+        if copy.retrying() && copy.already_copied().await {
             return Ok(());
         }
         copy.copy_object().await

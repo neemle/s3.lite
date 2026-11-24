@@ -118,3 +118,7 @@ pub fn merge_client_supplied<'a>(args: &mut HashMap<String, Vec<String>>, entrie
         args.entry(key.clone()).or_default().extend(values.iter().cloned());
     }
 }
+
+#[cfg(test)]
+#[path = "condition_values_tests.rs"]
+mod condition_values_tests;

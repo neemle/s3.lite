@@ -1,7 +1,7 @@
 use crate::prelude::Result;
 use crate::sr_deps_ports::SrDepsPorts;
 use crate::{
-    BUCKET_REPLICATION_CONFIG, BUCKET_TARGETS_FILE, BucketReplicationConfigNotFound,
+    BUCKET_REPLICATION_CONFIG, BucketReplicationConfigNotFound,
     GLOBAL_CONTEXT, NO_ERROR, ReplState, SrState, ValidateReplicationDestinationOptions,
     admin_types, site_url_host, validate_replication_destination, wrap_sr_err, xml_marshal,
 };
@@ -12,6 +12,7 @@ use crate::internal::auth;
 use crate::s3_client::pkg::replication;
 use crate::site_replication::err_sr::{apply_replication_rule, xml_unmarshal};
 use crate::site_replication::cors_replication::get_priority_helper;
+use crate::site_replication::site_replication_sys_update_peer::store_bucket_targets;
 
 /// Per-peer replication configuration step of PeerBucketConfigureReplHandler: the bucket target of the peer and the
 /// replication rule that points to it.
@@ -135,10 +136,7 @@ async fn create_target(&self, endpoint: &url::Url) -> Result<String> {
 
 /// Stores the bucket targets in the bucket metadata.
     async fn persist_targets(&self) -> Result<()> {
-        let targets = self.repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, self.bucket)?;
-        let targets_json = serde_json::to_vec(&targets)?;
-        self.deps.bucket_metadata_sys().update(&GLOBAL_CONTEXT, self.bucket, BUCKET_TARGETS_FILE, targets_json).await?;
-        Ok(())
+        store_bucket_targets(self.deps, self.repl, self.bucket).await
     }
 
 /// Converts the configuration back to the server's type to validate it, and saves it.

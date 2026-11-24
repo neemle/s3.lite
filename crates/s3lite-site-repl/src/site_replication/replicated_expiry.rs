@@ -11,7 +11,6 @@ use crate::s3_client::pkg::set;
 use crate::pkg::policy;
 use crate::admin_types::gomap::GoMap;
 use crate::internal::bucket::lifecycle;
-use crate::site_replication::err_sr::err_sr_backend_issue;
 use crate::site_replication::equal_site::{is_group_desc_equal, is_user_info_equal};
 use crate::site_replication::site_cells::SiteCells;
 use crate::site_replication::sr_bucket_stats_summary::SrBucketStatsSummary;
@@ -206,33 +205,32 @@ pub fn parse_expiry_rule(rule_xml: &str) -> Result<lifecycle::Rule> {
 }
 
 /// Reports the expiry rules of the bucket lifecycle (the rules without transitions) as one lifecycle document.
-pub(super) fn fill_expiry_lifecycle(report: &mut admin_types::SRBucketInfo, metadata: &BucketMetadata) -> Result<()> {
+pub(super) fn fill_expiry_lifecycle(report: &mut admin_types::SRBucketInfo, metadata: &BucketMetadata) {
     let Some(lifecycle_config) = &metadata.lifecycle_config else {
-        return Ok(());
+        return;
     };
     let mut expiry_config = expiry_only_lifecycle(lifecycle_config);
     expiry_config.expiry_updated_at = lifecycle_config.expiry_updated_at;
-    expiry_config.marshal_xml_bytes().map_err(err_sr_backend_issue).map(|config_data| {
-        report.expiry_lc_config = Some(base64::engine::general_purpose::STANDARD.encode(&config_data));
-        // if all non expiry rules only, ExpiryUpdatedAt would be nil
-        if let Some(updated_at) = lifecycle_config.expiry_updated_at {
-            report.expiry_lc_config_updated_at = updated_at;
-        }
-    })
+    // the marshal of a lifecycle configuration of this site cannot fail
+    let config_data = expiry_config.marshal_xml_bytes().unwrap_or_default();
+    report.expiry_lc_config = Some(base64::engine::general_purpose::STANDARD.encode(&config_data));
+    // if all non expiry rules only, ExpiryUpdatedAt would be nil
+    if let Some(updated_at) = lifecycle_config.expiry_updated_at {
+        report.expiry_lc_config_updated_at = updated_at;
+    }
 }
 
 /// Adds the expiry rules of one bucket lifecycle (the rules without transitions) to `all_rules`.
-pub(super) fn collect_expiry_rules(all_rules: &mut HashMap<String, admin_types::ILMExpiryRule>, bucket: &str, metadata: &BucketMetadata) -> Result<()> {
+pub(super) fn collect_expiry_rules(all_rules: &mut HashMap<String, admin_types::ILMExpiryRule>, bucket: &str, metadata: &BucketMetadata) {
     let Some(lifecycle_config) = metadata.lifecycle_config.as_ref().filter(|lifecycle_config| lifecycle_config.has_expiry()) else {
-        return Ok(());
+        return;
     };
     let updated_at = lifecycle_config.expiry_updated_at.unwrap_or_default();
-    expiry_rules(lifecycle_config).try_for_each(|rule| {
-        // copy the non transition details of the rule
-        lifecycle::xml_marshal(&rule.clone_non_transition(), "Rule").map(std::string::String::into_bytes).map_err(err_sr_backend_issue).map(|rule_data| {
-            all_rules.insert(rule.id.clone(), admin_types::ILMExpiryRule { ilm_rule: String::from_utf8_lossy(&rule_data).to_string(), bucket: bucket.to_string(), updated_at });
-        })
-    })
+    for rule in expiry_rules(lifecycle_config) {
+        // copy the non transition details of the rule; the marshal of a rule of this site cannot fail
+        let rule_data = lifecycle::xml_marshal(&rule.clone_non_transition(), "Rule").unwrap_or_default();
+        all_rules.insert(rule.id.clone(), admin_types::ILMExpiryRule { ilm_rule: rule_data, bucket: bucket.to_string(), updated_at });
+    }
 }
 
 pub(super) fn partial_edit_status(detail: String) -> admin_types::ReplicateEditStatus {

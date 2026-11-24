@@ -8,6 +8,8 @@ pub struct Rule {
     pub op: Op,
     /// The index of the drive in the order of the endpoints; none for every drive.
     pub drive: Option<usize>,
+    /// Only the drives of this range of indexes (one pool of a node of several): none for all of them.
+    pub within: Option<std::ops::Range<usize>>,
     /// How many matching calls go through before the rule starts.
     pub skip: usize,
     /// How many matching calls fail.
@@ -25,12 +27,16 @@ pub struct Rule {
 impl Rule {
 /// Every call of `op` on `drive` fails, for good.
     pub fn failing(op: Op, drive: usize) -> Rule {
-        Rule { op, drive: Some(drive), skip: 0, count: usize::MAX, apply_first: false, error: StorageError::FaultyDisk, hook: None, refuses: true, after_call: false }
+        Rule { op, drive: Some(drive), within: None, skip: 0, count: usize::MAX, apply_first: false, error: StorageError::FaultyDisk, hook: None, refuses: true, after_call: false }
     }
 
 /// Every call of `op` on `drive` is applied and reported as failed.
     pub fn answer_lost(op: Op, drive: usize) -> Rule {
         Rule { apply_first: true, ..Rule::failing(op, drive) }
+    }
+
+pub fn within(self, drives: std::ops::Range<usize>) -> Rule {
+        Rule { drive: None, within: Some(drives), ..self }
     }
 
 pub fn after(self, skip: usize) -> Rule {

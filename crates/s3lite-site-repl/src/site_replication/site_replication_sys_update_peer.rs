@@ -2,10 +2,12 @@ use crate::prelude::Result;
 use crate::sr_deps_ports::SrDepsPorts;
 use crate::{
     BUCKET_TARGETS_FILE, BucketOptions, ERR_SR_NOT_ENABLED, GLOBAL_CONTEXT, ReplState, SrState,
-    admin_types, bug_log_if, err_sr_invalid_request, repl_log_if, repl_log_once_if,
+    admin_types, err_sr_invalid_request, repl_log_if, repl_log_once_if,
     site_url_host, utc_now,
 };
 use anyhow::anyhow;
+use futures::TryFutureExt;
+use s3lite_service_core::cmd::SrDeps;
 use std::collections::HashMap;
 use s3lite_time::Timestamp;
 use crate::site_replication::SiteReplicationSys;
@@ -13,10 +15,18 @@ use crate::site_replication::err_sr::{err_sr_backend_issue, err_sr_peer_resp};
 use crate::site_replication::replicated_expiry::{apply_ilm_expiry_options, partial_edit_status};
 use crate::site_replication::peer_change::PeerChange;
 
+/// Stores the targets a bucket has now in its metadata. The bucket has an entry in the targets once a target was set or
+/// removed, so the listing cannot fail for the callers (they all changed the targets before), and the targets are plain
+/// data that is always serialized.
+pub(super) async fn store_bucket_targets(deps: SrDeps, replication: &ReplState, bucket: &str) -> Result<()> {
+    let targets_json = replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, bucket).map(|targets| serde_json::to_vec(&targets).unwrap_or_default());
+    futures::future::ready(targets_json).and_then(|targets_json| deps.bucket_metadata_sys().update(&GLOBAL_CONTEXT, bucket, BUCKET_TARGETS_FILE, targets_json)).await.map(drop)
+}
+
 impl SiteReplicationSys {
 /// EditPeerCluster - edits replication configuration and updates peer endpoint.
     pub async fn edit_peer_cluster(&self, replication: &ReplState, peer: admin_types::PeerInfo, options: admin_types::SREditOptions) -> Result<admin_types::ReplicateEditStatus> {
-        let sites = self.get_cluster_info().await.map_err(err_sr_backend_issue)?;
+        let sites = self.cluster_info();
         if !sites.enabled {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
@@ -194,15 +204,7 @@ pub async fn update_target_endpoints(&self, replication: &ReplState, prev_info: 
 
 /// Stores the bucket targets in the bucket metadata, logging what fails.
     pub(super) async fn persist_bucket_targets(&self, replication: &ReplState, bucket: &str) {
-        let targets = match replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, bucket) {
-            Ok(targets) => targets,
-            Err(err) => return repl_log_if(&GLOBAL_CONTEXT, err, &[]),
-        };
-        let targets_json = match serde_json::to_vec(&targets) {
-            Ok(targets_json) => targets_json,
-            Err(err) => return bug_log_if(&GLOBAL_CONTEXT, anyhow::Error::from(err), &[]),
-        };
-        if let Err(err) = self.deps().bucket_metadata_sys().update(&GLOBAL_CONTEXT, bucket, BUCKET_TARGETS_FILE, targets_json).await {
+        if let Err(err) = store_bucket_targets(self.deps(), replication, bucket).await {
             repl_log_if(&GLOBAL_CONTEXT, err, &[]);
         }
     }

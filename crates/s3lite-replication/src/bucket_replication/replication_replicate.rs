@@ -227,14 +227,11 @@ fn is_copied_metadata(key: &str) -> bool {
 // time.RFC3339Nano formatting (UTC) helper
 pub fn rfc3339_nano(timestamp: &Timestamp) -> String {
     // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
+    // the nanosecond format always has the nine digits of the fraction
     let formatted = timestamp.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    match formatted.find('.') {
-        Some(dot) => {
-            let frac = formatted[dot + 1..formatted.len() - 1].trim_end_matches('0');
-            if frac.is_empty() { format!("{}Z", &formatted[..dot]) } else { format!("{}.{}Z", &formatted[..dot], frac) }
-        }
-        None => formatted,
-    }
+    let (seconds, fraction) = formatted.trim_end_matches('Z').split_once('.').unwrap_or_default();
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.is_empty() { format!("{seconds}Z") } else { format!("{seconds}.{fraction}Z") }
 }
 
 /// The entries the replication keeps in sync, under lower case keys.

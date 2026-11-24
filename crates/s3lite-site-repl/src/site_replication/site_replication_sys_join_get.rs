@@ -56,7 +56,7 @@ impl SiteReplicationSys {
     pub async fn add_peer_clusters(&self, replication: &ReplState, psites: Vec<admin_types::PeerSite>, options: admin_types::SRAddOptions) -> Result<admin_types::ReplicateAddStatus> {
         let (sites, site_error) = self.get_site_statuses(replication, &psites).await;
         site_error?;
-        let current_info = self.get_cluster_info().await.map_err(err_sr_backend_issue)?;
+        let current_info = self.cluster_info();
         let plan = self.plan_join(sites, &current_info.sites)?;
         // validate that all clusters are using the same IDP settings.
         self.validate_idp_settings(&plan.sites).await?;

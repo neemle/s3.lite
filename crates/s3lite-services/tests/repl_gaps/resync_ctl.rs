@@ -124,6 +124,13 @@ async fn the_status_of_a_run_that_is_not_the_announced_one_or_that_was_canceled_
     let mut pipeline = pool.resyncer.new_resync_results(&stranger);
     pipeline.ch.as_ref().expect("the channel").send(TargetReplicationResyncStatus::default()).await.unwrap();
     pipeline.finish(&mut Vec::new(), &mut Vec::new()).await;
+    // a pipeline whose consumer is gone, and workers that are done
+    let (results, _received) = tokio::sync::mpsc::channel(1);
+    let mut consumerless = ResyncResults { ch: Some(results), wg: None };
+    let (worker, _tasks) = tokio::sync::mpsc::channel(1);
+    let mut handles = vec![tokio::spawn(async {})];
+    consumerless.finish(&mut vec![Some(worker)], &mut handles).await;
+    assert!(handles.is_empty() && consumerless.ch.is_none());
     pool.resyncer.resync_bucket(&ctx, replication.server.objects(), false, stranger).await;
 }
 
@@ -227,6 +234,8 @@ async fn the_status_of_the_resyncs_is_saved_every_minute_and_a_failed_save_is_on
     let run = options(SOURCE, &replication.arn, "persist");
     announce(&pool, &run, RESYNC_PENDING);
     pool.resyncer.status_map.lock().insert("idle".to_string(), BucketReplicationResyncStatus::default());
+    let unfinished = BucketReplicationResyncStatus { version: 1, targets_map: HashMap::from([("arn:unfinished".to_string(), TargetReplicationResyncStatus { last_update: Timestamp::epoch(), ..Default::default() })]), ..Default::default() };
+    pool.resyncer.status_map.lock().insert("unfinished".to_string(), unfinished);
     let faulty = FaultyObjects::install(replication.server.app);
     faulty.fail("put_object");
     let ctx = Ctx::background().child();

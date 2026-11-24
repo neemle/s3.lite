@@ -2,7 +2,7 @@ use crate::prelude::Result;
 use crate::sr_deps_ports::SrDepsPorts;
 use s3lite_iam::IamStoreSlots;
 use crate::{
-    BUCKET_TARGETS_FILE, BucketOptions, ERR_SR_NOT_ENABLED, ERR_SR_PEER_NOT_FOUND,
+    BucketOptions, ERR_SR_NOT_ENABLED, ERR_SR_PEER_NOT_FOUND,
     GLOBAL_CONTEXT, IamReplicationItem, ObjectLayer, RESYNC_CANCELED, RESYNC_FAILED,
     RESYNC_PENDING, RESYNC_STARTED, ReplState, ReplicationItemBuilder, SrPeerInfo, SrState,
     admin_types, deletion_replication_items, save_site_resync_metadata, utc_now,
@@ -13,6 +13,7 @@ use std::sync::Arc;
 use futures::FutureExt;
 use s3lite_time::Timestamp;
 use crate::site_replication::SiteReplicationSys;
+use crate::site_replication::site_replication_sys_update_peer::store_bucket_targets;
 use std::sync::atomic::Ordering;
 use crate::site_replication::equal_site::{add_peer_metrics, check_cancellable, new_site_resync_status};
 use crate::site_replication::constants::{ERR_SR_RESYNC_STARTED, ERR_SR_RESYNC_TO_SELF};
@@ -22,7 +23,7 @@ use crate::site_replication::peer_replay::PeerReplay;
 impl SiteReplicationSys {
 /// getPeerForUpload returns the site replication peer handling this upload. Defaults to local cluster otherwise
     pub async fn get_peer_for_upload(&self, deployment_id: &str) -> (SrPeerInfo, bool) {
-        let cluster_info = self.get_cluster_info().await.unwrap_or_default();
+        let cluster_info = self.cluster_info();
         if !cluster_info.enabled {
             return (SrPeerInfo::default(), true);
         }
@@ -46,10 +47,7 @@ impl SiteReplicationSys {
 /// Sets the target of a bucket and stores the bucket targets in the bucket metadata.
     pub(super) async fn save_bucket_target(&self, replication: &ReplState, bucket: &str, target: &admin_types::BucketTarget) -> Result<()> {
         replication.bucket_target_sys.set_target(&GLOBAL_CONTEXT, bucket, target, true).await?;
-        let targets = replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, bucket)?;
-        let targets_json = serde_json::to_vec(&targets)?;
-        self.deps().bucket_metadata_sys().update(&GLOBAL_CONTEXT, bucket, BUCKET_TARGETS_FILE, targets_json).await?;
-        Ok(())
+        store_bucket_targets(self.deps(), replication, bucket).await
     }
 
 /// startResync initiates resync of data to peerSite specified. The overall site resync status

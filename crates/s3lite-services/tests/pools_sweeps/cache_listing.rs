@@ -6,7 +6,7 @@ use s3lite_ports::cmd::{ListObjectsV2Args, ObjectLayer, ObjectOptions, ObjectRef
 use s3lite_testkit::drive_states::{CacheDamage, Drives};
 use s3lite_testkit::services_server::reader_of;
 
-async fn fill(cluster: &Cluster, count: usize) {
+pub(crate) async fn fill(cluster: &Cluster, count: usize) {
     let (ctx, objects) = (Ctx::background(), cluster.objects());
     for number in 0..count {
         let name = format!("page/{number:03}");
@@ -15,7 +15,7 @@ async fn fill(cluster: &Cluster, count: usize) {
 }
 
 /// Reads the listing page by page; after the first page the cache is damaged.
-async fn read_pages(cluster: &Cluster, damage: Option<(CacheDamage, &[usize])>, per_page: i32) -> usize {
+pub(crate) async fn read_pages(cluster: &Cluster, damage: Option<(CacheDamage, &[usize])>, per_page: i32) -> usize {
     let (ctx, objects) = (Ctx::background(), cluster.objects());
     let mut token = String::new();
     let mut seen = 0;
