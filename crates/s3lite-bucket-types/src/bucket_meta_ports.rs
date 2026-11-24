@@ -18,11 +18,9 @@ use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_bucket_rules::internal::bucket::versioning;
 use crate::internal::event;
 use s3lite_policy::domain::policy;
-use s3lite_s3client::pkg::set;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
-use std::time::Duration;
 
 /// The document-shaped configurations of a bucket (policy, tags, encryption, CORS).
 #[async_trait::async_trait]

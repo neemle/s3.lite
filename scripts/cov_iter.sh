@@ -35,7 +35,7 @@ if [ ${#filter[@]} -gt 0 ]; then filter_text="-- ${filter[*]}"; fi
 script="export RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=$target CARGO_INCREMENTAL=0
 mkdir -p /work/.check/cov
 cargo llvm-cov clean --profraw-only
-cargo llvm-cov --branch --no-report --no-fail-fast $selection --tests $filter_text
+cargo llvm-cov --branch --no-report --no-fail-fast $selection $filter_text
 echo \"tests rc=\$?\"
 cargo llvm-cov report --branch ${report[*]} --json --output-path /work/.check/cov/$crate.iter.json --ignore-filename-regex '$ignore'"
 printf '%s\n' "$script" | scripts/dkr.sh scripts/dk.sh bash -s

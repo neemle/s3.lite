@@ -10,7 +10,9 @@ fn parsed(lines: &[&str]) -> config::Config {
     let defaults = config::DEFAULT_KVS.read().clone();
     let mut test_config = config::new();
     for line in lines {
-        let _ = test_config.set_kvs(line, &defaults);
+        if let Err(error) = test_config.set_kvs(line, &defaults) {
+            eprintln!("SETKVS-REFUSED {line}: {error}");
+        }
     }
     test_config
 }

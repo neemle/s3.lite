@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use crate::*;
 use crate::prelude::*;
-use s3lite_s3client::pkg::{set, tags};
+use s3lite_s3client::pkg::tags;
 use s3lite_bucket_rules::internal::bucket::{cors, lifecycle, replication, versioning};
 use s3lite_bucket_rules::internal::bucket::encryption as bucketsse;
 use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
@@ -11,7 +11,6 @@ use crate::internal::event;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
-use std::time::Duration;
 
 #[async_trait::async_trait]
 impl BucketConfigDocuments for BucketMetadataSys {

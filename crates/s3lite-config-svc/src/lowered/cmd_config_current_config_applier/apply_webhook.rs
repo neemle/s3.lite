@@ -16,12 +16,11 @@ pub async fn apply_logger_webhook(host: HostPorts<'_>, apply_args: &ApplyArgs<'_
         }
     };
     let user_agent = get_user_agent(get_srv_mode(host));
+    // (the lookup lists the enabled targets only)
     for (_n, target) in logger_cfg.http.iter_mut() {
-        if target.enabled {
-            target.log_once_if = Some(config_log_once_console_fn());
-            target.user_agent = user_agent.clone();
-            target.transport = Some(new_http_transport_with_client_certs(host, &target.client_cert, &target.client_key).await);
-        }
+        target.log_once_if = Some(config_log_once_console_fn());
+        target.user_agent = user_agent.clone();
+        target.transport = Some(new_http_transport_with_client_certs(host, &target.client_cert, &target.client_key).await);
     }
     // Webhook workers outlive the bounded configuration reload.
     let errs = logger::update_http_webhooks(&GLOBAL_CONTEXT, &logger_cfg.http).await;
@@ -40,11 +39,9 @@ pub async fn apply_audit_webhook(host: HostPorts<'_>, apply_args: &ApplyArgs<'_>
     };
     let user_agent = get_user_agent(get_srv_mode(host));
     for (_n, target) in logger_cfg.audit_webhook.iter_mut() {
-        if target.enabled {
-            target.log_once_if = Some(config_log_once_console_fn());
-            target.user_agent = user_agent.clone();
-            target.transport = Some(new_http_transport_with_client_certs(host, &target.client_cert, &target.client_key).await);
-        }
+        target.log_once_if = Some(config_log_once_console_fn());
+        target.user_agent = user_agent.clone();
+        target.transport = Some(new_http_transport_with_client_certs(host, &target.client_cert, &target.client_key).await);
     }
 
     // Both the queue worker and disk replay follow the server lifetime.
@@ -63,12 +60,10 @@ pub async fn apply_audit_kafka(host: HostPorts<'_>, apply_args: &ApplyArgs<'_>) 
         }
     };
     for (_n, target) in logger_cfg.audit_kafka.iter_mut() {
-        if target.enabled {
-            if target.tls.enable {
-                target.tls.root_c_as = global_root_cert_store(host).map(|apply_args| (*apply_args).clone());
-            }
-            target.log_once = Some(config_log_once_fn());
+        if target.tls.enable {
+            target.tls.root_c_as = global_root_cert_store(host).map(|apply_args| (*apply_args).clone());
         }
+        target.log_once = Some(config_log_once_fn());
     }
     // The Kafka disk replay follows the server lifetime as well.
     let errs = logger::update_audit_kafka_targets(&GLOBAL_CONTEXT, &logger_cfg).await;
