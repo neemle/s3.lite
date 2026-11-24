@@ -80,3 +80,13 @@ async fn the_retention_of_an_object_is_asked_of_the_target_by_its_client() {
 
     assert!(asked.is_err(), "the target has no such object");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_speed_test_of_a_node_that_has_no_object_layer_is_refused() {
+    let state: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let opts = SpeedTestOpts { object_size: 4, concurrency_start: 1, concurrency: 1, duration: Duration::from_secs(1), autotune: false, storage_class: String::new(), bucket_name: "speed".to_string(), enable_sha256: false, enable_multipart: false, creds: auth::Credentials::default() };
+
+    let refused = self_speed_test(state, &Ctx::background(), opts).await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&refused, &s3lite_types::domain::types::PeerError::ServerNotInitialized));
+}
