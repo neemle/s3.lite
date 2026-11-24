@@ -1,6 +1,7 @@
 //! The data path of CopyObject: the source reader through the hash reader, the optional S2 compressor and the optional
 //! encryptor (SSE of the destination), the choice of the stored checksum, the copy plan of the object layer and the
 //! in-place rotation of an SSE-C key (which never touches the stored bytes).
+use crate::sure::sure;
 use crate::chain::{seal_options_index, ArcHashRead, Chain, CloseGuard};
 use crate::copy::{Job, Lock};
 use crate::copy_src::{Opened, SourceReader};
@@ -236,7 +237,7 @@ impl Job {
         let stream = Chain::wrap(reader, current.clone()).boxed();
         let sealed = crate::chain::hash_reader(&lock.ctx, stream, hash::Options { size, actual_size: self.actual, ..Default::default() });
         let sealed = Arc::new(sealed);
-        preader.with_encryption(sealed.clone(), &object_key).expect("the reader of a write is made before it is encrypted");
+        sure(preader.with_encryption(sealed.clone(), &object_key));
         seal_options_index(&mut self.dst_opts, &object_key);
         self.dst_opts.encrypt_fn = Some(metadata_encrypter(object_key));
         Ok(sealed)

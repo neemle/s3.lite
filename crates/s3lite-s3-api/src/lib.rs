@@ -81,6 +81,7 @@ mod select;
 mod tagging;
 mod tagging_get;
 mod stack;
+mod sure;
 mod stats;
 mod throttle;
 mod trace;

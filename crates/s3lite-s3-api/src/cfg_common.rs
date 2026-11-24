@@ -5,6 +5,7 @@
 //! s3s hands an operation the typed DTO, not the request XML. A request DTO is written back to XML with `s3s::xml` and
 //! fed to the parser the old handler used (`to_xml`), so every validation rule stays where it was; a stored config is
 //! marshalled by our code and read into the DTO of the answer (`from_stored_xml`).
+use crate::sure::sure;
 use crate::ctx::Cx;
 use crate::errors::from_api;
 use base64::Engine as _;
@@ -56,13 +57,13 @@ pub(crate) fn malformed(reason: &str) -> S3Error {
 pub(crate) fn to_xml<T: Serialize>(dto: &T) -> Vec<u8> {
     let mut out = Vec::new();
     // a document that was read from a request is written to memory: nothing in it can fail to be written
-    dto.serialize(&mut Serializer::new(&mut out)).expect("a document is written to memory");
+    sure(dto.serialize(&mut Serializer::new(&mut out)));
     out
 }
 
 /// The XML of a configuration that is stored or answered (the configuration types never fail to be written).
 pub(crate) fn marshaled<T: serde::Serialize + ?Sized>(value: &T) -> Vec<u8> {
-    s3lite_xmlio::marshal(value).expect("a configuration is written as XML")
+    sure(s3lite_xmlio::marshal(value))
 }
 
 /// The DTO of an answer from the XML of a stored configuration. The elements of `ours` belong to our extensions of the
@@ -99,7 +100,7 @@ fn drop_elements(xml: &[u8], names: &[&str]) -> Result<Vec<u8>, String> {
             Event::Empty(element) if depth == 0 && skipped(element.local_name().as_ref(), names) => {}
             Event::End(_) if depth > 0 => depth -= 1,
             _ if depth > 0 => {}
-            _ => writer.write_event(event.borrow()).expect("an event is written to memory"),
+            _ => sure(writer.write_event(event.borrow())),
         }
     }
     Ok(writer.into_inner())

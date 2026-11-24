@@ -1,6 +1,7 @@
 //! The bucket lifecycle operations (Put, Get, Delete), step by step like the old handlers. The rules of the request are
 //! validated against the object lock of the bucket and the transition tiers; a rule that loses its expiry stamps the
 //! configuration so the scanner re-evaluates it.
+use crate::sure::sure;
 use crate::cfg_common::{from_stored_xml, to_xml};
 use crate::cfg_digest;
 use crate::ctx::Cx;
@@ -39,7 +40,7 @@ pub(crate) async fn put_bucket_lifecycle_configuration(
     if lc.has_expiry() || removed {
         lc.expiry_updated_at = Some(Timestamp::now());
     }
-    let data = lc.marshal_xml_bytes().expect("a lifecycle configuration is written as XML");
+    let data = sure(lc.marshal_xml_bytes());
     context.state
         .buckets
         .bucket_metadata_sys
@@ -104,7 +105,7 @@ pub(crate) async fn get_bucket_lifecycle_configuration(
         .map_err(|error| context.fail(&error))?;
     let mut config = (*config).clone();
     config.expiry_updated_at = None; // internal bookkeeping, never part of the answer
-    let xml = config.marshal_xml_bytes().expect("a lifecycle configuration is written as XML");
+    let xml = sure(config.marshal_xml_bytes());
     from_stored_xml(&xml, &OURS).map(|dto: BucketLifecycleConfiguration| S3Response::new(GetBucketLifecycleConfigurationOutput {
         rules: Some(dto.rules),
         ..Default::default()

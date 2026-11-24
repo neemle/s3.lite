@@ -2,6 +2,7 @@
 //! policies could depend on), the read lock the engine keeps for the whole evaluation, the stored info with its tags, the
 //! request handed to the engine (the typed request of s3s is serialized back to the XML the engine parses), the SSE
 //! headers, and the evaluation on its own task whose frames reach the client as typed events.
+use crate::sure::sure;
 use crate::errors::from_err;
 use crate::frames::FrameDecoder;
 use crate::read::{sse_headers, Read};
@@ -121,7 +122,7 @@ fn open_engine(reader: &Read, ctx: &Ctx, oi: &ObjectInfo, request: &s3s::dto::Se
 fn request_xml(request: &s3s::dto::SelectObjectContentRequest) -> Vec<u8> {
     let mut out = Vec::new();
     // the request was read from a document: it is written to memory without a failure
-    s3s::xml::Serialize::serialize(request, &mut s3s::xml::Serializer::new(&mut out)).expect("a request is written to memory");
+    sure(s3s::xml::Serialize::serialize(request, &mut s3s::xml::Serializer::new(&mut out)));
     out
 }
 

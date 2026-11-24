@@ -1,5 +1,6 @@
 //! GetBucketVersioning / PutBucketVersioning: the versioning state of a bucket, kept in its metadata and replicated to the
 //! other sites. Suspending versioning is refused where object locking, replication or site replication depend on it.
+use crate::sure::sure;
 use crate::convert::non_empty;
 use crate::cfg_common::marshaled;
 use crate::ctx::Cx;
@@ -80,8 +81,8 @@ fn versioning_document(configuration: &VersioningConfiguration) -> Vec<u8> {
     let mut document = Vec::new();
     let mut serializer = s3s::xml::Serializer::new(&mut document);
     // the document is written to memory: nothing can fail
-    serializer.decl().expect("a declaration is written to memory");
-    serializer.content_with_ns("VersioningConfiguration", "http://s3.amazonaws.com/doc/2006-03-01/", configuration).expect("a configuration is written to memory");
+    sure(serializer.decl());
+    sure(serializer.content_with_ns("VersioningConfiguration", "http://s3.amazonaws.com/doc/2006-03-01/", configuration));
     document
 }
 

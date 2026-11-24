@@ -1,5 +1,6 @@
 //! The data path of UploadPartCopy: the source bytes through the hash reader (MD5 of the plain content, the checksum the
 //! upload was created with), the S2 compressor when the upload is compressed and the part encryptor when it is encrypted.
+use crate::sure::sure;
 use crate::chain::{index_fn, seal_index, ArcHashRead, Chain, CloseGuard, CloserRead, IndexFn};
 use crate::copy_part::Span;
 use crate::copy_src::SourceReader;
@@ -62,7 +63,7 @@ impl Stage {
         let size = if self.compressed { -1 } else { ObjectInfo { size: self.length(), ..Default::default() }.encrypted_size() };
         let sealed = crate::chain::hash_reader(&writer.cx.ctx, stream, hash::Options { size, actual_size: self.length(), ..Default::default() });
         self.reader = Arc::new(sealed);
-        self.preader.with_encryption(self.reader.clone(), &self.key).expect("the reader of a write is made before it is encrypted");
+        sure(self.preader.with_encryption(self.reader.clone(), &self.key));
         if let Some(cb) = destination.index_cb.take() {
             destination.index_cb = Some(seal_index(self.key.clone(), cb));
         }
@@ -75,7 +76,7 @@ impl Stage {
             nonce: Some(part_nonce(upload_id, part_id)),
             ..Default::default()
         };
-        let reader = sio::encrypt_reader(ArcHashRead(self.reader.clone()), config).expect("the key of an object has the size the cipher takes");
+        let reader = sure(sio::encrypt_reader(ArcHashRead(self.reader.clone()), config));
         Chain::wrap(reader, self.reader.clone()).boxed()
     }
 
