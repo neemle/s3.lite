@@ -1,4 +1,5 @@
-use crate::erasure_server_pool_delete_all::copies_delete::{check_revision, history_of};
+use crate::erasure_server_pool_delete_all::copies_delete::{check_revision, delete_all_refuses, history_of};
+use crate::erasure_server_pool_delete_all::delete_all_writes::DeleteAllWrites;
 use crate::erasure_server_pool_delete_all::delete_all_budget_t::DeleteAllBudgetT;
 use crate::erasure_server_pool_delete_all::delete_all_purge::budget_spent;
 use crate::prelude::*;
@@ -56,4 +57,19 @@ fn a_purge_has_spent_its_budget_by_the_number_of_versions_it_removed_or_by_the_t
     assert!(!budget_spent(2, Duration::from_secs(59), &budget));
     assert!(budget_spent(3, Duration::from_secs(1), &budget), "the versions are used up");
     assert!(budget_spent(1, Duration::from_secs(60), &budget), "the time is used up");
+}
+
+#[test]
+fn a_revision_is_refused_by_its_tier_or_by_its_lock_and_is_recorded_when_the_batch_authorizes_the_writes() {
+    let ctx = Ctx::background();
+    let tiered = FileInfo { version_id: "v1".to_string(), transition_status: "complete".to_string(), ..Default::default() };
+    assert!(delete_all_refuses(&ctx, "bucket", "object", &tiered, false).is_err(), "transitioned");
+    let plain = FileInfo { version_id: "v1".to_string(), ..Default::default() };
+    assert!(delete_all_refuses(&ctx, "bucket", "object", &plain, true).is_ok(), "no retention on the revision");
+
+    let ids = approved(&["v1"]);
+    let check = DeleteAllCheck { ctx: &ctx, object: ObjectRef::new("bucket", "object"), ids: &ids, lock_enabled: false };
+    let mut writes = Some(DeleteAllWrites { bucket: "bucket".to_string(), name: "object".to_string(), seen: HashSet::new(), versions: Vec::new() });
+    check_revision(check, &plain, &mut writes).expect("an approved revision");
+    assert_eq!(writes.expect("the writes").versions.len(), 1, "the revision is recorded for the authorization");
 }

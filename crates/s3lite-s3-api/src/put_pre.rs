@@ -9,6 +9,7 @@ use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
 use s3lite_services::cmd::{canonicalize_e_tag, is_replica_trusted, older_than, decrypt_object_info};
 use s3lite_services::internal::crypto::Type as _;
+use s3lite_services::internal::logger;
 use s3lite_services::internal::{crypto, http as xhttp};
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::ERR_PRECONDITION_FAILED;
@@ -39,7 +40,10 @@ pub(crate) async fn check(config: HostPorts<'static>, ctx: &Ctx, head: &ReqHead,
     {
         return Some(from_err(ctx, &error));
     }
-    refusal(ctx, head, &oi, options)
+    refusal(ctx, head, &oi, options).map(|mut error| {
+        error.set_request_id(logger::request_info(ctx).request_id.clone());
+        error
+    })
 }
 
 fn refusal(ctx: &Ctx, head: &ReqHead, oi: &ObjectInfo, options: &ObjectOptions) -> Option<S3Error> {

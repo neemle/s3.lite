@@ -14,10 +14,6 @@ pub struct LocalPeerS3Client {
 }
 
 impl LocalPeerS3Client {
-pub fn get_host(&self) -> String {
-        self.node.host.clone()
-    }
-
 pub fn set_pools(&self, pools: Vec<i64>) {
         *self.pools.lock() = pools;
     }
@@ -63,9 +59,6 @@ impl PeerS3Client for LocalPeerS3Client {
     }
     async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         LocalPeerS3Client::delete_bucket(self, ctx, bucket, options).await
-    }
-    fn get_host(&self) -> String {
-        LocalPeerS3Client::get_host(self)
     }
     fn set_pools(&self, pools: Vec<i64>) {
         LocalPeerS3Client::set_pools(self, pools)

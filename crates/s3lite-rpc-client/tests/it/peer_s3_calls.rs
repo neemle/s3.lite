@@ -100,7 +100,6 @@ async fn the_cluster_layer_calls_a_peer_through_the_trait_and_gets_typed_errors(
     failing.store(true, Ordering::SeqCst);
     assert_bucket_calls_fail(&*client, &ctx, heal).await;
 
-    assert_eq!(client.get_host(), "peer-1:9000");
     assert!(client.get_pools().is_empty());
     client.set_pools(vec![2, 0]);
     assert_eq!(client.get_pools(), vec![2, 0]);

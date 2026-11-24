@@ -39,9 +39,6 @@ impl ErasureServerPoolsPoolRebalance1 for ErasureServerPools {
     }
 
     async fn rebalance_buckets(self: &Arc<Self>, ctx: &Ctx, pool_idx: usize) -> Result<()> {
-        if ctx.is_cancelled() {
-            return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
-        }
         let (done_ch, done_rx) = tokio::sync::mpsc::channel::<Option<Error>>(1);
         // defer xioutil.SafeClose(doneCh) -- sender dropped when this function returns
 
@@ -61,10 +58,6 @@ impl ErasureServerPoolsPoolRebalance1 for ErasureServerPools {
         rebalance_log_event(ctx, format!("Pool {} rebalancing is started", pool_idx + 1), &[]);
 
         loop {
-            if ctx.is_cancelled() {
-                return Err(canceled());
-            }
-
             let (bucket, found) = self.next_rebal_bucket(pool_idx);
             if !found {
                 // no more buckets to rebalance or target free_space/capacity reached

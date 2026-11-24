@@ -3,10 +3,10 @@
  "crate": "s3lite-scanner",
  "gate": null,
  "lines": {
-  "covered": 1232,
+  "covered": 1243,
   "total": 1317,
-  "percent": 93.5459,
-  "uncovered": 85
+  "percent": 94.3812,
+  "uncovered": 74
  },
  "functions": {
   "covered": 173,
@@ -15,16 +15,16 @@
   "uncovered": 7
  },
  "regions": {
-  "covered": 1705,
+  "covered": 1732,
   "total": 1873,
-  "percent": 91.0304,
-  "uncovered": 168
+  "percent": 92.472,
+  "uncovered": 141
  },
  "branches": {
-  "covered": 269,
+  "covered": 279,
   "total": 347,
-  "percent": 77.5216,
-  "uncovered": 78
+  "percent": 80.4035,
+  "uncovered": 68
  },
  "files": {
   "crates/s3lite-scanner/src/data_scanner/abandoned_healer.rs": {
@@ -136,16 +136,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-scanner/src/xl_storage.rs": {
-   "lines": [149, 178],
+   "lines": [160, 178],
    "functions": [20, 22],
-   "regions": [232, 295],
-   "branches": [33, 56]
+   "regions": [259, 295],
+   "branches": [43, 56]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 10,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests, union run of group A)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }

@@ -38,6 +38,12 @@ pub(crate) async fn capture(req: hyper::Request<Body>, boundary: &str) -> hyper:
     hyper::Request::from_parts(parts, StreamBody::new(replay).boxed_unsync())
 }
 
+/// Whether a text field of the captured form holds a control character: no field of a form takes one, and the message of the policy
+/// check that echoes it would be an XML document that cannot be written.
+pub(crate) fn has_control_character(req: &hyper::Request<ReplayBody>) -> bool {
+    req.extensions().get::<FormFields>().is_some_and(|form| form.0.values().any(|value| value.chars().any(|character| character.is_control() && character != '\t')))
+}
+
 /// The frames read until the header of the first file part is complete (or the limit / the end), and their data.
 async fn read_head(body: &mut Body) -> (Vec<Frame<Bytes>>, Bytes) {
     let (mut frames, mut head) = (Vec::new(), BytesMut::new());

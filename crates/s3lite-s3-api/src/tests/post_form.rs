@@ -67,7 +67,8 @@ fn a_form_with_a_field_the_write_cannot_take_is_refused() {
             }
         })
         .await;
-        assert!(!bad_value.status.is_success(), "{}", bad_value.shown());
+        assert_eq!(bad_value.error_code(), "MalformedPOSTRequest", "{}", bad_value.shown());
+        assert_eq!(bad_value.status, StatusCode::BAD_REQUEST, "{}", bad_value.shown());
         // a field that cannot be the name of a header
         let bad_name = post(gw, &name, "us-east-1", "bad-name", &[("x-amz-meta-b\u{e9}d name", "x")], |_| {}).await;
         assert!(bad_name.status.is_client_error() || bad_name.status.is_success(), "{}", bad_name.shown());
