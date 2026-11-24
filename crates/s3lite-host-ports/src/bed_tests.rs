@@ -64,3 +64,25 @@ fn a_slot_hands_out_the_concrete_service_it_was_given_and_panics_when_it_has_non
     let _ = slot.concrete::<Thing>();
     assert!(slot.concrete_now::<Thing>().is_some());
 }
+
+#[test]
+fn the_region_of_the_ports_is_the_region_of_the_site_and_a_directory_tells_its_path() {
+    let bed = HostBed::new();
+    bed.site.set(s3lite_config::internal::config::Site { name: "site-a".to_string(), region: "eu-west-1".to_string() });
+    assert_eq!(bed.ports().region(), "eu-west-1");
+    assert_eq!(crate::ConfigDir { path: "/etc/s3lite".to_string() }.get_value(), "/etc/s3lite");
+}
+
+#[test]
+fn the_kms_slot_answers_none_until_a_kms_is_installed() {
+    use crate::KmsAccess;
+    assert!(HostBed::new().kms.kms().is_none());
+}
+
+#[test]
+fn a_hub_is_reached_as_any_and_as_an_arc_of_any() {
+    use crate::HubAny;
+    let thing = std::sync::Arc::new(Thing);
+    assert!(thing.hub_as_any().is::<Thing>());
+    assert!(thing.hub_into_any_arc().downcast::<Thing>().is_ok());
+}

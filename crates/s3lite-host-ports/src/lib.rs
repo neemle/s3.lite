@@ -32,3 +32,6 @@ pub use replication_pool_opts::*;
 
 #[cfg(test)]
 mod bed_tests;
+
+#[cfg(test)]
+mod api_config_tests;
