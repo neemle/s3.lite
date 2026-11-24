@@ -181,7 +181,7 @@ impl IAMSys {
         }
         let iam_store = self.store();
         let existence = match iam_store.iam_storage_api.as_any().downcast_ref::<IAMObjectStore>() {
-            Some(object_store) => check_config(ctx, object_store.obj_api.as_ref().unwrap().as_ref(), &get_policy_doc_path(policy_name)).await,
+            Some(object_store) => check_config(ctx, object_store.obj_api.as_ref().unwrap(), &get_policy_doc_path(policy_name)).await,
             None => {
                 let mut revision = IamRevision::default();
                 iam_store.load_iam_config(ctx, &mut revision, &get_policy_doc_path(policy_name)).await

@@ -45,6 +45,7 @@ chrono = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["kms-faults"] }
 
 [lints]
 workspace = true

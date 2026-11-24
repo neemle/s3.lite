@@ -25,7 +25,7 @@ pub use constants::{
 pub use bucket_config::{
     apply_bucket_config, bucket_config_update_only, bucket_metadata_lock_held,
     bucket_targets_kms_context, compare_bucket_config_states, decrypt_bucket_metadata,
-    effective_bucket_versioning, encrypt_bucket_metadata, ensure_bucket_metadata_created,
+    adopt_bucket_created, effective_bucket_versioning, encrypt_bucket_metadata, ensure_bucket_metadata_created,
     get_bucket_quota_size, is_replicated_bucket_config, local_bucket_config_updated_at,
     new_bucket_config_state, new_bucket_metadata, parse_bucket_quota, read_bucket_metadata,
     replicated_bucket_config,

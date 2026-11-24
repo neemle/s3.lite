@@ -1,6 +1,6 @@
 //! The fake KMS of the testkit: it answers like the static-key KMS and fails the calls whose switch is on.
-#![cfg(feature = "services-server")]
-use s3lite_services::internal::kms::{CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
+#![cfg(feature = "kms-faults")]
+use s3lite_crypto::internal::kms::{CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
 use s3lite_testkit::kms_faults::{faulty_kms, KmsFaults};
 use std::sync::atomic::AtomicBool;
 

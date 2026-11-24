@@ -4,6 +4,7 @@ use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_types::reloc::readers::GetObjectReader;
 use crate::cmd::ObjectDeleter;
 use crate::cmd::ObjectIO;
+use crate::cmd::ConfigProbe;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::reloc::readers::PutObjReader;
@@ -38,6 +39,16 @@ impl<T: ObjectLayer + ?Sized> ObjectIO for T {
 }
 
 
+
+#[async_trait::async_trait]
+impl<T: ObjectLayer + ?Sized> ConfigProbe for T {
+    fn probe_sys_dirs(&self) -> &SysDirs {
+        ObjectLayer::sys_dirs(self)
+    }
+    async fn probe_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        ObjectLayer::get_object_info(self, ctx, bucket, object, options).await
+    }
+}
 
 #[async_trait::async_trait]
 impl<T: ObjectLayer + ?Sized> ObjectDeleter for T {

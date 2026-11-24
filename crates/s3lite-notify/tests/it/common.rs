@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
-pub use crate::env_guard::{clean, env_with, Env};
+pub use crate::env_guard::{clean, Env};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

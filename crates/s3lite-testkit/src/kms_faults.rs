@@ -1,7 +1,7 @@
 //! A builtin KMS whose calls fail when a test says so: the error branches of everything that seals or opens a key (the tier
 //! configuration, the bucket configuration documents, the SSE paths of the object layers) are reached through one fake instead of one per crate.
 //! The KMS answers like the static-key KMS until the switch of a call is turned on; the switches are shared with the test.
-use s3lite_services::internal::kms::{self, Conn, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest, DEK, KMS};
+use s3lite_crypto::internal::kms::{self, Conn, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest, DEK, KMS};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

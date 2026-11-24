@@ -24,11 +24,11 @@ async fn a_config_object_is_saved_read_checked_and_deleted() {
     assert_eq!(read_config(&ctx, &objects, "test/one.json").await.unwrap(), b"{}");
     let (data, info) = read_config_with_metadata(&ctx, &objects, "test/one.json", ObjectOptions::default()).await.unwrap();
     assert_eq!((data.len(), info.size), (2, 2));
-    check_config(&ctx, &*objects, "test/one.json").await.expect("present");
+    check_config(&ctx, &objects, "test/one.json").await.expect("present");
 
     delete_config(&ctx, &objects, "test/one.json").await.expect("delete");
     assert!(config_object_missing(&read_config(&ctx, &objects, "test/one.json").await.unwrap_err()));
-    assert!(config_object_missing(&check_config(&ctx, &*objects, "test/one.json").await.unwrap_err()));
+    assert!(config_object_missing(&check_config(&ctx, &objects, "test/one.json").await.unwrap_err()));
     delete_config(&ctx, &objects, "test/one.json").await.expect("deleting what is not there is not an error");
 }
 

@@ -1,8 +1,8 @@
 //! The documents of the configuration store and of the bucket metadata, over one scripted store that every test of this file reuses.
 use async_trait::async_trait;
 use s3lite_bucket_types::{
-    BUCKET_QUOTA_CONFIG_FILE, BUCKET_VERSIONING_CONFIG, BucketObjectLockQueries, ObjectDeleter, ObjectIO, apply_bucket_config, bucket_config_payload,
-    check_object_locked_for_overwrite, delete_config, read_config, replicated_bucket_config, save_config,
+    BUCKET_QUOTA_CONFIG_FILE, BUCKET_VERSIONING_CONFIG, BucketObjectLockQueries, ObjectDeleter, ObjectIO, ConfigProbe, adopt_bucket_created, apply_bucket_config,
+    bucket_config_payload, check_config, check_object_locked_for_overwrite, delete_config, read_config, replicated_bucket_config, save_config,
 };
 use s3lite_bucket_types::new_bucket_metadata;
 use s3lite_ctx::Ctx;
@@ -10,7 +10,7 @@ use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::{ObjectInfo, ObjectNotFound};
+use s3lite_types::cmd::{ObjectExistsAsDirectory, ObjectInfo, ObjectNotFound};
 use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
 use std::io::ErrorKind;
 use std::pin::Pin;
@@ -24,6 +24,7 @@ enum Read {
     Missing,
     Fails,
     BrokenBody,
+    ExistsAsDirectory,
 }
 
 struct BrokenBody;
@@ -40,11 +41,13 @@ struct Store {
     read: Read,
     write_fails: bool,
     delete_fails: bool,
+    /// The delete answers that there is no such configuration.
+    delete_finds_nothing: bool,
 }
 
 impl Store {
     fn new(read: Read) -> Store {
-        Store { dirs: SysDirs::standard(), read, write_fails: false, delete_fails: false }
+        Store { dirs: SysDirs::standard(), read, write_fails: false, delete_fails: false, delete_finds_nothing: false }
     }
 }
 
@@ -59,6 +62,7 @@ impl ObjectIO for Store {
             Read::BrokenBody => Box::new(BrokenBody),
             Read::Missing => return Err(ObjectNotFound { bucket: object.bucket.to_string(), object: object.object.to_string(), ..Default::default() }.into()),
             Read::Fails => return Err(anyhow::anyhow!("the drives do not answer")),
+            Read::ExistsAsDirectory => return Err(ObjectExistsAsDirectory { bucket: object.bucket.to_string(), object: object.object.to_string(), ..Default::default() }.into()),
         };
         Ok(GetObjectReader { reader, obj_info: ObjectInfo::default(), clean_up_fns: Vec::new(), once: std::sync::Once::new() })
     }
@@ -68,11 +72,28 @@ impl ObjectIO for Store {
 }
 
 #[async_trait]
+impl ConfigProbe for Store {
+    fn probe_sys_dirs(&self) -> &SysDirs {
+        &self.dirs
+    }
+    async fn probe_object_info(&self, _: &Ctx, bucket: &str, object: &str, _: ObjectOptions) -> anyhow::Result<ObjectInfo> {
+        match &self.read {
+            Read::Missing => Err(ObjectNotFound { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into()),
+            Read::Fails => Err(anyhow::anyhow!("the drives do not answer")),
+            _ => Ok(ObjectInfo::default()),
+        }
+    }
+}
+
+#[async_trait]
 impl ObjectDeleter for Store {
     fn store_sys_dirs(&self) -> &SysDirs {
         &self.dirs
     }
     async fn delete_object(&self, _: &Ctx, _: &str, _: &str, _: ObjectOptions) -> anyhow::Result<ObjectInfo> {
+        if self.delete_finds_nothing {
+            return Err(s3lite_etcd::cmd::ConfigError::NotFound.into());
+        }
         if self.delete_fails { Err(anyhow::anyhow!("the delete fails")) } else { Ok(ObjectInfo::default()) }
     }
 }
@@ -163,5 +184,88 @@ mod metadata_encryption {
         let (plain, metadata) = encrypt_bucket_metadata(bed.ports(), bed.ports(), "b", b"the document", kms::Context::default()).await.unwrap();
         assert_eq!((plain.as_slice(), metadata.is_empty()), (b"the document".as_slice(), true));
         assert!(decrypt_bucket_metadata(bed.ports(), b"sealed", "b", &HashMap::new(), kms::Context::default()).await.is_err());
+    }
+}
+
+#[tokio::test]
+async fn a_configuration_is_checked_for_what_the_store_says_of_it() {
+    let ctx = Ctx::background();
+    check_config(&ctx, &Store::new(Read::Body(b"x".to_vec())), "f").await.unwrap();
+    let missing = check_config(&ctx, &Store::new(Read::Missing), "f").await.unwrap_err();
+    assert!(s3lite_errkit::has(&missing, &s3lite_etcd::cmd::ConfigError::NotFound), "an absent object is an absent configuration");
+    let failing = check_config(&ctx, &Store::new(Read::Fails), "f").await.unwrap_err();
+    assert!(failing.to_string().contains("do not answer") && !s3lite_errkit::has(&failing, &s3lite_etcd::cmd::ConfigError::NotFound));
+}
+
+#[test]
+fn the_creation_time_of_a_bucket_is_adopted_when_the_object_layer_knows_it() {
+    let mut metadata = new_bucket_metadata("b");
+    let known = s3lite_types::cmd::BucketInfo { created: Timestamp::from_secs_nanos(1000, 0), ..Default::default() };
+    adopt_bucket_created(&mut metadata, Ok(known)).unwrap();
+    assert_eq!(metadata.created, Timestamp::from_secs_nanos(1000, 0));
+    let mut other = new_bucket_metadata("b");
+    let unknown = adopt_bucket_created(&mut other, Ok(s3lite_types::cmd::BucketInfo::default())).unwrap_err();
+    assert!(unknown.to_string().contains("creation time is unknown") && other.created.is_zero());
+    assert!(adopt_bucket_created(&mut other, Err(anyhow::anyhow!("the layer fails"))).unwrap_err().to_string().contains("layer fails"));
+}
+
+mod legacy_files {
+    use super::{Read, Store};
+    use s3lite_bucket_types::new_bucket_metadata;
+    use s3lite_ctx::Ctx;
+    use s3lite_host_ports::HostBed;
+
+    #[tokio::test]
+    async fn the_legacy_files_are_read_one_by_one_and_what_is_not_there_is_skipped() {
+        let ctx = Ctx::background();
+        let mut metadata = new_bucket_metadata("b");
+        let found = metadata.get_all_legacy_configs(&ctx, &Store::new(Read::Body(b"document".to_vec()))).await.unwrap();
+        assert!(!found.is_empty() && found.values().all(|document| document == b"document"));
+        for nothing in [Read::Missing, Read::ExistsAsDirectory] {
+            assert!(metadata.get_all_legacy_configs(&ctx, &Store::new(nothing)).await.unwrap().is_empty());
+        }
+        let error = metadata.get_all_legacy_configs(&ctx, &Store::new(Read::Fails)).await.unwrap_err();
+        assert!(error.to_string().contains("do not answer"), "{error:#}");
+    }
+
+    #[tokio::test]
+    async fn the_legacy_files_are_deleted_after_the_new_document_is_saved() {
+        let ctx = Ctx::background();
+        let bed = HostBed::new();
+        let configs = std::collections::HashMap::from([("policy.json".to_string(), b"{}".to_vec())]);
+        let mut metadata = new_bucket_metadata("b");
+        metadata.convert_legacy_configs(bed.ports(), &ctx, &Store::new(Read::Missing), &configs).await.unwrap();
+        // a file that cannot be deleted is logged and the conversion goes on; one that is gone already is no matter
+        let stuck = Store { delete_fails: true, ..Store::new(Read::Missing) };
+        new_bucket_metadata("b").convert_legacy_configs(bed.ports(), &ctx, &stuck, &configs).await.unwrap();
+        let gone = Store { delete_finds_nothing: true, ..Store::new(Read::Missing) };
+        new_bucket_metadata("b").convert_legacy_configs(bed.ports(), &ctx, &gone, &configs).await.unwrap();
+        let refused = Store { write_fails: true, ..Store::new(Read::Missing) };
+        let error = new_bucket_metadata("b").convert_legacy_configs(bed.ports(), &ctx, &refused, &configs).await.unwrap_err();
+        assert!(error.to_string().contains("write fails"), "{error:#}");
+    }
+}
+
+mod kms_that_fails {
+    use super::{Read, Store};
+    use s3lite_bucket_types::{bucket_targets_kms_context, encrypt_bucket_metadata, new_bucket_metadata};
+    use s3lite_ctx::Ctx;
+    use s3lite_host_ports::HostBed;
+    use s3lite_testkit::kms_faults::{KmsFaults, faulty_kms};
+
+    #[tokio::test]
+    async fn a_kms_that_cannot_make_a_key_seals_nothing_and_leaves_the_targets_as_they_are() {
+        let bed = HostBed::new();
+        let (kms, faults) = faulty_kms("my-key").unwrap();
+        bed.kms.svc_set(Some(kms));
+        KmsFaults::set(&faults.generate_key, true);
+        let sealed = encrypt_bucket_metadata(bed.ports(), bed.ports(), "b", b"document", bucket_targets_kms_context("b")).await;
+        assert!(format!("{:#}", sealed.unwrap_err()).contains("kms fault"));
+        let mut metadata = new_bucket_metadata("b");
+        metadata.bucket_targets_config_json = b"[]".to_vec();
+        assert!(metadata.targets_need_encryption(bed.ports()));
+        let error = metadata.migrate_target_config(bed.ports(), &Ctx::background(), &Store::new(Read::Missing)).await.unwrap_err();
+        assert!(format!("{error:#}").contains("kms fault"), "{error:#}");
+        assert_eq!(metadata.bucket_targets_config_json, b"[]", "the targets stay as they were");
     }
 }

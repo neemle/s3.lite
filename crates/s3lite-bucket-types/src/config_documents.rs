@@ -1,6 +1,5 @@
 //! Items lowered out of `cmd/config_common` so that the crates form a DAG (services split, phase A).
 
-use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::object::ObjectRef;
 use std::sync::Arc;
 use s3lite_etcd::cmd::ConfigError;
@@ -49,6 +48,17 @@ pub async fn read_config(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str) -> 
     Ok(buffer)
 }
 
+/// What a check of a configuration asks of the store: the information of an object.
+#[async_trait::async_trait]
+pub trait ConfigProbe: Send + Sync {
+    fn probe_sys_dirs(&self) -> &SysDirs;
+    async fn probe_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo>;
+}
+
+/// What the loading, the conversion and the saving of the bucket metadata ask of the store: reads and writes of documents and their deletion.
+pub trait ConfigStore: ObjectIO + ObjectDeleter {}
+impl<T: ObjectIO + ObjectDeleter + ?Sized> ConfigStore for T {}
+
 #[async_trait::async_trait]
 pub trait ObjectDeleter: Send + Sync {
     fn store_sys_dirs(&self) -> &SysDirs;
@@ -78,8 +88,8 @@ pub async fn save_config(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, dat
     save_config_with_opts(ctx, store, config_file, data, ObjectOptions { max_parity: true, ..Default::default() }).await
 }
 
-pub async fn check_config(ctx: &Ctx, obj_api: &dyn ObjectLayer, config_file: &str) -> Result<()> {
-    if let Err(err) = obj_api.get_object_info(ctx, obj_api.sys_dirs().meta(), config_file, ObjectOptions::default()).await {
+pub async fn check_config(ctx: &Ctx, obj_api: &dyn ConfigProbe, config_file: &str) -> Result<()> {
+    if let Err(err) = obj_api.probe_object_info(ctx, obj_api.probe_sys_dirs().meta(), config_file, ObjectOptions::default()).await {
         // Treat object not found as config not found.
         if is_err_object_not_found(&err) {
             return Err(anyhow::Error::new(ConfigError::NotFound));

@@ -83,7 +83,7 @@ which = { workspace = true }
 dashmap = { workspace = true }
 s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-msgp = { path = "../s3lite-msgp" }
-s3lite-testkit = { path = "../s3lite-testkit", features = ["scripted-http", "site-pair", "ldap-server", "oidc-provider"] }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["scripted-http", "site-pair", "ldap-server", "oidc-provider", "kms-faults"] }
 md-5 = { workspace = true }
 percent-encoding = { workspace = true }
 

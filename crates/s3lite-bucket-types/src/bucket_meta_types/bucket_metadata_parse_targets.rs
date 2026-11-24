@@ -9,10 +9,9 @@ use crate::cmd::{
     BUCKET_LIFECYCLE_CONFIG, BUCKET_NOTIFICATION_CONFIG, BUCKET_POLICY_CONFIG,
     BUCKET_QUOTA_CONFIG_FILE, BUCKET_REPLICATION_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
     BUCKET_TARGETS_FILE, OBJECT_LOCK_CONFIG,
-    delete_config, internal_log_if, parse_bucket_target_config, read_config_with_metadata, save_config,
+    ConfigStore, ObjectIO, delete_config, internal_log_if, parse_bucket_target_config, read_config_with_metadata, save_config,
 };
 use anyhow::{Result, anyhow};
-use s3lite_ports::ports::object::ObjectLayer;
 use std::sync::Arc;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_etcd::cmd::ConfigError;
@@ -76,10 +75,9 @@ pub(super) fn parse_encryption_config(&mut self) -> Result<()> {
         let sse_config = bucketsse::parse_bucket_sse_config(self.encryption_config_xml.as_slice())?;
         // Rust builds before DOS-83 wrote the root element as <BucketSSEConfig>, which Go cannot load (rollback):
         // normalise the in-memory bytes so that the next metadata save writes <ServerSideEncryptionConfiguration>.
-        if self.encryption_config_xml.starts_with(b"<BucketSSEConfig")
-            && let Ok(fixed) = xml::marshal(&sse_config)
-        {
-            self.encryption_config_xml = fixed;
+        if self.encryption_config_xml.starts_with(b"<BucketSSEConfig") {
+            // (the document of a parsed configuration is written out again; a document that cannot be written stays as it is)
+            xml::marshal(&sse_config).into_iter().for_each(|fixed| self.encryption_config_xml = fixed);
         }
         self.sse_config = Some(Arc::new(sse_config));
         Ok(())
@@ -104,7 +102,7 @@ pub(super) fn parse_encryption_config(&mut self) -> Result<()> {
         !self.bucket_targets_config_json.is_empty() && host.kms.kms().is_some() && self.bucket_targets_config_meta_json.is_empty()
     }
 
-pub async fn get_all_legacy_configs(&mut self, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<HashMap<String, Vec<u8>>> {
+pub async fn get_all_legacy_configs(&mut self, ctx: &Ctx, object_api: &dyn ObjectIO) -> Result<HashMap<String, Vec<u8>>> {
         let mut configs: HashMap<String, Vec<u8>> = HashMap::with_capacity(LEGACY_CONFIG_FILES.len());
 
         // Handle migration from lockEnabled to newer format.
@@ -158,7 +156,7 @@ pub fn apply_legacy_configs(&mut self, configs: &HashMap<String, Vec<u8>>) {
         self.default_timestamps();
     }
 
-pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
+pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx, object_api: &dyn ConfigStore, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
         self.apply_legacy_configs(configs);
 
         self.save(config, ctx, object_api).await?;
@@ -199,7 +197,7 @@ pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx,
     }
 
 // Save config to supplied ObjectLayer api.
-    pub async fn save(&mut self, config: HostPorts<'_>, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn save(&mut self, config: HostPorts<'_>, ctx: &Ctx, api: &dyn ObjectIO) -> Result<()> {
         self.parse_all_configs(config).await?;
         if let Some(error) = &self.cors_config_err {
             return Err(error.error());
@@ -218,7 +216,7 @@ pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx,
     }
 
 // migrate config for remote targets by encrypting data if currently unencrypted and kms is configured.
-    pub async fn migrate_target_config(&mut self, host: HostPorts<'_>, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn migrate_target_config(&mut self, host: HostPorts<'_>, ctx: &Ctx, object_api: &dyn ObjectIO) -> Result<()> {
         // early return if no targets or already encrypted
         if !self.targets_need_encryption(host) {
             return Ok(());

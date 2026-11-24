@@ -24,7 +24,7 @@ pub mod drive_faults;
 #[cfg(feature = "services-server")]
 pub mod services_server;
 
-#[cfg(feature = "services-server")]
+#[cfg(feature = "kms-faults")]
 pub mod kms_faults;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};

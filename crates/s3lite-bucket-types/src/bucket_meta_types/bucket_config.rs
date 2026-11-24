@@ -1,7 +1,7 @@
 use s3lite_admin_types as admin_types;
 use s3lite_sio as sio;
 use s3lite_host_ports::host::HostPorts;
-use s3lite_types::cmd::{BucketOptions, rekey_metadata};
+use s3lite_types::cmd::{BucketInfo, BucketOptions, rekey_metadata};
 use crate::cmd::{
     BUCKET_POLICY_CONFIG,
     BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
@@ -194,7 +194,12 @@ pub fn bucket_metadata_lock_held(ctx: &Ctx, bucket: &str) -> bool {
 // applyBucketConfig runs under metadata.lock, on freshly loaded metadata. It
 // changes only the selected field; the caller persists once after all checks.
 pub fn apply_bucket_config(metadata: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: Timestamp) -> Result<bool> {
-    let data: Vec<u8> = data.as_ref().to_vec();
+    // (the work is not generic: the callers' types of the document do not make an instance each)
+    apply_bucket_config_bytes(metadata, file, data.as_ref(), at)
+}
+
+fn apply_bucket_config_bytes(metadata: &mut BucketMetadata, file: &str, data: &[u8], at: Timestamp) -> Result<bool> {
+    let data: Vec<u8> = data.to_vec();
     if bucket_config_update_only(file) && data.is_empty() {
         return Ok(false);
     }
@@ -225,12 +230,17 @@ pub async fn ensure_bucket_metadata_created(ctx: &Ctx, object: &dyn ObjectLayer,
     if !metadata.created.is_zero() {
         return Ok(());
     }
-    let info = object.get_bucket_info(ctx, &metadata.name, BucketOptions { no_metadata: true, ..Default::default() }).await?;
-    if info.created.is_zero() {
-        return Err(anyhow!("bucket metadata creation time is unknown"));
-    }
-    metadata.created = info.created;
-    Ok(())
+    let info = object.get_bucket_info(ctx, &metadata.name, BucketOptions { no_metadata: true, ..Default::default() }).await;
+    adopt_bucket_created(metadata, info)
+}
+
+/// The creation time of the bucket as the object layer told it: kept in the metadata, or the reason there is none.
+pub fn adopt_bucket_created(metadata: &mut BucketMetadata, info: Result<BucketInfo>) -> Result<()> {
+    info.and_then(|info| match info.created.is_zero() {
+        true => Err(anyhow!("bucket metadata creation time is unknown")),
+        false => Ok(info.created),
+    })
+    .map(|created| metadata.created = created)
 }
 
 // Callers that only need to know whether a file is under the contract must not
