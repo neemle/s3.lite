@@ -92,3 +92,4 @@ on_layouts!(buckets_on_pool_layouts, scenarios::buckets);
 on_layouts!(tier_history_on_pool_layouts, scenarios::tier_history);
 on_layouts!(metadata_copies_on_pool_layouts, scenarios::metadata_copies);
 on_layouts!(inputs_on_pool_layouts, scenarios::inputs);
+on_layouts!(walks_on_pool_layouts, scenarios::walks);

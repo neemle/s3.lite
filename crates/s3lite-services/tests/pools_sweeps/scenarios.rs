@@ -187,6 +187,37 @@ pub async fn inputs(cluster: &Cluster) {
     let _ = objects.delete_object(&ctx, BUCKET, "a", ObjectOptions { versioned: true, version_id: "not-a-uuid".to_string(), ..Default::default() }).await;
 }
 
+/// Walks of the bucket: a reader that goes away after the first entry, a canceled walk, a limit, a marker, latest versions only.
+pub async fn walks(cluster: &Cluster) {
+    use s3lite_ports::cmd::{BucketPrefix, WalkOptions};
+    let objects = cluster.objects();
+    let runs = [
+        (WalkOptions::default(), false, false),
+        (WalkOptions { latest_only: true, limit: 2, ..Default::default() }, false, false),
+        (WalkOptions { latest_only: true, marker: "a".to_string(), ..Default::default() }, false, false),
+        (WalkOptions::default(), true, false),
+        (WalkOptions::default(), false, true),
+    ];
+    for (options, drop_reader, cancel) in runs {
+        let ctx = Ctx::background();
+        if cancel {
+            ctx.cancel();
+        }
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        let walking = tokio::spawn({
+            let (objects, ctx) = (objects.clone(), ctx.clone());
+            async move { objects.walk(&ctx, BucketPrefix::new(BUCKET, ""), sender, options).await }
+        });
+        if drop_reader {
+            let _ = receiver.recv().await;
+            drop(receiver);
+        } else {
+            while receiver.recv().await.is_some() {}
+        }
+        let _ = walking.await;
+    }
+}
+
 pub async fn healing(cluster: &Cluster) {
     let (ctx, objects) = (Ctx::background(), cluster.objects());
     let _ = objects.heal_object(&ctx, ObjectRef::new(BUCKET, "a"), "", admin_types::HealOpts::default()).await;
@@ -227,6 +258,7 @@ sweep!(completed_uploads_survive_a_failing_drive_call_each, completed_uploads);
 sweep!(tier_history_survives_a_failing_drive_call_each, tier_history);
 sweep!(metadata_copies_survive_a_failing_drive_call_each, metadata_copies);
 sweep!(inputs_survive_a_failing_drive_call_each, inputs);
+sweep!(walks_survive_a_failing_drive_call_each, walks);
 sweep!(healing_survives_a_failing_drive_call_each, healing);
 sweep!(buckets_survive_a_failing_drive_call_each, buckets);
 
