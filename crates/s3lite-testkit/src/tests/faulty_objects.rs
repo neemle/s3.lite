@@ -31,6 +31,16 @@ pub struct FaultyObjects {
     pub(crate) hooks: parking_lot::Mutex<HashMap<&'static str, Arc<dyn Fn() + Send + Sync>>>,
     /// The error a failing method answers with instead of the injected one.
     pub(crate) errors: parking_lot::Mutex<HashMap<&'static str, Arc<dyn Fn() -> Error + Send + Sync>>>,
+    /// A scoped sweep runs: only the calls made inside the future of the call under test are counted (not those of background tasks, and not the switches).
+    pub(crate) scoped: std::sync::atomic::AtomicBool,
+}
+
+/// The names a method asks `injected` for beside its own: they switch a behavior of the call on and are no calls of the layer.
+const SWITCHES: [&str; 5] = ["get_object_n_info_volume", "reader_bogus_size", "walk_items", "walk_idle", "walk_detached"];
+
+tokio::task_local! {
+    /// Set around the call under test of a scoped sweep.
+    static UNDER_TEST: ();
 }
 
 #[async_trait]
@@ -337,7 +347,7 @@ impl FaultyObjects {
 /// Puts a faulty layer over the object layer of the server; the handlers see it from the next call on.
     pub fn install(app: &'static AppState) -> Arc<FaultyObjects> {
         let inner = app.infra.object_layer().unwrap_or_else(|| std::panic::panic_any("the server has an object layer"));
-        let faulty = Arc::new(FaultyObjects { inner, failing: parking_lot::Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX), pretend_buckets: std::sync::atomic::AtomicBool::new(false), failing_locks: std::sync::atomic::AtomicBool::new(false), hooks: parking_lot::Mutex::new(HashMap::new()), errors: parking_lot::Mutex::new(HashMap::new()) });
+        let faulty = Arc::new(FaultyObjects { inner, failing: parking_lot::Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX), pretend_buckets: std::sync::atomic::AtomicBool::new(false), failing_locks: std::sync::atomic::AtomicBool::new(false), hooks: parking_lot::Mutex::new(HashMap::new()), errors: parking_lot::Mutex::new(HashMap::new()), scoped: std::sync::atomic::AtomicBool::new(false) });
         *app.infra.objects.write() = Some(faulty.clone());
         faulty
     }
@@ -419,14 +429,32 @@ impl FaultyObjects {
         statuses
     }
 
+/// The same as `sweep_values_after`, but only the storage calls the future of the call itself makes are counted and failed: a background
+    /// task of the server that calls the storage meanwhile neither shifts the numbers nor takes the failure meant for the call.
+    pub async fn sweep_in_call_after<S, SetUp, F, Fut, R>(&self, set_up: S, call: F) -> Vec<R>
+    where
+        S: FnMut() -> SetUp,
+        SetUp: std::future::Future<Output = ()>,
+        F: FnMut() -> Fut,
+        Fut: std::future::Future<Output = R>,
+    {
+        self.scoped.store(true, Ordering::SeqCst);
+        let mut call = call;
+        let statuses = self.sweep_values_after(set_up, || UNDER_TEST.scope((), call())).await;
+        self.scoped.store(false, Ordering::SeqCst);
+        statuses
+    }
+
 pub(super) fn injected(&self, method: &'static str) -> Option<Error> {
         let hook = self.hooks.lock().get(method).cloned();
         if let Some(hook) = hook {
             hook();
         }
-        let call = self.calls.fetch_add(1, Ordering::SeqCst);
-        if call == self.nth.load(Ordering::SeqCst) {
-            return Some(anyhow!("injected failure of call {call}: {method}"));
+        if !self.scoped.load(Ordering::SeqCst) || (UNDER_TEST.try_with(|()| ()).is_ok() && !SWITCHES.contains(&method)) {
+            let call = self.calls.fetch_add(1, Ordering::SeqCst);
+            if call == self.nth.load(Ordering::SeqCst) {
+                return Some(anyhow!("injected failure of call {call}: {method}"));
+            }
         }
         let mut failing = self.failing.lock();
         let passes = failing.get_mut(method)?;

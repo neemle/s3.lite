@@ -26,7 +26,7 @@ impl StatusSweeps for FaultyObjects {
         F: FnMut() -> Fut,
         Fut: std::future::Future<Output = Reply>,
     {
-        self.sweep_values(call).await.into_iter().map(|reply| reply.status).collect()
+        self.sweep_in_call_after(|| async {}, call).await.into_iter().map(|reply| reply.status).collect()
     }
 
     async fn sweep_after<S, SetUp, F, Fut>(&self, set_up: S, call: F) -> Vec<u16>
@@ -36,6 +36,6 @@ impl StatusSweeps for FaultyObjects {
         F: FnMut() -> Fut,
         Fut: std::future::Future<Output = Reply>,
     {
-        self.sweep_values_after(set_up, call).await.into_iter().map(|reply| reply.status).collect()
+        self.sweep_in_call_after(set_up, call).await.into_iter().map(|reply| reply.status).collect()
     }
 }
