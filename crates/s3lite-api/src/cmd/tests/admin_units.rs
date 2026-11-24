@@ -186,6 +186,24 @@ async fn pump_stops_when_the_context_is_cancelled_and_when_the_client_is_gone() 
     pump(&output, &Ctx::background(), receiver, Duration::from_secs(60), |_| None).await;
 }
 
+#[tokio::test]
+async fn pump_stops_when_the_client_leaves_while_a_chunk_waits_for_room() {
+    let (output, body) = StreamOut::channel();
+    let (sender, receiver) = tokio::sync::mpsc::channel::<u8>(64);
+    for item in 0..40 {
+        sender.send(item).await.unwrap();
+    }
+    let writer = tokio::spawn(async move { pump(&output, &Ctx::background(), receiver, Duration::from_secs(60), |frame| match frame { Frame::Item(item) => Some(Bytes::from(vec![item])), Frame::Idle => None }).await });
+    // nobody reads: the writer fills the body and waits for room
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while body.len() < 16 {
+        assert!(std::time::Instant::now() < deadline, "the body fills up");
+        tokio::task::yield_now().await;
+    }
+    drop(body);
+    tokio::time::timeout(Duration::from_secs(30), writer).await.expect("the writer ends").unwrap();
+}
+
 #[tokio::test(start_paused = true)]
 async fn pump_writes_the_filler_of_an_idle_channel_and_stops_when_the_client_leaves() {
     let (output, mut body) = StreamOut::channel();
