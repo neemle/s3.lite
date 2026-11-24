@@ -171,11 +171,18 @@ async fn a_request_that_was_proxied_already_or_a_suspended_version_has_no_target
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_target_nobody_holds_is_passed_over() {
+async fn a_target_nobody_holds_is_passed_over_and_a_condition_that_fails_stops_the_read() {
     let replication = Replication::start("proxy-part-unheld").await;
     let app = replication.server.app;
     replication.remote.store("there", b"0123456789", &[]);
     let ctx = Ctx::background();
+    let failing: CheckPreconditionFn = std::sync::Arc::new(|_info: ObjectInfo| Box::pin(async { true }));
+    let conditional = ObjectOptions { check_precond_fn: Some(failing), ..Default::default() };
+    let targets = targets_for(&replication.server, "there").await;
+    let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "there", options: &conditional, targets: &targets };
+    let (reader, proxy, error) = proxy_get_to_replication_target(app.host_ports(), &app.repl, &request, None, ::http::HeaderMap::new()).await;
+    assert!(reader.is_none() && proxy.proxy && error.is_some(), "the object was found, and the condition of the request does not hold for it");
+
     let unheld = admin_types::BucketTargets { targets: vec![admin_types::BucketTarget { arn: "arn:minio:replication::unheld:dst".to_string(), ..Default::default() }], ..Default::default() };
     let options = ObjectOptions::default();
     let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "there", options: &options, targets: &unheld };

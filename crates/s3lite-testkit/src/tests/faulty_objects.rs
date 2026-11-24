@@ -155,6 +155,14 @@ impl ObjectLayer for FaultyObjects {
         if let Some(error) = self.injected("get_object_n_info") {
             return Err(error);
         }
+        if self.injected("reader_bogus_size").is_some() {
+            // the version is read, but what it says of its stored size cannot be told
+            let mut reader = ObjectLayer::get_object_n_info(&*self.inner, ctx, object, request, options).await?;
+            reader.obj_info.actual_size = None;
+            reader.obj_info.user_defined.insert(format!("{}compression", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX), "klauspost/compress/s2".to_string());
+            reader.obj_info.user_defined.insert(format!("{}actual-size", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX), "bogus".to_string());
+            return Ok(reader);
+        }
         ObjectLayer::get_object_n_info(&*self.inner, ctx, object, request, options).await
     }
     async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
