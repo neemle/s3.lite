@@ -16,6 +16,14 @@ async fn assert_ping_with_the_wrong_sequence_number_ends_the_mux(peer: &mut RawP
     peer.next(|message| message.op == OP_MUX_SERVER_MSG && message.mux_id == 3 && message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0)).await;
 }
 
+// input with the wrong sequence number ends the mux like input at all
+async fn assert_input_with_the_wrong_sequence_number_ends_the_mux(peer: &mut RawPeer) {
+    peer.connect_mux(5, HANDLER_TEST2, b"hold").await;
+    peer.next(|message| message.op == OP_ACK_MUX && message.mux_id == 5).await;
+    peer.send(Message { op: OP_MUX_CLIENT_MSG, mux_id: 5, seq: 9, ..Default::default() }).await;
+    peer.next(|message| message.op == OP_MUX_SERVER_MSG && message.mux_id == 5 && message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0)).await;
+}
+
 // a ping in sequence keeps the stream alive
 async fn assert_ping_in_sequence_keeps_the_stream_alive(peer: &mut RawPeer) {
     peer.connect_mux(4, HANDLER_TEST2, b"hold").await;
@@ -44,6 +52,7 @@ async fn a_stream_is_acknowledged_answers_and_ends_a_mux_that_sends_input_or_ski
     assert_stream_acknowledges_answers_and_ends(&mut peer).await;
     assert_input_on_a_stream_that_takes_none_is_refused(&mut peer, &mut canceled).await;
     assert_ping_with_the_wrong_sequence_number_ends_the_mux(&mut peer).await;
+    assert_input_with_the_wrong_sequence_number_ends_the_mux(&mut peer).await;
     assert_ping_in_sequence_keeps_the_stream_alive(&mut peer).await;
     assert_unblock_out_of_sequence_ends_the_mux(&mut peer).await;
     sut.stop();

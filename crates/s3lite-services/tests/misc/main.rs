@@ -14,6 +14,7 @@ mod site_resync_meta;
 mod sr_resync_metrics;
 mod sr_state;
 mod null_hubs;
+mod testkit_drives;
 mod tier_bed;
 mod tier_manager;
 mod veeam;

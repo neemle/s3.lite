@@ -12,10 +12,9 @@ use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
     authorize_bucket_request_with, authorize_request_with, authorize_request_with_existing_tags_with,
-    authorize_request_with_unread_tags, filter_storage_class, get_opts, is_replica_trusted, send_event_to, to_api_error,
+    authorize_request_with_unread_tags, filter_storage_class, get_opts, send_event_to, to_api_error,
     decrypt_object_info, ObjectInfoMetaCrypt,
 };
-use s3lite_services::internal::crypto::Type;
 use s3lite_types::reloc::api_shapes::MAX_PARTS_LIST;
 use s3lite_services::internal::{crypto, event};
 use s3lite_services::pkg::policy;
@@ -136,18 +135,15 @@ impl AttributesRead<'_> {
         from_api(api)
     }
 
-    /// Decryption of the info, the conditional headers, and the SSE-C key check (only a caller authorized to replicate the
-    /// object may read SSE-C attributes without presenting the customer key).
+    /// Decryption of the info (an SSE-C object is read by a caller that presents its key, or one authorized to replicate it) and
+    /// the conditional headers.
     async fn check_object(&self, object_info: &mut ObjectInfo, options: &ObjectOptions) -> S3Result<()> {
-        let (context, input) = (&self.context, self.input);
+        let context = &self.context;
         if let (_, Some(error)) = decrypt_object_info((context.state.host_ports(), &context.ctx), object_info, Some(&context.head)).await {
             return Err(context.fail(&error));
         }
         if let Some(verdict) = precond::verdict(context, object_info, options) {
             return Err(verdict);
-        }
-        if crypto::SSEC.is_encrypted(&object_info.user_defined) && !is_replica_trusted(&context.ctx) {
-            crypto::SSEC.unseal_object_key(&context.head.headers, &object_info.user_defined, &input.bucket, &input.key).map_err(|error| context.fail(&error))?;
         }
         Ok(())
     }

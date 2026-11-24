@@ -35,16 +35,8 @@ impl DataUsageInfoTiers for DataUsageInfo {
             });
         }
 
-        infos.sort_by(|left, right| {
-            // sort.Slice less(i, j) translated to an Ordering
-            if left.type_ == "internal" {
-                return std::cmp::Ordering::Less;
-            }
-            if right.type_ == "internal" {
-                return std::cmp::Ordering::Greater;
-            }
-            left.name.cmp(&right.name)
-        });
+        // The internal tier first, the others by name.
+        infos.sort_by(|left, right| (left.type_ != "internal", &left.name).cmp(&(right.type_ != "internal", &right.name)));
         infos
     }
 

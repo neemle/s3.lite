@@ -4,7 +4,7 @@ use anyhow::{Error, Result};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_types::cmd::{
     BucketLifecycleNotFound, BucketObjectLockConfigNotFound, BucketPolicyNotFound,
-    BucketRemoteTargetNotFound, BucketReplicationConfigNotFound, BucketSSEConfigNotFound,
+    BucketReplicationConfigNotFound, BucketSSEConfigNotFound,
     BucketTaggingNotFound,
 };
 use crate::cmd::{
@@ -217,9 +217,9 @@ impl BucketMetadataSys {
     // GetBucketTargetsConfig returns configured bucket targets for this bucket
     // The returned object may not be modified.
     pub async fn get_bucket_targets_config(&self, bucket: &str) -> Result<Arc<admin_types::BucketTargets>> {
-        let not_found = || Error::from(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() });
         let (metadata, reloaded) = self.present_config(&GLOBAL_CONTEXT, bucket).await?;
-        let config = metadata.bucket_target_config.clone().ok_or_else(not_found)?;
+        // (the metadata the system serves is parsed: it always holds the targets, none when nothing is stored)
+        let config = metadata.bucket_target_config.clone().unwrap_or_default();
         if reloaded {
             self.repl.bucket_target_sys.set(bucket, &metadata);
         }

@@ -1,4 +1,5 @@
 //! The bucket policy operations (Put, Get, Delete) and GetBucketPolicyStatus, step by step like the old handlers.
+use crate::sure::sure;
 use crate::cfg_common::api_error;
 use crate::ctx::Cx;
 use http::HeaderValue;
@@ -59,7 +60,7 @@ fn checked_policy(context: &Cx, bucket: &str, document: &str) -> S3Result<Vec<u8
         return Err(context.deny(ERR_POLICY_INVALID_VERSION));
     }
     // the policy was parsed a moment ago: it is written as JSON again
-    Ok(canonical_bucket_policy(&parsed).expect("a parsed policy is written as JSON").unwrap_or_default())
+    Ok(sure(canonical_bucket_policy(&parsed)).unwrap_or_default())
 }
 
 pub(crate) async fn delete_bucket_policy(
@@ -97,8 +98,8 @@ pub(crate) async fn get_bucket_policy(
         .await
         .map_err(|error| context.fail(&error))?;
     // a policy that was stored is written as JSON again
-    let data = canonical_bucket_policy(&config).expect("a stored policy is written as JSON").unwrap_or_default();
-    let document = String::from_utf8(data).expect("a policy in JSON is text");
+    let data = sure(canonical_bucket_policy(&config)).unwrap_or_default();
+    let document = sure(String::from_utf8(data));
     let mut response = S3Response::new(GetBucketPolicyOutput { policy: Some(document) });
     response.headers
         .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));

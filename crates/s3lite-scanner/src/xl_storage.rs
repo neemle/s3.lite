@@ -272,3 +272,7 @@ pub async fn xl_storage_ns_scanner(app: &'static AppState, drive: &Arc<XlStorage
     result
 }
 pub use s3lite_xl_storage::cmd::xl_storage::*;
+
+#[cfg(test)]
+#[path = "xl_storage_trace_tests.rs"]
+mod trace_tests;

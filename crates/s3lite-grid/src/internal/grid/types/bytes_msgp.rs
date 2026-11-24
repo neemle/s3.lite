@@ -68,14 +68,8 @@ pub fn new_url_values_with(values: HashMap<String, Vec<String>>) -> URLValues {
 // NewJSONPool returns a new JSONPool.
 pub fn new_json_pool<T: Default + Serialize + serde::de::DeserializeOwned>() -> Arc<JSONPool<T>> {
     let item = T::default();
-    let mut size = 128;
-    match serde_json::to_vec(&item) {
-        // NOTE: Go bug retained: `err != nil` then len(b) (b is empty on error).
-        Err(_) => {
-            size = 0;
-        }
-        Ok(_) => {}
-    }
+    // NOTE: Go bug retained: `err != nil` then len(b) (b is empty on error).
+    let size = serde_json::to_vec(&item).map_or(0, |_| 128);
     Arc::new(JSONPool {
         pool: PMutex::new(Vec::new()),
         empty_sz: size,
@@ -179,18 +173,30 @@ pub(crate) fn msgp_read_bytes_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
 // Hand written grid types delegate to their inherent msgp methods; every other
 // payload type goes through serde + rmp-serde (map encoded, like msgp structs).
 // ---------------------------------------------------------------------------
-pub fn rt_serde_marshal<T: Serialize>(value: &T, mut bytes: Vec<u8>) -> Result<Vec<u8>> {
-    let w = rmp_serde::to_vec_named(value)?;
-    bytes.extend_from_slice(&w);
-    Ok(bytes)
+pub fn rt_serde_marshal<T: Serialize>(value: &T, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    appended(rmp_serde::to_vec_named(value), bytes)
+}
+
+/// The bytes with what a serde encoding wrote behind them, or why it could not write.
+pub fn appended(encoded: std::result::Result<Vec<u8>, rmp_serde::encode::Error>, mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    encoded
+        .map(|written| {
+            bytes.extend_from_slice(&written);
+            bytes
+        })
+        .map_err(anyhow::Error::from)
 }
 
 pub fn rt_serde_unmarshal<'a, T: serde::de::DeserializeOwned>(value: &mut T, bytes: &'a [u8]) -> Result<&'a [u8]> {
     let mut de = rmp_serde::Deserializer::new(std::io::Cursor::new(bytes));
-    let nv: T = serde::Deserialize::deserialize(&mut de)?;
+    let decoded: std::result::Result<T, _> = serde::Deserialize::deserialize(&mut de);
     let pos = de.get_ref().position() as usize;
-    *value = nv;
-    Ok(&bytes[pos..])
+    decoded
+        .map(|nv| {
+            *value = nv;
+            &bytes[pos..]
+        })
+        .map_err(anyhow::Error::from)
 }
 
 pub fn rt_serde_size<T: Serialize>(value: &T) -> usize {
@@ -206,7 +212,7 @@ pub(super) fn msgp_skip_value(bytes: &[u8]) -> Result<&[u8]> {
     use serde::Deserialize;
     let mut rest = bytes;
     let mut de = rmp_serde::Deserializer::new(&mut rest);
-    serde::de::IgnoredAny::deserialize(&mut de).map_err(|error| anyhow!("msgp: {error}"))?;
+    let skipped = serde::de::IgnoredAny::deserialize(&mut de).map_err(|error| anyhow!("msgp: {error}"));
     drop(de);
-    Ok(rest)
+    skipped.map(|_| rest)
 }

@@ -134,12 +134,9 @@ impl Manager {
         let Some(err) = err.filter(|err| !peer_went_away(err)) else { return };
         grid_log_once_if(ctx, &err, remote_addr);
         let response = ConnectResp { id: *self.id.as_bytes(), accepted: false, rejected_reason: err.to_string() };
-        if let Ok(bytes) = response.marshal_msg(Vec::new()) {
-            let msg = Message { op: OP_CONNECT_RESPONSE, payload: Some(bytes), ..Default::default() };
-            if let Ok(bytes) = msg.marshal_msg(Vec::new()) {
-                let _ = wsutil::write_message(connection, ws::STATE_SERVER_SIDE, ws::OP_BINARY, bytes).await;
-            }
-        }
+        // (plain structs of integers and strings: they always encode)
+        let bytes = response.marshal_msg(Vec::new()).and_then(|bytes| Message { op: OP_CONNECT_RESPONSE, payload: Some(bytes), ..Default::default() }.marshal_msg(Vec::new())).unwrap_or_default();
+        let _ = wsutil::write_message(connection, ws::STATE_SERVER_SIDE, ws::OP_BINARY, bytes).await;
     }
 
 // IncomingConn will handle an incoming connection.

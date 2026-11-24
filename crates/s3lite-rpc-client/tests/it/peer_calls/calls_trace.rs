@@ -85,13 +85,21 @@ async fn the_rest_calls_of_a_peer_decode_gob_answers_and_report_failures() {
     let tasks = tokio::runtime::Handle::current().metrics();
     drop(client.get_replication_mrf(&ctx, "b").await.unwrap());
     // the reader finds the receiver gone at its first entry and ends: the tasks of the runtime stay as they are for a while
-    let (mut last, mut stable) = (tasks.num_alive_tasks(), 0);
-    while stable < 10 {
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        let now = tasks.num_alive_tasks();
-        stable = if now == last { stable + 1 } else { 0 };
-        last = now;
-    }
+    let quiet = async {
+        let (mut last, mut stable) = (tasks.num_alive_tasks(), 0);
+        while stable < 10 {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            let now = tasks.num_alive_tasks();
+            stable = if now == last { stable + 1 } else { 0 };
+            last = now;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), quiet).await.expect("the reader of the dropped receiver ends");
+    // the context ends while the reader waits for room (two entries, the channel holds one, nobody reads): the reader ends, closes the channel
+    let ended = gctx().child();
+    let mut entries = client.get_replication_mrf(&ended, "b").await.unwrap();
+    ended.cancel();
+    while tokio::time::timeout(Duration::from_secs(30), entries.recv()).await.expect("the channel is closed when the context ends").is_some() {}
     assert_eq!(client.string(), client.host.string());
     client.close().unwrap();
 }

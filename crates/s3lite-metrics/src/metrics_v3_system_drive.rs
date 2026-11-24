@@ -140,9 +140,8 @@ pub fn load_drive_metrics(ctx: &Ctx, metrics: &mut MetricValues, cache: &Metrics
         ];
 
         metrics.set_drive_basic_metrics(disk, &labels);
-        if let Some(dm) = drive_metrics.io_stats.get(&disk.drive_path) {
-            metrics.set_drive_io_stat_metrics(dm, &labels);
-        }
+        // (a drive that is not a device of its own has no counters)
+        drive_metrics.io_stats.get(&disk.drive_path).into_iter().for_each(|dm| metrics.set_drive_io_stat_metrics(dm, &labels));
         metrics.set_drive_api_metrics(disk, &labels);
     }
 

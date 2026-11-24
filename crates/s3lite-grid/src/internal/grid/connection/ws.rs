@@ -72,7 +72,7 @@ pub(crate) fn cipher(payload: &mut [u8], mask: [u8; 4], offset: usize) {
 
 // readLength decodes the payload length of a frame header from its 7-bit field (126/127 select the 16/64-bit forms);
 // a 64-bit length above MaxFrameLength (which includes every one with the top bit set) is refused.
-async fn read_length<R: tokio::io::AsyncRead + Unpin>(reader: &mut R, n7: u8) -> std::io::Result<i64> {
+async fn read_length(reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send), n7: u8) -> std::io::Result<i64> {
     match n7 {
         126 => {
             let mut buffer = [0u8; 2];
@@ -93,7 +93,7 @@ async fn read_length<R: tokio::io::AsyncRead + Unpin>(reader: &mut R, n7: u8) ->
 }
 
 // ReadHeader reads a frame header from r.
-pub async fn read_header<R: tokio::io::AsyncRead + Unpin>(reader: &mut R) -> std::io::Result<Header> {
+pub async fn read_header(reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send)) -> std::io::Result<Header> {
     let mut bytes = [0u8; 2];
     reader.read_exact(&mut bytes).await?;
     let mut header = Header { fin: bytes[0] & 0x80 != 0, rsv: (bytes[0] & 0x70) >> 4, op_code: OpCode(bytes[0] & 0x0f), masked: bytes[1] & 0x80 != 0, mask: [0; 4], length: 0 };
