@@ -235,10 +235,6 @@ pub fn annotate_err(&self, annotation: &str, error: Result<()>) -> Result<()> {
         error.map_err(|error| anyhow!("{}: {}: {}", self.site_name(), annotation, error))
     }
 
-pub fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, error: Result<()>) -> Result<()> {
-        error.map_err(|error| self.peer_failure(dst_peer, annotation, error))
-    }
-
 /// A failure of an action on a peer, annotated with the name of this site, the peer and the action.
     pub fn peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) -> anyhow::Error {
         anyhow!("{}->{}: {}: {}", self.site_name(), dst_peer, annotation, failure)

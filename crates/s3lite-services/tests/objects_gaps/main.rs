@@ -28,6 +28,7 @@ mod delete_lookup;
 mod delete_prefix;
 mod delete_protection;
 mod put_checksums;
+mod small_arms;
 mod history_drives;
 mod put_drives;
 mod stream_parts;

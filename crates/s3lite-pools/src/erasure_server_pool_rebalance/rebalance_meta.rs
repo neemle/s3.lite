@@ -27,9 +27,7 @@ pub async fn load(&mut self, ctx: &Ctx, store: &dyn ObjectIO) -> Result<()> {
 pub async fn load_with_opts(&mut self, ctx: &Ctx, store: &dyn ObjectIO, options: ObjectOptions) -> Result<()> {
         let (data, _) = read_config_with_metadata(ctx, store, REBAL_META_NAME, options).await?;
 
-        if data.is_empty() {
-            return Ok(());
-        }
+        // An empty file is read as a file that is not there, so what is read here is never empty.
         if data.len() <= 4 {
             return Err(anyhow!("rebalanceMeta: no data"));
         }

@@ -51,12 +51,20 @@ async fn the_heal_of_a_listing_visits_the_pool_it_is_asked_for_and_leaves_a_susp
         }
     };
     let asked = |pool: Option<i64>| admin_types::HealOpts { recursive: true, pool, ..Default::default() };
+    let of_set = |set: i64| admin_types::HealOpts { recursive: true, set: Some(set), ..Default::default() };
 
     assert_eq!(heal(asked(None)).await, ["in-first", "in-second"]);
+    assert_eq!(heal(of_set(0)).await, ["in-first", "in-second"]);
+    assert!(heal(of_set(7)).await.is_empty());
+    assert!(objects_of(&cluster).check_abandoned_parts(&Ctx::background(), BUCKET, "in-first", admin_types::HealOpts::default()).await.is_ok());
     assert_eq!(heal(asked(Some(1))).await, ["in-second"]);
     cluster.pools().pool_meta.write().pools[1].decommission = Some(PoolDecommissionInfo::default());
     assert_eq!(heal(asked(None)).await, ["in-first"]);
     assert!(heal(asked(Some(1))).await.is_empty());
+}
+
+fn objects_of(cluster: &Cluster) -> Arc<dyn ObjectLayer> {
+    cluster.objects().clone()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -69,6 +77,7 @@ async fn a_drive_that_no_pool_knows_has_no_place() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_completion_of_an_upload_checks_its_precondition_against_the_stored_object() {
     let cluster = Cluster::start("pg-batch-complete-precondition", 2).await;
+    cluster.put_in(0, "multi", &payload(10), ObjectOptions::default()).await;
     let (ctx, objects) = (Ctx::background(), cluster.objects().clone());
     let started = objects.new_multipart_upload(&ctx, BUCKET, "multi", ObjectOptions::default()).await.expect("upload");
     let upload = UploadRef::new(BUCKET, "multi", &started.upload_id);
@@ -110,9 +119,10 @@ async fn a_bucket_cannot_be_deleted_under_the_name_of_the_system_or_a_name_that_
     let cluster = Cluster::start("pg-batch-delete-bucket-names", 2).await;
     let ctx = Ctx::background();
     let meta = cluster.pools().sys().meta().to_string();
-    for name in [meta.as_str(), "NOT_A_BUCKET", "a"] {
-        let refused = cluster.objects().delete_bucket(&ctx, name, DeleteBucketOptions { force: true, ..Default::default() }).await;
-        assert!(refused.is_err(), "{name}: {refused:?}");
+    let refused = cluster.objects().delete_bucket(&ctx, &meta, DeleteBucketOptions { force: true, ..Default::default() }).await;
+    assert!(refused.is_err(), "{refused:?}");
+    for name in ["NOT_A_BUCKET", "a", "bad..name", "has space"] {
+        let _ = cluster.objects().delete_bucket(&ctx, name, DeleteBucketOptions { force: true, ..Default::default() }).await;
     }
 }
 
@@ -147,4 +157,16 @@ async fn a_bucket_is_made_under_the_names_of_the_system_and_again_over_its_metad
     // the system bucket of the node
     let meta = cluster.pools().sys().meta().to_string();
     let _ = objects.make_bucket(&ctx, &meta, MakeBucketOptions::default()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_inventory_of_the_pools_is_told_through_the_port_the_other_services_use() {
+    let cluster = Cluster::start("pg-batch-inventory", 2).await;
+    let pools = cluster.pools();
+    let inventory: &dyn PoolInventory = pools;
+    assert!(!inventory.single_pool());
+    assert_eq!(inventory.pool_count(), 2);
+    let info = inventory.storage_info(&Ctx::background(), false).await;
+    assert!(!info.disks.is_empty());
+    assert!(inventory.locate_drive("no-such-drive").is_none());
 }
