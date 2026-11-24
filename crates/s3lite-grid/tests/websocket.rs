@@ -76,7 +76,7 @@ fn a_rejected_upgrade_prints_its_reason() {
 }
 
 // A reader over an in-memory stream that holds `bytes`, with the header of its first frame read.
-async fn reader_over(bytes: &[u8]) -> (wsutil::Reader<'static, tokio::io::DuplexStream>, ws::Header) {
+async fn reader_over(bytes: &[u8]) -> (wsutil::Reader<'static>, ws::Header) {
     let (mut writer, source) = duplex(1 << 16);
     writer.write_all(bytes).await.unwrap();
     drop(writer);
@@ -158,6 +158,33 @@ async fn assert_a_close_ends_the_message() {
     assert!(reader.read_into(&mut buffer).await.is_err());
 }
 
+// a source that fails after the bytes it was given
+struct Broken;
+
+impl tokio::io::AsyncRead for Broken {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _context: &mut std::task::Context<'_>, _buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Err(std::io::Error::other("the connection is broken")))
+    }
+}
+
+// headers that are cut short, a control frame that is cut short or cannot be read
+async fn assert_cut_headers_and_control_frames_are_errors() {
+    for cut in [&[0x82u8, 126, 0][..], &[0x82, 127, 0, 0, 0], &[0x82, 0x81, 1, 2]] {
+        assert!(ws::read_header(&mut &*cut).await.is_err(), "{cut:?}");
+    }
+    let mut buffer = [0u8; 4];
+    let (mut reader, _header) = reader_over(&[0x02, 1, b'a', 0x89, 5, b'x']).await;
+    assert_eq!(reader.read_into(&mut buffer).await.unwrap(), 1);
+    assert!(reader.read_into(&mut buffer).await.is_err());
+    let source = tokio::io::AsyncReadExt::chain(&[0x02u8, 1, b'a', 0x89, 5][..], Broken);
+    let mut reader = wsutil::Reader::new(source, ws::STATE_CLIENT_SIDE, None);
+    let header = ws::read_header(&mut reader.source).await.unwrap();
+    reader.frame = Some(header);
+    reader.remain = header.length;
+    assert_eq!(reader.read_into(&mut buffer).await.unwrap(), 1);
+    assert!(reader.read_into(&mut buffer).await.unwrap_err().to_string().contains("broken"));
+}
+
 #[tokio::test]
 async fn the_frame_reader_reads_across_frames_discards_and_reports_the_end_of_a_message() {
     assert_a_message_is_read_across_frames().await;
@@ -167,6 +194,7 @@ async fn the_frame_reader_reads_across_frames_discards_and_reports_the_end_of_a_
     assert_a_cut_continuation_header_is_an_error().await;
     assert_a_ping_in_the_middle_of_a_message_is_answered().await;
     assert_a_close_ends_the_message().await;
+    assert_cut_headers_and_control_frames_are_errors().await;
 }
 
 #[tokio::test]

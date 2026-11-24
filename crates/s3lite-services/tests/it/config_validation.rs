@@ -88,3 +88,25 @@ async fn the_storage_class_cannot_be_checked_before_the_object_layer_exists() {
     let configuration = new_server_config();
     assert!(validate_config(app, &Ctx::background(), &configuration, "storage_class").await.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_provider_that_cannot_be_asked_and_a_target_that_cannot_be_reached_are_refused() {
+    let server = TestServer::start("config-unreachable").await;
+    let ctx = Ctx::background();
+    let openid = with_setting("identity_openid config_url=http://127.0.0.1:1/.well-known/openid-configuration client_id=a client_secret=b");
+    assert!(validate_config(server.app, &ctx, &openid, "identity_openid").await.is_err());
+    // a notification target is tried only when the request names it
+    let line = "notify_kafka:1 enable=on brokers=127.0.0.1:1 topic=events";
+    let kafka = with_setting(line);
+    validate_config(server.app, &ctx, &kafka, "notify_kafka").await.expect("a target nobody asked for is not tried");
+    let named = ctx.with_value(config::TargetsFromConfig(config::parse_config_target_id(&mut std::io::Cursor::new(line)).expect("the target of the line")));
+    assert!(validate_config(server.app, &named, &kafka, "notify_kafka").await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_authorization_plugin_that_answers_is_accepted_without_the_legacy_opa() {
+    let server = TestServer::start("config-plugin-answers").await;
+    let plugin = s3lite_testkit::scripted_http::Fake::start(|_| s3lite_testkit::scripted_http::Resp::ok()).await;
+    let configuration = with_setting(&format!("policy_plugin url=http://{}/authz", plugin.host()));
+    validate_config(server.app, &Ctx::background(), &configuration, "policy_plugin").await.expect("the plugin is there");
+}

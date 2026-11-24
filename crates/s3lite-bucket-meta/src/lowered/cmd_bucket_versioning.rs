@@ -17,15 +17,7 @@ pub struct BucketVersioningSys {
 impl BucketVersioningSys {
     /// Enabled enabled versioning?
     pub async fn enabled(&self, bucket: &str) -> bool {
-        let sys = self;
-        let vc = match sys.get_value(bucket).await {
-            Ok(vc) => vc,
-            Err(error) => {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-                // Go would nil-deref here if CriticalIf returned
-                unreachable!()
-            }
-        };
+        let vc = self.stored(bucket).await;
         vc.enabled()
     }
 
@@ -33,43 +25,33 @@ impl BucketVersioningSys {
     /// the given prefix doesn't match any excluded prefixes pattern. This is
     /// part of a s3.lite versioning configuration extension.
     pub async fn prefix_enabled(&self, bucket: &str, prefix: &str) -> bool {
-        let sys = self;
-        let vc = match sys.get_value(bucket).await {
-            Ok(vc) => vc,
-            Err(error) => {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-                unreachable!()
-            }
-        };
+        let vc = self.stored(bucket).await;
         vc.prefix_enabled(prefix)
     }
 
     /// Suspended suspended versioning?
     pub async fn suspended(&self, bucket: &str) -> bool {
-        let sys = self;
-        let vc = match sys.get_value(bucket).await {
-            Ok(vc) => vc,
-            Err(error) => {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-                unreachable!()
-            }
-        };
+        let vc = self.stored(bucket).await;
         vc.suspended()
     }
 
     /// PrefixSuspended returns true if the given prefix matches an excluded prefix
     /// pattern. This is part of a s3.lite versioning configuration extension.
     pub async fn prefix_suspended(&self, bucket: &str, prefix: &str) -> bool {
-        let sys = self;
-        let vc = match sys.get_value(bucket).await {
-            Ok(vc) => vc,
-            Err(error) => {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-                unreachable!()
-            }
-        };
+        let vc = self.stored(bucket).await;
 
         vc.prefix_suspended(prefix)
+    }
+
+    /// The configuration of a bucket; metadata that cannot be read is fatal.
+    async fn stored(&self, bucket: &str) -> versioning::Versioning {
+        match self.get_value(bucket).await {
+            Ok(vc) => vc,
+            Err(error) => {
+                logger::log_if(&GLOBAL_CONTEXT, "", Some(&error), &[]);
+                std::panic::panic_any(logger::ERR_CRITICAL)
+            }
+        }
     }
 
     /// Get returns stored bucket policy

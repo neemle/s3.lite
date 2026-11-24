@@ -2,5 +2,6 @@
 //! apply, the load at start and the refresh, and what it answers before the server is up.
 
 mod bucket_configuration;
+mod gaps;
 mod metadata_that;
 

@@ -66,7 +66,7 @@ pub use json_pool::JSONPool;
 pub use json::JSON;
 pub use no_payload::NoPayload;
 pub use array_of::ArrayOf;
-pub use array::Array;
+pub use array::{array_length, Array};
 pub use s3lite_urlkit::s3_escape as url_QueryEscape;
 pub use s3lite_urlkit::Values as url_Values;
 
