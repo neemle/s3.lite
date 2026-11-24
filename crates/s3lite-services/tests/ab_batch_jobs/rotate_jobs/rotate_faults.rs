@@ -2,7 +2,7 @@
 //! job runs, and a worker count that makes no sense.
 use crate::common::*;
 use crate::prelude::*;
-use crate::rotate_jobs::kms_rotation::{install_kms, job_of, put_encrypted, rotation, run};
+use crate::rotate_jobs::kms_rotation::{install_kms, job_of, put_encrypted, rotation};
 use s3lite_ctx::Ctx;
 use s3lite_testkit::drive_faults::Op;
 use s3lite_testkit::services_server::TestServer;

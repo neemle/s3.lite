@@ -169,3 +169,32 @@ fn the_names_of_the_errors_of_a_job_are_their_messages() {
     assert_eq!(lookup_style("off"), s3lite_services::s3_client::BUCKET_LOOKUP_DNS);
     assert_eq!(lookup_style("auto"), s3lite_services::s3_client::BUCKET_LOOKUP_AUTO);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_manifest_or_a_report_the_storage_says_is_not_there_is_no_such_job_and_a_replicate_job_is_checked_as_one() {
+    use s3lite_testkit::faulty_objects::FaultyObjects;
+    let server = TestServer::start("request-not-found").await;
+    server.make_bucket("bucket").await;
+    let ctx = Ctx::background();
+    let faulty = FaultyObjects::install(server.app);
+    let missing = || -> anyhow::Error { ObjectNotFound { bucket: "bucket".into(), object: "batch-jobs/ghost".into(), ..Default::default() }.into() };
+    for method in ["get_object_n_info", "get_object_info", "get_object"] {
+        faulty.fail_with(method, missing);
+    }
+    let mut request = BatchJobRequest::default();
+    assert!(s3lite_errkit::has(&request.load(&ctx, &*faulty, "batch-jobs/ghost").await.failure(), &BatchError::NoSuchJob));
+    let mut info = BatchJobInfo::default();
+    assert!(s3lite_errkit::has(&info.load_by_path(&ctx, &*faulty, "batch-jobs/reports/ghost/batch-expire.bin").await.failure(), &BatchError::NoSuchJob));
+    for method in ["get_object_n_info", "get_object_info", "get_object"] {
+        faulty.heal(method);
+    }
+
+    // the removal of a manifest that the storage says is gone is done
+    faulty.fail_with("delete_object", || ConfigError::NotFound.into());
+    expire_request("job-gone", "bucket").delete(&ctx, &*faulty).await.unwrap();
+    faulty.heal("delete_object");
+
+    // a job that replicates is checked by the section of its kind
+    let mut replicate = BatchJobRequest { id: "job-replicate".into(), replicate: Some(BatchJobReplicateV1 { api_version: "v1".into(), ..Default::default() }), ..Default::default() };
+    assert!(replicate.ensure_valid(server.app, &ctx, &*server.objects()).await.is_err());
+}
