@@ -7,8 +7,8 @@ use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 fn a_variable_that_may_differ_between_the_nodes_is_left_out_of_the_report() {
     let _environment = crate::pkg::env::lock_set_env();
     // the names are the process environment of this test alone (an override, never a change of the environment of the process)
-    crate::pkg::envname::override_var("S3LITE_OPTS", Some("private"));
-    crate::pkg::envname::override_var("S3LITE_KE_BOOT_PROBE", Some("probe"));
+    s3lite_kernel::pkg::envname::override_var("S3LITE_OPTS", Some("private"));
+    s3lite_kernel::pkg::envname::override_var("S3LITE_KE_BOOT_PROBE", Some("probe"));
     let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::standard(), MetaPrefix::Upstream);
     assert!(!report.srv_env.keys().any(|name| name.ends_with("_OPTS")), "{:?}", report.srv_env.keys());
     assert!(report.srv_env.keys().any(|name| name.ends_with("KE_BOOT_PROBE")), "a variable that is compared is reported");

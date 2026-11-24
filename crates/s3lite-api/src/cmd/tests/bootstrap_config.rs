@@ -50,7 +50,7 @@ fn environment_differences_are_listed_by_kind() {
 
 #[test]
 fn the_report_of_a_node_carries_its_endpoints_and_its_environment() {
-    crate::pkg::envname::override_var("S3LITE_KE_BOOT_PROBE", Some("probe"));
+    s3lite_kernel::pkg::envname::override_var("S3LITE_KE_BOOT_PROBE", Some("probe"));
     let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::new(LEGACY_SYS_DIR).unwrap(), MetaPrefix::Upstream);
     assert_eq!(report.n_endpoints, 0);
     assert!(report.cmd_lines.is_empty());
@@ -75,7 +75,7 @@ fn the_variables_that_may_differ_between_nodes_are_not_compared() {
 
 #[test]
 fn a_declared_checksum_is_reported_in_lower_case_and_a_bad_one_is_ignored() {
-    let declare = |value: Option<&str>| crate::pkg::envname::override_var(BOOTSTRAP_GO_CHECKSUM_ENV, value);
+    let declare = |value: Option<&str>| s3lite_kernel::pkg::envname::override_var(BOOTSTRAP_GO_CHECKSUM_ENV, value);
     declare(None);
     assert_eq!(declared_binary_checksum(), None);
     declare(Some("  "));

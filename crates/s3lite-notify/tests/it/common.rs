@@ -41,8 +41,14 @@ fn watch_the_lock(done: Arc<AtomicBool>) {
 
 impl Env {
     pub fn set(&mut self, key: &str, value: &str) {
-        // an override for the readers of the process, never a change of the environment of a process that runs threads
-        s3lite_kernel::pkg::envname::override_var(key, Some(value));
+        if of_the_family(key) {
+            // an override for the readers of the process, never a change of the environment of a process that runs threads
+            s3lite_kernel::pkg::envname::override_var(key, Some(value));
+        } else {
+            // a variable of a library (the TLS roots) is read by the library itself, from the process environment
+            // FIXME: Audit that the environment access only happens in single-threaded code.
+            unsafe { std::env::set_var(key, value) };
+        }
         self.keys.push(key.to_string());
     }
 }
@@ -51,9 +57,19 @@ impl Drop for Env {
     fn drop(&mut self) {
         self.done.store(true, Ordering::SeqCst);
         for k in &self.keys {
-            s3lite_kernel::pkg::envname::drop_override(k);
+            if of_the_family(k) {
+                s3lite_kernel::pkg::envname::drop_override(k);
+            } else {
+                // FIXME: Audit that the environment access only happens in single-threaded code.
+                unsafe { std::env::remove_var(k) };
+            }
         }
     }
+}
+
+/// The variables of the process that its own readers look up (the others belong to libraries).
+fn of_the_family(key: &str) -> bool {
+    ["S3LITE_", "MINIO_", "SILO_"].iter().any(|prefix| key.starts_with(prefix))
 }
 
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {

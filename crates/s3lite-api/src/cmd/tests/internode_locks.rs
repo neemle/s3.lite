@@ -62,7 +62,7 @@ fn unstarted_node() -> &'static AppState {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_that_has_not_started_checks_its_configuration_against_a_peer() {
-    crate::pkg::envname::override_var("S3LITE_KE_BOOT_PROBE", Some("probe"));
+    s3lite_kernel::pkg::envname::override_var("S3LITE_KE_BOOT_PROBE", Some("probe"));
     let rig = Rig::start("internode-bootstrap").await;
     let pools = pools_with(&rig);
     *rig.node.app.cells.rt.endpoints.write() = pools.clone();
