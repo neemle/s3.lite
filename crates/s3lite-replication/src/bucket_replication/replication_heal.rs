@@ -11,9 +11,14 @@ pub(super) struct ReplicationHeal {
     pub(super) retry_count: i32,
 }
 
+/// Whether the version is a delete: a delete marker, or a version that is purged.
+pub(super) fn is_delete(info: &ReplicateObjectInfo) -> bool {
+    info.delete_marker || !info.version_purge_status.empty()
+}
+
 impl ReplicationHeal {
     pub(super) async fn queue(&mut self) {
-        if self.info.delete_marker || !self.info.version_purge_status.empty() {
+        if is_delete(&self.info) {
             self.queue_delete().await;
         } else {
             self.queue_object().await;
