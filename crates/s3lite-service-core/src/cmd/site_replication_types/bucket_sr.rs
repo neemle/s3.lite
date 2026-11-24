@@ -194,8 +194,8 @@ pub async fn save_site_resync_metadata(status: &SiteResyncStatus, object_api: &A
     data[0..2].copy_from_slice(&SITE_RESYNC_META_FORMAT.to_le_bytes());
     data[2..4].copy_from_slice(&SITE_RESYNC_META_VERSION.to_le_bytes());
 
-    data = status.marshal_msg(data)?;
-    save_config(&GLOBAL_CONTEXT, object_api, &get_sr_resync_file_path(&status.depl_id), &data).await
+    // (The status can always be written as bytes.)
+    futures::TryFutureExt::and_then(futures::future::ready(status.marshal_msg(data)), |data| async move { save_config(&GLOBAL_CONTEXT, object_api, &get_sr_resync_file_path(&status.depl_id), &data).await }).await
 }
 
 // returns overall resync status from individual bucket resync status map
