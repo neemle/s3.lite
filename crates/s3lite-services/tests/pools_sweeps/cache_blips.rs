@@ -54,8 +54,18 @@ async fn a_listing_of_several_blocks_survives_drives_that_lose_calls() {
     use s3lite_testkit::drive_faults::Rule;
     let cluster = Cluster::start("blocks", 2).await;
     fill(&cluster, 6500).await;
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(900), async {
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(1500), async {
         read_pages(&cluster, None, 1500).await;
+        for op in [Op::ReadAll, Op::ReadXl, Op::ReadFile, Op::ReadFileStream, Op::WalkDir] {
+            for nth in [0usize, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12] {
+                for count in [4usize, 8] {
+                    cluster.faults.clear();
+                    cluster.faults.inject(Rule { drive: None, ..Rule::failing(op, 0) }.after(nth).times(count));
+                    read_pages(&cluster, None, 1500).await;
+                }
+            }
+        }
+        cluster.faults.clear();
         for op in [Op::ReadAll, Op::ReadFile, Op::ReadFileStream, Op::ReadXl] {
             for (nth, count, forget) in [(0usize, 4usize, false), (1, 4, false), (2, 4, false), (3, 4, false), (4, 8, false), (8, 2, false), (1, 100, false), (0, 100_000, false), (2, 100_000, true), (5, 100_000, false), (0, 8, true)] {
                 if forget {
