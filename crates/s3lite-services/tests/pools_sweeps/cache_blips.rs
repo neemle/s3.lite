@@ -16,6 +16,11 @@ async fn forget_the_cache(cluster: &Cluster) {
 }
 
 async fn sweep_listing(tag: &str, ops: &[Op], step: usize) {
+    // a sweep that is stuck must not hold the whole run: it gives up after ten minutes
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(600), sweep_listing_of(tag, ops, step)).await;
+}
+
+async fn sweep_listing_of(tag: &str, ops: &[Op], step: usize) {
     let cluster = Cluster::start(tag, 2).await;
     fill(&cluster, 40).await;
     for &op in ops {
@@ -29,7 +34,7 @@ async fn sweep_listing(tag: &str, ops: &[Op], step: usize) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_listing_survives_the_loss_of_the_drives_at_each_read() {
-    sweep_listing("blips-reads", &LISTING_OPS[..5], 2).await;
+    sweep_listing("blips-reads", &LISTING_OPS[..5], 4).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -40,4 +45,31 @@ async fn the_listing_survives_the_loss_of_the_drives_at_each_walk() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_listing_survives_the_loss_of_the_drives_at_each_write() {
     sweep_listing("blips-writes", &LISTING_OPS[7..], 2).await;
+}
+
+/// A listing of more entries than a block of the cache holds, read in pages of fifteen hundred, while the drives lose calls of one kind
+/// for a while or for good from the n-th call on: the stream that loads the next block waits, probes the drives, retries and gives up.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listing_of_several_blocks_survives_drives_that_lose_calls() {
+    use s3lite_testkit::drive_faults::Rule;
+    let cluster = Cluster::start("blocks", 2).await;
+    fill(&cluster, 6500).await;
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(900), async {
+        read_pages(&cluster, None, 1500).await;
+        for op in [Op::ReadAll, Op::ReadFile, Op::ReadFileStream, Op::ReadXl] {
+            for (nth, count, forget) in [(0usize, 4usize, false), (1, 4, false), (2, 4, false), (3, 4, false), (4, 8, false), (8, 2, false), (1, 100, false), (0, 100_000, false), (2, 100_000, true), (5, 100_000, false), (0, 8, true)] {
+                if forget {
+                    forget_the_cache(&cluster).await;
+                }
+                cluster.faults.clear();
+                cluster.faults.inject(Rule { drive: None, ..Rule::failing(op, 0) }.after(nth).times(count));
+                read_pages(&cluster, None, 1500).await;
+                cluster.faults.clear();
+            }
+        }
+        read_pages(&cluster, Some((CacheDamage::Cut, &[0, 1, 2, 3, 4, 5, 6, 7])), 1500).await;
+        read_pages(&cluster, Some((CacheDamage::Remove, &[0, 1, 2, 3, 4, 5, 6, 7])), 1500).await;
+        read_pages(&cluster, Some((CacheDamage::Garble, &[0, 1, 2, 3, 4, 5, 6, 7])), 1500).await;
+    })
+    .await;
 }

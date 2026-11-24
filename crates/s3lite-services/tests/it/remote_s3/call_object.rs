@@ -157,12 +157,13 @@ fn requested_range(request: &Req) -> Option<(usize, Option<usize>)> {
 }
 
 /// The body of the answer and the response that starts it (a full or a partial one).
-fn ranged_response(version: &RemoteVersion, range: Option<(usize, Option<usize>)>) -> (Vec<u8>, Resp) {
+fn ranged_response(version: &RemoteVersion, range: Option<(usize, Option<usize>)>, drop_content_range: bool) -> (Vec<u8>, Resp) {
     let total = version.data.len();
     match range {
         Some((first, last)) => {
             let last = last.map_or(total - 1, |last| last.min(total - 1));
-            (version.data[first..=last].to_vec(), Resp::new(206).header("Content-Range", &format!("bytes {first}-{last}/{total}")))
+            let response = Resp::new(206);
+            (version.data[first..=last].to_vec(), if drop_content_range { response } else { response.header("Content-Range", &format!("bytes {first}-{last}/{total}")) })
         }
         None => (version.data.clone(), Resp::ok()),
     }
@@ -194,7 +195,7 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     {
         return if head { Resp::new(416).header("x-minio-error-code", "InvalidRange") } else { error(416, "InvalidRange", "the requested range is not satisfiable") };
     }
-    let (body, response) = ranged_response(&version, range);
+    let (body, response) = ranged_response(&version, range, state.drop_content_range);
     let response = with_object_headers(response, &version, body.len());
     if head {
         return response;

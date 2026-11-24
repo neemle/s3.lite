@@ -3,46 +3,46 @@
  "crate": "s3lite-api",
  "gate": null,
  "lines": {
-  "covered": 9971,
-  "total": 9983,
-  "percent": 99.8798,
-  "uncovered": 12
+  "covered": 9989,
+  "total": 9989,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 2093,
-  "total": 2100,
-  "percent": 99.6667,
-  "uncovered": 7
+  "covered": 2103,
+  "total": 2103,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 16082,
-  "total": 16121,
-  "percent": 99.7581,
-  "uncovered": 39
+  "covered": 16122,
+  "total": 16122,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 1750,
-  "total": 1756,
-  "percent": 99.6583,
-  "uncovered": 6
+  "covered": 1752,
+  "total": 1752,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-api/src/cmd/admin_bucket_handlers/admin_api_handlers.rs": {
-   "lines": [117, 122],
-   "functions": [23, 28],
-   "regions": [244, 263],
+   "lines": [121, 121],
+   "functions": [27, 27],
+   "regions": [258, 258],
    "branches": [28, 28]
   },
   "crates/s3lite-api/src/cmd/admin_bucket_handlers/admin_api_handlers_export_bucket_metadata_handler.rs": {
-   "lines": [150, 153],
-   "functions": [62, 64],
-   "regions": [289, 299],
+   "lines": [146, 146],
+   "functions": [61, 61],
+   "regions": [285, 285],
    "branches": [8, 8]
   },
   "crates/s3lite-api/src/cmd/admin_bucket_handlers/apply_document.rs": {
-   "lines": [183, 184],
+   "lines": [184, 184],
    "functions": [31, 31],
-   "regions": [229, 230],
+   "regions": [230, 230],
    "branches": [38, 38]
   },
   "crates/s3lite-api/src/cmd/admin_bucket_handlers/bucket_metadata_import.rs": {
@@ -544,10 +544,10 @@
    "branches": [12, 12]
   },
   "crates/s3lite-api/src/cmd/peer_rest_server/peer_rest_server_reload_load.rs": {
-   "lines": [172, 173],
-   "functions": [35, 35],
-   "regions": [229, 230],
-   "branches": [47, 48]
+   "lines": [176, 176],
+   "functions": [37, 37],
+   "regions": [236, 236],
+   "branches": [46, 46]
   },
   "crates/s3lite-api/src/cmd/peer_rest_server/peer_rest_server_valid_health.rs": {
    "lines": [90, 90],
@@ -562,9 +562,9 @@
    "branches": [14, 14]
   },
   "crates/s3lite-api/src/cmd/rest_kit/admin.rs": {
-   "lines": [126, 127],
-   "functions": [32, 32],
-   "regions": [201, 202],
+   "lines": [130, 130],
+   "functions": [33, 33],
+   "regions": [206, 206],
    "branches": [8, 8]
   },
   "crates/s3lite-api/src/cmd/rest_kit/admin_auth.rs": {
@@ -582,7 +582,7 @@
   "crates/s3lite-api/src/cmd/rest_kit/admin_proxy.rs": {
    "lines": [27, 27],
    "functions": [8, 8],
-   "regions": [46, 47],
+   "regions": [45, 45],
    "branches": [6, 6]
   },
   "crates/s3lite-api/src/cmd/rest_kit/admin_reply.rs": {
@@ -592,10 +592,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-api/src/cmd/rest_kit/admin_stream.rs": {
-   "lines": [75, 76],
-   "functions": [19, 19],
-   "regions": [99, 101],
-   "branches": [3, 4]
+   "lines": [81, 81],
+   "functions": [22, 22],
+   "regions": [110, 110],
+   "branches": [2, 2]
   },
   "crates/s3lite-api/src/cmd/rest_kit/admin_sts.rs": {
    "lines": [95, 95],
@@ -640,10 +640,10 @@
    "branches": [16, 16]
   },
   "crates/s3lite-api/src/cmd/rest_kit/trace.rs": {
-   "lines": [133, 133],
-   "functions": [24, 24],
-   "regions": [171, 171],
-   "branches": [26, 30]
+   "lines": [136, 136],
+   "functions": [25, 25],
+   "regions": [174, 174],
+   "branches": [30, 30]
   },
   "crates/s3lite-api/src/cmd/routers.rs": {
    "lines": [132, 132],
@@ -720,7 +720,7 @@
   "crates/s3lite-api/src/cmd/storage_rest_server/storage_rest_server_read_delete.rs": {
    "lines": [187, 187],
    "functions": [39, 39],
-   "regions": [344, 348],
+   "regions": [348, 348],
    "branches": [26, 26]
   },
   "crates/s3lite-api/src/cmd/storage_rest_server/storage_rest_server_rename_read.rs": {
@@ -834,8 +834,8 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 45,
- "tool": "cargo-llvm-cov 0.9.1 --branch (workspace tests)",
+ "unwrap_expect": 46,
+ "tool": "cargo-llvm-cov 0.9.1 --branch (crate iter run of the crate's own tests)",
  "mode": "pkg-workspace-tests",
  "measured": "2026-11-24"
 }

@@ -160,6 +160,25 @@ async fn a_refused_chunk_breaks_the_stream_of_a_drive_writer() {
     let _ = close_bitrot_writers(&mut [Some(w)]).await;
 }
 
+/// A writer that is dropped before it was closed (an encode that was cancelled) ends the stream of its drive writer: the task that
+/// feeds the drive would otherwise wait for bytes for good and keep a thread of the runtime, so that the runtime could not stop.
+#[test]
+fn a_writer_dropped_before_it_was_closed_releases_the_task_that_feeds_the_drive() {
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    runtime.block_on(async {
+        let test_drive = drive().await;
+        let spec = ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: 2 * SHARD, shard_size: SHARD };
+        let mut w = new_bitrot_writer(test_drive.api(), &spec, shard_io());
+        w.write(&payload(SHARD as usize)).await.unwrap();
+        drop(w);
+        // the drive writer takes the broken stream and ends
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    });
+    let started = std::time::Instant::now();
+    runtime.shutdown_timeout(std::time::Duration::from_secs(20));
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "the runtime waited for a drive writer that nobody feeds");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_memory_writer_keeps_only_the_blocks_it_accepted() {
     let memory = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));

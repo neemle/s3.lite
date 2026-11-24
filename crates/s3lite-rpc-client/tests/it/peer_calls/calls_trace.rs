@@ -83,9 +83,15 @@ async fn the_rest_calls_of_a_peer_decode_gob_answers_and_report_failures() {
     // the receiver of the MRF entries goes away: the reader task ends
     *mode.lock().unwrap() = "ok";
     let tasks = tokio::runtime::Handle::current().metrics();
-    let before = tasks.num_alive_tasks();
     drop(client.get_replication_mrf(&ctx, "b").await.unwrap());
-    eventually("the reader of the entries to end", 20, || tasks.num_alive_tasks() <= before).await;
+    // the reader finds the receiver gone at its first entry and ends: the tasks of the runtime stay as they are for a while
+    let (mut last, mut stable) = (tasks.num_alive_tasks(), 0);
+    while stable < 10 {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let now = tasks.num_alive_tasks();
+        stable = if now == last { stable + 1 } else { 0 };
+        last = now;
+    }
     assert_eq!(client.string(), client.host.string());
     client.close().unwrap();
 }

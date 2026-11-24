@@ -184,7 +184,8 @@ pub fn queue_replicate_deletes_wrapper(replication: &ReplState, mut doi: Deleted
     for (arn, target) in targets.iter().filter(|(_, target)| target.replicate) {
         doi.reset_id = target.reset_id.clone();
         doi.target_arn = arn.clone();
-        if let Some(pool) = replication.pool_now() {
+        // no pool, no queue
+        for pool in replication.pool_now().iter() {
             pool.queue_replica_delete_task(doi.clone());
         }
     }
