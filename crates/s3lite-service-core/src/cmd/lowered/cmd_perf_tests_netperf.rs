@@ -20,16 +20,16 @@ use s3lite_kernel::internal::ioutil as xioutil;
 pub async fn send_to_peer(notify: &'static NotifyState, index: usize, ctx: Ctx, reader: Arc<NetperfReader>, errors: Arc<parking_lot::Mutex<String>>) {
     let peer = notify.notification_sys.peer_clients()[index].clone();
     let sent = peer.dev_null(&ctx, s3lite_http::internal::rest::RequestBody::Reader(Box::new(NetperfArcReader(reader)))).await;
-    if let Err(error) = sent {
+    let _ = sent.map_err(|error| {
         *errors.lock() = format!("error with {}: {}", peer.string(), error);
-    }
+    });
 }
 
 /// The connections that stream random data to the peers of this node (their DevNull call) until the reader ends.
 pub fn spawn_peer_senders(app: &'static AppState, ctx: &Ctx, reader: &Arc<NetperfReader>, errors: &Arc<parking_lot::Mutex<String>>) -> Vec<tokio::task::JoinHandle<()>> {
     let peer_clients = &app.notify.notification_sys.peer_clients();
     // For a large cluster it's enough to have 1 connection per peer to saturate the network.
-    let connections_per_peer = if peer_clients.len() > 16 { 1 } else { 16 };
+    let connections_per_peer = 1 + 15 * usize::from(peer_clients.len() <= 16);
     let mut senders = Vec::new();
     for index in 0..peer_clients.len() {
         for _ in 0..connections_per_peer {

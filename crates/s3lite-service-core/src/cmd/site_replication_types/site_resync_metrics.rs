@@ -147,10 +147,7 @@ impl SiteResyncMetrics {
         }
         state.resync_status.insert(status.resync_id.clone(), status.clone());
         // TODO(port): saveSiteResyncMetadata is async in Rust; blocking here to keep the Go call shape
-        let Some(obj_api) = self.infra.object_layer() else {
-            return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
-        };
-        s3lite_rt::block_on(save_site_resync_metadata(status, &obj_api))
+        self.infra.object_layer().ok_or(anyhow::Error::new(PeerError::ServerNotInitialized)).and_then(|obj_api| s3lite_rt::block_on(save_site_resync_metadata(status, &obj_api)))
     }
 
     // increment SyncedBuckets count

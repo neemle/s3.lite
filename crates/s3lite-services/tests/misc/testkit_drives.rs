@@ -2,12 +2,13 @@
 //! test names are made on the drives of the server as they would be without it.
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::{FileSlice, StoragePath};
+use s3lite_testkit::drive_faults::{Op, Rule};
 use s3lite_types::cmd::FileInfo;
 use s3lite_testkit::services_server::TestServer;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_calls_no_rule_names_reach_the_drive_under_the_decorator() {
-    let (server, _faults) = TestServer::start_faulty("testkit-drives").await;
+    let (server, faults) = TestServer::start_faulty("testkit-drives").await;
     server.make_bucket("alpha").await;
     server.put_object("alpha", "one", b"hello").await;
     let ctx = Ctx::background();
@@ -23,4 +24,10 @@ async fn the_calls_no_rule_names_reach_the_drive_under_the_decorator() {
     let _ = drive.verify_file(&ctx, "alpha".to_string(), "one".to_string(), FileInfo::default()).await;
     let stats = drive.stat_info_file(&ctx, "alpha".to_string(), "one/xl.meta".to_string(), false).await.expect("the file is there");
     assert_eq!(stats.len(), 1);
+    // the rule of a range of drives, and the helpers of the server that read and delete
+    faults.inject(Rule::failing(Op::ReadXl, 0).within(0..2).after(100));
+    let info = server.stat_object("alpha", "one", Default::default()).await.expect("the object is there");
+    assert_eq!(info.size, 5);
+    server.delete_object("alpha", "one", Default::default()).await.expect("the object is deleted");
+    assert!(server.stat_object("alpha", "one", Default::default()).await.is_err());
 }

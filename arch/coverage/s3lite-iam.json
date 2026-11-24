@@ -3,28 +3,28 @@
  "crate": "s3lite-iam",
  "gate": null,
  "lines": {
-  "covered": 2519,
-  "total": 2522,
-  "percent": 99.881,
-  "uncovered": 3
+  "covered": 2520,
+  "total": 2520,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 483,
-  "total": 485,
-  "percent": 99.5876,
-  "uncovered": 2
+  "covered": 486,
+  "total": 486,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 3736,
-  "total": 3742,
-  "percent": 99.8397,
-  "uncovered": 6
+  "covered": 3742,
+  "total": 3743,
+  "percent": 99.9733,
+  "uncovered": 1
  },
  "branches": {
-  "covered": 703,
+  "covered": 704,
   "total": 704,
-  "percent": 99.858,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-iam/src/auth_handler_unread_tags/authorize_versioned.rs": {
@@ -52,16 +52,16 @@
    "branches": [8, 8]
   },
   "crates/s3lite-iam/src/auth_handler_unread_tags/unread_tag_mappings.rs": {
-   "lines": [5, 7],
-   "functions": [2, 3],
-   "regions": [5, 7],
+   "lines": [7, 7],
+   "functions": [3, 3],
+   "regions": [7, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_replication_protocol/iam_apply.rs": {
    "lines": [101, 101],
    "functions": [20, 20],
    "regions": [168, 168],
-   "branches": [37, 38]
+   "branches": [38, 38]
   },
   "crates/s3lite-iam/src/iam_replication_protocol/iam_revision_batch_error.rs": {
    "lines": [4, 4],
@@ -138,7 +138,7 @@
   "crates/s3lite-iam/src/iam_sys/iam_sys_get_purge.rs": {
    "lines": [142, 142],
    "functions": [20, 20],
-   "regions": [214, 215],
+   "regions": [215, 215],
    "branches": [46, 46]
   },
   "crates/s3lite-iam/src/iam_sys/iam_sys_iam_secret_keys.rs": {
@@ -208,9 +208,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-iam/src/iam_sys/service_account.rs": {
-   "lines": [139, 140],
-   "functions": [18, 19],
-   "regions": [172, 175],
+   "lines": [138, 138],
+   "functions": [20, 20],
+   "regions": [175, 176],
    "branches": [52, 52]
   },
   "crates/s3lite-iam/src/lowered/cmd_auth_handler_unread_tags_existing_object_tag_values.rs": {

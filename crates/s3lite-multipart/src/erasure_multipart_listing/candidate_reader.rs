@@ -56,7 +56,7 @@ pub(super) async fn read(&self, source: Option<&dyn StorageAPI>) -> Result<Candi
         let Some(source) = source else {
             return false;
         };
-        if self.scan.preflight || self.bucket.is_empty() {
+        if self.scan.preflight | self.bucket.is_empty() {
             return false;
         }
         let location = VersionLoc { origvolume: self.bucket.to_string(), path: StoragePath::new(self.set.sys().multipart().to_string(), self.candidate.to_string()), version_id: String::new() };
@@ -130,7 +130,7 @@ pub(super) async fn read(&self, source: Option<&dyn StorageAPI>) -> Result<Candi
         if !valid || multipart_upload_time(self.upload_uuid).is_none() {
             return Err(anyhow!("{}: {}", MultipartListingError::MultipartListingIdentity, self.candidate));
         }
-        if !self.bucket.is_empty() && self.bucket != stored_bucket {
+        if !self.bucket.is_empty() & (self.bucket != stored_bucket) {
             return Ok((MultipartInfo::default(), false, false));
         }
         Ok((info, true, false))

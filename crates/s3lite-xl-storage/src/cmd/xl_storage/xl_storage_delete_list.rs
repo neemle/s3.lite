@@ -135,7 +135,7 @@ impl XlStorage {
                 let missing = s3lite_errkit::has(&error, &StorageError::FileNotFound)
                     || s3lite_errkit::has(&error, &StorageError::FileVersionNotFound);
                 // Ignore these since they do not exist
-                if !file_info.deleted && missing { Ok(None) } else { Err(error) }
+                if !file_info.deleted & missing { Ok(None) } else { Err(error) }
             }
         }
     }

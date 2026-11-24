@@ -77,7 +77,7 @@ impl Manager {
 
         let mut hs = self.handlers.write();
         if subroute.is_empty() {
-            if hs.has_any(id) && !id.is_test_handler() {
+            if hs.has_any(id) & !id.is_test_handler() {
                 return Err(anyhow!("handler {}: {}", id.string(), MuxProtoError::HandlerAlreadyExists));
             }
 
@@ -85,7 +85,7 @@ impl Manager {
             return Ok(());
         }
         let sub_id = make_sub_handler_id(id, &route);
-        if hs.has_subhandler(sub_id) && !id.is_test_handler() {
+        if hs.has_subhandler(sub_id) & !id.is_test_handler() {
             return Err(anyhow!("handler {}, subroute:{}: {}", id.string(), route, MuxProtoError::HandlerAlreadyExists));
         }
         hs.sub_single.insert(sub_id, handler.clone());
@@ -118,14 +118,14 @@ impl Manager {
         }
         let mut hs = self.handlers.write();
         if handler.subroute == "" {
-            if hs.has_any(id) && !id.is_test_handler() {
+            if hs.has_any(id) & !id.is_test_handler() {
                 return Err(anyhow::Error::new(MuxProtoError::HandlerAlreadyExists));
             }
             hs.streams[id.0 as usize] = Some(Arc::new(handler));
             return Ok(());
         }
         let sub_id = make_sub_handler_id(id, &handler.subroute);
-        if hs.has_subhandler(sub_id) && !id.is_test_handler() {
+        if hs.has_subhandler(sub_id) & !id.is_test_handler() {
             return Err(anyhow::Error::new(MuxProtoError::HandlerAlreadyExists));
         }
         let handler = Arc::new(handler);

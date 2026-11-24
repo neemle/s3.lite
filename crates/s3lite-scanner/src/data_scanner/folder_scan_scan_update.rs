@@ -45,7 +45,7 @@ impl<'a> FolderScan<'a> {
 
 /// Add new folders to the update tree so totals update for these.
     pub(super) fn register_new_folder(&mut self, hash: &DataUsageHash) {
-        if self.into.compacted || self.update_cache_tracks_folder() {
+        if self.into.compacted | self.update_cache_tracks_folder() {
             return;
         }
         // Add non-compacted empty entry.
@@ -79,7 +79,7 @@ impl<'a> FolderScan<'a> {
     /// and the entry itself is compacted. Returns whether the totals of the folder were transferred.
     pub(super) fn transfer_unchanged(&mut self, folder: &mut CachedFolder) -> bool {
         let hash = hash_path(&folder.name);
-        if self.into.compacted || !self.scanner.old_cache.is_compacted(&hash) {
+        if self.into.compacted | !self.scanner.old_cache.is_compacted(&hash) {
             return false;
         }
         if !hash.mod_(self.scanner.old_cache.info.next_cycle, DATA_USAGE_UPDATE_DIR_CYCLES as u32) {
@@ -117,7 +117,7 @@ impl<'a> FolderScan<'a> {
             let mut scratch = DataUsageEntry { compacted: false, ..Default::default() };
             self.scanner.scan_folder(self.ctx, folder.clone(), &mut scratch).await.is_ok()
         };
-        if !scanned || self.into.compacted {
+        if !scanned | self.into.compacted {
             return;
         }
         let hash = DataUsageHash(folder.name.clone());
@@ -143,7 +143,7 @@ impl<'a> FolderScan<'a> {
         if abandoned.is_empty() || !(self.scanner.should_heal)() {
             return;
         }
-        if self.scanner.disks.is_empty() || self.scanner.disks_quorum == 0 {
+        if self.scanner.disks.is_empty() | (self.scanner.disks_quorum == 0) {
             return;
         }
         let sequence = match self.scanner.svc.heal.background_heal_state().get_heal_sequence_by_token(BG_HEALING_UUID) {
@@ -172,7 +172,7 @@ pub(super) async fn scan_healed_folder(&mut self, name: String) {
 
 /// Compact the folder when it only holds few objects or only objects.
     pub(super) fn compact_folder(&mut self) {
-        if self.into.compacted || self.scanner.new_cache.info.name == self.folder.name {
+        if self.into.compacted | (self.scanner.new_cache.info.name == self.folder.name) {
             return;
         }
         let mut flat = self.scanner.new_cache.size_recursive(&self.this_hash.key()).unwrap();
@@ -200,7 +200,7 @@ pub(super) fn is_compactable(&self, flat: &DataUsageEntry) -> bool {
         }
         // Compact if we only have objects as children...
         let cache = &self.scanner.new_cache.cache;
-        self.into.children.iter().all(|child| cache.get(child).is_none_or(|existing| existing.children.is_empty() && existing.objects <= 1))
+        self.into.children.iter().all(|child| cache.get(child).is_none_or(|existing| existing.children.is_empty() & (existing.objects <= 1)))
     }
 
 /// Replace if existed before.

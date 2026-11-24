@@ -95,7 +95,7 @@ pub(crate) fn open_file_all(host: &dyn XlStorageHost, file_path: &str, flags: i3
         } else {
             open_file(host, file_path, flags, FileMode(0o666))
         };
-        if retries > 0 && flags & oflag::CREATE != 0 && result.as_ref().is_err_and(os_is_not_exist) {
+        if (retries > 0) & ((flags & oflag::CREATE) != 0) & result.as_ref().is_err_and(os_is_not_exist) {
             retries -= 1;
             continue;
         }
@@ -119,7 +119,7 @@ pub(crate) fn reliable_mkdir_all(host: &dyn XlStorageHost, dir_path: &str, mode:
     // Because it is worth a retry to skip a different
     // baseDir which is slightly higher up the depth.
     let parent_base_dir = pathx::dir(base_dir);
-    let higher = !base_dir.is_empty() && parent_base_dir != SLASH_SEPARATOR;
+    let higher = !base_dir.is_empty() & (parent_base_dir != SLASH_SEPARATOR);
     os_mkdir_all(host, dir_path, mode, if higher { &parent_base_dir } else { base_dir })
 }
 

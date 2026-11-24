@@ -20,6 +20,8 @@ fn the_keys_of_the_object_tags_a_request_is_judged_by_are_internal_and_the_other
         assert!(is_internal_condition_key(&format!("{prefix}color")), "{prefix}");
     }
     assert!(!is_internal_condition_key("x-amz-meta-color"));
+    let named = INTERNAL_CONDITION_KEYS.iter().next().expect("some key is reserved");
+    assert!(is_internal_condition_key(named), "a reserved name");
 }
 
 fn values_of(target: &str, headers: &[(&str, &str)], cred: &auth::Credentials, tags: TagCtx<'_>) -> HashMap<String, Vec<String>> {

@@ -64,7 +64,7 @@ pub(super) async fn write(&mut self, reader: &mut PutObjReader) -> Result<PartIn
     fn recycle_buffer(&self, size: i64, buffer: Vec<u8>) {
         let block_size = self.file_info.erasure.block_size;
         let pool = self.set.deps.byte_pool.clone();
-        let was_allocated = size == 0 || (size < block_size && size != -1) || (pool.width() as i64) < block_size;
+        let was_allocated = (size == 0) | ((size < block_size) & (size != -1)) | ((pool.width() as i64) < block_size);
         if !was_allocated {
             pool.put(buffer);
         }

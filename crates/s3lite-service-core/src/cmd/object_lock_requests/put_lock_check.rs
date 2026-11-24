@@ -102,8 +102,7 @@ impl PutLockCheck<'_> {
             Err(error) => return Err(to_api_error_code(self.ctx, error)),
         };
         let retention = objectlock::get_object_retention_meta(&stored.user_defined);
-        let Some(now) = clock_now(self.ctx) else { return Err(ERR_OBJECT_LOCKED) };
-        if retention_active_at(&retention, now) {
+        if retention_holds(&retention, clock_now(self.ctx)) {
             return Err(ERR_OBJECT_LOCKED);
         }
         let legal_hold = objectlock::get_object_legal_hold_meta(&stored.user_defined);
@@ -137,11 +136,13 @@ impl PutLockCheck<'_> {
     // not suppress the default (#165).
     pub fn inherited_lock(&self, retention_cfg: objectlock::Retention, legal_hold: objectlock::ObjectLegalHold) -> LockResult<PutObjectLock> {
         Self::granted(self.retention_perm_err)?;
-        let Some(now) = clock_now(self.ctx) else { return Err(ERR_OBJECT_LOCKED) };
-        Ok(PutObjectLock {
-            mode: retention_cfg.mode,
-            retain_until: objectlock::RetentionDate { time: Some(now + retention_cfg.validity) },
-            legal_hold,
-        })
+        clock_now(self.ctx)
+            .map(|now| PutObjectLock { mode: retention_cfg.mode, retain_until: objectlock::RetentionDate { time: Some(now + retention_cfg.validity) }, legal_hold })
+            .ok_or(ERR_OBJECT_LOCKED)
     }
+}
+
+/// Whether the retention protects the version at `now`; without a clock nothing can be proven to have expired.
+fn retention_holds(retention: &objectlock::ObjectRetention, now: Option<s3lite_time::Timestamp>) -> bool {
+    now.is_none_or(|now| retention_active_at(retention, now))
 }
