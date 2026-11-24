@@ -24,9 +24,11 @@ async fn objects_are_locked_together_once_each_and_a_held_write_lock_keeps_other
         assert!(blocked.is_err(), "{tag}: the second lock of a pair is held by someone else");
         unlock();
 
-        let (_second, unlock) = objects.lock_objects(&ctx, &[request("bucket", "a", true), request("bucket", "b/", true)]).await.unwrap();
+        let (second, unlock) = objects.lock_objects(&ctx, &[request("bucket", "a", true), request("bucket", "b/", true)]).await.unwrap();
+        second.cancel();
         unlock();
-        let (_none, unlock) = objects.lock_objects(&ctx, &[]).await.unwrap();
+        let (none, unlock) = objects.lock_objects(&ctx, &[]).await.unwrap();
+        none.cancel();
         unlock();
 
         let lock = objects.new_object_ns_lock("bucket", "dir/");

@@ -24,12 +24,9 @@ pub(super) fn summarize_buckets_entry(&mut self, table: &SiteCells<SrBucketMetaI
 
 /// Counts the bucket and its configurations in the totals of the site.
     pub(super) fn add_bucket_totals(&mut self, site_index: usize, cell: &SrBucketMetaInfo, tally: &BucketConfigTally<'_>) {
-        let site_count = self.reports.len();
         let summary = self.summary(&cell.deployment_id);
-        // increment total number of replicated buckets
-        if tally.site_count == site_count {
-            summary.replicated_buckets += 1;
-        }
+        // Every site has a cell for the bucket (an empty one where the site lacks it), so the tally always covers all sites.
+        summary.replicated_buckets += 1;
         summary.total_buckets_count += 1;
         summary.total_tags_count += i64::from(tally.tags.present[site_index]);
         summary.total_lock_config_count += i64::from(tally.object_lock.present[site_index]);

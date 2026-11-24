@@ -116,3 +116,40 @@ async fn the_healing_of_the_iam_of_a_site_whose_peer_is_down_survives_the_loss_o
         drives.sweep_outage(op, 1, || async {}, || async { sys.heal_iam_deletions(&ctx).await.is_ok() }).await;
     }
 }
+
+/// The bucket forgets its metadata file on every drive: the bucket is there, and nothing records when it was created.
+fn forget_metadata(site: &SiteNode, bucket: &str) {
+    for path in site.server.app.cells.rt.endpoints.read().local_disks_paths() {
+        let _ = std::fs::remove_file(std::path::Path::new(&path).join(".minio.sys").join("buckets").join(bucket).join(".metadata.bin"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_without_a_metadata_file_gets_it_made_and_the_loss_of_the_drives_at_each_write_fails_that() {
+    let (first, _second, drives) = faulty_pair("cov-gap-no-metadata").await;
+    let sys = system(&first);
+    let (repl, later) = (&first.server.app.repl, Timestamp::from_unix(Timestamp::now().unix() + 600, 0).unwrap());
+    let item = SRBucketMeta { type_: admin_types::SR_BUCKET_META_TYPE_TAGS.into(), bucket: "photos".into(), tags: encoded(TAGS), updated_at: later, ..Default::default() };
+    for op in [Op::WriteAll, Op::WriteMetadata, Op::RenameData, Op::CreateFile, Op::RenameFile] {
+        let forget = || async { forget_metadata(&first, "photos") };
+        drives.sweep_outage(op, 1, forget, || async { sys.peer_bucket_metadata_update_handler(item.clone()).await.is_ok() }).await;
+        drives.sweep_outage(op, 1, forget, || async { sys.sync_to_all_peers(repl, SRAddOptions { replicate_ilm_expiry: true }).await.is_ok() }).await;
+        drives.sweep_outage(op, 1, forget, || async { sys.peer_bucket_tagging_handler("photos", encoded(TAGS), later).await.is_ok() }).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn linking_sites_survives_the_loss_of_the_drives_of_either_site_at_each_call() {
+    use crate::fixture::try_add_sites;
+    for op in [Op::ReadAll, Op::ReadXl, Op::ReadVersion, Op::WriteAll, Op::WriteMetadata, Op::RenameData, Op::ListDir] {
+        // the site that is asked to link the others
+        let (first, drives) = SiteNode::start_faulty(&format!("cov-gap-join-a-{op:?}")).await;
+        fill_with_data(&first).await;
+        let second = SiteNode::start(&format!("cov-gap-join-a-{op:?}-b")).await;
+        drives.sweep_outage(op, 2, || async {}, || async { try_add_sites(&first, &[&first, &second], SRAddOptions { replicate_ilm_expiry: true }).await.is_ok() }).await;
+        // the site that is asked to join
+        let first = SiteNode::start(&format!("cov-gap-join-b-{op:?}")).await;
+        let (second, drives) = SiteNode::start_faulty(&format!("cov-gap-join-b-{op:?}-b")).await;
+        drives.sweep_outage(op, 2, || async {}, || async { try_add_sites(&first, &[&first, &second], SRAddOptions::default()).await.is_ok() }).await;
+    }
+}

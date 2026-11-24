@@ -68,7 +68,10 @@ fn canceled_error(&self) -> Error {
             if context_canceled(self.ctx) {
                 return self.ctx.err().map(Into::into);
             }
-            let step = if self.cursor.is_none() { self.open_first_part().await } else { self.read_next_block().await };
+            let step = match self.cursor.take() {
+                None => self.open_first_part().await,
+                Some(cursor) => self.read_next_block(cursor).await,
+            };
             if let Err(Finished(error)) = step {
                 return error;
             }
@@ -114,9 +117,6 @@ fn canceled_error(&self) -> Error {
     async fn probe_part(&mut self, part: i32) -> Probe {
         let disks = self.set.get_disks();
         for _ in 0..disks.len() {
-            if context_canceled(self.ctx) {
-                return Probe::Failed;
-            }
             let index = self.next_probe_disk % disks.len();
             self.next_probe_disk = index + 1;
             let Some(disk) = disks[index].as_ref().filter(|disk| disk.is_online()) else {
@@ -210,10 +210,7 @@ async fn first_part_unreadable(&mut self, err: Error) -> Step {
     }
 
 // Streams one cache block through the filter into the entries.
-    async fn read_next_block(&mut self) -> Step {
-        let Some(mut cursor) = self.cursor.take() else {
-            return Ok(());
-        };
+    async fn read_next_block(&mut self, mut cursor: BlockCursor) -> Step {
         let step = self.advance(&mut cursor).await;
         if step.is_ok() {
             self.cursor = Some(cursor);

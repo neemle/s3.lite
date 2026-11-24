@@ -11,7 +11,7 @@ async fn a_rebalance_file_that_is_empty_cut_or_of_another_version_is_not_loaded(
     let pool = server.pools().server_pools[0].clone();
     let header = |format: u16, version: u16| [format.to_le_bytes(), version.to_le_bytes()].concat();
     let cases: Vec<(Vec<u8>, bool)> = vec![
-        (Vec::new(), false),
+        (Vec::new(), true),
         (vec![1, 0, 1], true),
         (header(REBAL_META_FMT + 7, REBAL_META_VER), true),
         ([header(REBAL_META_FMT, REBAL_META_VER + 7), vec![0]].concat(), true),

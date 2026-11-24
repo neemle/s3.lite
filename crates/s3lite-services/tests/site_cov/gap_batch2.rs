@@ -44,13 +44,68 @@ async fn the_targets_that_lead_to_another_bucket_or_over_another_scheme_stay_whe
     let (sys, repl) = (system(&first), &first.server.app.repl);
     let mut other = repl.bucket_target_sys.list_bucket_targets(&ctx, "photos").unwrap().targets[0].clone();
     other.target_bucket = "elsewhere".to_string();
-    other.arn = String::new();
-    (other.arn, _) = repl.bucket_target_sys.get_remote_arn("photos", Some(&other), &id_of(&second));
-    repl.bucket_target_sys.set_target(&ctx, "photos", &other, false).await.expect("a target to another bucket of the peer");
+    repl.bucket_target_sys.set_target(&ctx, "photos", &other, true).await.expect("the target leads to another bucket of the peer");
 
     let previous = peer_of(&second, "site-b");
     let moved = PeerInfo { endpoint: "http://127.0.0.1:1".into(), ..previous.clone() };
     sys.update_target_endpoints(repl, &previous, &moved).await.expect("the targets that cannot be moved are logged");
     let secure = PeerInfo { endpoint: previous.endpoint.replacen("http://", "https://", 1), ..previous.clone() };
     sys.update_target_endpoints(repl, &secure, &moved).await.expect("no target leads there over https");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_group_change_with_members_and_a_status_is_applied_with_its_time_and_a_member_that_does_not_exist_fails_it() {
+    use s3lite_services::admin_types::{AddOrUpdateUserReq, GroupAddRemove, SRGroupInfo};
+    let Linked { second, .. } = linked("cov-gap2-group").await;
+    let (sys, ctx) = (system(&second), Ctx::background());
+    let request = AddOrUpdateUserReq { secret_key: "bob-secret-key".into(), status: "enabled".to_string().into(), ..Default::default() };
+    second.server.app.iam.iam_sys.create_user(&ctx, "bob-key", request).await.unwrap();
+    let group = |members: &[&str], status: &str| SRGroupInfo { update_req: GroupAddRemove { group: "ops".into(), members: members.iter().map(|member| (*member).to_string()).collect(), status: status.to_string().into(), is_remove: false } };
+    sys.peer_group_info_change_handler(Some(group(&["bob-key"], "enabled")), s3lite_time::Timestamp::now()).await.expect("members with a status");
+    sys.peer_group_info_change_handler(Some(group(&["bob-key"], "")), s3lite_time::Timestamp::now()).await.expect("members without a status");
+    let refused = sys.peer_group_info_change_handler(Some(group(&["no-such-user"], "enabled")), s3lite_time::Timestamp::now()).await;
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_target_that_is_gone_when_it_is_removed_is_no_failure_of_the_removal_of_the_targets_of_a_peer() {
+    use crate::fixture::add_sites;
+    use s3lite_services::admin_types::SRAddOptions;
+    use s3lite_testkit::drive_faults::{Op, Rule};
+    let (first, drives) = SiteNode::start_faulty("cov-gap2-unlink-race").await;
+    let second = SiteNode::start("cov-gap2-unlink-race-b").await;
+    add_sites(&first, &[&first, &second], SRAddOptions::default()).await;
+    make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
+    let (sys, repl, objects, ctx) = (system(&first), &first.server.app.repl, first.server.objects(), Ctx::background());
+    let arn = repl.bucket_target_sys.list_bucket_targets(&ctx, "photos").unwrap().targets[0].arn.clone();
+    let app = first.server.app;
+    // another request removes the target as soon as the rules that lead to it are gone
+    let remover: s3lite_testkit::drive_faults::DriveHook = std::sync::Arc::new(move |_drive| {
+        let arn = arn.clone();
+        Box::pin(async move {
+            let _ = app.repl.bucket_target_sys.remove_target(&Ctx::background(), "photos", &arn).await;
+        })
+    });
+    drives.inject(Rule::answering_late(Op::RenameData, 0, remover));
+    let removed = sys.remove_remote_targets_for_endpoint(repl, &objects, &[second.endpoint()], false).await;
+    assert!(removed.is_ok(), "{removed:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rule_that_points_to_a_target_nobody_knows_is_a_replication_to_set_up_again() {
+    let Linked { first, second: _second, .. } = linked("cov-gap2-stale-rule").await;
+    make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
+    let (sys, objects, ctx) = (system(&first), first.server.objects(), Ctx::background());
+    let rule = "<ReplicationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Rule><ID>site-repl-elsewhere</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:minio:replication::6b9f2c1e-7a53-4f0e-9a41-0d2c3b4a5f60:photos</Bucket></Destination></Rule></ReplicationConfiguration>";
+    first.server.app.buckets.bucket_metadata_sys.update(&ctx, "photos", BUCKET_REPLICATION_CONFIG, rule.as_bytes().to_vec()).await.expect("a configuration that names a target that is not there");
+    let options = ValidateReplicationDestinationOptions::default();
+    let _ = sys.heal_bucket_replication_config(&objects, "photos", &SrStatusInfo::default(), &options).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_that_is_adopted_with_a_lock_and_without_a_creation_time_gets_the_lock_stamped_with_its_creation() {
+    let Linked { first, second: _second, .. } = linked("cov-gap2-adopt-zero").await;
+    first.server.make_bucket("raw").await;
+    let options = MakeBucketOptions { lock_enabled: true, ..Default::default() };
+    system(&first).peer_bucket_make_with_versioning_handler("raw", options).await.expect("the bucket is adopted with a lock");
 }
