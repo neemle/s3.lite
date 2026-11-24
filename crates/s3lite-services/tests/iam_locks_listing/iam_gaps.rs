@@ -92,6 +92,11 @@ async fn the_mappings_of_users_and_groups_are_listed_by_the_names_the_caller_may
     let asked = HashMap::from([("alice".to_string(), s3lite_s3client::pkg::set::create_string_set(Vec::<String>::new()))]);
     assert!(store.list_user_policy_mappings(&*cache.read(), &asked, Some(nobody), None).await.is_empty());
 
+    // the whole table of the mappings, seen by the names the predicates let through
+    let table = store.list_policy_mappings(CleanEntitiesQuery::default(), Some(only_alice), Some(nobody), None).await;
+    assert_eq!(table.user_mappings.len(), 1, "{table:?}");
+    assert!(table.group_mappings.is_empty());
+
     let group_set = s3lite_s3client::pkg::set::create_string_set(["devs"]);
     assert_eq!(store.list_group_policy_mappings(&*cache.read(), group_set, None, None).len(), 1);
     assert!(store.list_group_policy_mappings(&*cache.read(), s3lite_s3client::pkg::set::create_string_set(["ops"]), None, None).is_empty());
@@ -213,4 +218,40 @@ async fn a_user_that_another_site_creates_at_the_time_of_its_deletion_is_stale()
     let stale = store.add_user(&at, "ghosty", user_request("ghosty-secret-key")).await.unwrap_err();
 
     assert!(s3lite_errkit::has(&stale, &IamRevisionError::StaleUpdate), "{stale:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lookup_whose_second_read_of_the_storage_fails_after_a_write_landed_reports_the_failure() {
+    use crate::flaky_storage::{Fault, flaky_store};
+    use crate::memory_etcd::MemoryEtcd;
+    use crate::scenarios::populate;
+    let etcd = MemoryEtcd::new();
+    let server = TestServer::start_over_etcd("iam-gaps-second-read", &etcd).await;
+    let iam = server.iam();
+    populate(&iam).await;
+    let (flaky, storage) = flaky_store(&iam);
+    let ctx = ctx();
+    let cache = flaky.iam_storage_api.cache_lock().clone();
+    let later = move || cache.write().updated_at = Timestamp::now() + Duration::from_secs(3600);
+    for nth in 2..40 {
+        storage.arm(nth, Fault::Plain);
+        storage.run_before(0, later.clone());
+        let _ = flaky.load_user_by_access_key(&ctx, "alice").await;
+        storage.disarm();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_temporary_credential_whose_token_nobody_can_read_is_left_out_of_the_claims_of_the_access_keys() {
+    use s3lite_services::internal::auth;
+    let server = server_with_policy("iam-gaps-garbage-token").await;
+    let (iam, ctx) = (server.iam(), ctx());
+    let store = iam.store();
+    let garbage = auth::Credentials { access_key: "garbage-tmp".into(), secret_key: "garbage-secret".into(), session_token: "not a token".into(), expiration: Timestamp::now() + Duration::from_secs(3600), parent_user: "alice".into(), ..Default::default() };
+    store.iam_storage_api.cache_lock().write().iam_sts_accounts_map.insert("garbage-tmp".to_string(), UserIdentity { version: 1, credentials: garbage, ..Default::default() });
+
+    let keys = store.list_access_keys(&ctx).await.expect("the keys are listed");
+
+    let listed = keys.iter().find(|key| key.access_key == "garbage-tmp").expect("the credential is listed");
+    assert!(listed.claims.is_empty(), "its claims could not be read");
 }

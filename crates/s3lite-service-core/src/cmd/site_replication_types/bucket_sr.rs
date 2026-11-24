@@ -101,9 +101,10 @@ pub fn enable_peer_bucket_versioning(metadata: &mut BucketMetadata, lock_enabled
         return Ok(());
     }
     config.status = versioning::ENABLED.to_string();
-    metadata.versioning_config_xml = xml_marshal(&config)?;
-    metadata.versioning_config_updated_at = local_bucket_config_updated_at(metadata.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
-    Ok(())
+    xml_marshal(&config).map(|xml| {
+        metadata.versioning_config_xml = xml;
+        metadata.versioning_config_updated_at = local_bucket_config_updated_at(metadata.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
+    })
 }
 
 pub fn get_sr_bucket_delete_op(is_site_replicated: bool) -> SRBucketDeleteOp {

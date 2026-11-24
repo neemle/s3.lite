@@ -54,6 +54,11 @@ async fn an_object_with_parts_that_are_no_encrypted_sizes_or_an_unknown_compress
     assert!(new_get_object_reader(app().host_ports(), None, unknown, &ObjectOptions::default(), &headers).await.is_err());
 }
 
+// (one type of future for every call: a generic function counts its instances apart)
+async fn step(value: u32) -> u32 {
+    value
+}
+
 #[tokio::test]
 async fn a_subscriber_of_the_bootstrap_trace_is_told_of_the_events_of_the_start() {
     let state = app();
@@ -61,12 +66,12 @@ async fn a_subscriber_of_the_bootstrap_trace_is_told_of_the_events_of_the_start(
 
     // before anybody subscribes the events are only kept
     bootstrap_trace_msg(state, "before the subscriber");
-    assert_eq!(bootstrap_trace(state, "a quiet step", async { 1 }).await, 1);
+    assert_eq!(bootstrap_trace(state, "a quiet step", step(1)).await, 1);
     let (sender, mut receiver) = tokio::sync::mpsc::channel(10);
     state.tele.trace.subscribe(TRACE_BOOTSTRAP, sender, stop.clone(), None).unwrap();
 
     bootstrap_trace_msg(state, "one event");
-    assert_eq!(bootstrap_trace(state, "an event of a step", async { 7 }).await, 7);
+    assert_eq!(bootstrap_trace(state, "an event of a step", step(7)).await, 7);
 
     assert!(receiver.recv().await.unwrap().message.ends_with(" one event"));
     assert!(receiver.recv().await.unwrap().message.contains(" an event of a step (duration: "));
@@ -144,4 +149,36 @@ async fn a_client_certificate_that_can_be_read_gives_the_transport_of_the_cloud_
 async fn the_metadata_of_a_bucket_that_is_not_there_is_no_guard_for_a_delete() {
     let server = s3lite_testkit::services_server::TestServer::start("core-delete-metadata").await;
     assert!(check_bucket_delete_metadata(&server.app.buckets, "no-such-bucket").await.is_err());
+}
+
+#[test]
+fn the_versioning_of_a_bucket_that_a_peer_creates_is_turned_on_whatever_it_was() {
+    let versioning = |xml: &str| BucketMetadata { versioning_config_xml: xml.as_bytes().to_vec(), ..Default::default() };
+    let enabled = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
+
+    // none: the default; one with a time of its own keeps it
+    let mut none = BucketMetadata { versioning_config_updated_at: s3lite_time::Timestamp::now(), ..Default::default() };
+    let kept = none.versioning_config_updated_at;
+    enable_peer_bucket_versioning(&mut none, false).unwrap();
+    assert_eq!((none.versioning_config_xml.clone(), none.versioning_config_updated_at), (enabled.clone(), kept));
+    let mut fresh = BucketMetadata::default();
+    enable_peer_bucket_versioning(&mut fresh, false).unwrap();
+    assert_eq!(fresh.versioning_config_xml, enabled);
+
+    // a document nobody can read, a suspended or prefix-excluding one under an object lock: replaced
+    for (xml, lock) in [("not xml", false), ("<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>", true), ("<VersioningConfiguration><Status>Enabled</Status><ExcludedPrefixes><Prefix>a/</Prefix></ExcludedPrefixes></VersioningConfiguration>", true)] {
+        let mut metadata = versioning(xml);
+        enable_peer_bucket_versioning(&mut metadata, lock).unwrap();
+        assert_eq!(metadata.versioning_config_xml, enabled, "{xml}");
+    }
+    // one that is enabled stays; one that is suspended without a lock is enabled
+    let mut on = versioning("<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>");
+    enable_peer_bucket_versioning(&mut on, true).unwrap();
+    assert!(String::from_utf8(on.versioning_config_xml).unwrap().contains("Enabled"));
+    let mut suspended = versioning("<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>");
+    enable_peer_bucket_versioning(&mut suspended, false).unwrap();
+    assert!(String::from_utf8(suspended.versioning_config_xml).unwrap().contains("Enabled"));
+
+    assert!(get_sr_bucket_delete_op(true) == MARK_DELETE);
+    assert!(get_sr_bucket_delete_op(false) == NO_OP);
 }
