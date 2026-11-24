@@ -33,7 +33,12 @@ fn process_env(key: &str) -> Option<String> {
 /// spec_from_process_env parses and validates the bootstrap variables. `None` means none of them is set,
 /// so the server behaves exactly as before. Invalid or conflicting values are an error (the startup aborts).
 pub fn spec_from_process_env(root_access_key: &str) -> Result<Option<BootstrapSpec>> {
-    let spec = parse_env(&process_env).map_err(|errors| anyhow!("{errors}"))?;
+    spec_from_env(&process_env, root_access_key)
+}
+
+/// spec_from_env is `spec_from_process_env` over the variables as `env` answers them (an empty value reported as `None`).
+pub fn spec_from_env(env: &dyn Fn(&str) -> Option<String>, root_access_key: &str) -> Result<Option<BootstrapSpec>> {
+    let spec = parse_env(env).map_err(|errors| anyhow!("{errors}"))?;
     spec.check_against_root(root_access_key).map_err(|error| anyhow!("{error}"))?;
     Ok((!spec.is_empty()).then_some(spec))
 }

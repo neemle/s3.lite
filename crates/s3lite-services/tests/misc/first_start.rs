@@ -51,6 +51,7 @@ async fn a_second_start_changes_nothing() {
     run(&server, &changed).await.unwrap();
     assert_eq!(flags_of(&server, "photos").await, (false, false), "an existing bucket keeps its flags");
     assert_eq!(stored_secret(&server, "appkey").await.unwrap().1, "appsecret1", "an existing key keeps its secret");
+    run(&server, &spec()).await.expect("a start with the same secret finds the key as it was");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -78,4 +79,85 @@ async fn a_bucket_that_cannot_be_made_stops_the_bootstrap() {
     let refused = BootstrapSpec { buckets: vec![bucket("ab", false, false)], access_key: None };
     let error = run(&server, &refused).await.unwrap_err();
     assert!(error.to_string().contains("cannot create default bucket"), "{error:#}");
+}
+
+mod ports {
+    use async_trait::async_trait;
+    use s3lite_services::first_start::apply::{apply, BootstrapPorts, BucketOutcome, KeyState};
+    use s3lite_services::first_start::spec::{AccessKeySpec, BootstrapSpec, BucketSpec, Secret};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// Ports that answer as told: a key that exists with the secret, and a lookup or a creation that fails.
+    #[derive(Default)]
+    struct Told {
+        lookup_fails: bool,
+        create_fails: bool,
+        key_exists: bool,
+        unlocked: AtomicBool,
+    }
+
+    #[async_trait]
+    impl BootstrapPorts for Told {
+        async fn lock(&self) -> anyhow::Result<()> {
+            Ok(())
+        }
+        async fn unlock(&self) {
+            self.unlocked.store(true, Ordering::SeqCst);
+        }
+        async fn make_bucket(&self, _: &BucketSpec) -> anyhow::Result<BucketOutcome> {
+            Ok(BucketOutcome::Created)
+        }
+        async fn key_state(&self, _: &AccessKeySpec) -> anyhow::Result<KeyState> {
+            match (self.lookup_fails, self.key_exists) {
+                (true, _) => Err(anyhow::anyhow!("iam is away")),
+                (false, true) => Ok(KeyState::Present { parent: "root".to_string(), secret_matches: true }),
+                (false, false) => Ok(KeyState::Absent),
+            }
+        }
+        async fn create_key(&self, _: &AccessKeySpec, _: &str) -> anyhow::Result<()> {
+            if self.create_fails { Err(anyhow::anyhow!("iam is read only")) } else { Ok(()) }
+        }
+    }
+
+    fn with_key() -> BootstrapSpec {
+        BootstrapSpec { buckets: Vec::new(), access_key: Some(AccessKeySpec { access_key: "appkey".to_string(), secret_key: Secret::new("appsecret1") }) }
+    }
+
+    #[tokio::test]
+    async fn a_key_that_cannot_be_looked_up_or_created_stops_the_bootstrap_and_frees_the_lock() {
+        let lookup = Told { lookup_fails: true, ..Default::default() };
+        let error = apply(&with_key(), "root", &lookup).await.expect_err("the lookup fails");
+        assert!(error.to_string().contains("cannot look up access key") && error.to_string().contains("iam is away"), "{error:#}");
+        assert!(lookup.unlocked.load(Ordering::SeqCst));
+        let create = Told { create_fails: true, ..Default::default() };
+        let error = apply(&with_key(), "root", &create).await.expect_err("the creation fails");
+        assert!(error.to_string().contains("cannot create access key") && error.to_string().contains("iam is read only"), "{error:#}");
+        assert!(create.unlocked.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn a_key_that_exists_is_left_as_it_is() {
+        let report = apply(&with_key(), "root", &Told { key_exists: true, ..Default::default() }).await.unwrap();
+        assert_eq!(report.len(), 1);
+    }
+}
+
+mod environment {
+    use s3lite_services::first_start::server::spec_from_env;
+
+    fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |name| pairs.iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string())
+    }
+
+    #[test]
+    fn the_variables_are_a_spec_nothing_or_an_error() {
+        assert!(spec_from_env(&env(&[]), "root").unwrap().is_none(), "no variable, no bootstrap");
+        let spec = spec_from_env(&env(&[("S3LITE_DEFAULT_BUCKETS", "photos")]), "root").unwrap().expect("a spec");
+        assert_eq!(spec.buckets.len(), 1);
+        let error = spec_from_env(&env(&[("S3LITE_DEFAULT_ACCESS_KEY", "appkey")]), "root").expect_err("a key without a secret");
+        assert!(error.to_string().contains("S3LITE_DEFAULT_SECRET_KEY"), "{error:#}");
+        let pairs = [("S3LITE_DEFAULT_ACCESS_KEY", "root"), ("S3LITE_DEFAULT_SECRET_KEY", "appsecret1")];
+        let error = spec_from_env(&env(&pairs), "root").expect_err("the key of the root user");
+        assert!(error.to_string().contains("must differ from the root access key"), "{error:#}");
+    }
 }
