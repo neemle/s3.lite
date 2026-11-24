@@ -1,6 +1,6 @@
 //! The control of the resync of a target: the registration and the cancel of a run, the status the run keeps and saves, the runs that
 //! end before or while they walk the bucket, and the calls that start a resync or ask for the difference of a bucket.
-use crate::bed::{rules_of, target_of, target_system};
+use crate::bed::{target_of, target_system};
 use crate::object_run::{DATA, rules_naming};
 use crate::prelude::*;
 use crate::remote_s3::RemoteS3;
