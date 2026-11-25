@@ -10,6 +10,7 @@ use crate::cmd::*;
 use s3lite_state::Svc;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::MakeBucketOptions;
+use s3lite_ports::hubs::iam::{CredentialLookup, ServiceAccountAdministration};
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_types::cmd::BucketExists;
 use crate::internal::logger;
@@ -66,7 +67,11 @@ impl BootstrapEnv {
 }
 
 /// run_server_bootstrap applies `spec` and logs one line per item; any failure is an error (the startup aborts).
-pub async fn run_server_bootstrap(spec: &BootstrapSpec, object: Arc<dyn ObjectLayer>, iam: Arc<dyn IamHandle>, env: BootstrapEnv) -> Result<()> {
+/// `iam` is the IAM system of the process (an `Arc<dyn IamHandle>`), seen through the two narrow ports the bootstrap uses.
+pub async fn run_server_bootstrap<I>(spec: &BootstrapSpec, object: Arc<dyn ObjectLayer>, iam: Arc<I>, env: BootstrapEnv) -> Result<()>
+where
+    I: CredentialLookup + ServiceAccountAdministration + ?Sized + 'static,
+{
     refuse_federation(&env)?;
     let ports = ServerPorts::new(object, iam, env.notify);
     apply_and_log(spec, &env.root_access_key, &ports).await
@@ -100,16 +105,17 @@ fn log_item(item: &ReportItem) {
     }
 }
 
-/// ServerPorts implements the bootstrap ports over the running server.
-pub(crate) struct ServerPorts {
+/// ServerPorts implements the bootstrap ports over the running server: the object layer, the identities (the lookup of an
+/// access key and the service accounts) and the notification system that announces new buckets.
+pub(crate) struct ServerPorts<I: ?Sized> {
     obj: Arc<dyn ObjectLayer>,
-    iam: Arc<dyn IamHandle>,
+    iam: Arc<I>,
     notify: &'static Svc<dyn NotificationHandle>,
     held: Mutex<Option<(Arc<dyn RWLocker>, LockContext)>>,
 }
 
-impl ServerPorts {
-    pub fn new(object: Arc<dyn ObjectLayer>, iam: Arc<dyn IamHandle>, notify: &'static Svc<dyn NotificationHandle>) -> ServerPorts {
+impl<I: ?Sized> ServerPorts<I> {
+    pub fn new(object: Arc<dyn ObjectLayer>, iam: Arc<I>, notify: &'static Svc<dyn NotificationHandle>) -> ServerPorts<I> {
         ServerPorts {
             obj: object,
             iam,
@@ -120,7 +126,10 @@ impl ServerPorts {
 }
 
 #[async_trait]
-impl BootstrapPorts for ServerPorts {
+impl<I> BootstrapPorts for ServerPorts<I>
+where
+    I: CredentialLookup + ServiceAccountAdministration + ?Sized + 'static,
+{
     async fn lock(&self) -> Result<()> {
         let locker = self.obj.new_ns_lock(self.obj.sys_dirs().meta(), &[LOCK_RESOURCE]);
         let timeout = new_dynamic_timeout(LOCK_WAIT, Duration::from_secs(10));
@@ -152,13 +161,13 @@ impl BootstrapPorts for ServerPorts {
     }
 
     async fn key_state(&self, key: &AccessKeySpec) -> Result<KeyState> {
-        let store = self.iam.hub_as_any().downcast_ref::<IAMSys>().expect("the IAM system of the process is the IAMSys").store();
-        // Refresh from storage so a key created meanwhile by another node is seen (best effort).
-        let _ = store.load_user_by_access_key(&GLOBAL_CONTEXT, &key.access_key).await;
-        let (user, found) = store.get_user(&key.access_key);
-        if !found {
-            return Ok(KeyState::Absent);
-        }
+        // The lookup refreshes the identity from storage first, so a key created meanwhile by another node is seen (best
+        // effort: when the refresh fails and the key is not cached, the key is absent). An identity of the key (valid or
+        // not: an expired or disabled one is still taken) has the access key; a key nobody knows comes back empty.
+        let user = match self.iam.check_key(&GLOBAL_CONTEXT, &key.access_key).await {
+            Ok((user, _valid)) if !user.credentials.access_key.is_empty() => user,
+            _ => return Ok(KeyState::Absent),
+        };
         let cred = &user.credentials;
         Ok(KeyState::Present {
             parent: cred.parent_user.clone(),
@@ -184,3 +193,11 @@ impl BootstrapPorts for ServerPorts {
 #[cfg(test)]
 #[path = "server_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "server_doubles_tests.rs"]
+mod doubles;
+
+#[cfg(test)]
+#[path = "server_ports_tests.rs"]
+mod ports_tests;

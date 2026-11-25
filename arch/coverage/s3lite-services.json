@@ -3,22 +3,22 @@
  "crate": "s3lite-services",
  "gate": 100,
  "lines": {
-  "covered": 235,
-  "total": 259,
-  "percent": 90.7336,
-  "uncovered": 24
+  "covered": 261,
+  "total": 261,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 40,
+  "covered": 48,
   "total": 48,
-  "percent": 83.3333,
-  "uncovered": 8
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 276,
+  "covered": 304,
   "total": 304,
-  "percent": 90.7895,
-  "uncovered": 28
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 34,
@@ -34,9 +34,9 @@
    "branches": [8, 8]
   },
   "crates/s3lite-services/src/first_start/server.rs": {
-   "lines": [45, 69],
-   "functions": [11, 19],
-   "regions": [54, 82],
+   "lines": [71, 71],
+   "functions": [19, 19],
+   "regions": [82, 82],
    "branches": [2, 2]
   },
   "crates/s3lite-services/src/first_start/spec.rs": {
@@ -48,8 +48,8 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 3,
+ "unwrap_expect": 2,
  "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "measured": "2026-11-25"
 }
