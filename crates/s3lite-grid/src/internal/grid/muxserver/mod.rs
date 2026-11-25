@@ -9,3 +9,6 @@ mod ack_gate;
 pub use mux_server::MuxServer;
 pub(crate) use stream_spawn::new_mux_stream;
 
+
+#[cfg(test)]
+mod closed_mux_tests;

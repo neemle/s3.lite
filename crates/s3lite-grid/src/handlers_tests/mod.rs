@@ -9,3 +9,4 @@ pub(crate) mod named_rounds_serve;
 pub(crate) mod rounds_serve;
 pub(crate) mod recycle_switch;
 
+pub(crate) mod flaky_payload;

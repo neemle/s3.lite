@@ -6,3 +6,4 @@ pub(crate) mod assert_array_reads;
 pub(crate) mod document;
 pub(crate) mod unserializable;
 
+pub(crate) mod bandwidth_report_skip;

@@ -194,10 +194,10 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send 
     // It will grab messages from c.outQueue and write them to the connection.
     // If an error occurs the cancel function will be called and conn be closed.
     // The function will block until the connection is closed or an error occurs.
-    pub(crate) async fn write_stream<W: tokio::io::AsyncWrite + Unpin + Send>(
+    pub(crate) async fn write_stream(
         self: &Arc<Self>,
         ctx: Ctx,
-        connection: Arc<tokio::sync::Mutex<W>>,
+        connection: ConnWriterRef<'_>,
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
@@ -223,7 +223,7 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send 
 // Helper to write everything in buf.
     // Return false if an error occurred and the connection is unusable.
     // Buffer will be reset empty when returning successfully.
-    pub(super) async fn write_buffer<W: tokio::io::AsyncWrite + Unpin + Send>(&self, ctx: &Ctx, connection: &Arc<tokio::sync::Mutex<W>>, buffer: &mut Vec<u8>) -> bool {
+    pub(super) async fn write_buffer(&self, ctx: &Ctx, connection: &ConnWriterRef<'_>, buffer: &mut Vec<u8>) -> bool {
         // Go sets the write deadline (connWriteTimeout + 1s) at most once per second;
         // here every write is wrapped in a timeout.
         let result = tokio::time::timeout(CONN_WRITE_TIMEOUT + Duration::from_secs(1), async {

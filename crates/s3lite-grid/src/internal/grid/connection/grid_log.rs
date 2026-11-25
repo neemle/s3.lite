@@ -166,16 +166,16 @@ pub(super) async fn drain_out_queue(connection: Arc<Connection>, stop: Cancellat
             tokio::time::sleep(Duration::from_millis(1)).await;
             continue;
         };
-        tokio::select! {
-            received = receiver.recv() => {
-                if let Some(item) = received {
-                    put_byte_buffer(item);
-                }
-            }
-            _ = stop.cancelled() => {
-                return;
-            }
-        }
+        drop_one_queued(&mut receiver, &stop).await;
+    }
+}
+
+// Drops the next queued message, or gives up waiting for one when `stop` is cancelled (the caller then sees it).
+// (The connection holds a sender of its own queue, so the queue itself does not end.)
+pub(super) async fn drop_one_queued(receiver: &mut mpsc::Receiver<Vec<u8>>, stop: &CancellationToken) {
+    tokio::select! {
+        received = receiver.recv() => received.into_iter().for_each(put_byte_buffer),
+        _ = stop.cancelled() => {}
     }
 }
 

@@ -19,3 +19,6 @@ pub use mux_client::MuxClient;
 pub use response::Response;
 pub use stream_error::StreamError;
 
+
+#[cfg(test)]
+mod stream_end_tests;

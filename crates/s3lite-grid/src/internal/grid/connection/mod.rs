@@ -54,3 +54,6 @@ pub use into_err::IntoErr;
 pub use debug_arg::DebugArg;
 pub(crate) use ws_writer::WsWriter;
 
+
+#[cfg(test)]
+mod wire_failures_tests;

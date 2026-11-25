@@ -1,7 +1,8 @@
 use anyhow::{Result, anyhow};
 use base64::Engine;
 use std::collections::HashMap;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use crate::internal::grid::grid::NetConn;
 use crate::internal::grid::wshandshake::constants::{WS_GUID, WS_MAX_HEAD_SIZE, WS_NONCE_SIZE};
 use crate::internal::grid::wshandshake::WsTarget;
 use crate::internal::grid::wshandshake::WsResponseHead;
@@ -127,7 +128,7 @@ pub fn ws_check_response(head: &WsResponseHead, key: &str) -> Result<()> {
 // wsClientHandshake performs the opening handshake on an established stream. The response head is read one byte at a
 // time so no byte that belongs to the first websocket frame is consumed (the server cannot send one before it has
 // seen our connect message, but a faithful reader must not depend on it).
-pub(crate) async fn ws_client_handshake<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S, target: &WsTarget, header: &[(String, String)]) -> Result<()> {
+pub(crate) async fn ws_client_handshake(stream: &mut NetConn, target: &WsTarget, header: &[(String, String)]) -> Result<()> {
     let key = ws_new_key();
     stream.write_all(&ws_client_request(target, &key, header)).await?;
     stream.flush().await?;

@@ -13,6 +13,7 @@ use anyhow::anyhow;
 use s3lite_types::cmd::byte_pool::put_byte_buffer;
 use crate::internal::grid::connection::grid_log::{answer_request, grid_log_if, invalid_handler_text, marshal_ping_frame, unix_nano_now};
 use crate::internal::grid::connection::ConnHandle;
+use crate::internal::grid::connection::ConnWriterRef;
 use crate::internal::grid::connection::ws;
 use crate::internal::grid::connection::Connection;
 use crate::internal::grid::connection::constants::{STATE_CONNECTED, WRITE_BUFFER_SIZE};
@@ -20,10 +21,10 @@ use crate::internal::grid::connection::outgoing::Outgoing;
 use crate::internal::grid::connection::write_loop_state::WriteLoopState;
 
 impl Connection {
-pub(super) async fn write_stream_loop<W: tokio::io::AsyncWrite + Unpin + Send>(
+pub(super) async fn write_stream_loop(
         self: &Arc<Self>,
         ctx: Ctx,
-        connection: Arc<tokio::sync::Mutex<W>>,
+        connection: ConnWriterRef<'_>,
         closer: ConnHandle,
     ) {
         let mut state = WriteLoopState::new(self.conn_mu.lock().conn_ping_interval);
@@ -193,10 +194,10 @@ pub(super) fn record_outgoing(&self, state: &WriteLoopState, to_send: &[u8]) {
     }
 
 // Writes `toSend` (merged with the queued messages, if any) to the connection; false when it is unusable.
-    pub(super) async fn flush_outgoing<W: tokio::io::AsyncWrite + Unpin + Send>(
+    pub(super) async fn flush_outgoing(
         &self,
         ctx: &Ctx,
-        connection: &Arc<tokio::sync::Mutex<W>>,
+        connection: &ConnWriterRef<'_>,
         state: &mut WriteLoopState,
         mut to_send: Vec<u8>,
     ) -> bool {

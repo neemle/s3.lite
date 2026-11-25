@@ -8,6 +8,7 @@ mod wire;
 mod raw_peer;
 mod fake_server;
 mod fake_connection;
+mod server_side;
 
 pub use constants::TIMEOUT;
 pub use read_frame::{
@@ -19,4 +20,5 @@ pub use connect_as::ConnectAs;
 pub use raw_peer::RawPeer;
 pub use fake_server::FakeServer;
 pub use fake_connection::FakeConnection;
+pub use server_side::server_side;
 
