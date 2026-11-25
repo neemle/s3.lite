@@ -67,3 +67,7 @@ fn json_scalar_to_value(scalar: &serde_json::Value) -> Box<Value> {
         _ => from_null(),
     }
 }
+
+#[cfg(test)]
+#[path = "err_like_tests.rs"]
+mod tests;

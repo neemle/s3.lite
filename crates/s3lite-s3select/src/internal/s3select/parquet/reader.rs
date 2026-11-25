@@ -223,3 +223,7 @@ fn timestamp_after_epoch(duration: chrono::Duration) -> Option<serde_json::Value
     let at = epoch.checked_add_signed(duration)?.fixed_offset();
     Some(serde_json::Value::String(sql::format_sql_timestamp(at)))
 }
+
+#[cfg(test)]
+#[path = "reader_tests.rs"]
+mod tests;

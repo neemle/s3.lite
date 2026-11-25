@@ -58,3 +58,5 @@ pub(crate) use limited_read_closer::LimitedReadCloser;
 pub(crate) use object_segment_reader_fn::ObjectSegmentReaderFn;
 pub use object_read_seek_closer::ObjectReadSeekCloser;
 
+#[cfg(test)]
+mod parquet_input_tests;

@@ -73,6 +73,11 @@ impl SelectRequest {
 /// Open - opens S3 object by using callback for SQL selection query: one run of the request over the object.
     /// Currently CSV, JSON and Apache Parquet formats are supported.
     pub fn open(&self, rsc: Box<dyn ReadSeekCloser>) -> Result<S3Select> {
+        self.open_with(rsc, *PARQUET_SUPPORT)
+    }
+
+    /// `open` with the server switch of the Parquet format given.
+    pub(crate) fn open_with(&self, rsc: Box<dyn ReadSeekCloser>, parquet_supported: bool) -> Result<S3Select> {
         // The statement keeps the state of its evaluation, so every run has its own.
         let statement = self.statement.lock().clone();
         let (offset, length) = match &self.scan_range {
@@ -83,7 +88,7 @@ impl SelectRequest {
         let (record_reader, progress_reader) = match &self.input.format {
             InputFormat::Csv(args) => self.open_csv(rsc, start, length, args)?,
             InputFormat::Json(args) => self.open_json(rsc, start, length, args)?,
-            InputFormat::Parquet(_) => (self.open_parquet(rsc, offset, length)?, None),
+            InputFormat::Parquet(_) => (open_parquet_if(parquet_supported, rsc, offset, length)?, None),
         };
         Ok(S3Select {
             statement: PMutex::new(statement),
@@ -141,14 +146,16 @@ fn open_json(&self, rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, leng
         Ok((record_reader, Some(progress_reader)))
     }
 
-fn open_parquet(&self, rsc: Box<dyn ReadSeekCloser>, offset: i64, length: i64) -> Result<Box<dyn RecordReader>> {
-        if !*PARQUET_SUPPORT {
-            return Err(anyhow!("parquet format parsing not enabled on server"));
-        }
-        if offset != 0 || length != -1 {
-            // Offsets do not make sense in parquet files.
-            return Err(anyhow!("parquet format does not support offsets"));
-        }
-        new_parquet_reader(rsc)
+}
+
+/// The Parquet input, when the server has the format switched on (`S3LITE_API_SELECT_PARQUET`, read once per process).
+pub(crate) fn open_parquet_if(supported: bool, rsc: Box<dyn ReadSeekCloser>, offset: i64, length: i64) -> Result<Box<dyn RecordReader>> {
+    if !supported {
+        return Err(anyhow!("parquet format parsing not enabled on server"));
     }
+    if offset != 0 || length != -1 {
+        // Offsets do not make sense in parquet files.
+        return Err(anyhow!("parquet format does not support offsets"));
+    }
+    new_parquet_reader(rsc)
 }

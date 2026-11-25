@@ -15,3 +15,5 @@ pub(crate) use queue_item::QueueItem;
 pub(crate) use next_read::{new_p_reader, next_split};
 pub(crate) use constants::JSON_SPLIT_SIZE;
 
+#[cfg(test)]
+mod closed_early_tests;
