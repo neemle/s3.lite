@@ -6,28 +6,28 @@
   "crates/s3lite-locks/src/local_locker_calls.rs"
  ],
  "lines": {
-  "covered": 596,
+  "covered": 659,
   "total": 659,
-  "percent": 90.4401,
-  "uncovered": 63
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 126,
+  "covered": 135,
   "total": 135,
-  "percent": 93.3333,
-  "uncovered": 9
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 799,
+  "covered": 879,
   "total": 879,
-  "percent": 90.8987,
-  "uncovered": 80
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 91,
-  "total": 104,
-  "percent": 87.5,
-  "uncovered": 13
+  "covered": 108,
+  "total": 108,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-locks/src/local_locker/holder_tally.rs": {
@@ -37,22 +37,22 @@
    "branches": [2, 2]
   },
   "crates/s3lite-locks/src/local_locker/local_locker.rs": {
-   "lines": [144, 150],
+   "lines": [150, 150],
    "functions": [24, 24],
-   "regions": [153, 160],
-   "branches": [29, 34]
+   "regions": [160, 160],
+   "branches": [34, 34]
   },
   "crates/s3lite-locks/src/local_locker/local_locker_state.rs": {
-   "lines": [128, 129],
+   "lines": [129, 129],
    "functions": [19, 19],
-   "regions": [149, 151],
-   "branches": [32, 36]
+   "regions": [151, 151],
+   "branches": [36, 36]
   },
   "crates/s3lite-locks/src/local_locker/lock_listing.rs": {
-   "lines": [18, 19],
+   "lines": [19, 19],
    "functions": [6, 6],
-   "regions": [23, 24],
-   "branches": [9, 10]
+   "regions": [24, 24],
+   "branches": [10, 10]
   },
   "crates/s3lite-locks/src/local_locker/queue_ticket.rs": {
    "lines": [3, 3],
@@ -61,10 +61,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/local_locker/uid_index.rs": {
-   "lines": [19, 20],
+   "lines": [20, 20],
    "functions": [6, 6],
-   "regions": [20, 21],
-   "branches": [1, 2]
+   "regions": [21, 21],
+   "branches": [2, 2]
   },
   "crates/s3lite-locks/src/local_locker/wait_queue.rs": {
    "lines": [10, 10],
@@ -91,16 +91,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/namespace_lock.rs": {
-   "lines": [85, 89],
+   "lines": [89, 89],
    "functions": [12, 12],
-   "regions": [99, 103],
-   "branches": [15, 16]
+   "regions": [103, 103],
+   "branches": [16, 16]
   },
   "crates/s3lite-locks/src/namespace_lock_instances.rs": {
    "lines": [34, 34],
    "functions": [7, 7],
    "regions": [49, 49],
-   "branches": [3, 4]
+   "branches": [4, 4]
   },
   "crates/s3lite-locks/src/namespace_lock_rw.rs": {
    "lines": [12, 12],
@@ -115,10 +115,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-locks/src/shared_lock.rs": {
-   "lines": [0, 50],
-   "functions": [0, 9],
-   "regions": [0, 65],
-   "branches": [0, 0]
+   "lines": [50, 50],
+   "functions": [9, 9],
+   "regions": [65, 65],
+   "branches": [4, 4]
   }
  },
  "exempt": [],

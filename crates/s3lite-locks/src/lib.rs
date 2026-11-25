@@ -37,3 +37,15 @@ mod namespace_locks_tests;
 
 #[cfg(test)]
 mod local_locker_tests;
+
+#[cfg(test)]
+mod object_stub_tests;
+
+#[cfg(test)]
+mod shared_lock_tests;
+
+#[cfg(test)]
+mod local_locker_limits_tests;
+
+#[cfg(test)]
+mod dist_lock_failure_tests;

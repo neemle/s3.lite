@@ -27,6 +27,8 @@ tokio-util = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
+s3lite-admin-types = { path = "../s3lite-admin-types" }
+s3lite-s3client = { path = "../s3lite-s3client" }
 
 [lints]
 workspace = true
