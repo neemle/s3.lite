@@ -47,4 +47,7 @@ pub use lowered::*;
 mod healing_metric_tests;
 
 #[cfg(test)]
+mod heal_refusal_tests;
+
+#[cfg(test)]
 mod mrf_tests;

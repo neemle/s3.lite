@@ -152,11 +152,11 @@ pub async fn stop_heal_sequence(&self, runtime: HostPorts<'_>, path: &str) -> (V
 // The answer to give when a sequence is already running on the path of the new one.
     pub(crate) fn refusal_if_running(&self, sequence: &HealSequence) -> Option<HealLaunchResponse> {
         let (running, _) = self.get_heal_sequence(&path_join(&[&sequence.bucket, &sequence.object]));
-        running.filter(|running| !running.has_ended())?;
+        let running = running.filter(|running| !running.has_ended())?;
         let message = "Heal is already running on the given path ".to_string() +
             "(use force-start option to stop and start afresh). " +
             &format!("The heal was started by IP {} at {}, token is {}",
-                sequence.client_address, sequence.start_time.to_http_date(), sequence.client_token);
+                running.client_address, running.start_time.to_http_date(), running.client_token);
         Some((Vec::new(), ERROR_CODES.to_api_err(ERR_HEAL_ALREADY_RUNNING), message))
     }
 
