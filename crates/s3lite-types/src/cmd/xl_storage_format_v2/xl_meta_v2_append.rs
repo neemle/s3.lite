@@ -1,12 +1,34 @@
 use s3lite_msgp as msgp;
 use crate::prelude::Result;
+use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::xl_storage_format_v2::constants::{XL_HEADER, XL_HEADER_VERSION, XL_META_VERSION, XL_VERSION_CURRENT};
 use crate::cmd::xl_storage_format_v2::sys_meta::{append_meta_crc, meta_data_pool_get, meta_data_pool_put};
-use crate::cmd::xl_storage_format_v2::XlMetaV2;
+use crate::cmd::xl_storage_format_v2::{XlMetaV2, XlMetaV2ShallowVersion};
+use crate::cmd::xl_storage_meta_prefix::XlMetaSettings;
 
 impl XlMetaV2 {
 /// AppendTo will marshal the data in z and append it to the provided slice.
     pub fn append_to(&self, destination: Vec<u8>) -> Result<Vec<u8>> {
+        self.data.validate()?;
+        Ok(self.append_validated(destination))
+    }
+
+    /// Build fresh metadata for one file and return it along with its wire representation.
+    pub fn encode_file_info(settings: XlMetaSettings, file_info: FileInfo) -> Result<(Self, Vec<u8>)> {
+        let mut metadata = Self::with_settings(settings);
+        metadata.add_version(file_info)?;
+        // add_version writes inline bytes with a validated version ID or the null version ID.
+        let encoded = metadata.append_validated(meta_data_pool_get());
+        Ok((metadata, encoded))
+    }
+
+    /// Encode shallow versions without inline object data.
+    pub fn encode_shallow_versions(versions: Vec<XlMetaV2ShallowVersion>) -> Vec<u8> {
+        let metadata = Self { versions, ..Default::default() };
+        metadata.append_validated(meta_data_pool_get())
+    }
+
+    fn append_validated(&self, destination: Vec<u8>) -> Vec<u8> {
         let x = self;
         let mut destination = destination;
         let size = x.append_size_hint(destination.len());
@@ -15,8 +37,6 @@ impl XlMetaV2 {
             buffer.extend_from_slice(&destination);
             destination = buffer;
         }
-        x.data.validate()?;
-
         destination.extend_from_slice(&XL_HEADER[..]);
         destination.extend_from_slice(&XL_VERSION_CURRENT[..]);
         // Add "bin 32" type header to always have enough space.
@@ -46,7 +66,7 @@ impl XlMetaV2 {
 
         append_meta_crc(&mut destination, data_offset);
         destination.extend_from_slice(&x.data);
-        Ok(destination)
+        destination
     }
 
 /// The size AppendTo needs when appending to a buffer that holds `dstLen` bytes already.

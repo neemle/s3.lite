@@ -104,15 +104,15 @@ async fn read_group(&mut self, group: &[MetaCacheEntry], lock: &LockContext) -> 
     // allocation happen after RUnlock, as do all stream sends and cache RPCs.
     // encode (closure in Go)
     fn encode(&self, file_info: FileInfo) -> Result<Option<MetaCacheEntry>> {
-        let mut xl_meta = XlMetaV2::with_settings(self.pools.deps.xl.xl_meta_settings());
-        if xl_meta.add_version(file_info).is_err() {
-            return Err(self.read_quorum_error());
-        }
-        let mut entry = MetaCacheEntry { name: self.name.clone(), reusable: true, ..Default::default() };
-        let metadata = xl_meta.append_to(meta_data_pool_get());
-        entry.cached = Some(Box::new(xl_meta));
-        entry.metadata = metadata?;
-        Ok(Some(entry))
+        let (xl_meta, metadata) = XlMetaV2::encode_file_info(self.pools.deps.xl.xl_meta_settings(), file_info)
+            .map_err(|_| self.read_quorum_error())?;
+        Ok(Some(MetaCacheEntry {
+            name: self.name.clone(),
+            reusable: true,
+            cached: Some(Box::new(xl_meta)),
+            metadata,
+            ..Default::default()
+        }))
     }
 
 // The versions one walk entry (or the set's own read for it) contributes to the merge.
@@ -146,10 +146,13 @@ pub(super) async fn resolve(&mut self, ctx: &Ctx, group: &mut [MetaCacheEntry]) 
         }
         // Preserve the existing cross-pool merge rule for recovered live metadata
         // and delete markers when no source was strictly absent.
-        let xl_meta = XlMetaV2 { versions: merge_xlv2_versions(1, true, 0, &versions), ..Default::default() };
+        let merged = merge_xlv2_versions(1, true, 0, &versions);
         // Do not retain shallow versions referencing reusable input buffers.
-        let mut resolved = MetaCacheEntry { name: self.name.clone(), reusable: true, ..Default::default() };
-        resolved.metadata = xl_meta.append_to(meta_data_pool_get())?;
-        Ok(Some(resolved))
+        Ok(Some(MetaCacheEntry {
+            name: self.name.clone(),
+            reusable: true,
+            metadata: XlMetaV2::encode_shallow_versions(merged),
+            ..Default::default()
+        }))
     }
 }
