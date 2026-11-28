@@ -70,3 +70,64 @@ fn a_gcs_or_server_tier_needs_its_credentials_whole_and_other_kinds_take_none() 
     assert_eq!(tier.srv.as_ref().unwrap().secret_key, "secret");
     apply_new_credentials(&mut tier, admin::TierType(0), &creds("access", "secret")).unwrap();
 }
+
+#[test]
+fn strict_unit_gcs_credentials_are_encoded_as_url_safe_base64() {
+    let mut tier = config(admin::GCS);
+    let request = TierCreds { creds_json: vec![0xfb, 0xff], ..Default::default() };
+    apply_new_credentials(&mut tier, admin::GCS, &request).unwrap();
+    assert_eq!(tier.gcs.as_ref().unwrap().creds, "-_8=");
+}
+
+#[test]
+fn strict_unit_partial_azure_credentials_preserve_fields_the_request_omits() {
+    let mut tier = config(admin::AZURE);
+    let azure = tier.azure.as_mut().unwrap();
+    azure.account_key = "stored-key".to_string();
+    azure.sp_auth = admin::ServicePrincipalAuth {
+        tenant_id: "stored-tenant".to_string(),
+        client_id: "stored-client".to_string(),
+        client_secret: "stored-secret".to_string(),
+    };
+
+    let request = TierCreds {
+        az_sp: admin::ServicePrincipalAuth { client_id: "replacement-client".to_string(), ..Default::default() },
+        ..Default::default()
+    };
+    apply_new_credentials(&mut tier, admin::AZURE, &request).unwrap();
+
+    let azure = tier.azure.as_ref().unwrap();
+    assert_eq!(azure.account_key, "stored-key");
+    assert_eq!(azure.sp_auth.tenant_id, "stored-tenant");
+    assert_eq!(azure.sp_auth.client_id, "replacement-client");
+    assert_eq!(azure.sp_auth.client_secret, "stored-secret");
+}
+
+#[test]
+fn strict_unit_partial_server_credentials_leave_the_stored_pair_unchanged() {
+    let mut tier = config(admin::SRV);
+    tier.srv.as_mut().unwrap().access_key = "stored-access".to_string();
+    tier.srv.as_mut().unwrap().secret_key = "stored-secret".to_string();
+
+    for request in [creds("replacement-access", ""), creds("", "replacement-secret")] {
+        assert!(apply_new_credentials(&mut tier, admin::SRV, &request).is_err());
+        let srv = tier.srv.as_ref().unwrap();
+        assert_eq!((srv.access_key.as_str(), srv.secret_key.as_str()), ("stored-access", "stored-secret"));
+    }
+}
+
+#[test]
+fn strict_unit_partial_s3_credentials_preserve_the_existing_pair_and_role() {
+    let mut tier = config(admin::S3);
+    let s3 = tier.s3.as_mut().unwrap();
+    s3.access_key = "stored-access".to_string();
+    s3.secret_key = "stored-secret".to_string();
+    s3.aws_role = true;
+
+    for request in [creds("replacement-access", ""), creds("", "replacement-secret")] {
+        apply_new_credentials(&mut tier, admin::S3, &request).unwrap();
+        let s3 = tier.s3.as_ref().unwrap();
+        assert_eq!((s3.access_key.as_str(), s3.secret_key.as_str()), ("stored-access", "stored-secret"));
+        assert!(s3.aws_role, "omitted role setting remains configured");
+    }
+}

@@ -8,13 +8,21 @@ use object_store::{
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncRead, AsyncReadExt};
-use crate::cmd::{CHUNK, CloudTier, tier_retry_config};
+use crate::cmd::{CHUNK, CloudTier, tier_client_options, tier_retry_config};
+use object_store::ClientConfigKey;
 use std::time::Duration;
 use async_trait::async_trait;
 use futures::stream::BoxStream;
 use object_store::memory::InMemory;
 use object_store::{CopyOptions, ListResult, MultipartUpload, ObjectMeta, PutMultipartOptions as MultipartOptions, PutResult};
 use s3lite_types::cmd::{BucketNotFound, ObjectNotFound, PrefixAccessDenied};
+
+#[test]
+fn tier_client_options_disable_total_timeout_and_keep_the_30_second_connect_timeout() {
+    let options = tier_client_options();
+    assert_eq!(options.get_config_value(&ClientConfigKey::Timeout), None);
+    assert_eq!(options.get_config_value(&ClientConfigKey::ConnectTimeout).as_deref(), Some("30s"));
+}
 
 /// What the faulty store refuses.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

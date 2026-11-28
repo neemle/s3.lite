@@ -93,6 +93,29 @@ fn half_of_a_pair_of_credentials_is_no_credential() {
 }
 
 #[test]
+fn role_and_named_web_identity_configurations_create_providers_without_retrieving_credentials() {
+    let no_static_keys = admin_types::TierS3 {
+        access_key: String::new(),
+        secret_key: String::new(),
+        ..config()
+    };
+    let instance_role = admin_types::TierS3 {
+        aws_role: true,
+        ..no_static_keys.clone()
+    };
+    let named_web_identity = admin_types::TierS3 {
+        aws_role_web_identity_token_file: "projected-identity-token".into(),
+        aws_role_arn: "arn:aws:iam::123456789012:role/archive-tier".into(),
+        aws_role_session_name: "archive-refresh".into(),
+        ..no_static_keys
+    };
+    for configuration in [instance_role, named_web_identity] {
+        validate_s3_tier_credentials(&configuration).unwrap();
+        assert!(s3_tier_credentials(&configuration).is_ok());
+    }
+}
+
+#[test]
 fn an_endpoint_without_a_port_is_used_as_it_is_and_one_without_a_host_is_refused() {
     let app = AppState::new();
     assert!(new_warm_backend_s3(&app.repl, admin_types::TierS3 { endpoint: "https://s3.example.com".to_string(), ..config() }, "COLD").is_ok());
