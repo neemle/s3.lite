@@ -48,19 +48,23 @@ impl ErasureObjectsErasureMultipart2 for ErasureObjects {
         }
     }
 
-    async fn read_upload_metadata(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
+    async fn read_upload_metadata(
+        &self, bucket: &str, object: &str, upload_id: &str, write: bool,
+    ) -> Result<(FileInfo, Vec<FileInfo>)> {
         let upload_id_path = self.get_upload_id_dir(bucket, object, upload_id);
         let storage_disks = self.get_disks();
 
         // Read metadata associated with the object from all disks.
-        let (parts_metadata, mut errs) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, &VersionSource { origbucket: bucket, bucket: self.sys().multipart(), object: &upload_id_path, version_id: "", read_data: false, healing: false }).await;
+        let source = VersionSource {
+            origbucket: bucket, bucket: self.sys().multipart(), object: &upload_id_path,
+            version_id: "", read_data: false, healing: false,
+        };
+        let (parts_metadata, mut errs) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, &source).await;
 
-        let (read_quorum, write_quorum) = object_quorum_from_meta(&GLOBAL_CONTEXT, &parts_metadata, &mut errs, self.default_parity_count as i64)?;
+        let (read_quorum, write_quorum) =
+            object_quorum_from_meta(&GLOBAL_CONTEXT, &parts_metadata, &mut errs, self.default_parity_count as i64)?;
         if read_quorum < 0 {
             return Err(anyhow::Error::new(ErasureError::ReadQuorum));
-        }
-        if write_quorum < 0 {
-            return Err(anyhow::Error::new(ErasureError::WriteQuorum));
         }
         let quorum = if write { write_quorum } else { read_quorum };
 

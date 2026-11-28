@@ -91,7 +91,7 @@ fn fill_page(result: &mut ListMultipartsInfo, entries: &[MultipartListEntry], ma
             }
         }
         result.is_truncated = page_size < entries.len();
-        if result.is_truncated && page_size > 0 {
+        if result.is_truncated {
             let last = &entries[page_size - 1];
             match &last.upload {
                 Some(upload) => {

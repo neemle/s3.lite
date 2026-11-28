@@ -43,7 +43,8 @@ impl CompletionChecksum {
             return Ok(());
         }
         let type_name = self.checksum_type.string();
-        let stored = expected.checksums.as_ref().and_then(|checksums| checksums.get(&type_name)).cloned().unwrap_or_default();
+        let stored = expected.checksums.as_ref().and_then(|checksums| checksums.get(&type_name))
+            .cloned().unwrap_or_default();
         if stored.is_empty() {
             return Err(InvalidPart { part_number: part.part_number, ..Default::default() }.into());
         }
@@ -57,16 +58,15 @@ impl CompletionChecksum {
                 return Err(missing_part_checksum(&type_name, part.part_number));
             }
         } else if got != stored {
-            return Err(InvalidPart { part_number: part.part_number, exp_e_tag: stored, got_e_tag: got, ..Default::default() }.into());
+            let mismatch = InvalidPart { part_number: part.part_number, exp_e_tag: stored,
+                got_e_tag: got, ..Default::default() };
+            return Err(mismatch.into());
         }
-        let stored_checksum = match hash::new_checksum_string(&type_name, &stored) {
-            Some(valid) if valid.valid() => valid,
-            _ => return Err(InvalidPart { part_number: part.part_number, ..Default::default() }.into()),
+        let Some(stored_checksum) = hash::new_checksum_string(&type_name, &stored) else {
+            return Err(InvalidPart { part_number: part.part_number, ..Default::default() }.into());
         };
-        if self.checksum_type.full_object_requested()
-            && let Err(err) = self.checksum.add_part(stored_checksum.clone(), expected.actual_size)
-        {
-            return Err(InvalidPart { part_number: part.part_number, exp_e_tag: "<nil>".to_string(), got_e_tag: err.to_string(), ..Default::default() }.into());
+        if self.checksum_type.full_object_requested() {
+            self.checksum.add_validated_crc_part(&stored_checksum, expected.actual_size);
         }
         self.combined.extend_from_slice(&stored_checksum.raw);
         Ok(())

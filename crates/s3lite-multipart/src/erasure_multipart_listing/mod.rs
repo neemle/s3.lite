@@ -5,6 +5,11 @@
 #[cfg(test)]
 mod scan_tests;
 
+#[cfg(test)]
+mod scan_unit_tests;
+#[cfg(test)]
+mod candidate_coverage_tests;
+
 mod constants;
 mod multipart_scan;
 mod multipart_scan_set;

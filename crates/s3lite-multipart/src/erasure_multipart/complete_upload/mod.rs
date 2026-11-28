@@ -15,3 +15,8 @@ pub use part_totals::PartTotals;
 pub use upload_encryption::UploadEncryption;
 pub use completion_checksum::CompletionChecksum;
 pub use complete_upload::CompleteUpload;
+
+#[cfg(test)]
+mod completion_unit_tests;
+#[cfg(test)]
+mod completion_policy_tests;

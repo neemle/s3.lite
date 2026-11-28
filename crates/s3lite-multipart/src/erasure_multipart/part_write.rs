@@ -54,9 +54,7 @@ pub(super) async fn write(&mut self, reader: &mut PutObjReader) -> Result<PartIn
             // No need to allocate fully the block size buffer if the incoming data is smaller.
             vec![0u8; size as usize]
         };
-        if buffer.len() > block_size as usize {
-            buffer.truncate(block_size as usize);
-        }
+        buffer.truncate(block_size as usize);
         buffer
     }
 
@@ -153,15 +151,17 @@ pub(super) async fn write(&mut self, reader: &mut PutObjReader) -> Result<PartIn
 /// Renames the temporary part file into the upload, serialized with concurrent uploads of the same part.
     async fn rename_into_upload(&mut self, part_info: &ObjectPartInfo, part_path: &str) -> Result<()> {
         let UploadRef { bucket, object, upload_id } = self.part.upload;
-        let part_metadata = part_info.marshal_msg(Vec::new()).map_err(|err| to_object_err(anyhow!("{err}"), &[self.set.sys().multipart(), part_path]))?;
+        let part_metadata = part_info.encode_msg(Vec::new());
 
         // Serialize concurrent part uploads.
-        let part_id_lock = self.set.new_ns_lock(bucket, &path_join(&[object, upload_id, &self.part.part_id.to_string()]));
+        let part_lock_path = path_join(&[object, upload_id, &self.part.part_id.to_string()]);
+        let part_id_lock = self.set.new_ns_lock(bucket, &part_lock_path);
         let part_lock_context = part_id_lock.get_lock(&GLOBAL_CONTEXT, &self.set.deps.operation_timeout).await?;
 
         // Read lock for upload id, only held while reading the upload metadata.
         let upload_read_lock = self.set.new_ns_lock(bucket, &path_join(&[object, upload_id]));
-        let read_lock_context = match upload_read_lock.get_r_lock(&GLOBAL_CONTEXT, &self.set.deps.operation_timeout).await {
+        let read_lock = upload_read_lock.get_r_lock(&GLOBAL_CONTEXT, &self.set.deps.operation_timeout);
+        let read_lock_context = match read_lock.await {
             Ok(context) => context,
             Err(err) => {
                 part_id_lock.unlock_exclusive(part_lock_context);
@@ -201,3 +201,7 @@ fn rename_error(&self, err: Error, part_path: &str) -> Error {
         to_object_err(err, &[self.set.sys().multipart(), part_path])
     }
 }
+
+#[cfg(test)]
+#[path = "part_write_tests.rs"]
+mod tests;

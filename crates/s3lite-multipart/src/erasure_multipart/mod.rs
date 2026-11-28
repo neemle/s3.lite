@@ -25,6 +25,19 @@ mod parts_listing;
 mod parts_quorum;
 mod erasure_objects_erasure_multipart8;
 
+#[cfg(test)]
+mod metadata_unit_tests;
+#[cfg(test)]
+pub(crate) mod memory_drive_tests;
+#[cfg(test)]
+pub(crate) mod upload_lifecycle_tests;
+#[cfg(test)]
+mod completion_flow_tests;
+#[cfg(test)]
+mod upload_drive_policy_tests;
+#[cfg(test)]
+mod stale_upload_cleaner_tests;
+
 pub use read_part::{
     extract_mod_time_from_upload_id_dir, multipart_upload_info, obj_part_to_part_err,
     part_info_of, read_parts, time_since,
