@@ -55,3 +55,21 @@ mod debug_log_tests;
 
 #[cfg(test)]
 mod slots_tests;
+#[cfg(test)]
+mod ilm_events_tests;
+#[cfg(test)]
+mod ilm_objects_tests;
+#[cfg(test)]
+mod expiry_paths_tests;
+#[cfg(test)]
+mod worker_paths_tests;
+#[cfg(test)]
+mod tier_paths_tests;
+#[cfg(test)]
+mod ownership_pools_tests;
+#[cfg(test)]
+mod restore_paths_tests;
+#[cfg(test)]
+mod lifecycle_metadata_tests;
+#[cfg(test)]
+mod lifecycle_audit_tests;
