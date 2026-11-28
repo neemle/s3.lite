@@ -139,8 +139,12 @@ impl ReplicationStats {
     }
 
     pub async fn sr_update(&self, sr: ReplStat) {
-        if let Ok(d_id) = self.app.repl.site_replication_sys.get_depl_id_for_endpoint(&sr.endpoint()) {
-            self.sr_stats.update(&sr, &d_id);
+        self.update_site_stat(&**self.app.repl.site_replication_sys, &sr);
+    }
+
+    pub(super) fn update_site_stat(&self, site: &dyn SiteReplicationState, sr: &ReplStat) {
+        if let Ok(d_id) = site.get_depl_id_for_endpoint(&sr.endpoint()) {
+            self.sr_stats.update(sr, &d_id);
         }
     }
 

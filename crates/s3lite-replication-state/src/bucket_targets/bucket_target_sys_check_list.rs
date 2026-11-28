@@ -1,7 +1,7 @@
 use crate::*;
 use crate::prelude::*;
 use s3lite_time::Timestamp;
-use crate::{admin_types, s3_client};
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::bucket_targets::constants::DEFAULT_HEALTH_CHECK_DURATION;
 use crate::bucket_targets::url_health::url_host;
@@ -193,9 +193,6 @@ impl BucketTargetSys {
         };
         let exists = match client.bucket_exists(ctx, &target.target_bucket).await {
             Ok(exists) => exists,
-            Err(err) if s3_client::to_error_response(&err).code == "NoSuchBucket" => {
-                return Err(BucketRemoteTargetNotFound { bucket: target.target_bucket.clone(), err: Some(err.into()), ..Default::default() }.into());
-            }
             Err(err) => return Err(connection_error(err)),
         };
         if !exists {

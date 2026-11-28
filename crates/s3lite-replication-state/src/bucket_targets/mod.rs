@@ -16,6 +16,14 @@ mod bucket_target_sys_get_update;
 mod target_health;
 mod health_client;
 #[cfg(test)]
+mod health_client_tests;
+#[cfg(test)]
+mod target_admin_tests;
+#[cfg(test)]
+mod target_metadata_tests;
+#[cfg(test)]
+mod destination_tests;
+#[cfg(test)]
 mod target_probe_tests;
 
 pub use constants::{DEFAULT_HEALTH_CHECK_DURATION, DEFAULT_HEALTH_CHECK_RELOAD_DURATION};

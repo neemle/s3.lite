@@ -102,3 +102,6 @@ pub(super) async fn probe(
         Err(err) => TargetHealth { endpoint: url, online: false, error: Some(err) },
     }
 }
+
+#[cfg(test)]
+mod reload_tests;

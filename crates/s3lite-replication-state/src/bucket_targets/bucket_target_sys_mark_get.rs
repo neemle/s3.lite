@@ -81,7 +81,7 @@ impl BucketTargetSys {
         let is_named = config
             .filter_target_arns(&replication::ObjectOpts { op_type: replication::ALL_REPLICATION_TYPE, ..Default::default() })
             .into_iter()
-            .any(|target_arn| target_arn == arn_str || config.role_arn == arn_str);
+            .any(|target_arn| target_arn == arn_str);
         let is_registered = {
             let _guard = self.r_lock();
             self.arn_remotes_map.lock().contains_key(arn_str)
@@ -129,8 +129,8 @@ impl BucketTargetSys {
             return target.client;
         }
         // lazy refresh remote targets, right before the lookup fails
-        let is_refresh_due = (target.last_refresh == *TIME_SENTINEL) | (target.last_refresh < utc_now() - std::time::Duration::from_secs(300));
-        if !self.is_reloading_target(bucket, arn) && is_refresh_due {
+        // Cache entries are only written after a client has been built. An absent client needs a refresh.
+        if !self.is_reloading_target(bucket, arn) {
             self.mark_refresh_in_progress(bucket, arn);
             self.refresh_in_background(bucket, arn);
         }

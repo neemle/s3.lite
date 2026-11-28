@@ -9,6 +9,8 @@ mod replication_stats_construction;
 mod replication_totals;
 mod rate_sum;
 mod node_transfer_rates;
+#[cfg(test)]
+mod replication_stats_tests;
 
 pub use replication_mrf_counters::ReplicationMRFCounters;
 pub use replication_stats::ReplicationStats;

@@ -104,7 +104,6 @@ impl DestinationValidation<'_> {
 /// local cluster deployment id. This is to prevent replication to self, especially in case of a loadbalancer
 /// in front of s3.lite.
 pub async fn check_remote_endpoint(app: &'static AppState, ctx: &Ctx, ep_url: &url::URL) -> Result<()> {
-    let replication = &app.repl;
     let req_url = url::URL {
         scheme: ep_url.scheme.clone(),
         host: ep_url.host.clone(),
@@ -113,7 +112,7 @@ pub async fn check_remote_endpoint(app: &'static AppState, ctx: &Ctx, ep_url: &u
     };
 
     let req = http::Request::get(req_url.string()).body(Bytes::new())?;
-    let client = replication.remote_target_transport.clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
+    let client = readiness_transport(&app.repl);
     let response = xhttp::round_trip_ctx(&*client, &ctx.with_timeout(Duration::from_secs(10)), req).await?;
     let amzid = response.headers().get(xhttp::AMZ_REQUEST_HOST_ID).and_then(|value| value.to_str().ok()).unwrap_or_default();
     if app.host_ports().node.is_node_name_hex(amzid) {
@@ -124,3 +123,10 @@ pub async fn check_remote_endpoint(app: &'static AppState, ctx: &Ctx, ep_url: &u
     }
     Ok(())
 }
+
+fn readiness_transport(replication: &ReplState) -> Arc<dyn xhttp::RoundTripper> {
+    replication.remote_target_transport.clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone())
+}
+
+#[cfg(test)]
+mod readiness_tests;
