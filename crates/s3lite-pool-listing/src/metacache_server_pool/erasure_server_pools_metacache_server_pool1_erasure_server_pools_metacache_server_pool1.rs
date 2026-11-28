@@ -265,7 +265,8 @@ impl ErasureServerPoolsMetacacheServerPool1 for ErasureServerPools {
         let first_set = self.server_pools[0].sets[0].clone();
         let first = self.new_ns_lock(bucket, object);
         let first_ctx = first.get_r_lock(ctx, &self.deps.listing_operation_timeout).await?;
-        if !self.single_pool() || Arc::ptr_eq(source, &first_set) || (!source.ns_mutex.is_dist_erasure && Arc::ptr_eq(&source.ns_mutex, &first_set.ns_mutex)) {
+        // The sets of one local pool share the same namespace lock map.
+        if !self.single_pool() || Arc::ptr_eq(source, &first_set) || !source.ns_mutex.is_dist_erasure {
             let first_release = first_ctx.clone();
             return Ok((first_ctx, Box::new(move || Box::pin(async move { first.r_unlock(first_release) }))));
         }

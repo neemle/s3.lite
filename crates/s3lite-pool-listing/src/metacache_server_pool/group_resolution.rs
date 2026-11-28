@@ -156,3 +156,6 @@ pub(super) async fn resolve(&mut self, ctx: &Ctx, group: &mut [MetaCacheEntry]) 
         }))
     }
 }
+
+#[cfg(test)]
+mod group_unit_tests;
