@@ -73,7 +73,7 @@ impl HealSequence {
         if let Some(error) = &result.err {
             item.detail = error.to_string();
         }
-        if item.parity_blocks > 0 && item.data_blocks > 0 && item.data_blocks > item.parity_blocks {
+        if item.parity_blocks > 0 && item.data_blocks > item.parity_blocks {
             let drives_ok = count_ok_drives(&item.after.drives);
             if drives_ok < item.parity_blocks as i64 {
                 item.detail = format!("quorum loss - expected {} minimum, got drive states in OK {}", item.parity_blocks, drives_ok);

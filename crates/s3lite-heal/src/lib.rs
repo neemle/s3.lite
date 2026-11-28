@@ -50,4 +50,13 @@ mod healing_metric_tests;
 mod heal_refusal_tests;
 
 #[cfg(test)]
+mod heal_flow_tests;
+
+#[cfg(test)]
+mod heal_object_layer_tests;
+
+#[cfg(test)]
+mod mrf_drive_tests;
+
+#[cfg(test)]
 mod mrf_tests;

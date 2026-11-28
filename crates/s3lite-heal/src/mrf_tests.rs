@@ -215,3 +215,124 @@ async fn a_list_a_drive_keeps_that_cannot_be_read_back_is_skipped() {
     restarted.start_mrf_persistence(&app.infra.drives, &sys_dirs).await;
     assert!(restarted.op_ch_rx.lock().await.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn reading_the_partial_operation_queue_preserves_fifo_and_wakes_on_cancellation() {
+    let state = new_mrf_state();
+    state.add_partial_op(operation("first"));
+    state.add_partial_op(operation("second"));
+    assert_eq!(state.next_operation().await.unwrap().object, "first");
+    assert_eq!(state.next_operation().await.unwrap().object, "second");
+
+    let mut next = Box::pin(state.next_operation());
+    assert!(futures::poll!(&mut next).is_pending());
+    state.quit.cancel();
+    assert!(next.await.is_none());
+}
+
+#[tokio::test]
+async fn the_mrf_worker_drains_temporary_system_operations_before_a_closed_queue_ends() {
+    let state = new_mrf_state();
+    const META: &str = ".test.sys";
+    for name in ["tmp/upload", "multipart/parts/part.1", "buckets/photos/.metacache/listing"] {
+        state.add_partial_op(PartialOperation {
+            bucket: META.to_string(),
+            ..operation(name)
+        });
+    }
+    state.op_ch_rx.lock().await.close();
+    let background = crate::new_heal_state(s3lite_ctx::Ctx::background(), false);
+
+    state.heal_routine(background, META).await;
+
+    let mut receiver = state.op_ch_rx.lock().await;
+    assert!(matches!(receiver.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
+}
+
+#[test]
+fn the_partial_operation_hook_receives_operations_in_place_of_the_installed_queue() {
+    use crate::MrfQueue;
+    use std::sync::Arc;
+
+    let app = AppState::new();
+    let queue = Arc::new(new_mrf_state());
+    app.heal.mrf_state.svc_set(Some(queue.clone()));
+    let recorded = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let capture = recorded.clone();
+    let hook: Box<dyn Fn(PartialOperation) + Send + Sync> = Box::new(move |op| {
+        capture.lock().push(op);
+    });
+    app.heal.mrf_partial_op_hook.store(Some(Arc::new(hook)));
+
+    MrfQueue::add_partial_op(&app.heal, operation("captured"));
+    let mut receiver = queue.op_ch_rx.try_lock().unwrap();
+    assert_eq!(objects(&recorded.lock()), ["captured"]);
+    assert!(matches!(receiver.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
+
+    app.heal.mrf_partial_op_hook.store(None);
+    MrfQueue::add_partial_op(&app.heal, operation("queued"));
+    assert_eq!(receiver.try_recv().unwrap().object, "queued");
+    assert_eq!(objects(&recorded.lock()), ["captured"]);
+}
+
+#[tokio::test]
+async fn a_rejected_mrf_write_reuses_the_serialized_queue_on_the_next_drive() {
+    use crate::mrf_drive_tests::MrfDrive;
+    use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+    use s3lite_ports::ports::storage::StorageAPI;
+    use std::sync::{Arc, Mutex};
+    use std::sync::atomic::AtomicBool;
+
+    let dirs = SysDirs::standard();
+    let deny_first_write = Arc::new(AtomicBool::new(true));
+    let drives: [Arc<MrfDrive>; 2] = std::array::from_fn(|_| Arc::new(MrfDrive {
+        saved: Mutex::new(None),
+        fail_next_write: deny_first_write.clone(),
+        path: crate::mrf_list_path(&dirs),
+    }));
+    let registry = LocalDrives::new();
+    registry.replace_map(drives.iter().enumerate().map(|(index, drive)| {
+        (index.to_string(), drive.clone() as Arc<dyn StorageAPI>)
+    }).collect());
+    let queue = new_mrf_state();
+    queue.add_partial_op(operation("first"));
+    queue.add_partial_op(operation("second"));
+
+    queue.shutdown(&registry, &dirs).await;
+    assert!(!deny_first_write.load(Ordering::SeqCst));
+    assert_eq!(drives.iter().filter(|drive| drive.saved.lock().unwrap().is_some()).count(), 1);
+
+    let restarted = new_mrf_state();
+    restarted.start_mrf_persistence(&registry, &dirs).await;
+    let mut pending = restarted.op_ch_rx.lock().await;
+    assert_eq!(pending.try_recv().unwrap().object, "first");
+    assert_eq!(pending.try_recv().unwrap().object, "second");
+    assert!(pending.try_recv().is_err());
+    assert!(drives.iter().all(|drive| drive.saved.lock().unwrap().is_none()));
+}
+
+#[tokio::test]
+async fn an_unreadable_mrf_list_is_preserved_for_inspection() {
+    use crate::mrf_drive_tests::MrfDrive;
+    use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+    use s3lite_ports::ports::storage::StorageAPI;
+    use std::sync::{Arc, Mutex};
+
+    let dirs = SysDirs::standard();
+    let bad_header = header(99, HEAL_MRF_META_VERSION_V1);
+    let drive = Arc::new(MrfDrive {
+        saved: Mutex::new(Some(bad_header.clone())),
+        fail_next_write: Default::default(),
+        path: crate::mrf_list_path(&dirs),
+    });
+    let registry = LocalDrives::new();
+    registry.replace_map(std::collections::HashMap::from([
+        ("invalid".into(), drive.clone() as Arc<dyn StorageAPI>),
+    ]));
+    let restarted = new_mrf_state();
+
+    restarted.start_mrf_persistence(&registry, &dirs).await;
+
+    assert!(restarted.op_ch_rx.lock().await.try_recv().is_err());
+    assert_eq!(*drive.saved.lock().unwrap(), Some(bad_header));
+}
