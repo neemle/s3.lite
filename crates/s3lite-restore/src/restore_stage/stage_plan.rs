@@ -140,3 +140,6 @@ pub(super) async fn stage(&mut self, options: &ObjectOptions) -> Result<()> {
         staged
     }
 }
+
+#[cfg(test)]
+mod staging_unit_tests;

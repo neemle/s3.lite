@@ -77,3 +77,6 @@ impl RestorePublication {
         Ok((held, published, converged))
     }
 }
+
+#[cfg(test)]
+mod revision_unit_tests;

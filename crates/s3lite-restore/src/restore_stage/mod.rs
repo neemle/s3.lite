@@ -1,5 +1,9 @@
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod drive_tests;
+#[cfg(test)]
+mod tier_tests;
 
 mod constants;
 mod restore_owner;
