@@ -1,13 +1,14 @@
 use crate::prelude::*;
 use crate::*;
+use s3lite_metacache::MetacachePeerRef;
 
 // Tells the peer that a listing cache is no longer used: it is marked as failed there.
-pub(super) async fn mark_cache_unused(peer: Arc<PeerRESTClient>, options: ListPathOptions) {
+pub(super) async fn mark_cache_unused(peer: MetacachePeerRef, options: ListPathOptions) {
     let ctx = GLOBAL_CONTEXT.with_timeout(Duration::from_secs(5));
-    if let Ok(mut cache) = PeerRESTClient::get_metacache_listing(peer.as_ref(), &ctx, options).await {
+    if let Ok(mut cache) = peer.get_metacache_listing(&ctx, options).await {
         cache.error = "no longer used".to_string();
         cache.status = SCAN_STATE_ERROR;
-        let _ = PeerRESTClient::update_metacache_listing(peer.as_ref(), &ctx, cache).await;
+        let _ = peer.update_metacache_listing(&ctx, cache).await;
     }
     ctx.cancel();
 }

@@ -169,7 +169,7 @@ impl ErasureServerPoolsMetacacheServerPool1 for ErasureServerPools {
         entries.truncate(0);
         let peer = self.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&options.bucket, &options.prefix]));
         if let Some(peer) = peer {
-            tokio::spawn(mark_cache_unused(peer, options.clone()));
+            tokio::spawn(mark_cache_unused(Arc::new(MetacachePeerClient(peer)), options.clone()));
         }
         options.id = String::new();
         ControlFlow::Continue(entries)
