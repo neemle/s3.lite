@@ -3,161 +3,161 @@
  "crate": "s3lite-metrics-types",
  "gate": 100,
  "lines": {
-  "covered": 22,
+  "covered": 1265,
   "total": 1265,
-  "percent": 1.7391,
-  "uncovered": 1243
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 5,
+  "covered": 260,
   "total": 260,
-  "percent": 1.9231,
-  "uncovered": 255
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 24,
+  "covered": 1740,
   "total": 1740,
-  "percent": 1.3793,
-  "uncovered": 1716
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 6,
-  "percent": 0.0,
-  "uncovered": 6
+  "covered": 156,
+  "total": 156,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-metrics-types/src/bootstrap_tracer.rs": {
-   "lines": [0, 17],
-   "functions": [0, 4],
-   "regions": [0, 17],
-   "branches": [0, 0]
+   "lines": [17, 17],
+   "functions": [4, 4],
+   "regions": [17, 17],
+   "branches": [4, 4]
   },
   "crates/s3lite-metrics-types/src/console_logger.rs": {
-   "lines": [22, 156],
-   "functions": [5, 36],
-   "regions": [24, 189],
-   "branches": [0, 6]
+   "lines": [156, 156],
+   "functions": [36, 36],
+   "regions": [189, 189],
+   "branches": [22, 22]
   },
   "crates/s3lite-metrics-types/src/http_stats_conn_stats.rs": {
-   "lines": [0, 112],
-   "functions": [0, 27],
-   "regions": [0, 124],
-   "branches": [0, 0]
+   "lines": [112, 112],
+   "functions": [27, 27],
+   "regions": [124, 124],
+   "branches": [24, 24]
   },
   "crates/s3lite-metrics-types/src/http_stats_counters.rs": {
-   "lines": [0, 44],
-   "functions": [0, 9],
-   "regions": [0, 48],
+   "lines": [44, 44],
+   "functions": [9, 9],
+   "regions": [48, 48],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/ilm_incomplete.rs": {
-   "lines": [0, 14],
-   "functions": [0, 5],
-   "regions": [0, 18],
-   "branches": [0, 0]
+   "lines": [14, 14],
+   "functions": [5, 5],
+   "regions": [18, 18],
+   "branches": [2, 2]
   },
   "crates/s3lite-metrics-types/src/lowered/cmd_data_scanner_metric/scanner_metrics.rs": {
-   "lines": [0, 190],
-   "functions": [0, 29],
-   "regions": [0, 220],
-   "branches": [0, 0]
+   "lines": [190, 190],
+   "functions": [29, 29],
+   "regions": [220, 220],
+   "branches": [46, 46]
   },
   "crates/s3lite-metrics-types/src/lowered/cmd_scannermetric_string.rs": {
-   "lines": [0, 7],
-   "functions": [0, 2],
-   "regions": [0, 12],
+   "lines": [7, 7],
+   "functions": [2, 2],
+   "regions": [12, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/lowered/cmd_xl_storage_disk_id_check.rs": {
-   "lines": [0, 12],
-   "functions": [0, 1],
-   "regions": [0, 9],
+   "lines": [12, 12],
+   "functions": [1, 1],
+   "regions": [9, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_group_v2.rs": {
-   "lines": [0, 38],
-   "functions": [0, 8],
-   "regions": [0, 42],
-   "branches": [0, 0]
+   "lines": [38, 38],
+   "functions": [8, 8],
+   "regions": [42, 42],
+   "branches": [2, 2]
   },
   "crates/s3lite-metrics-types/src/metrics_http_requests_duration.rs": {
-   "lines": [0, 26],
-   "functions": [0, 8],
-   "regions": [0, 52],
+   "lines": [26, 26],
+   "functions": [8, 8],
+   "regions": [52, 52],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_v2_gen.rs": {
-   "lines": [0, 185],
-   "functions": [0, 51],
-   "regions": [0, 404],
+   "lines": [185, 185],
+   "functions": [51, 51],
+   "regions": [404, 404],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_v2_get_srv_proc_metrics.rs": {
-   "lines": [0, 36],
-   "functions": [0, 6],
-   "regions": [0, 48],
-   "branches": [0, 0]
+   "lines": [36, 36],
+   "functions": [6, 6],
+   "regions": [48, 48],
+   "branches": [8, 8]
   },
   "crates/s3lite-metrics-types/src/metrics_v2_node_collector.rs": {
-   "lines": [0, 14],
-   "functions": [0, 5],
-   "regions": [0, 22],
+   "lines": [14, 14],
+   "functions": [5, 5],
+   "regions": [22, 22],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/metrics_v3_system_drive.rs": {
-   "lines": [0, 42],
-   "functions": [0, 3],
-   "regions": [0, 82],
-   "branches": [0, 0]
+   "lines": [42, 42],
+   "functions": [3, 3],
+   "regions": [82, 82],
+   "branches": [8, 8]
   },
   "crates/s3lite-metrics-types/src/metrics_v3_types_collector_path.rs": {
-   "lines": [0, 107],
-   "functions": [0, 14],
-   "regions": [0, 127],
-   "branches": [0, 0]
+   "lines": [107, 107],
+   "functions": [14, 14],
+   "regions": [127, 127],
+   "branches": [20, 20]
   },
   "crates/s3lite-metrics-types/src/metrics_v3_types_new_metrics_group.rs": {
-   "lines": [0, 70],
-   "functions": [0, 15],
-   "regions": [0, 85],
-   "branches": [0, 0]
+   "lines": [70, 70],
+   "functions": [15, 15],
+   "regions": [85, 85],
+   "branches": [6, 6]
   },
   "crates/s3lite-metrics-types/src/netperf_rx.rs": {
-   "lines": [0, 28],
-   "functions": [0, 5],
-   "regions": [0, 35],
-   "branches": [0, 0]
+   "lines": [28, 28],
+   "functions": [5, 5],
+   "regions": [35, 35],
+   "branches": [2, 2]
   },
   "crates/s3lite-metrics-types/src/server_http_stats.rs": {
-   "lines": [0, 7],
-   "functions": [0, 1],
-   "regions": [0, 7],
+   "lines": [7, 7],
+   "functions": [1, 1],
+   "regions": [7, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/tier_last_day_stats.rs": {
-   "lines": [0, 74],
-   "functions": [0, 11],
-   "regions": [0, 79],
-   "branches": [0, 0]
+   "lines": [74, 74],
+   "functions": [11, 11],
+   "regions": [79, 79],
+   "branches": [12, 12]
   },
   "crates/s3lite-metrics-types/src/tier_last_day_stats_gen.rs": {
-   "lines": [0, 30],
-   "functions": [0, 12],
-   "regions": [0, 63],
+   "lines": [30, 30],
+   "functions": [12, 12],
+   "regions": [63, 63],
    "branches": [0, 0]
   },
   "crates/s3lite-metrics-types/src/tier_metrics.rs": {
-   "lines": [0, 56],
-   "functions": [0, 8],
-   "regions": [0, 57],
+   "lines": [56, 56],
+   "functions": [8, 8],
+   "regions": [57, 57],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 6,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p s3lite-metrics-types --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "measured": "2026-11-28"
 }

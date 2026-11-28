@@ -79,3 +79,12 @@ pub use console_logger::*;
 
 #[cfg(test)]
 mod console_target_tests;
+
+#[cfg(test)]
+mod http_metrics_tests;
+
+#[cfg(test)]
+mod metric_values_tests;
+
+#[cfg(test)]
+mod reporting_tests;
