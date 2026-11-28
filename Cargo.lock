@@ -5786,6 +5786,7 @@ dependencies = [
  "s3lite-xl-storage",
  "tokio",
  "tokio-util",
+ "url",
  "which",
  "zip",
 ]
