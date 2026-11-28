@@ -41,5 +41,7 @@ serde_json = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 
 [dev-dependencies]
+http = { workspace = true }
+
 [lints]
 workspace = true
