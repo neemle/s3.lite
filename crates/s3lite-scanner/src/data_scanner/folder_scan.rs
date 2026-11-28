@@ -146,9 +146,6 @@ pub(super) fn visit_entry(&mut self, listing: &mut FolderListing, rules: &Prefix
 pub(super) fn visit_directory(&mut self, listing: &mut FolderListing, name: String) {
         let hash = hash_path(&name);
         let exists = self.scanner.old_cache.cache.contains_key(&hash.key());
-        if hash == self.this_hash {
-            return;
-        }
         let subfolder = CachedFolder { name, parent: Some(self.this_hash.clone()), object_heal_prob_div: self.folder.object_heal_prob_div };
         listing.abandoned.remove(&hash.key()); // h.Key() already accounted for.
         if !exists {
