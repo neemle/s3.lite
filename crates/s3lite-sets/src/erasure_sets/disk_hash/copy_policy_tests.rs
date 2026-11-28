@@ -35,6 +35,28 @@ fn copy_policy_distinguishes_updates_references_and_content_rewrites() {
 }
 
 #[test]
+fn legacy_copy_policy_keeps_existing_versions_and_rewrites_new_versions() {
+    const SOURCE_VERSION: &str = "00000000-0000-0000-0000-000000000011";
+    const NEW_VERSION: &str = "00000000-0000-0000-0000-000000000012";
+    let source = ObjectInfo { legacy: true, ..Default::default() };
+    let cases = [
+        ("addressed version", SOURCE_VERSION, SOURCE_VERSION, true, Some(false)),
+        ("unversioned object", "", "", false, Some(false)),
+        ("new version", SOURCE_VERSION, NEW_VERSION, true, None),
+    ];
+
+    for (label, source_id, destination_id, versioned, expected) in cases {
+        let source_options = ObjectOptions { version_id: source_id.into(), ..Default::default() };
+        let destination_options = ObjectOptions {
+            version_id: destination_id.into(),
+            versioned,
+            ..Default::default()
+        };
+        assert_eq!(in_place_copy(&source, &source_options, &destination_options), expected, "{label}");
+    }
+}
+
+#[test]
 fn copy_put_options_use_selected_source_metadata_and_destination_write_settings() {
     let source_info = ObjectInfo {
         user_defined: HashMap::from([("x-amz-meta-album".into(), "summer".into())]),

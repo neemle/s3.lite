@@ -3,8 +3,8 @@
  "crate": "s3lite-sets",
  "gate": 100,
  "lines": {
-  "covered": 1663,
-  "total": 1663,
+  "covered": 1660,
+  "total": 1660,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,8 +15,8 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 2405,
-  "total": 2405,
+  "covered": 2403,
+  "total": 2403,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -28,9 +28,9 @@
  },
  "files": {
   "crates/s3lite-sets/src/erasure_sets/disk_hash.rs": {
-   "lines": [143, 143],
+   "lines": [140, 140],
    "functions": [23, 23],
-   "regions": [186, 186],
+   "regions": [184, 184],
    "branches": [34, 34]
   },
   "crates/s3lite-sets/src/erasure_sets/drive_connector.rs": {
