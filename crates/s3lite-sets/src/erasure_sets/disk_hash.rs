@@ -156,8 +156,8 @@ pub fn hash_key(algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
 
 // Whether a copy within one set that only changes the metadata is done in place, and whether it only adds a
 // reference to the content of the version (CopyObject optimization where we don't create an entire copy
-// of the content; legacy objects are not self referenced in this manner).
-pub(super) fn in_place_copy(src_info: &ObjectInfo, src_opts: &ObjectOptions, dst_opts: &ObjectOptions) -> Option<bool> {
+// of the content). The caller checks that the source is non-legacy before applying this policy.
+pub(super) fn in_place_copy(src_opts: &ObjectOptions, dst_opts: &ObjectOptions) -> Option<bool> {
     // Version ID is set for the destination and source == destination version ID: perform an in-place update.
     if !dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id {
         return Some(false);
@@ -166,7 +166,7 @@ pub(super) fn in_place_copy(src_info: &ObjectInfo, src_opts: &ObjectOptions, dst
     if !dst_opts.versioned && src_opts.version_id.is_empty() {
         return Some(false);
     }
-    (dst_opts.versioned && src_opts.version_id != dst_opts.version_id && !src_info.legacy).then_some(true)
+    (dst_opts.versioned && src_opts.version_id != dst_opts.version_id).then_some(true)
 }
 
 // The options of the put that copies the content of an object to its destination.

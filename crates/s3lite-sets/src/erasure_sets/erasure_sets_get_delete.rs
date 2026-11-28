@@ -116,8 +116,8 @@ pub async fn delete_object(&self, _ctx: &Ctx, bucket: &str, object: &str, option
         // Check if this request is only metadata update.
         // CopyObjectHandler predicts the outcome of this decision in
         // copyRewritesObjectData(); keep the two in sync.
-        if Arc::ptr_eq(&src_set, &dst_set) && src_info.metadata_only
-            && let Some(version_only) = in_place_copy(&src_info, &src_opts, &dst_opts) {
+        if Arc::ptr_eq(&src_set, &dst_set) && src_info.metadata_only && !src_info.legacy
+            && let Some(version_only) = in_place_copy(&src_opts, &dst_opts) {
             src_info.version_only |= version_only;
             return src_set.copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
         }

@@ -10,17 +10,15 @@ fn copy_policy_distinguishes_updates_references_and_content_rewrites() {
     const FIRST: &str = "00000000-0000-0000-0000-000000000011";
     const NEXT: &str = "00000000-0000-0000-0000-000000000012";
     let cases = [
-        ("same explicit version", FIRST, FIRST, true, false, Some(false)),
-        ("unversioned source and destination", "", "", false, false, Some(false)),
-        ("new version of modern content", FIRST, NEXT, true, false, Some(true)),
-        ("first version of modern content", "", NEXT, true, false, Some(true)),
-        ("legacy content", FIRST, NEXT, true, true, None),
-        ("unassigned ids in a versioned bucket", "", "", true, false, None),
-        ("versioned source without destination versioning", FIRST, "", false, false, None),
+        ("same explicit version", FIRST, FIRST, true, Some(false)),
+        ("unversioned source and destination", "", "", false, Some(false)),
+        ("new version of modern content", FIRST, NEXT, true, Some(true)),
+        ("first version of modern content", "", NEXT, true, Some(true)),
+        ("unassigned ids in a versioned bucket", "", "", true, None),
+        ("versioned source without destination versioning", FIRST, "", false, None),
     ];
 
-    for (label, source_id, destination_id, versioned, legacy, expected) in cases {
-        let source_info = ObjectInfo { legacy, ..Default::default() };
+    for (label, source_id, destination_id, versioned, expected) in cases {
         let source_options = ObjectOptions {
             version_id: source_id.into(),
             ..Default::default()
@@ -30,29 +28,7 @@ fn copy_policy_distinguishes_updates_references_and_content_rewrites() {
             versioned,
             ..Default::default()
         };
-        assert_eq!(in_place_copy(&source_info, &source_options, &destination_options), expected, "{label}");
-    }
-}
-
-#[test]
-fn legacy_copy_policy_keeps_existing_versions_and_rewrites_new_versions() {
-    const SOURCE_VERSION: &str = "00000000-0000-0000-0000-000000000011";
-    const NEW_VERSION: &str = "00000000-0000-0000-0000-000000000012";
-    let source = ObjectInfo { legacy: true, ..Default::default() };
-    let cases = [
-        ("addressed version", SOURCE_VERSION, SOURCE_VERSION, true, Some(false)),
-        ("unversioned object", "", "", false, Some(false)),
-        ("new version", SOURCE_VERSION, NEW_VERSION, true, None),
-    ];
-
-    for (label, source_id, destination_id, versioned, expected) in cases {
-        let source_options = ObjectOptions { version_id: source_id.into(), ..Default::default() };
-        let destination_options = ObjectOptions {
-            version_id: destination_id.into(),
-            versioned,
-            ..Default::default()
-        };
-        assert_eq!(in_place_copy(&source, &source_options, &destination_options), expected, "{label}");
+        assert_eq!(in_place_copy(&source_options, &destination_options), expected, "{label}");
     }
 }
 

@@ -288,6 +288,39 @@ async fn metadata_copy_uses_the_source_quorum_only_when_its_version_can_be_updat
 }
 
 #[tokio::test]
+async fn legacy_metadata_copy_uses_the_content_write_even_for_the_same_version() {
+    use crate::{InsufficientWriteQuorum, ObjectInfo, ObjectOptions};
+    use s3lite_ports::ports::object::CopySpec;
+
+    let (ctx, sets) = sets_during_a_drive_outage().await;
+    let (bucket, key) = ("photos", "archive/legacy-scan.png");
+    let existing = "266cf04a-a1b2-42e8-9ac6-46fcec37d658";
+    for (source_version, destination_version, versioned) in [
+        ("", "", false),
+        (existing, existing, true),
+        (existing, "14ffeff0-1ac8-4d67-b273-e49cbcc34c27", true),
+    ] {
+        let error = sets.copy_object(CopySpec {
+            src_bucket: bucket,
+            src_object: key,
+            dst_bucket: bucket,
+            dst_object: key,
+            src_info: ObjectInfo {
+                legacy: true, metadata_only: true,
+                put_obj_reader: Some(Arc::new(inline_body(&ctx, b"original scan"))),
+                ..Default::default()
+            },
+            src_opts: ObjectOptions { version_id: source_version.into(), ..Default::default() },
+            dst_opts: ObjectOptions { version_id: destination_version.into(), versioned, ..Default::default() },
+        }).await.unwrap_err();
+        let quorum = s3lite_errkit::find::<_, InsufficientWriteQuorum>(&error)
+            .unwrap_or_else(|| panic!("legacy copy of {source_version:?} did not reach the content write: {error:#}"));
+        assert_eq!((quorum.bucket.as_str(), quorum.object.as_str()), (bucket, key));
+    }
+    ctx.cancel();
+}
+
+#[tokio::test]
 async fn metadata_operations_propagate_quorum_failures_and_transition_reports_an_unknown_tier() {
     use crate::{FileInfo, InsufficientWriteQuorum, ObjectOptions, admin_types, is_err_read_quorum};
     use s3lite_ports::ports::object::ObjectRef;
