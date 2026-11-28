@@ -129,3 +129,7 @@ impl XlStorageHost for RootXlStorageHost {
         bg_format_erasure_cleanup_tmp(*self, disk_path, sys_dirs)
     }
 }
+
+#[cfg(test)]
+#[path = "xl_storage_host_tests.rs"]
+pub(crate) mod tests;

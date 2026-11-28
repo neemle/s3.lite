@@ -64,3 +64,6 @@ pub mod monitor_intervals;
 pub use monitor_intervals::*;
 pub mod local_bucket_operations;
 pub use local_bucket_operations::*;
+
+#[cfg(test)]
+mod object_layer_tests;

@@ -4,8 +4,10 @@
 
 mod that_drives;
 mod that_cleanup;
-mod dirs;
+pub(crate) mod dirs;
 mod node;
+pub(crate) mod engine_port_tests;
+pub(crate) mod memory_drive_tests;
 
 
 thread_local! {

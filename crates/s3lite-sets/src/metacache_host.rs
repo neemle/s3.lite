@@ -80,3 +80,7 @@ impl MetacacheHost for RootMetacacheHost {
     }
 }
 
+#[cfg(test)]
+#[path = "metacache_host_tests.rs"]
+mod tests;
+

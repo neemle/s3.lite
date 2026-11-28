@@ -2,12 +2,12 @@ use crate::cmd::ObjectLayerDeps;
 use std::path::PathBuf;
 
 /// Temporary drives, removed with the value.
-pub(super) struct Dirs {
-    pub(super) paths: Vec<PathBuf>,
+pub(crate) struct Dirs {
+    pub(crate) paths: Vec<PathBuf>,
 }
 
 impl Dirs {
-pub(super) fn new(tag: &str, count: usize) -> Dirs {
+pub(crate) fn new(tag: &str, count: usize) -> Dirs {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().subsec_nanos();
         let paths: Vec<PathBuf> = (0..count).map(|drive| std::env::temp_dir().join(format!("s3lite-prep-{tag}-{}-{nanos}-{drive}", std::process::id()))).collect();
         for path in &paths {

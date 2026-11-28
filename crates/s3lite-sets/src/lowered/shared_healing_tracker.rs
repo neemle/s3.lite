@@ -105,7 +105,7 @@ impl SharedHealingTracker {
     pub async fn save(&self, ctx: &Ctx) -> Result<()> {
         let (htracker_bytes, snapshot) = {
             let mut tracker = self.inner.write();
-            tracker.save_prepare(self.app)?
+            prepare_save(&mut tracker, self.app)
         };
         HealingTracker::save_write(self.app, ctx, htracker_bytes, &snapshot).await
     }
@@ -131,23 +131,14 @@ impl HealingTrackerPersist for HealingTracker {
 
     // save will unconditionally save the tracker and will be created if not existing.
     async fn save(&mut self, app: &AppState, ctx: &Ctx) -> Result<()> {
-        let (htracker_bytes, snapshot) = self.save_prepare(app)?;
+        let (htracker_bytes, snapshot) = prepare_save(self, app);
         HealingTracker::save_write(app, ctx, htracker_bytes, &snapshot).await
     }
 
     // first (synchronous) half of save: updates the location/LastUpdate and marshals the tracker. Returns the
     // marshalled bytes and a snapshot of the tracker, so that no lock has to be held across the disk write.
     fn save_prepare(&mut self, app: &AppState) -> Result<(Vec<u8>, HealingTracker)> {
-        let tracker_bytes = {
-            let lock = self.mu.clone();
-            let _guard = lock.write();
-            if (self.pool_index < 0) | (self.set_index < 0) | (self.disk_index < 0) {
-                locate_in_pools(self, &app.infra);
-            }
-            self.last_update = Timestamp::now();
-            self.marshal_msg(Vec::new())
-        };
-        Ok((tracker_bytes?, self.clone()))
+        Ok(prepare_save(self, app))
     }
 
     // second (asynchronous) half of save: publishes the status and writes the marshalled tracker to the disk.
@@ -157,6 +148,19 @@ impl HealingTrackerPersist for HealingTracker {
             path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME]),
             htracker_bytes).await
     }
+}
+
+fn prepare_save(tracker: &mut HealingTracker, app: &AppState) -> (Vec<u8>, HealingTracker) {
+    let tracker_bytes = {
+        let lock = tracker.mu.clone();
+        let _guard = lock.write();
+        if (tracker.pool_index < 0) | (tracker.set_index < 0) | (tracker.disk_index < 0) {
+            locate_in_pools(tracker, &app.infra);
+        }
+        tracker.last_update = Timestamp::now();
+        tracker.encode_msg(Vec::new())
+    };
+    (tracker_bytes, tracker.clone())
 }
 
 // Attempt to get the location of the tracker's drive in the pools.

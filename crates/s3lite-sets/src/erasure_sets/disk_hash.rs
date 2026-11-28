@@ -69,7 +69,8 @@ pub fn find_disk_index(ref_format: &FormatErasureV3, format: &FormatErasureV3) -
     if *disk_id == OFFLINE_DISK_UUID {
         return Err(anyhow!("DriveID: {disk_id} is offline"));
     }
-    position_of_disk(ref_format, disk_id).ok_or_else(|| anyhow!("DriveID: {disk_id} not found"))
+    // The check above matches the layouts and verifies that the drive ID is in the layout.
+    position_of_disk(ref_format, disk_id).ok_or(StorageError::DiskNotFound).map_err(Error::new)
 }
 
 // Whether the drive has an id, that is a format: an unformatted drive is not an error.
@@ -157,6 +158,9 @@ pub fn hash_key(algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
 // reference to the content of the version (CopyObject optimization where we don't create an entire copy
 // of the content; legacy objects are not self referenced in this manner).
 pub(super) fn in_place_copy(src_info: &ObjectInfo, src_opts: &ObjectOptions, dst_opts: &ObjectOptions) -> Option<bool> {
+    if src_info.legacy {
+        return None;
+    }
     // Version ID is set for the destination and source == destination version ID: perform an in-place update.
     if !dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id {
         return Some(false);
@@ -165,7 +169,7 @@ pub(super) fn in_place_copy(src_info: &ObjectInfo, src_opts: &ObjectOptions, dst
     if !dst_opts.versioned && src_opts.version_id.is_empty() {
         return Some(false);
     }
-    (dst_opts.versioned && src_opts.version_id != dst_opts.version_id && !src_info.legacy).then_some(true)
+    (dst_opts.versioned && src_opts.version_id != dst_opts.version_id).then_some(true)
 }
 
 // The options of the put that copies the content of an object to its destination.
@@ -199,3 +203,6 @@ pub(super) fn exclusive_reader(put_obj_reader: &mut Arc<PutObjReader>) -> &mut P
     }
     Arc::get_mut(put_obj_reader).unwrap()
 }
+
+#[cfg(test)]
+mod copy_policy_tests;

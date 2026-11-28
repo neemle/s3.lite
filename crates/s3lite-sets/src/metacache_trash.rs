@@ -27,7 +27,7 @@ pub fn trash_bucket_metacache(host: &RootXlStorageHost, ep_path: &str, sys_dirs:
         "unable to rename ({} -> {}) {}",
         path_join(&[ep_path, &(sys_dirs.meta().to_string() + &metacache_prefix_for_id(sys_dirs.meta(), SLASH_PATH_SEPARATOR))]),
         tmp_metacache_old,
-        os_err_to_file_err(error).map_or_else(|| "<nil>".to_string(), |file_error| file_error.to_string())
+        os_err_to_file_err(error).map(|file_error| file_error.to_string()).unwrap_or_default()
     ))
 }
 

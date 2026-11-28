@@ -61,3 +61,7 @@ fn queue_expiry(ilm: &'static IlmState, ctx: &Ctx, options: &ListPathOptions, ob
 fn trigger_block_on<F: std::future::Future>(future: F) -> F::Output {
     s3lite_rt::block_on(future)
 }
+
+#[cfg(test)]
+#[path = "listing_trigger_tests.rs"]
+mod tests;

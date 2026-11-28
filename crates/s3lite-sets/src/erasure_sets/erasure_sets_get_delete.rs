@@ -44,21 +44,25 @@ impl ErasureSets {
     }
 
 pub async fn delete_prefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+        self.delete_prefix_best_effort(bucket, prefix).await;
+        Ok(())
+    }
+
+    async fn delete_prefix_best_effort(&self, bucket: &str, prefix: &str) {
         let futs = self.sets.iter().map(|set| async move {
             // This is a force delete, no reason to throw errors.
             let _ = set.delete_object(bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await;
         });
         futures::future::join_all(futs).await;
-        Ok(())
     }
 
 // DeleteObject - deletes an object from the hashedSet based on the object name.
-    pub async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+pub async fn delete_object(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         if options.delete_all_versions {
             return Err(err_delete_all_unsupported());
         }
         if options.delete_prefix && !options.delete_prefix_object {
-            self.delete_prefix(ctx, bucket, object).await?;
+            self.delete_prefix_best_effort(bucket, object).await;
             return Ok(ObjectInfo::default());
         }
         let set = self.get_hashed_set(object);
@@ -112,7 +116,7 @@ pub async fn delete_prefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Res
         // Check if this request is only metadata update.
         // CopyObjectHandler predicts the outcome of this decision in
         // copyRewritesObjectData(); keep the two in sync.
-        if Arc::ptr_eq(&src_set, &dst_set) && src_info.metadata_only && !src_info.legacy
+        if Arc::ptr_eq(&src_set, &dst_set) && src_info.metadata_only
             && let Some(version_only) = in_place_copy(&src_info, &src_opts, &dst_opts) {
             src_info.version_only |= version_only;
             return src_set.copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;

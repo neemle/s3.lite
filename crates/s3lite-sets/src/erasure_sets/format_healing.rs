@@ -21,15 +21,13 @@ pub(super) async fn heal(mut self, formats: &[Option<FormatErasureV3>], drive_er
 
         // Initialize a new set of set formats which will be written to disk.
         let (new_format_sets, current_disks_info) = new_heal_format_sets(&self.ref_format, erasure_sets.set_count, erasure_sets.set_drive_count, formats, drive_errors);
-        let mut new_formats = self.new_formats_by_drive(&new_format_sets);
-        self.save_formats(&mut new_formats, &format_op_id).await;
+        let new_formats = self.new_formats_by_drive(&new_format_sets);
+        let saved = self.save_formats(&new_formats, &format_op_id).await;
 
         // The new disks are built first (async), then swapped in under the lock (no awaits under lock).
         let _mu = erasure_sets.erasure_disks_mu.write();
-        for (index, format) in new_formats.iter().enumerate() {
-            if let Some(format) = format {
-                self.install(index, format, &current_disks_info);
-            }
+        for (disk, format) in saved {
+            self.install(disk, format, &current_disks_info);
         }
         self.result
     }
@@ -48,18 +46,23 @@ pub(super) async fn heal(mut self, formats: &[Option<FormatErasureV3>], drive_er
     }
 
 // Save new formats `format.json` on unformatted disks.
-    async fn save_formats(&self, new_formats: &mut [Option<FormatErasureV3>], format_op_id: &str) {
-        for (disk, new_format) in self.storage_disks.iter().zip(new_formats.iter_mut()) {
+    async fn save_formats<'format>(&self, new_formats: &'format [Option<FormatErasureV3>], format_op_id: &str) -> Vec<(Arc<dyn StorageAPI>, &'format FormatErasureV3)> {
+        let mut saved = Vec::new();
+        for (disk, new_format) in self.storage_disks.iter().zip(new_formats) {
             let (Some(disk), Some(format)) = (disk, new_format.as_ref()) else { continue };
-            let Err(error) = save_format_erasure(disk, format, format_op_id, self.erasure_sets.deps.engine.as_ref()).await else { continue };
-            healing_log_if(self.ctx, &anyhow!("Drive {} failed to write updated 'format.json': {}", disk.string(), error), &[]);
-            let _ = disk.close(); // Go ignores the returned error
-            *new_format = None; // this disk failed to write new format
+            match save_format_erasure(disk, format, format_op_id, self.erasure_sets.deps.engine.as_ref()).await {
+                Ok(()) => saved.push((disk.clone(), format)),
+                Err(error) => {
+                    healing_log_if(self.ctx, &anyhow!("Drive {} failed to write updated 'format.json': {}", disk.string(), error), &[]);
+                    let _ = disk.close(); // Go ignores the returned error
+                }
+            }
         }
+        saved
     }
 
 // Puts the drive that got a new format at its position, in place of the drive that held it.
-    fn install(&self, index: usize, format: &FormatErasureV3, current_disks_info: &[Vec<DiskInfo>]) {
+    fn install(&self, mut disk: Arc<dyn StorageAPI>, format: &FormatErasureV3, current_disks_info: &[Vec<DiskInfo>]) {
         let erasure_sets = self.erasure_sets;
         let (set_index, drive_index) = match find_disk_index_by_disk_id(&self.ref_format, &format.erasure.this) {
             Ok((set_index, drive_index)) => (set_index as usize, drive_index as usize),
@@ -73,7 +76,6 @@ pub(super) async fn heal(mut self, formats: &[Option<FormatErasureV3>], drive_er
             let _ = existing.close(); // Go ignores the returned error
         }
 
-        let Some(mut disk) = self.storage_disks[index].clone() else { return };
         if disk.is_local() {
             self.track_deletes(&disk, &current_disks_info[set_index]);
         } else {
@@ -110,3 +112,7 @@ pub(super) async fn heal(mut self, formats: &[Option<FormatErasureV3>], drive_er
         Some(Arc::new(client))
     }
 }
+
+#[cfg(test)]
+#[path = "format_healing_tests.rs"]
+mod tests;

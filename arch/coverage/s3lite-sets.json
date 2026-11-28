@@ -1,97 +1,97 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-sets",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 286,
-  "total": 1659,
-  "percent": 17.2393,
-  "uncovered": 1373
+  "covered": 1663,
+  "total": 1663,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 50,
-  "total": 381,
-  "percent": 13.1234,
-  "uncovered": 331
+  "covered": 382,
+  "total": 382,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 454,
-  "total": 2407,
-  "percent": 18.8617,
-  "uncovered": 1953
+  "covered": 2405,
+  "total": 2405,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 67,
-  "total": 162,
-  "percent": 41.358,
-  "uncovered": 95
+  "covered": 260,
+  "total": 260,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-sets/src/erasure_sets/disk_hash.rs": {
-   "lines": [0, 141],
-   "functions": [0, 24],
-   "regions": [0, 186],
-   "branches": [0, 6]
+   "lines": [143, 143],
+   "functions": [23, 23],
+   "regions": [186, 186],
+   "branches": [34, 34]
   },
   "crates/s3lite-sets/src/erasure_sets/drive_connector.rs": {
-   "lines": [0, 51],
-   "functions": [0, 7],
-   "regions": [0, 73],
-   "branches": [0, 18]
+   "lines": [51, 51],
+   "functions": [7, 7],
+   "regions": [73, 73],
+   "branches": [18, 18]
   },
   "crates/s3lite-sets/src/erasure_sets/erasure_sets.rs": {
-   "lines": [0, 7],
-   "functions": [0, 3],
-   "regions": [0, 7],
+   "lines": [7, 7],
+   "functions": [3, 3],
+   "regions": [7, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-sets/src/erasure_sets/erasure_sets_get_cleanup.rs": {
-   "lines": [0, 173],
-   "functions": [0, 41],
-   "regions": [0, 217],
-   "branches": [0, 10]
+   "lines": [170, 170],
+   "functions": [41, 41],
+   "regions": [213, 213],
+   "branches": [10, 10]
   },
   "crates/s3lite-sets/src/erasure_sets/erasure_sets_get_delete.rs": {
-   "lines": [0, 127],
-   "functions": [0, 40],
-   "regions": [0, 213],
-   "branches": [0, 0]
+   "lines": [131, 131],
+   "functions": [42, 42],
+   "regions": [216, 216],
+   "branches": [14, 14]
   },
   "crates/s3lite-sets/src/erasure_sets/erasure_sets_heal_put.rs": {
-   "lines": [0, 83],
-   "functions": [0, 19],
-   "regions": [0, 126],
-   "branches": [0, 0]
+   "lines": [83, 83],
+   "functions": [19, 19],
+   "regions": [126, 126],
+   "branches": [10, 10]
   },
   "crates/s3lite-sets/src/erasure_sets/erasure_sets_init.rs": {
-   "lines": [0, 81],
-   "functions": [0, 21],
-   "regions": [0, 104],
-   "branches": [0, 2]
+   "lines": [81, 81],
+   "functions": [21, 21],
+   "regions": [104, 104],
+   "branches": [2, 2]
   },
   "crates/s3lite-sets/src/erasure_sets/format_healing.rs": {
-   "lines": [0, 69],
-   "functions": [0, 9],
-   "regions": [0, 107],
-   "branches": [0, 0]
+   "lines": [68, 68],
+   "functions": [9, 9],
+   "regions": [105, 105],
+   "branches": [16, 16]
   },
   "crates/s3lite-sets/src/erasure_sets/formats_drives.rs": {
-   "lines": [0, 25],
-   "functions": [0, 4],
-   "regions": [0, 29],
-   "branches": [0, 0]
+   "lines": [25, 25],
+   "functions": [4, 4],
+   "regions": [29, 29],
+   "branches": [8, 8]
   },
   "crates/s3lite-sets/src/listing_trigger.rs": {
-   "lines": [0, 37],
-   "functions": [0, 5],
-   "regions": [0, 75],
-   "branches": [0, 20]
+   "lines": [37, 37],
+   "functions": [5, 5],
+   "regions": [75, 75],
+   "branches": [20, 20]
   },
   "crates/s3lite-sets/src/local_bucket_operations.rs": {
-   "lines": [0, 171],
-   "functions": [0, 40],
-   "regions": [0, 278],
-   "branches": [0, 34]
+   "lines": [171, 171],
+   "functions": [40, 40],
+   "regions": [278, 278],
+   "branches": [34, 34]
   },
   "crates/s3lite-sets/src/lowered/cmd_metacache_host.rs": {
    "lines": [8, 8],
@@ -100,58 +100,58 @@
    "branches": [0, 0]
   },
   "crates/s3lite-sets/src/lowered/cmd_prepare_storage.rs": {
-   "lines": [128, 129],
+   "lines": [129, 129],
    "functions": [16, 16],
-   "regions": [224, 226],
-   "branches": [55, 56]
+   "regions": [226, 226],
+   "branches": [56, 56]
   },
   "crates/s3lite-sets/src/lowered/shared_healing_tracker.rs": {
-   "lines": [0, 92],
-   "functions": [0, 28],
-   "regions": [0, 121],
-   "branches": [0, 4]
+   "lines": [95, 95],
+   "functions": [29, 29],
+   "regions": [123, 123],
+   "branches": [4, 4]
   },
   "crates/s3lite-sets/src/metacache_host.rs": {
-   "lines": [0, 28],
-   "functions": [0, 11],
-   "regions": [0, 32],
+   "lines": [28, 28],
+   "functions": [11, 11],
+   "regions": [32, 32],
    "branches": [0, 0]
   },
   "crates/s3lite-sets/src/metacache_trash.rs": {
-   "lines": [22, 23],
-   "functions": [4, 5],
-   "regions": [43, 44],
+   "lines": [22, 22],
+   "functions": [4, 4],
+   "regions": [43, 43],
    "branches": [6, 6]
   },
   "crates/s3lite-sets/src/object_layer_wiring.rs": {
-   "lines": [41, 49],
-   "functions": [5, 8],
-   "regions": [64, 75],
+   "lines": [49, 49],
+   "functions": [8, 8],
+   "regions": [75, 75],
    "branches": [0, 0]
   },
   "crates/s3lite-sets/src/peer_s3_client/local_peer_s3_client.rs": {
-   "lines": [0, 42],
-   "functions": [0, 19],
-   "regions": [0, 65],
+   "lines": [42, 42],
+   "functions": [19, 19],
+   "regions": [65, 65],
    "branches": [0, 0]
   },
   "crates/s3lite-sets/src/peer_s3_client/pool_errors.rs": {
-   "lines": [0, 9],
-   "functions": [0, 3],
-   "regions": [0, 11],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [11, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-sets/src/peer_s3_client/s3_peer.rs": {
-   "lines": [0, 21],
-   "functions": [0, 3],
-   "regions": [0, 26],
-   "branches": [0, 0]
+   "lines": [21, 21],
+   "functions": [3, 3],
+   "regions": [26, 26],
+   "branches": [2, 2]
   },
   "crates/s3lite-sets/src/peer_s3_client/s3_peer_sys.rs": {
-   "lines": [0, 174],
-   "functions": [0, 40],
-   "regions": [0, 240],
-   "branches": [0, 0]
+   "lines": [174, 174],
+   "functions": [40, 40],
+   "regions": [240, 240],
+   "branches": [20, 20]
   },
   "crates/s3lite-sets/src/prepare_storage.rs": {
    "lines": [54, 54],
@@ -160,16 +160,16 @@
    "branches": [6, 6]
   },
   "crates/s3lite-sets/src/xl_storage_host.rs": {
-   "lines": [33, 65],
-   "functions": [11, 21],
-   "regions": [37, 66],
+   "lines": [65, 65],
+   "functions": [21, 21],
+   "regions": [66, 66],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 14,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p s3lite-sets --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "measured": "2026-11-28"
 }

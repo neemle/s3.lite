@@ -245,11 +245,6 @@ impl ErasureSets {
     // returns error upon first error.
     pub async fn shutdown(&self, ctx: &Ctx) -> Result<()> {
         let futs = self.sets.iter().map(|set| async move { set.shutdown(ctx).await });
-        let errs: Vec<Result<()>> = futures::future::join_all(futs).await;
-
-        for error in errs {
-            error?;
-        }
-        Ok(())
+        futures::future::join_all(futs).await.into_iter().collect()
     }
 }
