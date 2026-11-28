@@ -3,6 +3,7 @@ use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::cmd::xl_storage_format_v2::{XL_FLAG_FREE_VERSION, XL_META_VERSION, XlMetaV2, XlMetaV2Version};
 use crate::cmd::xl_storage_meta_inline::XlMetaInlineData;
+use crate::cmd::xl_storage_meta_prefix::XlMetaSettings;
 use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, SECOND_DIR, SECOND_VERSION, encoded, file_around, ids, key, legacy_object, marker, meta_of, object, reload, request, stored_version, version_bytes};
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_time::Timestamp;
@@ -189,6 +190,52 @@ fn a_destination_with_content_receives_the_file_after_it() {
     let appended = meta.append_to(vec![9, 9, 9]).unwrap();
     assert_eq!(&appended[..3], [9, 9, 9]);
     assert_eq!(&appended[3..], encoded(&meta).as_slice());
+}
+
+#[test]
+fn encoding_fresh_file_info_matches_checked_append_with_inline_data() {
+    let settings = XlMetaSettings { meta_prefix: MetaPrefix::Upstream, version_unix: 42, ..Default::default() };
+    let data = b"object data";
+    for (version_id, inline_key) in [(FIRST_VERSION, FIRST_VERSION), ("", "null")] {
+        let mut file = object(version_id, FIRST_DIR, 1_000);
+        file.data = Some(data.to_vec());
+        file.size = data.len() as i64;
+        file.parts[0].size = file.size;
+        file.parts[0].actual_size = file.size;
+        let mut reference = XlMetaV2::with_settings(settings);
+        reference.add_version(file.clone()).unwrap();
+
+        let (fresh, bytes) = XlMetaV2::encode_file_info(settings, file).unwrap();
+
+        assert_eq!(bytes, encoded(&reference));
+        assert_eq!(fresh.settings, settings);
+        let mut decoded = XlMetaV2::default();
+        decoded.load(&bytes).unwrap();
+        assert_eq!(decoded.data.find(inline_key), Some(data.as_slice()));
+    }
+}
+
+#[test]
+fn encoding_fresh_file_info_refuses_a_corrupt_part_size() {
+    let mut file = object(FIRST_VERSION, FIRST_DIR, 1_000);
+    file.parts[0].size = -1;
+
+    let error = XlMetaV2::encode_file_info(XlMetaSettings::default(), file).unwrap_err();
+
+    assert!(is(&error, &StorageError::FileCorrupt), "{error:#}");
+}
+
+#[test]
+fn encoding_shallow_versions_matches_checked_append_without_inline_data() {
+    let reference = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000), marker(MARKER_VERSION, 2_000)]);
+
+    let bytes = XlMetaV2::encode_shallow_versions(reference.versions.clone());
+
+    assert_eq!(bytes, encoded(&reference));
+    let mut decoded = XlMetaV2::default();
+    decoded.load(&bytes).unwrap();
+    assert_eq!(ids(&decoded), [MARKER_VERSION, FIRST_VERSION]);
+    assert!(decoded.data.is_empty());
 }
 
 #[test]

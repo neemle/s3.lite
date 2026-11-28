@@ -3,20 +3,20 @@
  "crate": "s3lite-types",
  "gate": 100,
  "lines": {
-  "covered": 12953,
-  "total": 12953,
+  "covered": 12966,
+  "total": 12966,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 2040,
-  "total": 2040,
+  "covered": 2043,
+  "total": 2043,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 18332,
-  "total": 18332,
+  "covered": 18346,
+  "total": 18346,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -700,9 +700,9 @@
    "branches": [52, 52]
   },
   "crates/s3lite-types/src/cmd/xl_storage_format_v2/xl_meta_v2_append.rs": {
-   "lines": [37, 37],
-   "functions": [2, 2],
-   "regions": [60, 60],
+   "lines": [50, 50],
+   "functions": [5, 5],
+   "regions": [74, 74],
    "branches": [2, 2]
   },
   "crates/s3lite-types/src/cmd/xl_storage_format_v2/xl_meta_v2_delete_find.rs": {
@@ -1375,7 +1375,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 56,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit only, branches)",
+ "mode": "pkg",
+ "measured": "2026-11-28"
 }
