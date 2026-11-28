@@ -77,3 +77,41 @@ fn a_batch_job_of_an_unknown_kind_or_without_progress_reports_nothing_done() {
     let bare = admin_types::JobMetric { job_type: "replicate".to_string(), ..Default::default() };
     assert_eq!(batch_job_progress(&bare), (0.0, 0.0, String::new()));
 }
+
+struct BatchJobs(crate::BatchJobMetricsReport);
+
+s3lite_service_core::impl_hub_any!(BatchJobs);
+
+impl crate::BatchMetricsView for BatchJobs {
+    fn report(&self, job_id: &str) -> crate::BatchJobMetricsReport {
+        assert!(job_id.is_empty());
+        self.0.clone()
+    }
+}
+
+#[tokio::test]
+async fn batch_replication_progress_is_exported_with_the_source_bucket_and_job_id() {
+    use crate::{AppState, BatchJobMetricsReport, BatchJobStatusMetric, MetricsGroupOpts, get_batch_jobs_metrics};
+    use std::sync::Arc;
+
+    let app = Box::leak(Box::new(AppState::new()));
+    let job = admin_types::JobMetric {
+        job_type: "replicate".into(),
+        job_id: "replicate-1".into(),
+        replicate: Some(admin_types::ReplicateInfo {
+            bucket: "photos".into(), objects: 5, objects_failed: 1, ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let report = BatchJobMetricsReport {
+        jobs: HashMap::from([("replicate-1".into(), BatchJobStatusMetric { job_metric: job, ..Default::default() })]),
+        ..Default::default()
+    };
+    app.batch.batch_jobs_metrics.svc_set(Some(Arc::new(BatchJobs(report))));
+    let samples = get_batch_jobs_metrics(app, MetricsGroupOpts::default()).get_value().await;
+    assert_eq!(samples.len(), 2);
+    assert_eq!((samples[0].description.name.as_ref(), samples[0].value), ("replicate_objects", 5.0));
+    assert_eq!((samples[1].description.name.as_ref(), samples[1].value), ("replicate_objects_failed", 1.0));
+    assert!(samples.iter().all(|sample| sample.variable_labels["bucket"] == "photos"));
+    assert!(samples.iter().all(|sample| sample.variable_labels["jobId"] == "replicate-1"));
+}

@@ -71,4 +71,9 @@ async fn the_resource_collector_serves_its_groups_without_peers_while_the_notifi
     let idle = samples.iter().find(|sample| sample.name == "minio_node_cpu_avg_idle").expect("the idle share");
     assert_eq!(idle.value, 60.0);
     assert!(idle.labels.contains(&(SERVER_NAME.to_string(), "node-2".to_string())));
+
+    app.notify.notification_sys.svc_set(Some(std::sync::Arc::new(crate::NoPeers)));
+    let scrape = crate::metrics_resource_handler(&app.tele).scrape().await.unwrap();
+    let body = std::str::from_utf8(&scrape).unwrap();
+    assert!(body.contains("minio_node_cpu_avg_idle{server=\"node-2\"} 60"));
 }

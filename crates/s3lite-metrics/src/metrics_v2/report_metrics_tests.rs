@@ -169,3 +169,17 @@ async fn a_scrape_serves_the_samples_of_the_collector_that_exists_by_then() {
     assert!(body.contains("minio_node_drive_used{server=\"node-9\"} 10"), "{body}");
     assert!(body.contains("# TYPE minio_node_drive_used gauge"), "{body}");
 }
+
+#[tokio::test]
+async fn cluster_and_bucket_scrapes_include_local_metrics_with_an_empty_peer_directory() {
+    let app = app_named("node-5");
+    app.notify.notification_sys.svc_set(Some(Arc::new(crate::NoPeers)));
+    let groups = vec![group_of(app, vec![gauge("used", 10.0)])];
+    *app.tele.cluster_collector.write() = Some(new_srv_cluster_collector(app, groups.clone()));
+    *app.tele.bucket_collector.write() = Some(new_srv_bucket_collector(app, groups));
+    for handler in [metrics_server_handler(&app.tele), metrics_bucket_handler(&app.tele)] {
+        let body = String::from_utf8(handler.scrape().await.unwrap()).unwrap();
+        assert!(body.contains("# TYPE minio_node_drive_used gauge"), "{body}");
+        assert!(body.lines().any(|line| line.starts_with("minio_node_drive_used") && line.ends_with(" 10")), "{body}");
+    }
+}

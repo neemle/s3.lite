@@ -15,6 +15,8 @@ use crate::cmd::{
 use crate::metrics_resource::resource_metrics::{resource_metrics_help, update_drive_io_metrics};
 use std::borrow::Cow;
 use super::*;
+
+mod drive_reports;
 use std::time::{Duration, SystemTime};
 use std::collections::HashMap;
 use s3lite_admin_types as admin_types;

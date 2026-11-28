@@ -35,3 +35,30 @@ fn the_network_traffic_is_reported_for_the_internode_and_the_s3_directions() {
     let by_name: HashMap<&str, f64> = samples.iter().map(|sample| (sample.name.as_str(), sample.value)).collect();
     assert_eq!(by_name, HashMap::from([("internode_tx_bytes_total", 4.0), ("internode_rx_bytes_total", 3.0), ("s3_tx_bytes_total", 2.0), ("s3_rx_bytes_total", 1.0)]));
 }
+
+#[test]
+fn the_legacy_scrape_exports_live_request_and_connection_counters() {
+    use crate::internal::http::ResponseStats;
+    use crate::{NoPeers, init_metrics, metrics_legacy_scrape};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let app = bare();
+    app.notify.notification_sys.svc_set(Some(Arc::new(NoPeers)));
+    app.tele.conn_stats.inc_s3_output_bytes(64);
+    app.tele.http_stats.current_s3_requests.inc("PutObject");
+    for status in [200, 503, 499] {
+        app.tele.http_stats.update_stats("GetObject", &ResponseStats::new(status, Duration::from_millis(10)));
+    }
+    init_metrics(app);
+    let body = String::from_utf8(metrics_legacy_scrape().unwrap()).unwrap();
+    for series in [
+        "s3_tx_bytes_total 64",
+        "s3_requests_current{api=\"putobject\"} 1",
+        "s3_requests_total{api=\"getobject\"} 3",
+        "s3_errors_total{api=\"getobject\"} 1",
+        "s3_canceled_total{api=\"getobject\"} 1",
+    ] {
+        assert!(body.lines().any(|line| line == series), "{series} was absent");
+    }
+}

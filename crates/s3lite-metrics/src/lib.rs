@@ -31,6 +31,10 @@ pub(crate) mod cmd {
 
 mod metrics_v2_gen;
 pub use metrics_v2_gen::*;
+#[cfg(test)]
+mod metric_name_tests;
+#[cfg(test)]
+mod metrics_object_layer_tests;
 mod metrics_v3;
 pub use metrics_v3::*;
 mod metrics_v3_api;

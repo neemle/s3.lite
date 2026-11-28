@@ -24,6 +24,8 @@ mod get_local_storage_metrics_tests;
 mod get_cluster_storage_metrics_tests;
 #[cfg(test)]
 mod report_metrics_tests;
+#[cfg(test)]
+mod init_metrics_tests;
 
 mod total_md;
 mod cluster_md;
