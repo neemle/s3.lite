@@ -175,3 +175,6 @@ pub fn msgsize(&self) -> usize {
         msgp::decode_guard("BucketMetadata", || self.unmarshal_msg(&data[4..]).map(|_| ()))
     }
 }
+
+#[cfg(test)]
+mod stored_metadata_tests;

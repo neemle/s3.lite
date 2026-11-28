@@ -1,102 +1,102 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-bucket-types",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 444,
+  "covered": 1178,
   "total": 1178,
-  "percent": 37.691,
-  "uncovered": 734
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 72,
+  "covered": 212,
   "total": 212,
-  "percent": 33.9623,
-  "uncovered": 140
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 730,
+  "covered": 1800,
   "total": 1800,
-  "percent": 40.5556,
-  "uncovered": 1070
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 68,
-  "total": 172,
-  "percent": 39.5349,
-  "uncovered": 104
+  "covered": 282,
+  "total": 282,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-bucket-types/src/bucket_meta_ports.rs": {
-   "lines": [0, 2],
-   "functions": [0, 1],
-   "regions": [0, 2],
+   "lines": [2, 2],
+   "functions": [1, 1],
+   "regions": [2, 2],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_canonical.rs": {
-   "lines": [8, 120],
-   "functions": [3, 18],
-   "regions": [11, 170],
-   "branches": [1, 24]
+   "lines": [120, 120],
+   "functions": [18, 18],
+   "regions": [170, 170],
+   "branches": [30, 30]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_config.rs": {
-   "lines": [113, 187],
-   "functions": [19, 31],
-   "regions": [164, 266],
-   "branches": [18, 40]
+   "lines": [187, 187],
+   "functions": [31, 31],
+   "regions": [266, 266],
+   "branches": [46, 46]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_config_change.rs": {
-   "lines": [0, 11],
-   "functions": [0, 3],
-   "regions": [0, 15],
+   "lines": [11, 11],
+   "functions": [3, 3],
+   "regions": [15, 15],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_config_state.rs": {
-   "lines": [3, 9],
-   "functions": [1, 4],
-   "regions": [4, 16],
-   "branches": [2, 6]
+   "lines": [9, 9],
+   "functions": [4, 4],
+   "regions": [16, 16],
+   "branches": [6, 6]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_metadata.rs": {
-   "lines": [6, 55],
-   "functions": [1, 9],
-   "regions": [3, 57],
-   "branches": [0, 6]
+   "lines": [55, 55],
+   "functions": [9, 9],
+   "regions": [57, 57],
+   "branches": [16, 16]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/bucket_metadata_parse_targets.rs": {
-   "lines": [114, 159],
-   "functions": [18, 25],
-   "regions": [165, 247],
-   "branches": [20, 36]
+   "lines": [159, 159],
+   "functions": [25, 25],
+   "regions": [247, 247],
+   "branches": [36, 36]
   },
   "crates/s3lite-bucket-types/src/bucket_meta_types/constants.rs": {
-   "lines": [0, 2],
-   "functions": [0, 2],
-   "regions": [0, 2],
+   "lines": [2, 2],
+   "functions": [2, 2],
+   "regions": [2, 2],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-types/src/bucket_metadata_gen.rs": {
-   "lines": [70, 157],
-   "functions": [4, 33],
-   "regions": [194, 364],
+   "lines": [157, 157],
+   "functions": [33, 33],
+   "regions": [364, 364],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-types/src/bucket_object_lock/format_rfc3339.rs": {
-   "lines": [0, 8],
-   "functions": [0, 3],
-   "regions": [0, 15],
+   "lines": [8, 8],
+   "functions": [3, 3],
+   "regions": [15, 15],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-types/src/bucket_object_lock/replicated_object_lock.rs": {
-   "lines": [0, 33],
-   "functions": [0, 4],
-   "regions": [0, 48],
-   "branches": [0, 0]
+   "lines": [33, 33],
+   "functions": [4, 4],
+   "regions": [48, 48],
+   "branches": [16, 16]
   },
   "crates/s3lite-bucket-types/src/config_common.rs": {
-   "lines": [0, 17],
-   "functions": [0, 7],
-   "regions": [0, 17],
+   "lines": [17, 17],
+   "functions": [7, 7],
+   "regions": [17, 17],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-types/src/config_documents.rs": {
@@ -106,28 +106,28 @@
    "branches": [8, 8]
   },
   "crates/s3lite-bucket-types/src/internal_logging.rs": {
-   "lines": [3, 6],
-   "functions": [1, 2],
-   "regions": [6, 13],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [13, 13],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-types/src/object_lock_overwrite.rs": {
-   "lines": [7, 62],
-   "functions": [2, 10],
-   "regions": [9, 108],
-   "branches": [1, 24]
+   "lines": [62, 62],
+   "functions": [10, 10],
+   "regions": [108, 108],
+   "branches": [30, 30]
   },
   "crates/s3lite-bucket-types/src/object_lock_put.rs": {
-   "lines": [0, 167],
-   "functions": [0, 27],
-   "regions": [0, 210],
-   "branches": [0, 4]
+   "lines": [167, 167],
+   "functions": [27, 27],
+   "regions": [210, 210],
+   "branches": [62, 62]
   },
   "crates/s3lite-bucket-types/src/object_lock_replicated.rs": {
-   "lines": [0, 18],
-   "functions": [0, 3],
-   "regions": [0, 20],
-   "branches": [0, 0]
+   "lines": [18, 18],
+   "functions": [3, 3],
+   "regions": [20, 20],
+   "branches": [8, 8]
   },
   "crates/s3lite-bucket-types/src/policy_strict.rs": {
    "lines": [61, 61],
@@ -136,28 +136,28 @@
    "branches": [18, 18]
   },
   "crates/s3lite-bucket-types/src/pool_object_state.rs": {
-   "lines": [0, 10],
-   "functions": [0, 2],
-   "regions": [0, 11],
+   "lines": [10, 10],
+   "functions": [2, 2],
+   "regions": [11, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-bucket-types/src/target_config_parsing.rs": {
-   "lines": [0, 29],
-   "functions": [0, 3],
-   "regions": [0, 34],
-   "branches": [0, 6]
+   "lines": [29, 29],
+   "functions": [3, 3],
+   "regions": [34, 34],
+   "branches": [6, 6]
   },
   "crates/s3lite-bucket-types/src/timestamps.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 11],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [11, 11],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 6,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0)",
+ "mode": "pkg-unit",
+ "measured": "2026-11-28"
 }

@@ -72,3 +72,8 @@ mod config_documents_tests;
 
 #[cfg(test)]
 mod policy_strict_tests;
+
+#[cfg(test)]
+mod object_lock_put_tests;
+#[cfg(test)]
+mod object_layer_adapter_tests;
