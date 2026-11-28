@@ -41,6 +41,34 @@ fn an_empty_first_part_seeds_the_accumulator() {
 }
 
 #[test]
+fn validated_crc_parts_match_checked_accumulation_and_whole_object_digests() {
+    for algorithm in [CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME] {
+        let kind = algorithm | CHECKSUM_MULTIPART | CHECKSUM_INCLUDES_MULTIPART | CHECKSUM_FULL_OBJECT;
+        let mut checked = Checksum { type_: kind, ..Default::default() };
+        let mut validated = checked.clone();
+        let mut contents = Vec::new();
+        let mut part_digests = Vec::new();
+
+        for bytes in [b"".as_slice(), b"1234", b"56789", b""] {
+            let digest = of(algorithm, bytes);
+            let part = new_checksum_string(&algorithm.string(), &digest.encoded).unwrap();
+            validated.add_validated_crc_part(&part, bytes.len() as i64);
+            part_digests.extend_from_slice(&part.raw);
+            checked.add_part(part, bytes.len() as i64).unwrap();
+            contents.extend_from_slice(bytes);
+
+            assert_eq!(validated, checked);
+            assert_eq!(validated.raw, of(algorithm, &contents).raw);
+        }
+
+        assert_eq!(
+            validated.append_to(Vec::new(), Some(&part_digests)),
+            checked.append_to(Vec::new(), Some(&part_digests)),
+        );
+    }
+}
+
+#[test]
 fn unmergeable_and_mismatched_types_are_rejected() {
     let mut acc = of(CHECKSUM_CRC32, b"a");
     assert!(acc.add_part(of(CHECKSUM_SHA256, b"b"), 1).is_err(), "sha256 cannot merge");

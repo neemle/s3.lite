@@ -3,26 +3,26 @@
  "crate": "s3lite-hash",
  "gate": 100,
  "lines": {
-  "covered": 1461,
-  "total": 1461,
+  "covered": 1470,
+  "total": 1470,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 179,
-  "total": 179,
+  "covered": 180,
+  "total": 180,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 1794,
-  "total": 1794,
+  "covered": 1806,
+  "total": 1806,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 502,
-  "total": 502,
+  "covered": 506,
+  "total": 506,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -88,10 +88,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-hash/src/internal/hash/crc.rs": {
-   "lines": [112, 112],
-   "functions": [11, 11],
-   "regions": [158, 158],
-   "branches": [26, 26]
+   "lines": [121, 121],
+   "functions": [12, 12],
+   "regions": [170, 170],
+   "branches": [30, 30]
   },
   "crates/s3lite-hash/src/internal/hash/errors.rs": {
    "lines": [3, 3],
@@ -193,7 +193,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 11,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p s3lite-hash --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "measured": "2026-11-28"
 }

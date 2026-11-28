@@ -50,6 +50,21 @@ impl Checksum {
 }
 
 impl Checksum {
+    /// Appends the checksum of a validated CRC part to this accumulator.
+    ///
+    /// The part and accumulator must have the same base algorithm (CRC32, CRC32C, or CRC64NVME).
+    /// The part must have validated raw bytes, as returned by `new_checksum_string`, and the
+    /// accumulator must be empty or have been initialized with a validated checksum.
+    pub fn add_validated_crc_part(&mut self, part: &Checksum, size: i64) {
+        if self.raw.is_empty() {
+            self.raw.clone_from(&part.raw);
+            self.encoded.clone_from(&part.encoded);
+        } else if size != 0 {
+            assert!(self.combine_raw(part, size).is_ok(), "expected a validated CRC accumulator");
+            self.encoded = base64::engine::general_purpose::STANDARD.encode(&self.raw);
+        }
+    }
+
     // combineRaw merges the raw CRC of other into self.Raw, as if the content of other was appended.
     fn combine_raw(&mut self, other: &Checksum, size: i64) -> Result<()> {
         match self.type_.base() {
