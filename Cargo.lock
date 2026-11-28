@@ -5779,6 +5779,7 @@ dependencies = [
  "s3lite-rpc-proto",
  "s3lite-rt",
  "s3lite-service-core",
+ "s3lite-sitepb",
  "s3lite-sysio",
  "s3lite-time",
  "s3lite-types",

@@ -41,6 +41,7 @@ which = { workspace = true }
 procfs = { workspace = true }
 
 [dev-dependencies]
+s3lite-sitepb = { path = "../s3lite-sitepb" }
 tokio = { workspace = true, features = ["full", "test-util"] }
 
 [lints]
