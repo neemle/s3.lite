@@ -6046,6 +6046,7 @@ dependencies = [
  "rand 0.10.3",
  "s3lite-admin-types",
  "s3lite-batch",
+ "s3lite-bucket-meta",
  "s3lite-config",
  "s3lite-ctx",
  "s3lite-erasure",
