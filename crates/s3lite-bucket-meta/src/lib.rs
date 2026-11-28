@@ -52,3 +52,8 @@ pub use bucket_encryption::*;
 
 pub(crate) mod lowered;
 pub use lowered::*;
+
+#[cfg(test)]
+mod bucket_meta_tests;
+#[cfg(test)]
+mod bucket_metadata_store_tests;
