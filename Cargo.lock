@@ -6098,6 +6098,7 @@ dependencies = [
  "s3lite-scanner",
  "s3lite-service-core",
  "s3lite-sets",
+ "s3lite-time",
  "s3lite-types",
  "s3lite-xl-storage",
  "tokio",

@@ -39,6 +39,7 @@ which = { workspace = true }
 
 [dev-dependencies]
 s3lite-batch = { path = "../s3lite-batch" }
+s3lite-time = { path = "../s3lite-time" }
 tokio = { workspace = true, features = ["full", "test-util"] }
 
 [lints]
