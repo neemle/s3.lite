@@ -2,6 +2,8 @@
 #![warn(unused_must_use)]
 use crate::cmd::{AuthCtx, ReqHead, get_session_token};
 use s3lite_rpc_proto::cmd::AuthTokenError;
+use s3lite_ports::hubs::iam::CredentialLookup;
+use std::ops::Deref;
 use std::time::Duration;
 use s3lite_types::reloc::api_errors::ERR_NONE;
 use anyhow::Result;
@@ -56,7 +58,9 @@ struct MetricsSigner {
 // metricsSigningKey - the secret a metrics bearer token has to be signed with: the root secret for the root access key,
 // else the (enabled, unexpired) credentials of the user the token names. A token that does not parse gets an error
 // here and the parser rejects it (the answer is AuthTokenError::Authentication either way).
-async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) -> Result<MetricsSigner> {
+async fn metrics_signing_key_with(
+    auth: &AuthCtx<'_>, ctx: &Ctx, token: &str, users: &(impl Deref<Target: CredentialLookup> + Sync),
+) -> Result<MetricsSigner> {
     let mut peek = xjwt::new_map_claims();
     let mut buffer = vec![0u8; xjwt::BASE64_BUFFER_SIZE];
     xjwt::parse_unverified_map_claims(token.as_bytes(), &mut peek, &mut buffer)?;
@@ -71,7 +75,7 @@ async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) ->
         }
         return Ok(MetricsSigner { key: auth.iam.active_cred.read().secret_key.clone().into_bytes(), user: None });
     }
-    let (user, ok) = auth.iam.iam_sys.get_user(ctx, &access_key).await;
+    let (user, ok) = users.get_user(ctx, &access_key).await;
     if !ok {
         // Credentials will be invalid but for disabled return a different error in such a scenario.
         return Err(if user.credentials.status == auth::ACCOUNT_OFF { AuthTokenError::AccessKeyDisabled.into() } else { AuthTokenError::InvalidAccessKeyID.into() });
@@ -84,13 +88,19 @@ async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) ->
 // Returns nil if the request is authenticated. AuthTokenError::NoAuthToken if token missing.
 // Returns AuthTokenError::Authentication for all other errors.
 pub async fn metrics_request_authenticate_with(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
+    metrics_request_authenticate_using(auth, ctx, request, &auth.iam.iam_sys).await
+}
+
+pub(crate) async fn metrics_request_authenticate_using(
+    auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead, users: &(impl Deref<Target: CredentialLookup> + Sync),
+) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
     let Some(token) = authorization_token(request) else {
         return Err(AuthTokenError::NoAuthToken.into());
     };
     let mut claims = xjwt::new_map_claims();
     // The parser's key lookup is a sync callback: the (async) lookup runs first, from the token's unverified access
     // key, and the callback hands its result over. The signature is still checked with that key.
-    let signer = metrics_signing_key_with(auth, ctx, &token).await;
+    let signer = metrics_signing_key_with(auth, ctx, &token, users).await;
     let user = signer.as_ref().ok().and_then(|signer| signer.user.clone());
     // Whatever the reason a key is not known, the answer is that the token does not authenticate.
     let key = signer.map(|signer| signer.key).map_err(|_| AuthTokenError::Authentication);

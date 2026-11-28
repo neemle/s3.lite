@@ -10,6 +10,9 @@ use crate::internal::logger;
 use s3lite_policy::domain::policy;
 use s3lite_ctx::Ctx;
 use crate::auth_handler::put_caller::PutCaller;
+use crate::lowered::HeadAuthorization;
+use s3lite_ports::hubs::iam::RequestAuthorizer;
+use std::ops::Deref;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -81,7 +84,15 @@ pub async fn authorize_head_with(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, 
 // allowed, while an explicit DeleteObjectVersion deny still blocks a named
 // version. Ordinary S3 requests never use this compatibility path.
 pub async fn authorize_replication_delete_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead) -> APIErrorCode {
-    let s3_err = authorize_request_with(auth, ctx, request_head, policy::DELETE_OBJECT_ACTION).await;
+    authorize_replication_delete_using(auth, ctx, request_head, &auth.iam.iam_sys).await
+}
+
+async fn authorize_replication_delete_using(
+    auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, iam: &(impl Deref<Target: RequestAuthorizer> + Sync),
+) -> APIErrorCode {
+    let s3_err = HeadAuthorization::from_request(auth, ctx, request_head, policy::DELETE_OBJECT_ACTION, TagCtx::default())
+        .authorize_using(iam)
+        .await;
     if s3_err != ERR_NONE {
         return s3_err;
     }
@@ -93,7 +104,7 @@ pub async fn authorize_replication_delete_with(auth: &AuthCtx<'_>, ctx: &Ctx, re
     let credentials = req_info.cred.get();
     let mut values = get_condition_values_with_tags(auth.iam, request_head, "", &credentials, TagCtx::default());
     values.insert("versionid".to_string(), vec![version_id]);
-    let allowed = auth.iam.iam_sys.is_allowed(policy::Args {
+    let allowed = iam.is_allowed(policy::Args {
         account_name: credentials.access_key.clone(),
         groups: credentials.groups.clone(),
         action: policy::DELETE_OBJECT_VERSION_ACTION,
@@ -109,6 +120,13 @@ pub async fn authorize_replication_delete_with(auth: &AuthCtx<'_>, ctx: &Ctx, re
 }
 
 pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, request_head: &ReqHead, action: policy::Action, caller: PutCaller<'_>) -> APIErrorCode {
+    is_put_action_allowed_caller_using(auth, request_head, action, caller, &auth.iam.iam_sys).await
+}
+
+async fn is_put_action_allowed_caller_using(
+    auth: &AuthCtx<'_>, request_head: &ReqHead, action: policy::Action, caller: PutCaller<'_>,
+    iam: &(impl Deref<Target: RequestAuthorizer> + Sync),
+) -> APIErrorCode {
     // Do not check for PutObjectRetentionAction permission,
     // if neither retention values nor a replica retention revision are set.
     // Can happen when bucket has default lock config set
@@ -122,7 +140,10 @@ pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, request_head:
     let allowed = if caller.cred.access_key.is_empty() {
         caller.anonymous_allowed(auth, request_head, action).await
     } else {
-        caller.credentials_allowed(auth, request_head, action).await
+        caller.credentials_allowed(auth, request_head, action, iam).await
     };
     if allowed { ERR_NONE } else { ERR_ACCESS_DENIED }
 }
+
+#[cfg(test)]
+mod strict_unit_tests;

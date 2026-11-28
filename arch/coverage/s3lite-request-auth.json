@@ -6,77 +6,77 @@
   "crates/s3lite-request-auth/src/jwt.rs"
  ],
  "lines": {
-  "covered": 125,
-  "total": 452,
-  "percent": 27.6549,
-  "uncovered": 327
+  "covered": 494,
+  "total": 494,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 33,
-  "total": 94,
-  "percent": 35.1064,
-  "uncovered": 61
+  "covered": 108,
+  "total": 108,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 163,
-  "total": 645,
-  "percent": 25.2713,
-  "uncovered": 482
+  "covered": 706,
+  "total": 706,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 31,
-  "total": 100,
-  "percent": 31.0,
-  "uncovered": 69
+  "covered": 104,
+  "total": 104,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-request-auth/src/auth_handler/auth_head.rs": {
-   "lines": [0, 45],
-   "functions": [0, 10],
-   "regions": [0, 67],
-   "branches": [0, 10]
+   "lines": [55, 55],
+   "functions": [13, 13],
+   "regions": [80, 80],
+   "branches": [10, 10]
   },
   "crates/s3lite-request-auth/src/auth_handler/authorize_delete.rs": {
-   "lines": [0, 63],
-   "functions": [0, 10],
-   "regions": [0, 97],
-   "branches": [0, 18]
+   "lines": [78, 78],
+   "functions": [14, 14],
+   "regions": [116, 116],
+   "branches": [20, 20]
   },
   "crates/s3lite-request-auth/src/auth_handler/put_caller.rs": {
-   "lines": [0, 27],
-   "functions": [0, 4],
-   "regions": [0, 35],
+   "lines": [27, 27],
+   "functions": [4, 4],
+   "regions": [35, 35],
    "branches": [0, 0]
   },
   "crates/s3lite-request-auth/src/authority.rs": {
-   "lines": [0, 7],
-   "functions": [0, 3],
-   "regions": [0, 8],
+   "lines": [7, 7],
+   "functions": [3, 3],
+   "regions": [8, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-request-auth/src/jwt.rs": {
-   "lines": [50, 76],
-   "functions": [11, 14],
-   "regions": [72, 117],
-   "branches": [13, 28]
+   "lines": [84, 84],
+   "functions": [16, 16],
+   "regions": [126, 126],
+   "branches": [28, 28]
   },
   "crates/s3lite-request-auth/src/lowered/cmd_auth_handler_auth_head.rs": {
-   "lines": [0, 13],
-   "functions": [0, 2],
-   "regions": [0, 19],
-   "branches": [0, 2]
+   "lines": [13, 13],
+   "functions": [2, 2],
+   "regions": [19, 19],
+   "branches": [2, 2]
   },
   "crates/s3lite-request-auth/src/lowered/cmd_auth_handler_authenticate_request.rs": {
-   "lines": [0, 82],
-   "functions": [0, 15],
-   "regions": [0, 104],
-   "branches": [0, 14]
+   "lines": [91, 91],
+   "functions": [20, 20],
+   "regions": [124, 124],
+   "branches": [14, 14]
   },
   "crates/s3lite-request-auth/src/lowered/cmd_sigv4_verify_header.rs": {
-   "lines": [61, 125],
-   "functions": [16, 30],
-   "regions": [76, 183],
-   "branches": [16, 26]
+   "lines": [125, 125],
+   "functions": [30, 30],
+   "regions": [183, 183],
+   "branches": [28, 28]
   },
   "crates/s3lite-request-auth/src/sigv4_verify/region.rs": {
    "lines": [14, 14],
@@ -88,7 +88,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-25"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, branch, unit only)",
+ "mode": "pkg",
+ "measured": "2026-11-28"
 }

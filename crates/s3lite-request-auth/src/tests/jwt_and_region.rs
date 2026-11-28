@@ -1,9 +1,13 @@
 //! The bearer token of a request, the token of a node, the root token of the metrics endpoint and the region a request is signed for.
 use crate::cmd::{AppState, AuthCtx, ReqHead};
-use crate::jwt::{authenticate_node, authorization_token, bearer_token, metrics_request_authenticate_with, DEFAULT_INTER_NODE_JWT_EXPIRY};
+use crate::jwt::{authenticate_node, authorization_token, bearer_token, metrics_request_authenticate_using, metrics_request_authenticate_with, DEFAULT_INTER_NODE_JWT_EXPIRY};
 use crate::sigv4_verify::region::{credential_region, signed_region};
+use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
+use s3lite_ports::hubs::iam::CredentialLookup;
 use s3lite_rpc_proto::cmd::AuthTokenError;
+use s3lite_types::reloc::iam::UserIdentity;
+use std::sync::Arc;
 
 fn head(target: &str, headers: &[(&str, &str)]) -> ReqHead {
     let mut map = ::http::HeaderMap::new();
@@ -77,6 +81,146 @@ async fn the_metrics_endpoint_refuses_a_missing_token_a_wrong_signature_and_a_ro
     let token = authenticate_node("rootkey", "rootsecret").unwrap();
     let refused = metrics_request_authenticate_with(&AuthCtx::of(closed), &Ctx::background(), &head("/metrics", &[("authorization", &format!("Bearer {token}"))])).await.unwrap_err();
     assert!(s3lite_errkit::has(&refused, &AuthTokenError::Authentication), "root access is off: {refused}");
+}
+
+struct LocalUser {
+    user: UserIdentity,
+    found: bool,
+}
+
+#[async_trait::async_trait]
+impl CredentialLookup for LocalUser {
+    async fn get_user(&self, _: &Ctx, key: &str) -> (UserIdentity, bool) {
+        assert_eq!(key, self.user.credentials.access_key);
+        (self.user.clone(), self.found)
+    }
+
+    async fn check_key(&self, _: &Ctx, _: &str) -> anyhow::Result<(UserIdentity, bool)> {
+        unreachable!("metrics look up credentials by name")
+    }
+
+    fn identity_record(&self, _: &str) -> anyhow::Result<(UserIdentity, bool)> {
+        unreachable!("metrics look up credentials by name")
+    }
+
+    fn is_temp_user(&self, _: &str) -> anyhow::Result<(bool, String)> {
+        unreachable!("metrics look up credentials by name")
+    }
+
+    fn is_service_account(&self, _: &str) -> anyhow::Result<(bool, String)> {
+        unreachable!("metrics look up credentials by name")
+    }
+}
+
+#[tokio::test]
+async fn metrics_authenticates_a_named_credential_and_returns_its_groups() {
+    let app = app_with_root(true);
+    let auth = AuthCtx::of(app);
+    let ctx = Ctx::background();
+    let key = "metrics-reader";
+    let secret = "reader-test-secret";
+    let cred = auth::Credentials {
+        access_key: key.to_owned(),
+        secret_key: secret.to_owned(),
+        status: auth::ACCOUNT_ON.to_owned(),
+        groups: vec!["operators".to_owned()],
+        ..Default::default()
+    };
+    let token = authenticate_node(key, secret).unwrap();
+    let bearer = format!("Bearer {token}");
+    let request = head("/metrics", &[("authorization", &bearer)]);
+    let users = Arc::new(LocalUser { user: UserIdentity { credentials: cred.clone(), ..Default::default() }, found: true });
+    let (claims, groups, owner) = metrics_request_authenticate_using(&auth, &ctx, &request, &users).await.unwrap();
+    assert_eq!(claims.unwrap().map()["accessKey"], key);
+    assert_eq!(groups, ["operators"]);
+    assert!(!owner);
+
+    let missing = metrics_request_authenticate_using(&auth, &ctx, &head("/metrics", &[]), &users).await.unwrap_err();
+    assert!(s3lite_errkit::has(&missing, &AuthTokenError::NoAuthToken), "{missing}");
+
+    let expiry = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 600;
+    let root_subject = jsonwebtoken::encode(
+        &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS512),
+        &serde_json::json!({ "sub": "rootkey", "exp": expiry }),
+        &jsonwebtoken::EncodingKey::from_secret(b"rootsecret"),
+    ).unwrap();
+    for root_token in [authenticate_node("rootkey", "rootsecret").unwrap(), root_subject] {
+        let root_request = head("/metrics", &[("authorization", &format!("Bearer {root_token}"))]);
+        let (claims, groups, owner) = metrics_request_authenticate_using(&auth, &ctx, &root_request, &users).await.unwrap();
+        let map = claims.unwrap().map();
+        assert_eq!(map.get("accessKey").or_else(|| map.get("sub")).unwrap(), "rootkey");
+        assert!(groups.is_empty());
+        assert!(owner);
+        app.cells.cfg.api_config.mu.write().root_access = false;
+        let refused = metrics_request_authenticate_using(&auth, &ctx, &root_request, &users).await.unwrap_err();
+        assert!(s3lite_errkit::has(&refused, &AuthTokenError::Authentication), "{refused}");
+        app.cells.cfg.api_config.mu.write().root_access = true;
+    }
+
+    let malformed = head("/metrics", &[("authorization", "Bearer not.a.token")]);
+    let err = metrics_request_authenticate_using(&auth, &ctx, &malformed, &users).await.unwrap_err();
+    assert!(s3lite_errkit::has(&err, &AuthTokenError::Authentication), "{err}");
+
+    let wrong = authenticate_node(key, "different-unit-key").unwrap();
+    let wrong_signature = head("/metrics", &[("authorization", &format!("Bearer {wrong}"))]);
+    let err = metrics_request_authenticate_using(&auth, &ctx, &wrong_signature, &users).await.unwrap_err();
+    assert!(s3lite_errkit::has(&err, &AuthTokenError::Authentication), "{err}");
+
+    let with_session = head("/metrics", &[("authorization", &bearer), ("x-amz-security-token", &token)]);
+    let err = metrics_request_authenticate_using(&auth, &ctx, &with_session, &users).await.unwrap_err();
+    assert!(s3lite_errkit::has(&err, &AuthTokenError::Authentication), "{err}");
+
+    for status in [auth::ACCOUNT_ON, auth::ACCOUNT_OFF] {
+        let credentials = auth::Credentials { status: status.to_owned(), ..cred.clone() };
+        let unavailable = Arc::new(LocalUser { user: UserIdentity { credentials, ..Default::default() }, found: false });
+        let err = metrics_request_authenticate_using(&auth, &ctx, &request, &unavailable).await.unwrap_err();
+        assert!(s3lite_errkit::has(&err, &AuthTokenError::Authentication), "{err}");
+    }
+}
+
+#[tokio::test]
+async fn metrics_applies_embedded_claims_and_root_access_to_a_service_account() {
+    let app = app_with_root(true);
+    let auth = AuthCtx::of(app);
+    let ctx = Ctx::background();
+    let key = "metrics-service";
+    let secret = "service-unit-secret";
+    let bearer = format!("Bearer {}", authenticate_node(key, secret).unwrap());
+    let request = head("/metrics", &[("authorization", &bearer)]);
+    let expiry = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 600;
+    // Base64 for a session policy allowing only ListBucket on example-bucket.
+    const LIST_ONLY: &str = "eyJWZXJzaW9uIjoiMjAxMi0xMC0xNyIsIlN0YXRlbWVudCI6W3siRWZmZWN0IjoiQWxsb3ciLCJBY3Rpb24iOiJzMzpMaXN0QnVja2V0IiwiUmVzb3VyY2UiOiJhcm46YXdzOnMzOjo6ZXhhbXBsZS1idWNrZXQifV19";
+
+    for session_policy in [None, Some(LIST_ONLY)] {
+        let mut claims = serde_json::json!({ "accessKey": key, "exp": expiry, "team": "operations" });
+        if let Some(session_policy) = session_policy {
+            claims[s3lite_policy::domain::policy::SESSION_POLICY_NAME] = serde_json::json!(session_policy);
+        }
+        let session_token = jsonwebtoken::encode(
+            &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS512),
+            &claims,
+            &jsonwebtoken::EncodingKey::from_secret(secret.as_bytes()),
+        ).unwrap();
+        let credentials = auth::Credentials {
+            access_key: key.to_owned(),
+            secret_key: secret.to_owned(),
+            parent_user: "rootkey".to_owned(),
+            groups: vec!["operators".to_owned()],
+            claims: [(auth::IAM_POLICY_CLAIM_NAME_SA.to_owned(), serde_json::json!("inherited-policy"))].into(),
+            session_token,
+            ..Default::default()
+        };
+        let users = Arc::new(LocalUser { user: UserIdentity { credentials, ..Default::default() }, found: true });
+        let (claims, groups, owner) = metrics_request_authenticate_using(&auth, &ctx, &request, &users).await.unwrap();
+        assert_eq!(claims.unwrap().map()["team"], "operations");
+        assert_eq!(groups, ["operators"]);
+        assert_eq!(owner, session_policy.is_none());
+
+        app.cells.cfg.api_config.mu.write().root_access = false;
+        let err = metrics_request_authenticate_using(&auth, &ctx, &request, &users).await.unwrap_err();
+        assert!(s3lite_errkit::has(&err, &AuthTokenError::AccessKeyDisabled), "{err}");
+        app.cells.cfg.api_config.mu.write().root_access = true;
+    }
 }
 
 #[test]

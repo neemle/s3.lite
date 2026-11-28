@@ -3,6 +3,8 @@ use crate::cmd::{
 };
 use s3lite_policy::domain::policy;
 use s3lite_auth::auth;
+use s3lite_ports::hubs::iam::RequestAuthorizer;
+use std::ops::Deref;
 
 /// The authenticated caller of a PUT-style authorization (what `PutTarget` plus the credentials resolve to).
 pub struct PutCaller<'a> {
@@ -29,8 +31,8 @@ impl PutCaller<'_> {
     }
 
 // Is the action allowed by the policies of the credential?
-    pub(super) async fn credentials_allowed(&self, auth: &AuthCtx<'_>, request_head: &ReqHead, action: policy::Action) -> bool {
-        auth.iam.iam_sys.is_allowed(policy::Args {
+    pub(super) async fn credentials_allowed(&self, auth: &AuthCtx<'_>, request_head: &ReqHead, action: policy::Action, iam: &(impl Deref<Target: RequestAuthorizer> + Sync)) -> bool {
+        iam.is_allowed(policy::Args {
             account_name: self.cred.access_key.clone(),
             groups: self.cred.groups.clone(),
             action,

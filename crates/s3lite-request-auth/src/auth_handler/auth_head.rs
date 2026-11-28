@@ -11,6 +11,8 @@ use crate::cmd::{Payload, Scope, verify_header_v4};
 use s3lite_auth::auth;
 use s3lite_policy::domain::policy;
 use s3lite_ctx::Ctx;
+use s3lite_ports::hubs::iam::RequestAuthorizer;
+use std::ops::Deref;
 
 /// The claims of the session token of the request (empty when it carries none or the token is not valid).
 pub fn must_get_claims_from_head_with(auth: &AuthCtx<'_>, head: &ReqHead) -> HashMap<String, serde_json::Value> {
@@ -26,8 +28,12 @@ pub async fn signed_sts_caller(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, bo
     if s3_err != ERR_NONE {
         return (auth::Credentials::default(), s3_err);
     }
-    // Temporary credentials or service accounts cannot generate further temporary credentials. A session token on the
-    // request of any other user is refused with the signature check above (`check_key_valid`).
+    sts_credential_kind(user)
+}
+
+pub(crate) fn sts_credential_kind(user: auth::Credentials) -> (auth::Credentials, APIErrorCode) {
+    // Temporary credentials or service accounts cannot generate further temporary credentials. For all other users,
+    // the signature verifier handles any session token on the request.
     if user.is_temp() || user.is_service_account() {
         return (auth::Credentials::default(), ERR_ACCESS_DENIED);
     }
@@ -37,6 +43,13 @@ pub async fn signed_sts_caller(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, bo
 
 /// The caller of an admin request when its signature is right and the IAM allows it the admin action.
 pub async fn check_admin_request_auth_with(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
+    check_admin_request_auth_using(auth, ctx, head, action, region, &auth.iam.iam_sys).await
+}
+
+pub(crate) async fn check_admin_request_auth_using(
+    auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::AdminAction, region: &str,
+    iam: &(impl Deref<Target: RequestAuthorizer> + Sync),
+) -> (auth::Credentials, APIErrorCode) {
     let (cred, owner, s3_err) = validate_admin_signature_with(auth, ctx, head, region).await;
     if s3_err != ERR_NONE {
         return (cred, s3_err);
@@ -50,7 +63,7 @@ pub async fn check_admin_request_auth_with(auth: &AuthCtx<'_>, ctx: &Ctx, head: 
         claims: cred.claims.clone(),
         ..Default::default()
     };
-    let allowed = auth.iam.iam_sys.is_allowed(args).await;
+    let allowed = iam.is_allowed(args).await;
     (cred, if allowed { ERR_NONE } else { ERR_ACCESS_DENIED })
 }
 

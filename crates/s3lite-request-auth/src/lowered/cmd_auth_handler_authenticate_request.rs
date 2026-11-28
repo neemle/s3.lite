@@ -7,6 +7,8 @@ use s3lite_auth::auth;
 use crate::internal::logger;
 use s3lite_policy::domain::policy;
 use s3lite_ctx::Ctx;
+use s3lite_ports::hubs::iam::RequestAuthorizer;
+use std::ops::Deref;
 
 pub async fn authorize_request_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action) -> APIErrorCode {
     authorize_request_with_existing_tags_with(auth, ctx, request_head, action, "").await
@@ -76,6 +78,10 @@ impl HeadAuthorization<'_, '_> {
 
     // Is the action allowed by the bucket policy (anonymous caller) or by the policies of the credential?
     pub async fn is_allowed(&self, action: policy::Action) -> bool {
+        self.is_allowed_using(action, &self.auth.iam.iam_sys).await
+    }
+
+    async fn is_allowed_using(&self, action: policy::Action, iam: &(impl Deref<Target: RequestAuthorizer> + Sync)) -> bool {
         if self.is_anonymous() {
             return self.auth.buckets.policy_sys.is_allowed(policy::BucketPolicyArgs {
                 account_name: self.cred.access_key.clone(),
@@ -88,7 +94,7 @@ impl HeadAuthorization<'_, '_> {
                 ..Default::default()
             }).await;
         }
-        self.auth.iam.iam_sys.is_allowed(policy::Args {
+        iam.is_allowed(policy::Args {
             account_name: self.cred.access_key.clone(),
             groups: self.cred.groups.clone(),
             action,
@@ -102,13 +108,17 @@ impl HeadAuthorization<'_, '_> {
     }
 
     pub async fn authorize(&self) -> APIErrorCode {
+        self.authorize_using(&self.auth.iam.iam_sys).await
+    }
+
+    pub(crate) async fn authorize_using(&self, iam: &(impl Deref<Target: RequestAuthorizer> + Sync)) -> APIErrorCode {
         // Request is allowed return the appropriate access key.
-        if self.is_allowed(self.action).await {
+        if self.is_allowed_using(self.action, iam).await {
             return ERR_NONE;
         }
         // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
         // verify as a fallback.
-        if self.action == policy::LIST_BUCKET_VERSIONS_ACTION && self.is_allowed(policy::LIST_BUCKET_ACTION).await {
+        if self.action == policy::LIST_BUCKET_VERSIONS_ACTION && self.is_allowed_using(policy::LIST_BUCKET_ACTION, iam).await {
             return ERR_NONE;
         }
         ERR_ACCESS_DENIED
@@ -116,19 +126,23 @@ impl HeadAuthorization<'_, '_> {
 }
 
 pub async fn authorize_head_with_tags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
-    let req_info = logger::request_info(ctx);
-    HeadAuthorization {
-        auth,
-        head,
-        tags,
-        action,
-        cred: req_info.cred.get(),
-        owner: req_info.owner.get(),
-        region: req_info.region.get(),
-        bucket: req_info.bucket_name.get(),
-        object: req_info.object_name.get(),
-        version_id: req_info.version_id.get(),
+    HeadAuthorization::from_request(auth, ctx, head, action, tags).authorize().await
+}
+
+impl<'a, 'auth> HeadAuthorization<'a, 'auth> {
+    pub(crate) fn from_request(auth: &'a AuthCtx<'auth>, ctx: &Ctx, head: &'a ReqHead, action: policy::Action, tags: TagCtx<'a>) -> Self {
+        let req_info = logger::request_info(ctx);
+        Self {
+            auth,
+            head,
+            tags,
+            action,
+            cred: req_info.cred.get(),
+            owner: req_info.owner.get(),
+            region: req_info.region.get(),
+            bucket: req_info.bucket_name.get(),
+            object: req_info.object_name.get(),
+            version_id: req_info.version_id.get(),
+        }
     }
-    .authorize()
-    .await
 }
