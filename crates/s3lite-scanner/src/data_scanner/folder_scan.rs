@@ -28,6 +28,10 @@ use crate::data_scanner::prefix_rules::PrefixRules;
 use crate::data_scanner::folder_entry::FolderEntry;
 use crate::data_scanner::folder_listing::FolderListing;
 
+#[cfg(test)]
+#[path = "folder_scan_edges_tests.rs"]
+mod folder_scan_edges_tests;
+
 /// One scan of a folder: lists it, sizes its objects, scans the subfolders and compacts the result.
 pub(super) struct FolderScan<'a> {
     pub(super) scanner: &'a mut FolderScanner,

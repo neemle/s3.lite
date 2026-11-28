@@ -7,6 +7,10 @@ use s3lite_types::reloc::usage_cache::{ReplTargetSizeSummary, SizeSummary};
 use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::replication;
 
+#[cfg(test)]
+#[path = "scanner_replication_tests.rs"]
+mod scanner_replication_tests;
+
 impl ScannerItem {
     // objectPath returns the prefix and object name.
     pub fn object_path(&self) -> String {

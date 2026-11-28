@@ -11,6 +11,10 @@ use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_ctx::Ctx;
 use tokio_util::sync::CancellationToken;
 
+#[cfg(test)]
+#[path = "data_usage_tests.rs"]
+mod data_usage_tests;
+
 pub use s3lite_types::reloc::usage_cache::DATA_USAGE_ROOT;
 
 pub(crate) const DATA_USAGE_BLOOM_NAME: &str = ".bloomcycle.bin";

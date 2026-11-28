@@ -17,6 +17,10 @@ use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::data_scanner::data_info::{get_cycle_scan_mode, read_background_heal_info, save_background_heal_info};
 
+#[cfg(test)]
+#[path = "scanner_run_tests.rs"]
+mod scanner_run_tests;
+
 /// The cycles of the data scanner of the cluster.
 pub(super) struct ScannerRun {
     pub(super) svc: ScannerService,

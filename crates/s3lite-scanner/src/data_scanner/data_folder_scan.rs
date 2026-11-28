@@ -17,6 +17,10 @@ use s3lite_ctx::Ctx;
 use s3lite_xl_storage::cmd::XlStorage;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 
+#[cfg(test)]
+#[path = "data_folder_scan_tests.rs"]
+mod data_folder_scan_tests;
+
 // Cache structure and compaction:
 //
 // A cache structure will be kept with a tree of usages.

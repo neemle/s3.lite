@@ -53,3 +53,15 @@ pub use xl_storage::*;
 
 #[cfg(test)]
 mod usage_cache_tests;
+#[cfg(test)]
+mod scanner_objects_tests;
+#[cfg(test)]
+mod scanner_drive_tests;
+#[cfg(test)]
+mod scanner_pools_tests;
+#[cfg(test)]
+mod scanner_buckets_tests;
+#[cfg(test)]
+mod scanner_metadata_tests;
+#[cfg(test)]
+mod scanner_events_tests;

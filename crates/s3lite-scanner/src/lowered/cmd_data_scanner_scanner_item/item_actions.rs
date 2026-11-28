@@ -1,7 +1,8 @@
 use s3lite_admin_types as admin_types;
 use crate::cmd::{
     HEAL_DELETE_DANGLING,
-    ILM_INCOMPLETE_TIER_SKIPPED, ScannerService, apply_expiry_rule, apply_transition_rule, bug_log_if, healing_log_if, scanner_log_if, scanner_log_once_if,
+    ILM_INCOMPLETE_TIER_SKIPPED, ScannerService, apply_expiry_rule, apply_transition_rule, healing_log_if, scanner_log_if,
+    scanner_log_once_if,
 };
 use s3lite_ilm::IlmSlots;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -21,6 +22,10 @@ use crate::lowered::cmd_data_scanner_scanner_item::scanner_item::ScannerItem;
 use crate::lowered::cmd_data_scanner_scanner_item::actions_accounting_fn::ActionsAccountingFn;
 use crate::lowered::cmd_data_scanner_scanner_item::version_events::VersionEvents;
 
+#[cfg(test)]
+#[path = "item_actions_tests.rs"]
+mod item_actions_tests;
+
 /// The lifecycle, healing and replication actions applied on the versions of a scanned object.
 /// The resulting size on disk is accounted for each version.
 /// The metadata will be compared to consensus on the object layer before any changes are applied.
@@ -32,7 +37,7 @@ pub(crate) struct ItemActions<'a> {
     pub versions: Vec<ObjectInfo>,
     pub retention: lock::Retention,
     pub summary: &'a mut SizeSummary,
-    pub accounting: Option<ActionsAccountingFn>,
+    pub accounting: ActionsAccountingFn,
 }
 
 impl ItemActions<'_> {
@@ -61,9 +66,7 @@ impl ItemActions<'_> {
     }
 
 pub(crate) fn account(&mut self, info: &ObjectInfo, size: i64, actual_size: i64) {
-        if let Some(accounting) = &self.accounting {
-            accounting(info.clone(), size, actual_size, &mut *self.summary);
-        }
+        (self.accounting)(info.clone(), size, actual_size, &mut *self.summary);
     }
 
 /// No ILM configured, apply healing and replication checks.
@@ -99,9 +102,7 @@ pub async fn heal_object(&self, info: &ObjectInfo) -> i64 {
         let done = self.svc.scanner.scanner_metrics.time(ScannerMetricHealCheck);
         let size = self.item.apply_healing(self.ctx, self.obj_api.clone(), info.clone()).await;
         done();
-        if HEAL_DELETE_DANGLING {
-            self.check_abandoned_parts().await;
-        }
+        self.check_abandoned_parts().await;
         size
     }
 
@@ -122,9 +123,6 @@ pub async fn check_abandoned_parts(&self) {
         let options: Vec<lifecycle::ObjectOpts> = versions.iter().map(ObjectInfo::to_lifecycle_opts).collect();
         let events = self.evaluate(&options);
         done(versions.len() as i32); // end ILM check timer
-        let Some(events) = events else {
-            return;
-        };
 
         let remaining_versions = versions.len() as i64;
         let mut run = VersionEvents { versions, options, unversioned, to_delete: Vec::new(), noncurrent_events: Vec::new(), cumulative_size: 0, remaining_versions };
@@ -141,16 +139,13 @@ pub async fn check_abandoned_parts(&self) {
         self.item.alert_excessive_versions(self.svc, run.remaining_versions as usize, run.cumulative_size);
     }
 
-pub fn evaluate(&self, options: &[lifecycle::ObjectOpts]) -> Option<Vec<lifecycle::Event>> {
-        let evaluator = lifecycle::new_evaluator((**self.item.life_cycle.as_ref().unwrap()).clone()).with_lock_retention(Some(self.retention.clone())).with_replication_config(self.item.replication.config.clone());
-        match evaluator.evaluate_at(options, self.svc.rt.clock.now()) {
-            Ok(events) => Some(events),
-            Err(error) => {
-                // This error indicates that the objOpts passed to Eval is invalid.
-                bug_log_if(self.ctx, error, &[&self.item.bucket]);
-                None
-            }
-        }
+fn evaluate(&self, options: &[lifecycle::ObjectOpts]) -> Vec<lifecycle::Event> {
+        // The drive reader supplies a complete list and computes each version's count from it.
+        let policy = (**self.item.life_cycle.as_ref().unwrap()).clone();
+        let evaluator = lifecycle::new_evaluator(policy)
+            .with_lock_retention(Some(self.retention.clone()))
+            .with_replication_config(self.item.replication.config.clone());
+        evaluator.eval(options, self.svc.rt.clock.now())
     }
 
 /// The actual size of a version; the error is logged when debugging.
@@ -185,8 +180,8 @@ pub fn evaluate(&self, options: &[lifecycle::ObjectOpts]) -> Option<Vec<lifecycl
             lifecycle::TRANSITION_ACTION | lifecycle::TRANSITION_VERSION_ACTION => {
                 apply_transition_rule(ilm, event.clone(), LC_EVENT_SRC_SCANNER, info.clone());
             }
-            lifecycle::NONE_ACTION => size = self.heal_actions(&info, actual_size).await,
-            _ => {}
+            // The evaluator's remaining action is NONE_ACTION.
+            _ => size = self.heal_actions(&info, actual_size).await,
         }
         // NB fn must be called for every object version except if it is
         // expired or was a dangling object.

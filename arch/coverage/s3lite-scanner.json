@@ -1,55 +1,55 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-scanner",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 488,
-  "total": 1317,
-  "percent": 37.0539,
-  "uncovered": 829
+  "covered": 1311,
+  "total": 1311,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 60,
-  "total": 180,
-  "percent": 33.3333,
-  "uncovered": 120
+  "covered": 181,
+  "total": 181,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 632,
-  "total": 1871,
-  "percent": 33.7787,
-  "uncovered": 1239
+  "covered": 1858,
+  "total": 1858,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 152,
-  "total": 299,
-  "percent": 50.8361,
-  "uncovered": 147
+  "covered": 326,
+  "total": 326,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-scanner/src/data_scanner/abandoned_healer.rs": {
-   "lines": [0, 49],
-   "functions": [0, 6],
-   "regions": [0, 59],
-   "branches": [0, 8]
+   "lines": [49, 49],
+   "functions": [6, 6],
+   "regions": [59, 59],
+   "branches": [8, 8]
   },
   "crates/s3lite-scanner/src/data_scanner/data_folder_scan.rs": {
-   "lines": [0, 58],
-   "functions": [0, 5],
-   "regions": [0, 76],
-   "branches": [0, 12]
+   "lines": [58, 58],
+   "functions": [5, 5],
+   "regions": [76, 76],
+   "branches": [12, 12]
   },
   "crates/s3lite-scanner/src/data_scanner/data_info.rs": {
-   "lines": [14, 78],
-   "functions": [1, 12],
-   "regions": [14, 113],
-   "branches": [4, 4]
+   "lines": [78, 78],
+   "functions": [12, 12],
+   "regions": [113, 113],
+   "branches": [18, 18]
   },
   "crates/s3lite-scanner/src/data_scanner/folder_heal.rs": {
-   "lines": [0, 105],
-   "functions": [0, 21],
-   "regions": [0, 158],
-   "branches": [0, 26]
+   "lines": [105, 105],
+   "functions": [21, 21],
+   "regions": [158, 158],
+   "branches": [26, 26]
   },
   "crates/s3lite-scanner/src/data_scanner/folder_listing.rs": {
    "lines": [3, 3],
@@ -58,45 +58,45 @@
    "branches": [0, 0]
   },
   "crates/s3lite-scanner/src/data_scanner/folder_scan.rs": {
-   "lines": [180, 213],
-   "functions": [22, 25],
-   "regions": [251, 293],
-   "branches": [51, 58]
+   "lines": [210, 210],
+   "functions": [25, 25],
+   "regions": [290, 290],
+   "branches": [56, 56]
   },
   "crates/s3lite-scanner/src/data_scanner/folder_scan_scan_update.rs": {
-   "lines": [128, 154],
-   "functions": [21, 23],
-   "regions": [161, 201],
-   "branches": [35, 46]
+   "lines": [154, 154],
+   "functions": [24, 24],
+   "regions": [202, 202],
+   "branches": [44, 44]
   },
   "crates/s3lite-scanner/src/data_scanner/folder_scanner.rs": {
-   "lines": [12, 13],
+   "lines": [13, 13],
    "functions": [3, 3],
-   "regions": [19, 20],
-   "branches": [5, 6]
+   "regions": [20, 20],
+   "branches": [6, 6]
   },
   "crates/s3lite-scanner/src/data_scanner/scanner_run.rs": {
-   "lines": [0, 78],
-   "functions": [0, 12],
-   "regions": [0, 120],
-   "branches": [0, 0]
+   "lines": [78, 78],
+   "functions": [12, 12],
+   "regions": [120, 120],
+   "branches": [14, 14]
   },
   "crates/s3lite-scanner/src/data_usage.rs": {
-   "lines": [5, 21],
-   "functions": [2, 4],
-   "regions": [5, 35],
-   "branches": [0, 6]
+   "lines": [21, 21],
+   "functions": [4, 4],
+   "regions": [35, 35],
+   "branches": [6, 6]
   },
   "crates/s3lite-scanner/src/data_usage_cache/cache_read.rs": {
-   "lines": [0, 6],
-   "functions": [0, 1],
-   "regions": [0, 6],
+   "lines": [6, 6],
+   "functions": [1, 1],
+   "regions": [6, 6],
    "branches": [0, 0]
   },
   "crates/s3lite-scanner/src/data_usage_cache/data_usage_cache_io.rs": {
-   "lines": [0, 17],
-   "functions": [0, 5],
-   "regions": [0, 21],
+   "lines": [17, 17],
+   "functions": [5, 5],
+   "regions": [21, 21],
    "branches": [0, 0]
   },
   "crates/s3lite-scanner/src/data_usage_cache/data_usage_cache_usage.rs": {
@@ -106,46 +106,46 @@
    "branches": [10, 10]
   },
   "crates/s3lite-scanner/src/data_usage_cache/read_cache.rs": {
-   "lines": [0, 32],
-   "functions": [0, 7],
-   "regions": [0, 60],
-   "branches": [0, 0]
+   "lines": [32, 32],
+   "functions": [7, 7],
+   "regions": [60, 60],
+   "branches": [8, 8]
   },
   "crates/s3lite-scanner/src/lowered/cmd_data_scanner_eval_action_from_lifecycle.rs": {
-   "lines": [35, 39],
+   "lines": [39, 39],
    "functions": [4, 4],
-   "regions": [44, 52],
-   "branches": [17, 18]
+   "regions": [52, 52],
+   "branches": [18, 18]
   },
   "crates/s3lite-scanner/src/lowered/cmd_data_scanner_scanner_item/item_actions.rs": {
-   "lines": [0, 134],
-   "functions": [0, 19],
-   "regions": [0, 215],
-   "branches": [0, 35]
+   "lines": [127, 127],
+   "functions": [19, 19],
+   "regions": [204, 204],
+   "branches": [30, 30]
   },
   "crates/s3lite-scanner/src/lowered/cmd_data_scanner_scanner_item/scanner_item.rs": {
-   "lines": [8, 69],
-   "functions": [1, 6],
-   "regions": [12, 84],
-   "branches": [2, 14]
+   "lines": [69, 69],
+   "functions": [6, 6],
+   "regions": [84, 84],
+   "branches": [14, 14]
   },
   "crates/s3lite-scanner/src/lowered/cmd_data_scanner_scanner_item/version_events.rs": {
-   "lines": [0, 14],
-   "functions": [0, 1],
-   "regions": [0, 9],
+   "lines": [14, 14],
+   "functions": [1, 1],
+   "regions": [9, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-scanner/src/xl_storage.rs": {
-   "lines": [47, 178],
-   "functions": [2, 22],
-   "regions": [72, 295],
-   "branches": [28, 56]
+   "lines": [182, 182],
+   "functions": [22, 22],
+   "regions": [295, 295],
+   "branches": [56, 56]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 10,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit only, branches)",
+ "mode": "pkg",
+ "measured": "2026-11-28"
 }

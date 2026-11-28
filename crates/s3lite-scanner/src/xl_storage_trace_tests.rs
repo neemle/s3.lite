@@ -41,3 +41,15 @@ fn a_version_without_a_storage_class_counts_for_the_standard_one_and_a_tiered_on
     assert_eq!((summary.delete_markers, summary.versions, summary.total_size), (1, 1, 5 + 7 + 0 + 3 + 4));
     assert!(!summary.tiers.contains_key("ARCHIVE"));
 }
+
+#[test]
+fn tier_trace_reports_bytes_and_versions_for_each_configured_storage_tier() {
+    let mut report = HashMap::new();
+    let summary = SizeSummary {
+        tiers: HashMap::from([("ARCHIVE".into(), TierStats { total_size: 37, num_versions: 3, ..Default::default() })]),
+        ..Default::default()
+    };
+    trace_summary(&mut report, 0, &summary);
+    assert_eq!(report["tier-size-ARCHIVE"], "37");
+    assert_eq!(report["tier-versions-ARCHIVE"], "3");
+}

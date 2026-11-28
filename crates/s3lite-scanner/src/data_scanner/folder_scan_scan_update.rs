@@ -205,10 +205,11 @@ pub(super) fn is_compactable(&self, flat: &DataUsageEntry) -> bool {
 
 /// Replace if existed before.
     pub(super) fn refresh_update_cache(&mut self) {
-        if !self.scanner.update_cache.cache.contains_key(&self.this_hash.key()) {
-            return;
-        }
-        if let Some(flat) = self.scanner.new_cache.size_recursive(&self.this_hash.key()) {
+        let key = self.this_hash.key();
+        let flat = self.scanner.update_cache.cache.contains_key(&key)
+            .then(|| self.scanner.new_cache.size_recursive(&key))
+            .flatten();
+        if let Some(flat) = flat {
             self.scanner.update_cache.delete_recursive(&self.this_hash);
             self.scanner.update_cache.replace_hashed(&self.this_hash, self.folder.parent.as_ref(), flat);
         }

@@ -197,7 +197,11 @@ impl ObjectScan {
             present.store(true, Ordering::SeqCst);
             account_version(summary, &info, size, actual_size);
         });
-        s3lite_rt::block_on(ItemActions { item: &item, svc: self.svc, ctx: &self.ctx, obj_api: self.obj_api.clone(), versions: object_infos, retention: self.object_lock.clone(), summary: &mut summary, accounting: Some(accounting) }.apply());
+        let actions = ItemActions {
+            item: &item, svc: self.svc, ctx: &self.ctx, obj_api: self.obj_api.clone(), versions: object_infos,
+            retention: self.object_lock.clone(), summary: &mut summary, accounting,
+        };
+        s3lite_rt::block_on(actions.apply());
 
         // apply tier sweep action on free versions
         self.sweep_free_versions(&versions, &item, versioned);
@@ -276,3 +280,6 @@ pub use s3lite_xl_storage::cmd::xl_storage::*;
 #[cfg(test)]
 #[path = "xl_storage_trace_tests.rs"]
 mod trace_tests;
+#[cfg(test)]
+#[path = "xl_storage_scan_tests.rs"]
+mod xl_storage_scan_tests;

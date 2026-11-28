@@ -21,6 +21,10 @@ use s3lite_metacache::cmd::{
 };
 use crate::data_scanner::abandoned_healer::AbandonedHealer;
 
+#[cfg(test)]
+#[path = "folder_heal_tests.rs"]
+mod folder_heal_tests;
+
 /// The heal of one abandoned folder: the callbacks of the raw listing of it.
 #[derive(Clone)]
 pub(super) struct FolderHeal {

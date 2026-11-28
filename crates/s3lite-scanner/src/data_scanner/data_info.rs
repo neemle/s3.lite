@@ -16,6 +16,10 @@ use s3lite_rt::supervisor::spawn_supervised;
 use crate::data_scanner::background_heal_info::BackgroundHealInfo;
 use crate::data_scanner::scanner_run::ScannerRun;
 
+#[cfg(test)]
+#[path = "data_info_tests.rs"]
+mod data_info_tests;
+
 // initDataScanner will start the scanner in the background.
 pub fn init_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>) {
     // Supervised: a panic inside a scanner cycle restarts the loop (Go would crash the process).
