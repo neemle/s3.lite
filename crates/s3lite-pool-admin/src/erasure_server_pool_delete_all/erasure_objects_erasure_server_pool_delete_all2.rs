@@ -35,7 +35,7 @@ impl ErasureObjectsErasureServerPoolDeleteAll2 for ErasureObjects {
 
         let mut errs: Vec<Option<Error>> = (0..disks.len()).map(|_| None).collect();
         for attempt in 0..=DELETE_ALL_RETRIES {
-            let indexes: Vec<usize> = (0..disks.len()).filter(|&index| attempt == 0 || (errs[index].is_some() && disks[index].is_some())).collect();
+            let indexes: Vec<usize> = (0..disks.len()).filter(|&index| attempt == 0 || errs[index].is_some()).collect();
             let results = delete_version_on_drives(ctx, object, &file_info, disks, &indexes).await;
             for (index, err) in indexes.into_iter().zip(results) {
                 errs[index] = err;
@@ -46,9 +46,6 @@ impl ErasureObjectsErasureServerPoolDeleteAll2 for ErasureObjects {
             }
             if !errs.iter().any(std::option::Option::is_some) {
                 return Ok(());
-            }
-            if !errs.iter().zip(disks).any(|(err, disk)| err.is_some() && disk.is_some()) {
-                break;
             }
         }
         self.add_partial(object.bucket, object.object, version_id);
