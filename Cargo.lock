@@ -5934,6 +5934,7 @@ dependencies = [
  "s3lite-types",
  "s3lite-urlkit",
  "tokio",
+ "tokio-util",
  "url",
  "xxhash-rust",
  "zip",

@@ -34,6 +34,7 @@ zip = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
+tokio-util = { workspace = true }
 
 [lints]
 workspace = true
