@@ -33,6 +33,7 @@ parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 zip = { workspace = true }
 
 [dev-dependencies]
+s3lite-metacache = { path = "../s3lite-metacache" }
 tokio = { workspace = true, features = ["full", "test-util"] }
 tokio-util = { workspace = true }
 

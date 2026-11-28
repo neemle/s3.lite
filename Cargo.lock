@@ -5926,6 +5926,7 @@ dependencies = [
  "s3lite-errkit",
  "s3lite-ilm",
  "s3lite-kernel",
+ "s3lite-metacache",
  "s3lite-ports",
  "s3lite-rpc-client",
  "s3lite-rt",
