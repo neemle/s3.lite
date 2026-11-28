@@ -22,3 +22,7 @@ s3lite_service_core::impl_hub_any!(NotificationSys);
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod peer_reports_tests;
+#[cfg(test)]
+mod peer_rest_reports_tests;

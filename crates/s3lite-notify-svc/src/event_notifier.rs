@@ -126,3 +126,7 @@ pub fn new_event_notifier(ctx: &Ctx, app: &'static AppState) -> EventNotifier {
 }
 
 s3lite_service_core::impl_hub_any!(EventNotifier);
+
+#[cfg(test)]
+#[path = "event_notifier_tests.rs"]
+mod tests;
