@@ -1,6 +1,6 @@
 use crate::cmd::{HostPorts, ObjectLayer};
 use crate::config_current::etcd_connector::EtcdConnector;
-use s3lite_idp::internal::config::identity::ldap as xldap;
+use crate::config_current::ldap_port::{LIVE_LDAP, LdapPort};
 use s3lite_idp::internal::config::identity::plugin as idplugin;
 use s3lite_idp::internal::config::identity::tls as xtls;
 use s3lite_idp::internal::config::policy::plugin as polplugin;
@@ -10,7 +10,7 @@ use s3lite_etcd::internal::config::etcd;
 use s3lite_idp::internal::config::identity::openid;
 use s3lite_idp::internal::config::policy::opa;
 use crate::cmd::{
-    AppState, cfg_http_client, drain_resp_fn, global_root_ca_ders, global_root_cert_store,
+    AppState, cfg_http_client, drain_resp_fn, global_root_ca_ders,
 };
 use std::sync::Arc;
 use s3lite_types::domain::types::PeerError;
@@ -77,13 +77,17 @@ pub(super) async fn validate_open_id(&self) -> Result<()> {
     }
 
 pub(super) fn validate_ldap(&self) -> Result<()> {
+        self.validate_ldap_with(&LIVE_LDAP)
+    }
+
+    fn validate_ldap_with(&self, port: &LdapPort<'_>) -> Result<()> {
         let mut scratch = self.config.clone();
-        let (ldap_config, lookup_error) = xldap::lookup(&mut scratch, global_root_cert_store(self.app.host_ports()));
+        let (ldap_config, lookup_error) = (port.lookup)(&mut scratch, self.app);
         if let Some(err) = lookup_error {
             return Err(err);
         }
         if ldap_config.enabled() {
-            let mut connection = ldap_config.ldap.open_connection()?;
+            let mut connection = (port.open)(&ldap_config.ldap)?;
             let _ = connection.close(); // Go ignores the returned error
         }
         Ok(())

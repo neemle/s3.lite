@@ -7,6 +7,7 @@ pub(crate) mod config_applier;
 mod help_sub;
 mod described_keys;
 pub(crate) mod etcd_connector;
+mod ldap_port;
 mod sub_sys_validator;
 mod help;
 
