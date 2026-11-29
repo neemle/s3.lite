@@ -8,6 +8,7 @@ use s3lite_http::pkg::certs;
 use s3lite_kernel::domain::kernel::set::StringSet;
 use s3lite_ports::hubs::runtime::Rng;
 use s3lite_types::reloc::layout::ServerCtxt;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -16,11 +17,18 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ThreadRng;
 
+thread_local! {
+    static NEXT_U64: Cell<fn() -> u64> = const { Cell::new(rand::random::<u64>) };
+}
+
 impl Rng for ThreadRng {
     fn next_u64(&self) -> u64 {
-        rand::random::<u64>()
+        NEXT_U64.try_with(Cell::get).unwrap_or(rand::random::<u64>)()
     }
 }
+
+#[cfg(test)]
+mod strict_unit_tests;
 
 /// TLS material that is fixed (none unless the test sets some).
 #[derive(Default)]

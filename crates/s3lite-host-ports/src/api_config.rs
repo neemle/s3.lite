@@ -4,8 +4,18 @@
 use crate::replication_pool_opts::{ReplicationPoolOpts, LARGE_WORKER_COUNT, WORKER_MAX_LIMIT};
 use s3lite_ports::hubs::runtime::ConfigView;
 use s3lite_time::SignedDuration;
+use std::io;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::Duration;
+
+pub(crate) fn transition_workers_with(configured: i64, available_parallelism: fn() -> io::Result<NonZeroUsize>) -> isize {
+    if configured <= 0 {
+        return (available_parallelism().map_or(1, NonZeroUsize::get) / 2) as isize;
+    }
+
+    configured as isize
+}
 
 // NOTE(port): Go `chan struct{}` with capacity used as a counting semaphore.
 // cap(pool) == cap, len(pool) == cap - available permits.
@@ -143,13 +153,7 @@ impl ApiConfigFields {
     }
 
     pub fn get_transition_workers(&self) -> isize {
-        let fields = self;
-
-        if fields.transition_workers <= 0 {
-            return (std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2) as isize;
-        }
-
-        fields.transition_workers as isize
+        transition_workers_with(self.transition_workers, std::thread::available_parallelism)
     }
 
     pub fn is_sync_events_enabled(&self) -> bool {
