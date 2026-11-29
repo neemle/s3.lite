@@ -59,8 +59,16 @@ async fn a_prefix_with_excessive_children_reports_the_count_and_still_scans_them
     scanner.scan_folder(&ctx, folder("bucket"), &mut DataUsageEntry::default()).await.unwrap();
     let report = events.0.lock().unwrap();
     assert_eq!(report.len(), 1);
-    assert_eq!(report[0].event_name, event::PREFIX_MANY_FOLDERS);
-    assert_eq!((report[0].object.name.as_str(), report[0].object.size), ("bucket/photos/", 2));
+    let alert = &report[0];
+    assert_eq!(alert.event_name, event::PREFIX_MANY_FOLDERS);
+    let target = event::TargetID { id: "scanner".into(), name: "webhook".into() };
+    let rules = HashMap::from([("bucket", event::new_rules_map(
+        &[event::PREFIX_MANY_FOLDERS], &event::new_pattern("photos/", ""), target.clone(),
+    ))]);
+    let destinations = rules.get(alert.bucket_name.as_str())
+        .map(|rules| rules.match_(alert.event_name, &alert.object.name)).unwrap_or_default();
+    assert!(destinations.contains(&target), "alert for bucket {:?}, key {:?} missed the photos/ rule", alert.bucket_name, alert.object.name);
+    assert_eq!((alert.bucket_name.as_str(), alert.object.name.as_str(), alert.object.size), ("bucket", "photos/", 2));
     assert_eq!(scanner.new_cache.size_recursive("bucket").unwrap().objects, 2);
 }
 
