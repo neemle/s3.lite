@@ -47,3 +47,18 @@ pub use lowered::*;
 
 #[cfg(test)]
 mod log_callbacks_tests;
+
+#[cfg(test)]
+mod config_storage_fixture_tests;
+
+#[cfg(test)]
+mod config_persistence_tests;
+
+#[cfg(test)]
+mod config_migration_tests;
+
+#[cfg(test)]
+mod config_environment_tests;
+
+#[cfg(test)]
+static HELP_REGISTRY_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

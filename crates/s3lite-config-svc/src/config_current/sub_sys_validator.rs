@@ -13,9 +13,12 @@ use crate::cmd::{
     AppState, cfg_http_client, drain_resp_fn, global_root_ca_ders,
 };
 use std::future::Future;
-use std::sync::Arc;
 use s3lite_types::domain::types::PeerError;
 use anyhow::Result;
+
+#[cfg(test)]
+#[path = "sub_sys_validator_tests.rs"]
+mod tests;
 
 /// Checks the settings of one sub-system.
 pub(super) struct SubSysValidator<'a> {
@@ -73,7 +76,7 @@ pub(super) async fn validate_etcd(&self, connector: &dyn EtcdConnector) -> Resul
 
 pub(super) async fn validate_open_id(&self) -> Result<()> {
         let mut scratch = self.config.clone();
-        openid::lookup_config(&mut scratch, cfg_http_client(self.app.host_ports()), Some(Arc::new(|| {})), &self.region()).await?;
+        openid::lookup_config(&mut scratch, cfg_http_client(self.app.host_ports()), None, &self.region()).await?;
         Ok(())
     }
 

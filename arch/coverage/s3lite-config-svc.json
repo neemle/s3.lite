@@ -1,97 +1,109 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-config-svc",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 38,
-  "total": 844,
-  "percent": 4.5024,
-  "uncovered": 806
+  "covered": 879,
+  "total": 879,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 7,
-  "total": 128,
-  "percent": 5.4688,
-  "uncovered": 121
+  "covered": 139,
+  "total": 139,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 53,
-  "total": 1320,
-  "percent": 4.0152,
-  "uncovered": 1267
+  "covered": 1355,
+  "total": 1355,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 4,
-  "total": 92,
-  "percent": 4.3478,
-  "uncovered": 88
+  "covered": 106,
+  "total": 106,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-config-svc/src/config.rs": {
-   "lines": [0, 67],
-   "functions": [0, 12],
-   "regions": [0, 119],
-   "branches": [0, 12]
+   "lines": [67, 67],
+   "functions": [12, 12],
+   "regions": [119, 119],
+   "branches": [12, 12]
   },
   "crates/s3lite-config-svc/src/config_current/described_keys.rs": {
-   "lines": [0, 31],
-   "functions": [0, 4],
-   "regions": [0, 39],
+   "lines": [31, 31],
+   "functions": [4, 4],
+   "regions": [39, 39],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-config-svc/src/config_current/etcd_connector.rs": {
+   "lines": [2, 2],
+   "functions": [1, 1],
+   "regions": [2, 2],
    "branches": [0, 0]
   },
   "crates/s3lite-config-svc/src/config_current/help_sub.rs": {
-   "lines": [0, 191],
-   "functions": [0, 21],
-   "regions": [0, 275],
-   "branches": [0, 8]
+   "lines": [202, 202],
+   "functions": [23, 23],
+   "regions": [285, 285],
+   "branches": [20, 20]
+  },
+  "crates/s3lite-config-svc/src/config_current/ldap_port.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [5, 5],
+   "branches": [0, 0]
   },
   "crates/s3lite-config-svc/src/config_current/sub_sys_validator.rs": {
-   "lines": [0, 68],
-   "functions": [0, 15],
-   "regions": [0, 106],
-   "branches": [0, 10]
+   "lines": [74, 74],
+   "functions": [17, 17],
+   "regions": [113, 113],
+   "branches": [10, 10]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config.rs": {
-   "lines": [0, 57],
-   "functions": [0, 11],
-   "regions": [0, 104],
-   "branches": [0, 8]
+   "lines": [57, 57],
+   "functions": [11, 11],
+   "regions": [104, 104],
+   "branches": [8, 8]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_apply_dynamic_config_for_sub_sys.rs": {
-   "lines": [12, 15],
-   "functions": [4, 5],
-   "regions": [18, 21],
+   "lines": [15, 15],
+   "functions": [5, 5],
+   "regions": [21, 21],
    "branches": [0, 0]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_config_applier/apply_webhook.rs": {
-   "lines": [0, 48],
-   "functions": [0, 6],
-   "regions": [0, 83],
-   "branches": [0, 8]
+   "lines": [48, 48],
+   "functions": [6, 6],
+   "regions": [83, 83],
+   "branches": [8, 8]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_config_applier/config_applier.rs": {
-   "lines": [26, 180],
-   "functions": [3, 30],
-   "regions": [35, 282],
-   "branches": [4, 20]
+   "lines": [193, 193],
+   "functions": [35, 35],
+   "regions": [293, 293],
+   "branches": [18, 18]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_current_config_applier/config_applier_apply.rs": {
-   "lines": [0, 52],
-   "functions": [0, 6],
-   "regions": [0, 74],
-   "branches": [0, 6]
+   "lines": [52, 52],
+   "functions": [6, 6],
+   "regions": [74, 74],
+   "branches": [6, 6]
   },
   "crates/s3lite-config-svc/src/lowered/cmd_config_migrate.rs": {
-   "lines": [0, 135],
-   "functions": [0, 18],
-   "regions": [0, 217],
-   "branches": [0, 20]
+   "lines": [135, 135],
+   "functions": [18, 18],
+   "regions": [217, 217],
+   "branches": [20, 20]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only with branches)",
+ "mode": "pkg",
+ "measured": "2026-11-29"
 }

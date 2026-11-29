@@ -124,28 +124,22 @@ pub fn store_server_config(&self, server_config: &config::Config, sub_sys: &str)
 
 pub async fn lookup_dns_webhook(&self, ctx: &Ctx) {
         let cfg = &self.app.cells.cfg;
-        let (dns_url, dns_user, dns_pass, error) = match env::lookup_env(config::ENV_DNS_WEBHOOK) {
-            Ok((url, user, password)) => (url, user, password, None),
-            Err(err) => (String::new(), String::new(), String::new(), Some(err)),
+        let error = match env::lookup_env(config::ENV_DNS_WEBHOOK) {
+            Ok((url, user, password)) if !url.is_empty() => {
+                bootstrap_trace_msg(self.app, "initialize remote bucket DNS store");
+                let mut options = vec![dns::authentication(user, password)];
+                if let Some(root_cas) = global_root_cert_store(self.app.host_ports()) {
+                    options.push(dns::root_c_as(root_cas));
+                }
+                let store = dns::new_operator_dns(&url, options);
+                *cfg.dns_config.write() = store.as_ref().ok().cloned();
+                store.err()
+            }
+            Ok(_) => None,
+            Err(error) => Some(error),
         };
-        if let Some(err) = &error {
-            config_log_if(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {err}")), &[]);
-        }
-        if error.is_none() && !dns_url.is_empty() {
-            bootstrap_trace_msg(self.app, "initialize remote bucket DNS store");
-            let mut options = vec![dns::authentication(dns_user, dns_pass)];
-            if let Some(rc) = global_root_cert_store(self.app.host_ports()) {
-                options.push(dns::root_c_as(rc));
-            }
-            match dns::new_operator_dns(&dns_url, options) {
-                Ok(store) => {
-                    *cfg.dns_config.write() = Some(store);
-                }
-                Err(err) => {
-                    *cfg.dns_config.write() = None;
-                    config_log_if(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {err}")), &[]);
-                }
-            }
+        if let Some(error) = error {
+            config_log_if(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {error}")), &[]);
         }
     }
 
