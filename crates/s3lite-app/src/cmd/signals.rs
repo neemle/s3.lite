@@ -9,7 +9,10 @@ use s3lite_api::prelude::*;
 
 use s3lite_api::internal::logger;
 use s3lite_ctx::Ctx;
-use std::future::Future;
+use std::future::{Future, poll_fn};
+use std::io;
+use std::task::{Context, Poll};
+use tokio::signal::unix::{SignalKind, signal};
 
 // systemd readiness protocol (Go: github.com/coreos/go-systemd/v22/daemon SdNotify). The messages are the same
 // plain "READY=1" / "RELOADING=1" / "STOPPING=1" datagrams to $NOTIFY_SOCKET; without the variable it is a no-op.
@@ -214,33 +217,51 @@ pub(crate) struct OsSignalListener {
     hangup_reloads_certs: fn() -> bool,
 }
 
+type SignalNotification = Box<dyn FnMut(&mut Context<'_>) -> Poll<()> + Send>;
+type RegisterSignal<'a> = dyn Fn(SignalKind) -> io::Result<SignalNotification> + Sync + 'a;
+
+fn register_os_signal(kind: SignalKind) -> io::Result<SignalNotification> {
+    signal(kind).map(|mut signal| {
+        let notification: SignalNotification = Box::new(move |context: &mut Context<'_>| {
+            // Tokio's Unix signal receiver always returns Some(()) after a notification.
+            signal.poll_recv(context).map(|_| ())
+        });
+        notification
+    })
+}
+
 impl OsSignalListener {
     pub(crate) fn new(app: App, process_id: u32, hangup_reloads_certs: fn() -> bool) -> OsSignalListener {
         OsSignalListener { app, handles_hangup: process_id == 1, hangup_reloads_certs }
     }
 
     /// Forwards each signal to the channel of the signal handler, forever.
-    pub(crate) async fn listen(self) -> std::io::Result<()> {
-        use tokio::signal::unix::{signal, SignalKind};
-        let mut sigint = signal(SignalKind::interrupt())?;
-        let mut sigterm = signal(SignalKind::terminate())?;
-        let mut sigquit = signal(SignalKind::quit())?;
+    pub(crate) fn listen(self) -> impl Future<Output = io::Result<()>> + Send {
+        self.listen_with_registration(&register_os_signal)
+    }
+
+    async fn listen_with_registration(self, register: &RegisterSignal<'_>) -> io::Result<()> {
+        let mut sigint = register(SignalKind::interrupt())?;
+        let mut sigterm = register(SignalKind::terminate())?;
+        let mut sigquit = register(SignalKind::quit())?;
         if self.handles_hangup {
-            tokio::spawn(Self::forward_hangup(self.app, self.hangup_reloads_certs, signal(SignalKind::hangup())?));
+            let hangup = register(SignalKind::hangup())?;
+            tokio::spawn(Self::forward_hangup(self.app, self.hangup_reloads_certs, hangup));
         }
         loop {
             let signal_number = tokio::select! {
-                _ = sigint.recv() => 2,
-                _ = sigterm.recv() => 15,
-                _ = sigquit.recv() => 3,
+                _ = poll_fn(&mut sigint) => 2,
+                _ = poll_fn(&mut sigterm) => 15,
+                _ = poll_fn(&mut sigquit) => 3,
             };
             let _ = self.app.life.os_signal_ch.0.try_send(signal_number);
         }
     }
 
     /// With TLS certificates loaded, certs.Manager.ReloadOnSignal(SIGHUP) takes the signal: reload, no stop.
-    async fn forward_hangup(app: App, reloads_certs: fn() -> bool, mut hangup: tokio::signal::unix::Signal) {
-        while hangup.recv().await.is_some() {
+    async fn forward_hangup(app: App, reloads_certs: fn() -> bool, mut hangup: SignalNotification) {
+        loop {
+            poll_fn(&mut hangup).await;
             if !reloads_certs() {
                 let _ = app.life.os_signal_ch.0.try_send(1);
             }
