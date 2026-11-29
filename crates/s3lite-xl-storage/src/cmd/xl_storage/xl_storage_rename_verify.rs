@@ -256,7 +256,7 @@ pub(crate) async fn stat_info_file(&self, _ctx: &Ctx, volume: &str, path: &str, 
                 return Err(StorageError::PathNotFound.into());
             };
             stat.push(StatInfo {
-                name: pathx::rel(&volume_dir, file_path).unwrap_or_else(|_| file_path.clone()),
+                name: pathx::rel(&volume_dir, file_path)?,
                 size: state.len() as i64,
                 dir: state.is_dir(),
                 mode: s3lite_sysio::fsmode::FileMode::from_metadata(&state).0,
