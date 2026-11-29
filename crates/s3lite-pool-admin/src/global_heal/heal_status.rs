@@ -111,3 +111,7 @@ pub(super) async fn collect_results(tracker: Arc<SharedHealingTracker>, ctx: Ctx
 
     healing_log_if(&ctx, tracker.update(&ctx).await.err().as_ref(), &[]);
 }
+
+
+#[cfg(test)]
+mod status_unit_tests;

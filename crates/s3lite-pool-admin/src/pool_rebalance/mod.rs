@@ -11,6 +11,9 @@ mod rebalance_entry_move;
 mod erasure_server_pools_pool_rebalance3;
 mod erasure_server_pools_pool_rebalance4;
 
+#[cfg(test)]
+mod rebalance_tests;
+
 pub use erasure_server_pools_pool_rebalance1::ErasureServerPoolsPoolRebalance1;
 pub use random_rebalance::audit_log_rebalance;
 pub use erasure_objects_erasure_server_pool_rebalance1::ErasureObjectsErasureServerPoolRebalance1;

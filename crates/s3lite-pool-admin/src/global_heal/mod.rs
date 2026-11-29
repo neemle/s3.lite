@@ -9,6 +9,9 @@ mod heal_dispatcher;
 mod set_healer;
 mod erasure_objects_global_heal1;
 
+#[cfg(test)]
+mod drive_healing_tests;
+
 pub use heal_status::get_local_background_heal_status;
 pub use heal_in_pool::HealInPool;
 pub use result_sink::ResultSink;

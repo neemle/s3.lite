@@ -21,6 +21,10 @@ use s3lite_rt::supervisor::spawn_supervised;
 use crate::lowered::auto_heal::fresh_disk_healing::FreshDiskHealing;
 use crate::lowered::auto_heal::auto_heal_error::AutoHealError;
 
+#[cfg(test)]
+#[path = "heal_spawn_tests.rs"]
+mod tests;
+
 // Does the error chain hold an error with the message of `sentinel`?
 pub fn error_chain_has(error: &Error, sentinel: impl std::fmt::Display) -> bool {
     let sentinel_message = sentinel.to_string();

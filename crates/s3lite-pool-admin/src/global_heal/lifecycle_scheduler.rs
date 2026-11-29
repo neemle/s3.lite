@@ -3,6 +3,10 @@ use std::sync::Arc;
 use s3lite_ctx::Ctx;
 use crate::global_heal::bucket_rules::BucketRules;
 
+#[cfg(test)]
+#[path = "lifecycle_scheduler_tests.rs"]
+mod tests;
+
 // Schedules the lifecycle action that is due for a version healing found.
 #[derive(Clone)]
 pub struct LifecycleScheduler {

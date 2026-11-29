@@ -18,6 +18,10 @@ use crate::global_heal::lifecycle_scheduler::LifecycleScheduler;
 use crate::global_heal::entry_healer::EntryHealer;
 use crate::global_heal::heal_dispatcher::HealDispatcher;
 
+#[cfg(test)]
+#[path = "set_healer_tests.rs"]
+mod tests;
+
 // The healing of the objects of one drive of an erasure set, bucket by bucket.
 pub struct SetHealer<'set> {
     pub(super) erasure_objects: &'set ErasureObjects,

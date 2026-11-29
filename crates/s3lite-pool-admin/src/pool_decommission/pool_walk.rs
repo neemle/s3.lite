@@ -11,6 +11,10 @@ use crate::pool_decommission::decom_metrics::DecomMetrics;
 use crate::pool_decommission::decom_audit::audit_log_decom;
 use crate::pool_decommission::movement_audit::MovementAudit;
 
+#[cfg(test)]
+#[path = "pool_walk_tests.rs"]
+mod tests;
+
 // PoolWalk moves the versions of the objects of one bucket out of one pool being decommissioned.
 pub struct PoolWalk {
     pub(super) pools: Arc<ErasureServerPools>,

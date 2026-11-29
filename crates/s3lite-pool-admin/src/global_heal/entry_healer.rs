@@ -10,6 +10,10 @@ use crate::global_heal::result_sink::ResultSink;
 use crate::global_heal::lifecycle_scheduler::LifecycleScheduler;
 use crate::global_heal::version_outcome::VersionOutcome;
 
+#[cfg(test)]
+#[path = "entry_healer_tests.rs"]
+mod tests;
+
 // Heals the entries of a bucket listing; cloned into every task that heals an entry.
 #[derive(Clone)]
 pub struct EntryHealer {

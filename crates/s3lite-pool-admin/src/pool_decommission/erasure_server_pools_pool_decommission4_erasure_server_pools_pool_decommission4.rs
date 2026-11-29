@@ -108,9 +108,6 @@ impl ErasureServerPoolsPoolDecommission4 for ErasureServerPools {
                 configure tier {} again under the same name so that the remote object and the free version can be removed: {}",
                 free_version.version_id, object.bucket, object.object, free_version.transitioned_obj_name, free_version.transition_tier, free_version.transition_tier, error));
         }
-        if is_err_object_not_found(&error) || is_err_version_not_found(&error) {
-            return Ok(());
-        }
         Err(anyhow!("unable to remove the remote object {} of a free version of {}/{} from tier {}: {}",
             free_version.transitioned_obj_name, object.bucket, object.object, free_version.transition_tier, error))
     }

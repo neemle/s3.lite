@@ -17,6 +17,11 @@ mod erasure_server_pools_pool_decommission4_erasure_server_pools_pool_decommissi
 mod erasure_server_pools_pool_decommission5;
 mod movement_audit;
 
+#[cfg(test)]
+mod decommission_tests;
+#[cfg(test)]
+mod tier_cleanup_tests;
+
 pub use erasure_server_pools_pool_decommission1::ErasureServerPoolsPoolDecommission1;
 pub use erasure_objects_erasure_server_pool_decom1::ErasureObjectsErasureServerPoolDecom1;
 pub use erasure_server_pools_pool_decommission2::ErasureServerPoolsPoolDecommission2;

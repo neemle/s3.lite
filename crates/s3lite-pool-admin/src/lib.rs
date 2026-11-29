@@ -51,3 +51,9 @@ pub mod context_error;
 pub use context_error::*;
 pub mod erasure_server_pool_delete_all;
 pub use erasure_server_pool_delete_all::*;
+
+#[cfg(test)]
+#[path = "pool_admin_tests/fixtures.rs"]
+mod pool_admin_test_support;
+#[cfg(test)]
+mod pool_engine_tests;

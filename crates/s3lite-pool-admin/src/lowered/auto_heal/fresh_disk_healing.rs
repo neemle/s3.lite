@@ -20,6 +20,10 @@ use s3lite_kernel::domain::kernel::units;
 use crate::lowered::auto_heal::heal_spawn::error_chain_has;
 use crate::lowered::auto_heal::auto_heal_error::AutoHealError;
 
+#[cfg(test)]
+#[path = "fresh_disk_healing_tests.rs"]
+mod tests;
+
 // The healing of one replaced drive, under the lock of its erasure set: the tracker on the drive records the progress.
 pub struct FreshDiskHealing<'a> {
     pub ctx: &'a Ctx,

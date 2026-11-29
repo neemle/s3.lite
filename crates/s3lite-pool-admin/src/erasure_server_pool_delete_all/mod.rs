@@ -39,3 +39,5 @@ pub use s3lite_types::cmd::erasure_metadata_impls::tier_refuses_delete_all;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod purge_tests;
