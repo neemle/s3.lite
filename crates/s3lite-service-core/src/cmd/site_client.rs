@@ -7,6 +7,10 @@ use s3lite_sitepb::{self as sitepb, pb};
 use s3lite_time::Timestamp;
 use std::time::Duration;
 
+#[cfg(test)]
+#[path = "site_client_tests.rs"]
+mod site_client_tests;
+
 /// The RPC client of one peer site.
 #[derive(Clone)]
 pub struct SiteClient {
@@ -36,6 +40,11 @@ fn document<T: serde::Serialize>(item: &T) -> pb::Document {
 }
 
 impl SiteClient {
+    #[doc(hidden)]
+    pub fn from_rpc(rpc: sitepb::Rpc, endpoint: String) -> Self {
+        Self { rpc, endpoint }
+    }
+
     /// A client of the peer at `scheme://host_port` (http or https) that calls as the account `access_key`.
     pub fn dial(deps: SrDeps, scheme: &str, host_port: &str, access_key: &str, secret_key: &str) -> Result<SiteClient> {
         let secure = scheme == "https";
