@@ -3,20 +3,20 @@
  "crate": "s3lite-config",
  "gate": 100,
  "lines": {
-  "covered": 3203,
-  "total": 3203,
+  "covered": 3242,
+  "total": 3242,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 397,
-  "total": 397,
+  "covered": 408,
+  "total": 408,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 3599,
-  "total": 3599,
+  "covered": 3644,
+  "total": 3644,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -70,9 +70,9 @@
    "branches": [10, 10]
   },
   "crates/s3lite-config/src/internal/config/certs.rs": {
-   "lines": [157, 157],
-   "functions": [24, 24],
-   "regions": [216, 216],
+   "lines": [170, 170],
+   "functions": [28, 28],
+   "regions": [231, 231],
    "branches": [40, 40]
   },
   "crates/s3lite-config/src/internal/config/compress/compress.rs": {
@@ -286,9 +286,9 @@
    "branches": [4, 4]
   },
   "crates/s3lite-config/src/internal/config/storageclass/storage_class/validate_parity.rs": {
-   "lines": [100, 100],
-   "functions": [11, 11],
-   "regions": [148, 148],
+   "lines": [111, 111],
+   "functions": [13, 13],
+   "regions": [158, 158],
    "branches": [36, 36]
   },
   "crates/s3lite-config/src/internal/config/trustedproxies.rs": {
@@ -298,15 +298,15 @@
    "branches": [8, 8]
   },
   "crates/s3lite-config/src/pkg/console.rs": {
-   "lines": [78, 78],
-   "functions": [19, 19],
-   "regions": [101, 101],
+   "lines": [90, 90],
+   "functions": [23, 23],
+   "regions": [117, 117],
    "branches": [16, 16]
   },
   "crates/s3lite-config/src/pkg/quick.rs": {
-   "lines": [116, 116],
-   "functions": [25, 25],
-   "regions": [167, 167],
+   "lines": [119, 119],
+   "functions": [26, 26],
+   "regions": [171, 171],
    "branches": [20, 20]
   },
   "crates/s3lite-config/src/pkg/quick/godecode/de_err.rs": {
@@ -373,7 +373,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p s3lite-config --lib (Rust 1.100.0, unit tests only)",
+ "mode": "pkg",
+ "measured": "2026-11-29"
 }

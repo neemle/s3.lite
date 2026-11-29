@@ -5,6 +5,13 @@ use serde_json::json;
 const LONG_LINE: &[u8] = b"{\"key\": \"a very long value that does not fit a short terminal\",}";
 
 #[test]
+fn terminal_columns_are_available_for_successful_nonzero_sizes() {
+    assert_eq!(terminal_columns(0, 132), Some(132));
+    assert_eq!(terminal_columns(0, 0), None);
+    assert_eq!(terminal_columns(-1, 0), None);
+}
+
+#[test]
 fn the_syntax_error_line_is_cut_to_the_terminal_width() {
     let end = LONG_LINE.len() as i64;
     // 13 columns go to the line number and the marker: a 20 column terminal keeps the last 7 bytes of the line

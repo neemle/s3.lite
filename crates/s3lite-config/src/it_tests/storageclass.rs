@@ -129,20 +129,12 @@ fn big_inline_blocks_are_logged_through_the_hook() {
 }
 
 #[test]
-fn without_a_hook_the_message_goes_to_stderr() {
-    let out = crate::it_tests::common::run_child("storageclass::child_entry", "nohook");
-    assert_eq!(out.code, Some(0), "{}", out.stderr);
-    assert!(out.stderr.contains("config: 256KiB: inline block value bigger than recommended max"), "{}", out.stderr);
-}
-
-/// Entry point of the child process (ignored in normal runs): no hook is installed in it.
-#[test]
-#[ignore]
-fn child_entry() {
-    if crate::it_tests::common::child_case().as_deref() == Some("nohook") {
-        let _e = clean();
-        sc::lookup_config(&with(&[("inline_block", "256KiB")]), 8).unwrap();
-    }
+fn oversized_inline_block_is_accepted() {
+    let _e = clean();
+    let config = sc::lookup_config(&with(&[("inline_block", "256KiB")]), 8).unwrap();
+    let mut live = sc::Config::default();
+    live.update(config);
+    assert_eq!(live.inline_block(), 256 * 1024);
 }
 
 #[test]

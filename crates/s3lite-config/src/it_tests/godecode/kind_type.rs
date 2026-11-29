@@ -30,25 +30,37 @@ use crate::it_tests::godecode::KU64;
 use crate::it_tests::godecode::KU8;
 use crate::it_tests::godecode::KUnit;
 use crate::it_tests::godecode::KUnitStruct;
-use crate::it_tests::common::scratch;
 use crate::pkg::quick;
 use serde::{Deserialize, Serialize};
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
-use crate::it_tests::godecode::no_etcd::NoEtcd;
 use crate::it_tests::godecode::holder::Holder;
 use crate::it_tests::godecode::slice_case::SliceCase;
 use crate::it_tests::godecode::quiet::Quiet;
 use crate::it_tests::godecode::k_enum_bad::KEnumBad;
+use std::sync::Arc;
+
+struct MemoryConfigStore(Vec<u8>);
+
+#[async_trait::async_trait]
+impl quick::ConfigStore for MemoryConfigStore {
+    async fn get(&self, _key: &str) -> anyhow::Result<Option<Vec<u8>>> {
+        Ok(Some(self.0.clone()))
+    }
+
+    fn endpoints(&self) -> Vec<String> {
+        vec!["memory://config".to_string()]
+    }
+}
+
+fn load_document<T: Serialize + DeserializeOwned + Default>(document: &str) -> Result<T, String> {
+    let store: super::no_etcd::NoEtcd = Some(Arc::new(MemoryConfigStore(document.as_bytes().to_vec())));
+    let mut value = T::default();
+    quick::load_config("/memory/config.json", &store, &mut value).map(|_| value).map_err(|error| error.to_string())
+}
 
 fn load<K: Serialize + DeserializeOwned + Default>(field_json: &str) -> Result<(), String> {
-    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let directory = std::env::temp_dir().join(format!("s3l_godecode_{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
-    let file = directory.join(format!("case{}.json", COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
-    std::fs::write(&file, format!(r#"{{"version":"1","f":{field_json}}}"#)).unwrap();
-    let mut holder: Holder<K> = Holder::default();
-    quick::load_config(&file.to_string_lossy(), &NoEtcd::None, &mut holder).map(|_| ()).map_err(|error| error.to_string())
+    load_document::<Holder<K>>(&format!(r#"{{"version":"1","f":{field_json}}}"#)).map(|_| ())
 }
 
 fn wants(error: Result<(), String>, go_type: &str) {
@@ -108,13 +120,7 @@ fn numbers_out_of_range_are_type_errors() {
     wants(load::<KI64>("18446744073709551615"), "int");
     wants(load::<KI64>("1.5"), "int");
     assert!(load::<KU64>("18446744073709551615").is_ok());
-    let holder: Result<(), String> = {
-        let directory = scratch("godecode_range");
-        let f = directory.join("c.json");
-        std::fs::write(&f, r#"{"version":"1","f":300}"#).unwrap();
-        let mut holder: Holder<i8> = Holder::default();
-        quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut holder).map(|_| ()).map_err(|error| error.to_string())
-    };
+    let holder = load_document::<Holder<i8>>(r#"{"version":"1","f":300}"#).map(|_| ());
     wants(holder, "int8");
 }
 
@@ -226,11 +232,7 @@ fn field_names_match_case_insensitively_and_duplicates_merge() {
         inner: BTreeMap<String, i64>,
         n: i64,
     }
-    let directory = scratch("godecode_names");
-    let f = directory.join("c.json");
-    std::fs::write(&f, r#"{"version":"1","NAME":"x","name":"y","INNER":{"a":1},"inner":{"b":2},"N":3,"n":4}"#).unwrap();
-    let mut names = Names::default();
-    quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut names).unwrap();
+    let names = load_document::<Names>(r#"{"version":"1","NAME":"x","name":"y","INNER":{"a":1},"inner":{"b":2},"N":3,"n":4}"#).unwrap();
     assert_eq!(names.version, "1");
     assert_eq!(names.n, 4, "the later duplicate replaces a scalar");
     assert_eq!(names.inner.len(), 2, "objects merge");

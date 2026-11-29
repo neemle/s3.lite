@@ -53,6 +53,29 @@ fn decrypts_an_openssl_encrypted_key() {
     assert!(cfg::decrypt_legacy_pem(&block, b"wrong password").is_err());
 }
 
+#[test]
+fn tls_diagnostics_keep_the_cause_and_offer_the_matching_remedy() {
+    let cases: [(fn(Option<&anyhow::Error>) -> cfg::Err, &str, &str); 4] = [
+        (cfg::err_tls_read_error, "Cannot read the TLS certificate", "proper owner and read permissions"),
+        (cfg::err_tls_unexpected_data, "Invalid TLS certificate", "check your certificate"),
+        (cfg::err_tls_no_password, "Missing TLS password", "S3LITE_CERT_PASSWD"),
+        (cfg::err_tls_wrong_password, "Unable to decrypt the private key using the provided password", "correct password"),
+    ];
+
+    for (descriptor, message, remedy) in cases {
+        let plain = descriptor(None);
+        assert_eq!(plain.error(), message);
+        assert!(plain.action.contains(remedy), "{}", plain.action);
+        assert!(plain.detail.is_empty());
+
+        let cause = anyhow::anyhow!("local certificate setup failed");
+        let with_cause = descriptor(Some(&cause));
+        assert_eq!(with_cause.msg, message);
+        assert_eq!(with_cause.error(), cause.to_string());
+        assert_eq!(with_cause.action, plain.action);
+    }
+}
+
 /// The key the way OpenSSL derives it from a password (EVP_BytesToKey with MD5, salt = first 8 IV bytes).
 fn derive_legacy_key(mode: &str, password: &[u8], iv: &[u8]) -> Vec<u8> {
     let key_len = match mode {

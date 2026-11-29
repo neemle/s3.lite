@@ -59,7 +59,11 @@ fn terminal_width() -> Option<i64> {
     let mut size = libc::winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
     // SAFETY: size is a valid out pointer for TIOCGWINSZ.
     let rc = unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut size) };
-    (rc == 0 && size.ws_col > 0).then_some(i64::from(size.ws_col))
+    terminal_columns(rc, size.ws_col)
+}
+
+fn terminal_columns(status: libc::c_int, columns: u16) -> Option<i64> {
+    (status == 0 && columns > 0).then_some(i64::from(columns))
 }
 
 // errorFmt of errorutil.go: "%5d: %s  <<<<"

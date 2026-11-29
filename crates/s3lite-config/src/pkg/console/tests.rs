@@ -1,14 +1,18 @@
 //! Unit tests of the console helpers that need private access: line rendering and the Go-verb substitution.
 use super::*;
+use std::io;
 
 #[test]
 fn the_debug_line_names_the_program_and_is_colored_only_on_a_terminal() {
-    let program = program_name();
-    assert!(!program.is_empty() && !program.contains('/') && !program.contains('\\'), "{program}");
-    assert_eq!(debug_line("\x1b[37m", "text", false, false), format!("{program}: <DEBUG> text"), "a pipe gets no color");
-    assert_eq!(debug_line("\x1b[37m", "text", true, true), format!("{program}: <DEBUG> text"), "NO_COLOR switches the color off");
-    assert_eq!(debug_line("", "text", true, false), format!("{program}: <DEBUG> text"), "an empty color is no color");
-    assert_eq!(debug_line("\x1b[37m", "text", true, false), format!("\x1b[37m{program}: <DEBUG> text\x1b[0m"));
+    let actual = program_name();
+    assert!(!actual.is_empty() && !actual.contains('/') && !actual.contains('\\'), "{actual}");
+    let program = program_name_from(Some("bin/s3lite"));
+    assert_eq!(program, "s3lite");
+    assert_eq!(program_name_from(None), "");
+    assert_eq!(debug_line("\x1b[37m", "text", false, false, program), format!("{program}: <DEBUG> text"), "a pipe gets no color");
+    assert_eq!(debug_line("\x1b[37m", "text", true, true, program), format!("{program}: <DEBUG> text"), "NO_COLOR switches the color off");
+    assert_eq!(debug_line("", "text", true, false, program), format!("{program}: <DEBUG> text"), "an empty color is no color");
+    assert_eq!(debug_line("\x1b[37m", "text", true, false, program), format!("\x1b[37m{program}: <DEBUG> text\x1b[0m"));
 }
 
 #[test]
@@ -18,6 +22,7 @@ fn the_debug_color_can_be_replaced() {
     assert_eq!(*DEBUG_COLOR.read(), "\x1b[35m");
     set_debug_color("");
     assert_eq!(*DEBUG_COLOR.read(), "");
+    set_debug_color("\x1b[37m");
 }
 
 #[test]
@@ -38,4 +43,74 @@ fn sprintf_substitutes_one_argument_per_verb() {
     assert_eq!(sprintf("%-8s|%+d|%#x", &[&"ab", &5, &255]), "ab|5|255");
     assert_eq!(sprintf("100%", &[]), "100%", "a lone trailing percent sign is kept");
     assert_eq!(sprintf("%%", &[]), "%");
+}
+
+#[derive(Default)]
+struct BufferedOutput {
+    bytes: Vec<u8>,
+    flushes: usize,
+    fail_write: bool,
+}
+
+impl Write for BufferedOutput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.fail_write {
+            return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+        }
+        self.bytes.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.flushes += 1;
+        Ok(())
+    }
+}
+
+#[test]
+fn debug_dispatch_skips_empty_operands_and_flushes_rendered_output() {
+    let mut output = BufferedOutput::default();
+    emit_debug_to("nothing to print", 0, &mut |_| panic!("empty arguments never reach the stream"));
+    let operands = ["first".to_owned(), "second".to_owned()];
+    emit_debug_to(&sprintln(&operands), operands.len(), &mut |text| {
+        let line = debug_line("\x1b[37m", text, true, false, program_name_from(Some("/bin/s3lite")));
+        write_and_flush(&mut output, &line);
+    });
+    assert_eq!(output.bytes, b"\x1b[37ms3lite: <DEBUG> first second\n\x1b[0m");
+    assert_eq!(output.flushes, 1);
+}
+
+#[test]
+fn writing_to_a_closed_stream_still_attempts_the_flush() {
+    let mut output = BufferedOutput { fail_write: true, ..Default::default() };
+    write_and_flush(&mut output, "not written");
+    assert!(output.bytes.is_empty());
+    assert_eq!(output.flushes, 1);
+}
+
+#[test]
+fn empty_debug_calls_return_without_writing() {
+    debugf_("ignored", &[]);
+    debugln(&[0u8; 0]);
+}
+
+#[test]
+fn console_writers_render_each_argument_once() {
+    struct DisplayCount<'a>(&'a std::cell::Cell<usize>);
+
+    impl Display for DisplayCount<'_> {
+        fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            self.0.set(self.0.get() + 1);
+            output.write_str("config")
+        }
+    }
+
+    let count = std::cell::Cell::new(0);
+    debugf("configuration loaded\n");
+    debugf_("loaded %s\n", &[&DisplayCount(&count)]);
+    assert_eq!(count.get(), 1);
+    debugln(&[DisplayCount(&count), DisplayCount(&count)]);
+    assert_eq!(count.get(), 3);
+    println(&[DisplayCount(&count), DisplayCount(&count)]);
+    assert_eq!(count.get(), 5);
 }

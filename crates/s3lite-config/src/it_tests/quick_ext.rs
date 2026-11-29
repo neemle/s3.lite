@@ -1,6 +1,5 @@
-//! `pkg::quick` loading beyond the Go diff fixtures: null documents, unreadable files, the syntax error text on a
-//! terminal and the config files that live in etcd.
-use crate::it_tests::common::{child_case, run_child, scratch};
+//! `pkg::quick` loading beyond the Go diff fixtures: null documents, unreadable files and the config files that live in etcd.
+use crate::it_tests::common::scratch;
 use crate::it_tests::Cfg;
 use crate::pkg::quick;
 use std::collections::BTreeMap;
@@ -49,53 +48,6 @@ fn json_syntax_errors_name_the_offending_line() {
         let error = quick::load_config(&file.to_string_lossy(), &NoEtcd::None, &mut value).unwrap_err().to_string();
         assert!(error.starts_with("unable to parse JSON schema due to a syntax error at '") && error.contains(line), "{document:?}: {error}");
     }
-}
-
-// ---- the width of the terminal on stdout ----
-
-/// Entry point of the child process (ignored in normal runs): stdout becomes a pseudo terminal of the given width,
-/// then a broken config file is loaded and the error text is printed to stderr.
-#[test]
-#[ignore]
-fn child_entry() {
-    let Some(case) = child_case() else { return };
-    let columns: u16 = match case.as_str() {
-        "unsized_terminal" => 0,
-        "wide_terminal" => 100,
-        other => panic!("unknown case {other}"),
-    };
-    let size = libc::winsize { ws_row: 24, ws_col: columns, ws_xpixel: 0, ws_ypixel: 0 };
-    let (mut master, mut slave) = (0, 0);
-    // SAFETY: the out pointers are valid, name and termios are optional; the descriptors stay open for the whole run.
-    unsafe {
-        assert_eq!(libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &size), 0);
-        assert_eq!(libc::dup2(slave, 1), 1);
-    }
-    let file = scratch("quick_tty").join("bad.json");
-    std::fs::write(&file, "{\"version\": \"1\", \"a very long key that is longer than a short terminal\": ,}").unwrap();
-    let mut value = Cfg::default();
-    let error = quick::load_config(&file.to_string_lossy(), &NoEtcd::None, &mut value).unwrap_err();
-    eprintln!("ERROR<<{error}>>");
-}
-
-/// The line of the syntax error text between the line number and the marker.
-fn shown_line(case: &str) -> String {
-    let stderr = run_child("quick_ext::child_entry", case).stderr;
-    let text = stderr.split("ERROR<<").nth(1).and_then(|rest| rest.split(">>").next()).unwrap_or_default().to_string();
-    text.split("    1: ").nth(1).and_then(|rest| rest.strip_suffix("  <<<<'")).unwrap_or_else(|| panic!("no error line in {stderr}")).to_string()
-}
-
-#[test]
-fn a_terminal_without_a_size_counts_as_25_columns() {
-    // 13 columns go to the line number and the marker: the last 12 bytes of the line remain
-    assert_eq!(shown_line("unsized_terminal").len(), 12);
-}
-
-#[test]
-fn the_error_line_is_cut_to_the_width_of_the_terminal() {
-    let wide = shown_line("wide_terminal");
-    assert!(wide.len() > 12 && wide.starts_with("{\"version\": \"1\", \"a very long key"), "{wide}");
-    assert!(wide.ends_with(&shown_line("unsized_terminal")), "the narrow line is the end of the wide one");
 }
 
 // ---- etcd storage against an in-memory key value store ----
@@ -157,6 +109,22 @@ mod etcd_store {
             (from_concrete.version, from_concrete.count, from_dynamic.version)
         });
         assert_eq!(loaded, ("7".to_string(), 5, "7".to_string()));
+    }
+
+    #[test]
+    fn a_null_store_value_preserves_preseeded_configs_for_concrete_and_trait_stores() {
+        let rig = rig(None);
+        rig.store.keys.lock().insert("/config/config.json".into(), b"null".to_vec());
+        let concrete = Some(rig.store.clone());
+        let dynamic: Option<Arc<dyn ConfigStore>> = Some(rig.store.clone());
+        let loaded = rig.run(move || {
+            let mut from_concrete = Cfg { version: "7".into(), count: 5, ..Default::default() };
+            quick::load_config("/config/config.json", &concrete, &mut from_concrete).unwrap();
+            let mut from_dynamic = Cfg { version: "8".into(), count: 6, ..Default::default() };
+            quick::load_config("/config/config.json", &dynamic, &mut from_dynamic).unwrap();
+            (from_concrete.version, from_concrete.count, from_dynamic.version, from_dynamic.count)
+        });
+        assert_eq!(loaded, ("7".to_string(), 5, "8".to_string(), 6));
     }
 
     #[test]

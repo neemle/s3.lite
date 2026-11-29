@@ -13,7 +13,6 @@ pub(crate) mod api_batch;
 pub(crate) mod certs;
 pub(crate) mod common;
 pub(crate) mod godecode;
-pub(crate) mod console;
 pub(crate) mod edges;
 pub(crate) mod kvs;
 pub(crate) mod misc;

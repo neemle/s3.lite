@@ -149,31 +149,6 @@ pub fn scratch(tag: &str) -> std::path::PathBuf {
     test_temp_dir
 }
 
-/// Output of a child run of this test binary.
-pub struct Child {
-    pub code: Option<i32>,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-/// Runs the ignored test `test` (a path like `console::child_entry`) of this binary in a child process with
-/// `S3L_CASE=case`: for code that exits the process or that must run before any global hook is installed.
-pub fn run_child(test: &str, case: &str) -> Child {
-    let exe = std::env::current_exe().unwrap();
-    let output = std::process::Command::new(exe)
-        .args(["--exact", &format!("it_tests::{test}"), "--ignored", "--nocapture", "--test-threads=1"])
-        .env("S3L_CASE", case)
-        .env_remove("NO_COLOR")
-        .output()
-        .unwrap();
-    Child { code: output.status.code(), stdout: String::from_utf8_lossy(&output.stdout).to_string(), stderr: String::from_utf8_lossy(&output.stderr).to_string() }
-}
-
-/// The case a child run was started for (None in a normal run).
-pub fn child_case() -> Option<String> {
-    std::env::var("S3L_CASE").ok()
-}
-
 /// Captures what the storage-class "log once" hook reports; a pending panic request makes the hook panic.
 pub struct LogCapture {
     pub lines: parking_lot::Mutex<Vec<(String, String)>>,
