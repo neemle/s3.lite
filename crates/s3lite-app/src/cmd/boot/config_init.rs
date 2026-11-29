@@ -41,16 +41,24 @@ pub(super) fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert:
 
 /// Serves until the listener ends; a listener error is sent to the signal handler, which shuts the process down.
 pub(super) async fn serve_http(app: App, http_server: Arc<xhttp::Server>) {
-    let started = http_server.initialize(&GLOBAL_CONTEXT, |listen_addr: &str, err: &Error| {
+    serve_http_with_listener(app, &http_server, &xhttp::TcpListenerFactory).await;
+}
+
+pub(super) async fn serve_http_with_listener(
+    app: App,
+    http_server: &xhttp::Server,
+    factory: &dyn xhttp::ListenerFactory,
+) {
+    let started = http_server.initialize_with_listener(&GLOBAL_CONTEXT, |listen_addr: &str, err: &Error| {
         boot_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("Unable to listen on `{listen_addr}`: {err}")), &[]);
-    }).await;
+    }, factory).await;
     let ended = match started {
         Ok(serve_fn) => serve_fn().await,
         Err(error) => Err(error),
     };
-    if let Err(error) = ended {
+    let _ = ended.map_err(|error| {
         let _ = app.life.http_server_error_ch.0.send(error);
-    }
+    });
 }
 
 /// S13: in a distributed setup, validate the setup and configuration against the peers.
