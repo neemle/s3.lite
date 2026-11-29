@@ -63,3 +63,5 @@ pub use peer_action_fn::PeerActionFn;
 
 #[cfg(test)]
 mod gap_tests;
+#[cfg(test)]
+mod bucket_sr_tests;
