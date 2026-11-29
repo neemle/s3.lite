@@ -3,6 +3,7 @@ use crate::cmd::{
     global_root_ca_ders, global_root_cert_store,
     new_http_transport_with_timeout,
 };
+use crate::config_current::etcd_connector::{EtcdConnector, LiveEtcdConnector};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use std::sync::Arc;
@@ -149,6 +150,15 @@ pub async fn lookup_dns_webhook(&self, ctx: &Ctx) {
     }
 
 pub async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> etcd::Config {
+        self.lookup_etcd_with(ctx, server_config, &LiveEtcdConnector).await
+    }
+
+    pub(crate) async fn lookup_etcd_with(
+        &self,
+        ctx: &Ctx,
+        server_config: &config::Config,
+        connector: &dyn EtcdConnector,
+    ) -> etcd::Config {
         let cfg = &self.app.cells.cfg;
         let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(self.app.host_ports())) {
             Ok(etcd_config) => etcd_config,
@@ -159,21 +169,25 @@ pub async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> et
         };
         if etcd_cfg.enabled {
             bootstrap_trace_msg(self.app, "initialize etcd store");
-            match etcd::new(etcd_cfg.clone()).await {
-                Ok(etcd_config) => {
-                    *cfg.etcd_client.write() = etcd_config.map(Arc::new);
+            match connector.connect(&etcd_cfg.config, &etcd_cfg.path_prefix).await {
+                Ok(client) => {
+                    *cfg.etcd_client.write() = Some(Arc::new(client));
                 }
                 Err(err) => {
                     *cfg.etcd_client.write() = None;
                     config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {err}")), &[]);
                 }
             }
-            self.lookup_core_dns(ctx, &etcd_cfg).await;
+            self.lookup_core_dns_with(ctx, &etcd_cfg, connector).await;
         }
         etcd_cfg
     }
 
 pub async fn lookup_core_dns(&self, ctx: &Ctx, etcd_cfg: &etcd::Config) {
+        self.lookup_core_dns_with(ctx, etcd_cfg, &LiveEtcdConnector).await;
+    }
+
+    async fn lookup_core_dns_with(&self, ctx: &Ctx, etcd_cfg: &etcd::Config, connector: &dyn EtcdConnector) {
         let host = self.host;
         let cfg = &self.app.cells.cfg;
         if !((!host.node.domain_names().is_empty()) & (!host.options.domain_ips().is_blank()) & host.etcd.etcd_client().is_some()) {
@@ -194,7 +208,9 @@ pub async fn lookup_core_dns(&self, ctx: &Ctx, etcd_cfg: &etcd::Config) {
             dns::domain_port(srv_port),
             dns::core_dns_path(&etcd_cfg.core_dns_path),
         ];
-        match dns::new_core_dns(etcd_cfg.config.clone(), options).await {
+        // CoreDNS keys are outside the configured prefix of the other etcd keys.
+        let client = connector.connect(&etcd_cfg.config, "").await;
+        match client.and_then(|client| dns::new_core_dns_with(client, options)) {
             Ok(store) => {
                 *cfg.dns_config.write() = Some(store);
             }

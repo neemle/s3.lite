@@ -17,6 +17,7 @@ use anyhow::Result;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::pkg::env;
 use crate::config_current::described_keys::described_keys;
+use crate::config_current::etcd_connector::{EtcdConnector, LiveEtcdConnector};
 use crate::config_current::sub_sys_validator::SubSysValidator;
 use crate::config_current::help::Help;
 
@@ -169,11 +170,22 @@ fn target_sub_sys_help() -> HashMap<String, config::HelpKVS> {
 }
 
 pub async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, config: &config::Config, sub_sys: &str, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
+    validate_sub_sys_config_with(app, ctx, config, sub_sys, obj_api, &LiveEtcdConnector).await
+}
+
+pub(crate) async fn validate_sub_sys_config_with(
+    app: &AppState,
+    ctx: &Ctx,
+    config: &config::Config,
+    sub_sys: &str,
+    obj_api: Option<&dyn ObjectLayer>,
+    etcd: &dyn EtcdConnector,
+) -> Result<()> {
     let validator = SubSysValidator { host: app.host_ports(), app, config, obj_api };
     if !validator.validate_lookup(sub_sys)? {
         match sub_sys {
             config::STORAGE_CLASS_SUB_SYS => validator.validate_storage_class()?,
-            config::ETCD_SUB_SYS => validator.validate_etcd().await?,
+            config::ETCD_SUB_SYS => validator.validate_etcd(etcd).await?,
             config::IDENTITY_OPEN_ID_SUB_SYS => validator.validate_open_id().await?,
             config::IDENTITY_LDAP_SUB_SYS => validator.validate_ldap()?,
             config::IDENTITY_PLUGIN_SUB_SYS => validator.validate_identity_plugin().await?,

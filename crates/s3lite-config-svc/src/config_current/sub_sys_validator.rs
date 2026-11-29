@@ -1,4 +1,5 @@
 use crate::cmd::{HostPorts, ObjectLayer};
+use crate::config_current::etcd_connector::EtcdConnector;
 use s3lite_idp::internal::config::identity::ldap as xldap;
 use s3lite_idp::internal::config::identity::plugin as idplugin;
 use s3lite_idp::internal::config::identity::tls as xtls;
@@ -60,11 +61,11 @@ pub(super) fn validate_storage_class(&self) -> Result<()> {
         Ok(())
     }
 
-pub(super) async fn validate_etcd(&self) -> Result<()> {
+pub(super) async fn validate_etcd(&self, connector: &dyn EtcdConnector) -> Result<()> {
         let etcd_config = etcd::lookup_config(self.defaults(config::ETCD_SUB_SYS), global_root_ca_ders(self.app.host_ports()))?;
         if etcd_config.enabled {
             // connecting is the validation; the client closes when it drops
-            let _ = etcd::new(etcd_config).await?;
+            let _ = connector.connect(&etcd_config.config, &etcd_config.path_prefix).await?;
         }
         Ok(())
     }

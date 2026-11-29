@@ -6,6 +6,7 @@ pub(crate) mod config_applier;
 
 mod help_sub;
 mod described_keys;
+pub(crate) mod etcd_connector;
 mod sub_sys_validator;
 mod help;
 
