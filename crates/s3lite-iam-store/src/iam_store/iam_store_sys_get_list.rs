@@ -13,6 +13,10 @@ use crate::iam_store::parent_user_info::ParentUserInfo;
 use crate::iam_store::name_predicate::NamePredicate;
 use crate::iam_store::name_decoder::NameDecoder;
 
+#[cfg(test)]
+#[path = "parent_revalidation_tests.rs"]
+mod parent_revalidation_tests;
+
 impl IAMStoreSys {
     // GetAllParentUsers - returns all distinct "parent-users" associated with STS
     // or service credentials, mapped to all distinct roleARNs associated with the
@@ -27,30 +31,41 @@ impl IAMStoreSys {
 
     // assumes store is locked by caller.
     pub fn get_parent_users(&self, cache: &IamCache) -> HashMap<String, ParentUserInfo> {
+        let mut parents = self.parents_of(&cache.iam_users_map);
+        for (parent, info) in self.parents_of(&cache.iam_sts_accounts_map) {
+            // Keep the subject and roles already selected from the service-account table.
+            parents.entry(parent).or_insert(info);
+        }
+        parents
+    }
+
+    fn parents_of(&self, identities: &HashMap<String, UserIdentity>) -> HashMap<String, ParentUserInfo> {
         let mut parents: HashMap<String, ParentUserInfo> = HashMap::new();
-        for identity in cache.iam_users_map.values() {
+        for identity in identities.values() {
             let credentials = &identity.credentials;
             // Only consider service account or STS credentials with
             // non-empty session tokens.
-            if (!credentials.is_service_account() && !credentials.is_temp()) || credentials.session_token.is_empty() {
+            let derives_from_parent = credentials.is_service_account() || credentials.is_temp();
+            if !derives_from_parent || credentials.session_token.is_empty() {
                 continue;
             }
             let Some(claims) = self.session_token_claims(credentials) else {
                 continue;
             };
-            if credentials.parent_user.is_empty() || credentials.parent_user == self.auth.active_cred().read().access_key {
+            let parent = &credentials.parent_user;
+            if parent.is_empty() || *parent == self.auth.active_cred().read().access_key {
                 continue;
             }
 
             let sub_claim_value = claim_value(&claims, LDAP_ACTUAL_USER)
                 .or_else(|| claim_value(&claims, SUB_CLAIM))
-                .unwrap_or_else(|| credentials.parent_user.clone());
+                .unwrap_or_else(|| parent.clone());
             let role_arn = claim_value(&claims, ROLE_ARN_CLAIM).unwrap_or_else(|| openid::DUMMY_ROLE_ARN.string());
-            let role_arns = match parents.get(&credentials.parent_user).cloned() {
+            let role_arns = match parents.get(parent).cloned() {
                 Some(existing) => existing.role_arns.union(set::create_string_set(vec![role_arn])),
                 None => set::create_string_set(vec![role_arn]),
             };
-            parents.insert(credentials.parent_user.clone(), ParentUserInfo { sub_claim_value, role_arns });
+            parents.insert(parent.clone(), ParentUserInfo { sub_claim_value, role_arns });
         }
 
         parents
