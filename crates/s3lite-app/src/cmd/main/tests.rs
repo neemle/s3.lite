@@ -67,3 +67,20 @@ fn a_server_without_drives_prints_its_usage_and_exits_with_status_one() {
     let status = runtime.block_on(async { tokio::task::spawn_blocking(|| run_main("server")).await.unwrap() });
     assert_eq!(status, 1);
 }
+
+#[test]
+fn the_process_entry_builds_a_runtime_and_returns_help_status() {
+    const CHILD: &str = "S3LITE_APP_UNIT_TEST_MAIN";
+    if std::env::var_os(CHILD).is_some() {
+        assert_eq!(crate::main(command_line("--help"), restarted).unwrap(), 0);
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "cmd::main::tests::the_process_entry_builds_a_runtime_and_returns_help_status", "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    assert!(stdout.contains("1 passed") && stdout.contains("Usage:") && stdout.contains("healthcheck"), "{stdout}");
+}

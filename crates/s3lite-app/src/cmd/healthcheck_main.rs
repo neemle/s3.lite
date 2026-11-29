@@ -88,17 +88,14 @@ impl HealthcheckResult {
 pub(crate) fn healthcheck_target(raw_url: &str, address: &str, certs_dir_arg: &str) -> Result<String> {
     if raw_url != "" {
         let parsed_url = url::Url::parse(raw_url).map_err(|error| anyhow!("invalid --url {raw_url:?}: {error}"))?;
-        let host = match parsed_url.host_str() {
-            Some(host_name) => match parsed_url.port() {
-                Some(port_text) => format!("{host_name}:{port_text}"),
-                None => host_name.to_string(),
-            },
-            None => String::new(),
+        let host = parsed_url.host_str()
+            .filter(|_| matches!(parsed_url.scheme(), "http" | "https"))
+            .ok_or_else(|| anyhow!("invalid --url {raw_url:?}: expected http[s]://HOST:PORT"))?;
+        let authority = match parsed_url.port() {
+            Some(port) => format!("{host}:{port}"),
+            None => host.to_string(),
         };
-        if (parsed_url.scheme() != "http" && parsed_url.scheme() != "https") || host == "" {
-            bail!("invalid --url {raw_url:?}: expected http[s]://HOST:PORT");
-        }
-        return Ok(format!("{}://{}", parsed_url.scheme(), host));
+        return Ok(format!("{}://{authority}", parsed_url.scheme()));
     }
 
     let (host, port) = net_split_host_port(address).map_err(|error| anyhow!("invalid --address {address:?}: {error}"))?;

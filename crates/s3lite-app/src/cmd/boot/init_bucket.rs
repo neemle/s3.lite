@@ -23,9 +23,8 @@ pub(super) async fn init_bucket_services(app: App, new_object: &Obj, buckets: &[
 
     // Initialize site replication manager after bucket metadata
     bootstrap_trace(app, "globalSiteReplicationSys.Init", async {
-        if let Some(system) = app.repl.site_replication_sys.clone() {
-            let _ = system.initialize(&GLOBAL_CONTEXT, new_object.clone()).await;
-        }
+        let system = wired(app.repl.site_replication_sys.clone(), "site replication");
+        let _ = system.initialize(&GLOBAL_CONTEXT, new_object.clone()).await;
     }).await;
 
     // Populate existing buckets to the etcd backend

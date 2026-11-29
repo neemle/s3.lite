@@ -5,6 +5,8 @@ use s3lite_api::cmd::AppState;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+pub(crate) mod boot_objects;
+
 static ENVIRONMENT_LOCK: Mutex<()> = Mutex::new(());
 
 /// Exclusive use of the process environment for one test; the variables it changed are restored when it ends.

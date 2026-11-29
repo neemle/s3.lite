@@ -69,7 +69,8 @@ pub(crate) fn load_root_credentials(app: App) -> BootResult<auth::Credentials> {
 
 /// The user and the password of the root user: the environment variables first, then the config file.
 fn root_credential_source(app: App) -> (String, String) {
-    if env::is_set(config::ENV_ROOT_USER) && env::is_set(config::ENV_ROOT_PASSWORD) {
+    let supplied = (env::is_set(config::ENV_ROOT_USER), env::is_set(config::ENV_ROOT_PASSWORD));
+    if let (true, true) = supplied {
         (env::get_value(config::ENV_ROOT_USER, ""), env::get_value(config::ENV_ROOT_PASSWORD, ""))
     } else {
         let ctxt = app.cells.rt.server_ctxt.read();
@@ -103,7 +104,7 @@ pub(crate) async fn auto_generate_root_credentials(app: App) -> BootResult<auth:
 
 // isValidURLEndpoint (endpoint.rs) for the pkg/net URL type returned by xnet::ParseHTTPURL (which accepts http and https only).
 pub(super) fn is_valid_xnet_url_endpoint(endpoint: &xnet::URL) -> bool {
-    endpoint.user.is_none() && endpoint.opaque.is_empty() && !endpoint.force_query && endpoint.raw_query.is_empty() && endpoint.fragment.is_empty()
+    endpoint.user.is_none() && !endpoint.force_query && endpoint.raw_query.is_empty() && endpoint.fragment.is_empty()
 }
 
 /// Initialize KMS global variable after valiadating and loading the configuration.

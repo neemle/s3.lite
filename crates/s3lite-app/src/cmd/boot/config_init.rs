@@ -13,6 +13,10 @@ use crate::cmd::boot::wired;
 use crate::cmd::boot::init_bucket::{init_batch_jobs, init_bucket_services, warn_standard_parity};
 use crate::cmd::boot::constants::FIRST_START_MESSAGE;
 
+#[cfg(test)]
+#[path = "tests/object_init.rs"]
+mod object_init_tests;
+
 /// The HTTP/1 listener preserves absolute header deadlines and renews the body read/write idle limits, so transfers may
 /// outlast IdleTimeout.
 pub(super) fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert: Option<certs::GetCertificateFunc>, s3: bool) -> xhttp::Server {

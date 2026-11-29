@@ -2,6 +2,7 @@ use crate::cmd::boot::config_init::config_init_failure;
 use crate::cmd::boot::init_bucket::init_server_client;
 use crate::cmd::boot::config_init::until_read_healthy;
 use crate::cmd::boot::config_init::verify_system_config;
+use crate::cmd::boot::config_init::set_node_names_hex;
 use crate::cmd::boot::config_init::warn_default_credentials;
 use crate::cmd::boot::init_bucket::warn_standard_parity;
 use crate::cmd::*;
@@ -18,6 +19,7 @@ use s3lite_api::internal::config;
 use s3lite_api::prelude::*;
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
+use sha2::{Digest, Sha256};
 
 #[test]
 fn the_warnings_of_the_boot_are_colored_kept_in_order_and_shared_by_the_clones() {
@@ -81,6 +83,74 @@ async fn a_distributed_setup_is_verified_after_the_grids_and_other_setups_are_no
     app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     let message = catch_panic(|| s3lite_rt::block_on(verify_system_config(app))).unwrap_err();
     assert!(message.contains("the grid is not initialized"), "{message}");
+}
+
+fn peer_endpoints(app: App, directory: &TempDir, peers: usize) -> EndpointServerPools {
+    let drives: Vec<String> = (0..4).map(|index| {
+        let port = 19400 + index % peers;
+        format!("http://127.0.0.1:{port}{}", directory.join(&format!("drive-{index}")))
+    }).collect();
+    let layout = s3lite_types::reloc::layout::PoolDisksLayout { cmdline: drives.join(" "), layout: vec![drives] };
+    let server = s3lite_types::cmd::EndpointCtx { srv_host: "127.0.0.1".into(), srv_port: "19400".into(), ..Default::default() };
+    let pools = create_server_endpoints("127.0.0.1:19400", &[layout], false, &server).unwrap().0;
+    let (hosts, local) = pools.grid_hosts();
+    assert_eq!(hosts.len(), peers);
+    assert_eq!(local, "http://127.0.0.1:19400");
+    *app.cells.rt.endpoints.write() = pools.clone();
+    app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    pools
+}
+
+#[tokio::test]
+async fn a_two_node_setup_finishes_peer_verification_without_waiting_for_quorum() {
+    let app = fresh_app();
+    let directory = TempDir::new("verify-peer");
+    let pools = peer_endpoints(app, &directory, 2);
+    init_global_grid(app, &Ctx::background(), &pools).await.unwrap();
+    assert!(!app.infra.grid_start.is_cancelled());
+    tokio::time::timeout(Duration::from_secs(2), verify_system_config(app)).await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn canceling_distributed_verification_reports_the_startup_error() {
+    const CHILD: &str = "S3LITE_APP_UNIT_TEST_QUORUM";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "cmd::boot::tests::boot_that::canceling_distributed_verification_reports_the_startup_error", "--nocapture"])
+            .env(CHILD, "1")
+            .output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+        assert!(stdout.contains("1 passed"), "{stdout}");
+        return;
+    }
+    let app = fresh_app();
+    let directory = TempDir::new("verify-canceled");
+    let pools = peer_endpoints(app, &directory, 4);
+    init_global_grid(app, &Ctx::background(), &pools).await.unwrap();
+    assert!(!app.infra.grid_start.is_cancelled(), "the test must leave peer dialing blocked");
+    GLOBAL_CONTEXT.cancel();
+
+    let error = tokio::time::timeout(Duration::from_secs(3), verify_system_config(app)).await.unwrap().unwrap_err();
+    assert!(error.to_string().starts_with("Unable to start the server"), "{error:#}");
+    assert!(error.to_string().contains("context canceled"), "{error:#}");
+}
+
+#[test]
+fn node_hashes_use_the_configured_local_name_and_the_remote_hosts() {
+    let app = fresh_app();
+    let directory = TempDir::new("node-hashes");
+    let pools = peer_endpoints(app, &directory, 2);
+    *app.cells.rt.nodes.write() = pools.get_nodes();
+    app.cells.rt.deployment_id_ptr.store(Some(Arc::new("deployment".into())));
+    *app.cells.rt.local_node_name.write() = "local.example:19400".into();
+
+    set_node_names_hex(app);
+    let hashes = app.cells.rt.node_names_hex.read();
+    let local = hex::encode(Sha256::digest(b"local.example:19400deployment"));
+    let remote = hex::encode(Sha256::digest(b"127.0.0.1:19401deployment"));
+    assert_eq!(hashes.len(), 2);
+    assert!(hashes.contains_key(&local) && hashes.contains_key(&remote));
 }
 
 #[tokio::test(start_paused = true)]
@@ -152,13 +222,24 @@ async fn the_internal_s3_client_uses_the_root_credentials_and_the_default_region
 #[tokio::test]
 async fn the_internal_s3_client_of_a_node_without_a_usable_name_stops_the_boot() {
     let app = fresh_app();
-    *app.cells.rt.local_node_name.write() = "not a host name with spaces:9000".to_string();
-    let outcome = init_server_client(app).await;
-    assert!(outcome.is_ok() || outcome.unwrap_err().to_string().starts_with("Unable to initialize the internal S3 client"));
+    let error = init_server_client(app).await.unwrap_err();
+    assert!(error.to_string().starts_with("Unable to initialize the internal S3 client"), "{error}");
+    assert!(error.to_string().contains("Endpoint url cannot be empty"), "{error}");
+    assert!(app.cells.rt.srv_client.read().is_none());
+}
+
+#[tokio::test]
+async fn the_internal_s3_client_uses_the_configured_region() {
+    let app = fresh_app();
+    *app.cells.rt.local_node_name.write() = "127.0.0.1:9000".into();
+    app.cells.cfg.site.write().region = "eu-west-2".into();
+    *app.iam.active_cred.write() = auth::default_credentials();
+    init_server_client(app).await.unwrap();
+    assert!(app.cells.rt.srv_client.read().is_some());
 }
 
 /// The `StartArgs` of `s3lite server <line>`, parsed the way the process parses them.
-fn server_arguments(line: &str) -> StartArgs {
+pub(super) fn server_arguments(line: &str) -> StartArgs {
     let arguments: Vec<String> = std::iter::once("s3lite").chain(line.split_whitespace()).map(String::from).collect();
     let parsed = cli::parse("s3lite", &arguments).unwrap().unwrap();
     match parsed.command {
@@ -172,7 +253,7 @@ fn restarted() -> Result<()> {
 }
 
 /// The environment of a boot that has nothing configured through variables.
-fn unconfigured(environment: &mut Environment) {
+pub(super) fn unconfigured(environment: &mut Environment) {
     for name in [
         "S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD", "S3LITE_ARGS", "S3LITE_VOLUMES", "S3LITE_KMS_SECRET_KEY", "S3LITE_KES_ENDPOINT", "S3LITE_DEFAULT_BUCKETS",
         "S3LITE_SYS_DIR", "S3LITE_INTERNAL_META_PREFIX", "S3LITE_SERVER_URL", "S3LITE_DOMAIN", "S3LITE_PUBLIC_IPS", "S3LITE_API_TRUSTED_PROXIES", "S3LITE_API_ROOT_ACCESS",
@@ -262,4 +343,56 @@ async fn a_configuration_stage_refuses_a_secret_file_that_is_a_directory_a_bad_s
     assert!(matches!(build(fresh_app(), &no_drives, &handles).await.err().unwrap(), BootError::Usage(_)));
     environment.set("S3LITE_API_TRUSTED_PROXIES", "not-a-network");
     assert!(build(fresh_app(), &plain, &handles).await.err().unwrap().to_string().contains("S3LITE_API_TRUSTED_PROXIES"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn root_access_can_be_disabled_with_kms_generated_credentials_and_bad_bootstrap_is_refused() {
+    let mut environment = Environment::lock();
+    unconfigured(&mut environment);
+    environment.set("S3LITE_API_ROOT_ACCESS", "off");
+    environment.set("S3LITE_KMS_SECRET_KEY", "bootstrap-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");
+    let directory = TempDir::new("boot-kms-root");
+    let server = server_arguments(&format!("server --address 127.0.0.1:0 --certs-dir {} {}", directory.join("certs"), directory.join("drive")));
+    let handles = RootHandles::new(restarted);
+    let app = fresh_app();
+    let requested = RefCell::new(None);
+    boot_configuration(app, &server, &handles, &requested).await.unwrap();
+    let credentials = app.iam.active_cred.read().clone();
+    assert!(credentials.is_valid());
+    assert_ne!(credentials.access_key, auth::default_credentials().access_key);
+    assert!(!app.iam.node_auth_token.read().is_empty());
+    assert!(requested.borrow().is_none());
+
+    environment.set("S3LITE_DEFAULT_BUCKETS", "INVALID");
+    let error = boot_configuration(fresh_app(), &server, &handles, &RefCell::new(None)).await.unwrap_err();
+    assert!(error.to_string().contains("bootstrap"), "{error:#}");
+}
+
+#[tokio::test]
+async fn failed_kms_root_credential_generation_keeps_internode_authentication_unset() {
+    let mut environment = Environment::lock();
+    unconfigured(&mut environment);
+    environment.set("S3LITE_API_ROOT_ACCESS", "off");
+    let app = crate::cmd::common_main::app_with_mac_replies([
+        Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset).into()),
+    ]);
+    let error = init_root_credentials(app).await.unwrap_err();
+    assert!(error.to_string().contains("Unable to generate root access key using KMS"), "{error:#}");
+    assert!(app.iam.node_auth_token.read().is_empty());
+}
+
+#[test]
+fn a_distributed_http_layout_refuses_tls_certificates() {
+    let app = fresh_app();
+    app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    app.cells.rt.is_tls.store(true, Ordering::SeqCst);
+    let layouts = vec![s3lite_types::reloc::layout::PoolDisksLayout {
+        cmdline: String::new(),
+        layout: vec![vec!["http://127.0.0.1:19301/tmp/http-a".into(), "http://127.0.0.1:19302/tmp/http-b".into()]],
+    }];
+    *app.cells.rt.endpoints.write() = create_server_endpoints(
+        "127.0.0.1:19301", &layouts, false, &s3lite_types::cmd::EndpointCtx::default(),
+    ).unwrap().0;
+    let error = check_tls_consistency(app).unwrap_err();
+    assert!(error.to_string().contains("HTTP"), "{error:#}");
 }

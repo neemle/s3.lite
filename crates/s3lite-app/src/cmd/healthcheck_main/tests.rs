@@ -66,6 +66,13 @@ fn an_explicit_url_wins_and_is_reduced_to_scheme_host_and_port() {
 }
 
 #[test]
+fn cluster_healthcheck_rejects_an_invalid_target_with_its_default_timeout() {
+    let mut args = healthcheck_args(&["cluster"], true);
+    args.url = "ftp://node1:21".into();
+    assert_eq!(healthcheck_main(crate::testkit::fresh_app(), &GlobalArgs::default(), &args), 1);
+}
+
+#[test]
 fn the_address_selects_the_host_and_the_certificates_select_the_scheme() {
     let certs = std::env::temp_dir().join(format!("s3lite-app-healthcheck-{}", std::process::id()));
     std::fs::create_dir_all(&certs).unwrap();

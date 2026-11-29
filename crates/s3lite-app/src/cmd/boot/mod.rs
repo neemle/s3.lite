@@ -28,6 +28,6 @@ pub(crate) use app_runner::AppRunner;
 pub(crate) use boot_init::{build, wired};
 
 #[cfg(test)]
-use boot_init::{boot_configuration, check_tls_consistency, console_surface_for, first_failed_self_test, first_start_spec, in_order};
+use boot_init::{boot_configuration, check_tls_consistency, console_surface_for, first_failed_self_test, first_start_spec, in_order, init_root_credentials};
 #[cfg(test)]
 use object_boot::ObjectBoot;

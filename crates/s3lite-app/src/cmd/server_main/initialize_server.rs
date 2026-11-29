@@ -7,6 +7,7 @@ use s3lite_api::internal::config::notify;
 use s3lite_time::Timestamp;
 use s3lite_api::s3_client::pkg::set;
 use std::future::Future;
+use std::pin::{Pin, pin};
 use crate::cmd::server_main::IoWriteCloser;
 use crate::cmd::server_main::OsStderr;
 
@@ -168,12 +169,13 @@ pub(crate) async fn server_main(app: App, handles: &RootHandles, ctx: &StartArgs
     tokio::spawn(OsSignalListener::new(app, std::process::id(), s3lite_api::pkg::certs::sighup_reloads_certs).listen());
     let stop = ProcessStop::new(app, handles.clone());
     let stopped = tokio::spawn(async move { handle_signals(app, &stop).await });
-    supervise(async { build(app, ctx, handles).await?.run().await }, stopped).await
+    let boot = pin!(async { build(app, ctx, handles).await?.run().await });
+    supervise(boot, stopped).await
 }
 
 /// Waits for the boot to end or for the signal handler to report the stop, whichever comes first; the status of the process.
 /// A boot that fails is reported and the process ends with status 1.
-pub(crate) async fn supervise(boot: impl Future<Output = BootResult<()>>, mut stopped: tokio::task::JoinHandle<i32>) -> i32 {
+pub(crate) async fn supervise(boot: Pin<&mut dyn Future<Output = BootResult<()>>>, mut stopped: tokio::task::JoinHandle<i32>) -> i32 {
     let booted = tokio::select! {
         status = &mut stopped => return status.unwrap_or(1),
         booted = boot => booted,

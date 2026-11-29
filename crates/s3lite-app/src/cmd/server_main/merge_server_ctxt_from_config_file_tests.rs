@@ -69,8 +69,62 @@ fn a_file_that_cannot_be_used_is_an_error() {
 }
 
 #[test]
+fn invalid_common_fields_and_pool_entries_are_refused_in_both_schema_versions() {
+    let directory = TempDir::new("invalid-config-fields");
+    let path = directory.join("config.yaml");
+    for (contents, field) in [
+        ("version: v1\naddress: [9000]\n", "address"),
+        ("version: v1\npools: [drive]\n", "pools"),
+        ("version: v2\npools: [drive]\n", "pools"),
+    ] {
+        std::fs::write(&path, contents).unwrap();
+        let error = merge_server_ctxt_from_config_file(&path, &mut ServerCtxt::default()).unwrap_err();
+        assert!(error.to_string().contains(field), "{error}");
+    }
+}
+
+#[test]
 fn only_the_errors_of_the_configuration_itself_are_fatal() {
     assert!(!fatal_server_config_error(&anyhow!("storage offline")));
+}
+
+#[test]
+fn a_ca_path_that_is_a_file_cannot_be_used_as_a_directory() {
+    let directory = TempDir::new("blocked-ca-directory");
+    let app = app_with_certs(&directory);
+    std::fs::create_dir(directory.join("certs")).unwrap();
+    std::fs::write(directory.join("certs/CAs"), b"this is a file").unwrap();
+
+    let error = load_tls_and_root_c_as(app).unwrap_err();
+    assert!(error.to_string().starts_with("Failed to read root CAs"), "{error:#}");
+}
+
+#[test]
+fn startup_reports_invalid_certificates_and_mixed_disk_endpoint_types() {
+    let _environment = Environment::lock();
+    let directory = TempDir::new("startup-config-errors");
+    let certs = directory.join("certs");
+    std::fs::create_dir(&certs).unwrap();
+    std::fs::write(directory.join("certs/public.crt"), b"invalid TLS certificate").unwrap();
+    std::fs::write(directory.join("certs/private.key"), PRIVATE_KEY).unwrap();
+    let mut config = layout_of(&[directory.join("drive")]);
+    config.addr = "127.0.0.1:0".into();
+    config.certs_dir = certs;
+    config.certs_dir_set = true;
+    let error = server_handle_cmd_args(fresh_app(), config).unwrap_err();
+    assert!(error.to_string().starts_with("Unable to load the TLS configuration"), "{error:#}");
+
+    let paths = [
+        directory.join("one"),
+        directory.join("two"),
+        format!("http://127.0.0.1:19502{}", directory.join("three")),
+        format!("http://127.0.0.1:19502{}", directory.join("four")),
+    ];
+    let mut mixed = layout_of(&paths);
+    mixed.addr = "127.0.0.1:0".into();
+    mixed.certs_dir = directory.join("no-certs");
+    mixed.certs_dir_set = true;
+    assert!(server_handle_cmd_args(fresh_app(), mixed).is_err());
 }
 
 fn layout_of(arguments: &[String]) -> ServerCtxt {

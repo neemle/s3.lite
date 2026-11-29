@@ -10,6 +10,8 @@ mod build_server_ctxt_tests;
 mod read_from_secret_tests;
 #[cfg(test)]
 mod handle_kms_config_tests;
+#[cfg(test)]
+pub(crate) use handle_kms_config_tests::app_with_mac_replies;
 
 mod server_ctxt;
 mod env_handle;

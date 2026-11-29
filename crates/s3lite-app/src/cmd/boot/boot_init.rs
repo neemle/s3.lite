@@ -81,13 +81,11 @@ async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) -
     bootstrap_trace(app, "newConsoleLogger", async {
         let output = initialize_log_rotate(ctx).or_boot_error("invalid --log-dir option")?;
         *logger::OUTPUT.lock() = Box::new(WriteCloserWriter(output.clone()));
+        // The console logger starts before the drive layout determines a local node name.
         let console_sys = new_console_logger(&GLOBAL_CONTEXT, Box::new(WriteCloserWriter(output.clone())));
         *app.tele.console_sys.write() = Some(console_sys.clone());
         handles.set_logger_output(output);
-        let _ = logger::add_system_target(&GLOBAL_CONTEXT, console_sys.clone()).await;
-
-        // Set node name, only set for distributed setup.
-        console_sys.set_node_name(app.host_ports().node.is_dist_erasure(), &app.host_ports().node.local_node_name()).or_boot_error("Unable to start console logging subsystem")?;
+        let _ = logger::add_system_target(&GLOBAL_CONTEXT, console_sys).await;
         Ok(())
     }).await
 }
@@ -132,7 +130,7 @@ pub(super) fn first_failed_self_test(outcomes: impl IntoIterator<Item = Result<(
 }
 
 /// S7: the root credentials from the environment (or generated), and the internode token derived from them.
-async fn init_root_credentials(app: App) -> BootResult<()> {
+pub(super) async fn init_root_credentials(app: App) -> BootResult<()> {
     bootstrap_trace(app, "rootCredentials", async {
         let mut credentials = load_root_credentials(app)?;
         if !credentials.is_valid() && (env::get_value(api::ENV_API_ROOT_ACCESS, config::ENABLE_ON) == config::ENABLE_OFF) {
@@ -198,12 +196,14 @@ async fn prepare_host(app: App) -> BootResult<()> {
 
 /// S11: the internode grid and the lock grid.
 async fn init_grids(app: App) -> BootResult<()> {
-    bootstrap_trace(app, "initGrid", async {
-        init_global_grid(app, &GLOBAL_CONTEXT, &app.cells.rt.endpoints.read()).await.or_boot_error("Unable to configure server grid RPC services")
-    }).await?;
-    bootstrap_trace(app, "initLockGrid", async {
-        init_global_lock_grid(app, &GLOBAL_CONTEXT, &app.cells.rt.endpoints.read()).await.or_boot_error("Unable to configure server lock grid RPC services")
-    }).await
+    in_order(vec![
+        Box::pin(bootstrap_trace(app, "initGrid", async {
+            init_global_grid(app, &GLOBAL_CONTEXT, &app.cells.rt.endpoints.read()).await.or_boot_error("Unable to configure server grid RPC services")
+        })),
+        Box::pin(bootstrap_trace(app, "initLockGrid", async {
+            init_global_lock_grid(app, &GLOBAL_CONTEXT, &app.cells.rt.endpoints.read()).await.or_boot_error("Unable to configure server lock grid RPC services")
+        })),
+    ]).await
 }
 
 /// The surface of the web console: the directory given with `--console-dir`, or `frontend/dist` when that holds a console

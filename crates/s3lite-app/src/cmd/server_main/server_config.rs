@@ -89,12 +89,13 @@ pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut S
 
     let cv: config::ServerConfigVersion = serde_yaml_ng::from_slice(&reader)?;
 
-    match cv.version.as_str() {
-        "v1" | "v2" => {}
+    let read_pools = match cv.version.as_str() {
+        "v1" => pools_of_config_v1,
+        "v2" => pools_of_config_v2,
         _ => {
             return Err(anyhow!("unexpected version: {}", cv.version));
         }
-    }
+    };
 
     let cf_common: config::ServerConfigCommon = serde_yaml_ng::from_slice(&reader)?;
 
@@ -103,11 +104,7 @@ pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut S
     let drive_count = env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0)?;
     let set_drive_count = drive_count as u64;
 
-    let pools = match cv.version.as_str() {
-        "v1" => pools_of_config_v1(&reader, set_drive_count)?,
-        "v2" => pools_of_config_v2(&reader, set_drive_count)?,
-        _ => Vec::new(),
-    };
+    let pools = read_pools(&reader, set_drive_count)?;
     ctxt.layout = build_disks_layout_from_conf_file(&pools)?;
     Ok(())
 }

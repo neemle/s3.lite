@@ -60,4 +60,9 @@ fn a_variable_that_cannot_be_read_names_itself_in_the_error() {
     environment.set("S3LITE_ARGS", "env://http://127.0.0.1:1/arguments");
     let error = server_cmd_args(&StartArgs::default()).unwrap_err().to_string();
     assert!(error.contains("Unable to validate passed arguments in S3LITE_ARGS:"), "{error}");
+
+    environment.remove("S3LITE_ARGS");
+    environment.set("S3LITE_VOLUMES", "env://[");
+    let error = server_cmd_args(&StartArgs::default()).unwrap_err().to_string();
+    assert!(error.contains("Unable to validate passed arguments in S3LITE_VOLUMES:"), "{error}");
 }

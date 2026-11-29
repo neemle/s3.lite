@@ -1,5 +1,42 @@
 use super::*;
 
+#[test]
+fn a_closed_stdout_pipe_reports_the_help_write_error() {
+    use std::io::Write;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::net::UnixStream;
+    use std::process::Command;
+
+    const CHILD: &str = "S3LITE_APP_UNIT_TEST_CLI_PIPE";
+    if std::env::var_os(CHILD).is_some() {
+        unsafe extern "C" {
+            fn dup(fd: i32) -> i32;
+            fn dup2(source: i32, destination: i32) -> i32;
+        }
+        std::io::stdout().flush().unwrap();
+        let saved = unsafe { dup(1) };
+        assert!(saved >= 0);
+        let saved = unsafe { OwnedFd::from_raw_fd(saved) };
+        let (writer, reader) = UnixStream::pair().unwrap();
+        drop(reader);
+        assert_eq!(unsafe { dup2(writer.as_raw_fd(), 1) }, 1);
+        let args = vec!["s3lite".to_string(), "--help".to_string()];
+        let result = parse("s3lite", &args);
+        assert_eq!(unsafe { dup2(saved.as_raw_fd(), 1) }, 1);
+        let error = result.err().unwrap();
+        assert_eq!(error.kind(), clap::error::ErrorKind::Io);
+        assert!(error.to_string().contains("Broken pipe"), "{error}");
+        return;
+    }
+
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "cmd::cli::tests::a_closed_stdout_pipe_reports_the_help_write_error", "--nocapture"])
+        .env(CHILD, "1")
+        .output().unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success() && stdout.contains("1 passed"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+}
+
 fn args(text: &str) -> Vec<String> {
     std::iter::once("s3lite").chain(text.split_whitespace()).map(String::from).collect()
 }
@@ -174,4 +211,98 @@ fn the_console_directory_is_a_server_flag_with_no_default() {
     let global = GlobalArgs::default();
     assert_eq!(StartArgs::server(&global, server("server /d --console-dir /site")).console_dir, "/site");
     assert_eq!(StartArgs::server(&global, server("server /d")).console_dir, "");
+}
+
+#[test]
+fn boot_arguments_keep_explicit_flags_and_zero_timeout_values() {
+    let global = GlobalArgs {
+        json: true,
+        quiet: true,
+        anonymous: true,
+        certs_dir: Some("/certificates".to_owned()),
+    };
+    let server = ServerArgs {
+        config: Some("/config/node.yaml".to_owned()),
+        address: "127.0.0.1:9100".to_owned(),
+        admin_address: Some("127.0.0.1:9101".to_owned()),
+        console_dir: Some("/console".to_owned()),
+        interface: Some("network-test".to_owned()),
+        idle_timeout: Some(Duration::from_secs(9)),
+        read_header_timeout: Some(Duration::from_millis(650)),
+        conn_user_timeout: Some(Duration::ZERO),
+        dns_cache_ttl: Some(Duration::from_secs(17)),
+        memlimit: Some("128MiB".to_owned()),
+        send_buf_size: Some(16_384),
+        recv_buf_size: Some(32_768),
+        log_dir: Some("/logs".to_owned()),
+        log_size: Some(65_536),
+        log_prefix: Some("first-node".to_owned()),
+        log_compress: true,
+        dirs: vec!["/second".to_owned(), "/first".to_owned()],
+    };
+
+    let start = StartArgs::server(&global, server);
+
+    assert!(start.json && start.quiet && start.anonymous);
+    assert_eq!(start.certs_dir.as_deref(), Some("/certificates"));
+    assert_eq!(start.config, "/config/node.yaml");
+    assert_eq!(start.address, "127.0.0.1:9100");
+    assert_eq!(start.admin_address, "127.0.0.1:9101");
+    assert_eq!(start.console_dir, "/console");
+    assert_eq!(start.interface, "network-test");
+    assert_eq!(start.idle_timeout, Duration::from_secs(9));
+    assert_eq!(start.read_header_timeout, Duration::from_millis(650));
+    assert_eq!(start.conn_user_timeout, Duration::ZERO);
+    assert_eq!(start.dns_cache_ttl, Duration::from_secs(17));
+    assert_eq!(start.memlimit.as_deref(), Some("128MiB"));
+    assert_eq!((start.send_buf_size, start.recv_buf_size), (16_384, 32_768));
+    assert_eq!(start.log_dir, "/logs");
+    assert_eq!(start.log_size, 65_536);
+    assert_eq!(start.log_prefix.as_deref(), Some("first-node"));
+    assert!(start.log_compress);
+    assert_eq!(start.dirs, ["/second", "/first"]);
+}
+
+#[test]
+fn absent_server_flags_select_default_timeouts_and_leave_optional_features_empty() {
+    let server = ServerArgs {
+        config: None,
+        address: ":9000".to_owned(),
+        admin_address: None,
+        console_dir: None,
+        idle_timeout: None,
+        read_header_timeout: None,
+        conn_user_timeout: None,
+        interface: None,
+        dns_cache_ttl: None,
+        memlimit: None,
+        send_buf_size: None,
+        recv_buf_size: None,
+        log_dir: None,
+        log_size: None,
+        log_compress: false,
+        log_prefix: None,
+        dirs: vec!["/storage".to_owned()],
+    };
+    let start = StartArgs::server(&GlobalArgs::default(), server);
+
+    assert_eq!(start.conn_user_timeout, Duration::from_secs(600));
+    assert_eq!(start.idle_timeout, s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT);
+    assert_eq!(start.read_header_timeout, s3lite_http::internal::http::DEFAULT_READ_HEADER_TIMEOUT);
+    assert_eq!(start.dns_cache_ttl, Duration::ZERO);
+    assert_eq!((start.send_buf_size, start.recv_buf_size, start.log_size), (4_194_304, 4_194_304, 41_943_040));
+    assert!(start.config.is_empty() && start.admin_address.is_empty() && start.console_dir.is_empty());
+    assert!(start.interface.is_empty() && start.log_dir.is_empty());
+    assert!(start.memlimit.is_none() && start.log_prefix.is_none() && start.certs_dir.is_none());
+    assert!(!start.json && !start.quiet && !start.anonymous && !start.log_compress);
+    assert_eq!(start.dirs, ["/storage"]);
+}
+
+#[test]
+fn go_duration_preserves_fractional_units_and_reports_invalid_cli_values() {
+    assert_eq!(go_duration("0"), Ok(Duration::ZERO));
+    assert_eq!(go_duration("1m0.25s"), Ok(Duration::from_millis(60_250)));
+    assert_eq!(go_duration("1us500ns"), Ok(Duration::from_nanos(1_500)));
+    assert_eq!(go_duration("-1m").unwrap_err(), r#"time: negative duration "-1m" is not representable"#);
+    assert_eq!(go_duration("1x").unwrap_err(), r#"time: unknown unit "x" in duration "1x""#);
 }

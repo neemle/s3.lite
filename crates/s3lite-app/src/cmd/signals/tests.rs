@@ -8,7 +8,8 @@ fn restarted() -> anyhow::Result<()> {
 }
 
 fn process_stop(app: App) -> ProcessStop {
-    ProcessStop::new(app, RootHandles::new(restarted))
+    // Each test shuts down its own state; the global context cannot be reset for the other tests.
+    ProcessStop { cancel_background: || {}, ..ProcessStop::new(app, RootHandles::new(restarted)) }
 }
 
 /// What a stop did, in order, without touching the process.
@@ -172,6 +173,17 @@ async fn stopping_a_server_that_has_no_listener_and_no_notifier_is_fine() {
     process_stop(fresh_app()).stop_server().await;
 }
 
+#[tokio::test]
+async fn a_stop_shuts_down_an_installed_object_layer() {
+    let app = fresh_app();
+    let objects = Arc::new(crate::testkit::boot_objects::BootObjects::default());
+    app.infra.objects.svc_set(Some(objects.clone()));
+
+    process_stop(app).stop_server().await;
+
+    assert!(objects.shut_down.load(Ordering::SeqCst));
+}
+
 #[test]
 fn the_process_stop_starts_the_process_again_with_the_function_of_the_handles() {
     process_stop(fresh_app()).restart_process().unwrap();
@@ -203,6 +215,90 @@ fn the_process_stop_cancels_the_background_work_with_the_function_of_the_process
     // the real function ends the work of the whole process: it is compared, never called
     let stop = ProcessStop::new(fresh_app(), RootHandles::new(restarted));
     assert_eq!(stop.cancel_background as usize, cancel_global_context as fn() as usize);
+}
+
+#[tokio::test]
+async fn stop_selection_skips_nonterminal_service_signals_and_preserves_the_listener_error() {
+    let app = fresh_app();
+    app.life.service_signal_ch.send(ServiceReloadDynamic).await.unwrap();
+    let stop_reason = next_stop_reason(app);
+    tokio::pin!(stop_reason);
+    tokio::select! {
+        biased;
+        reason = &mut stop_reason => panic!("unexpected stop reason {reason:?}"),
+        () = async {} => {}
+    }
+    let signal_sender = &app.life.service_signal_ch.tx;
+    assert_eq!(signal_sender.capacity(), signal_sender.max_capacity());
+
+    app.life.http_server_error_ch.0.send(std::io::Error::other("listener stopped").into()).unwrap();
+
+    let StopReason::HttpServerError(Some(error)) = stop_reason.await else {
+        panic!("stop reason lost the listener error");
+    };
+    let error = error.downcast_ref::<std::io::Error>().unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::Other);
+    assert_eq!(error.to_string(), "listener stopped");
+}
+
+#[tokio::test]
+async fn the_stop_selector_preserves_restart_and_hangup_as_distinct_reasons() {
+    let app = fresh_app();
+    app.life.service_signal_ch.send(ServiceRestart).await.unwrap();
+    assert!(matches!(next_stop_reason(app).await, StopReason::ServiceRestart));
+    app.life.service_signal_ch.send(ServiceStop).await.unwrap();
+    assert!(matches!(next_stop_reason(app).await, StopReason::ServiceStop));
+
+    app.life.os_signal_ch.0.try_send(1).unwrap();
+    let reason = next_stop_reason(app).await;
+    assert!(matches!(reason, StopReason::OsSignal(Some(1))));
+    assert_eq!(reason.clean_status(), 129);
+    assert_eq!(os_signal_string(1), "hangup");
+    assert_eq!(os_signal_string(12), "signal 12");
+}
+
+#[tokio::test]
+async fn closing_the_listener_error_channel_stops_and_releases_outputs_in_order() {
+    let app = fresh_app();
+    app.life.http_server_error_ch.1.lock().await.close();
+    let effects = RecordedStop::default();
+
+    let status = handle_signals(app, &effects).await;
+
+    assert_eq!(status, 0);
+    assert_eq!(effects.events(), ["stop", "release"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_shutdown_deadline_drops_unfinished_work_but_lets_short_work_complete() {
+    struct RecordDrop<'a>(&'a std::cell::Cell<bool>);
+    impl Drop for RecordDrop<'_> {
+        fn drop(&mut self) {
+            self.0.set(true);
+        }
+    }
+
+    let deadline = Duration::from_secs(5);
+    let started = tokio::time::Instant::now();
+    let dropped = std::cell::Cell::new(false);
+    let finished = std::cell::Cell::new(false);
+    let completed = completes_within(deadline, async {
+        let _drop = RecordDrop(&dropped);
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        finished.set(true);
+    }).await;
+    assert!(!completed);
+    assert!(dropped.get());
+    assert!(!finished.get());
+    assert_eq!(started.elapsed(), deadline);
+
+    let started = tokio::time::Instant::now();
+    assert!(completes_within(deadline, async {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        finished.set(true);
+    }).await);
+    assert!(finished.get());
+    assert_eq!(started.elapsed(), Duration::from_secs(2));
 }
 
 /// Sends `signal` (a name such as INT) to this process.
@@ -280,4 +376,26 @@ async fn a_hangup_that_reloads_the_certificates_does_not_stop_the_server() {
     }
     assert!(app.life.os_signal_ch.1.lock().await.try_recv().is_err(), "the hangup reloaded the certificates");
     task.abort();
+}
+
+#[tokio::test]
+async fn signal_registration_stops_at_the_first_os_error_and_returns_it() {
+    let signals = [SignalKind::interrupt(), SignalKind::terminate(), SignalKind::quit(), SignalKind::hangup()];
+    for (failure_index, failure_signal) in signals.into_iter().enumerate() {
+        let app = fresh_app();
+        let registrations = std::sync::Mutex::new(Vec::new());
+        let register = |kind| -> io::Result<SignalNotification> {
+            registrations.lock().unwrap().push(kind);
+            if kind == failure_signal {
+                return Err(io::Error::new(io::ErrorKind::PermissionDenied, "signal registration denied"));
+            }
+            Ok(Box::new(|_: &mut Context<'_>| Poll::Pending))
+        };
+        let listener = OsSignalListener::new(app, 1, never_reloads);
+        let error = listener.listen_with_registration(&register).await.unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(error.to_string(), "signal registration denied");
+        assert!(app.life.os_signal_ch.1.lock().await.try_recv().is_err());
+        assert_eq!(registrations.into_inner().unwrap(), signals[..=failure_index]);
+    }
 }

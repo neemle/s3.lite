@@ -264,6 +264,32 @@ fn the_root_credentials_come_from_the_environment_else_from_the_config_file() {
     assert!(error.starts_with("Unable to validate credentials inherited from the shell environment"), "{error}");
 }
 
+#[tokio::test]
+async fn handling_the_environment_stops_at_each_invalid_server_setting() {
+    let mut environment = clean_environment();
+    for (option, value, message) in [
+        ("S3LITE_SERVER_URL", "ftp://s3.example", "Invalid S3LITE_SERVER_URL"),
+        ("S3LITE_FS_OSYNC", "sometimes", "Invalid S3LITE_FS_OSYNC"),
+        ("S3LITE_ROOTDRIVE_THRESHOLD_SIZE", "much", "root drive threshold"),
+        ("S3LITE_DOMAIN", "bad..domain", "Invalid S3LITE_DOMAIN"),
+        ("S3LITE_PUBLIC_IPS", "host with spaces", "S3LITE_PUBLIC_IPS"),
+    ] {
+        environment.set(option, value);
+        let error = server_handle_env_vars(fresh_app()).await.unwrap_err();
+        assert!(error.to_string().contains(message), "{error}");
+        environment.remove(option);
+    }
+}
+
+#[test]
+fn an_incomplete_root_credentials_pair_in_the_config_file_is_ignored() {
+    let _environment = clean_environment();
+    let app = fresh_app();
+    app.cells.rt.server_ctxt.write().root_user = "file-user".into();
+    assert!(!load_root_credentials(app).unwrap().is_valid());
+    assert!(!app.iam.cred_via_env.load(Ordering::SeqCst));
+}
+
 #[test]
 fn the_url_of_the_server_is_checked_part_by_part() {
     for (url, valid) in [
