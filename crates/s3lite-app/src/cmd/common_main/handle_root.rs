@@ -135,6 +135,28 @@ pub(crate) async fn ensure_default_key(store: &impl DefaultKeyStore) -> BootResu
 }
 
 pub(crate) fn get_tls_config(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
+    get_tls_config_with_listing(app, &|directory| {
+        std::fs::read_dir(directory).map(|entries| {
+            Box::new(entries.map(|entry| entry.map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let kind = entry.file_type().map(|kind| CertificateEntryKind { is_file: kind.is_file(), is_symlink: kind.is_symlink() });
+                (name, kind)
+            }))) as Box<dyn Iterator<Item = CertificateEntry>>
+        })
+    })
+}
+
+pub(super) struct CertificateEntryKind {
+    is_file: bool,
+    is_symlink: bool,
+}
+
+type CertificateEntry = std::io::Result<(String, std::io::Result<CertificateEntryKind>)>;
+
+pub(super) fn get_tls_config_with_listing(
+    app: App,
+    list_directory: &dyn Fn(&str) -> std::io::Result<Box<dyn Iterator<Item = CertificateEntry>>>,
+) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
     if !is_file(&get_public_cert_file(app.host_ports())) || !is_file(&get_private_key_file(app.host_ports())) {
         return Ok((Vec::new(), None, false));
     }
@@ -163,22 +185,19 @@ pub(crate) fn get_tls_config(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Ma
     // for each directory whether it contains a public.crt and private.key.
     // If so, we try to add it to certificate manager.
     let root_name = app.cells.rt.certs_dir.read().get_value();
-    // root, err := Open(globalCertsDir.read().Get())
-    let files = std::fs::read_dir(&root_name)?;
-    for file in files {
-        let file = file?;
-        let fname = file.file_name().to_string_lossy().to_string();
-        let ftype = file.file_type()?;
+    for entry in list_directory(&root_name)? {
+        let (fname, kind) = entry?;
+        let CertificateEntryKind { is_file, is_symlink } = kind?;
         // Ignore all
         // - regular files
         // - "CAs" directory
         // - any directory which starts with ".."
-        if ftype.is_file() || fname == "CAs" || fname.starts_with("..") {
+        if is_file || fname == "CAs" || fname.starts_with("..") {
             continue;
         }
         // A symlink that is not accessible, or does not point to a directory, is ignored.
         let is_dir = |path: std::path::PathBuf| std::fs::metadata(path).is_ok_and(|metadata| metadata.is_dir());
-        if ftype.is_symlink() && !is_dir(std::path::Path::new(&root_name).join(&fname)) {
+        if is_symlink && !is_dir(std::path::Path::new(&root_name).join(&fname)) {
             continue;
         }
 
