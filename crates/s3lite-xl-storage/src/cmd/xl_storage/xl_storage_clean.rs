@@ -1,8 +1,7 @@
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
-    XlMetaV2, is_xl2_v1_format, meta_data_pool_get,
-    meta_data_pool_put,
+    XlMetaV2, is_xl2_v1_format, meta_data_pool_put,
 };
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
@@ -47,17 +46,14 @@ impl XlStorage {
 
         // Delete excessive inline entries.
         let dir_refs: Vec<&str> = stale_inline.iter().map(std::string::String::as_str).collect();
-        if xl.data.remove(&dir_refs)
-            && let Ok(new_buf) = xl.append_to(meta_data_pool_get()) {
-                // defer metaDataPoolPut(newBuf)
-                // NOTE: Go writes `buf` (not newBuf) here; kept 1:1.
-                let result = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), buffer.clone()).await;
-                meta_data_pool_put(new_buf);
-                meta_data_pool_put(buffer);
-                return result;
-            }
+        let result = if xl.data.remove(&dir_refs) {
+            // Preserve the original xl.meta bytes, as the Go writer does.
+            self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), buffer.clone()).await
+        } else {
+            Ok(())
+        };
         meta_data_pool_put(buffer);
-        Ok(())
+        result
     }
 
 /// deleteStrayDataDirs deletes the UUID-named directories of an object that its metadata does not reference and
