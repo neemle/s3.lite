@@ -1,8 +1,6 @@
-//! Shared fixtures: a backend that records its calls, and clients over in-memory pipes.
-use hyper_util::rt::{TokioExecutor, TokioIo};
-use hyper_util::service::TowerToHyperService;
-use crate::pb::{self, site_client::SiteClient};
-use crate::{KEY_HEADER, Perm, Rpc, SiteBackend, TIME_HEADER, TOKEN_HEADER, token};
+//! A test backend that records its calls.
+use crate::pb;
+use crate::{KEY_HEADER, Perm, SiteBackend, TIME_HEADER, TOKEN_HEADER, token};
 use std::sync::Mutex;
 use tonic::Status;
 
@@ -83,30 +81,6 @@ pub fn bytes_of(test_bytes: &[u8]) -> bytes::Bytes {
     bytes::Bytes::copy_from_slice(test_bytes)
 }
 
-/// Starts the server on one end of a pipe and returns the other end.
-pub fn serve(fake: &Fake) -> tokio::io::DuplexStream {
-    let (client, server) = tokio::io::duplex(1 << 20);
-    let service = TowerToHyperService::new(crate::routes(fake.clone()));
-    tokio::spawn(async move {
-        let _ = hyper::server::conn::http2::Builder::new(TokioExecutor::new()).serve_connection(TokioIo::new(server), service).await;
-    });
-    client
-}
-
-pub fn client(fake: &Fake, key: &str, secret: &str) -> Rpc {
-    crate::over(serve(fake), key, secret).unwrap()
-}
-
-/// A client that adds no token: the test sets the metadata of the call itself.
-pub fn unsigned(fake: &Fake) -> SiteClient<tonic::transport::Channel> {
-    let slot = std::sync::Arc::new(Mutex::new(Some(serve(fake))));
-    let connector = tower::service_fn(move |_: http::Uri| {
-        let io = slot.lock().unwrap().take().map(TokioIo::new);
-        std::future::ready(io.ok_or_else(|| std::io::Error::other("used")))
-    });
-    SiteClient::new(tonic::transport::Endpoint::from_static("http://site.test").connect_with_connector_lazy(connector))
-}
-
 pub fn signed_request<T>(message: T, key: &str, secret: &str, path: &str, time: i64) -> tonic::Request<T> {
     let mut req = tonic::Request::new(message);
     let md = req.metadata_mut();
@@ -114,8 +88,4 @@ pub fn signed_request<T>(message: T, key: &str, secret: &str, path: &str, time: 
     md.insert(TIME_HEADER, time.to_string().parse().unwrap());
     md.insert(TOKEN_HEADER, token(secret, path, time).parse().unwrap());
     req
-}
-
-pub fn peer(endpoint: &str) -> pb::PeerInfo {
-    pb::PeerInfo { endpoint: endpoint.into(), name: "site2".into(), deployment_id: "dep-2".into(), ..Default::default() }
 }

@@ -80,3 +80,6 @@ where
         self.inner.call(req)
     }
 }
+
+#[cfg(test)]
+mod tests;

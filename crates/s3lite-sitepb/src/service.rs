@@ -86,3 +86,6 @@ site_service! {
     idp_settings, "IdpSettings", Perm::Add, Empty => Document;
     net_perf, "NetPerf", Perm::Operation, NetPerfRequest => NetPerfReply;
 }
+
+#[cfg(test)]
+mod strict_unit_tests;
