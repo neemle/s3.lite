@@ -47,6 +47,8 @@ mod flate_corner_tests;
 #[cfg(test)]
 mod gzip_extra_field_tests;
 #[cfg(test)]
+mod input_reader_tests;
+#[cfg(test)]
 mod lz4_corner_tests;
 #[cfg(test)]
 mod rawbytes_tests;

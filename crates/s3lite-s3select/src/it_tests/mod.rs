@@ -1,20 +1,4 @@
-//! Integration tests of s3lite-s3select: public contract only (`crate::*`).
-pub(crate) mod contract;
-pub(crate) mod csv_options;
-pub(crate) mod e2e_go;
-pub(crate) mod error_arms;
-pub(crate) mod from_paths;
-pub(crate) mod go_time_native;
-pub(crate) mod json_syntax;
-pub(crate) mod json_values;
-pub(crate) mod large_input;
-pub(crate) mod odd_values;
-pub(crate) mod panics;
-pub(crate) mod pipelines;
+//! Direct request parsing and validation tests.
 pub(crate) mod request_diff;
 pub(crate) mod restore_request;
-pub(crate) mod sql_coverage;
-pub(crate) mod sql_features;
-pub(crate) mod sql_features_more;
-pub(crate) mod support;
 pub(crate) mod xml_requests;

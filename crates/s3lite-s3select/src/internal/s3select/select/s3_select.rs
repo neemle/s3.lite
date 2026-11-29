@@ -15,6 +15,9 @@ use crate::internal::s3select::select::step::Step;
 use crate::internal::s3select::select::row_flow::RowFlow;
 use crate::internal::s3select::select::eval_queue::EvalQueue;
 
+#[cfg(test)]
+mod flow_tests;
+
 /// One run of a select request over an object: reads the records, evaluates the statement and writes the answer.
 pub struct S3Select {
     // Go shares *S3Select across goroutines. The parsed statement caches evaluation state in RefCells and the record

@@ -76,3 +76,81 @@ fn an_error_after_the_first_byte_of_a_delimiter_is_reported_by_the_next_read() {
 fn an_error_of_the_source_is_passed_on() {
     assert_eq!(transform(&[], b";", true).unwrap_err().to_string(), "the source broke");
 }
+
+#[test]
+fn csv_record_resolves_named_and_positional_fields_and_distinguishes_missing_names() {
+    use super::Record;
+    use crate::internal::s3select::sql::{self, Record as _};
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    let record = Record {
+        column_names: Arc::new(vec!["key".into(), "label".into(), "optional".into()]),
+        csv_record: vec!["report".into(), "notes".into()],
+        name_index_map: Arc::new(HashMap::from([
+            ("key".into(), 0),
+            ("label".into(), 1),
+            ("optional".into(), 2),
+        ])),
+    };
+    let sql::Fields::Columns(fields) = record.fields() else {
+        panic!("CSV must expose positional columns");
+    };
+    for (column, expected) in [("key", b"report".as_slice()), ("_2", b"notes".as_slice())] {
+        assert_eq!(fields.get_value(column).unwrap().to_bytes().as_deref(), Some(expected));
+    }
+    for column in ["optional", "_0", "_9"] {
+        assert!(matches!(fields.get_value(column).unwrap().value, sql::ValueData::Nil));
+    }
+    for column in ["missing", "_position"] {
+        assert_eq!(
+            fields.get_value(column).err().unwrap().to_string(),
+            format!("column {column} not found")
+        );
+    }
+    assert!(record.json_kvs().is_none());
+    let mut json = Vec::new();
+    record.write_json(&mut json);
+    assert_eq!(json, b"{\"key\":\"report\",\"label\":\"notes\"}\n");
+}
+
+#[test]
+fn csv_record_reuses_an_output_and_preserves_quote_options_and_original_values() {
+    use super::Record;
+    use crate::internal::s3select::{json, sql};
+    use sql::Record as _;
+
+    let source = Box::new(Record::default())
+        .set("remarks", sql::from_string("part|note"))
+        .set("count", sql::from_int(12));
+    let destination = Box::new(Record::default()).set("stale", sql::from_string("old"));
+    let mut copied = source.duplicate(Some(destination));
+    let options = sql::WriteCSVOpts {
+        field_delimiter: '|',
+        quote: '"',
+        quote_escape: '"',
+        always_quote: true,
+    };
+    let mut out = Vec::new();
+    copied.write_csv(&mut out, options.clone()).unwrap();
+    assert_eq!(out, b"\"part|note\"|\"12\"\n");
+    copied.reset();
+    let mut json = Vec::new();
+    copied.write_json(&mut json);
+    assert_eq!(json, b"{}\n");
+
+    let fallback = source.duplicate(Some(Box::new(json::Record::default())));
+    assert!(matches!(fallback.fields(), sql::Fields::Columns(_)));
+    let invalid = sql::WriteCSVOpts {
+        field_delimiter: '\n',
+        ..options.clone()
+    };
+    let before = out.clone();
+    assert_eq!(
+        fallback.write_csv(&mut out, invalid).unwrap_err().to_string(),
+        "csv: invalid field or comment delimiter"
+    );
+    assert_eq!(out, before);
+    source.write_csv(&mut out, options).unwrap();
+    assert_eq!(out, before.repeat(2));
+}

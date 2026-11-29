@@ -38,6 +38,7 @@ fn records_are_split_at_the_delimiter_and_empty_lines_are_skipped() {
     assert_eq!(rows(reader(b"a,b\r")), vec![row(&["a", "b"])]);
     assert_eq!(rows(reader(b"\r")), Vec::<Vec<String>>::new());
     assert_eq!(rows(reader(b"a,,b,\n,\n")), vec![row(&["a", "", "b", ""]), row(&["", ""])]);
+    assert_eq!(rows(reader(b"a,")), vec![row(&["a", ""])]);
     // a quoted field that ends the input
     assert_eq!(rows(reader(b"\"a\"")), vec![row(&["a"])]);
 }
@@ -64,6 +65,9 @@ fn an_escape_character_other_than_the_quote_escapes_the_next_character() {
     let mut csv = reader(b"\"x\\\"y\",\"a\\bc\"\n");
     csv.quote_escape = '\\';
     assert_eq!(rows(csv), vec![row(&["x\"y", "abc"])]);
+    let mut csv = reader(b"\"a\"\"b\"\n");
+    csv.quote_escape = '\\';
+    assert_eq!(rows(csv), vec![row(&["a\"b"])]);
 }
 
 #[test]

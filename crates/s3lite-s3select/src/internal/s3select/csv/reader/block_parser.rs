@@ -54,3 +54,7 @@ pub(super) fn run(self) {
         (all, err)
     }
 }
+
+#[cfg(test)]
+#[path = "block_parser_tests.rs"]
+mod tests;

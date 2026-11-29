@@ -98,6 +98,10 @@ fn compressed_blocks_that_overrun_or_point_outside_are_refused() {
     assert!(error_of(frame_of(&INDEPENDENT, &[vec![0x0f, 1, 0]])).ends_with(invalid));
     // a match with the offset zero
     assert!(error_of(frame_of(&INDEPENDENT, &[vec![0x10, b'a', 0, 0]])).ends_with(invalid));
+    let frame = frame_of(&INDEPENDENT, &[vec![0x10, b'a', 0, 0]]);
+    let mut reader = Lz4Reader::new(Cursor::new(frame));
+    let mut destination = vec![0; BLOCK_64K];
+    assert!(reader.read(&mut destination).unwrap_err().to_string().ends_with(invalid));
     // a block that ends where the offset of a match starts
     assert!(error_of(frame_of(&INDEPENDENT, &[vec![0x11, b'a']])).ends_with(invalid));
     assert!(error_of(frame_of(&INDEPENDENT, &[vec![0x11, b'a', 1]])).ends_with(invalid));

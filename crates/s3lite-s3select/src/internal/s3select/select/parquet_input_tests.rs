@@ -85,7 +85,11 @@ fn the_statistics_of_an_input_that_does_not_count_its_bytes_are_unknown() {
 
 #[test]
 fn a_request_for_a_parquet_input_opens_the_file_when_the_server_has_the_format_on_and_is_refused_when_it_has_not() {
-    let xml = crate::it_tests::support::request("select * from s3object", "<Parquet/>", crate::it_tests::support::CSV_OUT);
+    let xml = concat!(
+        "<SelectObjectContentRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType>",
+        "<InputSerialization><Parquet/></InputSerialization>",
+        "<OutputSerialization><CSV/></OutputSerialization></SelectObjectContentRequest>",
+    );
     let request = crate::internal::s3select::new_s3_select(&mut xml.as_bytes()).unwrap();
     assert!(request.open_with(object(file()), true).is_ok());
     let refused = request.open_with(object(file()), false).err().expect("the format is off");

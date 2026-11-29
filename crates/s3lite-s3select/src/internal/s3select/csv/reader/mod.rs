@@ -13,6 +13,9 @@ mod splitter;
 mod block_parser;
 mod constants;
 
+#[cfg(test)]
+mod buffered_tests;
+
 pub(crate) use eof_read::{bufio_new_reader_size, io_eof, new_reader, next_split};
 pub(crate) use bufio_err::BufioErr;
 pub(crate) use bufio_reader::BufioReader;

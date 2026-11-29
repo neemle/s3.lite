@@ -207,3 +207,7 @@ impl Scanner {
         self.pos -= 1;
     }
 }
+
+#[cfg(test)]
+#[path = "scanner_tests.rs"]
+mod tests;

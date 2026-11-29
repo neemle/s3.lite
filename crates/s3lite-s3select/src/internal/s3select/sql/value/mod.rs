@@ -11,6 +11,9 @@ mod cmp_op;
 mod compare_operator;
 mod arith_op;
 
+#[cfg(test)]
+mod coercion_tests;
+
 pub(crate) use err_float::{
     err_arith_mismatched_types, format_float_g, from_array,
     from_bool, from_bytes, from_float, from_int, from_missing, from_null, from_string,
