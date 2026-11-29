@@ -69,10 +69,14 @@ fn sensitive_bucket_writes_are_not_granted_by_object_only_patterns() {
     // with the legacy shim off (the default) "bucket/*" no longer authorises PutBucketPolicy on the bucket itself
     let object_only = r#"{"Effect":"Allow","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::b/*"]}"#;
     assert!(!allows(object_only, &args(PUT_BUCKET_POLICY_ACTION, "b", "")));
+    let bare_bucket = r#"{"Effect":"Allow","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::b"]}"#;
+    assert!(allows(bare_bucket, &args(PUT_BUCKET_POLICY_ACTION, "b", "")), "the exact bucket resource matches the withheld bucket resource");
     let both = r#"{"Effect":"Allow","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::b","arn:aws:s3:::b/*"]}"#;
     assert!(allows(both, &args(PUT_BUCKET_POLICY_ACTION, "b", "")));
     let star = r#"{"Effect":"Allow","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::*"]}"#;
     assert!(allows(star, &args(PUT_BUCKET_POLICY_ACTION, "b", "")));
+    let one_char = r#"{"Effect":"Allow","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::?"]}"#;
+    assert!(!allows(one_char, &args(PUT_BUCKET_POLICY_ACTION, "b", "")), "a single-character bucket pattern matches the withheld resource but not its slash form");
     // a Deny keeps the historical form: the object-only pattern still denies the bucket write
     let deny = r#"{"Effect":"Deny","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::b/*"]}"#;
     assert!(!allows(deny, &args(PUT_BUCKET_POLICY_ACTION, "b", "")));
@@ -118,6 +122,7 @@ fn table_statements_map_data_path_requests_to_table_resources() {
     assert!(!allows(body, &args(GET_OBJECT_ACTION, "", "tbl/data")), "no bucket: cannot be a table request");
     assert!(!allows(body, &args(GET_OBJECT_ACTION, "wh", "")), "no object: cannot be a table request");
     assert!(!allows(body, &args(LIST_BUCKET_ACTION, "wh", "")));
+    assert!(!allows(body, &args(GET_OBJECT_ACTION, "bucket", "wh")), "a table resource needs at least a namespace and kind segment");
     // a request that already names a table resource is used as is
     assert!(allows(body, &args(GET_OBJECT_ACTION, "bucket", "wh/table/t1")));
     assert!(allows(body, &args(Action("s3tables:GetTableData"), "bucket", "wh/table/t1")));
@@ -189,6 +194,12 @@ fn s3_validation_errors() {
         invalid(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"],"Condition":{"StringEquals":{"s3:prefix":["x"]}}}"#),
         "unsupported condition keys '[s3:prefix]' used for action 's3:GetObject'"
     );
+}
+
+#[test]
+fn strict_unit_not_resource_uses_s3_resource_validation() {
+    let bad_kms = r#"{"Effect":"Allow","Action":["s3:GetObject"],"NotResource":["arn:minio:kms:::key/name"]}"#;
+    assert!(invalid(bad_kms).contains("type is not S3"));
 }
 
 #[test]

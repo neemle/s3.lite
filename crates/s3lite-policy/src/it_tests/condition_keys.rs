@@ -12,6 +12,21 @@ fn plain_key_names() {
 }
 
 #[test]
+fn strict_unit_key_variable_suffix_and_keyset_deref() {
+    let key = parse_key("s3:ExistingObjectTag/team").unwrap();
+    assert_eq!(key.variable, "team");
+    assert_eq!(key.name(), "ExistingObjectTag/team");
+    assert_eq!(key.string(), "s3:ExistingObjectTag/team");
+    assert!(key.is_valid());
+
+    let set = new_key_set([key.clone()]);
+    assert_eq!(set.len(), 1, "KeySet dereferences to its ordered set");
+    assert!(set.contains(&key), "KeySet membership dereferences to BTreeSet::contains");
+    let base_set = new_key_set([KeyName::from("s3:ExistingObjectTag").to_key()]);
+    assert!(base_set.match_(&key), "a base key covers its variable-qualified form");
+}
+
+#[test]
 fn key_name_strips_the_namespace_prefixes() {
     for (full, short) in [
         ("aws:username", "username"),

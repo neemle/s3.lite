@@ -36,6 +36,17 @@ fn policy_marshals_every_statement_member() {
 }
 
 #[test]
+fn strict_unit_action_set_json_preserves_multiple_sorted_actions() {
+    let actions = new_action_set([PUT_OBJECT_ACTION, GET_OBJECT_ACTION]);
+    assert_eq!(
+        serde_json::to_string(&actions).unwrap(),
+        r#"["s3:GetObject","s3:PutObject"]"#
+    );
+    let decoded: ActionSet = serde_json::from_str(r#"["s3:PutObject","s3:GetObject"]"#).unwrap();
+    assert_eq!(decoded, actions);
+}
+
+#[test]
 fn marshal_then_parse_round_trips() {
     let source = r#"{"ID":"p1","Version":"2012-10-17","Statement":[
         {"Sid":"a","Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::b","arn:aws:s3:::b/*"],
@@ -99,6 +110,12 @@ fn unmarshal_json_reads_without_validating() {
     assert_eq!(test_unmarshal_json.version, "nonsense");
     assert_eq!(test_unmarshal_json.statements[0].effect, Effect("Whatever"));
     assert!(test_unmarshal_json.ensure_valid().is_err());
+}
+
+#[test]
+fn strict_unit_decoder_reports_non_string_policy_id() {
+    let error = Policy::unmarshal_json(br#"{"ID":7,"Version":"2012-10-17","Statement":[]}"#).unwrap_err();
+    assert!(error.to_string().contains("cannot unmarshal number"), "{error}");
 }
 
 #[test]

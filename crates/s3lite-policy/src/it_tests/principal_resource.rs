@@ -56,6 +56,15 @@ fn parse_resource_rejects_unknown_and_slash_led_patterns() {
 }
 
 #[test]
+fn strict_unit_kms_resource_rejects_path_separators_and_dots() {
+    for pattern in ["key/name", "key\\name", "key.name"] {
+        let resource = parse_resource(&format!("arn:minio:kms:::{pattern}")).unwrap();
+        assert!(!resource.is_valid(), "{pattern}");
+    }
+    assert!(parse_resource("arn:minio:kms:::key-1").unwrap().is_valid());
+}
+
+#[test]
 fn a_resource_without_an_arn_type_is_invalid() {
     let unknown = Resource::default();
     assert!(!unknown.is_valid());

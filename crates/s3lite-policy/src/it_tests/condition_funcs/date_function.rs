@@ -35,6 +35,35 @@ fn numeric_values_from_value_sets() {
     );
 }
 
+#[test]
+fn strict_unit_numeric_evaluation_covers_comparisons_and_if_exists() {
+    let constructors: [fn(Key, &ValueSet, &str) -> std::result::Result<Function, String>; 6] = [
+        new_numeric_equals_func,
+        new_numeric_not_equals_func,
+        new_numeric_less_than_func,
+        new_numeric_less_than_equals_func,
+        new_numeric_greater_than_func,
+        new_numeric_greater_than_equals_func,
+    ];
+    for (request_value, expected) in [
+        ("6", [false, true, true, true, false, false]),
+        ("7", [true, false, false, true, false, true]),
+        ("8", [false, true, false, false, true, true]),
+    ] {
+        for (constructor, matches) in constructors.iter().zip(expected) {
+            let function = func(constructor(max_keys(), &strs(&["7"]), ""));
+            assert_eq!(ev(&function, &[("max-keys", &[request_value])]), matches);
+            assert!(!ev(&function, &[]), "missing request value is false unless IfExists");
+            assert!(!ev(&function, &[("max-keys", &["invalid"])]), "an invalid integer does not match");
+        }
+    }
+    let if_exists = func(new_numeric_greater_than_if_exists_func(max_keys(), &strs(&["7"]), ""));
+    assert!(ev(&if_exists, &[]));
+    assert!(ev(&if_exists, &[("max-keys", &["8"])]));
+    assert!(!ev(&if_exists, &[("max-keys", &["7"])]));
+    assert!(!ev(&if_exists, &[("max-keys", &["invalid"])]));
+}
+
 // ---- date functions --------------------------------------------------------------------------------------
 
 fn now_key() -> Key {
@@ -166,6 +195,16 @@ fn functions_serialise_as_a_condition_block() {
     // a function without any value cannot be written
     let empty = new_functions(func(new_ip_address_func(ip_key(), Vec::new())));
     assert_eq!(serde_json::to_string(&empty).unwrap_err().to_string(), "invalid value set map[]");
+}
+
+#[test]
+fn strict_unit_same_condition_serialises_multiple_keys() {
+    let source = r#"{"Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"],"Condition":{"StringEquals":{"aws:username":["al"],"s3:prefix":["home"]}}}]}"#;
+    let decoded: crate::domain::policy::Policy = serde_json::from_str(source).unwrap();
+    assert_eq!(
+        serde_json::to_string(&decoded.statements[0].conditions).unwrap(),
+        r#"{"StringEquals":{"aws:username":["al"],"s3:prefix":["home"]}}"#
+    );
 }
 
 #[test]

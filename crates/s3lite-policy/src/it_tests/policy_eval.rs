@@ -115,6 +115,20 @@ fn merging_policies() {
 }
 
 #[test]
+fn merging_user_and_group_policies_preserves_denials_in_either_order() {
+    let user = policy(r#"{"Version":"2012-10-17","Statement":[
+        {"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*"}]}"#);
+    let group = policy(r#"{"Version":"2012-10-17","Statement":[
+        {"Effect":"Deny","Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/private/*"}]}"#);
+
+    for combined in [user.merge(&group), group.merge(&user)] {
+        assert_eq!(combined.decide(&args(GET_OBJECT_ACTION, "reports", "monthly.csv")), AllowDecision);
+        assert_eq!(combined.decide(&args(GET_OBJECT_ACTION, "reports", "private/audit.csv")), DenyDecision);
+        assert_eq!(combined.decide(&args(PUT_OBJECT_ACTION, "reports", "monthly.csv")), NoDecision);
+    }
+}
+
+#[test]
 fn claims_lookup_over_the_three_map_types() {
     let mut hm: HashMap<String, serde_json::Value> = HashMap::new();
     hm.insert("policy".into(), json!("a, b ,,c"));
@@ -132,6 +146,10 @@ fn claims_lookup_over_the_three_map_types() {
     jm.insert("policy".into(), json!("only"));
     jm.insert("number".into(), json!(7));
     assert_eq!(get_values_from_claims(&jm, "policy").0.to_slice(), vec!["only"]);
+    jm.insert("policy_array".into(), json!(["one,two", 7, " three "]));
+    let (values, found) = get_values_from_claims(&jm, "policy_array");
+    assert!(found);
+    assert_eq!(values.to_slice(), vec!["one".to_string(), "three".to_string(), "two".to_string()]);
     let (set, ok) = get_values_from_claims(&jm, "number");
     assert!(!ok && set.is_blank(), "a number is not a policy list");
     let (set, ok) = get_values_from_claims(&jm, "missing");
@@ -140,6 +158,38 @@ fn claims_lookup_over_the_three_map_types() {
     jm.insert("empty".into(), json!(" , "));
     let (set, ok) = get_values_from_claims(&jm, "empty");
     assert!(ok && set.is_blank());
+}
+
+#[test]
+fn strict_unit_resource_set_rejects_an_invalid_s3_resource() {
+    let resources = new_resource_set(new_resource("/object"));
+    assert_eq!(resources.validate_s3().unwrap_err().to_string(), "invalid resource");
+}
+
+#[test]
+fn strict_unit_claim_lookup_absence_types_and_borrowed_vec_merge() {
+    let absent = HashMap::<String, serde_json::Value>::new();
+    let (values, found) = get_values_from_claims(&absent, "policy");
+    assert!(!found && values.is_blank());
+    let absent_btree = BTreeMap::<String, serde_json::Value>::new();
+    let (values, found) = get_values_from_claims(&absent_btree, "policy");
+    assert!(!found && values.is_blank());
+
+    let wrong_type = BTreeMap::from([("policy".to_string(), json!(false))]);
+    let (values, found) = get_values_from_claims(&wrong_type, "policy");
+    assert!(!found && values.is_blank());
+
+    let mixed = serde_json::Map::from_iter([("policy".to_string(), json!([7, false, null]))]);
+    let (values, found) = get_values_from_claims(&mixed, "policy");
+    assert!(found && values.is_blank(), "a present array with no strings is a present empty claim");
+    let mixed_with_text = HashMap::from([("policy".to_string(), json!(["one,two", 7, " three "]))]);
+    let (values, found) = get_values_from_claims(&mixed_with_text, "policy");
+    assert!(found);
+    assert_eq!(values.to_slice(), vec!["one".to_string(), "three".to_string(), "two".to_string()]);
+
+    let inputs = vec![policy(READ_B), policy(WRITE_B)];
+    let merged = merge_all_policies(&inputs);
+    assert_eq!(merged.statements.len(), 2, "the generic API accepts a borrowed Vec");
 }
 
 #[test]

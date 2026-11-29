@@ -46,6 +46,13 @@ fn statement_equality_and_clone() {
     assert!(!test_statement.equals(&not_res));
     let not_act = statement(r#"{"Effect":"Allow","NotAction":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#);
     assert!(!test_statement.equals(&not_act));
+
+    let mut different_not_actions = test_statement.clone();
+    different_not_actions.not_actions.add_entry(Action("s3:PutObject"));
+    assert!(!test_statement.equals(&different_not_actions), "NotAction participates when preceding fields match");
+    let mut different_not_resources = test_statement.clone();
+    different_not_resources.not_resources.add_entry(parse_resource("arn:aws:s3:::c/*").unwrap());
+    assert!(!test_statement.equals(&different_not_resources), "NotResource participates when preceding fields match");
 }
 
 #[test]

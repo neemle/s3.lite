@@ -1,5 +1,7 @@
 //! ID, Effect, Action / AdminAction newtypes, the typed Error and string interning.
 use crate::domain::policy::*;
+use crate::domain::policy::condition::{get_values_by_key, new_key, KeyName};
+use std::collections::HashMap;
 
 #[test]
 fn intern_returns_one_allocation_per_distinct_string() {
@@ -63,4 +65,11 @@ fn effect_decides_allow_and_deny() {
     assert_eq!(Effect::from("Allow"), ALLOW);
     assert_eq!(serde_json::to_string(&DENY).unwrap(), "\"Deny\"");
     assert_eq!(serde_json::from_str::<Effect>("\"Allow\"").unwrap(), ALLOW);
+}
+
+#[test]
+fn strict_unit_invalid_header_tokens_keep_the_original_lookup_name() {
+    let key = new_key(KeyName::from("aws:request header"), "");
+    let values = HashMap::from([("Request Header".to_string(), vec!["canonical".to_string()])]);
+    assert!(get_values_by_key(&values, &key).is_empty());
 }
