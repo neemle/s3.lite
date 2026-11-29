@@ -5,6 +5,9 @@
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod rename_metadata_tests;
+
 mod constants;
 mod format_xl;
 mod err_error;

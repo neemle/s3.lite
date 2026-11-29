@@ -71,10 +71,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
             res.sign = Vec::new();
         }
 
-        let Ok(new_dst_buf) = xl_meta.append_to(meta_data_pool_get()) else {
-            self.rollback_legacy(&state).await;
-            return Err(StorageError::FileCorrupt.into());
-        };
+        let new_dst_buf = xl_meta.append_to(meta_data_pool_get())?;
         // defer metaDataPoolPut(newDstBuf) -- the buffer is simply dropped on error paths below
         let committed = self.commit_rename(ctx, &state, &new_dst_buf).await;
         meta_data_pool_put(new_dst_buf);
