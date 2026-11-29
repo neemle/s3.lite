@@ -1,0 +1,166 @@
+use super::*;
+use crate::cmd::{PartsAudit, TIME_SENTINEL, check_object_with_all_parts, common_e_tag, common_time, count_part_not_success, list_online_disks};
+use crate::it_tests::common::version_of;
+use s3lite_ctx::Ctx;
+use s3lite_time::Timestamp;
+use s3lite_types::cmd::{
+    CHECK_PART_DISK_NOT_FOUND, CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND,
+    CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND,
+};
+use s3lite_types::cmd::ChecksumInfo;
+use s3lite_types::reloc::erasure::SHA256;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+
+#[test]
+fn metadata_comparison_uses_the_elected_revision_and_always_checks_part_count() {
+    let latest = version_of("photos/cover", 12, 200);
+    assert!(!meta_is_corrupted(&latest, &latest, false, 6, true));
+
+    let mut older = latest.clone();
+    older.mod_time = Timestamp::from_secs_nanos(190, 0);
+    assert!(meta_is_corrupted(&older, &latest, false, 6, true));
+    assert!(!meta_is_corrupted(&older, &latest, true, 6, true));
+
+    let mut other_data = latest.clone();
+    other_data.data_dir = "00000000-0000-0000-0000-000000000009".into();
+    assert!(meta_is_corrupted(&other_data, &latest, false, 6, true));
+    assert!(!meta_is_corrupted(&other_data, &latest, true, 6, true));
+
+    let mut other_tag = latest.clone();
+    other_tag.metadata.insert("etag".into(), "different".into());
+    assert!(meta_is_corrupted(&other_tag, &latest, true, 6, true));
+    assert!(!meta_is_corrupted(&other_tag, &latest, false, 6, true));
+
+    let mut missing_part = latest.clone();
+    missing_part.parts.clear();
+    assert!(meta_is_corrupted(&missing_part, &latest, true, 6, false));
+    assert!(meta_is_corrupted(&missing_part, &latest, false, 6, false));
+}
+
+#[test]
+fn only_trusted_distribution_can_disqualify_matching_metadata() {
+    let latest = version_of("photos/cover", 12, 200);
+    let mut narrow = latest.clone();
+    narrow.erasure.data_blocks = 2;
+    narrow.erasure.parity_blocks = 2;
+    narrow.erasure.distribution = vec![1, 2, 3, 4];
+    assert!(narrow.is_valid());
+    assert!(meta_is_corrupted(&narrow, &latest, false, 6, true));
+    assert!(!meta_is_corrupted(&narrow, &latest, false, 6, false));
+
+    let mut invalid = latest.clone();
+    invalid.erasure.index = 0;
+    assert!(meta_is_corrupted(&invalid, &latest, false, 6, true));
+    assert!(!meta_is_corrupted(&invalid, &latest, false, 6, false));
+
+    let marker = FileInfo { deleted: true, ..Default::default() };
+    assert!(!meta_is_corrupted(&marker, &marker, false, 6, true));
+
+    let mut copies: Vec<_> = (0..6)
+        .map(|index| {
+            let mut file = latest.clone();
+            file.erasure.index = index + 1;
+            file
+        })
+        .collect();
+    copies[0].erasure = narrow.erasure;
+    copies[1].erasure.index = 1;
+    copies[2].erasure.index = 2;
+    assert!(erasure_distribution_reliable(&copies, 6), "three disagreements are allowed");
+    copies[3].erasure.index = 1;
+    assert!(!erasure_distribution_reliable(&copies, 6), "four disagreements invalidate the distribution");
+    copies[3] = marker;
+    copies[4] = invalid;
+    assert!(erasure_distribution_reliable(&copies, 6), "markers and invalid metadata do not vote");
+}
+
+#[test]
+fn read_selection_uses_the_latest_tied_time_then_the_common_version_tag() {
+    let now = Timestamp::from_secs_nanos(200, 7);
+    let before = Timestamp::from_secs_nanos(200, 3);
+    let times = [before, now, before, now, *TIME_SENTINEL, Timestamp::default()];
+    assert_eq!(common_time(&times, 2), now);
+    assert_eq!(common_time(&times, 3), *TIME_SENTINEL);
+
+    let tags = ["tag-a", "tag-b", "tag-b", "tag-a", ""].map(str::to_string);
+    assert_eq!(common_e_tag(&tags, 2), "tag-a");
+    assert!(common_e_tag(&tags, 3).is_empty());
+
+    let mut copies = vec![
+        version_of("photos/cover", 12, 101),
+        version_of("photos/cover", 12, 102),
+        version_of("photos/cover", 12, 103),
+        version_of("photos/cover", 12, 104),
+    ];
+    copies[1].version_id = NULL_VERSION_ID.into();
+    copies[2].version_id = "00000000-0000-0000-0000-000000000004".into();
+    copies[2].metadata.insert("etag".into(), "other-tag".into());
+    let no_drives = vec![None; copies.len()];
+    let errors = [None, None, None, Some(StorageError::FileNotFound.into())];
+
+    let (online, time, tag) = list_online_disks(&no_drives, &copies, &errors, 2);
+    assert!(online.iter().all(Option::is_none));
+    assert_eq!(time, *TIME_SENTINEL);
+    assert_eq!(tag, "etag-1", "empty and explicit null versions share a vote");
+
+    let (_, _, tag) = list_online_disks(&no_drives, &copies, &errors, 3);
+    assert!(tag.is_empty(), "a failed copy cannot supply the third vote");
+}
+
+#[tokio::test]
+async fn offline_part_audit_preserves_each_drive_status_in_both_projections() {
+    let mut latest = version_of("photos/cover", 12, 200);
+    let mut second = latest.parts[0].clone();
+    second.number = 2;
+    latest.parts.push(second);
+    let mut drives = vec![None; 4];
+    let mut metas = vec![FileInfo::default(); 4];
+    let errors = [
+        None,
+        Some(StorageError::FileVersionNotFound.into()),
+        Some(StorageError::VolumeNotFound.into()),
+        Some(StorageError::FaultyDisk.into()),
+    ];
+    let audit = PartsAudit {
+        latest_meta: &latest,
+        filter_by_e_tag: false,
+        bucket: "photos",
+        object: "cover",
+        scan_mode: crate::admin_types::HEAL_NORMAL_SCAN,
+    };
+    let (by_drive, by_part) =
+        check_object_with_all_parts(&Ctx::background(), &mut drives, &mut metas, &errors, &audit).await;
+    let expected = [
+        CHECK_PART_DISK_NOT_FOUND,
+        CHECK_PART_FILE_NOT_FOUND,
+        CHECK_PART_VOLUME_NOT_FOUND,
+        CHECK_PART_UNKNOWN,
+    ];
+    assert_eq!(by_part.len(), 2);
+    for part in 0..2 {
+        assert_eq!(by_part[&part], expected);
+        assert_eq!(count_part_not_success(&by_part[&part]), 4);
+    }
+    assert_eq!(by_drive.len(), 4);
+    for (drive, status) in expected.into_iter().enumerate() {
+        assert_eq!(by_drive[&drive], [status; 2]);
+    }
+    assert_eq!(count_part_not_success(&[CHECK_PART_SUCCESS, CHECK_PART_FILE_NOT_FOUND]), 1);
+    assert!(drives.iter().all(Option::is_none));
+}
+
+#[tokio::test]
+async fn inline_audit_uses_the_stored_checksum_of_the_selected_part() {
+    let mut meta = version_of("photos/cover", 12, 200);
+    meta.parts[0].number = 4;
+    meta.erasure.checksums = vec![
+        ChecksumInfo { part_number: 1, algorithm: SHA256, hash: vec![0; 32] },
+        ChecksumInfo {
+            part_number: 4,
+            algorithm: SHA256,
+            hash: hex::decode("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad").unwrap(),
+        },
+    ];
+    assert_eq!(verify_inline_data(&meta, b"abc").await, CHECK_PART_SUCCESS);
+    assert_eq!(verify_inline_data(&meta, b"abd").await, CHECK_PART_FILE_CORRUPT);
+}

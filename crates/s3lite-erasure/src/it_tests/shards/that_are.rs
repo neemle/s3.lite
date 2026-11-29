@@ -236,10 +236,22 @@ pub(super) async fn encoded_to_memory(data: &[u8]) -> MemoryShards {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_object_of_whole_blocks_ends_at_the_block_boundary() {
-    let buffers = encoded_to_memory(&payload(2 * BLOCK as usize)).await;
+    let data = payload(2 * BLOCK as usize);
+    let buffers = encoded_to_memory(&data).await;
     for buffer in &buffers {
         assert_eq!(buffer.lock().unwrap().len(), 2 * (32 + SHARD), "two blocks, no empty third one");
     }
+    let shelf = Shelf::new(&shards_of(&data), &serving());
+    let (out, written, error) = decode(&shelf, (0, BLOCK), data.len() as i64, &[]).await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(written, BLOCK);
+    assert_eq!(out, data[..BLOCK as usize]);
+}
+
+#[tokio::test]
+async fn an_empty_object_leaves_no_bytes_in_any_shard() {
+    let buffers = encoded_to_memory(&[]).await;
+    assert!(buffers.iter().all(|buffer| buffer.lock().unwrap().is_empty()));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

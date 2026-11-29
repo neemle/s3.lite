@@ -3,8 +3,8 @@
  "crate": "s3lite-erasure",
  "gate": 100,
  "lines": {
-  "covered": 1612,
-  "total": 1612,
+  "covered": 1611,
+  "total": 1611,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,14 +15,14 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 2261,
-  "total": 2261,
+  "covered": 2259,
+  "total": 2259,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 398,
-  "total": 398,
+  "covered": 396,
+  "total": 396,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -154,10 +154,10 @@
    "branches": [40, 40]
   },
   "crates/s3lite-erasure/src/cmd/format_erasure/format_erasure_quorum.rs": {
-   "lines": [138, 138],
+   "lines": [137, 137],
    "functions": [25, 25],
-   "regions": [204, 204],
-   "branches": [34, 34]
+   "regions": [202, 202],
+   "branches": [32, 32]
   },
   "crates/s3lite-erasure/src/cmd/format_erasure/format_erasure_v3.rs": {
    "lines": [6, 6],
@@ -189,5 +189,5 @@
  "unwrap_expect": 4,
  "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "measured": "2026-11-29"
 }

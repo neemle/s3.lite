@@ -1,6 +1,7 @@
 //! Quorum arithmetic over per-drive answers: error reduction, common time / ETag / parity, the object quorum from
 //! xl.meta copies, the disk shuffle and the part-size helper.
 use crate::it_tests::common::*;
+use crate::drive_tests::{drive_slots, numbered_drives};
 use crate::cmd::{
     common_e_tag, common_parity, common_time, disk_count, eval_disks, list_object_parities, OBJECT_OP_IGNORED_ERRS, object_quorum_from_meta,
     reduce_errs, reduce_read_quorum_errs, reduce_write_quorum_errs, shuffle_check_parts, shuffle_disks, shuffle_with_dist, TIME_SENTINEL,
@@ -175,8 +176,7 @@ fn shuffles_place_element_i_at_distribution_minus_one() {
         vec!["b", "c", "a"]
     );
     assert_eq!(shuffle_check_parts(&[10, 20, 30], &dist), vec![20, 30, 10]);
-    let ds = open_drives("shuf", 3);
-    let disks = apis(&ds);
+    let disks = drive_slots(&numbered_drives(3));
     let shuffled = shuffle_disks(&disks, &dist);
     assert!(std::sync::Arc::ptr_eq(
         shuffled[0].as_ref().unwrap(),
@@ -191,8 +191,7 @@ fn shuffles_place_element_i_at_distribution_minus_one() {
 
 #[test]
 fn eval_disks_drops_drives_with_errors_and_counts_the_rest() {
-    let ds = open_drives("eval", 3);
-    let disks = apis(&ds);
+    let disks = drive_slots(&numbered_drives(3));
     let errs = vec![None, some(SE::DiskNotFound), None];
     let ok = eval_disks(&disks, &errs);
     assert_eq!(disk_count(&ok), 2);
@@ -203,8 +202,7 @@ fn eval_disks_drops_drives_with_errors_and_counts_the_rest() {
 
 #[test]
 fn eval_disks_with_mismatched_lengths_does_not_panic() {
-    let ds = open_drives("evalm", 3);
-    let disks = apis(&ds);
+    let disks = drive_slots(&numbered_drives(3));
     let outcome = catch_panic(|| eval_disks(&disks, &[None]).len());
     assert!(outcome.is_ok(), "mismatched lengths must not panic");
 }

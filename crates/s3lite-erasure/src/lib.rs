@@ -102,6 +102,9 @@ pub(crate) mod pkg {
 pub(crate) use s3lite_kernel::domain;
 
 #[cfg(test)]
+mod drive_tests;
+
+#[cfg(test)]
 mod engine_host_tests;
 
 #[cfg(test)]
@@ -109,6 +112,3 @@ mod env_defaults_tests;
 
 #[cfg(test)]
 mod it_tests;
-
-#[cfg(test)]
-mod storage_class_env_tests;

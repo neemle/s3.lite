@@ -1,12 +1,8 @@
 use crate::it_tests::common::*;
 use s3lite_types::cmd::StorageError as SE;
-use crate::cmd::{
-    EncodeSink, Erasure, ReadPlan,
-    ShardFileSpec, ShardIo, ShardWriter, close_bitrot_writers, new_bitrot_writer,
-};
+use crate::cmd::{EncodeSink, Erasure, ReadPlan, ShardWriter};
 use s3lite_types::domain::types::ErasureError;
-use std::sync::Arc;
-use crate::it_tests::shards::constants::{BLOCK, SHARD, TOTAL};
+use crate::it_tests::shards::constants::{BLOCK, TOTAL};
 use crate::it_tests::shards::that_are::{encoded_to_memory, erasure, memory_writers, payload, serving, shards_of};
 use crate::it_tests::shards::behaviour::Behaviour;
 use crate::it_tests::shards::shelf::Shelf;
@@ -29,45 +25,6 @@ async fn missing_writers_below_the_write_quorum_fail_with_the_offline_count() {
     let error = erasure().encode_value(&ctx(), &mut source, EncodeSink { writers: &mut writers, quorum: 4 }, &mut buffer).await.unwrap_err();
     assert!(error.to_string().contains("offline-disks=3/6"), "{error}");
     assert!(s3lite_errkit::has(&error, &ErasureError::WriteQuorum), "the start-up retry loop finds the sentinel: {error:?}");
-}
-
-/// A shard writer for a drive without the bucket and with a ring of 64 bytes: the drive refuses the file at once and the
-/// second block of the stream finds the ring closed with that error.
-fn doomed_writer(drive: &Drive) -> ShardWriter {
-    let pool = Arc::new(s3lite_kernel::domain::kernel::bpool::new_byte_pool_cap(1, 64, 64));
-    let io = ShardIo { drive_timeout: std::time::Duration::from_secs(30), pool };
-    let spec = ShardFileSpec { origvolume: "no-such-bucket", volume: "no-such-bucket", file_path: "obj/part.1", length: 300, shard_size: SHARD as i64 };
-    new_bitrot_writer(drive.api(), &spec, io)
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_drive_that_refuses_the_shard_is_dropped_and_the_write_quorum_decides() {
-    let drives = open_drives("doomed", 2);
-    let (buffers, mut writers) = memory_writers(&[2, 3, 4, 5]);
-    writers[0] = Some(doomed_writer(&drives[0]));
-    writers[1] = Some(doomed_writer(&drives[1]));
-    let data = payload(300);
-    let mut source = std::io::Cursor::new(data.clone());
-    let mut buffer = vec![0u8; BLOCK as usize];
-    let written = erasure().encode_value(&ctx(), &mut source, EncodeSink { writers: &mut writers, quorum: 4 }, &mut buffer).await.unwrap();
-    assert_eq!(written, 300, "four good writers are the write quorum");
-    assert!(writers[0].is_none() && writers[1].is_none(), "the failed writers are dropped from the set");
-    assert!(writers[2..].iter().all(Option::is_some));
-    let errs = close_bitrot_writers(&mut writers).await;
-    assert!(s3lite_errkit::has(errs[0].as_ref().unwrap(), &SE::DiskNotFound), "a dropped writer is reported as not found");
-    assert!(errs[2..].iter().all(Option::is_none));
-    let expected = encoded_to_memory(&data).await;
-    for index in 2..TOTAL {
-        assert_eq!(*buffers[index].lock().unwrap(), *expected[index].lock().unwrap(), "shard {index}");
-    }
-
-    // one more failing writer than the quorum allows
-    let (_, mut writers) = memory_writers(&[3, 4, 5]);
-    writers[0] = Some(doomed_writer(&drives[0]));
-    writers[1] = Some(doomed_writer(&drives[1]));
-    let mut source = std::io::Cursor::new(data);
-    let error = erasure().encode_value(&ctx(), &mut source, EncodeSink { writers: &mut writers, quorum: 4 }, &mut buffer).await.unwrap_err();
-    assert!(s3lite_errkit::has(&error, &ErasureError::WriteQuorum), "{error:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

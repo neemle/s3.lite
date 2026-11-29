@@ -34,7 +34,7 @@ fn an_inconsistent_copy_sends_the_placement_back_to_the_distribution() {
         ),
     ];
     for (name, damage, want) in cases {
-        let mut trio = trio("shuffle-distribution");
+        let mut trio = trio();
         damage(&mut trio);
         let (by_index, _) = shuffle_disks_and_parts_metadata_by_index(&trio.disks, &trio.metas, &trio.file_info);
         let (by_distribution, shuffled_metas) = shuffle_disks_and_parts_metadata(&trio.disks, &trio.metas, &trio.file_info);
@@ -46,7 +46,7 @@ fn an_inconsistent_copy_sends_the_placement_back_to_the_distribution() {
 
 #[test]
 fn metadata_is_shuffled_like_the_disks() {
-    let trio = trio("shuffle-metas");
+    let trio = trio();
     let shuffled = shuffle_parts_metadata(&trio.metas, &[3, 1, 2]);
     assert_eq!(shuffled.iter().map(|meta| meta.erasure.index).collect::<Vec<_>>(), vec![1, 2, 3]);
 }

@@ -15,3 +15,5 @@ pub use common_list::{
 pub use constants::TIME_SENTINEL;
 pub use parts_audit::PartsAudit;
 
+#[cfg(test)]
+mod audit_drive_tests;

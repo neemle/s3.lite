@@ -1,4 +1,5 @@
 use crate::it_tests::common::*;
+use crate::drive_tests::{drive_slots, numbered_drives};
 use s3lite_types::cmd::StorageError as SE;
 use crate::cmd::{
     MetaTarget, TIME_SENTINEL, VersionSource, disk_count, pick_valid_file_info, read_all_file_info,
@@ -132,14 +133,6 @@ fn copies_that_differ_in_what_must_agree_do_not_vote_together() {
     }
 }
 
-async fn set_with_bucket(tag: &str) -> Vec<Drive> {
-    let drives = open_drives(tag, 6);
-    for drive in &drives {
-        drive.api().make_vol(&ctx(), BUCKET.to_string()).await.unwrap();
-    }
-    drives
-}
-
 fn target(quorum: i64) -> MetaTarget<'static> {
     MetaTarget { origbucket: "", bucket: BUCKET, prefix: "obj", quorum }
 }
@@ -154,8 +147,7 @@ fn same_files() -> Vec<FileInfo> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn metadata_written_to_every_drive_reads_back_with_the_index_of_its_drive() {
-    let drives = set_with_bucket("meta-all").await;
-    let disks = apis(&drives);
+    let disks = drive_slots(&numbered_drives(6));
     let (written, error) = write_all_metadata(&ctx(), &disks, target(4), &same_files()).await;
     assert!(error.is_none(), "{error:?}");
     assert_eq!(disk_count(&written), 6);
@@ -172,14 +164,14 @@ async fn metadata_written_to_every_drive_reads_back_with_the_index_of_its_drive(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_read_reports_drives_that_are_not_there_have_no_copy_or_no_such_version() {
-    let drives = set_with_bucket("meta-read").await;
-    let mut disks = apis(&drives);
+    let drives = numbered_drives(6);
+    let mut disks = drive_slots(&drives);
     disks[4] = None;
     disks[5] = None;
     let (_, error) = write_all_metadata(&ctx(), &disks, target(4), &same_files()).await;
     assert!(error.is_none(), "four of six is the write quorum: {error:?}");
 
-    let mut readable = apis(&drives);
+    let mut readable = drive_slots(&drives);
     readable[0] = None;
     let (metas, errs) = read_all_file_info(&ctx(), &readable, &source("")).await;
     assert!(s3lite_errkit::has(errs[0].as_ref().unwrap(), &SE::DiskNotFound));
@@ -194,23 +186,25 @@ async fn the_read_reports_drives_that_are_not_there_have_no_copy_or_no_such_vers
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_invalid_copy_is_not_written_and_the_write_quorum_still_counts_the_others() {
-    let drives = set_with_bucket("meta-invalid").await;
-    let disks = apis(&drives);
+    let drives = numbered_drives(6);
+    let disks = drive_slots(&drives);
     let mut files = same_files();
     files[1] = FileInfo::default();
     let (written, error) = write_all_metadata(&ctx(), &disks, target(5), &files).await;
     assert!(error.is_none(), "{error:?}");
     assert_eq!(disk_count(&written), 5);
     assert!(written[1].is_none(), "the drive that got no valid copy is not in the written set");
-    assert!(!drives[1].path("bucket/obj/xl.meta").exists());
-    assert!(drives[0].path("bucket/obj/xl.meta").exists());
+    assert!(drives[1].versions.lock().unwrap().is_empty());
+    let versions = drives[0].versions.lock().unwrap();
+    let stored = versions.get(&(BUCKET.into(), "obj".into())).unwrap();
+    assert_eq!(stored.erasure.index, 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_failed_write_quorum_takes_back_the_copies_of_write_all_but_not_of_write_unique() {
-    for (revert, tag) in [(true, "meta-revert"), (false, "meta-unique")] {
-        let drives = set_with_bucket(tag).await;
-        let mut disks = apis(&drives);
+    for revert in [true, false] {
+        let drives = numbered_drives(6);
+        let mut disks = drive_slots(&drives);
         disks[3] = None;
         disks[4] = None;
         disks[5] = None;
@@ -223,14 +217,14 @@ async fn a_failed_write_quorum_takes_back_the_copies_of_write_all_but_not_of_wri
         assert!(ErasureError::WriteQuorum.matches(error.as_ref().expect("3 of 6 is below the write quorum 4")), "{error:?}");
         assert_eq!(disk_count(&written), 3, "the drives that took the copy are returned");
         for drive in &drives[..3] {
-            assert_eq!(drive.path("bucket/obj/xl.meta").exists(), !revert, "revert={revert}");
+            let versions = drive.versions.lock().unwrap();
+            assert_eq!(versions.contains_key(&(BUCKET.into(), "obj".into())), !revert, "revert={revert}");
         }
     }
 }
 
-pub(super) fn trio(tag: &str) -> Trio {
-    let drives = open_drives(tag, 3);
-    let disks = apis(&drives);
+pub(super) fn trio() -> Trio {
+    let disks = drive_slots(&numbered_drives(3));
     let distribution = vec![3usize, 1, 2];
     let metas: Vec<FileInfo> = distribution
         .iter()
@@ -243,7 +237,7 @@ pub(super) fn trio(tag: &str) -> Trio {
         })
         .collect();
     let file_info = metas[0].clone();
-    Trio { _drives: drives, disks, metas, file_info }
+    Trio { disks, metas, file_info }
 }
 
 /// For every slot of `shuffled` the position of the drive in `original` it holds.
@@ -256,7 +250,7 @@ pub(super) fn positions(original: &[Option<Arc<dyn StorageAPI>>], shuffled: &[Op
 
 #[test]
 fn consistent_copies_are_placed_by_their_own_erasure_index() {
-    let trio = trio("shuffle-index");
+    let trio = trio();
     let (disks, metas) = shuffle_disks_and_parts_metadata_by_index(&trio.disks, &trio.metas, &trio.file_info);
     assert_eq!(positions(&trio.disks, &disks), vec![Some(1), Some(2), Some(0)]);
     assert_eq!(metas.iter().map(|meta| meta.erasure.index).collect::<Vec<_>>(), vec![1, 2, 3]);

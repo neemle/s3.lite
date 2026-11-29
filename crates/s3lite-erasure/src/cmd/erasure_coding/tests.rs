@@ -13,7 +13,7 @@ fn a_configuration_without_data_shards_cannot_be_tested() {
 
 #[test]
 fn the_digests_of_the_table_are_the_ones_the_coder_produces() {
-    check_erasure_digests(SELF_TEST_WANT).unwrap();
+    erasure_self_test().unwrap();
 }
 
 #[test]

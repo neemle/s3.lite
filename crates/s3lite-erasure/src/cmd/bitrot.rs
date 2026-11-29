@@ -113,4 +113,7 @@ fn check_bitrot_sums(expected: &[(BitrotAlgorithm, &str)]) -> Result<()> {
 }
 
 #[cfg(test)]
+mod drive_io_tests;
+
+#[cfg(test)]
 mod tests;
