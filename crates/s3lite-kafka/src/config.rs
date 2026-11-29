@@ -87,3 +87,6 @@ pub fn validate_version(text: &str) -> crate::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
