@@ -4651,6 +4651,7 @@ name = "s3lite-app"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "async-trait",
  "clap",
  "hex",
  "http",
