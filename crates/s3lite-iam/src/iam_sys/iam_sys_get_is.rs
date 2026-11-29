@@ -4,6 +4,7 @@ use crate::internal::{arn, auth};
 use s3lite_types::reloc::iam::UsersSysType;
 use crate::pkg::policy;
 use crate::iam_sys::iam_sys::IAMSys;
+use std::future::Future;
 
 impl IAMSys {
     // GetCombinedPolicy returns a combined policy combining all policies
@@ -32,9 +33,19 @@ impl IAMSys {
 
     // IsAllowed - checks given policy args is allowed to continue the Rest API.
     pub async fn is_allowed(&self, args: policy::Args) -> bool {
+        let plugin = self.auth.authz_plugin();
+        let decision = plugin.as_ref().map(|plugin| plugin.is_allowed(args.clone()));
+        self.is_allowed_with_plugin(args, decision).await
+    }
+
+    async fn is_allowed_with_plugin(
+        &self,
+        args: policy::Args,
+        decision: Option<impl Future<Output = Result<bool>>>,
+    ) -> bool {
         // If opa is configured, use OPA always.
-        if let Some(authz) = self.auth.authz_plugin() {
-            return match authz.is_allowed(args.clone()).await {
+        if let Some(decision) = decision {
+            return match decision.await {
                 Ok(allowed) => allowed,
                 Err(error) => {
                     auth_z_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
@@ -93,6 +104,9 @@ impl IAMSys {
         self.open_id_config.read().get_iam_policy_claim_name()
     }
 }
+
+#[cfg(test)]
+mod authz_tests;
 
 impl IAMSys {
     // The names of the policies of the credential, as the mappings known to `loader` say; none when they cannot be determined.
