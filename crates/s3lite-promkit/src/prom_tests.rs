@@ -126,3 +126,19 @@ fn the_process_collector_reports_the_process_under_the_namespace() {
     let names: Vec<String> = Gather::gather(&registry).iter().map(|family| family.name().to_string()).collect();
     assert!(names.contains(&"probe_process_open_fds".to_string()), "{names:?}");
 }
+
+#[test]
+fn process_collectors_can_report_the_same_process_in_distinct_namespaces() {
+    let registry = Registry::new();
+    registry.register(process_collector("first")).unwrap();
+    registry.register(process_collector("second")).unwrap();
+
+    let families = Gather::gather(&registry);
+    let start_times = ["first_process_start_time_seconds", "second_process_start_time_seconds"].map(|name| {
+        let family = families.iter().find(|family| family.name() == name).unwrap();
+        assert_eq!(family.get_metric().len(), 1);
+        family.get_metric()[0].get_gauge().get_value()
+    });
+    assert!(start_times[0] > 0.0);
+    assert_eq!(start_times[0], start_times[1]);
+}
