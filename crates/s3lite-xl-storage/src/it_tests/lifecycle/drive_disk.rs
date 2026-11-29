@@ -172,6 +172,14 @@ async fn a_format_file_that_cannot_be_read_at_open_is_told_by_what_went_wrong() 
     assert!(error.to_string().to_lowercase().contains("space"), "{error:#}");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_disk_in_the_expected_set_but_wrong_slot_is_inconsistent() {
+    let layout: &[&[&str]] = &[&["disk-b", "disk-a"]];
+    let format = format_json("disk-a", layout, "SIPMOD+PARITY");
+    let error = open_formatted("wrong-slot", &format, 0, 0, 0).err().expect("disk-a is in slot 1, endpoint expects slot 0");
+    assert!(is_storage_err(&error, &SE::InconsistentDisk), "{error:#}");
+}
+
 // ---- a drive that disappears or changes under the server ----
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

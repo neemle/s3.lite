@@ -5,6 +5,7 @@ use crate::cmd::xl_storage_disk_id_check::disk_health::clamp_to_timeout;
 
 use super::super::*;
 use anyhow::anyhow;
+use crate::admin_types;
 use crate::prelude::Error;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::Arc;
@@ -95,6 +96,52 @@ async fn an_offline_drive_stays_offline_while_its_probe_fails() {
     std::fs::create_dir_all(tmp_dir(&fixture)).unwrap();
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert!(!disk.health.is_faulty(), "the next probe succeeded");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_incomplete_probe_read_cannot_confirm_the_drive_is_back() {
+    let fixture = fixture("shortprobe", 30_000, false);
+    let probe_path = tmp_dir(&fixture).join("probe");
+    let (sender, _receiver) = tokio::sync::mpsc::channel(1);
+    let done = tokio_util::sync::CancellationToken::new().drop_guard();
+    let truncate_at_read = {
+        let probe_path = probe_path.clone();
+        Arc::new(move |event: &admin_types::TraceInfo| {
+            if event.func_name == "os.OpenFileR" && probe_path.to_str() == Some(event.path.as_str()) {
+                // The read has opened the file and will measure its size next.
+                std::fs::OpenOptions::new().write(true).open(&probe_path).unwrap().set_len(1).unwrap();
+            }
+            false
+        })
+    };
+    let bus = fixture.disk.storage.host.trace();
+    bus.subscribe(admin_types::TRACE_OS, sender, done.token().clone(), Some(truncate_at_read)).unwrap();
+
+    assert!(!fixture.disk.probe_write_read_delete("probe").await);
+    assert_eq!(std::fs::metadata(probe_path).unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_probe_unlinked_during_its_write_does_not_take_a_healthy_drive_offline() {
+    let fixture = fixture("probe-unlinked", 30_000, false);
+    let probe_path = tmp_dir(&fixture).join("probe");
+    let (sender, _receiver) = tokio::sync::mpsc::channel(1);
+    let done = tokio_util::sync::CancellationToken::new().drop_guard();
+    let remove_open_probe = {
+        let probe_path = probe_path.clone();
+        Arc::new(move |event: &admin_types::TraceInfo| {
+            if event.func_name == "os.OpenFileW" && probe_path.to_str() == Some(event.path.as_str()) {
+                std::fs::remove_file(&probe_path).unwrap();
+            }
+            false
+        })
+    };
+    let bus = fixture.disk.storage.host.trace();
+    bus.subscribe(admin_types::TRACE_OS, sender, done.token().clone(), Some(remove_open_probe)).unwrap();
+
+    fixture.disk.probe_write_read("probe").await;
+    assert!(!probe_path.exists());
+    assert!(!fixture.disk.health.is_faulty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -250,6 +297,90 @@ fn readers_and_writers_of_a_tracked_call_mark_the_drive_alive_on_progress_only()
     }), "a short write is no progress");
     assert!(!marked(&tracker, &|| disk_health_writer(&plain, Vec::new()).write_all(b"data").unwrap()));
     disk_health_writer(&tracked, Vec::new()).flush().unwrap();
+}
+
+#[test]
+fn a_failed_tracked_write_propagates_the_error_without_marking_the_drive_alive() {
+    use std::io::Write;
+
+    struct FailedWriter;
+    impl Write for FailedWriter {
+        fn write(&mut self, _bytes: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let tracker = Arc::new(HealthDiskCtxValue::new());
+    let tracked = Ctx::background().with_value(tracker.clone());
+    assert!(!marked(&tracker, &|| {
+        let error = disk_health_writer(&tracked, FailedWriter).write(b"data").unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
+    }));
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_file_size_limit_shortens_real_writes_without_marking_drive_success() {
+    use std::io::Write;
+
+    const CHILD: &str = "S3LITE_XL_UNIT_TEST_FILE_LIMIT";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "cmd::xl_storage_disk_id_check::tests::a_file_size_limit_shortens_real_writes_without_marking_drive_success", "--nocapture"])
+            .env(CHILD, "1")
+            .output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && stdout.contains("1 passed"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+        return;
+    }
+
+    struct RestoreLimit(libc::rlimit);
+    impl Drop for RestoreLimit {
+        fn drop(&mut self) {
+            let _ = unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &self.0) };
+        }
+    }
+
+    let fixture = fixture("short-file-write", 30_000, false);
+    let tracker = Arc::new(HealthDiskCtxValue::new());
+    let tracked = Ctx::background().with_value(tracker.clone());
+    let complete = fixture.directory.join("complete");
+    let restricted = fixture.directory.join("restricted");
+    let mut complete_writer = disk_health_writer(&tracked, Box::new(std::fs::File::create(&complete).unwrap()));
+    let mut short_writer = disk_health_writer(&tracked, Box::new(std::fs::File::create(&restricted).unwrap()));
+    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_FSIZE, &mut limit) }, 0);
+
+    let before = tracker.last_success_nanos();
+    std::thread::sleep(Duration::from_millis(2));
+    assert_eq!(complete_writer.write(b"okay").unwrap(), 4);
+    complete_writer.flush().unwrap();
+    assert!(tracker.last_success_nanos() > before);
+    let before = tracker.last_success_nanos();
+    {
+        let _restore = RestoreLimit(limit);
+        let new_limit = libc::rlimit { rlim_cur: 2, rlim_max: limit.rlim_max };
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &new_limit) }, 0);
+        std::thread::sleep(Duration::from_millis(2));
+        assert_eq!(short_writer.write(b"four").unwrap(), 2);
+        assert_eq!(tracker.last_success_nanos(), before);
+    }
+    assert_eq!(std::fs::read(complete).unwrap(), b"okay");
+    assert_eq!(std::fs::read(restricted).unwrap(), b"fo");
+
+    // With no bytes permitted the kernel reports EFBIG even for an aligned direct write.
+    assert_ne!(unsafe { libc::signal(libc::SIGXFSZ, libc::SIG_IGN) }, libc::SIG_ERR);
+    let error = {
+        let _restore = RestoreLimit(limit);
+        let new_limit = libc::rlimit { rlim_cur: 0, rlim_max: limit.rlim_max };
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &new_limit) }, 0);
+        fixture.disk.storage.check_o_direct_disk_support("EXT4").unwrap_err()
+    };
+    let os_error = s3lite_errkit::find::<_, std::io::Error>(&error).unwrap();
+    assert_eq!(os_error.raw_os_error(), Some(libc::EFBIG));
 }
 
 #[test]

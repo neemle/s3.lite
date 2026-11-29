@@ -1,4 +1,5 @@
 //! Part checks, part metadata, stat of files (with patterns), renames of files and parts, and the listing edges.
+use crate::admin_types;
 use crate::it_tests::common::*;
 use s3lite_ports::ports::storage::{RenameMove, StoragePath};
 use s3lite_types::cmd::{
@@ -6,6 +7,7 @@ use s3lite_types::cmd::{
     StorageError as SE,
 };
 use s3lite_types::domain::types::PeerError;
+use std::sync::Arc;
 
 fn cancelled() -> s3lite_ctx::Ctx {
     let context = s3lite_ctx::Ctx::background().child();
@@ -262,6 +264,38 @@ async fn listing_a_directory_checks_the_original_volume_and_tells_a_missing_volu
     assert!(is_storage_err(&list("", BUCKET, "nothing", -1).await.unwrap_err(), &SE::FileNotFound));
     let error = drive.xl.list_dir(&cancelled(), "", &StoragePath::new(BUCKET, "dir"), -1).await.unwrap_err();
     assert!(error.to_string().contains("cancel"), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_metadata_replace_removes_its_temporary_file() {
+    let host = TestEnv::new();
+    let drive = open_drive_on(&host, "meta-replace");
+    drive.api().make_vol(&ctx(), BUCKET.into()).await.unwrap();
+    let mut file_info = object_version("obj", "", 1_700_000_000);
+    put_version(&drive, "obj", file_info.clone()).await;
+    let meta = drive.path("bucket-a/obj/xl.meta");
+    let saved = meta.with_extension("saved");
+    let tmp = drive.path(".minio.sys/tmp");
+    let (sender, _receiver) = tokio::sync::mpsc::channel(1);
+    let done = tokio_util::sync::CancellationToken::new().drop_guard();
+    let fail_replace = Arc::new({
+        let (meta, saved, tmp) = (meta.clone(), saved.clone(), tmp.clone());
+        move |event: &admin_types::TraceInfo| {
+            if event.func_name == "os.OpenFileW" && std::path::Path::new(&event.path).starts_with(&tmp) {
+                std::fs::rename(&meta, &saved).unwrap();
+                std::fs::create_dir(&meta).unwrap();
+            }
+            false
+        }
+    });
+    host.bus.subscribe(admin_types::TRACE_OS, sender, done.token().clone(), Some(fail_replace)).unwrap();
+    file_info.metadata.insert("x-amz-meta-tag".into(), "replacement".into());
+    let error = drive.api().update_metadata(&ctx(), StoragePath::new(BUCKET, "obj"), file_info, Default::default())
+        .await.unwrap_err();
+    let rename = error.downcast_ref::<s3lite_types::reloc::misc::RenameError>().unwrap_or_else(|| panic!("{error:#}"));
+    assert_eq!(rename.source.kind(), std::io::ErrorKind::IsADirectory);
+    let failed_temp = std::path::Path::new(&rename.from);
+    assert!(failed_temp.starts_with(tmp) && !failed_temp.exists());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

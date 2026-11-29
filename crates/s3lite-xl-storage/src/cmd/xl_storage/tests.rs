@@ -17,11 +17,21 @@ use crate::cmd::xl_storage::err_error::almost_filled;
 use crate::cmd::xl_storage::err_error::list_vols_err;
 use crate::cmd::xl_storage::format_xl::format_migrate_err;
 use crate::cmd::xl_storage::err_error::disk_info_err;
+use crate::cmd::xl_storage::err_error::version_not_found_err;
+use crate::cmd::xl_storage::err_error::{check_written, data_paths, parse_format_file};
+use crate::cmd::xl_storage::err_error::replace_version_data;
+use crate::cmd::xl_storage::err_error::ctx_canceled_err;
+use crate::cmd::xl_storage::DirectWrite;
+use s3lite_ports::ports::storage::{RenameMove, StoragePath};
 use super::super::*;
 use crate::prelude::Error;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_types::cmd::FileInfo;
+use s3lite_types::cmd::{new_file_info, ObjectPartInfo, RenameDataResp, XlMetaV2};
 use std::sync::Arc;
 use super::*;
+
+mod on_disk;
 
 fn errno(code: i32) -> Error {
     std::io::Error::from_raw_os_error(code).into()
@@ -29,6 +39,32 @@ fn errno(code: i32) -> Error {
 
 fn is(err: &Error, want: StorageError) -> bool {
     s3lite_errkit::has(err, &want)
+}
+
+#[test]
+fn reading_the_drive_format_reports_a_permission_error_as_disk_access_denied() {
+    let drive = crate::it_tests::common::open_drive("format-read-denied");
+
+    let error = drive.xl.format_file_err(errno(libc::EACCES));
+
+    assert!(is(&error, StorageError::DiskAccessDenied), "{error:#}");
+}
+
+#[test]
+fn a_directory_in_place_of_format_json_reports_a_corrupted_backend_until_repaired() {
+    use crate::it_tests::common::{format_json, open_drive};
+
+    let drive = open_drive("format-read-directory");
+    let path = drive.path(".minio.sys/format.json");
+    std::fs::create_dir(&path).unwrap();
+    assert!(drive.xl.check_format_json().unwrap().is_dir());
+
+    let error = drive.xl.get_disk_id().unwrap_err();
+
+    assert!(is(&error, StorageError::CorruptedBackend), "{error:#}");
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, format_json("disk-a", &[&["disk-a", "disk-b"]], "SIPMOD+PARITY")).unwrap();
+    assert_eq!(drive.xl.get_disk_id().unwrap(), "disk-a");
 }
 
 /// The errno an error carries, for the errors that pass through unchanged.
@@ -204,6 +240,308 @@ fn a_drive_is_almost_filled_when_the_free_space_or_the_free_inodes_are_a_few_per
     assert!(almost_filled(&info(50, 100, 4, 100)), "4% of the used inodes are free");
 }
 
+#[test]
+fn strict_unit_empty_metadata_maps_to_object_or_version_not_found() {
+    let mut info = FileInfo::default();
+    let error = version_not_found_err(&info);
+    assert!(is(&error, StorageError::FileNotFound), "an unspecified version maps to the object error");
+
+    info.version_id = "version-7".to_string();
+    let error = version_not_found_err(&info);
+    assert!(is(&error, StorageError::FileVersionNotFound), "an explicit version maps to the version error");
+}
+
+#[test]
+fn strict_unit_written_size_checks_exact_short_long_and_unbounded_writes() {
+    let target = DirectWrite { file_path: "part.1", file_size: 8, flags: 0, skip_parent: "" };
+    assert!(check_written(8, &target).is_ok());
+    assert!(is(&check_written(7, &target).unwrap_err(), StorageError::LessData));
+    assert!(is(&check_written(9, &target).unwrap_err(), StorageError::MoreData));
+
+    let unbounded = DirectWrite { file_size: -1, ..target };
+    assert!(check_written(0, &unbounded).is_ok());
+}
+
+#[test]
+fn strict_unit_format_file_parser_reads_layout_and_types_malformed_json() {
+    let bytes = br#"{"xl":{"this":"disk-a","sets":[["disk-a","disk-b"]],"distributionAlgo":"CRCMOD"}}"#;
+    let parsed = parse_format_file(bytes).unwrap();
+    assert_eq!(parsed.erasure.this, "disk-a");
+    assert_eq!(parsed.erasure.sets, vec![vec!["disk-a", "disk-b"]]);
+    assert!(parsed.legacy());
+
+    let error = parse_format_file(b"{").unwrap_err();
+    assert!(is(&error, StorageError::CorruptedFormat), "{error:#}");
+}
+
+#[test]
+fn strict_unit_data_paths_keep_local_layout_and_omit_remote_or_missing_data() {
+    let movement = RenameMove {
+        src: StoragePath::new("bucket", "old/object"),
+        dst: StoragePath::new("bucket", "new/object"),
+    };
+    let local = FileInfo { data_dir: "data-1".to_string(), ..Default::default() };
+    assert_eq!(
+        data_paths(&local, "source-volume", "destination-volume", &movement),
+        ("source-volume/old/object/data-1/".to_string(), "destination-volume/new/object/data-1".to_string())
+    );
+
+    let remote = FileInfo { data_dir: "data-2".to_string(), transition_status: "complete".to_string(), ..Default::default() };
+    assert_eq!(data_paths(&remote, "source-volume", "destination-volume", &movement), (String::new(), String::new()));
+    assert_eq!(data_paths(&FileInfo::default(), "source-volume", "destination-volume", &movement), (String::new(), String::new()));
+}
+
+#[test]
+fn strict_unit_context_error_preserves_deadline_and_defaults_live_context_to_canceled() {
+    let live = s3lite_ctx::Ctx::background();
+    assert_eq!(ctx_canceled_err(&live).to_string(), "context canceled");
+
+    let expired = live.with_timeout(std::time::Duration::ZERO);
+    assert_eq!(ctx_canceled_err(&expired).to_string(), "context deadline exceeded");
+}
+
+fn strict_unit_version(version_id: &str, data_dir: &str, seconds: i64) -> FileInfo {
+    let mut info = new_file_info("object", 2, 2);
+    info.volume = "bucket".to_string();
+    info.name = "object".to_string();
+    info.version_id = version_id.to_string();
+    info.data_dir = data_dir.to_string();
+    info.mod_time = s3lite_time::Timestamp::from_secs_nanos(seconds, 0);
+    info.size = 10;
+    info.erasure.index = 1;
+    info.parts = vec![ObjectPartInfo {
+        number: 1,
+        size: 10,
+        actual_size: 10,
+        mod_time: info.mod_time,
+        ..Default::default()
+    }];
+    info
+}
+
+#[test]
+fn strict_unit_replace_version_data_keeps_shared_and_healing_data() {
+    const FIRST: &str = "11111111-1111-4111-8111-111111111111";
+    const SECOND: &str = "33333333-3333-4333-8333-333333333333";
+    const DATA_DIR: &str = "22222222-2222-4222-8222-222222222222";
+
+    let mut missing = XlMetaV2::default();
+    missing.data.replace("preserved", b"payload");
+    let mut missing_response = RenameDataResp::default();
+    replace_version_data(&mut missing, FIRST, false, &mut missing_response);
+    assert!(missing_response.old_data_dir.is_empty());
+    assert_eq!(missing.data.find("preserved"), Some(b"payload".as_slice()));
+
+    let mut shared = XlMetaV2::default();
+    shared.add_version(strict_unit_version(FIRST, DATA_DIR, 1_000)).unwrap();
+    shared.add_version(strict_unit_version(SECOND, DATA_DIR, 2_000)).unwrap();
+    assert_eq!(shared.shared_data_dir_count_str(FIRST, DATA_DIR), 1);
+    let mut shared_response = RenameDataResp::default();
+    replace_version_data(&mut shared, FIRST, false, &mut shared_response);
+    assert!(shared_response.old_data_dir.is_empty(), "a live version still references the directory");
+
+    let mut unshared = XlMetaV2::default();
+    unshared.add_version(strict_unit_version(FIRST, DATA_DIR, 1_000)).unwrap();
+    unshared.data.replace(FIRST, b"inline payload");
+    unshared.data.replace(DATA_DIR, b"directory marker");
+    let mut response = RenameDataResp::default();
+    replace_version_data(&mut unshared, FIRST, false, &mut response);
+    assert_eq!(response.old_data_dir, DATA_DIR);
+    assert!(unshared.data.find(FIRST).is_none());
+    assert!(unshared.data.find(DATA_DIR).is_none());
+
+    let mut healing = XlMetaV2::default();
+    healing.add_version(strict_unit_version(FIRST, DATA_DIR, 1_000)).unwrap();
+    healing.data.replace(FIRST, b"inline payload");
+    healing.data.replace(DATA_DIR, b"directory marker");
+    let mut healing_response = RenameDataResp::default();
+    replace_version_data(&mut healing, FIRST, true, &mut healing_response);
+    assert!(healing_response.old_data_dir.is_empty());
+    assert_eq!(healing.data.find(FIRST), Some(b"inline payload".as_slice()));
+    assert_eq!(healing.data.find(DATA_DIR), Some(b"directory marker".as_slice()));
+}
+
+#[test]
+fn strict_unit_legacy_rename_maps_a_kind_not_raw_errno_not_found() {
+    let error: Error = std::io::Error::new(std::io::ErrorKind::NotFound, "missing source").into();
+    assert!(is(&rename_legacy_err(error, "old", "new"), StorageError::FileNotFound));
+}
+
+#[test]
+fn strict_unit_disk_format_uses_the_first_matching_position_in_the_recorded_layout() {
+    use crate::format_identity::disk_format_index_of;
+
+    let format = parse_format_file(br#"{
+        "version":"1", "format":"xl",
+        "xl":{"version":"3", "this":"disk-d", "distributionAlgo":"SIPMOD+PARITY",
+              "sets":[["disk-a","disk-b"],["disk-c","disk-d"],["disk-d"]]}
+    }"#).unwrap();
+
+    assert!(!format.legacy());
+    assert_eq!(disk_format_index_of(&format, &format.erasure.this).unwrap(), (1, 1));
+    assert_eq!(disk_format_index_of(&format, "disk-a").unwrap(), (0, 0));
+    let absent = disk_format_index_of(&format, "disk-z").unwrap_err();
+    assert_eq!(absent.to_string(), "DriveID: disk-z not found");
+}
+
+#[test]
+fn strict_unit_disk_format_rejects_empty_offline_and_out_of_layout_drive_ids() {
+    use crate::format_identity::{disk_format_index_of, DiskFormat, OFFLINE_DISK_UUID};
+
+    let format = parse_format_file(br#"{"xl":{"sets":[["disk-a"],["disk-b","extra"]]}}"#).unwrap();
+    let empty = disk_format_index_of(&format, "").unwrap_err();
+    assert!(is(&empty, StorageError::DiskNotFound));
+    let offline = disk_format_index_of(&format, OFFLINE_DISK_UUID).unwrap_err();
+    assert_eq!(offline.to_string(), format!("DriveID: {OFFLINE_DISK_UUID} is offline"));
+    assert_eq!(disk_format_index_of(&format, "disk-b").unwrap(), (1, 0));
+    assert_eq!(disk_format_index_of(&format, "extra").unwrap_err().to_string(), "DriveID: extra not found");
+    let without_layout = parse_format_file(br#"{"version":"1","format":"xl"}"#).unwrap();
+    assert_eq!(without_layout, DiskFormat::default());
+    assert_eq!(disk_format_index_of(&without_layout, "disk-a").unwrap_err().to_string(), "DriveID: disk-a not found");
+}
+
+#[test]
+fn strict_unit_storage_path_guards_enforce_component_length_and_reject_single_dot_paths() {
+    use crate::cmd::xl_storage::format_xl::{check_path_length, is_valid_volname};
+
+    for path in [".", "..", "/"] {
+        assert!(is(&check_path_length(path).unwrap_err(), StorageError::FileAccessDenied), "{path}");
+    }
+    let at_limit = "é".repeat(255);
+    assert!(check_path_length(&format!("{at_limit}/{at_limit}")).is_ok());
+    let too_long = format!("bucket/{at_limit}x/object");
+    assert!(is(&check_path_length(&too_long).unwrap_err(), StorageError::FileNameTooLong));
+    assert!(!is_valid_volname("ab"));
+    assert!(is_valid_volname("abc"));
+}
+
+#[test]
+fn strict_unit_empty_drive_path_is_rejected_before_resolving_it() {
+    use crate::cmd::xl_storage::format_xl::get_valid_path;
+    use s3lite_types::domain::types::typed_errors::RequestError;
+
+    let host = PlainHost { bus: s3lite_kernel::domain::kernel::pubsub::new(8), os: OsMetrics::default() };
+    let error = get_valid_path(&host, "").unwrap_err();
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument));
+}
+
+#[test]
+fn strict_unit_inline_cleanup_finds_only_unreferenced_keys_and_surfaces_invalid_format() {
+    use crate::cmd::xl_storage::error_glob::{abandoned_base_dir, stale_inline_entries};
+    use s3lite_types::cmd::XlMetaInlineData;
+
+    let mut meta = XlMetaV2::default();
+    assert!(stale_inline_entries(&meta, &[]).unwrap().is_empty());
+    for key in ["referenced", "stale-a", "stale-b"] {
+        meta.data.replace(key, key.as_bytes());
+    }
+    let wanted = ["referenced".to_owned(), "absent".to_owned(), "referenced".to_owned()];
+    let mut stale = stale_inline_entries(&meta, &wanted).unwrap();
+    stale.sort();
+    assert_eq!(stale, ["stale-a", "stale-b"]);
+    assert_eq!(meta.data.find("stale-a"), Some(b"stale-a".as_slice()));
+    assert_eq!(abandoned_base_dir("/drive/bucket", "prefix/object"), "/drive/bucket/prefix/object/");
+
+    meta.data = XlMetaInlineData(vec![0xff, 0x80]);
+    let error = stale_inline_entries(&meta, &wanted).unwrap_err();
+    assert_eq!(error.to_string(), "xlMetaInlineData: unknown version");
+}
+
+#[test]
+fn strict_unit_metadata_removal_ignores_missing_objects_and_propagates_missing_restore_expiry() {
+    const VERSION: &str = "11111111-1111-4111-8111-111111111111";
+    const DATA_DIR: &str = "22222222-2222-4222-8222-222222222222";
+    let mut meta = XlMetaV2::default();
+    let version = strict_unit_version(VERSION, DATA_DIR, 1_000);
+    assert_eq!(XlStorage::remove_version_from_meta(&mut meta, &version).unwrap(), None);
+
+    let mut expiry = version.clone();
+    expiry.expire_restored = true;
+    expiry.deleted = true;
+    let error = XlStorage::remove_version_from_meta(&mut meta, &expiry).unwrap_err();
+    assert!(is(&error, StorageError::FileVersionNotFound));
+    assert!(meta.versions.is_empty());
+
+    meta.add_version(version.clone()).unwrap();
+    assert_eq!(XlStorage::remove_version_from_meta(&mut meta, &version).unwrap().as_deref(), Some(DATA_DIR));
+    assert!(meta.versions.is_empty());
+}
+
+#[test]
+fn strict_unit_inline_removal_clears_version_and_legacy_directory_keys() {
+    use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+
+    let mut meta = XlMetaV2::default();
+    for key in [NULL_VERSION_ID, "explicit-version", "null-dir", "explicit-dir", "unrelated"] {
+        meta.data.replace(key, key.as_bytes());
+    }
+    XlStorage::drop_inline_data(&mut meta, &FileInfo::default(), "null-dir");
+    assert!(meta.data.find(NULL_VERSION_ID).is_none());
+    assert!(meta.data.find("null-dir").is_none());
+    assert_eq!(meta.data.find("explicit-dir"), Some(b"explicit-dir".as_slice()));
+
+    let explicit = FileInfo { version_id: "explicit-version".to_owned(), ..Default::default() };
+    XlStorage::drop_inline_data(&mut meta, &explicit, "explicit-dir");
+    assert!(meta.data.find("explicit-version").is_none());
+    assert!(meta.data.find("explicit-dir").is_none());
+    assert_eq!(meta.data.find("unrelated"), Some(b"unrelated".as_slice()));
+}
+
+#[test]
+fn strict_unit_renamed_null_version_tracks_old_tier_content_only_for_an_overwrite() {
+    use crate::cmd::xl_storage::error_glob::add_renamed_version;
+    use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+
+    const OLD_DIR: &str = "22222222-2222-4222-8222-222222222222";
+    const NEW_DIR: &str = "33333333-3333-4333-8333-333333333333";
+    const FREE_VERSION: &str = "44444444-4444-4444-8444-444444444444";
+    const EXPLICIT: &str = "55555555-5555-4555-8555-555555555555";
+    let mut old = strict_unit_version("", OLD_DIR, 1_000);
+    old.transition_status = "complete".to_owned();
+    old.transition_tier = "COLD".to_owned();
+    old.transitioned_obj_name = "remote/object".to_owned();
+    old.transition_version_id = "remote-version".to_owned();
+    let mut base = XlMetaV2::default();
+    base.add_version(old).unwrap();
+
+    let mut replacement = strict_unit_version("", NEW_DIR, 2_000);
+    replacement.set_tier_free_version_id(FREE_VERSION);
+    let mut overwritten = base.clone();
+    add_renamed_version(&mut overwritten, &replacement, false, &mut RenameDataResp::default()).unwrap();
+    let (_, current) = overwritten.find_version_str(NULL_VERSION_ID).unwrap();
+    assert_eq!(current.get_data_dir(), NEW_DIR);
+    let (_, marker) = overwritten.find_version_str(FREE_VERSION).unwrap();
+    let marker_info = marker.to_file_info("bucket", "object", false).unwrap();
+    assert!(marker_info.tier_free_version());
+    assert_eq!(marker_info.transition_tier, "COLD");
+    assert_eq!(marker_info.transitioned_obj_name, "remote/object");
+    assert_eq!(marker_info.transition_version_id, "remote-version");
+
+    let mut restored = base.clone();
+    let mut restore = replacement.clone();
+    restore.metadata.insert(
+        "x-amz-restore".to_owned(),
+        r#"ongoing-request="false", expiry-date="Wed, 01 Jan 2031 00:00:00 GMT""#.to_owned(),
+    );
+    assert!(restore.is_restore_obj_req());
+    add_renamed_version(&mut restored, &restore, false, &mut RenameDataResp::default()).unwrap();
+    assert!(is(&restored.find_version_str(FREE_VERSION).unwrap_err(), StorageError::FileVersionNotFound));
+
+    let mut healed = base.clone();
+    let mut heal = replacement.clone();
+    heal.set_healing();
+    let mut response = RenameDataResp::default();
+    add_renamed_version(&mut healed, &heal, true, &mut response).unwrap();
+    assert!(response.old_data_dir.is_empty());
+    assert!(is(&healed.find_version_str(FREE_VERSION).unwrap_err(), StorageError::FileVersionNotFound));
+
+    replacement.version_id = EXPLICIT.to_owned();
+    add_renamed_version(&mut base, &replacement, false, &mut RenameDataResp::default()).unwrap();
+    assert_eq!(base.find_version_str(EXPLICIT).unwrap().1.get_data_dir(), NEW_DIR);
+    assert_eq!(base.find_version_str(NULL_VERSION_ID).unwrap().1.get_data_dir(), OLD_DIR);
+    assert!(is(&base.find_version_str(FREE_VERSION).unwrap_err(), StorageError::FileVersionNotFound));
+}
+
 struct PlainHost {
     bus: crate::host::TraceBus,
     os: OsMetrics,
@@ -232,4 +570,12 @@ async fn the_direct_io_probe_is_skipped_on_the_file_system_that_is_known_to_supp
     storage.check_o_direct_disk_support("XFS").unwrap();
     assert_eq!(writable_checks(), before, "no probe file was written");
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn strict_unit_get_disk_info_rejects_a_nul_path_before_filesystem_access() {
+    let host = PlainHost { bus: s3lite_kernel::domain::kernel::pubsub::new(8), os: OsMetrics::default() };
+    let error = crate::cmd::xl_storage::err_error::get_disk_info(&host, "invalid\0path").unwrap_err();
+    let io_error = s3lite_errkit::find::<_, std::io::Error>(&error).expect("the OS path conversion rejects NUL");
+    assert_eq!(io_error.kind(), std::io::ErrorKind::InvalidInput);
 }
