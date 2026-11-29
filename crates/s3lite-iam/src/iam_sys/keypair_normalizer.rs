@@ -1,19 +1,21 @@
 use crate::prelude::*;
 use crate::internal::config::identity::ldap::Config as LdapConfig;
+use crate::iam_sys::iam_sys_get_normalize::LdapImportPort;
 use crate::pkg::ldap;
 use crate::admin_types;
 use std::collections::HashMap;
 
 // Validates and normalizes the parent and the groups of the access key pairs of LDAP users against the directory.
-pub(super) struct KeypairNormalizer<'a> {
+pub(super) struct KeypairNormalizer<'a, Connection> {
+    pub(super) port: &'a LdapImportPort<Connection>,
     pub(super) ldap_config: &'a LdapConfig,
-    pub(super) connection: ldap::Conn,
+    pub(super) connection: Connection,
     pub(super) collected_errors: Vec<Error>,
     pub(super) skipped_access_keys: Vec<String>,
     pub(super) updated_requests: HashMap<String, admin_types::SRSvcAccCreate>,
 }
 
-impl KeypairNormalizer<'_> {
+impl<Connection> KeypairNormalizer<'_, Connection> {
     pub(super) fn normalize(&mut self, access_key: &str, create_request: &admin_types::SRSvcAccCreate) {
         let parent = &create_request.parent;
         if ldap::normalize_dn(parent).is_err() {
@@ -23,7 +25,8 @@ impl KeypairNormalizer<'_> {
 
         // For the parent value, we require that the parent exists in the LDAP
         // server and is under a configured base DN.
-        let (validated_parent, is_under_base_dn) = match self.ldap_config.get_validated_user_dn(&mut self.connection, parent) {
+        let lookup = self.port.lookup_user(self.ldap_config, &mut self.connection, parent);
+        let (validated_parent, is_under_base_dn) = match lookup {
             Ok(validated) => validated,
             Err(error) => {
                 self.collected_errors.push(anyhow!("could not validate parent exists in LDAP directory: {error}"));
@@ -55,7 +58,7 @@ impl KeypairNormalizer<'_> {
         for group in groups.iter() {
             // For a group, we store the normalized DN even if it not under a
             // configured base DN.
-            let validated_group = match self.ldap_config.get_validated_group_dn(Some(&mut self.connection), group) {
+            let validated_group = match self.port.lookup_group(self.ldap_config, &mut self.connection, group) {
                 Ok((validated_group, _)) => validated_group,
                 Err(error) => {
                     self.collected_errors.push(anyhow!("could not validate group exists in LDAP directory: {error}"));

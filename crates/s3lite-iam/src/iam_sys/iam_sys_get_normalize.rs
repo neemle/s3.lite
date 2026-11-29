@@ -12,6 +12,39 @@ use crate::iam_sys::iam_sys::IAMSys;
 use crate::iam_sys::service_account::{join_errors, log_peer_failures, zero_time};
 use crate::iam_sys::keypair_normalizer::KeypairNormalizer;
 use crate::iam_sys::mapping_import::MappingImport;
+use crate::internal::config::identity::ldap::Config as LdapConfig;
+
+type DnLookup = Result<(Option<ldap::DNSearchResult>, bool)>;
+
+pub(super) struct LdapImportPort<Connection> {
+    open: fn(&ldap::Config) -> Result<Connection>,
+    bind: fn(&ldap::Config, &mut Connection) -> Result<()>,
+    user: fn(&LdapConfig, &mut Connection, &str) -> DnLookup,
+    group: fn(&LdapConfig, Option<&mut Connection>, &str) -> DnLookup,
+}
+
+const LIVE_LDAP_IMPORT: LdapImportPort<ldap::Conn> = LdapImportPort {
+    open: ldap::Config::open_connection,
+    bind: ldap::Config::lookup_bind,
+    user: LdapConfig::get_validated_user_dn,
+    group: LdapConfig::get_validated_group_dn,
+};
+
+impl<Connection> LdapImportPort<Connection> {
+    fn open_bound(&self, config: &LdapConfig) -> Result<Connection> {
+        let mut connection = (self.open)(&config.ldap)?;
+        (self.bind)(&config.ldap, &mut connection)?;
+        Ok(connection)
+    }
+
+    pub(super) fn lookup_user(&self, config: &LdapConfig, connection: &mut Connection, dn: &str) -> DnLookup {
+        (self.user)(config, connection, dn)
+    }
+
+    pub(super) fn lookup_group(&self, config: &LdapConfig, connection: &mut Connection, dn: &str) -> DnLookup {
+        (self.group)(config, Some(connection), dn)
+    }
+}
 
 impl IAMSys {
     // The LDAP user name and actual DN a credential's session token carries; None when the token or the names are missing.
@@ -41,20 +74,29 @@ impl IAMSys {
     // NormalizeLDAPAccessKeypairs - normalize the access key pairs (service
     // accounts) for LDAP users. This normalizes the parent user and the group names
     // whenever the parent user parses validly as a DN.
-    pub async fn normalize_ldap_access_keypairs(&self, _ctx: &Ctx, access_key_map: &mut HashMap<String, admin_types::SRSvcAccCreate>) -> (Vec<String>, Option<Error>) {
+    pub async fn normalize_ldap_access_keypairs(
+        &self,
+        _ctx: &Ctx,
+        access_key_map: &mut HashMap<String, admin_types::SRSvcAccCreate>,
+    ) -> (Vec<String>, Option<Error>) {
+        self.normalize_ldap_access_keypairs_with(&LIVE_LDAP_IMPORT, access_key_map)
+    }
+
+    fn normalize_ldap_access_keypairs_with<Connection>(
+        &self,
+        port: &LdapImportPort<Connection>,
+        access_key_map: &mut HashMap<String, admin_types::SRSvcAccCreate>,
+    ) -> (Vec<String>, Option<Error>) {
         let ldap_config = self.ldap_config.read();
-        let mut connection = match ldap_config.ldap.open_connection() {
+        let connection = match port.open_bound(&ldap_config) {
             Ok(connection) => connection,
             Err(error) => return (Vec::new(), Some(error)),
         };
-        let _connection_guard = scopeguard::guard((), |_| {}); // defer conn.Close() (closed on drop)
 
-        // Bind to the lookup user account
-        if let Err(error) = ldap_config.ldap.lookup_bind(&mut connection) {
-            return (Vec::new(), Some(error));
-        }
-
-        let mut normalizer = KeypairNormalizer { ldap_config: &ldap_config, connection, collected_errors: Vec::new(), skipped_access_keys: Vec::new(), updated_requests: HashMap::new() };
+        let mut normalizer = KeypairNormalizer {
+            port, ldap_config: &ldap_config, connection, collected_errors: Vec::new(),
+            skipped_access_keys: Vec::new(), updated_requests: HashMap::new(),
+        };
         for (access_key, create_request) in access_key_map.iter() {
             normalizer.normalize(access_key, create_request);
         }
@@ -62,7 +104,8 @@ impl IAMSys {
 
         // if there are any errors, return a collected error.
         if !collected_errors.is_empty() {
-            return (skipped_access_keys, Some(anyhow!("errors validating LDAP DN: {}", join_errors(&collected_errors))));
+            let error = anyhow!("errors validating LDAP DN: {}", join_errors(&collected_errors));
+            return (skipped_access_keys, Some(error));
         }
 
         // Replace the map values with the updated ones
@@ -92,7 +135,17 @@ impl IAMSys {
     pub async fn normalize_ldap_mapping_import(&self, ctx: &Ctx, is_group: bool,
         policy_map: &mut HashMap<String, MappedPolicy>,
     ) -> Result<Vec<String>> {
-        let (normalized_dn_keys_map, skipped) = self.collect_normalized_dn_keys(is_group, policy_map)?;
+        self.normalize_ldap_mapping_import_with(&LIVE_LDAP_IMPORT, ctx, is_group, policy_map).await
+    }
+
+    async fn normalize_ldap_mapping_import_with<Connection>(
+        &self,
+        port: &LdapImportPort<Connection>,
+        ctx: &Ctx,
+        is_group: bool,
+        policy_map: &mut HashMap<String, MappedPolicy>,
+    ) -> Result<Vec<String>> {
+        let (normalized_dn_keys_map, skipped) = self.collect_normalized_dn_keys(port, is_group, policy_map)?;
 
         let stored_keys = self.get_stored_ldap_policy_mapping_keys(ctx, is_group).await;
         let mut import = MappingImport { iam: self, ctx, is_group, stored_keys, policy_map };
@@ -104,17 +157,19 @@ impl IAMSys {
 
     // Maps each key that corresponds to an LDAP DN and exists in the LDAP server to the keys it normalizes from, plus
     // the keys that are DNs but are not valid entries under a base DN.
-    pub(super) fn collect_normalized_dn_keys(&self, is_group: bool, policy_map: &HashMap<String, MappedPolicy>) -> Result<(HashMap<String, Vec<String>>, Vec<String>)> {
+    fn collect_normalized_dn_keys<Connection>(
+        &self,
+        port: &LdapImportPort<Connection>,
+        is_group: bool,
+        policy_map: &HashMap<String, MappedPolicy>,
+    ) -> Result<(HashMap<String, Vec<String>>, Vec<String>)> {
         // map of normalized DN keys to original keys.
         let mut normalized_dn_keys_map: HashMap<String, Vec<String>> = HashMap::new();
-        let mut collected_errors: Vec<Error> = Vec::new();
+        let mut errors: Vec<Error> = Vec::new();
         let mut skipped: Vec<String> = Vec::new();
         let ldap_config = self.ldap_config.read();
-        let mut connection = ldap_config.ldap.open_connection()?;
-        // defer conn.Close() (closed on drop)
-
-        // Bind to the lookup user account
-        ldap_config.ldap.lookup_bind(&mut connection)?;
+        let mut connection = port.open_bound(&ldap_config)?;
+        let lookup = if is_group { LdapImportPort::lookup_group } else { LdapImportPort::lookup_user };
 
         // We map keys that correspond to LDAP DNs and validate that they exist in
         // the LDAP server.
@@ -123,18 +178,19 @@ impl IAMSys {
                 // not a valid DN, ignore.
                 continue;
             }
-            let validated = if is_group { ldap_config.get_validated_group_dn(Some(&mut connection), key) } else { ldap_config.get_validated_user_dn(&mut connection, key) };
-            match validated {
-                Err(error) => collected_errors.push(anyhow!("could not validate `{key}` exists in LDAP directory: {error}")),
-                Ok((Some(validated_dn), true)) if &validated_dn.norm_dn != key => normalized_dn_keys_map.entry(validated_dn.norm_dn).or_default().push(key.clone()),
+            match lookup(port, &ldap_config, &mut connection, key) {
+                Err(error) => errors.push(anyhow!("could not validate `{key}` exists in LDAP directory: {error}")),
+                Ok((Some(validated_dn), true)) if &validated_dn.norm_dn != key => {
+                    normalized_dn_keys_map.entry(validated_dn.norm_dn).or_default().push(key.clone());
+                }
                 Ok((Some(_), true)) => {}
                 Ok(_) => skipped.push(key.clone()),
             }
         }
 
         // if there are any errors, return a collected error.
-        if !collected_errors.is_empty() {
-            return Err(anyhow!("errors validating LDAP DN: {}", join_errors(&collected_errors)));
+        if !errors.is_empty() {
+            return Err(anyhow!("errors validating LDAP DN: {}", join_errors(&errors)));
         }
         Ok((normalized_dn_keys_map, skipped))
     }
