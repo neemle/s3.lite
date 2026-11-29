@@ -12,6 +12,7 @@ use s3lite_idp::internal::config::policy::opa;
 use crate::cmd::{
     AppState, cfg_http_client, drain_resp_fn, global_root_ca_ders,
 };
+use std::future::Future;
 use std::sync::Arc;
 use s3lite_types::domain::types::PeerError;
 use anyhow::Result;
@@ -100,7 +101,11 @@ pub(super) async fn validate_identity_plugin(&self) -> Result<()> {
     }
 
 pub(super) async fn validate_policy(&self) -> Result<()> {
-        let plugin_args = polplugin::lookup_config(self.config, drain_resp_fn()).await?;
+        self.validate_policy_with(polplugin::lookup_config(self.config, drain_resp_fn())).await
+    }
+
+    async fn validate_policy_with(&self, lookup: impl Future<Output = Result<polplugin::Args>>) -> Result<()> {
+        let plugin_args = lookup.await?;
         if plugin_args.url.is_none() {
             // Check if legacy opa is configured.
             opa::lookup_config(self.defaults(config::POLICY_OPA_SUB_SYS), cfg_http_client(self.app.host_ports()), drain_resp_fn()).await?;
