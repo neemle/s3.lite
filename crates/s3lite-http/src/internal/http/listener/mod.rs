@@ -11,6 +11,7 @@ mod idle_conn;
 mod accepted_conn;
 mod accept_result;
 mod http_listener;
+mod listener_factory;
 mod tcp_options;
 
 pub(crate) use raw_conn::RawConn;
@@ -23,5 +24,6 @@ pub use idle_conn::IdleConn;
 pub use accepted_conn::AcceptedConn;
 pub(crate) use accept_result::AcceptResult;
 pub use http_listener::HttpListener;
+pub use listener_factory::{ListenerFactory, TcpListenerFactory};
 pub use tcp_options::TCPOptions;
 

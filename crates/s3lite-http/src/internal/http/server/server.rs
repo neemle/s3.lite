@@ -1,5 +1,5 @@
 use crate::internal::http::front::FrontService;
-use crate::internal::http::listener::{HttpListener, TCPOptions, new_http_listener};
+use crate::internal::http::listener::{HttpListener, ListenerFactory, TCPOptions, TcpListenerFactory};
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
@@ -38,12 +38,25 @@ impl Server {
 
 // Init - init HTTP server
     pub async fn initialize(&self, listen_ctx: &Ctx, listen_err_callback: impl Fn(&str, &Error) + Sync) -> Result<ServeFn> {
-        // one instance of the body, whatever the callback is
-        self.bind_and_prepare(listen_ctx, &listen_err_callback).await
+        self.initialize_with_listener(listen_ctx, listen_err_callback, &TcpListenerFactory).await
     }
 
-    async fn bind_and_prepare(&self, listen_ctx: &Ctx, listen_err_callback: &(dyn Fn(&str, &Error) + Sync)) -> Result<ServeFn> {
-        let listen_ctx: tokio_util::sync::CancellationToken = listen_ctx.to_token();
+    pub async fn initialize_with_listener(
+        &self,
+        listen_ctx: &Ctx,
+        listen_err_callback: impl Fn(&str, &Error) + Sync,
+        factory: &dyn ListenerFactory,
+    ) -> Result<ServeFn> {
+        // one instance of the body, whatever the callback is
+        self.bind_and_prepare(listen_ctx, &listen_err_callback, factory).await
+    }
+
+    async fn bind_and_prepare(
+        &self,
+        listen_ctx: &Ctx,
+        listen_err_callback: &(dyn Fn(&str, &Error) + Sync),
+        factory: &dyn ListenerFactory,
+    ) -> Result<ServeFn> {
         // Take a copy of server fields.
         let (tls_config, user_conn_state): (Option<ServerTlsConfig>, Option<ConnStateFn>) = {
             let guard = self.http_server.lock();
@@ -51,7 +64,7 @@ impl Server {
         };
 
         // Create new HTTP listener.
-        let (listener, listen_errs) = new_http_listener(listen_ctx, &self.addrs, self.tcp_options.clone()).await;
+        let (listener, listen_errs) = factory.listen(listen_ctx, &self.addrs, self.tcp_options.clone()).await;
         self.report_listen_errors(&listen_errs, listen_err_callback)?;
         let listener = listener.unwrap();
         self.open_gate(&listener);

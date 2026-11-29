@@ -3,20 +3,20 @@
  "crate": "s3lite-http",
  "gate": 100,
  "lines": {
-  "covered": 2920,
-  "total": 2920,
+  "covered": 2935,
+  "total": 2935,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 568,
-  "total": 568,
+  "covered": 571,
+  "total": 571,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 3773,
-  "total": 3773,
+  "covered": 3782,
+  "total": 3782,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -117,6 +117,12 @@
    "regions": [32, 32],
    "branches": [6, 6]
   },
+  "crates/s3lite-http/src/internal/http/listener/listener_factory.rs": {
+   "lines": [2, 2],
+   "functions": [1, 1],
+   "regions": [2, 2],
+   "branches": [0, 0]
+  },
   "crates/s3lite-http/src/internal/http/listener/raw_listen.rs": {
    "lines": [87, 87],
    "functions": [18, 18],
@@ -184,9 +190,9 @@
    "branches": [10, 10]
   },
   "crates/s3lite-http/src/internal/http/server/server.rs": {
-   "lines": [114, 114],
-   "functions": [23, 23],
-   "regions": [128, 128],
+   "lines": [127, 127],
+   "functions": [25, 25],
+   "regions": [135, 135],
    "branches": [8, 8]
   },
   "crates/s3lite-http/src/internal/http/server/server_serve.rs": {
@@ -403,7 +409,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 23,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only with branches)",
+ "mode": "pkg",
+ "measured": "2026-11-29"
 }
