@@ -3,26 +3,26 @@
  "crate": "s3lite-bucket-rules",
  "gate": 100,
  "lines": {
-  "covered": 3272,
-  "total": 3272,
+  "covered": 3281,
+  "total": 3281,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 506,
-  "total": 506,
+  "covered": 505,
+  "total": 505,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 3966,
-  "total": 3966,
+  "covered": 3977,
+  "total": 3977,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 1008,
-  "total": 1008,
+  "covered": 1010,
+  "total": 1010,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -310,10 +310,10 @@
    "branches": [54, 54]
   },
   "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/ntp_clock.rs": {
-   "lines": [67, 67],
-   "functions": [12, 12],
-   "regions": [106, 106],
-   "branches": [16, 16]
+   "lines": [76, 76],
+   "functions": [11, 11],
+   "regions": [117, 117],
+   "branches": [18, 18]
   },
   "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/object_legal_hold.rs": {
    "lines": [28, 28],
@@ -427,7 +427,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p s3lite-bucket-rules --lib (Rust 1.100.0, unit tests only)",
+ "mode": "pkg",
+ "measured": "2026-11-29"
 }

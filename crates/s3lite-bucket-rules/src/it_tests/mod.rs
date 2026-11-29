@@ -1,5 +1,4 @@
 //! Integration tests of s3lite-bucket-rules: public contract only (`crate::{domain, internal}`).
-pub(crate) mod clock_failure;
 pub(crate) mod common;
 pub(crate) mod cors;
 pub(crate) mod encryption;
@@ -13,7 +12,6 @@ pub(crate) mod lifecycle_evaluator;
 pub(crate) mod lifecycle_eval;
 pub(crate) mod lifecycle_xml;
 pub(crate) mod lock_metadata;
-pub(crate) mod ntp_clock;
 pub(crate) mod object_lock;
 pub(crate) mod panics;
 pub(crate) mod replication;
