@@ -32,8 +32,17 @@ pub(super) async fn in_order(stages: Vec<Stage<'_>>) -> BootResult<()> {
 
 /// Stages S1-S14: everything up to and including the HTTP listener (the object layer does not exist yet).
 pub(crate) async fn build(app: App, server: &StartArgs, handles: &RootHandles) -> BootResult<AppRunner> {
+    build_with_listener(app, server, handles, &xhttp::TcpListenerFactory).await
+}
+
+pub(super) async fn build_with_listener(
+    app: App,
+    server: &StartArgs,
+    handles: &RootHandles,
+    factory: &'static dyn xhttp::ListenerFactory,
+) -> BootResult<AppRunner> {
     let env_bootstrap = RefCell::new(None);
-    in_order(vec![Box::pin(boot_configuration(app, server, handles, &env_bootstrap)), Box::pin(boot_listener(app))]).await?;
+    in_order(vec![Box::pin(boot_configuration(app, server, handles, &env_bootstrap)), Box::pin(boot_listener(app, factory))]).await?;
     Ok(AppRunner { app, warnings: BootWarnings::default(), env_bootstrap: env_bootstrap.into_inner() })
 }
 
@@ -55,13 +64,13 @@ pub(super) async fn boot_configuration(app: App, server: &StartArgs, handles: &R
 }
 
 /// Stages S8-S14: the subsystems, the host, the grids and the HTTP listener.
-async fn boot_listener(app: App) -> BootResult<()> {
+async fn boot_listener(app: App, factory: &'static dyn xhttp::ListenerFactory) -> BootResult<()> {
     in_order(vec![
         Box::pin(init_subsystems(app)),
         Box::pin(async { check_tls_consistency(app) }),
         Box::pin(prepare_host(app)),
         Box::pin(init_grids(app)),
-        Box::pin(configure_server(app)),
+        Box::pin(configure_server(app, factory)),
         Box::pin(verify_system_config(app)),
     ])
     .await
@@ -214,7 +223,7 @@ pub(super) fn console_surface_for(console_dir: &str) -> Option<xhttp::Surface> {
 }
 
 /// S12: the router, the grid start gates and the HTTP(S) listener.
-async fn configure_server(app: App) -> BootResult<()> {
+async fn configure_server(app: App, factory: &'static dyn xhttp::ListenerFactory) -> BootResult<()> {
     bootstrap_trace(app, "configureServer", async {
         let get_cert: Option<certs::GetCertificateFunc> = app.cells.rt.tls_certs.read().clone().map(|tls_certs| tls_certs.get_certificate());
         // The surfaces first: they register the internode handlers on the grids before the grids start.
@@ -231,10 +240,10 @@ async fn configure_server(app: App) -> BootResult<()> {
         app.infra.lock_grid_start.cancel(); // close(globalLockGridStart)
 
         let http_server = Arc::new(new_http_server(app, surfaces, get_cert, true));
-        tokio::spawn(serve_http(app, http_server.clone()));
+        tokio::spawn(serve_http(app, http_server.clone(), factory));
         set_http_server(&app.infra, &app.life, Some(http_server));
         if let Some(admin_server) = admin_server {
-            tokio::spawn(serve_http(app, admin_server));
+            tokio::spawn(serve_http(app, admin_server, factory));
         }
         Ok(())
     }).await

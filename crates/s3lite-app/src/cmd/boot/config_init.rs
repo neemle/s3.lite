@@ -40,8 +40,8 @@ pub(super) fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert:
 }
 
 /// Serves until the listener ends; a listener error is sent to the signal handler, which shuts the process down.
-pub(super) async fn serve_http(app: App, http_server: Arc<xhttp::Server>) {
-    serve_http_with_listener(app, &http_server, &xhttp::TcpListenerFactory).await;
+pub(super) async fn serve_http(app: App, http_server: Arc<xhttp::Server>, factory: &'static dyn xhttp::ListenerFactory) {
+    serve_http_with_listener(app, &http_server, factory).await;
 }
 
 pub(super) async fn serve_http_with_listener(
