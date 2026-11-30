@@ -1,0 +1,144 @@
+﻿//! The paging limits of ListParts, the sizes and ETags of the parts and the shaping of both listings.
+use super::*;
+use s3lite_time::Timestamp;
+use s3s::dto::ETag;
+use std::time::{Duration, SystemTime};
+
+fn epoch(secs: u64) -> s3s::dto::Timestamp {
+    s3s::dto::Timestamp::from(SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
+}
+
+fn asked(marker: Option<i32>, max: Option<i32>) -> ListPartsInput {
+    ListPartsInput { part_number_marker: marker, max_parts: max, ..Default::default() }
+}
+
+#[test]
+fn a_negative_part_marker_and_a_negative_limit_are_answered_with_their_own_errors() {
+    assert_eq!(parts_page(&asked(Some(-1), None)).unwrap_err().code(), from_code(ERR_INVALID_PART_NUMBER_MARKER).code());
+    assert_eq!(parts_page(&asked(None, Some(-1))).unwrap_err().code(), from_code(ERR_INVALID_MAX_PARTS).code());
+}
+
+#[test]
+fn an_unpaged_list_parts_request_pages_from_the_first_part_to_the_whole_page_limit() {
+    let page = parts_page(&asked(None, None)).expect("a request without markers is a valid request");
+    assert_eq!((page.part_number_marker, page.max_parts), (0, MAX_PARTS_LIST as i32));
+}
+
+#[test]
+fn the_marker_and_the_limit_of_the_request_reach_the_object_layer_unchanged() {
+    let page = parts_page(&asked(Some(7), Some(3))).expect("a paged request is a valid request");
+    assert_eq!((page.part_number_marker, page.max_parts), (7, 3));
+}
+
+#[test]
+fn the_parts_answer_names_the_upload_and_the_page_the_object_layer_returned() {
+    let info = ListPartsInfo {
+        bucket: "bucket".to_string(),
+        object: "key".to_string(),
+        upload_id: "upload-1".to_string(),
+        part_number_marker: 3,
+        next_part_number_marker: 5,
+        max_parts: 2,
+        is_truncated: true,
+        ..Default::default()
+    };
+    let out = parts_output(&info);
+    assert_eq!((out.bucket.as_deref(), out.key.as_deref(), out.upload_id.as_deref()), (Some("bucket"), Some("key"), Some("upload-1")));
+    assert_eq!((out.part_number_marker, out.next_part_number_marker, out.max_parts, out.is_truncated), (Some(3), Some(5), Some(2), Some(true)));
+    assert_eq!(out.storage_class.as_ref().map(|class| class.as_str()), Some(s3lite_services::cmd::GLOBAL_SRV_DEFAULT_STORAGE_CLASS), "the parts of an upload are listed under the storage class of the deployment");
+    assert_eq!(out.owner.expect("the answer names an owner").id.as_deref(), Some(GLOBAL_SRV_DEFAULT_OWNER_ID));
+    assert_eq!(out.initiator.expect("the answer names an initiator").id.as_deref(), Some(GLOBAL_SRV_DEFAULT_OWNER_ID));
+    assert_eq!(out.parts.expect("an empty page is still a page").len(), 0);
+    assert_eq!((out.checksum_algorithm.as_ref().map(|algorithm| algorithm.as_str()), out.checksum_type.as_ref().map(|kind| kind.as_str())), (None, None), "an upload with no checksum names none");
+}
+
+#[test]
+fn the_checksum_algorithm_and_type_of_the_upload_are_shown_when_the_upload_carries_them() {
+    let info = ListPartsInfo { checksum_algorithm: "CRC32C".to_string(), checksum_type: "composite".to_string(), ..Default::default() };
+    let out = parts_output(&info);
+    assert_eq!(out.checksum_algorithm.as_ref().map(|algorithm| algorithm.as_str()), Some("CRC32C"));
+    assert_eq!(out.checksum_type.as_ref().map(|kind| kind.as_str()), Some("composite"));
+}
+
+#[test]
+fn a_part_is_shown_with_the_quoted_etag_and_only_the_checksums_it_carries() {
+    let part = PartInfo {
+        part_number: 2,
+        e_tag: "\"5b3c2a8-3\"".to_string(),
+        size: 5_242_880,
+        checksum_crc32: "AAAA".to_string(),
+        checksum_sha256: "BBBB".to_string(),
+        last_modified: Timestamp::from_unix(1_700_000_000, 0).expect("an instant in range"),
+        ..Default::default()
+    };
+    let shown = part_of(&part);
+    assert_eq!(shown.part_number, Some(2));
+    assert_eq!(shown.e_tag, Some(ETag::Strong("5b3c2a8-3".to_string())), "the quotes of the stored ETag are not part of its value");
+    assert_eq!(shown.size, Some(5_242_880));
+    assert_eq!(shown.last_modified, Some(epoch(1_700_000_000)));
+    assert_eq!(shown.checksum_crc32.as_deref(), Some("AAAA"));
+    assert_eq!(shown.checksum_sha256.as_deref(), Some("BBBB"));
+    assert!(shown.checksum_crc32c.is_none() && shown.checksum_sha1.is_none() && shown.checksum_crc64nvme.is_none(), "an empty checksum is not answered as an empty string");
+}
+
+#[test]
+fn the_uploads_answer_keeps_the_markers_of_the_page_and_shows_the_names_as_they_were_stored() {
+    let info = ListMultipartsInfo {
+        prefix: "a/".to_string(),
+        key_marker: "a/b".to_string(),
+        next_key_marker: "a/c".to_string(),
+        upload_id_marker: "upload-1".to_string(),
+        next_upload_id_marker: "upload-2".to_string(),
+        max_uploads: 2,
+        is_truncated: true,
+        delimiter: "/".to_string(),
+        common_prefixes: vec!["a/".to_string()],
+        uploads: vec![MultipartInfo { upload_id: "upload-1".to_string(), object: "a/b".to_string(), initiated: Timestamp::from_unix(1_700_000_000, 0).expect("an instant in range"), ..Default::default() }],
+        ..Default::default()
+    };
+    let out = uploads_output("bucket", &info, "");
+    assert_eq!(out.bucket.as_deref(), Some("bucket"));
+    assert_eq!((out.prefix.as_deref(), out.key_marker.as_deref(), out.next_key_marker.as_deref()), (Some("a/"), Some("a/b"), Some("a/c")));
+    assert_eq!((out.upload_id_marker.as_deref(), out.next_upload_id_marker.as_deref()), (Some("upload-1"), Some("upload-2")));
+    assert_eq!((out.max_uploads, out.is_truncated), (Some(2), Some(true)));
+    assert_eq!(out.delimiter.as_deref(), Some("/"));
+    assert_eq!(out.encoding_type, None, "a listing that did not ask for an encoding names none");
+    assert_eq!(
+        out.common_prefixes.expect("the page has a common prefix").iter().filter_map(|group| group.prefix.clone()).collect::<Vec<String>>(),
+        vec!["a/".to_string()]
+    );
+    let shown = out.uploads.as_ref().expect("the page has an upload");
+    assert_eq!(shown.len(), 1);
+    assert_eq!((shown[0].key.as_deref(), shown[0].upload_id.as_deref()), (Some("a/b"), Some("upload-1")));
+    assert_eq!(shown[0].initiated, Some(epoch(1_700_000_000)));
+    assert_eq!(shown[0].owner.as_ref().expect("every upload has an owner").id.as_deref(), Some(GLOBAL_SRV_DEFAULT_OWNER_ID));
+}
+
+#[test]
+fn a_marker_the_object_layer_left_empty_is_not_answered_at_all() {
+    let out = uploads_output("bucket", &ListMultipartsInfo::default(), "");
+    assert_eq!(out.next_key_marker, None, "a truncated page names the next key marker, an untruncated one names nothing");
+    assert_eq!(out.next_upload_id_marker, None);
+    assert_eq!(out.delimiter, None, "a listing without a delimiter answers no delimiter");
+    assert_eq!(out.common_prefixes, None, "no common prefixes is no element rather than an empty one");
+    assert_eq!(out.uploads.expect("an empty page is still a page").len(), 0);
+    assert_eq!((out.prefix.as_deref(), out.key_marker.as_deref(), out.upload_id_marker.as_deref()), (Some(""), Some(""), Some("")), "the markers of the request are always shown, even when empty");
+}
+
+#[test]
+fn the_url_encoding_of_the_request_is_applied_to_every_name_the_answer_shows() {
+    let info = ListMultipartsInfo {
+        prefix: "a b/".to_string(),
+        key_marker: "a b/c".to_string(),
+        common_prefixes: vec!["a b/".to_string()],
+        uploads: vec![MultipartInfo { object: "a b/c".to_string(), ..Default::default() }],
+        ..Default::default()
+    };
+    let out = uploads_output("bucket", &info, "url");
+    assert_eq!(out.encoding_type.as_ref().map(|encoding| encoding.as_str()), Some("url"));
+    assert_eq!(out.prefix.as_deref(), Some("a+b/"));
+    assert_eq!(out.key_marker.as_deref(), Some("a+b/c"));
+    assert_eq!(out.common_prefixes.expect("the page has a common prefix")[0].prefix.as_deref(), Some("a+b/"));
+    assert_eq!(out.uploads.expect("the page has an upload")[0].key.as_deref(), Some("a+b/c"));
+}
+

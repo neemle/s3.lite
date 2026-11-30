@@ -76,3 +76,6 @@ fn set_if(w: &mut HeaderMap, name: &str, value: Option<String>) {
         xhttp::hdr::set(w, name, field_value);
     }
 }
+
+#[cfg(test)]
+mod tests;

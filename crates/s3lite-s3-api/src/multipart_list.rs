@@ -162,3 +162,6 @@ fn upload_of(upload: &MultipartInfo, enc: &dyn Fn(&str) -> String) -> MultipartU
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests;
