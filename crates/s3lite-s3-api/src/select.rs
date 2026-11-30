@@ -156,6 +156,19 @@ fn object_reader(rd: &Read, ctx: &Ctx, size: i64) -> ObjectReadSeekCloser {
     )
 }
 
+/// An evaluation error can return before the message writer task releases its output.
+pub(crate) async fn evaluate_with_sink(
+    engine: &mut S3Select,
+    sink: Arc<Mutex<s3select::ResponseSink>>,
+) -> anyhow::Result<()> {
+    let result = engine.evaluate(sink.clone()).await;
+    if result.is_err() {
+        // Release the response or restore spool immediately. The next write to the empty fixed buffer stops the writer.
+        *sink.lock() = Box::new(std::io::Cursor::new(Box::<[u8]>::default()));
+    }
+    result
+}
+
 /// Runs the evaluation on its own task: the frames the engine writes become the events of the response, the read lock is
 /// released at the end and an access event follows a completed result.
 fn evaluate(state: &'static AppState, mut engine: S3Select, held: Held, args: s3lite_services::cmd::EventArgs) -> SelectObjectContentEventStream {
@@ -167,7 +180,7 @@ fn evaluate(state: &'static AppState, mut engine: S3Select, held: Held, args: s3
             decoder: FrameDecoder::default(),
             completed: completed.clone(),
         });
-        let evaluated = engine.evaluate(Arc::new(Mutex::new(sink))).await;
+        let evaluated = evaluate_with_sink(&mut engine, Arc::new(Mutex::new(sink))).await;
         let _ = engine.close();
         drop(held);
         match evaluated {

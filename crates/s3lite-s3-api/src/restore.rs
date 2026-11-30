@@ -241,7 +241,7 @@ async fn rehydrate(job: &Job) -> anyhow::Result<()> {
 async fn select(job: &Job, parameters: &SelectParameters, destination: Destination) -> anyhow::Result<()> {
     let records = SelectRecords::new()?;
     let mut sel: s3select::S3Select = parameters.s3_select.open(Box::new(segment_reader(job)?))?;
-    let evaluated = sel.evaluate(records.sink()).await;
+    let evaluated = crate::select::evaluate_with_sink(&mut sel, records.sink()).await;
     let _ = sel.close();
     evaluated?;
     destination.store(records).await
