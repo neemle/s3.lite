@@ -7,4 +7,4 @@ mod iam;
 mod remote;
 
 pub(crate) use iam::{TestBatchPolicies, TestIam, state_with_batch_authz, state_with_policies};
-pub(crate) use remote::{Remote, Reply};
+pub(crate) use remote::{Asked, Remote, Reply};

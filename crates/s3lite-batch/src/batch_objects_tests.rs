@@ -77,6 +77,18 @@ pub(crate) struct BatchObjects {
     pub(crate) bad_infos: Mutex<HashSet<String>>,
     pub(crate) copies: Mutex<Vec<(String, ObjectInfo, ObjectOptions)>>,
     pub(crate) bad_copies: Mutex<HashSet<String>>,
+    // What a pull wrote into this cluster: the key and the options the write carried.
+    pub(crate) puts: Mutex<Vec<(String, ObjectOptions)>>,
+    // A write of a version that this cluster keeps under Object Lock.
+    pub(crate) locked_writes: Mutex<HashSet<String>>,
+    // The multipart uploads a pull started here, the parts it wrote, and what it completed or aborted.
+    pub(crate) uploads: Mutex<Vec<(String, String)>>,
+    pub(crate) parts: Mutex<Vec<(String, i32, Vec<u8>)>>,
+    pub(crate) completed: Mutex<Vec<(String, Vec<CompletePart>)>>,
+    pub(crate) aborted: Mutex<Vec<String>>,
+    pub(crate) abort_error: Mutex<bool>,
+    // The deletes of a key this store is asked for, with the options each one carried.
+    pub(crate) delete_options: Mutex<Vec<(String, String, ObjectOptions)>>,
 }
 
 impl BatchObjects {
@@ -281,11 +293,15 @@ impl ObjectLayer for BatchObjects {
         _ctx: &Ctx,
         object: ObjectRef<'_>,
         data: PutObjReader,
-        _options: ObjectOptions,
+        options: ObjectOptions,
     ) -> Result<ObjectInfo> {
         self.write_paths.lock().unwrap().push(object.object.to_owned());
+        self.puts.lock().unwrap().push((object.object.to_owned(), options));
         if self.bad_writes.lock().unwrap().contains(object.object) {
             return Err(anyhow::anyhow!("metadata write failed"));
+        }
+        if self.locked_writes.lock().unwrap().contains(object.object) {
+            return Err(s3lite_types::cmd::ObjectLocked { bucket: object.bucket.into(), object: object.object.into(), ..Default::default() }.into());
         }
         let mut bytes = Vec::new();
         let mut reader = data.reader.as_ref().expect("serialized object reader").as_ref();
@@ -306,6 +322,12 @@ impl ObjectLayer for BatchObjects {
     async fn delete_object(
         &self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions,
     ) -> Result<ObjectInfo> {
+        self.delete_options.lock().unwrap().push((bucket.into(), object.into(), options.clone()));
+        if options.replication_request {
+            // A pull writing the delete marker of a version: the marker hides whatever the
+            // key holds here; this store decides nothing else about it.
+            return Ok(ObjectInfo::default());
+        }
         if options.delete_all_versions || !options.version_id.is_empty() {
             self.version_deletes.lock().unwrap().push((bucket.into(), object.into(), options.version_id.clone(), options.delete_all_versions));
             if let Some(outcome) = &options.delete_all_result {
@@ -368,11 +390,12 @@ impl ObjectLayer for BatchObjects {
     async fn new_multipart_upload(
         &self,
         _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
+        bucket: &str,
+        object: &str,
         _options: ObjectOptions,
     ) -> Result<NewMultipartUploadResult> {
-        self.unused()
+        self.uploads.lock().unwrap().push((bucket.into(), object.into()));
+        Ok(NewMultipartUploadResult { upload_id: format!("upload-of-{object}"), ..Default::default() })
     }
 
     async fn copy_object_part(&self, _ctx: &Ctx, _spec: CopyPartSpec<'_>) -> Result<PartInfo> {
@@ -382,11 +405,15 @@ impl ObjectLayer for BatchObjects {
     async fn put_object_part(
         &self,
         _ctx: &Ctx,
-        _part: PartRef<'_>,
-        _data: PutObjReader,
+        part: PartRef<'_>,
+        data: PutObjReader,
         _options: ObjectOptions,
     ) -> Result<PartInfo> {
-        self.unused()
+        let mut bytes = Vec::new();
+        let mut reader = data.reader.as_ref().expect("serialized part reader").as_ref();
+        std::io::Read::read_to_end(&mut reader, &mut bytes)?;
+        self.parts.lock().unwrap().push((part.upload.upload_id.into(), part.part_id, bytes));
+        Ok(PartInfo { part_number: part.part_id, e_tag: format!("part-{}-etag", part.part_id), ..Default::default() })
     }
 
     async fn get_multipart_info(
@@ -408,18 +435,23 @@ impl ObjectLayer for BatchObjects {
         self.unused()
     }
 
-    async fn abort_multipart_upload(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _options: ObjectOptions) -> Result<()> {
-        self.unused()
+    async fn abort_multipart_upload(&self, _ctx: &Ctx, upload: UploadRef<'_>, _options: ObjectOptions) -> Result<()> {
+        self.aborted.lock().unwrap().push(upload.upload_id.into());
+        if *self.abort_error.lock().unwrap() {
+            return Err(anyhow::anyhow!("the store will not drop the upload"));
+        }
+        Ok(())
     }
 
     async fn complete_multipart_upload(
         &self,
         _ctx: &Ctx,
-        _upload: UploadRef<'_>,
-        _uploaded_parts: Vec<CompletePart>,
+        upload: UploadRef<'_>,
+        uploaded_parts: Vec<CompletePart>,
         _options: ObjectOptions,
     ) -> Result<ObjectInfo> {
-        self.unused()
+        self.completed.lock().unwrap().push((upload.upload_id.into(), uploaded_parts));
+        Ok(ObjectInfo::default())
     }
 
     fn get_disks(&self, _pool_idx: i32, _set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {

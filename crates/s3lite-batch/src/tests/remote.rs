@@ -49,6 +49,7 @@ pub(crate) struct Asked {
     pub(crate) uri: String,
     pub(crate) agent: String,
     pub(crate) authorization: String,
+    pub(crate) headers: Vec<(String, String)>,
     pub(crate) body: Vec<u8>,
 }
 
@@ -85,7 +86,7 @@ impl Remote {
 
     /// The requests this endpoint was given, in order.
     pub(crate) fn requests(&self) -> Vec<Asked> {
-        self.asked.lock().unwrap().iter().map(|asked| Asked { method: asked.method.clone(), uri: asked.uri.clone(), agent: asked.agent.clone(), authorization: asked.authorization.clone(), body: asked.body.clone() }).collect()
+        self.asked.lock().unwrap().iter().map(|asked| Asked { method: asked.method.clone(), uri: asked.uri.clone(), agent: asked.agent.clone(), authorization: asked.authorization.clone(), headers: asked.headers.clone(), body: asked.body.clone() }).collect()
     }
 }
 
@@ -96,9 +97,10 @@ impl RoundTripper for Remote {
         let uri = parts.uri.to_string();
         let method = parts.method.as_str().to_string();
         let header = |name: &str| parts.headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default().to_string();
+        let headers = parts.headers.iter().map(|(name, value)| (name.as_str().to_string(), value.to_str().ok().unwrap_or_default().to_string())).collect();
         let mut payload = Vec::new();
         body_reader(body).read_to_end(&mut payload).await.map_err(|error| anyhow::anyhow!("the remote double could not read the body it was sent: {error}"))?;
-        self.asked.lock().unwrap().push(Asked { method: method.clone(), uri: uri.clone(), agent: header("User-Agent"), authorization: header("Authorization"), body: payload });
+        self.asked.lock().unwrap().push(Asked { method: method.clone(), uri: uri.clone(), agent: header("User-Agent"), authorization: header("Authorization"), headers, body: payload });
         let reply = self.pick(&method, &uri);
         let mut builder = http::Response::builder().status(reply.status);
         for (name, value) in &reply.headers {
