@@ -35,7 +35,7 @@ use s3lite_ports::ports::object::ListUploadsArgs;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{LazyLock, Mutex};
 
 #[derive(Default)]
@@ -55,6 +55,15 @@ pub(crate) struct BatchObjects {
     pub(crate) walks: Mutex<Vec<(String, String)>>,
     pub(crate) deleted: Mutex<Vec<(String, String)>>,
     pub(crate) delete_error: Mutex<bool>,
+    // The version deletes and purges a batch expire run asked for: (bucket, object,
+    // the version ID it names, whether it was the purge of a whole key).
+    pub(crate) version_deletes: Mutex<Vec<(String, String, String, bool)>>,
+    // What the next version delete or purge answers instead of removing; "" removes it.
+    // The last answer repeats once the list is used up.
+    pub(crate) delete_answers: Mutex<VecDeque<String>>,
+    // What each purge of a key reports it removed: (versions, markers). The last entry
+    // repeats once the list is used up.
+    pub(crate) purge_removed: Mutex<VecDeque<(usize, usize)>>,
     pub(crate) buckets: Mutex<HashSet<String>>,
     pub(crate) bucket_error: Mutex<bool>,
     // The version a key rotation reads and writes back, and what the copy it asked for was.
@@ -68,6 +77,42 @@ pub(crate) struct BatchObjects {
 impl BatchObjects {
     fn unused(&self) -> ! {
         panic!("batch job code called an unrelated object-layer operation")
+    }
+
+    // The answer the store gives to the next version delete or purge.
+    fn next_answer(&self) -> String {
+        let mut answers = self.delete_answers.lock().unwrap();
+        match answers.len() {
+            0 => String::new(),
+            1 => answers[0].clone(),
+            _ => answers.pop_front().expect("more than one answer"),
+        }
+    }
+
+    // What the next purge of a key reports it removed.
+    fn next_removed(&self) -> (usize, usize) {
+        let mut removed = self.purge_removed.lock().unwrap();
+        match removed.len() {
+            0 => (0, 0),
+            1 => removed[0],
+            _ => removed.pop_front().expect("more than one entry"),
+        }
+    }
+
+    // What the store answers to a version delete or to a purge of a key: "" removes it,
+    // the rest are the failures a batch expire run has to tell apart.
+    fn answer_delete(&self, bucket: &str, object: &str, version_id: &str) -> Result<ObjectInfo> {
+        match self.next_answer().as_str() {
+            "" => Ok(ObjectInfo::default()),
+            "locked" => Err(s3lite_types::cmd::ObjectLocked { bucket: bucket.into(), object: object.into(), version_id: version_id.into(), ..Default::default() }.into()),
+            "version gone" => Err(s3lite_types::cmd::VersionNotFound { bucket: bucket.into(), object: object.into(), version_id: version_id.into(), ..Default::default() }.into()),
+            "object gone" => Err(s3lite_types::cmd::ObjectNotFound { bucket: bucket.into(), object: object.into(), ..Default::default() }.into()),
+            "transitioned" => Err(crate::DeleteAllError::DeleteAllTiered.into()),
+            "changed" => Err(crate::DeleteAllError::DeleteAllChanged.into()),
+            "budget" => Err(crate::DeleteAllError::DeleteAllBudget.into()),
+            "outage" => Err(crate::batch_unavailable("the meta volume is down", Some(anyhow::anyhow!("a drive is down"))).expect("an unavailable store")),
+            _ => Err(anyhow::anyhow!("the meta volume refused the delete")),
+        }
     }
 }
 
@@ -256,6 +301,17 @@ impl ObjectLayer for BatchObjects {
     async fn delete_object(
         &self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions,
     ) -> Result<ObjectInfo> {
+        if options.delete_all_versions || !options.version_id.is_empty() {
+            self.version_deletes.lock().unwrap().push((bucket.into(), object.into(), options.version_id.clone(), options.delete_all_versions));
+            if let Some(outcome) = &options.delete_all_result {
+                let (removed, markers) = self.next_removed();
+                let mut outcome = outcome.lock();
+                outcome.removed = removed;
+                outcome.markers = markers;
+                outcome.started = true;
+            }
+            return self.answer_delete(bucket, object, &options.version_id);
+        }
         assert!(options.delete_prefix && options.delete_prefix_object, "a batch document is removed by an exact prefix delete");
         self.deleted.lock().unwrap().push((bucket.into(), object.into()));
         if *self.delete_error.lock().unwrap() {
