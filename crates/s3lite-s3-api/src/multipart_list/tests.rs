@@ -305,3 +305,22 @@ fn a_failure_of_the_upload_listing_is_answered_as_an_s3_error() {
     let error = answer.expect_err("the layer refused the listing");
     assert_eq!(error.code(), &S3ErrorCode::InternalError);
 }
+
+#[test]
+fn list_parts_reports_the_storage_class_recorded_at_upload_initiation() {
+    let mut info = stored_parts();
+    info.user_defined.insert(
+        s3lite_services::internal::http::AMZ_STORAGE_CLASS.into(),
+        "REDUCED_REDUNDANCY".into(),
+    );
+    let input = ListPartsInput {
+        bucket: "bucket".into(),
+        key: "key".into(),
+        upload_id: "u-1".into(),
+        ..Default::default()
+    };
+    let (response, objects) = parts(input, ScriptedObjects { parts: info, ..Default::default() });
+
+    assert_eq!(response.unwrap().storage_class.unwrap().as_str(), "REDUCED_REDUNDANCY");
+    assert_eq!(objects.asked(), ["list_object_parts u-1"]);
+}
