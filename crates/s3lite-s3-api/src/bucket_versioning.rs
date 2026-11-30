@@ -98,15 +98,19 @@ fn invalid_state(description: &str) -> S3Error {
 /// Versioning cannot be suspended while site replication, an object lock configuration or a replication configuration
 /// of the bucket depend on it.
 async fn guard(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
-    if context.state.repl.site_replication_sys.is_enabled() && !wanted.enabled() {
+    if !wanted.suspended() {
+        return Ok(());
+    }
+    if context.state.repl.site_replication_sys.is_enabled() {
         return Err(invalid_state("Cluster replication is enabled on this site, versioning cannot be suspended on bucket."));
     }
-    let lock = context.state.buckets.bucket_object_lock_sys.get_value(bucket).await.unwrap_or_default();
-    if lock.lock_enabled && wanted.suspended() {
+    let buckets = &context.state.buckets;
+    let lock = buckets.bucket_object_lock_sys.get_value(bucket).await.map_err(|error| context.fail(&error))?;
+    if lock.lock_enabled {
         return Err(invalid_state("An Object Lock configuration is present on this bucket, versioning cannot be suspended."));
     }
-    let replicated = matches!(get_replication_config(&context.state.buckets, &context.ctx, bucket).await, Ok(Some(_)));
-    if replicated && wanted.suspended() {
+    let replication = get_replication_config(buckets, &context.ctx, bucket).await.map_err(|error| context.fail(&error))?;
+    if replication.is_some() {
         return Err(invalid_state("A replication configuration is present on this bucket, bucket wide versioning cannot be suspended."));
     }
     Ok(())
