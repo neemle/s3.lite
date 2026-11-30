@@ -109,6 +109,9 @@ async fn parse_request(context: &Cx, typed: &RestoreRequest) -> S3Result<Restore
     let mut xml = Vec::new();
     typed.serialize(&mut Serializer::new(&mut xml)).map_err(|error| malformed(error.into()))?;
     let rreq = parse_restore_request(xml.as_slice()).map_err(malformed)?;
+    if rreq.days < 0 && rreq.type_ != SELECT_RESTORE_REQUEST {
+        return Err(malformed(anyhow::anyhow!("restoration days should be at least 1")));
+    }
     rreq.validate(&context.ctx, context.objects.clone()).await.map_err(malformed)?;
     Ok(rreq)
 }
@@ -262,3 +265,6 @@ impl IoCloser for SegmentReader {
         self.gr.close()
     }
 }
+
+#[cfg(test)]
+mod tests;
