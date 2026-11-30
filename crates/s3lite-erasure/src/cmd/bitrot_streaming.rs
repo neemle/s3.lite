@@ -79,7 +79,8 @@ impl ShardSink {
 
                 // Recycle the buffer (a second close puts back an empty one, which the pool refuses).
                 sink.pool.put(std::mem::take(&mut sink.buffer));
-                error
+                // The drive can fail while syncing or closing the file after it drains the ring.
+                error.and_then(|()| sink.writer.close())
             }
             ShardSink::Memory(_) => Ok(()),
         }
@@ -295,3 +296,6 @@ impl tokio::io::AsyncRead for BitrotRingReader {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
