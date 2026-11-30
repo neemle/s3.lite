@@ -82,3 +82,68 @@ fn the_nameless_placeholders_of_the_object_layer_are_not_listed() {
     ];
     assert_eq!(named(&objects).map(|object| object.name.as_str()).collect::<Vec<_>>(), vec!["a", "b"]);
 }
+
+use crate::ctx::Cx;
+use crate::doubles_tests::{ScriptedObjects, headers, request};
+use s3s::dto::ETag;
+
+/// A context of a request: the storage class of a listing reads the life cycle state and the KMS of the request.
+fn context() -> Cx {
+    let (request, _) = request("ListObjects", ("bucket", ""), http::Method::GET, "/bucket", headers(&[]), (), ScriptedObjects::default());
+    Cx::of(&request)
+}
+
+#[test]
+fn an_object_that_carries_no_storage_class_is_shown_under_the_default_of_the_deployment() {
+    let context = context();
+    assert_eq!(storage_class(&context, &ObjectInfo { storage_class: String::new(), ..Default::default() }), GLOBAL_SRV_DEFAULT_STORAGE_CLASS);
+}
+
+#[test]
+fn the_storage_class_an_object_carries_is_shown_as_it_was_stored() {
+    let context = context();
+    let stored = ObjectInfo { storage_class: "REDUCED_REDUNDANCY".to_string(), ..Default::default() };
+    assert_eq!(storage_class(&context, &stored), "REDUCED_REDUNDANCY", "a client that is not the Veeam case keeps its class");
+}
+
+#[test]
+fn an_entry_of_a_listing_is_the_encoded_key_with_the_etag_the_size_and_the_owner() {
+    let context = context();
+    let view = View { prefix: String::new(), delimiter: String::new(), encoding: "url".to_string(), max_keys: 10 };
+    let object = ObjectInfo {
+        name: "a b/1".to_string(),
+        e_tag: "5b3c2a8".to_string(),
+        size: 7,
+        storage_class: "STANDARD".to_string(),
+        mod_time: s3lite_time::Timestamp::from_unix(1_700_000_000, 0).expect("an instant in range"),
+        ..Default::default()
+    };
+    let shown = object_of(&context, &view, &object, Some(owner()));
+    assert_eq!(shown.key.as_deref(), Some("a+b/1"));
+    assert_eq!(shown.e_tag.as_ref().and_then(|tag| tag.as_strong()), Some("5b3c2a8"));
+    assert_eq!(shown.size, Some(7));
+    assert_eq!(shown.storage_class.as_ref().map(|class| class.as_str()), Some("STANDARD"));
+    assert_eq!(shown.owner.as_ref().and_then(|who| who.id.clone()).as_deref(), Some(GLOBAL_SRV_DEFAULT_OWNER_ID));
+}
+
+#[test]
+fn an_object_with_no_etag_has_no_etag_field_and_no_owner_when_the_listing_does_not_ask_one() {
+    let context = context();
+    let view = View { prefix: String::new(), delimiter: String::new(), encoding: String::new(), max_keys: 10 };
+    let shown = object_of(&context, &view, &ObjectInfo { name: "a".to_string(), ..Default::default() }, None);
+    assert_eq!(shown.e_tag, None, "an empty etag is no field at all");
+    assert_eq!(shown.owner, None);
+    assert_eq!(shown.key.as_deref(), Some("a"));
+}
+
+#[test]
+fn the_etags_of_a_plain_page_are_shown_exactly_as_the_layer_stored_them() {
+    let context = context();
+    let mut objects = vec![
+        ObjectInfo { name: "a".to_string(), e_tag: "5b3c2a8".to_string(), ..Default::default() },
+        ObjectInfo { name: "b".to_string(), e_tag: "\"9f2-1\"".to_string(), ..Default::default() },
+    ];
+    s3lite_rt::block_on(reveal_etags(&context, &mut objects)).expect("a page of unencrypted objects needs no key");
+    assert_eq!(objects.iter().map(|object| object.e_tag.as_str()).collect::<Vec<_>>(), vec!["5b3c2a8", "\"9f2-1\""]);
+    assert_eq!(etag(&objects[1].e_tag), Some(ETag::Strong("9f2-1".to_string())), "the quotes of a stored etag are not part of its value");
+}

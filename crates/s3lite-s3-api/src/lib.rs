@@ -45,6 +45,8 @@ mod delete_multi;
 mod delete_multi_reply;
 mod delete_multi_run;
 mod delete_scope;
+#[cfg(test)]
+mod doubles_tests;
 mod envelope;
 mod errdoc;
 mod errors;
