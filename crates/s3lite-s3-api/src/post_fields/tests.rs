@@ -75,6 +75,22 @@ async fn a_key_containing_filename_does_not_hide_later_text_fields() {
 }
 
 #[tokio::test]
+async fn a_post_form_can_carry_multiline_tagging_xml() {
+    let tagging = "<Tagging>\r\n  <TagSet>\r\n    <Tag><Key>area</Key><Value>records</Value></Tag>\r\n  </TagSet>\r\n</Tagging>";
+    let body = format!(
+        "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"tagging\"\r\n\r\n{tagging}\r\n\
+         --{BOUNDARY}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"archive.txt\"\r\n\r\nrecords\r\n\
+         --{BOUNDARY}--\r\n"
+    );
+    let request = capture(form_request(body), BOUNDARY).await;
+    let xml = &request.extensions().get::<FormFields>().unwrap().0["tagging"];
+    let tags = s3lite_services::s3_client::pkg::tags::parse_object_xml(std::io::Cursor::new(xml.as_bytes())).unwrap();
+
+    assert_eq!(tags.string(), "area=records");
+    assert!(!has_control_character(&request), "valid tagging XML can contain line breaks");
+}
+
+#[tokio::test]
 async fn a_form_that_starts_with_the_file_has_no_text_fields() {
     let body = format!(
         "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\"\r\nContent-Type: image/png\r\n\r\nhello\r\n--{BOUNDARY}--\r\n"
@@ -173,6 +189,7 @@ fn only_a_post_form_has_a_boundary() {
 fn a_control_character_of_a_field_is_reported_but_a_tab_is_not() {
     assert!(has_control_character(&replay_with(&[("policy", "a\u{1}b")])));
     assert!(has_control_character(&replay_with(&[("key", "line\n")])));
+    assert!(has_control_character(&replay_with(&[("tagging", "<Tagging>\u{1}</Tagging>")])));
     assert!(!has_control_character(&replay_with(&[("key", "a\tb"), ("policy", "plain")])));
     assert!(!has_control_character(&replay_with(&[])));
     assert!(!has_control_character(&hyper::Request::new(Body::empty().boxed_unsync())), "a request that never reached the form parser");

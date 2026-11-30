@@ -40,10 +40,17 @@ pub(crate) async fn capture(req: hyper::Request<Body>, boundary: &str) -> hyper:
     hyper::Request::from_parts(parts, StreamBody::new(replay).boxed_unsync())
 }
 
-/// Whether a text field of the captured form holds a control character: no field of a form takes one, and the message of the policy
-/// check that echoes it would be an XML document that cannot be written.
+/// Refuses control characters in captured form fields. The tagging field is XML and can contain line breaks.
 pub(crate) fn has_control_character(req: &hyper::Request<ReplayBody>) -> bool {
-    req.extensions().get::<FormFields>().is_some_and(|form| form.0.values().any(|value| value.chars().any(|character| character.is_control() && character != '\t')))
+    req.extensions().get::<FormFields>().is_some_and(|form| {
+        form.0.iter().any(|(name, value)| {
+            value.chars().any(|character| {
+                character.is_control()
+                    && character != '\t'
+                    && !(name == "tagging" && matches!(character, '\r' | '\n'))
+            })
+        })
+    })
 }
 
 /// Parse one frame at a time so the parser can stop at the actual file header before the next frame is read.
