@@ -167,13 +167,10 @@ pub async fn load_site_resync_metadata(obj_api: &Arc<dyn ObjectLayer>, deploymen
     Ok(status)
 }
 
-/// Saves the status to the object layer when it is up.
+/// Saves the status to the object layer, leaving it eligible for retry while storage is unavailable.
 pub(super) async fn save_status_to_disk(infra: &'static InfraState, status: SiteResyncStatus) -> Result<()> {
-    // (Nothing is saved while the object layer is not up.)
-    if let Some(obj_api) = infra.object_layer() {
-        save_site_resync_metadata(&status, &obj_api).await?;
-    }
-    Ok(())
+    let obj_api = infra.object_layer().ok_or(PeerError::ServerNotInitialized)?;
+    save_site_resync_metadata(&status, &obj_api).await
 }
 
 /// Marks the buckets of a canceled resync that did not finish as canceled.
