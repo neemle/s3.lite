@@ -56,3 +56,26 @@ fn a_version_the_job_failed_on_carries_the_reason_into_the_trace() {
     let info = trace_of(BATCH_JOB_METRIC_KEY_ROTATION, "rotate-sealed", 1).info(Duration::from_millis(1), &object, Some(&anyhow!("the version is locked")));
     assert_eq!(info.error, "the version is locked");
 }
+
+#[tokio::test]
+async fn the_trace_of_an_object_reaches_the_one_listening_for_batch_jobs() {
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    *app.cells.rt.local_node_name.write() = "node-1:9000".to_string();
+
+    let (sender, mut received) = tokio::sync::mpsc::channel(8);
+    let done = tokio_util::sync::CancellationToken::new();
+    app.tele.trace.subscribe(admin_types::TRACE_BATCH, sender, done.clone(), None).expect("a subscriber is added to the trace bus");
+    assert_eq!(app.tele.trace.num_subscribers(admin_types::TRACE_BATCH), 1, "the bus counts the subscriber of any batch kind");
+
+    let object = ObjectInfo { name: "logs/a.txt".to_string(), version_id: "v-2".to_string(), ..Default::default() };
+    trace_of(BATCH_JOB_METRIC_EXPIRE, "clean-logs", 1).publish(app, &object, Some(&anyhow!("the version is locked")));
+
+    let published = received.recv().await.expect("the subscriber is handed the trace of the object");
+    assert_eq!(published.func_name, "Expire() (job-name=clean-logs,attempts=1st)");
+    assert_eq!(published.trace_type, admin_types::TRACE_BATCH_EXPIRE, "the trace arrives under the kind of its own job");
+    assert_eq!(published.path, "logs/a.txt (versionID=v-2)");
+    assert_eq!(published.error, "the version is locked", "the reason the object failed travels with the trace");
+    assert_eq!(published.node_name, "node-1:9000", "the trace names the node that ran the job");
+
+    done.cancel();
+}

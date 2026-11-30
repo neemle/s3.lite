@@ -74,7 +74,11 @@ fn the_tag_filter_takes_an_object_that_carries_one_of_the_pairs() {
 
     let mut broken = object(LONG_AGO);
     broken.user_tags = "not-a-tag-list".to_string();
-    assert!(!selects.selects_for_pull(&broken), "tags that do not parse are not a match");
+    assert!(!selects.selects_for_pull(&broken), "a tag text with no value is read as one tag with an empty value");
+
+    let mut twice = object(LONG_AGO);
+    twice.user_tags = "env=test&env=prod".to_string();
+    assert!(!selects.selects_for_pull(&twice), "a tag text that names one key twice is not read at all: a replica carries it here exactly as its source wrote it");
 }
 
 #[test]

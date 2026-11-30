@@ -447,3 +447,31 @@ async fn the_version_a_re_encrypted_copy_is_written_under_follows_the_versioning
         assert_eq!(copies[0].2.version_id, expected, "a versioned bucket (versioned:{versioned}, suspended:{suspended}) writes the copy of a key with no version id under {:?}", copies[0].2.version_id);
     }
 }
+
+#[tokio::test]
+async fn a_version_no_pool_names_is_read_and_rewritten_by_the_object_layer_although_a_pool_layer_is_there() {
+    // `batch_rotate_read` hands back pool -1 when the pool layer has no copy of the version to read (see
+    // batch_rotate_tests). The rotation then works on the merged version through the object layer.
+    let body = b"rotate me outside a pool";
+    let pools = pool_layer(body, false);
+    let app = app_with_pools(&pools);
+    let sealed = sealed_metadata(app, "a.jpg", body, &crypto::S3, "", kms::Context::default()).await;
+    let store = Arc::new(BatchObjects::default());
+    let current = ObjectInfo { name: "a.jpg".to_string(), version_id: "v-1".to_string(), size: body.len() as i64, actual_size: Some(body.len() as i64), user_defined: sealed, legacy: true, ..Default::default() };
+    store.versions.lock().unwrap().insert("a.jpg".to_string(), current.clone());
+    store.documents.lock().unwrap().insert("a.jpg".to_string(), body.to_vec());
+
+    let rotate = rotation();
+    let ctx = Ctx::background();
+    let submitter = submitter_of(app);
+    let rewrite = ObjectRewrite { rotate: &rotate, ctx: &ctx, api: &*store, app, sse_kms: false, versioned: true, version_suspended: false };
+
+    rewrite.rewrite(&submitter, "a.jpg", current, -1).await.expect("the object layer answers for a version no pool holds");
+
+    assert_eq!(*store.reads.lock().unwrap(), vec!["a.jpg".to_string()], "the payload of the legacy copy is opened through the object layer");
+    assert!(pools.opened.lock().unwrap().is_empty(), "no pool is opened for a copy it does not name");
+    let copies = store.copies.lock().unwrap().clone();
+    assert_eq!(copies.len(), 1, "the rewrite goes back the same way the read came");
+    assert!(pools.rewritten.lock().unwrap().is_empty(), "nothing is written into a pool for this version");
+    assert!(!copies[0].1.metadata_only && copies[0].1.key_rotation, "the data of the copy was encrypted again");
+}

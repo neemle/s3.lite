@@ -200,3 +200,29 @@ async fn a_report_that_cannot_be_read_is_left_out_of_the_metrics_without_failing
     assert!(metrics.report("").jobs.is_empty(), "nothing is remembered for a report the store would not open");
     assert_eq!(store.reads.lock().unwrap().as_slice(), [path], "the report was opened once before it was given up on");
 }
+
+#[tokio::test]
+async fn the_cleaner_forgets_only_a_finished_job_whose_report_is_old() {
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let metrics = BatchJobMetrics::default();
+    let long_ago = Timestamp::from_secs_nanos(1_000_000_000, 0);
+
+    let mut done = record("done-long-ago", true);
+    done.last_update = long_ago;
+    let mut broken = record("failed-long-ago", false);
+    broken.failed = true;
+    broken.last_update = long_ago;
+    let mut running = record("running-long-ago", false);
+    running.last_update = long_ago;
+    let recent = BatchJobInfo { last_update: Timestamp::now(), ..record("finished-recently", true) };
+    for (id, info) in [("done-long-ago", &done), ("failed-long-ago", &broken), ("running-long-ago", &running), ("finished-recently", &recent)] {
+        metrics.save(id, info);
+    }
+
+    metrics.purge_old_jobs(&Ctx::background(), &app.infra).await;
+
+    let known = metrics.report("").jobs;
+    assert!(known.contains_key("running-long-ago"), "a job that has not ended keeps its metrics however old its last report is");
+    assert!(known.contains_key("finished-recently"), "a finished job keeps its metrics while its report is recent");
+    assert!(!known.contains_key("done-long-ago") && !known.contains_key("failed-long-ago"), "a job that ended long ago is forgotten, whether it completed or failed");
+}

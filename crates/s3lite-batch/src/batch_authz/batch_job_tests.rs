@@ -26,6 +26,8 @@ fn object_args() -> policy::Args {
 const NEEDING_PREFIX: &str = r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"],"Condition":{"StringEquals":{"s3:prefix":"a/"}}}"#;
 const PLAIN_ALLOW: &str = r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"]}"#;
 const DENY_NEEDING_PREFIX: &str = r#"{"Effect":"Deny","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"],"Condition":{"StringEquals":{"s3:prefix":"a/"}}}"#;
+// A second Allow that needs the prefix of a listing. It differs from NEEDING_PREFIX, so the parsed policy keeps both statements.
+const NEEDING_PREFIX_OTHER: &str = r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"],"Condition":{"StringEquals":{"s3:prefix":"b/"}}}"#;
 
 fn policy_of_statements(statements: &[&str]) -> policy::Policy {
     policy_of(&format!(r#"{{"Version":"2012-10-17","Statement":[{}]}}"#, statements.join(",")))
@@ -328,7 +330,7 @@ fn a_session_policy_statement_that_needs_the_request_refuses_the_action_as_a_map
 
 #[test]
 fn every_allow_the_job_cannot_answer_is_dropped_and_not_only_the_first() {
-    let (kept, dropped, refuses) = batch_context_free(Some(policy_of_statements(&[NEEDING_PREFIX, NEEDING_PREFIX, PLAIN_ALLOW])), &object_args(), &HashMap::new());
+    let (kept, dropped, refuses) = batch_context_free(Some(policy_of_statements(&[NEEDING_PREFIX, NEEDING_PREFIX_OTHER, PLAIN_ALLOW])), &object_args(), &HashMap::new());
     assert!(dropped && !refuses);
     let kept = kept.expect("the narrowed policy");
     assert_eq!(kept.statements.len(), 1, "both Allows that need the listing prefix are gone, the plain one stays");

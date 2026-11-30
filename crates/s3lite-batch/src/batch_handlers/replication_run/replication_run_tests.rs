@@ -1156,3 +1156,36 @@ async fn a_job_whose_report_is_complete_starts_as_nothing_to_do() {
     assert_eq!(asked_of(&h.far, "PUT").len(), put_before, "a complete job copies nothing again: {:?}", h.far.requests());
     assert_eq!(h.store.walks.lock().unwrap().len(), walked, "a complete job never walks its source again");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_that_pulls_begins_by_reading_its_source() {
+    let h = pull_run_with(pull_definition(), Arc::new(TestBatchPolicies::default()));
+    h.far.answer("GET", "", versions_listing(""));
+
+    let started = begun(&h).await.expect("a pull asks nothing of a local bucket to begin");
+    let run = Arc::new(started.expect("the job has something left to run"));
+    assert!(matches!(run.direction, Direction::Pull), "a job whose source names a credential and an endpoint reads from that source");
+
+    let ctx = Ctx::background();
+    run.clone().run(&ctx).await.expect("an attempt that found no version of the source completes the job");
+
+    let asked = h.far.requests();
+    assert!(!asked.is_empty(), "the run listed the remote source of the job");
+    assert!(asked.iter().all(|asked| asked.uri.contains("source.example.com")), "a pull asks the endpoint of its source, never that of its target: {:?}", asked.iter().map(|asked| asked.uri.clone()).collect::<Vec<_>>());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_of_the_source_that_cannot_be_listed_ends_the_walk_before_the_next_prefix() {
+    let mut definition = push_definition();
+    definition.source.prefix = BatchJobPrefix(vec!["a/".to_string(), "b/".to_string()]);
+    let h = push_run_def(Vec::new(), &[], Arc::new(TestBatchPolicies { mapped: Some(allow_push_start()), ..Default::default() }), 1, definition);
+    *h.store.walk_item_error.lock().unwrap() = true;
+    let ctx = Ctx::background();
+
+    let error = h.run.clone().run(&ctx).await.expect_err("a key of the source that cannot be listed is handed back to the pool");
+    assert!(is_batch_job_unavailable(&error), "the outage of one drive pauses the job: {error}");
+
+    let walked = h.store.walks.lock().unwrap().clone();
+    assert_eq!(walked.iter().map(|(_, prefix)| prefix.as_str()).collect::<Vec<_>>(), vec!["a/", "b/"], "the walk of the next prefix is already running when the listing of the first one fails");
+    assert!(h.far.requests().is_empty(), "an attempt that is already over schedules nothing of the next prefix: {:?}", h.far.requests());
+}
