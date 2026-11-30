@@ -22,6 +22,8 @@ mod pure_gap_tests;
 mod expiry_gap_tests;
 #[cfg(test)]
 mod gap_batch_tests;
+#[cfg(test)]
+mod state_workflow_tests;
 
 mod err_sr;
 mod cors_replication;

@@ -198,3 +198,66 @@ fn the_expiry_replication_is_on_when_every_site_has_it() {
     sites.insert("c".to_string(), site(false));
     assert!(!ilm_expiry_replication_enabled(&sites));
 }
+
+#[test]
+fn merged_target_metrics_keep_the_longest_online_endpoint_and_sum_each_failure_window() {
+    use std::time::Duration;
+
+    let mut established = reported("https://north.test", 100, 7);
+    established.deployment_id = "north".into();
+    established.total_downtime = Duration::from_secs(12);
+    established.latency = admin_types::LatencyStat {
+        curr: Duration::from_millis(3),
+        avg: Duration::from_millis(5),
+        max: Duration::from_millis(9),
+    };
+    established.failed.last_minute = admin_types::RStat { count: 2.0, bytes: 17 };
+    established.failed.last_hour = admin_types::RStat { count: 5.0, bytes: 50 };
+    established.failed.totals = admin_types::RStat { count: 8.0, bytes: 99 };
+    let mut restarted = reported("https://alternate.test", 170, 4);
+    restarted.online = false;
+    restarted.total_downtime = Duration::from_secs(1);
+    restarted.latency.curr = Duration::from_millis(30);
+    restarted.failed.last_minute = admin_types::RStat { count: 1.0, bytes: 8 };
+    restarted.failed.last_hour = admin_types::RStat { count: 3.0, bytes: 41 };
+    restarted.failed.totals = admin_types::RStat { count: 4.0, bytes: 48 };
+    restarted.failed.err_counts.clear();
+
+    let initial = merge_target_metric(None, &established);
+    let prior_errors = initial.failed.err_counts.clone();
+    let merged = merge_target_metric(Some(initial), &restarted);
+    assert_eq!((merged.deployment_id.as_str(), merged.endpoint.as_str()), ("north", "https://north.test"));
+    assert_eq!(merged.last_online, at(100));
+    assert!(merged.online);
+    assert_eq!(merged.total_downtime, Duration::from_secs(12));
+    assert_eq!(merged.latency, established.latency);
+    assert_eq!((merged.replicated_count, merged.replicated_size), (11, 110));
+    assert_eq!(merged.failed.last_minute, admin_types::RStat { count: 3.0, bytes: 25 });
+    assert_eq!(merged.failed.last_hour, admin_types::RStat { count: 8.0, bytes: 91 });
+    assert_eq!(merged.failed.totals, admin_types::RStat { count: 12.0, bytes: 147 });
+    assert_eq!(merged.failed.err_counts, prior_errors);
+}
+
+#[test]
+fn peer_queue_rollup_sums_current_and_average_but_uses_one_peer_for_the_peak() {
+    let mut north = peer(3, 2.0, Vec::new());
+    north.queued.curr = QStat { bytes: 20.0, count: 2.0 };
+    north.queued.avg = QStat { bytes: 11.0, count: 1.5 };
+    north.queued.max = QStat { bytes: 600.0, count: 5.0 };
+    let mut south = peer(1, 7.0, Vec::new());
+    south.queued.curr = QStat { bytes: 80.0, count: 4.0 };
+    south.queued.avg = QStat { bytes: 8.0, count: 0.5 };
+    south.queued.max = QStat { bytes: 80.0, count: 7.0 };
+    let mut tie = peer(1, 7.0, Vec::new());
+    tie.queued.max = QStat { bytes: 950.0, count: 7.0 };
+
+    let mut summary = admin_types::SRMetricsSummary::default();
+    add_peer_metrics(&mut summary, &north);
+    add_peer_metrics(&mut summary, &south);
+    add_peer_metrics(&mut summary, &tie);
+    assert_eq!((summary.queued.curr.bytes, summary.queued.curr.count), (100.0, 6.0));
+    assert_eq!((summary.queued.avg.bytes, summary.queued.avg.count), (19.0, 2.0));
+    assert_eq!((summary.queued.max.bytes, summary.queued.max.count), (80.0, 7.0));
+    assert_eq!((summary.active_workers.curr, summary.active_workers.avg, summary.active_workers.max), (3, 4.5, 3));
+    assert_eq!((summary.replica_count, summary.replica_size, summary.proxied.get_total), (9, 300, 12));
+}
