@@ -285,3 +285,11 @@ fn the_header_of_a_report_file_is_named_by_its_file_name() {
     assert_eq!(report_header_of("batch-jobs/reports/job-1/notes.txt").unwrap_err().to_string(), "no supported batch job request specified");
     assert_eq!(report_header_of("").unwrap_err().to_string(), "no supported batch job request specified");
 }
+
+#[test]
+fn a_retention_that_names_a_date_without_a_mode_is_refused() {
+    let written = amztime::iso8601_format(at(7 * 24 * 3600));
+    let mut metadata = map(&[("x-amz-object-lock-retain-until-date", written.as_str())]);
+    let error = pull_object_lock_of(lock_enabled(), &mut metadata).err().expect("a retention the pull refuses");
+    assert!(s3lite_errkit::has(&error, &objectlock::ObjectLockError::ObjectLockInvalidHeaders), "{error}");
+}

@@ -335,3 +335,46 @@ async fn a_store_that_refuses_the_delete_is_reported() {
     let error = job.delete(&ctx, &store).await.expect_err("the meta volume refused the delete");
     assert_eq!(error.to_string(), "the meta volume is not writable");
 }
+
+#[tokio::test]
+async fn the_replicate_section_of_a_job_is_the_one_that_answers_for_it() {
+    let app = AppState::new();
+    let ctx = Ctx::background();
+    let store = BatchObjects::default();
+    let mut job = replicate_job();
+    job.replicate.as_mut().expect("the job defines a replicate section").api_version = "v2".to_string();
+
+    let error = job.ensure_valid(&app, &ctx, &store).await.expect_err("a replicate job of an API version the server does not run is refused");
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "{error}");
+
+    let error = job.save(&app, &ctx, &store).await.expect_err("the same refusal stops the record from being written");
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "{error}");
+    assert!(store.write_paths.lock().unwrap().is_empty(), "a refused job leaves nothing in the meta volume");
+}
+
+#[tokio::test]
+async fn a_key_rotation_is_validated_by_its_own_section_before_it_is_written() {
+    let app = AppState::new();
+    let ctx = Ctx::background();
+    let store = BatchObjects::default();
+    let mut job = BatchJobRequest { id: "reseal".to_string(), ..Default::default() };
+    let mut rotate = BatchJobKeyRotateV1::default();
+    rotate.api_version = "v1".to_string();
+    rotate.bucket = "sealed".to_string();
+    job.key_rotate = Some(rotate);
+
+    let error = job.save(&app, &ctx, &store).await.expect_err("the bucket whose keys are rotated must exist before the record is written");
+    assert_eq!(error.to_string(), "The specified source bucket does not exist");
+    assert!(store.write_paths.lock().unwrap().is_empty(), "a refused rotation leaves nothing in the meta volume");
+}
+
+#[tokio::test]
+async fn a_job_that_defines_no_section_has_nothing_to_validate() {
+    let app = AppState::new();
+    let ctx = Ctx::background();
+    let store = BatchObjects::default();
+    let mut job = BatchJobRequest::default();
+
+    let error = job.ensure_valid(&app, &ctx, &store).await.expect_err("there is no definition to validate");
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "a job with no section is refused by validation as well as by the save that precedes it: {error}");
+}

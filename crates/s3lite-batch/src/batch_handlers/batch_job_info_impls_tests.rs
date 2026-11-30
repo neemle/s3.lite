@@ -322,3 +322,31 @@ async fn a_path_that_is_not_a_batch_report_is_refused_before_any_read() {
     assert_eq!(error.to_string(), "no supported batch job request specified");
     assert!(store.reads.lock().unwrap().is_empty(), "the store was not asked at all");
 }
+
+// The server debug switch is read once per process, so both of its values are exercised by running this test again as a child.
+const DEBUG_CHILD: &str = "S3LITE_BATCH_DEBUG_UNIT_CHILD";
+const DEBUG_TEST: &str = "batch_handlers::batch_job_info_impls::batch_job_info_impls_tests::the_server_debug_switch_traces_the_report_a_run_persists";
+
+#[tokio::test]
+async fn the_server_debug_switch_traces_the_report_a_run_persists() {
+    if std::env::var_os(DEBUG_CHILD).is_some() {
+        let ctx = Ctx::background();
+        let store = BatchObjects::default();
+        let mut info = expire_record();
+        info.update_after(&ctx, &store, Duration::ZERO, &expire_request()).await.expect("the child persists its record");
+        return;
+    }
+
+    for (mode, expected) in [("off", false), ("on", true)] {
+        let output = std::process::Command::new(std::env::current_exe().expect("the test binary itself"))
+            .args(["--exact", DEBUG_TEST, "--nocapture"])
+            .env(DEBUG_CHILD, "1")
+            .env("_S3LITE_SERVER_DEBUG", mode)
+            .output()
+            .expect("the child could not be run");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success() && stdout.contains("1 passed"), "debug {mode}: {stdout}\n{stderr}");
+        assert_eq!(stderr.contains("persisting info on drive"), expected, "debug {mode}: {stderr}");
+    }
+}

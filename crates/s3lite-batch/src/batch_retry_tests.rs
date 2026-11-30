@@ -560,3 +560,31 @@ async fn a_policy_the_store_cannot_answer_with_is_answered_service_unavailable()
     assert_eq!(answer.http_status_code, http_status(::http::StatusCode::SERVICE_UNAVAILABLE));
     assert!(answer.description.contains("the policy store is not reachable"), "the caller is told what broke: {}", answer.description);
 }
+
+#[test]
+fn an_outage_on_a_request_the_submitter_already_cancelled_ends_the_job() {
+    let pool = pool();
+    let job = request("job-1");
+    admit(&pool, &job, "running");
+    job.ctx.cancel();
+
+    let outage = batch_unavailable("IAM is not initialized", Some(anyhow!("the store is not ready"))).expect("an outage");
+    pool.finish_job(&job, Some(&outage));
+
+    assert_eq!(pool.jmu.lock().job_owners["job-1"].state, "terminal", "an outage cannot schedule another attempt of a request that is already gone");
+}
+
+#[test]
+fn the_tick_queues_a_paused_job_with_no_wait_of_its_own_and_skips_the_running_one() {
+    let pool = pool();
+    let running = request("job-1");
+    let paused = request("job-2");
+    admit(&pool, &running, "running");
+    admit(&pool, &paused, "paused");
+
+    pool.retry_due(Instant::now());
+
+    let owners = pool.jmu.lock();
+    assert_eq!(owners.job_owners["job-1"].state, "running", "a job that is already running is not handed to a worker again");
+    assert_eq!(owners.job_owners["job-2"].state, "queued", "a pause that records no wait of its own is due at once");
+}

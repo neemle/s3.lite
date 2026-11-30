@@ -120,3 +120,27 @@ fn a_refused_rule_points_at_the_line_of_the_file_it_was_read_from() {
     let error = rule.ensure_valid().unwrap_err().to_string();
     assert!(error.contains("12") && error.contains("3"), "the yaml position of the rule is part of the refusal: {error}");
 }
+
+#[test]
+fn the_metadata_of_a_rule_never_refuses_a_delete_marker() {
+    let now = Timestamp::now();
+    let rule = BatchJobExpireFilter { type_: BATCH_JOB_EXPIRE_DELETED.to_string(), metadata: vec![BatchJobKV { key: "x-amz-meta-owner".to_string(), value: "team".to_string(), ..Default::default() }], ..Default::default() };
+
+    assert!(rule.matches(&ObjectInfo { name: "a.jpg".to_string(), delete_marker: true, ..Default::default() }, now), "a marker carries no metadata, so a rule that names metadata expires it like any other marker");
+}
+
+#[test]
+fn an_x_amz_meta_header_of_the_version_answers_the_rule_that_names_it() {
+    let now = Timestamp::now();
+    let rule = BatchJobExpireFilter { type_: BATCH_JOB_EXPIRE_OBJECT.to_string(), metadata: vec![BatchJobKV { key: "x-amz-meta-owner".to_string(), value: "team".to_string(), ..Default::default() }], ..Default::default() };
+
+    let kept = ObjectInfo { name: "a.jpg".to_string(), user_defined: headers(&[("content-type", "text/plain"), ("x-amz-meta-owner", "team")]), ..Default::default() };
+    assert!(rule.matches(&kept, now), "the user metadata of the version answers the rule, among the standard headers it also carries");
+    assert!(!rule.matches(&ObjectInfo { name: "a.jpg".to_string(), user_defined: headers(&[("content-type", "text/plain")]), ..Default::default() }, now), "the version carries none of the metadata the rule names");
+}
+
+#[test]
+fn a_deleted_rule_refuses_metadata_as_well_as_tags() {
+    let with_metadata = BatchJobExpireFilter { type_: BATCH_JOB_EXPIRE_DELETED.to_string(), metadata: vec![BatchJobKV { key: "x-amz-meta-owner".to_string(), value: "team".to_string(), ..Default::default() }], ..Default::default() };
+    assert!(with_metadata.ensure_valid().unwrap_err().to_string().contains("delete type filter can\'t have tags or metadata"), "a marker has no metadata to match, so the rule is refused at submission instead of matching nothing");
+}

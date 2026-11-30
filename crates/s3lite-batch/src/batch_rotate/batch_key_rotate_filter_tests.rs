@@ -54,3 +54,11 @@ fn the_metadata_filter_is_the_one_that_runs_when_the_rule_has_no_tags() {
     };
     assert!(!both.selects(&file(seconds_ago(60), &[("content-type", "image/jpeg")])), "the tag filter is the one that decides when both are set");
 }
+
+#[test]
+fn a_rule_that_names_user_metadata_is_answered_by_an_x_amz_meta_header() {
+    let rule = BatchKeyRotateFilter { metadata: vec![BatchJobKV { key: "x-amz-meta-owner".to_string(), value: "me".to_string(), ..Default::default() }], ..Default::default() };
+
+    assert!(rule.selects(&file(seconds_ago(60), &[("content-type", "text/plain"), ("x-amz-meta-owner", "me")])));
+    assert!(!rule.selects(&file(seconds_ago(60), &[("content-type", "text/plain")])), "a standard header is not the user metadata the rule names");
+}
