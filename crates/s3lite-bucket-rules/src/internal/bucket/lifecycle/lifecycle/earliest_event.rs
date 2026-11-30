@@ -1,5 +1,5 @@
 use s3lite_time::Timestamp;
-use chrono::{TimeZone, Utc};
+use chrono::{Days, NaiveDate, NaiveTime};
 use crate::internal::bucket::lifecycle::lifecycle::lifecycle_event::event_order;
 use crate::internal::bucket::lifecycle::lifecycle::NONE_ACTION;
 use crate::internal::bucket::lifecycle::lifecycle::Event;
@@ -31,9 +31,15 @@ pub fn expected_expiry_time(mod_time: Timestamp, days: isize) -> Timestamp {
     if days == 0 {
         return mod_time;
     }
-    let expiry_time = mod_time + chrono::Duration::hours(24 * (days as i64 + 1));
-    // t.Truncate(24 * time.Hour)
-    Timestamp(Utc.from_utc_datetime(&expiry_time.date_naive().and_time(chrono::NaiveTime::MIN)))
+    let offset = days.saturating_add(1);
+    let current_date = mod_time.date_naive();
+    let delta = Days::new(offset.unsigned_abs() as u64);
+    let expiry_date = if offset >= 0 {
+        current_date.checked_add_days(delta).unwrap_or(NaiveDate::MAX)
+    } else {
+        current_date.checked_sub_days(delta).unwrap_or(NaiveDate::MIN)
+    };
+    Timestamp(expiry_date.and_time(NaiveTime::MIN).and_utc())
 }
 
 // w.Set(k, v) on the response header map; a value `http` rejects is not set.
@@ -42,3 +48,7 @@ pub(super) fn set_header(w: &mut http::HeaderMap, key: &str, text: &str) {
         w.insert(key, text);
     }
 }
+
+#[cfg(test)]
+#[path = "expiry_overflow_tests.rs"]
+mod expiry_overflow_tests;
