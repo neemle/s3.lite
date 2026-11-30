@@ -3,6 +3,7 @@
 use super::*;
 use crate::BATCH_JOB_METRIC_EXPIRE;
 use anyhow::anyhow;
+use std::sync::Arc;
 
 fn record(job_id: &str, complete: bool) -> BatchJobInfo {
     BatchJobInfo { job_id: job_id.to_string(), complete, ..Default::default() }
@@ -76,4 +77,102 @@ fn the_trace_of_a_run_is_handed_to_the_code_that_walks_the_versions() {
     let object = ObjectInfo { name: "logs/2024-11.txt".to_string(), version_id: "v-3".to_string(), ..Default::default() };
     publish(&object, None);
     publish(&object, Some(&anyhow!("the version is locked")));
+}
+use crate::batch_objects_tests::BatchObjects;
+use crate::BatchJobExpire;
+
+/// An expire job and the state of its finished run.
+fn finished_job() -> (BatchJobRequest, BatchJobInfo) {
+    let job = BatchJobRequest { id: "job-1".to_string(), expire: Some(BatchJobExpire { bucket: "photos".to_string(), ..Default::default() }), ..Default::default() };
+    let info = BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), complete: true, ..Default::default() };
+    (job, info)
+}
+
+#[tokio::test]
+async fn the_reports_in_the_meta_volume_are_read_back_into_the_metrics_on_startup() {
+    let store = Arc::new(BatchObjects::default());
+    let (job, mut info) = finished_job();
+    info.update_after(&Ctx::background(), &*store, Duration::ZERO, &job).await.expect("the report of a finished run is written");
+    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    *store.listed.lock().unwrap() = vec![ObjectInfo { name: path, ..Default::default() }];
+
+    let metrics = BatchJobMetrics::default();
+    metrics.init(&Ctx::background(), &*store).await.expect("the startup load ends");
+
+    let report = metrics.report("");
+    assert!(report.jobs.contains_key("job-1"), "the metrics of a job whose report is on disk are known again after a restart");
+}
+
+#[tokio::test]
+async fn a_report_that_is_no_longer_in_the_meta_volume_is_left_out_without_an_error() {
+    let store = Arc::new(BatchObjects::default());
+    let (_, info) = finished_job();
+    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    *store.listed.lock().unwrap() = vec![ObjectInfo { name: path, ..Default::default() }];
+
+    let metrics = BatchJobMetrics::default();
+    metrics.init(&Ctx::background(), &*store).await.expect("a report that went away is not a failed startup");
+    assert!(metrics.report("").jobs.is_empty(), "nothing is remembered for a report that is not there");
+}
+
+#[tokio::test]
+async fn a_startup_load_that_cannot_list_the_reports_hands_the_failure_back() {
+    let store = Arc::new(BatchObjects::default());
+    *store.walk_error.lock().unwrap() = true;
+
+    let metrics = BatchJobMetrics::default();
+    let error = metrics.init(&Ctx::background(), &*store).await.expect_err("the reports cannot be listed");
+    assert_eq!(error.to_string(), "the walk of the meta volume failed");
+}
+
+#[tokio::test]
+async fn the_metrics_of_a_finished_job_are_forgotten_once_they_are_old() {
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let store = Arc::new(BatchObjects::default());
+    let (job, mut info) = finished_job();
+    info.update_after(&Ctx::background(), &*store, Duration::ZERO, &job).await.expect("the report of a finished run is written");
+
+    let metrics = Arc::new(BatchJobMetrics::default());
+    info.last_update = Timestamp::from_secs_nanos(1_000_000_000, 0);
+    metrics.save(&job.id, &info);
+    assert!(metrics.report(&job.id).jobs.contains_key(&job.id), "the metrics of a job are kept while it is recent");
+
+    let ctx = Ctx::background();
+    let cleaner = {
+        let (metrics, ctx) = (metrics.clone(), ctx.clone());
+        tokio::spawn(async move { metrics.purge_job_metrics(&ctx, &app.infra, Duration::from_millis(5)).await; })
+    };
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    ctx.cancel();
+    cleaner.await.expect("the cleaner ends with its context");
+
+    assert!(metrics.report("").jobs.is_empty(), "a finished job older than the retention is forgotten, and its report removed");
+}
+
+#[tokio::test]
+async fn the_job_record_of_a_forgotten_job_is_removed_from_the_meta_volume() {
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let store = Arc::new(BatchObjects::default());
+    app.infra.objects.svc_set(Some(store.clone()));
+
+    let (job, mut info) = finished_job();
+    info.update_after(&Ctx::background(), &*store, Duration::ZERO, &job).await.expect("the report of a finished run is written");
+
+    let metrics = Arc::new(BatchJobMetrics::default());
+    info.last_update = Timestamp::from_secs_nanos(1_000_000_000, 0);
+    metrics.save(&job.id, &info);
+
+    let ctx = Ctx::background();
+    let cleaner = {
+        let (metrics, ctx) = (metrics.clone(), ctx.clone());
+        tokio::spawn(async move { metrics.purge_job_metrics(&ctx, &app.infra, Duration::from_millis(5)).await; })
+    };
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    ctx.cancel();
+    cleaner.await.expect("the cleaner ends with its context");
+
+    let deleted = store.deleted.lock().unwrap().clone();
+    assert_eq!(deleted.len(), 1, "the forgotten job is removed once its metrics are");
+    assert_eq!(deleted[0].0, store.sys_dirs().meta(), "the removal happens in the meta volume");
+    assert!(deleted[0].1.ends_with("/job-1"), "the object removed is the job record of the forgotten job");
 }
