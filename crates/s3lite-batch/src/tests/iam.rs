@@ -21,6 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::BatchJobPrincipal;
+use crate::PeerError;
 use crate::batch_policy_port::{BatchPolicySnapshotHandle, IamBatchPolicies, IamBatchSlots};
 
 // The identity store a batch job submitter is resolved against. Batch code asks it exactly three questions: may IAM
@@ -48,6 +49,11 @@ impl TestIam {
             store_unreachable: false,
             decisions_ready: true,
         }
+    }
+
+    // A store that has not loaded its records: the real IAMSys refuses a record lookup until it is initialized.
+    pub(crate) fn not_initialized() -> Self {
+        TestIam { decisions_ready: false, ..Default::default() }
     }
 
     // A loaded store that knows nothing: every lookup answers "no such credential".
@@ -82,6 +88,9 @@ impl CredentialLookup for TestIam {
     }
 
     fn identity_record(&self, access_key: &str) -> Result<(UserIdentity, bool)> {
+        if !self.initialized() {
+            return Err(PeerError::ServerNotInitialized.into());
+        }
         Ok(self.cached(access_key))
     }
 

@@ -174,3 +174,30 @@ fn an_async_object_reader_is_read_and_closed_through_the_sync_adapter() {
     drop(adapter);
     assert!(closed.load(Ordering::SeqCst), "the object reader is closed when the adapter that owns it is dropped");
 }
+
+#[tokio::test]
+async fn a_pool_layer_that_names_no_pool_reads_the_copy_the_object_layer_returns() {
+    let ctx = Ctx::background();
+    let pools = Pools { logical: "as-all-copies".to_string(), read: None, moving: false };
+    let api = BatchObjects::default();
+    api.versions.lock().unwrap().insert("key".to_string(), ObjectInfo { name: "key".into(), version_id: "v-3".into(), ..Default::default() });
+
+    let (info, pool) = batch_rotate_read(Some(&pools), &ctx, &api, "bucket", "key", ObjectOptions::default()).await.expect("a pool layer with one copy per key answers nothing, and the object layer answers");
+    assert_eq!((info.version_id.as_str(), pool), ("v-3", -1), "with one copy per key the rotation rewrites whatever the object layer returns, wherever the key is routed");
+    assert_eq!(*api.infos_read.lock().unwrap(), vec!["key?".to_string()], "the version is read through the object layer");
+}
+
+#[test]
+fn a_kms_context_that_is_empty_or_null_needs_nothing_and_one_that_is_not_a_map_is_refused() {
+    assert!(batch_key_rotate_context("").expect("no context at all is the empty context").0.is_empty(), "an absent context is not an error");
+
+    let null = base64::engine::general_purpose::STANDARD.encode(b"null");
+    assert!(batch_key_rotate_context(&null).expect("a null map is the empty context").0.is_empty(), "a context persisted as null reads back empty, not missing");
+
+    let not_base64 = batch_key_rotate_context("not base64 !!").err().expect("bytes that are no base64 cannot be a stored context");
+    assert!(!not_base64.to_string().is_empty(), "the decode error says what is wrong: {not_base64}");
+
+    let not_a_map = base64::engine::general_purpose::STANDARD.encode(b"[1,2]");
+    let error = batch_key_rotate_context(&not_a_map).err().expect("a stored context is a map of strings");
+    assert!(!error.to_string().is_empty(), "the decode error says what is wrong: {error}");
+}

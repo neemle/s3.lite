@@ -220,3 +220,230 @@ async fn a_version_that_is_not_in_the_store_at_all_is_reported_as_missing() {
     assert!(error.to_string().contains("gone.jpg"), "the walk listed a version the store no longer has: {error}");
     assert_eq!(*store.infos_read.lock().unwrap(), vec!["gone.jpg?".to_string()]);
 }
+
+// ---------------------------------------------------------------------------
+// A deployment with several pools: the copy a rotation reads lives in one named pool.
+// ---------------------------------------------------------------------------
+
+use base64::Engine as _;
+use crate::batch_rotate::batch_job_key_rotate_encryption::BatchJobKeyRotateEncryption;
+use crate::{
+    BatchRotatePools, PoolDecommissionControl, PoolInventory, PoolRebalanceControl, PoolRebalanceRunner, PoolStatus,
+    PoolsHandle, PoolsMaintenance, RebalSaveOpts, StorageInfo, TierRemoteOwnership, TierRemoteTuple, NULL_VERSION_ID,
+};
+use std::sync::Mutex;
+
+// The pool layer a key rotation can reach: it names the pool whose copy the rotation reads and takes the
+// rewrite of that copy back to that same pool. Everything else the pool layer offers belongs to the
+// administration, the listing and the tier crates, which a rotation never calls.
+struct PoolLayer {
+    merged: ObjectInfo,
+    moving: bool,
+    payload: Vec<u8>,
+    opened: Mutex<Vec<(usize, String, String, ObjectOptions)>>,
+    rewritten: Mutex<Vec<(usize, String, String, ObjectInfo, ObjectOptions, ObjectOptions)>>,
+}
+
+// The pool layer of a bucket whose version has one copy, holding `payload` as its data.
+fn pool_layer(payload: &[u8], moving: bool) -> Arc<PoolLayer> {
+    Arc::new(PoolLayer {
+        merged: ObjectInfo { name: "a.jpg".to_string(), version_id: "v-1".to_string(), ..Default::default() },
+        moving,
+        payload: payload.to_vec(),
+        opened: Mutex::new(Vec::new()),
+        rewritten: Mutex::new(Vec::new()),
+    })
+}
+
+// The process state of a deployment that has a pool layer.
+fn app_with_pools(pools: &Arc<PoolLayer>) -> &'static AppState {
+    let app = app_with(TestBatchPolicies { mapped: Some(allow_rotation()), ..Default::default() });
+    app.infra.pools.svc_set(Some(Arc::clone(pools) as Arc<dyn PoolsHandle>));
+    app
+}
+
+s3lite_service_core::impl_hub_any!(PoolLayer);
+
+const NOT_ASKED_BY_A_ROTATION: &str = "a key rotation never asks this of the pool layer";
+
+#[async_trait::async_trait]
+impl PoolDecommissionControl for PoolLayer {
+    async fn decommission(&self, _: &Ctx, _: &[i32]) -> Result<()> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn decommission_cancel(&self, _: &Ctx, _: i32) -> Result<()> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    fn is_decommission_running(&self) -> bool { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn status(&self, _: &Ctx, _: i32) -> Result<PoolStatus> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn reload_pool_meta(&self, _: &Ctx) -> Result<()> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+}
+
+#[async_trait::async_trait]
+impl PoolRebalanceControl for PoolLayer {
+    async fn init_rebalance_meta(&self, _: &Ctx, _: &[String]) -> Result<String> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn is_rebalance_started(&self, _: &Ctx) -> bool { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    fn stop_rebalance(&self) -> Result<()> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn save_rebalance_stats(&self, _: &Ctx, _: usize, _: RebalSaveOpts) -> Result<()> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn load_rebalance_meta(&self, _: &Ctx) -> Result<()> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+}
+
+#[async_trait::async_trait]
+impl PoolInventory for PoolLayer {
+    fn single_pool(&self) -> bool { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    fn pool_count(&self) -> usize { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn storage_info(&self, _: &Ctx, _: bool) -> StorageInfo { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    fn clear_upload_id(&self, _: &str) -> Result<()> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    fn locate_drive(&self, _: &str) -> Option<(i32, i32, i32)> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+}
+
+impl PoolRebalanceRunner for PoolLayer {
+    fn start_rebalance(&self) { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+}
+
+#[async_trait::async_trait]
+impl TierRemoteOwnership for PoolLayer {
+    async fn delete_tier_tuple(&self, _: &Ctx, _: &str, _: &str, _: TierRemoteTuple) -> Result<()> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+}
+
+#[async_trait::async_trait]
+impl PoolsMaintenance for PoolLayer {
+    async fn delete_all(&self, _: &Ctx, _: &str, _: &str) { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn sweep_purged_markers(&self, _: &Ctx) { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn delete_bucket_on_peers(&self, _: &str) { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+    async fn load_prefix_usage(&self, _: &tokio_util::sync::CancellationToken, _: &str) -> Result<HashMap<String, u64>> { unreachable!("{NOT_ASKED_BY_A_ROTATION}") }
+}
+
+#[async_trait::async_trait]
+impl BatchRotatePools for PoolLayer {
+    async fn batch_authoritative_version(&self, _: &Ctx, _: &str, _: &str, _: ObjectInfo) -> Result<ObjectInfo> {
+        Ok(self.merged.clone())
+    }
+
+    async fn batch_authoritative_read(&self, _: &Ctx, _: &str, _: &str, _: ObjectInfo) -> Result<ObjectInfo> {
+        Ok(self.merged.clone())
+    }
+
+    async fn batch_rotate_read(&self, _: &Ctx, _: &str, _: &str, _: ObjectOptions) -> Result<Option<(ObjectInfo, i64)>> {
+        unreachable!("{NOT_ASKED_BY_A_ROTATION}")
+    }
+
+    async fn open_pool_source(&self, pool: usize, bucket: &str, object: &str, options: ObjectOptions) -> Result<GetObjectReader> {
+        self.opened.lock().unwrap().push((pool, bucket.to_string(), object.to_string(), options));
+        let size = self.payload.len() as i64;
+        Ok(GetObjectReader {
+            reader: Box::new(std::io::Cursor::new(self.payload.clone())),
+            obj_info: ObjectInfo { name: object.to_string(), version_id: "v-1".to_string(), size, actual_size: Some(size), ..Default::default() },
+            clean_up_fns: Vec::new(),
+            once: std::sync::Once::new(),
+        })
+    }
+
+    fn pool_is_moving(&self, _: usize) -> bool { self.moving }
+
+    async fn copy_in_pool(&self, pool: usize, bucket: &str, object: &str, src_info: ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions) -> Result<()> {
+        self.rewritten.lock().unwrap().push((pool, bucket.to_string(), object.to_string(), src_info, src_opts, dst_opts));
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_copy_in_a_pool_is_read_and_rewritten_in_that_same_pool() {
+    let body = b"rotate me in a pool";
+    let pools = pool_layer(body, false);
+    let app = app_with_pools(&pools);
+    let store = Arc::new(BatchObjects::default());
+    let rotate = rotation();
+    let ctx = Ctx::background();
+    let submitter = submitter_of(app);
+    let rewrite = ObjectRewrite { rotate: &rotate, ctx: &ctx, api: &*store, app, sse_kms: false, versioned: true, version_suspended: false };
+    let current = ObjectInfo { name: "a.jpg".to_string(), version_id: "v-1".to_string(), size: body.len() as i64, actual_size: Some(body.len() as i64), legacy: true, ..Default::default() };
+
+    rewrite.rewrite(&submitter, "a.jpg", current, 2).await.expect("the copy of pool 2 is rewritten in pool 2");
+
+    let opened = pools.opened.lock().unwrap().clone();
+    assert_eq!(opened.len(), 1, "the payload of a legacy copy is opened from the pool that holds it");
+    assert_eq!((opened[0].0, opened[0].1.as_str(), opened[0].2.as_str()), (2, "photos", "a.jpg"), "the pool named by the read is the pool that is opened, not the one the key routes to");
+    assert_eq!(opened[0].3.version_id, "v-1", "the copy is addressed by the version that was listed");
+    assert!(opened[0].3.no_audit_log, "a rotation reads a copy without writing an audit entry for it");
+    let reads = store.reads.lock().unwrap().clone();
+    assert!(reads.is_empty(), "the object layer is not asked for the payload of a pooled copy: {reads:?}");
+
+    let written = pools.rewritten.lock().unwrap().clone();
+    assert_eq!(written.len(), 1, "the rewrite is handed to the pool layer once");
+    assert_eq!((written[0].0, written[0].1.as_str(), written[0].2.as_str()), (2, "photos", "a.jpg"), "the rewrite stays in the pool whose copy was read");
+    assert!(written[0].3.key_rotation, "the pool is told this is the rotation of a key, not a new object");
+    assert!(!written[0].3.metadata_only, "the payload of a legacy copy was encrypted again");
+    assert!(written[0].3.put_obj_reader.is_some(), "the re-encrypted payload travels with the rewrite");
+    assert_eq!(written[0].4.version_id, "v-1", "the source of the rewrite is the version that was read");
+    assert_eq!(written[0].5.version_id, "v-1", "the rewrite keeps that version id");
+    let copies = store.copies.lock().unwrap().clone();
+    assert!(copies.is_empty(), "a pooled copy is never rewritten through the object layer: {} copies", copies.len());
+}
+
+#[tokio::test]
+async fn a_pool_that_started_moving_after_the_read_is_left_to_a_later_run() {
+    let body = b"rotate me";
+    let pools = pool_layer(body, true);
+    let app = app_with_pools(&pools);
+    let store = Arc::new(BatchObjects::default());
+    let rotate = rotation();
+    let ctx = Ctx::background();
+    let submitter = submitter_of(app);
+    let rewrite = ObjectRewrite { rotate: &rotate, ctx: &ctx, api: &*store, app, sse_kms: false, versioned: true, version_suspended: false };
+    let current = ObjectInfo { name: "a.jpg".to_string(), version_id: "v-1".to_string(), size: body.len() as i64, actual_size: Some(body.len() as i64), legacy: true, ..Default::default() };
+
+    let error = rewrite.rewrite(&submitter, "a.jpg", current, 2).await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &ERR_BATCH_ROTATE_MOVING), "the pool state is checked again right before the write: {error}");
+    assert_eq!(pools.opened.lock().unwrap().len(), 1, "the copy was opened before the pool was found to be moving");
+    assert!(pools.rewritten.lock().unwrap().is_empty(), "nothing is written into a pool that is being moved");
+    assert!(store.copies.lock().unwrap().is_empty(), "and nothing is written anywhere else either");
+}
+
+#[tokio::test]
+async fn a_rotation_that_names_a_kms_key_re_seals_the_version_with_that_key() {
+    let app = app_with(TestBatchPolicies::default());
+    // A builtin KMS answers only for the id it was built with, so this server holds the key under its ARN.
+    *app.cells.cfg.kms.write() = Some(Arc::from(kms::new_builtin("arn:aws:kms:eu-west-1:1:key/batch-key", &[7u8; 32]).expect("a builtin KMS key named by its ARN")));
+    let store = BatchObjects::default();
+    let ctx = Ctx::background();
+    let context = base64::engine::general_purpose::STANDARD.encode(br#"{"team":"blue"}"#);
+    let arn = BatchJobKeyRotateV1 {
+        bucket: "photos".to_string(),
+        encryption: BatchJobKeyRotateEncryption { type_: SSEKMS, key: "arn:aws:kms:eu-west-1:1:key/batch-key".to_string(), context },
+        ..Default::default()
+    };
+    let rewrite = ObjectRewrite { rotate: &arn, ctx: &ctx, api: &store, app, sse_kms: false, versioned: false, version_suspended: false };
+
+    let encryption = rewrite.new_encryption().await.expect("the builtin KMS answers for the key the job names");
+    assert!(encryption.kms_target, "an SSE-KMS target seals the object key with the KMS");
+    assert_eq!(encryption.key_id, "eu-west-1:1:key/batch-key", "the ARN prefix is dropped from the id stored with the version");
+    assert_eq!(encryption.context.0.get("team").map(String::as_str), Some("blue"), "the context of the job becomes the associated data of the new key");
+    assert!(encryption.replace_context, "a job that names a context replaces the one the version has");
+
+    let bare = BatchJobKeyRotateV1 { bucket: "photos".to_string(), encryption: BatchJobKeyRotateEncryption { type_: SSEKMS, key: "batch-key".to_string(), ..Default::default() }, ..Default::default() };
+    *app.cells.cfg.kms.write() = Some(Arc::from(kms::new_builtin("batch-key", &[7u8; 32]).expect("a builtin KMS key named by its id")));
+    let bare = ObjectRewrite { rotate: &bare, ctx: &ctx, api: &store, app, sse_kms: false, versioned: false, version_suspended: false };
+    let encryption = bare.new_encryption().await.expect("a bare key id is a key id");
+    assert_eq!(encryption.key_id, "batch-key", "a key id without the ARN prefix is kept as it is");
+    assert!(encryption.context.0.is_empty(), "a job that names no context keeps the one the version has");
+    assert!(!encryption.replace_context);
+}
+
+#[tokio::test]
+async fn the_version_a_re_encrypted_copy_is_written_under_follows_the_versioning_of_its_bucket() {
+    let app = app_with(TestBatchPolicies { mapped: Some(allow_rotation()), ..Default::default() });
+    let rotate = rotation();
+    let ctx = Ctx::background();
+    let submitter = submitter_of(app);
+    let body = b"rotate me";
+
+    for (versioned, suspended, expected) in [(true, false, NULL_VERSION_ID), (false, true, NULL_VERSION_ID), (false, false, "")] {
+        let store = Arc::new(BatchObjects::default());
+        store.documents.lock().unwrap().insert("a.jpg".to_string(), body.to_vec());
+        let rewrite = ObjectRewrite { rotate: &rotate, ctx: &ctx, api: &*store, app, sse_kms: false, versioned, version_suspended: suspended };
+        let current = ObjectInfo { name: "a.jpg".to_string(), size: body.len() as i64, actual_size: Some(body.len() as i64), legacy: true, ..Default::default() };
+
+        rewrite.rewrite(&submitter, "a.jpg", current, -1).await.unwrap_or_else(|error| panic!("a legacy version with no version id of its own is re-encrypted and written back: {error}"));
+
+        let copies = store.copies.lock().unwrap().clone();
+        assert_eq!(copies.len(), 1, "the copy is written once");
+        assert_eq!(copies[0].2.version_id, expected, "a versioned bucket (versioned:{versioned}, suspended:{suspended}) writes the copy of a key with no version id under {:?}", copies[0].2.version_id);
+    }
+}

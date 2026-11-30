@@ -2,7 +2,8 @@
 #![warn(unused_must_use)]
 use super::*;
 use anyhow::anyhow;
-use crate::{AppState, iam_policy_claim_name_sa};
+use crate::tests::{TestBatchPolicies, TestIam, state_with_batch_authz};
+use crate::{AppState, UserIdentity, iam_policy_claim_name_sa, is_batch_job_authz_error, is_batch_job_unavailable};
 use s3lite_time::Timestamp;
 
 fn supplied_keys(keys: &[&str]) -> HashMap<String, bool> {
@@ -270,4 +271,66 @@ fn the_root_credential_is_bound_to_the_job_that_authenticated_with_it() {
 
     let anonymous = auth::Credentials { access_key: String::new(), ..Default::default() };
     assert_eq!(new_batch_job_submitter_with(&auth, &anonymous).err().map(|e| e.to_string()).expect("a request with no credential is refused"), ERR_BATCH_JOB_INVALID.to_string(), "a request that authenticated with no credential submits nothing");
+}
+
+#[test]
+fn an_identity_store_that_has_not_loaded_cannot_answer_for_the_submitter() {
+    let app = state_with_batch_authz(TestIam::not_initialized(), TestBatchPolicies::default());
+    app.iam.active_cred.write().access_key = "root-access".to_string();
+    let worker = auth::Credentials { access_key: "worker-key".to_string(), secret_key: "secret".to_string(), parent_user: "worker-key".to_string(), ..Default::default() };
+
+    let error = new_batch_job_submitter_with(&AuthCtx::of(app), &worker).err().expect("a submitter the store cannot vouch for submits nothing");
+    assert!(is_batch_job_unavailable(&error), "a store that cannot answer the lookup is an outage, not a decision: {error}");
+    assert!(!is_batch_job_authz_error(&error), "nothing was decided about the submitter, so the job is not refused");
+    assert!(error.to_string().contains("IAM identity lookup"), "the job names the lookup that failed: {error}");
+}
+
+#[test]
+fn the_record_behind_the_access_key_must_be_the_credential_that_authenticated() {
+    let cred = auth::Credentials { access_key: "worker-key".to_string(), secret_key: "secret".to_string(), parent_user: "worker-key".to_string(), session_token: "token".to_string(), ..Default::default() };
+    let submit = |identity: UserIdentity| {
+        let app = state_with_batch_authz(TestIam::holding("worker-key", identity), TestBatchPolicies::default());
+        app.iam.active_cred.write().access_key = "root-access".to_string();
+        new_batch_job_submitter_with(&AuthCtx::of(app), &cred)
+    };
+
+    let error = submit(UserIdentity { credentials: cred.clone(), deleted: true, ..Default::default() }).err().expect("a removed account submits nothing");
+    assert_eq!(error.to_string(), ERR_BATCH_JOB_CHANGED.to_string(), "a removed account is not the submitter any more, even while its key is still readable");
+
+    for changed in [
+        auth::Credentials { parent_user: "another-parent".to_string(), ..cred.clone() },
+        auth::Credentials { secret_key: "another-secret".to_string(), ..cred.clone() },
+        auth::Credentials { session_token: "another-token".to_string(), ..cred.clone() },
+    ] {
+        let error = submit(UserIdentity { credentials: changed, ..Default::default() }).err().expect("another credential behind that key submits nothing");
+        assert_eq!(error.to_string(), ERR_BATCH_JOB_CHANGED.to_string(), "the store holds another credential than the one that signed the request");
+    }
+
+    let submitter = submit(UserIdentity { credentials: cred.clone(), updated_at: Timestamp::from_secs_nanos(3_000_000_000, 0), revoked_before: Timestamp::from_secs_nanos(2_000_000_000, 0), ..Default::default() })
+        .expect("the record of the credential that signed the request submits the job");
+    assert_eq!(submitter.access_key, "worker-key");
+    assert_eq!(submitter.parent_user, "worker-key", "the parent comes from the record, not from the request");
+    assert_eq!(submitter.updated_at, Timestamp::from_secs_nanos(3_000_000_000, 0), "the job keeps when the account was last changed");
+    assert_eq!(submitter.revoked_before, Timestamp::from_secs_nanos(2_000_000_000, 0), "and when its sessions were revoked");
+    assert_eq!(submitter.binding, batch_submitter_binding(BATCH_SUBMITTER_USER, &cred), "the fingerprint is keyed with the secret of the stored record");
+}
+
+#[test]
+fn a_session_policy_statement_that_needs_the_request_refuses_the_action_as_a_mapped_one_does() {
+    let request = BatchAuthzRequest { action: policy::GET_OBJECT_ACTION, bucket: "photos".to_string(), object: "a.jpg".to_string(), ..Default::default() };
+    let denied = BatchJobAuthzError { reason: batch_denied_reason(&request) };
+
+    let error = drop_context_dependent_statements(Some(policy_of_statements(&[PLAIN_ALLOW])), Some(policy_of_statements(&[DENY_NEEDING_PREFIX])), &object_args(), &request, &denied)
+        .unwrap_err()
+        .to_string();
+    assert_eq!(error, "the batch job submitter is not allowed s3:GetObject on photos/a.jpg: a policy statement depends on request context that a batch job does not have", "the mapped policy answers on its own, so the refusal comes from the session policy");
+}
+
+#[test]
+fn every_allow_the_job_cannot_answer_is_dropped_and_not_only_the_first() {
+    let (kept, dropped, refuses) = batch_context_free(Some(policy_of_statements(&[NEEDING_PREFIX, NEEDING_PREFIX, PLAIN_ALLOW])), &object_args(), &HashMap::new());
+    assert!(dropped && !refuses);
+    let kept = kept.expect("the narrowed policy");
+    assert_eq!(kept.statements.len(), 1, "both Allows that need the listing prefix are gone, the plain one stays");
+    assert!(kept.statements[0].conditions.is_empty(), "the statement that stays is the one without conditions");
 }

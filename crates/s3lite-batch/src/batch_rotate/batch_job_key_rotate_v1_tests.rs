@@ -329,3 +329,12 @@ async fn a_rotation_job_whose_report_says_it_is_done_is_never_run_again() {
     rotate.start(&Ctx::background(), store.clone(), job, app).await.expect("a finished job ends without running");
     assert!(store.walks.lock().unwrap().is_empty(), "the bucket of a finished job is not walked again");
 }
+
+#[tokio::test]
+async fn an_sse_kms_rotation_of_a_deployment_without_a_kms_is_not_refused_here() {
+    let context = base64::engine::general_purpose::STANDARD.encode(br#"{"team":"blue"}"#);
+    let with_context = BatchJobKeyRotateEncryption { type_: SSEKMS, key: "batch-key".to_string(), context, ..Default::default() };
+
+    let context = with_context.validate(app_without_kms().host_ports()).await.expect("a deployment without a KMS cannot probe the key, so validation only reads the context");
+    assert_eq!(context.0.get("team").map(String::as_str), Some("blue"), "the context of the job is still the context the rotation will use");
+}

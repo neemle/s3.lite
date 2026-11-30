@@ -120,3 +120,12 @@ fn a_statement_that_excludes_the_object_in_its_not_resource_does_not_apply() {
     let elsewhere = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"],"NotResource":["arn:aws:s3:::photos/private/*"]}"#);
     assert!(batch_statement_may_apply(&elsewhere, &object_args()), "an exclusion of other objects leaves this one to the statement");
 }
+
+#[test]
+fn a_statement_that_names_no_resource_applies_to_the_object_of_the_job() {
+    let no_resource = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"]}"#);
+    assert!(batch_statement_may_apply(&no_resource, &object_args()), "a statement without a Resource is not limited to one bucket");
+
+    let carved_out = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"NotResource":["arn:aws:s3:::photos/a.jpg"]}"#);
+    assert!(!batch_statement_may_apply(&carved_out, &object_args()), "its NotResource still carves this very object out");
+}
