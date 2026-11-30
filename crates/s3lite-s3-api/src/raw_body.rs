@@ -7,7 +7,6 @@ use bytes::{Bytes, BytesMut};
 use futures::StreamExt;
 use http_body_util::{BodyExt, StreamBody};
 use axum::body::Body;
-use hyper::body::Frame;
 
 /// A larger body is not captured (s3s refuses documents beyond its own limit anyway).
 const LIMIT: u64 = 2 << 20;
@@ -49,26 +48,27 @@ pub(crate) async fn capture(req: hyper::Request<Body>) -> hyper::Request<ReplayB
     let (mut parts, mut body) = req.into_parts();
     let want = length(&parts.headers).unwrap_or(0);
     let (mut frames, mut bytes) = (Vec::new(), BytesMut::new());
-    let mut complete = true;
     while (bytes.len() as u64) < want {
         match body.frame().await {
             Some(Ok(frame)) => {
                 frame.data_ref().into_iter().for_each(|data| bytes.extend_from_slice(data));
-                frames.push(frame);
+                frames.push(Ok(frame));
             }
-            _ => {
-                complete = false; // an error s3s meets again when it reads the replayed body
+            Some(Err(error)) => {
+                frames.push(Err(error));
                 break;
             }
+            None => break,
         }
     }
-    if complete && bytes.len() as u64 == want {
+    if bytes.len() as u64 == want {
         parts.extensions.insert(RawBody(Bytes::from(bytes)));
     }
-    let replay =
-        futures::stream::iter(frames.into_iter().map(Ok::<Frame<Bytes>, axum::Error>))
-            .chain(futures::stream::unfold(body, |mut body| async move {
-                body.frame().await.map(|f| (f, body))
-            }));
+    let replay = futures::stream::iter(frames).chain(futures::stream::unfold(body, |mut body| async move {
+        body.frame().await.map(|frame| (frame, body))
+    }));
     hyper::Request::from_parts(parts, StreamBody::new(replay).boxed_unsync())
 }
+
+#[cfg(test)]
+mod tests;
