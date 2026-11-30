@@ -74,3 +74,6 @@ pub use batch_policy_port::*;
 mod gap_tests;
 #[cfg(test)]
 mod batch_job_wire_tests;
+#[cfg(test)]
+#[path = "batch_objects_tests.rs"]
+mod batch_objects_tests;

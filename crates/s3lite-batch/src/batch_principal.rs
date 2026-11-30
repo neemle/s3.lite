@@ -41,3 +41,6 @@ pub fn batch_session_policy(principal: &BatchJobPrincipal) -> Result<Option<poli
     };
     Ok(Some(policy::parse_config(&mut std::io::Cursor::new(text.as_bytes()))?))
 }
+#[cfg(test)]
+#[path = "batch_principal_tests.rs"]
+mod batch_principal_tests;

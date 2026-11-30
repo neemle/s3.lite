@@ -57,3 +57,6 @@ pub(super) fn info(&self, duration: Duration, object: &dyn ObjTraceInfoer, error
         }
     }
 }
+#[cfg(test)]
+#[path = "batch_job_trace_tests.rs"]
+mod batch_job_trace_tests;

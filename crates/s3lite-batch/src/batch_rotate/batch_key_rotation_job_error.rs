@@ -22,3 +22,6 @@ impl std::fmt::Display for BatchKeyRotationJobError {
 }
 
 impl std::error::Error for BatchKeyRotationJobError {}
+#[cfg(test)]
+#[path = "batch_key_rotation_job_error_tests.rs"]
+mod batch_key_rotation_job_error_tests;
