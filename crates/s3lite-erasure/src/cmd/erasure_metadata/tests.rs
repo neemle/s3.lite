@@ -217,6 +217,24 @@ fn reads_tiered_versions_from_a_majority_and_preserves_the_write_quorum_rule() {
 }
 
 #[test]
+fn competing_layouts_with_equal_votes_keep_the_lower_parity() {
+    // A stale metadata copy may describe a wider erasure set.
+    let metadata: [_; 6] = std::array::from_fn(|slot| {
+        let parity = [4, 3][slot % 2];
+        object_metadata(parity, parity, slot + 1)
+    });
+    let mut errors = [None, None, None, None, None, None];
+    let parities = list_object_parities(&metadata, &errors);
+    assert_eq!(parities, [4, 3, 4, 3, 4, 3]);
+    assert_eq!(common_parity(&parities), 3);
+    let ctx = Ctx::background();
+    assert_eq!(
+        object_quorum_from_meta(&ctx, &metadata, &mut errors, 3).unwrap(),
+        (3, 4)
+    );
+}
+
+#[test]
 fn compressed_and_encrypted_versions_agree_on_their_encoding_in_quorum() {
     let ctx = Ctx::background();
     let mut first = object_metadata(2, 2, 1);

@@ -3,8 +3,8 @@
  "crate": "s3lite-erasure",
  "gate": 100,
  "lines": {
-  "covered": 1617,
-  "total": 1617,
+  "covered": 1622,
+  "total": 1622,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,14 +15,14 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 2270,
-  "total": 2270,
+  "covered": 2276,
+  "total": 2276,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 390,
-  "total": 390,
+  "covered": 392,
+  "total": 392,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -142,10 +142,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-erasure/src/cmd/erasure_utils.rs": {
-   "lines": [18, 18],
+   "lines": [23, 23],
    "functions": [2, 2],
-   "regions": [22, 22],
-   "branches": [4, 4]
+   "regions": [28, 28],
+   "branches": [6, 6]
   },
   "crates/s3lite-erasure/src/cmd/format_erasure/format_erasure.rs": {
    "lines": [185, 185],
