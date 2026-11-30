@@ -443,3 +443,24 @@ fn cleanup_classifies_absence_and_stale_outcomes_without_losing_observed_failure
     let replicated = with_iam_replication_time(&parent, at);
     validate_svc_expiration_in_utc(&replicated, record_at(50)).unwrap();
 }
+
+#[test]
+fn a_deleted_policy_is_stripped_from_every_mapping_that_names_it() {
+    let store = local_store(new_iam_cache());
+    let mut cache = new_iam_cache();
+    cache.iam_user_policy_map.insert("quiet".to_owned(), mapping("other"));
+    cache.iam_users_map.insert("reader".to_owned(), UserIdentity::default());
+    cache.iam_user_policy_map.insert("reader".to_owned(), mapping("photos,other"));
+    // The mapping of an account that is no longer cached leaves nothing behind.
+    cache.iam_user_policy_map.insert("expired".to_owned(), mapping("photos"));
+    cache.iam_group_policy_map.insert("team".to_owned(), mapping("other"));
+    cache.iam_group_policy_map.insert("readers".to_owned(), mapping("photos"));
+
+    store.strip_policy_from_mappings(&mut cache, "photos");
+
+    assert_eq!(cache.iam_user_policy_map.get("quiet").unwrap().policies, "other", "a mapping that does not name the policy is untouched");
+    assert_eq!(cache.iam_user_policy_map.get("reader").unwrap().policies, "other", "a live account keeps its other policies");
+    assert!(!cache.iam_user_policy_map.contains_key("expired"), "the mapping of an account that is gone is dropped");
+    assert_eq!(cache.iam_group_policy_map.get("team").unwrap().policies, "other", "an unrelated group mapping is untouched");
+    assert_eq!(cache.iam_group_policy_map.get("readers").unwrap().policies, "", "the group keeps its mapping without that policy");
+}

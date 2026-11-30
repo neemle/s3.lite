@@ -18,7 +18,7 @@ fn install_root(auth: AuthCtx<'static>) -> String {
 
 // A temporary (STS) credential: its session token is signed with the signing key of the node, so
 // its claims can be read back exactly as the store reads them.
-fn temporary_credentials(auth: AuthCtx<'static>, key: &str, parent: &str) -> auth::Credentials {
+pub(super) fn temporary_credentials(auth: AuthCtx<'static>, key: &str, parent: &str) -> auth::Credentials {
     let expiry = Timestamp::now().0.timestamp() + 900;
     let mut claims = serde_json::Map::from_iter([
         ("exp".to_string(), serde_json::json!(expiry)),
@@ -34,7 +34,7 @@ fn temporary_credentials(auth: AuthCtx<'static>, key: &str, parent: &str) -> aut
 
 // A service account: its session token is signed with its own secret, which is also the key the
 // store uses to read it back.
-fn service_credentials(
+pub(super) fn service_credentials(
     key: &str,
     parent: &str,
     subject: &str,
@@ -205,7 +205,7 @@ async fn updating_a_service_account_reports_a_storage_failure_as_it_is() {
 
 #[tokio::test]
 async fn the_parent_users_of_derived_credentials_are_collected_once_per_parent() {
-    let (mut storage, _objects) = local_objects();
+    let (storage, _objects) = local_objects();
     let auth = storage.auth;
     install_root(auth);
     let root = auth.active_cred().read().access_key.clone();
