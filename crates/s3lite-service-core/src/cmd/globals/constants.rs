@@ -56,7 +56,7 @@ pub const DISK_MIN_INODES: i64 = 1000;
 pub static STANDARD_EXCLUDE_COMPRESS_EXTENSIONS: LazyLock<Vec<String>> = LazyLock::new(|| [".gz", ".bz2", ".rar", ".zip", ".7z", ".xz", ".mp4", ".mkv", ".mov", ".jpg", ".png", ".gif"].iter().map(std::string::ToString::to_string).collect());
 
 // Some standard content-types which we strictly dis-allow for compression.
-pub static STANDARD_EXCLUDE_COMPRESS_CONTENT_TYPES: LazyLock<Vec<String>> = LazyLock::new(|| ["video/*", "audio/*", "application/zip", "application/x-gzip", "application/x-zip-compressed", " application/x-compress", "application/x-spoon"].iter().map(std::string::ToString::to_string).collect());
+pub static STANDARD_EXCLUDE_COMPRESS_CONTENT_TYPES: LazyLock<Vec<String>> = LazyLock::new(|| ["video/*", "audio/*", "application/zip", "application/x-gzip", "application/x-zip-compressed", "application/x-compress", "application/x-spoon"].iter().map(std::string::ToString::to_string).collect());
 
 // Used for collecting stats for netperf
 pub static GLOBAL_NET_PERF_MIN_DURATION: Duration = Duration::from_secs(10);
@@ -64,3 +64,7 @@ pub static GLOBAL_NET_PERF_MIN_DURATION: Duration = Duration::from_secs(10);
 pub static GLOBAL_OBJECT_PERF_BUCKET: &str = "minio-perf-test-tmp-bucket";
 
 pub static GLOBAL_OBJECT_PERF_USER_METADATA: &str = "X-Amz-Meta-Minio-Object-Perf";
+
+#[cfg(test)]
+#[path = "compression_defaults_tests.rs"]
+mod compression_defaults_tests;
