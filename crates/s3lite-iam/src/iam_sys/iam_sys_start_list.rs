@@ -117,10 +117,12 @@ impl IAMSys {
     }
 
     pub async fn load_watched_event(&self, ctx: &Ctx, event: IamWatchEvent) -> Result<()> {
-        let Some((prefix, record)) = WATCHED_RECORDS.iter().find(|(prefix, _)| event.key_path.starts_with(prefix)) else {
+        let matched = WATCHED_RECORDS.iter().find_map(|(prefix, record)| {
+            event.key_path.strip_prefix(prefix).map(|relative| (relative, record))
+        });
+        let Some((relative_path, record)) = matched else {
             return Ok(());
         };
-        let relative_path = event.key_path.strip_prefix(prefix).unwrap_or(&event.key_path);
 
         let ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let cancel = ctx.clone();

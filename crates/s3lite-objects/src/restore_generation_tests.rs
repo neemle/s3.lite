@@ -1,0 +1,392 @@
+use crate::internal::http as xhttp;
+use crate::object_version_revision_tests::object_info;
+use crate::*;
+use s3lite_ctx::Ctx;
+use std::{collections::HashMap, sync::Arc};
+
+mod bulk_deletes;
+pub(crate) mod drive;
+mod drive_reports;
+mod lifecycle_policy;
+mod metadata_copy;
+mod metacache_listing;
+mod namespace_scan;
+mod object_audit;
+mod object_delete;
+mod object_expiry;
+mod object_healing;
+mod object_lookup;
+mod object_metadata;
+mod object_reads;
+pub(super) mod object_upload;
+mod overwrite_tests;
+mod replica_io;
+mod shard_writes;
+
+fn drive_with(mut info: FileInfo, position: usize) -> Arc<drive::MetadataDrive> {
+    info.erasure.index = info.erasure.distribution[position];
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(info).unwrap();
+    Arc::new(drive::MetadataDrive::new(Ok(metadata.append_to(Vec::new()).unwrap())))
+}
+
+pub(super) fn missing_version() -> Option<Arc<dyn StorageAPI>> {
+    Some(Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+}
+
+pub(super) fn erasure_set(disks: Vec<Option<Arc<dyn StorageAPI>>>) -> ErasureObjects {
+    ErasureObjects {
+        set_drive_count: disks.len(),
+        default_parity_count: 2,
+        set_index: 0,
+        pool_index: 0,
+        get_disks: Arc::new(move || disks.clone()),
+        get_lockers: Arc::new(|| (Vec::new(), String::new())),
+        get_endpoints: Arc::new(Vec::new),
+        get_endpoint_strings: Arc::new(Vec::new),
+        ns_mutex: new_ns_lock(false),
+        deps: ObjectLayerDeps::standalone(),
+    }
+}
+
+pub(super) fn erasure_set_with_version(info: &FileInfo) -> ErasureObjects {
+    let disks = (0..4)
+        .map(|position| {
+            let drive: Arc<dyn StorageAPI> = drive_with(info.clone(), position);
+            Some(drive)
+        })
+        .collect();
+    erasure_set(disks)
+}
+
+fn address(info: &FileInfo) -> VersionRef<'_> {
+    VersionRef {
+        bucket: "reports",
+        object: "report.csv",
+        version_id: &info.version_id,
+    }
+}
+
+#[tokio::test]
+async fn restore_reads_use_the_agreed_object_generation_and_exclude_other_metadata() {
+    let mut agreed = object_info();
+    agreed.metadata.insert("content-type".into(), "text/csv".into());
+    let mut divergent = agreed.clone();
+    divergent
+        .metadata
+        .insert("content-type".into(), "application/octet-stream".into());
+    let set = erasure_set(vec![
+        Some(drive_with(agreed.clone(), 0)),
+        Some(drive_with(divergent, 1)),
+        Some(drive_with(agreed.clone(), 2)),
+        Some(drive_with(agreed.clone(), 3)),
+    ]);
+
+    let generation = set
+        .read_restore_generation(&Ctx::background(), address(&agreed))
+        .await
+        .unwrap();
+    assert!(!generation.split);
+    assert_eq!(generation.fi.version_id, agreed.version_id);
+    assert_eq!(generation.fi.metadata["content-type"], "text/csv");
+    assert!(generation.disks[0].is_some());
+    assert!(generation.disks[1].is_none());
+    assert!(generation.disks[2].is_some());
+    assert!(generation.disks[3].is_some());
+    assert!(
+        generation.revs[1].is_some(),
+        "the other on-disk revision remains visible for comparison"
+    );
+}
+
+#[tokio::test]
+async fn a_partial_restore_status_write_keeps_its_marker_without_changing_the_base_generation() {
+    let base = object_info();
+    let mut marked = base.clone();
+    marked
+        .metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    marked.metadata.insert(RESTORE_ATTEMPT_KEY.into(), "request-1".into());
+    let set = erasure_set(vec![
+        Some(drive_with(base.clone(), 0)),
+        Some(drive_with(marked, 1)),
+        None,
+        Some(drive_with(base.clone(), 3)),
+    ]);
+
+    let generation = set
+        .read_restore_generation(&Ctx::background(), address(&base))
+        .await
+        .unwrap();
+    assert!(generation.split);
+    assert!(generation.fi.is_valid());
+    assert_eq!(generation.fi.version_id, base.version_id);
+    assert!(!generation.fi.metadata.contains_key(xhttp::AMZ_RESTORE));
+    assert!(!generation.fi.metadata.contains_key(RESTORE_ATTEMPT_KEY));
+    assert_eq!(generation.ongoing, HashMap::from([("request-1".to_owned(), true)]));
+    assert!(generation.disks[2].is_none());
+}
+
+#[tokio::test]
+async fn only_the_sole_ongoing_attempt_owns_a_split_restore_generation() {
+    use crate::internal::bucket::lifecycle::TRANSITION_COMPLETE;
+
+    let mut base = object_info();
+    base.transition_status = TRANSITION_COMPLETE.into();
+    let ctx = Ctx::background();
+    let info = base.to_object_info(&s3lite_types::cmd::NoDecrypter, "reports", "report.csv", false);
+    let restore = new_restore_attempt(&info);
+    let competing = new_restore_attempt(&info);
+    let marker = |attempt: &RestoreAttempt| {
+        let mut marked = base.clone();
+        marked.metadata.insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+        marked.metadata.insert(RESTORE_ATTEMPT_KEY.into(), attempt.id.clone());
+        marked
+    };
+    let sole = erasure_set(vec![
+        Some(drive_with(base.clone(), 0)),
+        Some(drive_with(marker(&restore), 1)),
+        Some(drive_with(base.clone(), 2)),
+        None,
+    ]);
+    let generation = sole.read_restore_generation(&ctx, address(&base)).await.unwrap();
+    assert!(generation.split);
+    assert!(restore.owns_generation(&generation, "reports", "report.csv"));
+    assert!(!competing.owns_generation(&generation, "reports", "report.csv"));
+
+    let conflict = erasure_set(vec![
+        Some(drive_with(base.clone(), 0)),
+        Some(drive_with(marker(&restore), 1)),
+        Some(drive_with(marker(&competing), 2)),
+        None,
+    ]);
+    let generation = conflict.read_restore_generation(&ctx, address(&base)).await.unwrap();
+    assert!(generation.split);
+    assert!(!restore.owns_generation(&generation, "reports", "report.csv"));
+    assert!(!competing.owns_generation(&generation, "reports", "report.csv"));
+
+    let mut overwritten = info;
+    overwritten.e_tag = "replacement".into();
+    let stale = new_restore_attempt(&overwritten);
+    assert!(!stale.owns_generation(&generation, "reports", "report.csv"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restore_retry_waits_for_the_delay_and_stops_on_shutdown() {
+    use std::time::Duration;
+
+    let ctx = Ctx::background();
+    let delay = Duration::from_secs(15);
+    let start = tokio::time::Instant::now();
+    assert!(sleep_unless_cancelled(&ctx, delay).await);
+    assert_eq!(start.elapsed(), delay);
+
+    let start = tokio::time::Instant::now();
+    let (waited, ()) = tokio::join!(sleep_unless_cancelled(&ctx, delay), async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        ctx.cancel();
+    });
+    assert!(!waited);
+    assert_eq!(start.elapsed(), Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn missing_versions_are_distinguished_from_unavailable_quorum() {
+    let info = object_info();
+    let version = address(&info);
+    let ctx = Ctx::background();
+    let absent = erasure_set(vec![
+        Some(drive_with(info.clone(), 0)),
+        missing_version(),
+        missing_version(),
+        missing_version(),
+    ]);
+    let error = absent.read_restore_generation(&ctx, version).await.err().unwrap();
+    assert!(s3lite_errkit::has(&error, &StorageError::FileVersionNotFound));
+    let unavailable = erasure_set(vec![Some(drive_with(info.clone(), 0)), missing_version(), None, None]);
+    let error = unavailable.read_restore_generation(&ctx, version).await.err().unwrap();
+    assert!(s3lite_errkit::has(&error, &ErasureError::ReadQuorum));
+}
+
+#[tokio::test]
+async fn clearing_a_legacy_restore_marker_preserves_the_revision_time_and_user_metadata() {
+    let mut info = object_info();
+    info.metadata.insert("content-type".into(), "text/csv".into());
+    info.metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    let set = erasure_set_with_version(&info);
+    let ctx = Ctx::background();
+    let version = address(&info);
+
+    set.clear_restore_status(&ctx, version, None).await.unwrap();
+    let restored = set.read_restore_generation(&ctx, version).await.unwrap();
+    assert_eq!(restored.fi.mod_time, info.mod_time);
+    assert_eq!(restored.fi.metadata["content-type"], "text/csv");
+    assert!(!restored.fi.metadata.contains_key(xhttp::AMZ_RESTORE));
+    assert!(restored.drives.iter().all(|drive| drive.is_valid()));
+    set.clear_restore_status(&ctx, version, None).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_restore_status_write_that_loses_quorum_puts_the_original_generation_back() {
+    let mut info = object_info();
+    info.metadata.insert("content-type".into(), "text/csv".into());
+    info.metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    let disks: Vec<_> = (0..4).map(|position| drive_with(info.clone(), position)).collect();
+    disks[0].fail_next_write();
+    disks[1].fail_next_write();
+    let set = erasure_set(
+        disks
+            .into_iter()
+            .map(|drive| {
+                let drive: Arc<dyn StorageAPI> = drive;
+                Some(drive)
+            })
+            .collect(),
+    );
+    let ctx = Ctx::background();
+    let version = address(&info);
+
+    let error = set.clear_restore_status(&ctx, version, None).await.unwrap_err();
+    assert!(error.downcast_ref::<InsufficientWriteQuorum>().is_some(), "{error:#}");
+    let current = set.read_restore_generation(&ctx, version).await.unwrap();
+    assert!(!current.split);
+    assert_eq!(current.fi.metadata[xhttp::AMZ_RESTORE], "ongoing-request=\"true\"");
+    assert!(
+        current
+            .drives
+            .iter()
+            .all(|drive| drive.metadata.get(xhttp::AMZ_RESTORE) == info.metadata.get(xhttp::AMZ_RESTORE))
+    );
+
+    set.clear_restore_status(&ctx, version, None).await.unwrap();
+    let current = set.read_restore_generation(&ctx, version).await.unwrap();
+    assert!(!current.fi.metadata.contains_key(xhttp::AMZ_RESTORE));
+}
+
+#[tokio::test]
+async fn a_restore_without_a_version_resolves_the_current_null_version() {
+    let mut info = object_info();
+    info.version_id.clear();
+    let set = erasure_set_with_version(&info);
+    let generation = set
+        .read_restore_generation(&Ctx::background(), address(&info))
+        .await
+        .unwrap();
+    assert_eq!(restore_version_id(&generation.fi.version_id), NULL_VERSION_ID);
+    assert_eq!(generation.fi.mod_time, info.mod_time);
+    assert!(generation.disks.iter().all(Option::is_some));
+}
+
+#[tokio::test]
+async fn a_restore_cleanup_queued_for_a_deleted_version_leaves_the_new_version_untouched() {
+    let mut latest = object_info();
+    latest.metadata.insert("content-type".into(), "text/csv".into());
+    let mut older = latest.clone();
+    older.version_id = "9e998892-ac66-4bc1-bae8-b2ef57a52ca1".into();
+    older.mod_time = latest.mod_time - std::time::Duration::from_secs(60);
+    let set = object_expiry::set_with_history(&latest, &older).await;
+    let version = address(&older);
+    let options = ObjectOptions {
+        version_id: older.version_id.clone(),
+        versioned: true,
+        ..Default::default()
+    };
+    set.delete_object(version.bucket, version.object, options).await.unwrap();
+
+    let ctx = Ctx::background();
+    let lock = set.new_ns_lock(version.bucket, version.object);
+    let held = lock.get_lock(&ctx, &set.deps.operation_timeout).await.unwrap();
+    let _release = scopeguard::guard((lock, held), |(lock, held)| lock.unlock_exclusive(held));
+    let error = set.clear_restore_status(&ctx, version, None).await.unwrap_err();
+    assert!(is_err_version_not_found(&error), "{error:#}");
+    let current = set.read_restore_generation(&ctx, address(&latest)).await.unwrap();
+    assert_eq!(current.fi.version_id, latest.version_id);
+    assert_eq!(current.fi.mod_time, latest.mod_time);
+    assert_eq!(current.fi.metadata["content-type"], "text/csv");
+}
+
+#[tokio::test]
+async fn restore_cleanup_leaves_the_current_attempt_in_charge() {
+    let mut info = object_info();
+    info.transition_status = internal::bucket::lifecycle::TRANSITION_COMPLETE.into();
+    info.transition_tier = "archive".into();
+    info.transitioned_obj_name = "archive-key".into();
+    info.transition_version_id = "remote-revision-1".into();
+    info.metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    let current = new_restore_attempt(&info.to_object_info(&NoDecrypter, "reports", "report.csv", true));
+    info.metadata.insert(RESTORE_ATTEMPT_KEY.into(), current.id.clone());
+    let set = erasure_set_with_version(&info);
+    let ctx = Ctx::background();
+    let version = address(&info);
+    let lock = set.new_ns_lock(version.bucket, version.object);
+    let locked = lock.get_lock(&ctx, &set.deps.operation_timeout).await.unwrap();
+    let _release = scopeguard::guard((lock, locked), |(lock, held)| lock.unlock_exclusive(held));
+
+    let previous_revision = RestoreAttempt {
+        mod_time: current.mod_time - std::time::Duration::from_secs(1),
+        ..current.clone()
+    };
+    set.clear_restore_status(&ctx, version, Some(&previous_revision))
+        .await
+        .unwrap();
+    let other_attempt = RestoreAttempt {
+        id: uuid::Uuid::new_v4().to_string(),
+        ..current.clone()
+    };
+    set.clear_restore_status(&ctx, version, Some(&other_attempt))
+        .await
+        .unwrap();
+    let before = set.read_restore_generation(&ctx, version).await.unwrap();
+    assert!(current.owns_generation(&before, version.bucket, version.object));
+    assert!(!other_attempt.owns_generation(&before, version.bucket, version.object));
+
+    set.clear_restore_status(&ctx, version, Some(&current)).await.unwrap();
+    let after = set.read_restore_generation(&ctx, version).await.unwrap();
+    assert!(!current.owns_generation(&after, version.bucket, version.object));
+    assert_eq!(after.fi.mod_time, info.mod_time);
+    assert_eq!(after.fi.transition_version_id, info.transition_version_id);
+}
+
+#[tokio::test]
+async fn a_restore_requires_the_versions_erasure_quorum_even_after_a_drive_majority() {
+    let mut info = object_info();
+    info.erasure = new_file_info("report.csv", 6, 2).erasure;
+    let first_five: Vec<Option<Arc<dyn StorageAPI>>> = (0..5).map(|index| {
+        Some(drive_with(info.clone(), index) as Arc<dyn StorageAPI>)
+    }).collect();
+    let mut disks = first_five.clone();
+    disks.extend([missing_version(), missing_version(), missing_version()]);
+    let degraded = erasure_set(disks);
+    let ctx = Ctx::background();
+    let version = address(&info);
+    let error = degraded.read_restore_generation(&ctx, version).await.err().unwrap();
+    assert!(s3lite_errkit::has(&error, &ErasureError::ReadQuorum), "{error:#}");
+
+    let mut disks = first_five;
+    disks.extend([Some(drive_with(info.clone(), 5) as Arc<dyn StorageAPI>), missing_version(), missing_version()]);
+    let restored = erasure_set(disks).read_restore_generation(&ctx, version).await.unwrap();
+    assert_eq!(restored.fi.version_id, info.version_id);
+    assert_eq!(restored.fi.erasure.data_blocks, 6);
+    assert_eq!(restored.disks.iter().flatten().count(), 6);
+}
+
+#[tokio::test]
+async fn a_restore_status_update_returns_a_delete_marker_without_invoking_the_editor() {
+    let mut marker = object_info();
+    marker.deleted = true;
+    let set = erasure_set_with_version(&marker);
+    let ctx = Ctx::background();
+    let version = address(&marker);
+    let (status, error) = set.update_restore_status(&ctx, version, &mut |_, _, _| {
+        panic!("a restore status editor requires a stored object version")
+    }).await;
+    assert!(is_err_method_not_allowed(&error.unwrap()));
+    assert!(status.delete_marker);
+    assert_eq!(status.version_id, marker.version_id);
+    let again = set.read_restore_generation(&ctx, version).await.unwrap();
+    assert!(again.fi.deleted);
+    assert_eq!(again.fi.mod_time, marker.mod_time);
+}

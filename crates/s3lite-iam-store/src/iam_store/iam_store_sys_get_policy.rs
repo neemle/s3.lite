@@ -102,11 +102,11 @@ impl IAMStoreSys {
         let (user_policy, found) = cache.cached_mapped_policy(user, REG_USER, false);
         if found {
             policies.push(user_policy.policies);
-            policies.extend(cache.effective_user_groups(user).into_iter().filter_map(|group| {
-                let (group_policy, group_found) = cache.cached_mapped_policy(&group, REG_USER, true);
-                group_found.then_some(group_policy.policies)
-            }));
         }
+        policies.extend(cache.effective_user_groups(user).into_iter().filter_map(|group| {
+            let (group_policy, group_found) = cache.cached_mapped_policy(&group, REG_USER, true);
+            group_found.then_some(group_policy.policies)
+        }));
         filter_policies(cache, &policies.join(","), bucket).0
     }
 
@@ -252,3 +252,7 @@ impl IAMStoreSys {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "bucket_group_access_tests.rs"]
+mod tests;

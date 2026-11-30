@@ -201,6 +201,22 @@ pub fn all_drives_answered(errs: &Vec<Option<Error>>) -> bool {
     errs.iter().flatten().all(|error| is_err(error, &definitive))
 }
 
+pub(super) fn object_metadata_quorums(
+    metadata: &[FileInfo],
+    errs: &mut [Option<Error>],
+    default_parity: i64,
+) -> Result<(i64, i64)> {
+    let result = object_quorum_from_meta(&GLOBAL_CONTEXT, metadata, errs, default_parity);
+    // A miss on some drives cannot override the retryable result assigned by
+    // the latest-version selection to a drive that still holds a version.
+    if result.as_ref().is_err_and(is_err_object_not_found)
+        && errs.iter().flatten().any(|err| s3lite_errkit::has(err, &ErasureError::ReadQuorum))
+    {
+        return Err(ErasureError::ReadQuorum.into());
+    }
+    result
+}
+
 // hasVersion reports whether a drive's xl.meta holds a version a read can
 // return.
 pub fn has_version(xl: Option<&XlMetaV2>, incl_free_versions: bool) -> bool {

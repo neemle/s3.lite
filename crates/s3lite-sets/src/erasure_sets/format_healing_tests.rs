@@ -76,12 +76,15 @@ async fn a_remote_replacement_is_published_only_when_the_storage_client_can_be_r
     let pending = Arc::new(MemoryDrive::with_endpoint(endpoint.clone()));
     let mut format = sets.format.clone();
     format.erasure.this = format.erasure.sets[0][2].clone();
-    let healing = FormatHealing {
-        erasure_sets: &sets, ctx: &ctx, storage_disks: &[], ref_format: sets.format.clone(), result: Default::default(),
+    let formats = [None, None, None, None];
+    let errors = [None, None, Some(StorageError::UnformattedDisk.into()), None];
+    let mut healing = FormatHealing {
+        erasure_sets: &sets, ctx: &ctx, storage_disks: &[], ref_format: sets.format.clone(), result: sets.format_heal_result(&formats, &errors),
     };
     healing.install(pending.clone(), &format, &[]);
     assert!(sets.get_disks(0)()[2].is_none());
     assert_eq!(pending.closes.load(Ordering::SeqCst), 1);
+    assert_eq!(healing.result.after.drives[2].state, admin_types::DRIVE_STATE_MISSING);
 
     app.infra.internode_transport.svc_set(Some(Arc::new(NoHttpRequests)));
     healing.install(pending.clone(), &format, &[]);
@@ -90,6 +93,8 @@ async fn a_remote_replacement_is_published_only_when_the_storage_client_can_be_r
     assert!(!reopened.is_local());
     assert_eq!(pending.closes.load(Ordering::SeqCst), 2);
     assert!(sets.deps.drives.via_endpoint(&endpoint).is_none());
+    assert_eq!(healing.result.after.drives[2].state, admin_types::DRIVE_STATE_OK);
+    assert_eq!(healing.result.after.drives[2].uuid, format.erasure.this);
     ctx.cancel();
 }
 
@@ -101,7 +106,7 @@ async fn the_offline_format_identity_cannot_be_installed_as_a_drive() {
     offline_layout.erasure.sets[0][2] = OFFLINE_DISK_UUID.into();
     let mut format = offline_layout.clone();
     format.erasure.this = OFFLINE_DISK_UUID.into();
-    let healing = FormatHealing {
+    let mut healing = FormatHealing {
         erasure_sets: &sets, ctx: &ctx, storage_disks: &[], ref_format: offline_layout, result: Default::default(),
     };
     let drive = Arc::new(MemoryDrive::with_endpoint(endpoint.clone()));

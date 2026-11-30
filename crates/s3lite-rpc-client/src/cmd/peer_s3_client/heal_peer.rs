@@ -38,10 +38,6 @@ pub fn new_peer_s3_client(node: Node, host: Arc<dyn RpcClientHost>) -> Arc<dyn P
 fn lazy_peer_grid_conn(node: Node, host: Arc<dyn RpcClientHost>) -> Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync> {
     let grid_conn: Arc<arc_swap::ArcSwapOption<grid::Connection>> = Arc::new(arc_swap::ArcSwapOption::const_empty());
     Box::new(move || {
-        if node.grid_host == "" {
-            bug_log_if(&Ctx::default(), Some(&anyhow!("gridHost is empty for peer {}", node.host)), &[&(node.host.clone() + ":gridHost")]);
-            return None;
-        }
         let gc = grid_conn.load_full();
         if gc.is_some() {
             return gc;

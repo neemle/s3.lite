@@ -49,17 +49,10 @@ impl ErasureObjects {
         let (mut disks, infos, _) = self.get_online_disks_with_healing_and_info(true).await;
         let mut ask_disks = get_list_quorum(ask_disks_setting, self.set_drive_count as i32);
         if ask_disks == -1 {
-            let quorum_disks = get_quorum_disks(&disks, &infos, (disks.len() as i32 + 1) / 2);
-            if quorum_disks.is_empty() {
-                // If we did not find suitable disks, perform strict quorum listing
-                // as no disk agrees on quorum anymore.
-                ask_disks = get_list_quorum("strict", self.set_drive_count as i32);
-            } else {
-                // If we found disks signature in quorum, we proceed to list
-                // from a single drive, shuffling of the drives is subsequently.
-                disks = quorum_disks;
-                ask_disks = 1;
-            }
+            // The mutation threshold is zero or a value reported by a drive.
+            // An empty result means there were no disks, clamped to zero below.
+            disks = get_quorum_disks(&disks, &infos, (disks.len() as i32 + 1) / 2);
+            ask_disks = 1;
         }
 
         // Special case: ask all disks if the drive count is 4

@@ -8,6 +8,9 @@ mod directory_listing;
 mod walk_dir_state;
 mod walk_dir_state_visit_log;
 
+#[cfg(test)]
+mod walk_tests;
+
 pub use constants::{EXT4, XFS};
 pub use walk_ctx::{walk_ctx_err, xl_storage_walk_dir};
 pub use walk_dir_state::WalkDirState;

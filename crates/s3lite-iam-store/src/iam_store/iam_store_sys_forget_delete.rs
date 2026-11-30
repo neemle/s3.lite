@@ -17,6 +17,10 @@ use crate::iam_store::identity_table::IdentityTable;
 use crate::iam_store::deletion_cleanup::DeletionCleanup;
 use crate::iam_store::stored_identity_key::StoredIdentityKey;
 
+#[cfg(test)]
+#[path = "forget_delete_tests.rs"]
+mod forget_delete_tests;
+
 impl IAMStoreSys {
     // UserNotificationHandler - handles updating a user/STS account/service account
     // from storage.

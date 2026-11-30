@@ -679,10 +679,14 @@ async fn a_replacement_whose_tracker_cannot_be_saved_is_closed_and_left_out_of_t
     let sets = new_erasure_sets(&ctx, init, deps.clone()).await.unwrap();
 
     factory.reject_tracker_save.store(true, Ordering::SeqCst);
-    sets.heal_format(&ctx, false).await;
+    let (report, error) = sets.heal_format(&ctx, false).await;
+    assert!(error.is_none(), "{error:?}");
     assert_eq!(replacement.closes.load(Ordering::SeqCst), 1);
     assert!(sets.get_disks(0)()[2].is_none());
     assert!(deps.drives.via_endpoint(&replacement.endpoint).is_none());
+    assert_eq!(report.before.drives[2].state, crate::admin_types::DRIVE_STATE_MISSING);
+    assert_eq!(report.after.drives[2].state, crate::admin_types::DRIVE_STATE_MISSING);
+    assert!(report.after.drives[2].uuid.is_empty());
     ctx.cancel();
 }
 

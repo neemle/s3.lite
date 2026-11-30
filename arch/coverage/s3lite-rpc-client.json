@@ -1,10 +1,10 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-rpc-client",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 2553,
-  "total": 2553,
+  "covered": 2549,
+  "total": 2549,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,14 +15,14 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 3561,
-  "total": 3561,
+  "covered": 3554,
+  "total": 3554,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 194,
-  "total": 194,
+  "covered": 192,
+  "total": 192,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -70,10 +70,10 @@
    "branches": [6, 6]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_s3_client/heal_peer.rs": {
-   "lines": [37, 37],
+   "lines": [33, 33],
    "functions": [4, 4],
-   "regions": [44, 44],
-   "branches": [6, 6]
+   "regions": [37, 37],
+   "branches": [4, 4]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_s3_client/remote_peer_s3_client.rs": {
    "lines": [143, 143],
@@ -223,7 +223,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 6,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, branch unit)",
+ "mode": "pkg",
+ "measured": "2026-11-30"
 }

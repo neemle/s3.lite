@@ -61,12 +61,12 @@ pub fn object_err_to_drive_state(reason: Option<&Error>) -> String {
 pub async fn stat_all_dirs(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storage_disks.len());
-    for (index, disk) in storage_disks.iter().enumerate() {
+    for disk in storage_disks {
         futs.push(async move {
-            if disk.is_none() {
-                return None;
-            }
-            let entries = match storage_disks[index].as_ref().unwrap().list_dir(ctx, "".to_string(), StoragePath::new(bucket.to_string(), prefix.to_string()), 1).await {
+            let Some(disk) = disk else {
+                return Some(StorageError::DiskNotFound.into());
+            };
+            let entries = match disk.list_dir(ctx, "".to_string(), StoragePath::new(bucket.to_string(), prefix.to_string()), 1).await {
                 Ok(entries) => entries,
                 Err(err) => return Some(err),
             };

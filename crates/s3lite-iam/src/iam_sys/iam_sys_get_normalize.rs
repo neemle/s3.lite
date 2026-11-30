@@ -14,6 +14,10 @@ use crate::iam_sys::keypair_normalizer::KeypairNormalizer;
 use crate::iam_sys::mapping_import::MappingImport;
 use crate::internal::config::identity::ldap::Config as LdapConfig;
 
+#[cfg(test)]
+#[path = "ldap_import_tests.rs"]
+mod ldap_import_tests;
+
 type DnLookup = Result<(Option<ldap::DNSearchResult>, bool)>;
 
 pub(super) struct LdapImportPort<Connection> {

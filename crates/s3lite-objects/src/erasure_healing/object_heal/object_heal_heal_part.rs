@@ -8,9 +8,9 @@ use s3lite_ctx::Ctx;
 use crate::erasure_healing::object_heal::heal_exit::HealExit;
 use crate::erasure_healing::object_heal::heal_step::HealStep;
 use crate::erasure_healing::object_heal::heal_plan::HealPlan;
-use crate::erasure_healing::object_heal::distribution_mismatch::DistributionMismatch;
+use crate::erasure_healing::object_heal::disk_list::DiskList;
 use crate::erasure_healing::object_heal::object_heal::ObjectHeal;
-use crate::erasure_healing::object_heal::object_heal_functions::describe_distribution;
+use crate::erasure_healing::object_heal::object_heal_functions::{describe_disks, describe_distribution};
 
 impl<'a> ObjectHeal<'a> {
 /// Returns a copy of the file info without erasure index, checksums and inline data.
@@ -24,18 +24,17 @@ impl<'a> ObjectHeal<'a> {
         cleaned
     }
 
-pub(super) fn refuse_distribution(&self, ctx: &Ctx, latest_meta: &FileInfo, errs: &[Option<Error>], mismatch: &DistributionMismatch<'_>) -> HealExit {
+pub(super) fn refuse_distribution(&self, ctx: &Ctx, latest_meta: &FileInfo, errs: &[Option<Error>], online_disks: &DiskList) -> HealExit {
         let object = self.subject.object;
         let err = anyhow!(
-            "unexpected file distribution ({}) from {} ({}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
+            "unexpected file distribution ({}) from online disks ({}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
             describe_distribution(&latest_meta.erasure.distribution),
-            mismatch.source,
-            mismatch.listing,
+            describe_disks(online_disks),
             object.bucket,
             object.object,
             self.subject.version_id
         );
-        healing_log_once_if(ctx, &err, &[mismatch.log_id]);
+        healing_log_once_if(ctx, &err, &["heal-object-online-disks"]);
         HealExit::Replaced(Box::new(self.set.default_heal_result(&self.subject, latest_meta, errs)), err)
     }
 

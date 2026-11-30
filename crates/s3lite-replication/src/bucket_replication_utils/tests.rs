@@ -154,3 +154,202 @@ fn the_options_of_a_difference_are_read_from_the_query() {
     assert!(options.verbose);
     assert_eq!((options.arn.as_str(), options.prefix.as_str()), ("arn:a", "p/"));
 }
+
+#[test]
+fn legacy_heal_metadata_qualifies_statuses_and_moves_the_reset_to_its_target() {
+    use super::heal_candidate::HealCandidate;
+
+    let app = Box::leak(Box::new(AppState::new()));
+    let arn = "arn:minio:replication::11111111-1111-4111-8111-111111111111:archive";
+    let legacy_reset = format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_RESET}").to_ascii_uppercase();
+    let mut original = ObjectInfo {
+        replication_status: replication::FAILED.clone(),
+        version_purge_status: replication::VERSION_PURGE_PENDING.clone(),
+        ..Default::default()
+    };
+    original.user_defined.insert(legacy_reset.clone(), "2023-11-14T22:13:20Z;reset-a".into());
+    original.user_defined.insert("x-amz-meta-note".into(), "unchanged".into());
+    let configuration = ReplicationConfig {
+        config: Some(replication::Config { role_arn: arn.into(), ..Default::default() }),
+        ..Default::default()
+    };
+    let migrated = HealCandidate::new(app, original.clone(), &configuration);
+    assert_eq!(migrated.object.replication_status_internal, format!("{arn}=FAILED;"));
+    assert_eq!(migrated.object.version_purge_status_internal, format!("{arn}=PENDING;"));
+    assert_eq!(migrated.user_defined[&target_reset_header(arn)], "2023-11-14T22:13:20Z;reset-a");
+    assert_eq!(migrated.user_defined["x-amz-meta-note"], "unchanged");
+    assert!(!migrated.user_defined.contains_key(&legacy_reset));
+    assert!(original.user_defined.contains_key(&legacy_reset));
+
+    let cfg_without_role = ReplicationConfig { config: Some(replication::Config::default()), ..Default::default() };
+    let unaffected = HealCandidate::new(app, original, &cfg_without_role);
+    assert!(unaffected.object.replication_status_internal.is_empty());
+    assert!(unaffected.object.version_purge_status_internal.is_empty());
+    assert!(unaffected.user_defined.contains_key(&legacy_reset));
+    assert!(!unaffected.user_defined.contains_key(&target_reset_header(arn)));
+
+    let empty = HealCandidate::new(app, ObjectInfo::default(), &configuration);
+    assert!(empty.object.replication_status_internal.is_empty());
+    assert!(empty.object.version_purge_status_internal.is_empty());
+    assert!(empty.user_defined.is_empty());
+}
+
+#[tokio::test]
+async fn heal_info_preserves_fixed_version_metadata_when_replication_cannot_be_scheduled() {
+    use crate::internal::crypto::META_SEALED_KEY_SSEC;
+
+    let app = Box::leak(Box::new(AppState::new()));
+    let timestamp_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_TIMESTAMP}");
+    let mut object = ObjectInfo {
+        name: "daily/report.csv".into(),
+        bucket: "archive".into(),
+        version_id: "00000000-0000-0000-0000-000000000014".into(),
+        e_tag: "object-etag".into(),
+        size: 103,
+        actual_size: Some(71),
+        mod_time: Timestamp::from_secs_nanos(1_700_000_000, 8),
+        user_tags: "kind=report".into(),
+        replication_status: replication::PENDING.clone(),
+        replication_status_internal: "one=PENDING;two=COMPLETED;".into(),
+        checksum: vec![7, 11, 19],
+        ..Default::default()
+    };
+    object.user_defined.insert(timestamp_key.clone(), "2023-11-14T22:15:00.000000003Z".into());
+    object.user_defined.insert(target_reset_header("one"), "2023-11-14T22:13:20Z;reset-a".into());
+    let configuration = ReplicationConfig::default();
+
+    let clear = get_heal_replicate_object_info(app, object.clone(), &configuration).await;
+    assert_eq!((clear.bucket.as_str(), clear.name.as_str()), ("archive", "daily/report.csv"));
+    assert_eq!(clear.version_id, object.version_id);
+    assert_eq!((clear.size, clear.actual_size), (103, 71));
+    assert_eq!(clear.mod_time, object.mod_time);
+    assert_eq!(clear.e_tag, object.e_tag);
+    assert_eq!(clear.user_tags, object.user_tags);
+    assert_eq!(clear.op_type, replication::HEAL_REPLICATION_TYPE);
+    assert_eq!(clear.replication_timestamp, Timestamp::from_secs_nanos(1_700_000_100, 3));
+    assert_eq!(clear.target_statuses["one"], *replication::PENDING);
+    assert_eq!(clear.target_statuses["two"], *replication::COMPLETED);
+    assert_eq!(clear.replication_state.reset_statuses_map["one"], "2023-11-14T22:13:20Z;reset-a");
+    assert!(clear.target_purge_statuses.is_empty());
+    assert!(!clear.delete_marker && !clear.ssec && clear.checksum.is_empty());
+    assert!(!clear.dsc.replicate_any() && clear.existing_obj_resync.empty());
+
+    object.user_defined.remove(&timestamp_key);
+    object.user_defined.insert(META_SEALED_KEY_SSEC.into(), "stored-metadata-value".into());
+    let encrypted = get_heal_replicate_object_info(app, object, &configuration).await;
+    assert!(encrypted.ssec);
+    assert_eq!(encrypted.checksum, [7, 11, 19]);
+    assert_eq!(encrypted.replication_timestamp, Timestamp::from_secs_nanos(0, 0));
+    assert_eq!(encrypted.actual_size, 71);
+}
+
+#[tokio::test]
+async fn a_marker_resync_uses_current_rules_and_only_admits_matching_configured_targets() {
+    use crate::bucket_replication::{ReplicationConfigResync, object_needs_resync_for_arn};
+    use crate::admin_types::{BucketTarget, BucketTargets};
+    use std::collections::HashMap;
+
+    const PRIMARY: &str = "arn:minio:replication::11111111-1111-4111-8111-111111111111:archive-a";
+    const NO_MARKERS: &str = "arn:minio:replication::22222222-2222-4222-8222-222222222222:archive-b";
+    const NO_RULE: &str = "arn:minio:replication::33333333-3333-4333-8333-333333333333:archive-c";
+    let xml = format!(r#"<ReplicationConfiguration>
+        <Rule><ID>primary</ID><Priority>2</Priority><Status>Enabled</Status><Filter><Prefix>daily/</Prefix></Filter>
+          <ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication>
+          <DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication>
+          <Destination><Bucket>{PRIMARY}</Bucket></Destination>
+        </Rule>
+        <Rule><ID>other</ID><Priority>1</Priority><Status>Enabled</Status><Filter><Prefix>daily/</Prefix></Filter>
+          <ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication>
+          <DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication>
+          <Destination><Bucket>{NO_MARKERS}</Bucket></Destination>
+        </Rule>
+    </ReplicationConfiguration>"#);
+    let cutoff = Timestamp::from_secs_nanos(200, 0);
+    let remotes = BucketTargets {
+        targets: [PRIMARY, NO_MARKERS, NO_RULE].into_iter().map(|arn| BucketTarget {
+            arn: arn.into(),
+            reset_id: "reset-june".into(),
+            reset_before_date: cutoff,
+            ..Default::default()
+        }).collect(),
+    };
+    let configuration = ReplicationConfig {
+        config: Some(replication::parse_config(&mut xml.as_bytes()).unwrap()),
+        remotes: Some(remotes),
+    };
+    let mut recorded = ReplicateDecision::default();
+    recorded.set(new_replicate_target_decision(PRIMARY, false, false));
+    let statuses = HashMap::from([(PRIMARY.into(), replication::COMPLETED.clone())]);
+    let app = Box::leak(Box::new(AppState::new()));
+    let mut marker = ObjectInfo {
+        bucket: "archive".into(),
+        name: "daily/report.csv".into(),
+        version_id: "00000000-0000-0000-0000-000000000001".into(),
+        delete_marker: true,
+        mod_time: Timestamp::from_secs_nanos(199, 0),
+        ..Default::default()
+    };
+    let decision = configuration.resync_with_state(app, &marker, &recorded, &statuses).await;
+    let targets = decision.targets.as_ref().unwrap();
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[PRIMARY].reset_id, "reset-june");
+    assert_eq!(targets[PRIMARY].reset_before_date, cutoff);
+    let info = ReplicateObjectInfo { existing_obj_resync: decision, ..Default::default() };
+    assert!(object_needs_resync_for_arn(&info, PRIMARY));
+    assert!(!object_needs_resync_for_arn(&info, NO_MARKERS));
+    assert!(!object_needs_resync_for_arn(&info, NO_RULE));
+
+    marker.mod_time = cutoff;
+    let decision = configuration.resync_with_state(app, &marker, &recorded, &statuses).await;
+    assert!(!decision.must_resync_target(PRIMARY), "the cutoff itself is outside the reset");
+    marker.name = "weekly/report.csv".into();
+    assert!(configuration.resync_with_state(app, &marker, &recorded, &statuses).await.empty());
+
+    marker.delete_marker = false;
+    let not_scheduled = configuration.resync_with_state(app, &marker, &recorded, &statuses).await;
+    assert!(not_scheduled.targets.unwrap().is_empty());
+}
+
+#[test]
+fn pending_lifecycle_expiry_projects_marker_replication_and_version_purge_separately() {
+    use crate::bucket_replication::ilm_expiry_replication_task;
+
+    let stamp = Timestamp::from_secs_nanos(777, 9);
+    let version = "00000000-0000-0000-0000-000000000007";
+    let mut result = ObjectInfo {
+        bucket: "result-bucket".into(),
+        name: "result-key".into(),
+        delete_marker: true,
+        version_id: version.into(),
+        mod_time: stamp,
+        ..Default::default()
+    };
+    assert!(ilm_expiry_replication_task("archive", "reports/daily", &result).is_none());
+
+    result.replication_status = replication::PENDING.clone();
+    result.replication_status_internal = "target=PENDING;".into();
+    let created = ilm_expiry_replication_task("archive", "reports/daily", &result).unwrap();
+    assert_eq!((created.bucket.as_str(), created.deleted_object.object_name.as_str()), ("archive", "reports/daily"));
+    assert_eq!(created.event_type, "replicate:ilm:delete");
+    assert!(created.deleted_object.delete_marker);
+    assert!(created.deleted_object.version_id.is_empty());
+    assert_eq!(created.deleted_object.delete_marker_version_id, version);
+    assert_eq!(created.deleted_object.delete_marker_m_time.time, Some(stamp));
+    assert_eq!(created.deleted_object.replication_state.targets["target"], *replication::PENDING);
+    assert!(!created.is_version_purge());
+
+    result.replication_status = replication::COMPLETED.clone();
+    result.version_purge_status = replication::VERSION_PURGE_PENDING.clone();
+    result.version_purge_status_internal = "target=PENDING;".into();
+    let purge = ilm_expiry_replication_task("archive", "reports/daily", &result).unwrap();
+    assert_eq!(purge.deleted_object.version_id, version);
+    assert!(purge.deleted_object.delete_marker_version_id.is_empty());
+    assert!(purge.deleted_object.delete_marker && purge.is_version_purge());
+    assert_eq!(purge.deleted_object.replication_state.purge_targets["target"], *replication::VERSION_PURGE_PENDING);
+
+    result.delete_marker = false;
+    let removed = ilm_expiry_replication_task("archive", "reports/daily", &result).unwrap();
+    assert!(!removed.deleted_object.delete_marker);
+    assert_eq!(removed.deleted_object.version_id, version);
+    assert!(removed.is_version_purge());
+}

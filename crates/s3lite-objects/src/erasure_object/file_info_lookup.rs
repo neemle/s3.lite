@@ -3,12 +3,16 @@ use crate::*;
 use crate::ErasureObjects;
 use crate::prelude::Arc;
 use s3lite_time::Timestamp;
-use crate::erasure_object::info_version::{all_drives_answered, file_info_from_raw, g14_ignored_targets, missing_version_error, pick_latest_quorum_files_info};
+use crate::erasure_object::info_version::{all_drives_answered, file_info_from_raw, g14_ignored_targets, missing_version_error, object_metadata_quorums, pick_latest_quorum_files_info};
 use crate::erasure_object::dangling_evidence::DanglingEvidence;
 use crate::erasure_object::disk_slots::DiskSlots;
 use crate::erasure_object::disk_responses::DiskResponses;
 use crate::erasure_object::object_quorum::ObjectQuorum;
 use crate::erasure_object::quorum_outcome::QuorumOutcome;
+
+#[cfg(test)]
+#[path = "latest_version_quorum_tests.rs"]
+mod latest_version_quorum_tests;
 
 // One metadata lookup of an object on all disks of a set, shared by the disk reads and the quorum evaluation.
 pub(super) struct FileInfoLookup {
@@ -179,7 +183,7 @@ pub(super) fn evaluate(&self, total_resp: usize) -> Result<ObjectQuorum> {
     }
 
 fn calc_quorum(&self, meta_arr: &Vec<FileInfo>, errs: &mut Vec<Option<Error>>) -> Result<ObjectQuorum> {
-        let (read_quorum, _) = object_quorum_from_meta(&GLOBAL_CONTEXT, meta_arr, errs, self.objects.default_parity_count as i64)?;
+        let (read_quorum, _) = object_metadata_quorums(meta_arr, errs, self.objects.default_parity_count as i64)?;
         if let Some(error) = reduce_read_quorum_errs(&GLOBAL_CONTEXT, errs, &g14_ignored_targets(), read_quorum) {
             return Err(error);
         }

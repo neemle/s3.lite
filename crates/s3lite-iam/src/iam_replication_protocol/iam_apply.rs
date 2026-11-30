@@ -11,7 +11,11 @@ use crate::iam_replication_protocol::iam_group_snapshot::IamGroupSnapshot;
 /// One call of the IAM revision protocol to a peer: its status (and, with a batch, the application of the items). The error is
 /// the failure of the call, a peer that does not speak the protocol, or the failures of the items of the batch.
 pub async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
-    match client.iam_revisions(batch).await {
+    iam_revision_response(client.iam_revisions(batch).await)
+}
+
+pub(super) fn iam_revision_response(response: Result<pb::IamRevisionsReply>) -> (IamRevisionStatus, Result<()>) {
+    match response {
         Ok(reply) => acknowledged_revision_reply(reply),
         Err(error) => (IamRevisionStatus::default(), Err(error)),
     }

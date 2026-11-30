@@ -50,7 +50,11 @@ pub mod batch_policy_snapshot;
 pub use batch_policy_snapshot::*;
 pub mod auth_ports;
 pub use auth_ports::*;
+#[cfg(test)]
+mod auth_ports_tests;
 pub mod iam_replication_types;
 pub use iam_replication_types::*;
 pub mod batch_policy_reads;
 pub use batch_policy_reads::*;
+#[cfg(test)]
+mod batch_policy_reads_tests;

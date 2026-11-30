@@ -155,3 +155,127 @@ fn a_bucket_is_live_when_never_deleted_or_made_again() {
     assert_eq!(encoded_config(b""), None);
     assert!(encoded_config(b"x").is_some());
 }
+
+#[test]
+fn expiry_reconciliation_keeps_a_stable_winner_and_emits_the_newest_removal() {
+    use super::latest_ilm_expiry_config::LatestIlmExpiryConfig;
+
+    let cell = |created, revised, payload: Option<&str>| {
+        let mut summary = SrBucketStatsSummary::default();
+        summary.meta.sr_bucket_info.created_at = at(created);
+        summary.meta.sr_bucket_info.expiry_lc_config_updated_at = at(revised);
+        summary.meta.sr_bucket_info.expiry_lc_config = payload.map(str::to_owned);
+        summary
+    };
+    let mut known = HashMap::from([
+        ("b-second".into(), cell(3, 30, Some("Yg=="))),
+        ("z-created".into(), cell(80, 80, None)),
+        ("a-first".into(), cell(5, 30, Some("YQ=="))),
+    ]);
+    let chosen = LatestIlmExpiryConfig::pick(&known);
+    assert_eq!((chosen.deployment_id.as_str(), chosen.updated_at), ("a-first", at(30)));
+    assert_eq!(chosen.config.as_deref(), Some("YQ=="));
+    assert!(chosen.is_held_by(&known["a-first"].meta));
+    assert!(!chosen.is_held_by(&known["b-second"].meta));
+    assert!(!chosen.is_held_by(&known["z-created"].meta));
+    let update = chosen.bucket_meta_item("photos");
+    assert_eq!(update.type_, "lc-config");
+    assert_eq!(update.bucket, "photos");
+    assert_eq!(update.expiry_lc_config.as_deref(), Some("YQ=="));
+    assert_eq!(update.updated_at, at(30));
+
+    known.insert("b-second".into(), cell(3, 45, None));
+    let removed = LatestIlmExpiryConfig::pick(&known);
+    assert_eq!(removed.deployment_id, "b-second");
+    assert!(!removed.is_held_by(&known["b-second"].meta));
+    let update = removed.bucket_meta_item("photos");
+    assert_eq!(update.type_, "lc-config");
+    assert_eq!(update.bucket, "photos");
+    assert_eq!(update.updated_at, at(45));
+    assert!(update.expiry_lc_config.is_none());
+
+    let empty = LatestIlmExpiryConfig::pick(&HashMap::new());
+    assert!(empty.deployment_id.is_empty() && empty.updated_at.is_zero() && empty.config.is_none());
+}
+
+#[test]
+fn expiry_replication_options_record_actual_changes_and_report_redundant_requests() {
+    use super::replicated_expiry::apply_ilm_expiry_options;
+
+    let mut state = crate::SrState {
+        peers: HashMap::from([
+            ("north".into(), admin_types::PeerInfo { name: "North".into(), ..Default::default() }),
+            ("south".into(), admin_types::PeerInfo { name: "South".into(), ..Default::default() }),
+        ]),
+        ..Default::default()
+    };
+    let mut status = String::from("Changed site replication");
+    apply_ilm_expiry_options(&mut state, &admin_types::SREditOptions::default(), &mut status).unwrap();
+    assert_eq!(status, "Changed site replication");
+    assert!(state.peers.values().all(|peer| !peer.replicate_ilm_expiry));
+
+    let enable = admin_types::SREditOptions { enable_ilm_expiry_replication: true, ..Default::default() };
+    apply_ilm_expiry_options(&mut state, &enable, &mut status).unwrap();
+    assert!(state.peers.values().all(|peer| peer.replicate_ilm_expiry));
+    assert_eq!(state.peers["north"].name, "North");
+    assert_eq!(status, "Changed site replication\n- replicate-ilm-expiry: true");
+    let repeated = apply_ilm_expiry_options(&mut state, &enable, &mut status).unwrap_err();
+    assert!(!repeated.success);
+    assert_eq!(repeated.status, admin_types::REPLICATE_ADD_STATUS_PARTIAL);
+    assert_eq!(repeated.err_detail, "ILM expiry already set to true");
+
+    let disable = admin_types::SREditOptions { disable_ilm_expiry_replication: true, ..Default::default() };
+    apply_ilm_expiry_options(&mut state, &disable, &mut status).unwrap();
+    assert!(state.peers.values().all(|peer| !peer.replicate_ilm_expiry));
+    assert_eq!(status, "Changed site replication\n- replicate-ilm-expiry: true\n- replicate-ilm-expiry: false");
+    let repeated = apply_ilm_expiry_options(&mut state, &disable, &mut status).unwrap_err();
+    assert_eq!(repeated.err_detail, "ILM expiry already set to false");
+    assert!(status.ends_with("- replicate-ilm-expiry: false"));
+}
+
+#[test]
+fn a_delete_stamp_only_rejects_an_older_or_unstamped_bucket_create() {
+    use super::equal_site::is_stale_bucket_create;
+
+    let absent = Timestamp::default();
+    assert!(!is_stale_bucket_create(absent, absent));
+    assert!(is_stale_bucket_create(absent, at(10)));
+    assert!(is_stale_bucket_create(at(0), at(10)));
+    assert!(is_stale_bucket_create(at(9), at(10)));
+    assert!(!is_stale_bucket_create(at(10), at(10)));
+    assert!(!is_stale_bucket_create(at(11), at(10)));
+}
+
+#[test]
+fn an_expiry_report_keeps_the_revision_and_publishes_only_the_expiry_half_of_mixed_rules() {
+    use base64::Engine as _;
+    const MIXED: &str = "<Rule><ID>mixed</ID><Status>Enabled</Status><Filter><Prefix>reports/</Prefix></Filter><Expiration><Days>10</Days></Expiration><Transition><Days>2</Days><StorageClass>COLD</StorageClass></Transition></Rule>";
+    let mut local = lifecycle_of(&[MIXED, TRANSITION]);
+    local.expiry_updated_at = Some(at(50));
+    let metadata = BucketMetadata { lifecycle_config: Some(std::sync::Arc::new(local)), ..Default::default() };
+    let mut remote = admin_types::SRBucketInfo::default();
+    fill_expiry_lifecycle(&mut remote, &metadata);
+    assert_eq!(remote.expiry_lc_config_updated_at, at(50));
+
+    let bytes = base64::engine::general_purpose::STANDARD.decode(remote.expiry_lc_config.unwrap()).unwrap();
+    let config = lifecycle::Lifecycle::unmarshal_xml_bytes(&bytes).unwrap();
+    assert_eq!(config.expiry_updated_at, Some(at(50)));
+    assert_eq!(config.rules.len(), 1);
+    let projected = &config.rules[0];
+    assert_eq!(projected.id, "mixed");
+    assert_eq!(projected.get_prefix(), "reports/");
+    assert_eq!(projected.expiration.days.0, 10);
+    assert!(projected.transition.is_null());
+
+    let original = &metadata.lifecycle_config.as_ref().unwrap().rules[0];
+    assert!(!original.transition.is_null());
+
+    let mut all = HashMap::new();
+    collect_expiry_rules(&mut all, "photos", &metadata);
+    let report = &all["mixed"];
+    assert_eq!(report.bucket, "photos");
+    assert_eq!(report.updated_at, at(50));
+    assert!(parse_expiry_rule(&report.ilm_rule).unwrap().transition.is_null());
+    assert!(parse_expiry_rule("").is_err());
+    assert!(!all.contains_key("cold"));
+}
