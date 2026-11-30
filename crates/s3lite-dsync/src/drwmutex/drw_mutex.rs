@@ -166,17 +166,16 @@ pub(crate) fn start_continuous_lock_refresh(
 
 // Stops the continuous refresh of the held lock.
     fn stop_refresh(&self) {
-        let guard = self.state.lock();
-        if let Some(cancel) = &guard.cancel_refresh {
+        if let Some(cancel) = self.state.lock().cancel_refresh.take() {
             cancel.cancel();
         }
     }
 
-// A copy of the write (or read) locks held, one slot per locker; it is a run-time error to hold none.
-    fn held_locks(&self, is_read_lock: bool, clients: usize) -> Vec<String> {
+// Transfers the held locks to the release task; it is a run-time error to hold none.
+    fn take_held_locks(&self, is_read_lock: bool, clients: usize) -> Vec<String> {
         let mut locks: Vec<String> = vec![String::new(); clients];
-        let guard = self.state.lock();
-        let held = if is_read_lock { &guard.read_locks } else { &guard.write_locks };
+        let mut guard = self.state.lock();
+        let held = if is_read_lock { &mut guard.read_locks } else { &mut guard.write_locks };
 
         // Check if minimally a single bool is set in the locks array
         if !held.iter().any(|lock| is_locked(lock)) {
@@ -187,13 +186,14 @@ pub(crate) fn start_continuous_lock_refresh(
         // Copy the locks to the stack array
         let n = locks.len().min(held.len());
         locks[..n].clone_from_slice(&held[..n]);
+        held.fill(String::new());
         locks
     }
 
 // The unlocking that no longer blocks on the network or on missing quorum: the held locks are released in a task.
     fn release_in_background(&self, is_read_lock: bool, ctx: CancellationToken, bound_by_unlock_timeout: bool) {
         let (rest_clnts, owner) = (self.clnt.get_lockers)();
-        let locks = self.held_locks(is_read_lock, rest_clnts.len());
+        let locks = self.take_held_locks(is_read_lock, rest_clnts.len());
 
         // Tolerance is not set, defaults to half of the locker clients.
         let tolerance: isize = (rest_clnts.len() / 2) as isize;
