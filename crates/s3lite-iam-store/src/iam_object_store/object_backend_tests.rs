@@ -13,6 +13,7 @@ mod cache_reload;
 mod listing_cancellation;
 mod policy_updates;
 mod revision_writes;
+mod revision_ordering;
 mod storage_reads;
 
 pub(crate) fn local_objects() -> (IAMObjectStore, Arc<fixture::MemoryObjects>) {
