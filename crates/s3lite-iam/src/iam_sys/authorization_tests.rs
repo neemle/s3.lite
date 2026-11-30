@@ -16,7 +16,7 @@ fn daily_only() -> policy::Policy {
     }]}"#).unwrap()
 }
 
-async fn reader_with_reports_policy() -> IAMSys {
+pub(super) async fn reader_with_reports_policy() -> IAMSys {
     let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
@@ -26,7 +26,7 @@ async fn reader_with_reports_policy() -> IAMSys {
     iam
 }
 
-fn signed_temporary_key(parent: &str, extra_claims: Map<String, Value>) -> auth::Credentials {
+pub(super) fn signed_temporary_key(parent: &str, extra_claims: Map<String, Value>) -> auth::Credentials {
     let expires_at = Timestamp::now().unix() + 900;
     let mut claims = extra_claims;
     claims.insert(PARENT_CLAIM.to_owned(), json!(parent));

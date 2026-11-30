@@ -107,6 +107,8 @@ impl IAMSys {
 
 #[cfg(test)]
 mod authz_tests;
+#[cfg(test)]
+mod policy_names_tests;
 
 impl IAMSys {
     // The names of the policies of the credential, as the mappings known to `loader` say; none when they cannot be determined.
