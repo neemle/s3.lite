@@ -214,14 +214,14 @@ pub fn audit_log_internal(runtime: HostPorts<'_>, ctx: &Ctx, mut options: AuditL
     entry.api.bucket = options.bucket.clone();
     entry.api.objects = vec![xaudit::ObjectVersion { object_name: options.object.clone(), version_id: options.version_id.clone() }];
     entry.api.status = options.status.clone();
+
+    // Merge request context tags before building the audit entry's tags.
+    logger::request_info(ctx).populate_tags_map(Some(&mut options.tags));
     entry.tags = HashMap::with_capacity(options.tags.len());
     for (k, value) in options.tags.iter() {
         entry.tags.insert(k.clone(), serde_json::Value::String(value.clone()));
     }
 
-    // Merge tag information if found - this is currently needed for tags
-    // set during decommissioning.
-    logger::request_info(ctx).populate_tags_map(Some(&mut options.tags));
     let ctx = logger::set_audit_entry(ctx, Arc::new(entry));
     logger::audit_log(&ctx);
 }

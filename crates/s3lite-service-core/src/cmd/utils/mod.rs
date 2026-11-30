@@ -5,6 +5,9 @@
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod audit_context_tests;
+
 mod err_resp;
 mod http_transport;
 mod strings_prefix;
