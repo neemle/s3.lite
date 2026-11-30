@@ -172,7 +172,7 @@ impl PeerRESTClientRoot for PeerRESTClient {
         Ok(receiver)
     }
 
-    async fn speed_test(&self, _ctx: &grid::Ctx, options: SpeedTestOpts) -> Result<SpeedTestResult> {
+    async fn speed_test(&self, ctx: &grid::Ctx, options: SpeedTestOpts) -> Result<SpeedTestResult> {
         let mut values = url::Values::default();
         values.set(PEER_REST_SIZE, options.object_size.to_string());
         values.set(PEER_REST_CONCURRENT, options.concurrency.to_string());
@@ -183,7 +183,12 @@ impl PeerRESTClientRoot for PeerRESTClient {
         values.set(PEER_REST_ENABLE_MULTIPART, options.enable_multipart.to_string());
         values.set(PEER_REST_ACCESS_KEY, &options.creds.access_key);
 
-        let mut resp_body = self.call_with_context(&grid::Ctx::default(), PEER_REST_METHOD_SPEED_TEST, PeerRequest::query(values)).await?;
+        let reply = self.call_with_context(ctx, PEER_REST_METHOD_SPEED_TEST, PeerRequest::query(values));
+        let mut resp_body = tokio::select! {
+            biased;
+            _ = ctx.cancelled() => return Err(ctx.cause_err().expect("a cancelled context has a cause")),
+            response = reply => response?,
+        };
         let wait_reader = peer_wait_for_http_response(&mut resp_body);
         let wait_reader = match wait_reader {
             Ok(r) => r,
@@ -208,3 +213,7 @@ impl PeerRESTClientRoot for PeerRESTClient {
         Ok(response)
     }
 }
+
+#[cfg(test)]
+#[path = "peer_speedtest_cancel_tests.rs"]
+mod peer_speedtest_cancel_tests;
