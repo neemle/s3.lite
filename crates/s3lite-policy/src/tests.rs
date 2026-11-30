@@ -16,3 +16,15 @@ fn kn_builds_a_key_name_at_run_time_as_well_as_in_constants() {
     assert_eq!(kn("aws:username"), KeyName::from("aws:username"));
     assert_eq!(kn("aws:username"), AWS_USERNAME);
 }
+
+#[test]
+fn an_unsupported_string_qualifier_names_both_valid_choices() {
+    use crate::domain::policy::condition::{FOR_ALL_VALUES, FOR_ANY_VALUE, parse_string_equals_func};
+
+    let values = new_value_set([new_string_value("reader")]);
+    let key = AWS_USERNAME.to_key();
+    let error = parse_string_equals_func(key.clone(), &values, "ForNoneValues").unwrap_err();
+    assert_eq!(error, "set qualifier must be ForAllValues or ForAnyValue");
+    assert!(parse_string_equals_func(key.clone(), &values, FOR_ALL_VALUES).is_ok());
+    assert!(parse_string_equals_func(key, &values, FOR_ANY_VALUE).is_ok());
+}
