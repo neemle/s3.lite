@@ -47,10 +47,7 @@ pub fn new_site_resync_metrics(replication: &'static ReplState, infra: &'static 
     let metrics = Arc::new(SiteResyncMetrics {
         repl: replication,
         infra,
-        rw_mutex: PLRwLock::new(SiteResyncMetricsState {
-            resync_status: HashMap::new(),
-            peer_resync_map: HashMap::new(),
-        }),
+        rw_mutex: PLRwLock::new(SiteResyncMetricsState::default()),
     });
     let (saver, saver_ctx) = (metrics.clone(), ctx.clone());
     tokio::spawn(async move { saver.save(&saver_ctx).await });

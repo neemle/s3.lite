@@ -6,9 +6,10 @@ use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use crate::cmd::site_replication_types::constants::{ERR_SR_NOT_ENABLED, ERR_SR_NO_RESYNC, SITE_RESYNC_SAVE_INTERVAL};
 use crate::cmd::site_replication_types::bucket_sr::{cancel_unfinished_buckets, load_site_resync_metadata, save_site_resync_metadata, save_status_to_disk, site_resync_status};
-use crate::cmd::site_replication_types::site_resync_metrics_state::SiteResyncMetricsState;
+use crate::cmd::site_replication_types::site_resync_metrics_state::{PendingSave, SiteResyncMetricsState};
 use crate::cmd::site_replication_types::resync_state::ResyncState;
 use crate::cmd::site_replication_types::site_resync_status::SiteResyncStatus;
+use tokio::sync::oneshot::{self, error::TryRecvError};
 
 //msgp:ignore siteResyncMetrics
 pub struct SiteResyncMetrics {
@@ -87,9 +88,7 @@ impl SiteResyncMetrics {
             tokio::select! {
                 _ = &mut save_timer => {
                     if self.repl.site_replication_sys.is_enabled() {
-                        // NOTE(port): Go holds sm.Lock across wg.Wait(); a parking_lot guard cannot be
-                        // held across .await, so the state is updated under the lock and the lock is
-                        // released before waiting for the save tasks.
+                        // Start the saves under the state lock and release it before awaiting disk I/O.
                         for handle in self.start_pending_saves() {
                             let _ = handle.await;
                         }
@@ -105,18 +104,47 @@ impl SiteResyncMetrics {
 
     /// Starts saving the status of every peer whose status changed since it was saved last.
     pub fn start_pending_saves(&self) -> Vec<tokio::task::JoinHandle<()>> {
+        self.start_pending_saves_with(|status| save_status_to_disk(self.infra, status))
+    }
+
+    fn start_pending_saves_with<Save>(
+        &self,
+        save: impl Fn(SiteResyncStatus) -> Save,
+    ) -> Vec<tokio::task::JoinHandle<()>>
+    where
+        Save: std::future::Future<Output = Result<()>> + Send + 'static,
+    {
         let mut handles = Vec::new();
         let mut state = self.rw_mutex.write();
-        let deployment_ids: Vec<String> = state.peer_resync_map.keys().cloned().collect();
-        for deployment_id in deployment_ids {
-            let mut resync_state = state.peer_resync_map.get(&deployment_id).unwrap().clone();
-            let Some(status) = state.resync_status.get(&resync_state.resync_id).cloned() else { continue };
+        let SiteResyncMetricsState { resync_status, peer_resync_map, pending_saves } = &mut *state;
+        for (deployment_id, resync_state) in peer_resync_map {
+            if let Some(pending) = pending_saves.get_mut(deployment_id) {
+                match pending.completion.try_recv() {
+                    Ok(()) => {
+                        if pending.resync_id == resync_state.resync_id {
+                            resync_state.last_saved = pending.saved_update;
+                        }
+                    }
+                    Err(TryRecvError::Empty) => continue,
+                    Err(TryRecvError::Closed) => {} // A failed or interrupted write remains eligible.
+                }
+                pending_saves.remove(deployment_id);
+            }
+            let Some(status) = resync_status.get(&resync_state.resync_id) else { continue };
             if !(status.status.is_valid() && status.last_update > resync_state.last_saved) {
                 continue;
             }
-            resync_state.last_saved = utc_now();
-            state.peer_resync_map.insert(deployment_id, resync_state);
-            handles.push(tokio::spawn(save_status_to_disk(self.infra, status)));
+            let (saved, completion) = oneshot::channel();
+            pending_saves.insert(
+                deployment_id.clone(),
+                PendingSave { resync_id: resync_state.resync_id.clone(), saved_update: status.last_update, completion },
+            );
+            let write = save(status.clone());
+            handles.push(tokio::spawn(async move {
+                if write.await.is_ok() {
+                    let _ = saved.send(());
+                }
+            }));
         }
         handles
     }

@@ -2,6 +2,8 @@ use crate::prelude::*;
 use crate::cmd::{RESYNC_COMPLETED, RESYNC_FAILED};
 use crate::cmd::site_replication_types::resync_state::ResyncState;
 use crate::cmd::site_replication_types::site_resync_status::SiteResyncStatus;
+use s3lite_time::Timestamp;
+use tokio::sync::oneshot;
 
 // guarded by siteResyncMetrics.RWMutex
 #[derive(Default)]
@@ -10,6 +12,13 @@ pub struct SiteResyncMetricsState {
     pub resync_status: HashMap<String, SiteResyncStatus>,
     // map peer deployment ID to resync ID
     pub peer_resync_map: HashMap<String, ResyncState>,
+    pub(super) pending_saves: HashMap<String, PendingSave>,
+}
+
+pub(super) struct PendingSave {
+    pub(super) resync_id: String,
+    pub(super) saved_update: Timestamp,
+    pub(super) completion: oneshot::Receiver<()>,
 }
 
 impl SiteResyncMetricsState {
