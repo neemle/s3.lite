@@ -112,3 +112,6 @@ fn callback(writer: &Write, options: &ObjectOptions, mode: Mode, verdict: Verdic
         })
     })
 }
+
+#[cfg(test)]
+mod tests;
