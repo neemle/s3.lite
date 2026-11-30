@@ -54,3 +54,26 @@ async fn listing_access_keys_never_publishes_the_session_token_of_a_temporary_ac
     assert_eq!(keys[0].claims, cached_claims, "a token that no longer verifies keeps the claims the cache already held");
     assert!(keys[0].secret_key.is_empty(), "the secret of a listed account is always cleared");
 }
+
+#[tokio::test]
+async fn listing_access_keys_reads_the_claims_of_a_temporary_account_from_its_own_token() {
+    let store = local_iam_sys();
+    let ctx = Ctx::background();
+    add_reader(&store, &ctx, "reader").await;
+    let token = session_credentials(&store, "report-token", "reader", "report-job");
+    store.set_temp_user(&ctx, "report-token", token, "").await.unwrap();
+
+    // A claim the cache holds but the token does not: only reading the token can remove it.
+    {
+        let mut cache = store.lock().await;
+        let mut cached = cache.iam_sts_accounts_map.get("report-token").cloned().unwrap();
+        cached.credentials.claims.insert("cached-only".to_string(), serde_json::json!("stale"));
+        cache.iam_sts_accounts_map.insert("report-token".to_string(), cached);
+    }
+
+    let listed = store.list_access_keys(&ctx).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].access_key, "report-token");
+    assert!(!listed[0].claims.contains_key("cached-only"), "the claims of a temporary account come from its own token, not from the cache: {:?}", listed[0].claims);
+    assert!(listed[0].session_token.is_empty(), "and the token itself is never published");
+}
