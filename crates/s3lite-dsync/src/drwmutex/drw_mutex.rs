@@ -3,8 +3,9 @@ use crate::dsync::Dsync;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
-use crate::drwmutex::log_lock::{is_locked, lock_quorum, log, with_timeout};
-use crate::drwmutex::lock;
+use crate::drwmutex::log_lock::{lock_quorum, log, with_timeout};
+use crate::drwmutex::drw_mutex_state::{HeldLock, LockerSnapshot};
+use crate::drwmutex::release_lock::lock_on_snapshot;
 use crate::drwmutex::constants::{DRW_MUTEX_INFINITE, DRW_MUTEX_UNLOCK_CALL_TIMEOUT, LOCK_RETRY_BACK_OFF};
 use crate::drwmutex::DRWMutexState;
 use crate::drwmutex::Options;
@@ -18,7 +19,7 @@ use crate::drwmutex::ReleaseTarget;
 // A DRWMutex is a distributed mutual exclusion lock.
 pub struct DRWMutex {
     pub names: Vec<String>,
-    pub(super) state: PMutex<DRWMutexState>, // Mutex to prevent multiple simultaneous locks from this node
+    pub(super) state: PMutex<DRWMutexState>,
     pub(super) clnt: Arc<Dsync>,
     pub(super) refresh_interval: Duration,
     pub(super) lock_retry_min_interval: Duration,
@@ -76,19 +77,23 @@ impl DRWMutex {
     }
 
 // The lockers that granted the lock are recorded, and the lock is refreshed continuously from now on.
-    fn lock_granted(&self, attempt: &LockAttempt<'_>, locks: &[String], lock_loss_callback: Option<Arc<dyn Fn() + Send + Sync>>) {
+    fn lock_granted(
+        &self,
+        attempt: &LockAttempt<'_>,
+        slots: Vec<String>,
+        snapshot: LockerSnapshot,
+        lock_loss_callback: Option<Arc<dyn Fn() + Send + Sync>>,
+    ) {
+        let refresh = CancellationToken::new();
         {
             let mut guard = self.state.lock();
-
-            // If success, copy array to object
-            let held = if attempt.req.is_read_lock { &mut guard.read_locks } else { &mut guard.write_locks };
-            let n = held.len().min(locks.len());
-            held[..n].clone_from_slice(&locks[..n]);
+            let held = if attempt.req.is_read_lock { &mut guard.read_lock } else { &mut guard.write_lock };
+            *held = Some(HeldLock { snapshot, slots, cancel_refresh: refresh.clone() });
         }
         log(format!("lockBlocking {}/{} for {:?}: granted\n", attempt.req.id, attempt.req.source, attempt.names));
 
         // Refresh lock continuously and cancel if there is no quorum in the lock anymore
-        self.start_continuous_lock_refresh(lock_loss_callback, attempt.req.id, attempt.req.source, attempt.quorum);
+        self.start_continuous_lock_refresh(refresh, lock_loss_callback, attempt);
     }
 
 // lockBlocking will try to acquire either a read or a write lock
@@ -103,28 +108,22 @@ impl DRWMutex {
         request: LockRequest<'_>,
         opts: Options,
     ) -> bool {
-        let (rest_clnts, _) = (self.clnt.get_lockers)();
-
-        // Create lock array to capture the successful lockers
-        let mut locks: Vec<String> = vec![String::new(); rest_clnts.len()];
-
         // Add total timeout
         let (ctx, _cancel) = with_timeout(&ctx, opts.timeout);
-
-        let (tolerance, quorum) = lock_quorum(rest_clnts.len(), request.is_read_lock);
-        let mut attempt = LockAttempt { req: request, tolerance, quorum, names: &self.names };
-        log(attempt.describe(&opts, rest_clnts.len()));
-
-        attempt.tolerance = rest_clnts.len() as isize - quorum;
+        let mut locks = Vec::new();
         let mut retries: u32 = 0;
 
         loop {
             if ctx.is_cancelled() {
                 return false;
             }
-            // Try to acquire the lock.
-            if lock(&ctx, &self.clnt, &mut locks, &attempt).await {
-                self.lock_granted(&attempt, &locks, lock_loss_callback);
+            let snapshot = (self.clnt.get_lockers)();
+            let peers = snapshot.0.len();
+            let quorum = lock_quorum(peers, request.is_read_lock);
+            let attempt = LockAttempt { req: request, tolerance: peers as isize - quorum, quorum, names: &self.names };
+            log(attempt.describe(&opts, peers));
+            if lock_on_snapshot(&ctx, &self.clnt, &mut locks, &attempt, &snapshot).await {
+                self.lock_granted(&attempt, locks, snapshot, lock_loss_callback);
                 return true;
             }
 
@@ -138,62 +137,38 @@ impl DRWMutex {
         }
     }
 
-pub(crate) fn start_continuous_lock_refresh(
+    fn start_continuous_lock_refresh(
         &self,
+        ctx: CancellationToken,
         lock_loss_callback: Option<Arc<dyn Fn() + Send + Sync>>,
-        id: &str,
-        source: &str,
-        quorum: isize,
+        attempt: &LockAttempt<'_>,
     ) {
-        let ctx = CancellationToken::new();
-        let cancel = ctx.clone();
-
-        {
-            let mut guard = self.state.lock();
-            guard.cancel_refresh = Some(cancel);
-        }
-
         let refresher = LockRefresher {
             clnt: self.clnt.clone(),
             interval: self.refresh_interval,
-            id: id.to_string(),
-            source: source.to_string(),
-            quorum,
+            id: attempt.req.id.to_string(),
+            source: attempt.req.source.to_string(),
+            quorum: attempt.quorum,
             lock_loss_callback,
         };
         tokio::spawn(refresher.run(ctx));
     }
 
-// Stops the continuous refresh of the held lock.
-    fn stop_refresh(&self) {
-        if let Some(cancel) = self.state.lock().cancel_refresh.take() {
-            cancel.cancel();
-        }
-    }
-
 // Transfers the held locks to the release task; it is a run-time error to hold none.
-    fn take_held_locks(&self, is_read_lock: bool, clients: usize) -> Vec<String> {
-        let mut locks: Vec<String> = vec![String::new(); clients];
+    fn take_held_lock(&self, is_read_lock: bool) -> HeldLock {
         let mut guard = self.state.lock();
-        let held = if is_read_lock { &mut guard.read_locks } else { &mut guard.write_locks };
-
-        // Check if minimally a single bool is set in the locks array
-        if !held.iter().any(|lock| is_locked(lock)) {
+        let held = if is_read_lock { &mut guard.read_lock } else { &mut guard.write_lock };
+        held.take().unwrap_or_else(|| {
             let (unlock, lock) = if is_read_lock { ("RUnlock()", "RLock()") } else { ("Unlock()", "Lock()") };
             panic!("Trying to {unlock} while no {lock} is active");
-        }
-
-        // Copy the locks to the stack array
-        let n = locks.len().min(held.len());
-        locks[..n].clone_from_slice(&held[..n]);
-        held.fill(String::new());
-        locks
+        })
     }
 
 // The unlocking that no longer blocks on the network or on missing quorum: the held locks are released in a task.
     fn release_in_background(&self, is_read_lock: bool, ctx: CancellationToken, bound_by_unlock_timeout: bool) {
-        let (rest_clnts, owner) = (self.clnt.get_lockers)();
-        let locks = self.take_held_locks(is_read_lock, rest_clnts.len());
+        let HeldLock { snapshot: (rest_clnts, owner), slots: locks, cancel_refresh } =
+            self.take_held_lock(is_read_lock);
+        cancel_refresh.cancel();
 
         // Tolerance is not set, defaults to half of the locker clients.
         let tolerance: isize = (rest_clnts.len() / 2) as isize;
@@ -219,7 +194,6 @@ pub(crate) fn start_continuous_lock_refresh(
     //
     // It is a run-time error if dm is not locked on entry to Unlock.
     pub fn unlock_exclusive(&self, ctx: CancellationToken) {
-        self.stop_refresh();
         self.release_in_background(false, ctx, true);
     }
 
@@ -227,7 +201,9 @@ pub(crate) fn start_continuous_lock_refresh(
     //
     // It is a run-time error if dm is not locked on entry to RUnlock.
     pub fn r_unlock(&self, ctx: CancellationToken) {
-        self.stop_refresh();
         self.release_in_background(true, ctx, false);
     }
 }
+
+#[cfg(test)]
+mod membership_tests;

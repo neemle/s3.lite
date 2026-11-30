@@ -8,6 +8,7 @@ use crate::drwmutex::log_lock::{is_locked, log, request_lock, with_timeout};
 use crate::drwmutex::Granted;
 use crate::drwmutex::LockAttempt;
 use crate::drwmutex::ReleaseTarget;
+use crate::drwmutex::drw_mutex_state::LockerSnapshot;
 
 // Waits until we have either
 //
@@ -92,11 +93,19 @@ fn broadcast_lock(rest_clnts: &[Option<Arc<dyn NetLocker>>], args: &LockArgs, is
 
 // lock tries to acquire the distributed lock, returning true or false.
 pub async fn lock(ctx: &CancellationToken, ds: &Arc<Dsync>, locks: &mut Vec<String>, attempt: &LockAttempt<'_>) -> bool {
-    for lock in locks.iter_mut() {
-        *lock = String::new();
-    }
+    let snapshot = (ds.get_lockers)();
+    lock_on_snapshot(ctx, ds, locks, attempt, &snapshot).await
+}
 
-    let (rest_clnts, owner) = (ds.get_lockers)();
+pub(super) async fn lock_on_snapshot(
+    ctx: &CancellationToken,
+    ds: &Arc<Dsync>,
+    locks: &mut Vec<String>,
+    attempt: &LockAttempt<'_>,
+    (rest_clnts, owner): &LockerSnapshot,
+) -> bool {
+    locks.clear();
+    locks.resize_with(rest_clnts.len(), String::new);
 
     let args = LockArgs {
         owner: owner.clone(),
@@ -110,16 +119,16 @@ pub async fn lock(ctx: &CancellationToken, ds: &Arc<Dsync>, locks: &mut Vec<Stri
     let (ctx, _cancel) = with_timeout(ctx, ds.timeouts.acquire);
 
     // Create channel of results (Go: buffered channel of size equal to total number of nodes).
-    let mut receiver = broadcast_lock(&rest_clnts, &args, attempt.req.is_read_lock);
+    let mut receiver = broadcast_lock(rest_clnts, &args, attempt.req.is_read_lock);
 
     let locks_failed = collect_grants(&ctx, &mut receiver, locks, rest_clnts.len(), attempt.tolerance).await;
 
-    let rel = ReleaseTarget { owner, is_read_lock: attempt.req.is_read_lock, names: attempt.names.to_vec(), tolerance: attempt.tolerance };
+    let rel = ReleaseTarget { owner: owner.clone(), is_read_lock: attempt.req.is_read_lock, names: attempt.names.to_vec(), tolerance: attempt.tolerance };
     let quorum_locked = check_quorum_locked(locks, attempt.quorum) && locks_failed <= attempt.tolerance;
     if !quorum_locked {
         log(format!("dsync: Unable to acquire lock in quorum {args:?}\n"));
         // Release all acquired locks without quorum.
-        if !release_all(&ctx, ds, locks, &rest_clnts, &rel).await {
+        if !release_all(&ctx, ds, locks, rest_clnts, &rel).await {
             log(format!("Unable to release acquired locks, these locks will expire automatically {args:?}\n"));
         }
     }
