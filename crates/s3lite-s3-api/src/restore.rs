@@ -15,20 +15,22 @@ use s3lite_services::internal::bucket::lifecycle;
 use s3lite_services::internal::{event, handlers, s3select};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_services::internal::ioutil::IoCloser;
 use s3lite_types::cmd::{RestoreAttempt, ObjectInfo, RestoreError};
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::reloc::api_errors::{
-    ERROR_CODES, ERR_BUSY, ERR_EMPTY_REQUEST_BODY, ERR_INTERNAL_ERROR, ERR_INVALID_OBJECT_STATE, ERR_MALFORMED_XML,
+    ERROR_CODES, ERR_BUSY, ERR_EMPTY_REQUEST_BODY, ERR_INVALID_OBJECT_STATE, ERR_MALFORMED_XML,
     ERR_OBJECT_RESTORE_ALREADY_IN_PROGRESS,
 };
 use s3lite_types::reloc::ilm::{parse_restore_request, RestoreObjectRequest, SelectParameters, SELECT_RESTORE_REQUEST};
-use s3lite_types::reloc::misc::must_get_uuid;
 use s3s::dto::{RestoreObjectInput, RestoreObjectOutput, RestoreRequest};
 use s3s::xml::{Serialize, Serializer};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::sync::Arc;
+
+mod output;
+
+use output::{Destination, SelectRecords};
 
 /// What a native restore registered on the version: the attempt, the restore lock and the request date.
 struct Started {
@@ -57,6 +59,7 @@ struct Job {
     info: ObjectInfo,
     opts: ObjectOptions,
     started: Option<Started>,
+    select: Option<(SelectParameters, Destination)>,
     expiry: s3lite_time::Timestamp,
     event: EventArgs,
 }
@@ -157,12 +160,15 @@ async fn launch(
     started: Option<Started>,
 ) -> S3Result<S3Response<RestoreObjectOutput>> {
     let (rreq, options, info, expiry) = plan;
-    let location = &rreq.output_location.s3;
-    let path = (!location.bucket_name.is_empty()).then(|| path_join(&[&location.bucket_name, &location.prefix, &must_get_uuid()]));
+    let select = match rreq.select_parameters.clone() {
+        Some(parameters) => Some((parameters, Destination::prepare(&context, &rreq.output_location.s3).await?)),
+        None => None,
+    };
+    let path = select.as_ref().map(|(_, destination)| destination.path());
     let args = access_event(&context, &i.bucket, &info).await;
     send_event_to(context.state, EventArgs { event_name: event::OBJECT_RESTORE_POST, ..args.clone() });
     let status = started.is_some().then_some(http::StatusCode::ACCEPTED);
-    let job = Job { cx: context, bucket: i.bucket.clone(), key: i.key.clone(), rreq, info, opts: options, started, expiry, event: args };
+    let job = Job { cx: context, bucket: i.bucket.clone(), key: i.key.clone(), rreq, info, opts: options, started, select, expiry, event: args };
     tokio::spawn(run(job));
     let out = RestoreObjectOutput { restore_output_path: path, ..Default::default() };
     let mut response = S3Response::new(out);
@@ -182,8 +188,11 @@ async fn access_event(context: &Cx, bucket: &str, info: &ObjectInfo) -> EventArg
 }
 
 /// The background half: a SELECT restore evaluates the query over the tiered object, a native one rehydrates it.
-async fn run(job: Job) {
-    let outcome = if SelectParameters::is_blank(&job.rreq.select_parameters) { rehydrate(&job).await } else { select(&job).await };
+async fn run(mut job: Job) {
+    let outcome = match job.select.take() {
+        Some((parameters, destination)) => select(&job, &parameters, destination).await,
+        None => rehydrate(&job).await,
+    };
     if let Err(error) = outcome {
         let what = format!("Unable to restore transitioned bucket/object {}/{}: {}", job.bucket, job.key, error);
         s3_log_if(&job.cx.ctx, Some(anyhow::anyhow!(what)), &[]);
@@ -214,13 +223,13 @@ async fn rehydrate(job: &Job) -> anyhow::Result<()> {
 }
 
 /// A SELECT restore reads the transitioned object from its tier and evaluates the query over it.
-async fn select(job: &Job) -> anyhow::Result<()> {
-    let parameters = job.rreq.select_parameters.as_ref().ok_or_else(|| anyhow::anyhow!(ERR_INTERNAL_ERROR.0))?;
+async fn select(job: &Job, parameters: &SelectParameters, destination: Destination) -> anyhow::Result<()> {
+    let records = SelectRecords::new()?;
     let mut sel: s3select::S3Select = parameters.s3_select.open(Box::new(segment_reader(job)?))?;
-    let sink = discard_sink();
-    let evaluated = sel.evaluate(sink).await;
+    let evaluated = sel.evaluate(records.sink()).await;
     let _ = sel.close();
-    evaluated
+    evaluated?;
+    destination.store(records).await
 }
 
 /// The tier object as the seekable reader the select engine reads (every seek reopens the tier reader at the offset).
@@ -247,11 +256,6 @@ fn segment_reader(job: &Job) -> anyhow::Result<s3select::ObjectReadSeekCloser> {
     Ok(s3select::new_object_read_seek_closer(Box::new(opener), size))
 }
 
-/// The select result of a restore goes nowhere (the old handler evaluated into a recorder as well).
-fn discard_sink() -> Arc<parking_lot::Mutex<s3select::ResponseSink>> {
-    Arc::new(parking_lot::Mutex::new(Box::new(std::io::sink())))
-}
-
 /// Adapts a tier reader to the blocking reader the select engine reads from.
 struct SegmentReader {
     gr: GetObjectReader,
@@ -271,3 +275,6 @@ impl IoCloser for SegmentReader {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod select_output_tests;
