@@ -144,3 +144,63 @@ fn deletion_replay_carries_revocation_boundaries_before_the_policy_tombstone() {
     assert_eq!(iam_replication_marker(&replay[0]).0, user_path);
     assert_eq!(iam_replication_marker(&replay[2]).0, group_path);
 }
+
+#[test]
+fn a_live_record_and_an_unrelated_config_path_are_not_replayed_as_deletions() {
+    let app = AppState::new();
+    let (item, replicate) = iam_deletion_item(&app.iam, &get_user_identity_path("reader", REG_USER), IamRevision { updated_at: Timestamp::now(), ..Default::default() });
+    assert!(!replicate, "a record that is not a tombstone describes no deletion");
+    assert!(item.type_.is_empty(), "and it leaves nothing behind");
+
+    let tombstone = IamRevision { deleted: true, ..Default::default() };
+    let (item, replicate) = iam_deletion_item(&app.iam, "config/iam/notifications/audit.json", tombstone.clone());
+    assert!(!replicate, "a config path outside the IAM records is not a replicated deletion");
+    assert!(item.type_.is_empty());
+
+    let (item, replicate) = iam_deletion_item(&app.iam, "config/iam/policydb/groups", tombstone);
+    assert!(!replicate, "a policydb path naming no user or group file maps to nothing");
+    assert!(item.type_.is_empty());
+}
+
+#[test]
+fn a_tombstone_goes_out_as_the_deletion_it_is_and_undescribable_records_are_left_out() {
+    let app = AppState::new();
+    let tombstone = IamRevision { deleted: true, ..Default::default() };
+    let snapshot = HashMap::from([
+        (get_user_identity_path("reader", REG_USER), tombstone.clone()),
+        (get_group_info_path("auditors"), tombstone.clone()),
+        ("config/iam/notifications/audit.json".to_string(), tombstone),
+    ]);
+
+    let replay = deletion_replication_items(&app.iam, &snapshot);
+    let types: Vec<_> = replay.iter().map(|item| item.type_.as_str()).collect();
+    assert_eq!(types, [admin_types::SRIAM_ITEM_IAM_USER, admin_types::SRIAM_ITEM_GROUP_INFO], "in replay order, without the unrelated path");
+    assert!(replay.iter().all(|item| item.user_revocation.is_none() && item.group_revocation.is_none()), "a deleted record is replayed as its deletion, not as a revocation boundary");
+    assert_eq!(iam_deletion_path(&replay[0].sriam_item), get_user_identity_path("reader", REG_USER));
+    assert_eq!(iam_deletion_path(&replay[1].sriam_item), get_group_info_path("auditors"));
+}
+
+#[test]
+fn only_a_whole_removal_maps_a_replication_item_back_to_its_path() {
+    let group = |is_remove: bool, members: Vec<String>| admin_types::SRIAMItem {
+        type_: admin_types::SRIAM_ITEM_GROUP_INFO.to_string(),
+        group_info: Some(admin_types::SRGroupInfo { update_req: admin_types::GroupAddRemove { group: "auditors".into(), is_remove, members, ..Default::default() }, ..Default::default() }),
+        ..Default::default()
+    };
+    assert_eq!(iam_deletion_path(&group(true, Vec::new())), get_group_info_path("auditors"));
+    assert!(iam_deletion_path(&group(false, vec!["reader".into()])).is_empty(), "adding a member is not a deletion");
+    assert!(iam_deletion_path(&group(true, vec!["reader".into()])).is_empty(), "removing one member does not delete the group");
+
+    let mapping = |policy: &str| admin_types::SRIAMItem {
+        type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
+        policy_mapping: Some(admin_types::SRPolicyMapping { user_or_group: "reader".into(), user_type: REG_USER as i32, policy: policy.into(), ..Default::default() }),
+        ..Default::default()
+    };
+    assert_eq!(iam_deletion_path(&mapping("")), get_mapped_policy_path("reader", REG_USER, false));
+    assert!(iam_deletion_path(&mapping("{\"Version\":\"2012-10-17\"}")).is_empty(), "a mapping that carries its policies is an update, not a deletion");
+
+    let document = admin_types::SRIAMItem { type_: admin_types::SRIAM_ITEM_POLICY.to_string(), name: "audit".into(), policy: b"{}".to_vec(), ..Default::default() };
+    assert!(iam_deletion_path(&document).is_empty(), "a policy document sent in full is not a deletion");
+    let other = admin_types::SRIAMItem { type_: "iamBucketQuota".into(), name: "reader".into(), ..Default::default() };
+    assert!(iam_deletion_path(&other).is_empty(), "an item of another kind names no path");
+}
