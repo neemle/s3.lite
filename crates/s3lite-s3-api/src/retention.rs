@@ -31,6 +31,9 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
 
+#[cfg(test)]
+mod metadata_failure_tests;
+
 pub(crate) async fn put_object_retention(request: S3Request<PutObjectRetentionInput>) -> S3Result<S3Response<PutObjectRetentionOutput>> {
     let i = &request.input;
     let context = Cx::of(&request);
@@ -113,7 +116,7 @@ pub(crate) async fn require_bucket(context: &Cx, bucket: &str) -> S3Result<()> {
 
 /// Object lock must be enabled on the bucket.
 pub(crate) async fn require_lock(context: &Cx, bucket: &str) -> S3Result<()> {
-    let locks = context.state.buckets.bucket_object_lock_sys.get_value(bucket).await.unwrap_or_default();
+    let locks = context.state.buckets.bucket_object_lock_sys.get_value(bucket).await.map_err(|error| context.fail(&error))?;
     if locks.lock_enabled { Ok(()) } else { Err(context.deny(ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION)) }
 }
 

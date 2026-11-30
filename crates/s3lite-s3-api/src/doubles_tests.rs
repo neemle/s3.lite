@@ -80,6 +80,7 @@ pub(crate) struct ScriptedObjects {
     pub(crate) bucket: Option<BucketInfo>,
     /// The answer of `get_object_info`; `None` means the object is not there.
     pub(crate) object: Option<ObjectInfo>,
+    pub(crate) object_read_error: Mutex<Option<Error>>,
     /// The answer of `list_buckets`.
     pub(crate) buckets: Vec<BucketInfo>,
     /// The answer of `list_objects`.
@@ -123,6 +124,7 @@ impl Default for ScriptedObjects {
             locker: Arc::new(ScriptLocker::default()),
             bucket: None,
             object: None,
+            object_read_error: Mutex::new(None),
             buckets: Vec::new(),
             listing: ListObjectsInfo::default(),
             listing_fail: None,
@@ -236,6 +238,10 @@ impl ObjectLayer for ScriptedObjects {
         Ok(())
     }
     async fn get_object_n_info(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
+        if let Some(error) = self.object_read_error.lock().take() {
+            self.calls.lock().push(format!("get_object_n_info {} {}", object.bucket, object.object));
+            return Err(error);
+        }
         Err(self.not_scripted("get_object_n_info"))
     }
     async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
