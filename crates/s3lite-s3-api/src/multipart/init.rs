@@ -3,18 +3,17 @@ use crate::errors::from_code;
 use crate::put::object_info_fn;
 use crate::put_enc;
 use crate::put_pre::{Mode, Verdict, install};
-use crate::write::Write;
+use crate::write::{Write, check_storage_class};
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
     ObjRef,
     get_must_replicate_options, is_compressible, is_raw_ssec_replica, put_opts_from_req, set_encryption_metadata,
 };
 use s3lite_services::internal::bucket::replication;
-use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::{crypto, hash};
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{
-    ERR_INVALID_CHECKSUM, ERR_INVALID_STORAGE_CLASS,
+    ERR_INVALID_CHECKSUM,
 };
 use s3lite_types::reloc::replication::TAGGING_TIMESTAMP;
 use s3lite_types::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
@@ -43,10 +42,7 @@ pub(super) async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> 
         if !raw_ssec {
             w.apply_default_encryption().await;
         }
-        let class = w.head.value(xhttp::AMZ_STORAGE_CLASS);
-        if !class.is_empty() && !storageclass::is_valid(&class) {
-            return Err(from_code(ERR_INVALID_STORAGE_CLASS));
-        }
+        check_storage_class(&w.head)?;
         Ok(Init { w, raw_ssec, metadata: HashMap::new(), sse: HashMap::new(), opts: ObjectOptions::default() })
     }
 

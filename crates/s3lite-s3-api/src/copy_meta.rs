@@ -2,17 +2,16 @@
 //! the tags (`x-amz-tagging-directive`) and the replica / replication markers.
 use http::HeaderMap;
 use crate::errors::from_code;
-use crate::write::Write;
+use crate::write::{Write, check_storage_class};
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_services::cmd::{
     extract_metadata_from_req, extract_replication_metadata_from_mime, get_request_header_or_query_value, is_directive_replace,
     is_directive_valid, monotonic_metadata_timestamp, reconcile_stored_object_tags,
 };
-use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::{bucket::replication, crypto, http as xhttp};
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_types::cmd::{META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, ObjectInfo};
-use s3lite_types::reloc::api_errors::{ERR_INVALID_METADATA_DIRECTIVE, ERR_INVALID_STORAGE_CLASS, ERR_INVALID_TAG_DIRECTIVE};
+use s3lite_types::reloc::api_errors::{ERR_INVALID_METADATA_DIRECTIVE, ERR_INVALID_TAG_DIRECTIVE};
 use s3lite_types::reloc::replication::{REPLICA_STATUS, REPLICA_TIMESTAMP, TAGGING_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3s::S3Result;
@@ -27,11 +26,7 @@ pub(crate) fn validate_request(writer: &Write) -> S3Result<()> {
     if !is_directive_valid(&xhttp::hdr::get(headers, xhttp::AMZ_TAG_DIRECTIVE)) {
         return Err(from_code(ERR_INVALID_TAG_DIRECTIVE));
     }
-    let class = requested_class(writer);
-    if !class.is_empty() && !storageclass::is_valid(&class) {
-        return Err(from_code(ERR_INVALID_STORAGE_CLASS));
-    }
-    Ok(())
+    check_storage_class(&writer.head)
 }
 
 /// The storage class the request asks for (header or query), empty for none.

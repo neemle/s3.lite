@@ -13,11 +13,13 @@ use s3lite_services::cmd::{
 use s3lite_services::internal::auth;
 
 use s3lite_services::internal::bucket::encryption as sse;
+use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::pkg::policy;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_services::internal::bucket::replication;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_ACCESS_DENIED, ERR_NONE, ERR_REPLICATION_PERMISSION_CHECK_ERROR};
+use s3lite_types::reloc::api_errors::ERR_INVALID_STORAGE_CLASS;
 use s3lite_types::reloc::replication::{REPLICA_STATUS, REPLICA_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use std::collections::HashMap;
@@ -143,4 +145,13 @@ impl Write {
         let options = sse::ApplyOptions { auto_encrypt: state.host_ports().etcd.auto_encryption(), ..Default::default() };
         sse::BucketSSEConfig::apply(config.as_ref(), &mut self.head.headers, options);
     }
+}
+
+/// Validates the same header or query value that object metadata will store.
+pub(crate) fn check_storage_class(head: &ReqHead) -> S3Result<()> {
+    let (class, _) = s3lite_services::cmd::get_request_header_or_query_value(head, xhttp::AMZ_STORAGE_CLASS);
+    if !class.is_empty() && !storageclass::is_valid(&class) {
+        return Err(from_code(ERR_INVALID_STORAGE_CLASS));
+    }
+    Ok(())
 }

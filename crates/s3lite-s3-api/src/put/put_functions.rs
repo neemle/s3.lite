@@ -9,15 +9,14 @@ use http::HeaderMap;
 use crate::chain::{Chain, CloseGuard, index_fn};
 use crate::errors::from_code;
 use crate::put_enc;
-use crate::write::Write;
+use crate::write::{Write, check_storage_class};
 use futures::{StreamExt, TryStreamExt};
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
-use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::{crypto, hash};
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_types::reloc::api_errors::{
     ERR_ENTITY_TOO_LARGE, ERR_INVALID_CHECKSUM, ERR_INVALID_DIGEST,
-    ERR_INVALID_STORAGE_CLASS, ERR_MISSING_CONTENT_LENGTH,
+    ERR_MISSING_CONTENT_LENGTH,
 };
 use s3s::dto::{PutObjectInput, PutObjectOutput, StreamingBlob};
 use s3s::{S3Request, S3Response, S3Result, TrailingHeaders};
@@ -51,10 +50,7 @@ pub(crate) async fn put_object_as(mut request: S3Request<PutObjectInput>, origin
 
 /// Storage class and Content-MD5 are rejected before anything is read; returns the declared MD5 (hex).
 pub(super) fn precheck(head: &ReqHead) -> S3Result<String> {
-    let class = head.value(xhttp::AMZ_STORAGE_CLASS);
-    if !class.is_empty() && !storageclass::is_valid(&class) {
-        return Err(from_code(ERR_INVALID_STORAGE_CLASS));
-    }
+    check_storage_class(head)?;
     etagpkg::from_content_md5(&head.headers.clone()).map(|error| error.string()).map_err(|_| from_code(ERR_INVALID_DIGEST))
 }
 

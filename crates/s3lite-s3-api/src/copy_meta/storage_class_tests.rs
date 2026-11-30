@@ -1,6 +1,7 @@
 use super::*;
 use crate::doubles_tests::{ScriptMetadata, ScriptPolicy, ScriptedObjects, headers, request_with_metadata};
 use http::Method;
+use s3lite_types::reloc::api_errors::ERR_INVALID_STORAGE_CLASS;
 
 #[test]
 fn a_copy_validates_the_storage_class_from_the_same_source_used_by_the_write() {
