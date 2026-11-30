@@ -2,6 +2,7 @@
 //! cluster comes back empty, and the peer directory names nobody.
 use super::*;
 use crate::admin_types;
+use futures::FutureExt;
 use s3lite_ctx::Ctx;
 use std::time::Duration;
 
@@ -23,13 +24,18 @@ async fn an_iam_change_is_not_carried_to_any_other_node() {
 async fn a_bucket_metadata_or_pool_change_is_announced_to_nobody() {
     let ctx = Ctx::background();
     let hub = NoPeers;
-    hub.load_bucket_metadata(&ctx, "bucket").await;
-    hub.delete_bucket_metadata(&ctx, "bucket").await;
-    hub.load_transition_tier_config(&ctx).await;
-    hub.delete_upload_id(&ctx, "upload-id").await;
-    hub.reload_pool_meta(&ctx).await;
-    hub.stop_rebalance(&ctx).await;
-    hub.load_rebalance_meta(&ctx, true).await;
+    let broadcasts = async {
+        hub.load_bucket_metadata(&ctx, "bucket").await;
+        hub.delete_bucket_metadata(&ctx, "bucket").await;
+        hub.load_transition_tier_config(&ctx).await;
+        hub.delete_upload_id(&ctx, "upload-id").await;
+        hub.reload_pool_meta(&ctx).await;
+        hub.stop_rebalance(&ctx).await;
+        hub.load_rebalance_meta(&ctx, true).await;
+    };
+    assert!(broadcasts.now_or_never().is_some(), "broadcasts complete without waiting for a peer");
+    assert!(hub.peer_clients().is_empty());
+    assert_eq!(hub.get_peer_online_count(), (0, 0));
 }
 
 #[tokio::test]
