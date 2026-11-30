@@ -25,3 +25,6 @@ pub(crate) use trailers::Trailers;
 
 #[cfg(test)]
 mod storage_class_tests;
+
+#[cfg(test)]
+mod replica_size_tests;

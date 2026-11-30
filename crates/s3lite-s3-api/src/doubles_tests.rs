@@ -774,3 +774,37 @@ pub(crate) fn headers(pairs: &[(&str, &str)]) -> http::HeaderMap {
     }
     map
 }
+
+pub(crate) fn signed_peer_request(
+    state: &'static AppState,
+    mut request: s3lite_services::s3_client::signer::SignRequest,
+    body: bytes::Bytes,
+) -> http::Request<axum::body::Body> {
+    use s3lite_services::cmd::{AuthCtx, new_iam_handle};
+    use s3lite_services::internal::auth;
+    use s3lite_services::s3_client::signer::{SignParams, sign_v4};
+
+    let credentials = auth::create_credentials("test-peer", "test-peer-secret").unwrap();
+    *state.iam.active_cred.write() = credentials.clone();
+    state.iam.iam_sys.svc_set(Some(new_iam_handle(AuthCtx::of(state))));
+    let signer = SignParams::new(&credentials.access_key, &credentials.secret_key, "", "us-east-1");
+    let payload_hash = request.header("x-amz-content-sha256").unwrap_or("UNSIGNED-PAYLOAD").to_owned();
+    request.set_header("x-amz-content-sha256", &payload_hash);
+    request.set_header("content-length", &body.len().to_string());
+    sign_v4(&mut request, &signer, &payload_hash, Timestamp::now());
+
+    let mut query = s3lite_urlkit::Values::new();
+    for (key, value) in request.query {
+        query.entry(key).or_default().push(value);
+    }
+    let uri = if query.is_empty() {
+        request.path
+    } else {
+        format!("{}?{}", request.path, query.encode_value())
+    };
+    let mut builder = http::Request::builder().method(request.method.as_str()).uri(uri).header("host", request.host);
+    for (name, value) in request.headers {
+        builder = builder.header(name, value);
+    }
+    builder.body(axum::body::Body::from(body)).unwrap()
+}

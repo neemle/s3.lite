@@ -154,7 +154,8 @@ pub(super) async fn finish(self, oi: ObjectInfo, key: crypto::ObjectKey, sweeper
 /// Replica statistics and the tiering follow-ups: transition the new version when eligible, drop the replaced copy.
     fn after_write(&self, oi: &ObjectInfo, sweeper: ObjSweeper) {
         if self.w.trust.replica {
-            s3lite_services::cmd::current_replication_stats(&self.w.state.repl).update_replica_stat(&self.w.bucket, self.size);
+            let size = if self.raw_ssec { oi.get_actual_size().unwrap_or(self.size) } else { self.size };
+            s3lite_services::cmd::current_replication_stats(&self.w.state.repl).update_replica_stat(&self.w.bucket, size);
         }
         if !self.w.state.tiers.tier_config_mgr.empty() {
             let (state, oi) = (self.w.state, oi.clone());
