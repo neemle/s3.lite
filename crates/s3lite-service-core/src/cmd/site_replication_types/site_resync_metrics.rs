@@ -180,13 +180,17 @@ impl SiteResyncMetrics {
                 state.resync_status.insert(status.resync_id.clone(), status.clone());
                 Ok(())
             }
-            RESYNC_COMPLETED | RESYNC_CANCELED | RESYNC_FAILED => self.record_finished(&mut state, status),
+            RESYNC_COMPLETED | RESYNC_CANCELED | RESYNC_FAILED => Self::record_finished(&mut state, status, |status| {
+                // This method keeps the synchronous status update used by callers.
+                let obj_api = self.infra.object_layer().ok_or(PeerError::ServerNotInitialized)?;
+                s3lite_rt::block_on(save_site_resync_metadata(status, &obj_api))
+            }),
             _ => Ok(()),
         }
     }
 
     /// Records a resync that ended: an already known status gets the end, an unknown one is added and saved.
-    fn record_finished(&self, state: &mut SiteResyncMetricsState, status: &SiteResyncStatus) -> Result<()> {
+    fn record_finished(state: &mut SiteResyncMetricsState, status: &SiteResyncStatus, save: impl FnOnce(&SiteResyncStatus) -> Result<()>) -> Result<()> {
         if let Some(known) = state.resync_status.get_mut(&status.resync_id) {
             known.last_update = status.last_update;
             known.status = status.status;
@@ -196,8 +200,14 @@ impl SiteResyncMetrics {
             return Ok(());
         }
         state.resync_status.insert(status.resync_id.clone(), status.clone());
-        // TODO(port): saveSiteResyncMetadata is async in Rust; blocking here to keep the Go call shape
-        self.infra.object_layer().ok_or(anyhow::Error::new(PeerError::ServerNotInitialized)).and_then(|obj_api| s3lite_rt::block_on(save_site_resync_metadata(status, &obj_api)))
+        let saved = save(status);
+        // A cancellation can read the snapshot from disk before the startup loader publishes it.
+        // Register the finished resync so that the loader keeps this newer in-memory state.
+        state.peer_resync_map.entry(status.depl_id.clone()).or_insert_with(|| ResyncState {
+            resync_id: status.resync_id.clone(),
+            last_saved: saved.as_ref().map(|_| status.last_update).unwrap_or_default(),
+        });
+        saved
     }
 
     // increment SyncedBuckets count
@@ -285,3 +295,7 @@ impl SiteResyncMetrics {
 #[cfg(test)]
 #[path = "site_resync_metrics_tests.rs"]
 mod site_resync_metrics_tests;
+
+#[cfg(test)]
+#[path = "site_resync_cancel_restore_tests.rs"]
+mod site_resync_cancel_restore_tests;
