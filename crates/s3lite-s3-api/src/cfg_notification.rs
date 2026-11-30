@@ -71,11 +71,15 @@ pub(crate) async fn get_bucket_notification_configuration(
 fn current(context: &Cx, mut config: Config) -> S3Result<Config> {
     let region = context.host.site.snapshot().region();
     config.set_region(&region);
+    // `Queue::ensure_valid` fails in two ways: a region other than the site one, or a target that is gone. Writing the
+    // region of the site into every queue rules the first out, so only the stale target is left to handle here.
     if let Err(error) = config.ensure_valid(&region, &context.state.notify.event_notifier.target_list()) {
-        let Some(stale) = s3lite_errkit::find::<_, event::ErrARNNotFound>(&error) else {
-            return Err(context.fail(&error));
-        };
-        config.queue_list.retain(|queue| queue.arn != stale.arn);
+        if let Some(stale) = s3lite_errkit::find::<_, event::ErrARNNotFound>(&error) {
+            config.queue_list.retain(|queue| queue.arn != stale.arn);
+        }
     }
     Ok(config)
 }
+
+#[cfg(test)]
+mod tests;

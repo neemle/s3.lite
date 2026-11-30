@@ -21,8 +21,10 @@ use s3lite_services::s3_client::pkg::tags;
 use s3lite_http::internal::http::ConnMeta;
 use s3lite_services::admin_types;
 use s3lite_services::cmd::{
-    AppState, BucketConfigChange, BucketConfigDocuments, BucketConfigRules, BucketConfigUpdates, BucketMetadata, BucketMetadataHandle, BucketMetadataRegistry,
-    BucketMetadataRefresh, BucketMetadataStore, BucketMetadataUpdate, BucketPolicyQueries, BucketReplicationSources, HubAny, PolicySysHandle,
+    AppState, BucketConfigChange, BucketConfigDocuments, BucketConfigRules, BucketConfigUpdates, BucketMetadata, BucketMetadataHandle,
+    BucketMetadataRegistry, BucketMetadataRefresh, BucketMetadataStore, BucketMetadataUpdate, BucketObjectLockHandle, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketReplicationSources, BucketVersioningHandle, BucketVersioningQueries, EventArgs, EventNotifierHandle, HubAny,
+    NotificationRules, NotificationTargets, PolicySysHandle,
 };
 use s3lite_services::internal::bucket::{cors, encryption, lifecycle, replication, versioning};
 use s3lite_services::internal::bucket::object::lock as objectlock;
@@ -414,6 +416,8 @@ pub(crate) struct ScriptMetadata {
     pub(crate) lifecycle: Option<lifecycle::Lifecycle>,
     pub(crate) notification: Option<event::Config>,
     pub(crate) object_lock: Option<objectlock::Config>,
+    /// The default object lock retention of the bucket, which the versioning guard reads before suspending.
+    pub(crate) object_lock_retention: Option<objectlock::Retention>,
     pub(crate) versioning: Option<versioning::Versioning>,
     pub(crate) quota: Option<admin_types::BucketQuota>,
     pub(crate) replication: Option<replication::Config>,
@@ -586,6 +590,102 @@ impl BucketMetadataRefresh for ScriptMetadata {
     fn reset(&self) {}
 }
 
+/// The same double answers the versioning system: the data path asks whether a bucket (or one of its prefixes) is
+/// versioned, and the versioning operation reads the whole stored configuration.
+#[async_trait]
+impl BucketVersioningQueries for ScriptMetadata {
+    async fn enabled(&self, bucket: &str) -> bool {
+        self.calls.lock().push("enabled".to_string());
+        self.versioning.clone().is_some_and(|value| value.enabled())
+    }
+    async fn prefix_enabled(&self, bucket: &str, prefix: &str) -> bool {
+        self.calls.lock().push(format!("prefix_enabled {prefix}"));
+        self.versioning.clone().is_some_and(|value| value.prefix_enabled(prefix))
+    }
+    async fn suspended(&self, bucket: &str) -> bool {
+        self.calls.lock().push("suspended".to_string());
+        self.versioning.clone().is_some_and(|value| value.suspended())
+    }
+    async fn prefix_suspended(&self, bucket: &str, prefix: &str) -> bool {
+        self.calls.lock().push(format!("prefix_suspended {prefix}"));
+        self.versioning.clone().is_some_and(|value| value.prefix_suspended(prefix))
+    }
+    async fn get_value(&self, bucket: &str) -> Result<versioning::Versioning> {
+        self.read("get_versioning_value", &self.versioning).map(|(value, _)| value)
+    }
+}
+
+/// The same double answers the object lock system: the default retention of the bucket, which the write paths and the
+/// versioning guard read.
+#[async_trait]
+impl BucketObjectLockQueries for ScriptMetadata {
+    async fn get_value(&self, bucket_name: &str) -> Result<objectlock::Retention> {
+        self.read("get_object_lock_retention", &self.object_lock_retention).map(|(value, _)| value)
+    }
+}
+
+/// The event notifier of the double: the target list a notification configuration is checked against, and the buckets
+/// whose rules a handler handed over. No target is configured and nothing is delivered or started.
+pub(crate) struct ScriptNotifier {
+    pub(crate) calls: Mutex<Vec<String>>,
+    /// The list `target_list` answers; a test adds targets to it when a queue must name a known target.
+    pub(crate) targets: Arc<event::TargetList>,
+    /// The buckets whose rules map a handler set, in order.
+    pub(crate) rules: Mutex<Vec<String>>,
+}
+
+impl Default for ScriptNotifier {
+    fn default() -> Self {
+        ScriptNotifier { calls: Mutex::new(Vec::new()), targets: event::new_target_list(&Ctx::background()), rules: Mutex::new(Vec::new()) }
+    }
+}
+
+impl HubAny for ScriptNotifier {
+    fn hub_as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn hub_into_any_arc(self: Arc<Self>) -> Arc<dyn std::any::Any + Send + Sync> {
+        self
+    }
+}
+
+impl NotificationTargets for ScriptNotifier {
+    fn target_list(&self) -> Arc<event::TargetList> {
+        self.calls.lock().push("target_list".to_string());
+        self.targets.clone()
+    }
+    fn targets(&self) -> Vec<Arc<dyn event::Target>> {
+        self.calls.lock().push("targets".to_string());
+        Vec::new()
+    }
+    fn get_arn_list(&self) -> Vec<String> {
+        self.calls.lock().push("get_arn_list".to_string());
+        Vec::new()
+    }
+    fn init_bucket_targets(&self) -> Result<()> {
+        self.calls.lock().push("init_bucket_targets".to_string());
+        Ok(())
+    }
+}
+
+impl NotificationRules for ScriptNotifier {
+    fn set(&self, bucket: &str, metadata: &BucketMetadata) {
+        self.calls.lock().push(format!("set {bucket}"));
+    }
+    fn add_rules_map(&self, bucket_name: &str, rules_map: event::RulesMap) {
+        self.rules.lock().push(bucket_name.to_string());
+    }
+    fn remove_notification(&self, bucket_name: &str) {
+        self.calls.lock().push(format!("remove_notification {bucket_name}"));
+    }
+    fn remove_all_bucket_targets(&self) {
+        self.calls.lock().push("remove_all_bucket_targets".to_string());
+    }
+    fn deliver_entry(&self, args: EventArgs) {
+        self.calls.lock().push(format!("deliver_entry {}", args.event_name));
+    }
+}
+
 
 /// The request of a handler whose access checks are allowed: the common case, the one every handler test of this crate uses.
 pub(crate) fn request<T>(
@@ -629,6 +729,24 @@ pub(crate) fn request_with_metadata<T>(
     access: ScriptPolicy,
     meta: ScriptMetadata,
 ) -> (S3Request<T>, Arc<ScriptedObjects>, Arc<ScriptMetadata>) {
+    let (request, objects, meta, _notifier) = request_with_notifier(api, target, method, uri, headers, input, script, access, meta, ScriptNotifier::default());
+    (request, objects, meta)
+}
+
+/// The same request with a chosen event notifier as well: a notification configuration is checked against the targets
+/// the notifier holds and its rules are handed to it. The test keeps the `ScriptNotifier` it passes here.
+pub(crate) fn request_with_notifier<T>(
+    api: &str,
+    target: (&str, &str),
+    method: http::Method,
+    uri: &str,
+    headers: http::HeaderMap,
+    input: T,
+    script: ScriptedObjects,
+    access: ScriptPolicy,
+    meta: ScriptMetadata,
+    notifier: ScriptNotifier,
+) -> (S3Request<T>, Arc<ScriptedObjects>, Arc<ScriptMetadata>, Arc<ScriptNotifier>) {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
     let objects = Arc::new(script);
     state.infra.objects.svc_set(Some(objects.clone() as Arc<dyn ObjectLayer>));
@@ -636,12 +754,16 @@ pub(crate) fn request_with_metadata<T>(
     state.buckets.policy_sys.svc_set(Some(access as Arc<dyn PolicySysHandle>));
     let meta = Arc::new(meta);
     state.buckets.bucket_metadata_sys.svc_set(Some(meta.clone() as Arc<dyn BucketMetadataHandle>));
+    let notifier = Arc::new(notifier);
+    state.buckets.bucket_versioning_sys.svc_set(Some(meta.clone() as Arc<dyn BucketVersioningHandle>));
+    state.buckets.bucket_object_lock_sys.svc_set(Some(meta.clone() as Arc<dyn BucketObjectLockHandle>));
+    state.notify.event_notifier.svc_set(Some(notifier.clone() as Arc<dyn EventNotifierHandle>));
     let uri: http::Uri = uri.parse().expect("a test uri");
     let head = Arc::new(crate::ctx::head_of(&method, &uri, &headers, &ConnMeta::detached()));
     let ctx = crate::ctx::new_ctx(state.host_ports(), state.host_ports(), api, target, &head, Some("req-9".to_string()));
     let mut extensions = http::Extensions::new();
     extensions.insert(crate::ctx::Prepared { ctx, head, state, host: state.host_ports() });
-    (S3Request { input, method, uri, headers, extensions, credentials: None, region: None, service: None, trailing_headers: None }, objects, meta)
+    (S3Request { input, method, uri, headers, extensions, credentials: None, region: None, service: None, trailing_headers: None }, objects, meta, notifier)
 }
 
 /// The headers of a request as the server hands them to the handler.

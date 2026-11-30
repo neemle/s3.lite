@@ -1,4 +1,10 @@
 use super::*;
+use crate::doubles_tests::{ScriptMetadata, ScriptPolicy, ScriptedObjects, headers, request_with_metadata};
+use s3lite_services::internal::bucket::object::lock as objectlock;
+use s3lite_services::internal::bucket::replication;
+use s3lite_types::cmd::BucketInfo;
+use s3s::S3ErrorCode;
+use std::sync::Arc;
 
 /// A configuration with two excluded prefixes and the folder exclusion, as a client sends it.
 fn configuration_with_exclusions() -> VersioningConfiguration {
@@ -50,4 +56,162 @@ fn more_than_ten_excluded_prefixes_are_malformed() {
         ..Default::default()
     };
     assert!(parse(&dto).is_err());
+}
+
+/// The request of a versioning operation over a process state where the bucket exists and the bucket metadata system
+/// answers for the versioning state and the object lock default of the bucket too; the test keeps the double it passed.
+fn asked<T>(api: &str, method: http::Method, uri: &str, input: T, meta: ScriptMetadata) -> (S3Request<T>, Arc<ScriptMetadata>) {
+    let script = ScriptedObjects { bucket: Some(BucketInfo::default()), ..Default::default() };
+    let (request, _objects, meta) = request_with_metadata(api, ("bucket", ""), method, uri, headers(&[]), input, script, ScriptPolicy::default(), meta);
+    (request, meta)
+}
+
+/// The input of a GetBucketVersioning of "bucket".
+fn get() -> GetBucketVersioningInput {
+    GetBucketVersioningInput { bucket: "bucket".to_string(), expected_bucket_owner: None }
+}
+
+/// The input of a PutBucketVersioning over the given configuration.
+fn put(configuration: VersioningConfiguration) -> PutBucketVersioningInput {
+    PutBucketVersioningInput {
+        bucket: "bucket".to_string(),
+        checksum_algorithm: None,
+        content_md5: None,
+        expected_bucket_owner: None,
+        mfa: None,
+        versioning_configuration: configuration,
+    }
+}
+
+/// A request configuration carrying only a status.
+fn status(value: &'static str) -> VersioningConfiguration {
+    VersioningConfiguration { status: Some(BucketVersioningStatus::from_static(value)), ..Default::default() }
+}
+
+/// A stored versioning configuration carrying only a status.
+fn stored(value: &str) -> Versioning {
+    Versioning { status: value.to_string(), ..Default::default() }
+}
+
+#[test]
+fn an_enabled_bucket_is_answered_with_its_status() {
+    let meta = ScriptMetadata { versioning: Some(stored("Enabled")), ..Default::default() };
+    let (request, meta) = asked("GetBucketVersioning", http::Method::GET, "/bucket?versioning", get(), meta);
+    let response = s3lite_rt::block_on(get_bucket_versioning(request)).expect("a bucket with a versioning state answers it");
+    assert_eq!(response.output.status.as_ref().map(|value| value.as_str()), Some("Enabled"));
+    assert!(response.extensions.get::<XmlDocument>().is_none(), "a configuration without exclusions needs no extra document");
+    assert_eq!(*meta.calls.lock(), vec!["get_versioning_value".to_string()]);
+}
+
+#[test]
+fn the_exclusions_of_a_configuration_are_answered_as_a_document() {
+    let config = Versioning { status: "Enabled".to_string(), excluded_prefixes: vec![ExcludedPrefix { prefix: "tmp/".to_string() }], ..Default::default() };
+    let meta = ScriptMetadata { versioning: Some(config), ..Default::default() };
+    let (request, _meta) = asked("GetBucketVersioning", http::Method::GET, "/bucket?versioning", get(), meta);
+    let response = s3lite_rt::block_on(get_bucket_versioning(request)).expect("the exclusions of a bucket are part of its versioning state");
+    let document = response.extensions.get::<XmlDocument>().expect("s3s has no field for the excluded prefixes").0.clone();
+    let document = String::from_utf8(document).expect("the document is XML text");
+    assert!(document.contains("<Status>Enabled</Status>"), "{document}");
+    assert!(document.contains("<ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes>"), "{document}");
+}
+
+#[test]
+fn a_bucket_the_object_layer_does_not_know_is_an_internal_error() {
+    let (request, _objects, _meta) = request_with_metadata(
+        "GetBucketVersioning",
+        ("bucket", ""),
+        http::Method::GET,
+        "/bucket?versioning",
+        headers(&[]),
+        get(),
+        ScriptedObjects::default(),
+        ScriptPolicy::default(),
+        ScriptMetadata::default(),
+    );
+    let error = s3lite_rt::block_on(get_bucket_versioning(request)).expect_err("the bucket is not there");
+    assert_eq!(error.code(), &S3ErrorCode::InternalError);
+}
+
+#[test]
+fn a_versioning_system_that_refuses_is_an_internal_error() {
+    let meta = ScriptMetadata { fail: Some("the metadata volume is gone".to_string()), ..Default::default() };
+    let (request, meta) = asked("GetBucketVersioning", http::Method::GET, "/bucket?versioning", get(), meta);
+    let error = s3lite_rt::block_on(get_bucket_versioning(request)).expect_err("the versioning state cannot be read without the metadata system");
+    assert_eq!(error.code(), &S3ErrorCode::InternalError);
+    assert_eq!(*meta.calls.lock(), vec!["get_versioning_value".to_string()]);
+}
+
+#[test]
+fn a_configuration_without_a_status_is_malformed() {
+    let (request, meta) = asked("PutBucketVersioning", http::Method::PUT, "/bucket?versioning", put(VersioningConfiguration::default()), ScriptMetadata::default());
+    let error = s3lite_rt::block_on(put_bucket_versioning(request)).expect_err("the status is the whole content of the document");
+    assert_eq!(error.code(), from_code(ERR_MALFORMED_XML).code());
+    assert!(meta.calls.lock().is_empty(), "the document is parsed before the bucket is asked about");
+}
+
+#[test]
+fn suspending_with_excluded_prefixes_is_malformed() {
+    let dto = VersioningConfiguration {
+        status: Some(BucketVersioningStatus::from_static("Suspended")),
+        excluded_prefixes: Some(vec![ExcludedPrefixDto { prefix: Some("tmp/".to_string()) }]),
+        ..Default::default()
+    };
+    let (request, meta) = asked("PutBucketVersioning", http::Method::PUT, "/bucket?versioning", put(dto), ScriptMetadata::default());
+    let error = s3lite_rt::block_on(put_bucket_versioning(request)).expect_err("an excluded prefix needs a versioned bucket");
+    assert_eq!(error.code(), from_code(ERR_MALFORMED_XML).code());
+    assert!(meta.written.lock().is_empty());
+}
+
+#[test]
+fn enabling_versioning_stores_the_configuration() {
+    let (request, meta) = asked("PutBucketVersioning", http::Method::PUT, "/bucket?versioning", put(status("Enabled")), ScriptMetadata::default());
+    s3lite_rt::block_on(put_bucket_versioning(request)).expect("a plain bucket takes Enabled");
+    assert_eq!(
+        *meta.calls.lock(),
+        vec!["get_object_lock_retention".to_string(), "get_replication_config".to_string(), format!("update_and_parse_metadata bucket {BUCKET_VERSIONING_CONFIG}")]
+    );
+    let written = meta.written.lock();
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].0, "bucket");
+    assert_eq!(written[0].1, BUCKET_VERSIONING_CONFIG);
+    let document = String::from_utf8(written[0].2.clone()).expect("the stored configuration is XML text");
+    assert!(document.contains("<Status>Enabled</Status>"), "{document}");
+}
+
+#[test]
+fn suspending_is_refused_while_object_lock_is_on_the_bucket() {
+    let meta = ScriptMetadata { object_lock_retention: Some(objectlock::Retention { lock_enabled: true, ..Default::default() }), ..Default::default() };
+    let (request, meta) = asked("PutBucketVersioning", http::Method::PUT, "/bucket?versioning", put(status("Suspended")), meta);
+    let error = s3lite_rt::block_on(put_bucket_versioning(request)).expect_err("objects already under a lock would stop being versioned");
+    assert_eq!(error.code(), &S3ErrorCode::InvalidBucketState);
+    assert_eq!(error.status_code(), Some(http::StatusCode::BAD_REQUEST));
+    assert!(meta.written.lock().is_empty(), "the refused state is not stored");
+}
+
+#[test]
+fn suspending_is_refused_while_the_bucket_is_replicated() {
+    let meta = ScriptMetadata { replication: Some(replication::Config::default()), ..Default::default() };
+    let (request, meta) = asked("PutBucketVersioning", http::Method::PUT, "/bucket?versioning", put(status("Suspended")), meta);
+    let error = s3lite_rt::block_on(put_bucket_versioning(request)).expect_err("replication needs the versions of the objects it copies");
+    assert_eq!(error.code(), &S3ErrorCode::InvalidBucketState);
+    assert!(meta.written.lock().is_empty());
+}
+
+#[test]
+fn suspending_a_bucket_without_lock_or_replication_is_stored() {
+    let (request, meta) = asked("PutBucketVersioning", http::Method::PUT, "/bucket?versioning", put(status("Suspended")), ScriptMetadata::default());
+    s3lite_rt::block_on(put_bucket_versioning(request)).expect("a bucket with nothing depending on its versions can be suspended");
+    let written = meta.written.lock();
+    assert_eq!(written.len(), 1);
+    let document = String::from_utf8(written[0].2.clone()).expect("the stored configuration is XML text");
+    assert!(document.contains("<Status>Suspended</Status>"), "{document}");
+}
+
+#[test]
+fn a_metadata_system_that_refuses_the_change_is_an_internal_error() {
+    let meta = ScriptMetadata { write_fail: Some("the metadata volume is gone".to_string()), ..Default::default() };
+    let (request, meta) = asked("PutBucketVersioning", http::Method::PUT, "/bucket?versioning", put(status("Enabled")), meta);
+    let error = s3lite_rt::block_on(put_bucket_versioning(request)).expect_err("the new state has to reach the metadata of the bucket");
+    assert_eq!(error.code(), &S3ErrorCode::InternalError);
+    assert!(meta.written.lock().is_empty());
 }
