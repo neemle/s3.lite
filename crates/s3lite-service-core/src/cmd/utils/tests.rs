@@ -216,6 +216,20 @@ fn a_multi_byte_character_that_the_names_share_is_kept_whole() {
 }
 
 #[test]
+fn a_domain_and_its_subdomain_share_the_domain_suffix_in_sorted_order() {
+    let domains = names(&["backup.example.com", "example.com"]);
+    assert_eq!(lcp_suffix(&domains), "example.com");
+}
+
+#[test]
+fn common_affixes_are_limited_to_complete_characters_in_the_shorter_name() {
+    assert_eq!(lcp(&names(&["café noir", "café"]), true), "café");
+    assert_eq!(lcp(&names(&["café", "cafè"]), true), "caf");
+    assert_eq!(lcp_suffix(&names(&["ĉ.example.com", "ĉ.example.com"])), "ĉ.example.com");
+    assert_eq!(lcp_suffix(&names(&["ā.example.com", "Ł.example.com"])), ".example.com");
+}
+
+#[test]
 fn the_mode_of_the_server_follows_its_setup_in_a_fixed_order() {
     let app = AppState::new();
     assert_eq!(get_srv_mode(app.host_ports()), GLOBAL_SRV_MODE_FS);

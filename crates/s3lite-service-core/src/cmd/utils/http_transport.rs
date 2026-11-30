@@ -155,32 +155,20 @@ pub fn lcp(strs: &[String], pre: bool) -> String {
     if others.is_empty() {
         return first.clone();
     }
-    let mut common = first.as_bytes();
-    // compare first to rest
+    let mut common = first.as_str();
     for other in others {
-        let other = other.as_bytes();
-        // short-circuit empty strings
         if common.is_empty() || other.is_empty() {
             return String::new();
         }
-        // maximum possible length
-        let max_len = std::cmp::min(common.len(), other.len());
-        // compare letters
         common = if pre {
-            // prefix, iterate left to right
-            match (0..max_len).find(|&i| common[i] != other[i]) {
-                Some(mismatch) => &common[..mismatch],
-                None => common,
-            }
+            let length: usize = common.chars().zip(other.chars()).take_while(|(left, right)| left == right).map(|(ch, _)| ch.len_utf8()).sum();
+            &common[..length]
         } else {
-            // suffix, iterate right to left
-            match (0..max_len).find(|&i| common[common.len() - i - 1] != other[other.len() - i - 1]) {
-                Some(mismatch) => &common[common.len() - mismatch..],
-                None => common,
-            }
+            let length: usize = common.chars().rev().zip(other.chars().rev()).take_while(|(left, right)| left == right).map(|(ch, _)| ch.len_utf8()).sum();
+            &common[common.len() - length..]
         };
     }
-    String::from_utf8_lossy(common).to_string()
+    common.to_owned()
 }
 
 // Returns the mode in which s3.lite is running
