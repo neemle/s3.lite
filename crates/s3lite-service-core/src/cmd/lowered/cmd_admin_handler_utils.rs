@@ -8,7 +8,6 @@ use s3lite_etcd::cmd::ConfigError;
 use crate::cmd::DecomError;
 use s3lite_types::reloc::api_errors::ERROR_CODES;
 use s3lite_types::reloc::api_errors::ERR_ADMIN_CONFIG_NO_QUORUM;
-use s3lite_types::reloc::usage::ERR_TIER_INVALID_CONFIG;
 use s3lite_types::domain::types::ErasureError;
 use anyhow::Error;
 use s3lite_types::domain::types::IamError;
@@ -72,7 +71,6 @@ pub const KNOWN_ERRORS: &[KnownErrorAnswer] = &[
     known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::InvalidConfigVersion) => "XMinioAdminTierInvalidConfigVersion", BAD_REQUEST),
     known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::TypeUnsupported) => "XMinioAdminTierTypeUnsupported", BAD_REQUEST),
     known_error!(err_is_tier_perm_error => "XMinioAdminTierInsufficientPermissions", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &*ERR_TIER_INVALID_CONFIG) => "XMinioAdminTierInvalidConfig", BAD_REQUEST),
 ];
 
 // Errors that carry their own answer, checked in order before the known values.
@@ -140,3 +138,7 @@ pub fn to_admin_api_err_code(ctx: &Ctx, err: &Error) -> APIErrorCode {
     }
     to_api_error_code(ctx, err)
 }
+
+#[cfg(test)]
+#[path = "cmd_admin_handler_utils_tests.rs"]
+mod cmd_admin_handler_utils_tests;
