@@ -1,15 +1,25 @@
 //! PORT OF go-src/cmd/erasure-utils.go (118 lines)
 #![warn(unused_must_use)]
+use crate::cmd::ShardError;
 use crate::prelude::Result;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
+
+#[cfg(test)]
+mod tests;
 
 // Writes the requested byte span from the data shards of one block.
 // The caller passes a range within the block and data shards filled to its shard size.
 pub(crate) async fn write_data_blocks(destination: &mut (dyn AsyncWrite + Unpin + Send), en_blocks: &[Vec<u8>], data_blocks: usize, mut offset: i64, length: i64) -> Result<()> {
+    let data = &en_blocks[..data_blocks];
+    let available: usize = data.iter().map(Vec::len).sum();
+    if (available as i64) < offset.saturating_add(length) {
+        return Err(ShardError::ShortData.into());
+    }
+
     let mut write = length;
 
     // Write all data blocks to dst.
-    for block in &en_blocks[..data_blocks] {
+    for block in data {
         // Skip blocks until we have reached our offset.
         if offset >= block.len() as i64 {
             // Decrement offset.
