@@ -22,3 +22,6 @@ mod targetidset;
 pub use targetidset::*;
 mod targetlookup;
 pub use targetlookup::*;
+
+#[cfg(test)]
+mod event_mask_tests;
