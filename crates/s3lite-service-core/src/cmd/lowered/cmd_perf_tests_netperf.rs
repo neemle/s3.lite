@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use crate::cmd::NetperfReader;
 use anyhow::Result;
-use crate::cmd::context_canceled;
+use crate::cmd::{context_canceled, sleep_context};
 use std::io::Read;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
@@ -50,7 +50,9 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
         let _ = sender.await;
     }
     while app.infra.net_perf_rx.active_connections() != 0 {
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        if let Err(error) = sleep_context(ctx, Duration::from_secs(1)).await {
+            return admin_types::NetperfNodeResult { error: error.to_string(), ..Default::default() };
+        }
     }
     let (mut receiver, delta) = app.infra.net_perf_rx.sample();
     if delta < chrono::Duration::zero() {
@@ -195,3 +197,7 @@ impl xioutil::IoCloser for NetperfArcReader {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "netperf_cancel_tests.rs"]
+mod netperf_cancel_tests;
