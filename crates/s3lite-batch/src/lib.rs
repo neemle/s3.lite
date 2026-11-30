@@ -72,3 +72,5 @@ pub use batch_policy_port::*;
 
 #[cfg(test)]
 mod gap_tests;
+#[cfg(test)]
+mod batch_job_wire_tests;
