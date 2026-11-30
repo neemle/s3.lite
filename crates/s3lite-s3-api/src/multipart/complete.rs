@@ -77,7 +77,6 @@ pub(super) async fn prepare(request: &S3Request<CompleteMultipartUploadInput>) -
             return Err(refused);
         }
         let object_info = done.map_err(|error| self.w.fail(&error))?;
-        self.opts.encrypt_fn = object_info.metadata_encrypt_fn(self.w.state.host_ports(), &self.w.head.headers).await.map_err(|error| self.w.fail(&error))?;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
         put_headers(&mut sink, &object_info, &self.w).await;
