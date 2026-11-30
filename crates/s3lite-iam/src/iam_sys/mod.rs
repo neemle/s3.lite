@@ -50,6 +50,8 @@ s3lite_service_core::impl_hub_any!(IAMSys);
 #[cfg(test)]
 mod identity_unit_tests;
 #[cfg(test)]
+mod delete_notify_tests;
+#[cfg(test)]
 #[path = "tests/support.rs"]
 pub(crate) mod test_support;
 #[cfg(test)]

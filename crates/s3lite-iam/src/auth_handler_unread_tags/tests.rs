@@ -96,3 +96,56 @@ async fn a_denied_version_check_restores_the_original_request_identity() {
     assert_eq!(request.object_name.get(), "existing.csv");
     assert_eq!(request.version_id.get(), "original-version");
 }
+
+#[test]
+fn a_bucket_statement_that_matches_the_request_becomes_a_tag_demand() {
+    let document: &[u8] = br#"{"Version":"2012-10-17","Statement":[
+        {"Effect":"Deny","Principal":{"AWS":["*"]},"Action":"s3:GetObject",
+         "Resource":"arn:aws:s3:::reports/*",
+         "Condition":{"StringEquals":{"s3:ExistingObjectTag/classification":"restricted"}}},
+        {"Effect":"Allow","Principal":{"AWS":["*"]},"Action":"s3:GetObject",
+         "Resource":"arn:aws:s3:::reports/other.csv"}
+    ]}"#;
+    let bucket_policy = policy::parse_bucket_policy_config(document, "reports").unwrap();
+    let args = policy::BucketPolicyArgs {
+        action: policy::GET_OBJECT_ACTION,
+        bucket_name: "reports".into(),
+        object_name: "daily.csv".into(),
+        ..Default::default()
+    };
+
+    let mut demands = TagDemands::default();
+    demands.collect_bucket_policy(&bucket_policy, &args, &HashMap::new());
+
+    assert_eq!(demands.denies.len(), 1, "the matching Deny statement asks for the tags that keep it from firing");
+    assert_eq!(demands.allows.len(), 1);
+    assert!(demands.allows[0].is_empty(), "the Allow statement for another object asks for nothing");
+}
+
+#[test]
+fn a_deny_that_asks_for_no_tags_adds_no_demand() {
+    let mut demands = TagDemands::default();
+    let mut from_set: Vec<HashMap<String, String>> = Vec::new();
+
+    demands.collect(&mut from_set, policy::DENY, &Default::default(), &HashMap::new());
+
+    assert!(demands.denies.is_empty());
+    assert!(from_set.is_empty());
+}
+
+#[tokio::test]
+async fn unread_tag_mappings_answer_a_group_lookup_without_touching_storage() {
+    use crate::iam_sys::test_support::app_with_memory_iam;
+    use crate::IamMappingLoader;
+
+    use s3lite_ctx::Ctx;
+
+    let (_app, iam) = app_with_memory_iam().await;
+    let mappings = UnreadTagMappings { iam_store_sys: iam.store() };
+    let mut groups = HashMap::new();
+
+    let error = mappings.load_group(&Ctx::background(), "readers", &mut groups).await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&error, &crate::IamError::NoSuchGroup));
+    assert!(groups.is_empty());
+}
