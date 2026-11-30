@@ -98,10 +98,9 @@ pub fn get_helm_version(helm_info_file_path: &str) -> String {
     let scanner = std::io::BufReader::new(helm_info_file);
     for line in scanner.lines() {
         let Ok(line) = line else { break };
-        if line.contains("chart=") {
-            let helm_chart_version = line.strip_prefix("chart=").unwrap_or(&line);
-            // remove quotes from the chart version
-            return helm_chart_version.trim_matches('"').to_string();
+        if let Some((label, version)) = line.split_once('=')
+            && matches!(label, "chart" | "helm.sh/chart") {
+            return version.trim_matches('"').to_string();
         }
     }
 
