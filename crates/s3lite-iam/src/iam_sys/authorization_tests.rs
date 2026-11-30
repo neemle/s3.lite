@@ -38,7 +38,7 @@ pub(super) fn signed_temporary_key(parent: &str, extra_claims: Map<String, Value
     credentials
 }
 
-async fn authorized_args(iam: &IAMSys, ctx: &Ctx, access_key: &str) -> policy::Args {
+pub(super) async fn authorized_args(iam: &IAMSys, ctx: &Ctx, access_key: &str) -> policy::Args {
     let (_, claims) = iam.get_account_with_claims(ctx, access_key).await.unwrap();
     let mut args = get_report(access_key, "reports");
     args.claims = claims.map().into_iter().collect();
