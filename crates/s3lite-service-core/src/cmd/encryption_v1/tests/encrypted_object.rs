@@ -10,6 +10,13 @@ use std::io::{Cursor, Read};
 use crate::cmd::encryption_v1::tests::constants::{BUCKET, OBJECT};
 use crate::cmd::encryption_v1::tests::headers_key::{config, config_without_kms, copy_source_headers, customer_headers, headers_of, info_of, no_headers, read_all, sealing_key, stored};
 
+#[test]
+fn an_encrypted_part_without_a_content_md5_keeps_its_empty_etag() {
+    let object_key = crypto::ObjectKey([7; 32]);
+    let stored_tag = hex::encode(object_key.seal_e_tag(&[]));
+    assert_eq!(try_decrypt_e_tag(&object_key.0, &stored_tag, false), "");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_etag_of_an_encrypted_object_is_unsealed_when_the_key_is_known_and_kept_otherwise() {
     let config = config();
