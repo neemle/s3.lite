@@ -24,4 +24,6 @@ pub use decode_request::DecodeRequest;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod short_read_tests;
 
