@@ -1,7 +1,8 @@
 use super::locker_tests::{Locker, Operation, Reply, client};
-use super::{ReleaseTarget, new_drw_mutex, release_all};
+use super::{LockOwner, Options, ReleaseTarget, new_drw_mutex, release_all};
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test(start_paused = true)]
@@ -53,4 +54,14 @@ async fn a_mutex_cannot_release_the_same_acquisition_twice() {
         assert!(std::panic::catch_unwind(AssertUnwindSafe(release)).is_err());
         assert_eq!(node.calls(unlock).len(), 1);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_locker_set_cannot_grant_a_read_lock() {
+    let mutex = new_drw_mutex(client(Vec::new()), vec!["bucket/object".into()]);
+    let owner = LockOwner { id: "reader", source: "object read" };
+    let options = Options { timeout: Duration::from_millis(12), retry_interval: Duration::from_millis(4) };
+    let started = tokio::time::Instant::now();
+    assert!(!mutex.get_r_lock(CancellationToken::new(), None, owner, options).await);
+    assert_eq!(started.elapsed(), options.timeout);
 }

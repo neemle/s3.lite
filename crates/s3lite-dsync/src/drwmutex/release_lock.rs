@@ -105,6 +105,9 @@ pub(super) async fn lock_on_snapshot(
     (rest_clnts, owner): &LockerSnapshot,
 ) -> bool {
     locks.clear();
+    if rest_clnts.is_empty() {
+        return false;
+    }
     locks.resize_with(rest_clnts.len(), String::new);
 
     let args = LockArgs {
