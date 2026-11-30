@@ -1,0 +1,66 @@
+use super::*;
+use ::http::{Method, Request, Response, StatusCode};
+use bytes::Bytes;
+use parking_lot::Mutex;
+use s3lite_kernel::domain::kernel::roundtrip::{ReqBody, RoundTripper, full_body};
+
+struct DownloadPeer {
+    paths: Mutex<Vec<String>>,
+    missing_path: String,
+    ctx: Ctx,
+}
+
+#[async_trait::async_trait]
+impl RoundTripper for DownloadPeer {
+    async fn round_trip_streaming(&self, request: Request<ReqBody>) -> Result<Response<ReqBody>> {
+        assert_eq!(request.method(), Method::GET);
+        let path = request.uri().path();
+        let mut paths = self.paths.lock();
+        paths.push(path.to_owned());
+        if paths.len() == 2 {
+            self.ctx.cancel();
+        }
+        let response = if path == self.missing_path {
+            Response::builder().status(StatusCode::NOT_FOUND).body(full_body(Bytes::from_static(
+                b"<Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>",
+            )))?
+        } else {
+            Response::builder()
+                .header("Content-Length", "4")
+                .header("Last-Modified", "Tue, 02 Jan 2024 03:04:05 GMT")
+                .header("ETag", "\"8d777f385d3dfec8815d20f7496026dc\"")
+                .body(full_body(Bytes::from_static(b"data")))?
+        };
+        Ok(response)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_speed_test_object_does_not_hide_the_next_object() {
+    let run = SpeedTestRun::new(SpeedTestOpts { bucket_name: "benchmark".into(), concurrency: 1, ..Default::default() });
+    run.objects_per_worker[0].store(2, Ordering::SeqCst);
+    let missing_path = format!("/benchmark/{}", run.object_name(0, 0));
+    let next_path = format!("/benchmark/{}", run.object_name(0, 1));
+    let ctx = Ctx::background().child();
+    let peer = Arc::new(DownloadPeer {
+        paths: Mutex::new(Vec::new()),
+        missing_path: missing_path.clone(),
+        ctx: ctx.clone(),
+    });
+    let client = s3c::new("storage.example.test", s3c::Options {
+        transport: Some(peer.clone() as Arc<dyn RoundTripper>),
+        region: "us-east-1".into(),
+        bucket_lookup: s3c::BUCKET_LOOKUP_PATH,
+        max_retries: s3c::NO_RETRIES,
+        ..Default::default()
+    }).unwrap();
+
+    run.download_worker(&ctx, &s3c::Core { client }, s3c::GetObjectOptions::default(), 0).await;
+
+    assert_eq!(*peer.paths.lock(), [missing_path, next_path]);
+    let result = run.result();
+    assert_eq!(result.downloads, 4);
+    assert_eq!(result.download_times.0.len(), 1);
+    assert_eq!(result.download_ttfb.0.len(), 1);
+    assert!(result.error.is_empty());
+}

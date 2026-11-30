@@ -150,7 +150,10 @@ impl SpeedTestRun {
             let started = Instant::now();
             let object = match self.open_download(ctx, core, &get_options, &self.object_name(worker, object_index)).await {
                 Ok(Some(object)) => object,
-                Ok(None) => continue,
+                Ok(None) => {
+                    object_index += 1;
+                    continue;
+                }
                 Err(error) => {
                     self.fail(ctx, &error);
                     return;
@@ -192,3 +195,7 @@ impl SpeedTestRun {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "speed_test_run_tests.rs"]
+mod speed_test_run_tests;
