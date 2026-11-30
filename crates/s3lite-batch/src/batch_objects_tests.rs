@@ -48,6 +48,8 @@ pub(crate) struct BatchObjects {
     // The listing a walk answers with, and the buckets the store knows.
     pub(crate) listed: Mutex<Vec<ObjectInfo>>,
     pub(crate) walk_error: Mutex<bool>,
+    // The walk answers that the bucket of the job is not there at all.
+    pub(crate) walk_missing_bucket: Mutex<bool>,
     pub(crate) walks: Mutex<Vec<(String, String)>>,
     pub(crate) deleted: Mutex<Vec<(String, String)>>,
     pub(crate) delete_error: Mutex<bool>,
@@ -166,6 +168,9 @@ impl ObjectLayer for BatchObjects {
         self.walks.lock().unwrap().push((scope.bucket.into(), scope.prefix.into()));
         if *self.walk_error.lock().unwrap() {
             return Err(anyhow::anyhow!("the walk of the meta volume failed"));
+        }
+        if *self.walk_missing_bucket.lock().unwrap() {
+            return Err(s3lite_types::cmd::BucketNotFound { bucket: scope.bucket.into(), ..Default::default() }.into());
         }
         let items = self.listed.lock().unwrap().clone();
         for item in items {

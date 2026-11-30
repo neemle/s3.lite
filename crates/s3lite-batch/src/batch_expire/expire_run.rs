@@ -285,3 +285,7 @@ pub(super) async fn purge_all_versions(&self, entry: &ExpireObjInfo, outcome: Ar
         ObjectLayer::delete_object(&self.api, &self.ctx, &entry.bucket, &encode_dir_object(&entry.name), options).await.map(|_| ())
     }
 }
+
+#[cfg(test)]
+#[path = "expire_run_tests.rs"]
+mod expire_run_tests;
