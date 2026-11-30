@@ -92,8 +92,8 @@ pub(super) async fn heal_locked(&mut self, ctx: &Ctx) -> HealStep<()> {
             return Err(self.dangling_exit(&state.parts_metadata, &state.errs, Some(&Self::to_signed_keys(&state.data_errs_by_part)), None).await);
         }
         let mut plan = self.build_plan(ctx, state, erasure, outdated)?;
+        self.tmp_id = Some(plan.tmp_id.clone());
         self.heal_parts(ctx, &mut plan).await?;
-        self.tmp_id = Some(plan.tmp_id.clone()); // defer er.deleteAll(context.Background(), self.sys().tmp(), tmpID)
         self.commit(ctx, plan).await
     }
 

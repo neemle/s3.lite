@@ -13,6 +13,8 @@ mod erasure_objects;
 mod heal_object_dir;
 mod heal_meta_error;
 mod dangling_evidence;
+#[cfg(test)]
+mod heal_staging_tests;
 
 pub use constants::{HEALING_METRIC_CHECK_ABANDONED_PARTS, HEALING_METRIC_OBJECT};
 pub use object_dangling::{
