@@ -61,3 +61,6 @@ use replica_put_options::{ReplicaPutOptions};
 
 #[cfg(test)]
 mod gap_tests;
+
+#[cfg(test)]
+mod target_replication_resync_status_tests;

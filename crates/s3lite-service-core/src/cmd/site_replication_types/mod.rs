@@ -65,3 +65,6 @@ pub use peer_action_fn::PeerActionFn;
 mod gap_tests;
 #[cfg(test)]
 mod bucket_sr_tests;
+
+#[cfg(test)]
+mod site_resync_status_tests;
