@@ -44,3 +44,12 @@ pub use tables::*;
 pub use types::*;
 // explicit: shadows the prelude's `Error` alias
 pub use types::Error;
+
+#[cfg(test)]
+mod action_tests;
+#[cfg(test)]
+mod resource_tests;
+#[cfg(test)]
+mod policy_tests;
+#[cfg(test)]
+mod bucket_policy_tests;

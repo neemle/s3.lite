@@ -38,7 +38,7 @@ pub(super) fn is_table(&self) -> bool {
     }
 
 pub(super) fn is_bucket_pattern(&self) -> bool {
-        !self.pattern.contains('/') || self.pattern == "*"
+        !self.pattern.contains('/')
     }
 
 pub(super) fn is_object_pattern(&self) -> bool {

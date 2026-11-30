@@ -3,8 +3,8 @@
  "crate": "s3lite-policy",
  "gate": 100,
  "lines": {
-  "covered": 3577,
-  "total": 3577,
+  "covered": 3575,
+  "total": 3575,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,8 +15,8 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 4878,
-  "total": 4878,
+  "covered": 4876,
+  "total": 4876,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -268,10 +268,10 @@
    "branches": [44, 44]
   },
   "crates/s3lite-policy/src/domain/policy/gojson/sc.rs": {
-   "lines": [216, 216],
+   "lines": [214, 214],
    "functions": [29, 29],
-   "regions": [297, 297],
-   "branches": [40, 40]
+   "regions": [296, 296],
+   "branches": [42, 42]
   },
   "crates/s3lite-policy/src/domain/policy/policy/args.rs": {
    "lines": [8, 8],
@@ -312,8 +312,8 @@
   "crates/s3lite-policy/src/domain/policy/resource/resource.rs": {
    "lines": [79, 79],
    "functions": [16, 16],
-   "regions": [105, 105],
-   "branches": [40, 40]
+   "regions": [104, 104],
+   "branches": [38, 38]
   },
   "crates/s3lite-policy/src/domain/policy/resource/resource_arn_type.rs": {
    "lines": [5, 5],
@@ -361,7 +361,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, lib only with branches)",
+ "mode": "pkg",
+ "measured": "2026-11-30"
 }
