@@ -3,8 +3,6 @@ use axum::body::Body;
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use std::collections::HashMap;
-use std::pin::Pin;
-use std::task::{Context, Poll};
 
 const BOUNDARY: &str = "q4boundary";
 
@@ -25,19 +23,6 @@ fn replay_with(fields: &[(&str, &str)]) -> hyper::Request<ReplayBody> {
     let mut req = hyper::Request::new(Body::empty().boxed_unsync());
     req.extensions_mut().insert(FormFields(map));
     req
-}
-
-/// A body that fails in the middle: the front must not swallow the error, s3s meets it again when it reads the replay.
-struct Broken;
-
-impl hyper::body::Body for Broken {
-    type Data = Bytes;
-    type Error = axum::Error;
-
-    fn poll_frame(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Result<hyper::body::Frame<Bytes>, axum::Error>>> {
-        let gone = std::io::Error::other("the client went away");
-        Poll::Ready(Some(Err(axum::Error::new(gone))))
-    }
 }
 
 #[tokio::test]
@@ -93,11 +78,18 @@ async fn a_field_that_never_ends_is_not_captured_but_its_bytes_are_still_replaye
 
 #[tokio::test]
 async fn a_body_that_fails_before_the_file_part_is_replayed_with_the_same_error() {
-    let req = capture(form_request(Body::new(Broken)), BOUNDARY).await;
+    let partial = Bytes::from(format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"key\""));
+    let body = Body::from_stream(futures::stream::iter([
+        Ok(partial.clone()),
+        Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "client disconnected")),
+    ]));
+    let req = capture(form_request(body), BOUNDARY).await;
     let form = req.extensions().get::<FormFields>().expect("the fields are parked in the extensions");
     assert!(form.0.is_empty());
-    let error = req.into_body().collect().await.err().expect("the error reaches s3s again");
-    assert!(format!("{error}").contains("the client went away"), "{error}");
+    let mut replay = req.into_body();
+    assert_eq!(replay.frame().await.unwrap().unwrap().into_data().unwrap(), partial);
+    let error = replay.frame().await.expect("the client disconnect reaches the S3 parser").unwrap_err();
+    assert_eq!(error.to_string(), "client disconnected");
 }
 
 #[test]

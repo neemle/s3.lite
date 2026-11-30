@@ -32,8 +32,8 @@ pub(crate) async fn capture(req: hyper::Request<Body>, boundary: &str) -> hyper:
     let (mut parts, mut body) = req.into_parts();
     let (frames, head) = read_head(&mut body).await;
     parts.extensions.insert(FormFields(parse_fields(head, boundary).await));
-    let replay = futures::stream::iter(frames.into_iter().map(Ok)).chain(futures::stream::unfold(body, |mut body| async move {
-        body.frame().await.map(|f| (f, body))
+    let replay = futures::stream::iter(frames).chain(futures::stream::unfold(body, |mut body| async move {
+        body.frame().await.map(|frame| (frame, body))
     }));
     hyper::Request::from_parts(parts, StreamBody::new(replay).boxed_unsync())
 }
@@ -45,15 +45,19 @@ pub(crate) fn has_control_character(req: &hyper::Request<ReplayBody>) -> bool {
 }
 
 /// The frames read until the header of the first file part is complete (or the limit / the end), and their data.
-async fn read_head(body: &mut Body) -> (Vec<Frame<Bytes>>, Bytes) {
+async fn read_head(body: &mut Body) -> (Vec<Result<Frame<Bytes>, axum::Error>>, Bytes) {
     let (mut frames, mut head) = (Vec::new(), BytesMut::new());
     while head.len() < HEAD_LIMIT && !file_part_header_done(&head) {
         match body.frame().await {
             Some(Ok(frame)) => {
                 frame.data_ref().into_iter().for_each(|data| head.extend_from_slice(data));
-                frames.push(frame);
+                frames.push(Ok(frame));
             }
-            _ => break, // the end, or an error that s3s meets again when it reads the replayed body
+            Some(Err(error)) => {
+                frames.push(Err(error));
+                break;
+            }
+            None => break,
         }
     }
     (frames, head.freeze())
