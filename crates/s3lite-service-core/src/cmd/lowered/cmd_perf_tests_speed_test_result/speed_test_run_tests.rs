@@ -10,6 +10,16 @@ struct DownloadPeer {
     ctx: Ctx,
 }
 
+#[test]
+fn speed_test_reports_nonpositive_worker_counts() {
+    for concurrency in [-1, 0] {
+        let run = SpeedTestRun::new(SpeedTestOpts { concurrency, ..Default::default() });
+
+        assert_eq!(run.result().error, "benchmark concurrency must be positive");
+        assert!(run.objects_per_worker.is_empty());
+    }
+}
+
 #[async_trait::async_trait]
 impl RoundTripper for DownloadPeer {
     async fn round_trip_streaming(&self, request: Request<ReqBody>) -> Result<Response<ReqBody>> {

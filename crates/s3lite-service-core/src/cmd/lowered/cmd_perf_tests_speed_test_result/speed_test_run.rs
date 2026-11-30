@@ -35,14 +35,20 @@ pub struct SpeedTestRun {
 
 impl SpeedTestRun {
     pub fn new(opts: SpeedTestOpts) -> SpeedTestRun {
+        let worker_count = usize::try_from(opts.concurrency).unwrap_or_default();
+        let failure = if worker_count == 0 {
+            "benchmark concurrency must be positive".to_owned()
+        } else {
+            String::new()
+        };
         SpeedTestRun {
             object_name_prefix: path_join(&[SPEED_TEST, &must_get_uuid()]),
-            objects_per_worker: (0..opts.concurrency).map(|_| AtomicU64::new(0)).collect(),
+            objects_per_worker: (0..worker_count).map(|_| AtomicU64::new(0)).collect(),
             opts,
             bytes_written: AtomicU64::new(0),
             bytes_read: AtomicU64::new(0),
             failure_once: std::sync::Once::new(),
-            failure: parking_lot::Mutex::new(String::new()),
+            failure: parking_lot::Mutex::new(failure),
             upload_times: parking_lot::Mutex::new(admin_types::TimeDurations::default()),
             download_times: parking_lot::Mutex::new(admin_types::TimeDurations::default()),
             download_ttfb: parking_lot::Mutex::new(admin_types::TimeDurations::default()),
@@ -96,7 +102,7 @@ impl SpeedTestRun {
             disable_multipart: !self.opts.enable_multipart,
             ..Default::default()
         };
-        let workers: Vec<tokio::task::JoinHandle<()>> = (0..self.opts.concurrency as usize)
+        let workers: Vec<tokio::task::JoinHandle<()>> = (0..self.objects_per_worker.len())
             .map(|worker| {
                 let (run, ctx, client, put_options) = (self.clone(), ctx.clone(), client.clone(), put_options.clone());
                 tokio::spawn(async move { run.upload_worker(&ctx, &client, put_options, worker).await })
@@ -172,7 +178,7 @@ impl SpeedTestRun {
         let mut get_options = s3c::GetObjectOptions::default();
         get_options.set(GLOBAL_OBJECT_PERF_USER_METADATA, "true"); // Bypass S3 API freeze
         let core = Arc::new(s3c::Core { client: (**client).clone() });
-        let workers: Vec<tokio::task::JoinHandle<()>> = (0..self.opts.concurrency as usize)
+        let workers: Vec<tokio::task::JoinHandle<()>> = (0..self.objects_per_worker.len())
             .map(|worker| {
                 let (run, ctx, core, get_options) = (self.clone(), ctx.clone(), core.clone(), get_options.clone());
                 tokio::spawn(async move { run.download_worker(&ctx, &core, get_options, worker).await })
