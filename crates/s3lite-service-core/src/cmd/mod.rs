@@ -57,6 +57,8 @@ pub use replication_types::*;
 pub mod scanner_types;
 pub use scanner_types::*;
 pub mod heal_types;
+#[cfg(test)]
+mod heal_types_tests;
 pub use heal_types::*;
 pub mod request_auth_types;
 pub use request_auth_types::*;
@@ -70,6 +72,8 @@ pub mod bucket_metadata_loading;
 pub use bucket_metadata_loading::*;
 pub mod restore_capability_types;
 pub mod batch_types;
+#[cfg(test)]
+mod batch_types_tests;
 pub use batch_types::*;
 pub mod auth_types;
 pub use auth_types::*;
