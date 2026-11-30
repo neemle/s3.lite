@@ -127,3 +127,21 @@ async fn a_deleted_record_of_a_long_term_account_is_not_reclaimed_as_an_expired_
     assert!(s3lite_errkit::has(&error, &IamError::NoSuchUser));
     assert!(objects.record(&path).is_some());
 }
+
+#[tokio::test]
+async fn a_storage_failure_while_an_access_key_is_loaded_aborts_the_load() {
+    let (storage, objects) = local_objects();
+    let store = object_store_sys(storage);
+    let ctx = Ctx::background();
+    store.add_user(&ctx, "reader", admin_types::AddOrUpdateUserReq {
+        secret_key: "unit-test-reader-secret".into(),
+        status: admin_types::ACCOUNT_ENABLED,
+        ..Default::default()
+    }).await.unwrap();
+
+    objects.fail_next_read(&get_user_identity_path("reader", SVC_USER), StorageError::FaultyDisk);
+    let error = store.load_user_by_access_key(&ctx, "reader").await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &StorageError::FaultyDisk), "a broken disk is not an absent account: {error:#}");
+    assert!(store.rlock().iam_users_map.contains_key("reader"),
+        "the load aborts before its fresh cache is merged, so what the live cache held is untouched");
+}
