@@ -100,3 +100,39 @@ async fn a_transient_write_failure_leaves_the_updated_resync_pending() {
     assert!(metrics.start_pending_saves_with(&write).is_empty());
     assert_eq!(*attempts.lock(), [("resync-east".into(), last_update), ("resync-east".into(), last_update)]);
 }
+
+#[tokio::test]
+async fn restoring_resync_progress_skips_sites_that_have_never_run_a_resync() {
+    let app = Box::leak(Box::new(AppState::new()));
+    let metrics = SiteResyncMetrics {
+        rw_mutex: PLRwLock::new(SiteResyncMetricsState::default()),
+        repl: &app.repl,
+        infra: &app.infra,
+    };
+    let peers = ["site-east", "site-new", "site-west"].map(|deployment_id| admin_types::PeerInfo {
+        deployment_id: deployment_id.into(),
+        ..Default::default()
+    });
+    let mut restored = SiteResyncStatus { depl_id: "site-west".into(), status: RESYNC_STARTED, ..Default::default() };
+    restored.resync_id = "weekly-backfill".into();
+    let mut read_ids = Vec::new();
+
+    metrics.restore_peers(&peers, "site-east", |deployment_id| {
+        let result = match deployment_id.as_str() {
+            "site-new" => Err(ConfigError::NotFound.into()),
+            "site-west" => Ok(restored.clone()),
+            _ => panic!("unexpected peer {deployment_id}"),
+        };
+        read_ids.push(deployment_id);
+        std::future::ready(result)
+    }).await.unwrap();
+
+    assert_eq!(read_ids, ["site-new", "site-west"]);
+    assert!(metrics.status("site-new").is_err());
+    assert_eq!(metrics.status("site-west").unwrap().resync_id, "weekly-backfill");
+
+    let error = metrics.restore_peers(&peers[2..], "site-east", |_| {
+        std::future::ready(Err(StorageError::FileCorrupt.into()))
+    }).await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &StorageError::FileCorrupt));
+}

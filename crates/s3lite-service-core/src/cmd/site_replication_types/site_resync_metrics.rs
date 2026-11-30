@@ -46,8 +46,27 @@ impl SiteResyncMetrics {
         if !info.enabled {
             return Ok(());
         }
-        for peer in info.sites.iter().filter(|peer| peer.deployment_id != self.repl.site_replication_sys.deployment_id()) {
-            let status = load_site_resync_metadata(&obj_api, &peer.deployment_id).await?;
+        self.restore_peers(&info.sites, &self.repl.site_replication_sys.deployment_id(), |deployment_id| {
+            let obj_api = &obj_api;
+            async move { load_site_resync_metadata(obj_api, &deployment_id).await }
+        }).await
+    }
+
+    async fn restore_peers<Read>(
+        &self,
+        sites: &[admin_types::PeerInfo],
+        local_deployment: &str,
+        mut read: impl FnMut(String) -> Read + Send,
+    ) -> Result<()>
+    where
+        Read: std::future::Future<Output = Result<SiteResyncStatus>> + Send,
+    {
+        for peer in sites.iter().filter(|peer| peer.deployment_id != local_deployment) {
+            let status = match read(peer.deployment_id.clone()).await {
+                Ok(status) => status,
+                Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => continue,
+                Err(error) => return Err(error),
+            };
             let mut state = self.rw_mutex.write();
             if !state.peer_resync_map.contains_key(&peer.deployment_id) {
                 state.peer_resync_map.insert(peer.deployment_id.clone(), ResyncState { resync_id: status.resync_id.clone(), last_saved: Timestamp::default() });
