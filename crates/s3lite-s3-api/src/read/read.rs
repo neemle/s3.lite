@@ -38,15 +38,14 @@ impl Read {
 /// The steps of the old handlers up to the object-layer call: SSE-S3/KMS request headers are refused, the options
     /// are built, the caller is authorized for the action, replication trust is applied, the range is parsed.
     pub(crate) async fn begin<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Read> {
-        let mut reader = Read::open(request, (bucket, key), false).await?;
+        let mut reader = Read::open(request, (bucket, key)).await?;
         reader.trust_replication().await?;
         reader.rs = reader.range()?;
         Ok(reader)
     }
 
-/// The first steps of `begin`: the SSE-S3/KMS refusal, the options and the authorization (with `potential` also for
-    /// every tag set the policies could depend on, as SelectObjectContent does before it has read the object).
-    pub(crate) async fn open<T>(request: &S3Request<T>, target: (&str, &str), potential: bool) -> S3Result<Read> {
+    /// The first steps of `begin`: the SSE-S3/KMS refusal, the options and authorization before the tags are read.
+    pub(crate) async fn open<T>(request: &S3Request<T>, target: (&str, &str)) -> S3Result<Read> {
         let (bucket, key) = target;
         let context = Cx::of(request);
         if crypto::S3.is_requested(&context.head.headers) || crypto::S3KMS.is_requested(&context.head.headers) {
@@ -55,7 +54,7 @@ impl Read {
         let options = get_opts(&context.state.buckets, &context.ctx, &context.head, bucket, key).await.map_err(|error| context.fail(&error))?;
         let (bucket, key) = (bucket.to_string(), key.to_string());
         let reader = Read { cx: context, bucket, key, opts: options, rs: None, anonymous: request.credentials.is_none() };
-        reader.authenticate(potential).await?;
+        reader.authenticate().await?;
         Ok(reader)
     }
 
@@ -63,12 +62,11 @@ pub(crate) fn auth(&self) -> AuthCtx<'static> {
         AuthCtx::of(self.cx.state)
     }
 
-async fn authenticate(&self, potential: bool) -> S3Result<()> {
+    async fn authenticate(&self) -> S3Result<()> {
         let context = &self.cx;
-        let mut code = authorize_request_with(&self.auth(), &context.ctx, &context.head, policy::GET_OBJECT_ACTION).await;
-        if code == ERR_NONE && potential {
-            code = authorize_versioned_request_with_potential_tags(&context.auth(), &context.ctx, &context.head, (policy::GET_OBJECT_ACTION, &self.opts.version_id)).await;
-        }
+        let code = authorize_versioned_request_with_potential_tags(
+            &context.auth(), &context.ctx, &context.head, (policy::GET_OBJECT_ACTION, &self.opts.version_id),
+        ).await;
         if code == ERR_NONE {
             return Ok(());
         }
