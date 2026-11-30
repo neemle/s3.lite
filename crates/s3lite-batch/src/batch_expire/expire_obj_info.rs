@@ -30,3 +30,6 @@ impl ObjTraceInfoer for ExpireObjInfo {
         self.object_info.version_id.clone()
     }
 }
+#[cfg(test)]
+#[path = "expire_obj_info_tests.rs"]
+mod expire_obj_info_tests;

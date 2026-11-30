@@ -70,3 +70,6 @@ fn matches_kms_key(&self, info: &FileInfo) -> bool {
         info.metadata.get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID).is_none_or(|key_id| key_id.strip_prefix(crypto::ARN_PREFIX).unwrap_or(key_id) == self.kms_key_id)
     }
 }
+#[cfg(test)]
+#[path = "batch_key_rotate_filter_tests.rs"]
+mod batch_key_rotate_filter_tests;

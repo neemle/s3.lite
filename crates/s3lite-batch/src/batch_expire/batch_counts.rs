@@ -25,3 +25,6 @@ impl BatchCounts {
         }
     }
 }
+#[cfg(test)]
+#[path = "batch_counts_tests.rs"]
+mod batch_counts_tests;
