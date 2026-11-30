@@ -55,3 +55,6 @@ impl FrontService for S3Front {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod checksum_tests;

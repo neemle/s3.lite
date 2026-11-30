@@ -2,9 +2,9 @@
 //! bucket must have object lock enabled, the metadata of the version is changed in place by the object layer under its
 //! lock (the callback sees the stored lock state), replication of the change is scheduled and an event announces it. The
 //! retention of the request arrives typed; it is checked by the parser that read the XML before.
+use crate::cfg_digest;
 use crate::convert::ts;
 use crate::ctx::Cx;
-use crate::delete_multi::require_checksum;
 use crate::delete_scope::Scope;
 use crate::errors::from_api;
 use crate::tagging::Target;
@@ -34,7 +34,7 @@ use std::sync::Arc;
 pub(crate) async fn put_object_retention(request: S3Request<PutObjectRetentionInput>) -> S3Result<S3Response<PutObjectRetentionOutput>> {
     let i = &request.input;
     let context = Cx::of(&request);
-    require_checksum(&context)?;
+    cfg_digest::require(&context, &request)?;
     let retention = parse(i.retention.as_ref())?;
     let who = caller(&context);
     context.info().set_tags("retention", &retention.to_string());

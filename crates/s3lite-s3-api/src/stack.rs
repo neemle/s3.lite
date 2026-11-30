@@ -47,9 +47,7 @@ fn header_layer(name: &'static str, value: &'static str) -> SetResponseHeaderLay
     SetResponseHeaderLayer::overriding(HeaderName::from_static(name), HeaderValue::from_static(value))
 }
 
-/// The request goes to s3s; a browser form upload goes through `post_fields` first (the text fields of the form are
-/// parked in the request for the operation), a lifecycle or CORS document through `raw_body` (its bytes are parked for the
-/// digest check).
+/// Browser uploads capture their form fields before s3s. XML operations requiring a digest capture their original body bytes.
 async fn call_s3(service: S3Service, req: Request) -> Response {
     let reply = if let Some(boundary) = post_fields::boundary_of(&req) {
         let form = post_fields::capture(req, &boundary).await;
