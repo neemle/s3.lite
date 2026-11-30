@@ -244,9 +244,9 @@ pub fn parse_request_token(token: &str) -> (String, i32) {
     let Some(i) = token.find(&sep) else {
         return (token.to_string(), -1);
     };
-    let Ok(node_index) = token[(i + sep.len())..].parse::<isize>() else { return (token.to_string(), -1) };
+    let Ok(node_index) = token[(i + sep.len())..].parse::<i32>() else { return (token.to_string(), -1) };
     let sub_token = token[..i].to_string();
-    (sub_token, node_index as i32)
+    (sub_token, node_index)
 }
 
 // IsDocker - returns if the environment s3.lite is running in docker or
