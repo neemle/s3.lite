@@ -15,7 +15,7 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::internal::crypto::Type;
 use s3lite_services::internal::{auth, crypto, event, hash};
 use s3lite_services::pkg::policy;
-use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo, parse_request_range_spec};
+use s3lite_types::cmd::{HTTPRangeSpec, InvalidRange, ObjectInfo, parse_request_range_spec};
 use s3lite_types::reloc::api_errors::{
     APIErrorCode, ERR_BAD_REQUEST, ERR_INVALID_RANGE, ERR_INVALID_RANGE_PART_NUMBER, ERR_NONE,
     ERR_NO_SUCH_KEY,
@@ -147,6 +147,16 @@ async fn trust_replication(&mut self) -> S3Result<()> {
             ERR_NONE => Ok(()),
             code => Err(context.deny(code)),
         }
+    }
+
+    /// A replica's HEAD response has no error document. Translate the status text
+    /// synthesized by the S3 client into the S3 error code for an invalid range.
+    pub(crate) fn proxy_error(&self, error: &Error) -> S3Error {
+        let response = s3lite_errkit::find::<_, s3lite_services::s3_client::ErrorResponse>(error);
+        if response.is_some_and(|response| response.status_code == 416 && response.code == "416 Range Not Satisfiable") {
+            return self.cx.fail(&InvalidRange::default().into());
+        }
+        self.cx.fail(error)
     }
 
 /// Applies the expiry rule of the bucket lifecycle to an object that is read: an expired object is removed and

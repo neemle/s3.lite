@@ -148,7 +148,7 @@ async fn refuse(reader: &Read, gate: &Gate, failed: (&Error, Option<&ObjectInfo>
         return denied;
     }
     if let Some(proxy_err) = &proxy.err {
-        return reader.cx.fail(proxy_err);
+        return reader.proxy_error(proxy_err);
     }
     reader.marker_error(err, info, HeaderMap::new(), false).await
 }

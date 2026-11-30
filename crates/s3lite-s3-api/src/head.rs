@@ -88,7 +88,7 @@ async fn authorize(reader: &Read, oi: &ObjectInfo, err: Option<&Error>, proxy: &
         reader.authorize_existing(&oi.user_tags).await?;
     }
     match &proxy.err {
-        Some(proxy_err) => Err(reader.cx.fail(proxy_err)),
+        Some(proxy_err) => Err(reader.proxy_error(proxy_err)),
         None => Ok(()),
     }
 }
