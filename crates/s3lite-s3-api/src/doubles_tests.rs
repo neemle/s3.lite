@@ -30,7 +30,7 @@ use s3lite_services::internal::bucket::{cors, encryption, lifecycle, replication
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::event;
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::BucketObjectLockConfigNotFound;
+use s3lite_types::cmd::{BucketObjectLockConfigNotFound, BucketReplicationConfigNotFound};
 use s3lite_services::pkg::policy;
 use s3s::S3Request;
 use s3lite_types::cmd::{
@@ -427,6 +427,9 @@ pub(crate) struct ScriptMetadata {
     pub(crate) versioning: Option<versioning::Versioning>,
     pub(crate) quota: Option<admin_types::BucketQuota>,
     pub(crate) replication: Option<replication::Config>,
+    /// Lets overlapping requests reach the replication configuration read before either returns.
+    pub(crate) replication_read_gate: Option<Arc<tokio::sync::Barrier>>,
+    pub(crate) replication_missing: bool,
     pub(crate) targets: Option<admin_types::BucketTargets>,
     /// The changes a handler made here: (bucket, configuration file, the bytes it stored).
     pub(crate) written: Mutex<Vec<(String, String, Vec<u8>)>>,
@@ -516,6 +519,13 @@ impl BucketConfigRules for ScriptMetadata {
 #[async_trait]
 impl BucketReplicationSources for ScriptMetadata {
     async fn get_replication_config(&self, ctx: &Ctx, bucket: &str) -> Result<(Arc<replication::Config>, Timestamp)> {
+        if let Some(gate) = &self.replication_read_gate {
+            gate.wait().await;
+        }
+        if self.replication_missing && self.fail.is_none() {
+            self.calls.lock().push("get_replication_config".into());
+            return Err(BucketReplicationConfigNotFound { bucket: bucket.into(), ..Default::default() }.into());
+        }
         self.read("get_replication_config", &self.replication).map(|(value, at)| (Arc::new(value), at))
     }
     async fn get_bucket_targets_config(&self, bucket: &str) -> Result<Arc<admin_types::BucketTargets>> {

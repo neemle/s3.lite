@@ -42,3 +42,56 @@ async fn deleting_bucket_replication_succeeds_when_no_remote_targets_are_registe
         assert_eq!(pair[1], ("records".into(), BUCKET_TARGETS_FILE.into(), Vec::new()));
     }
 }
+
+#[tokio::test]
+async fn concurrent_deletes_succeed_when_one_has_already_removed_the_remote_target() {
+    use s3lite_services::admin_types::BucketTarget;
+    use std::sync::Arc;
+
+    const ARN: &str = "arn:minio:replication:us-east-1:records-peer:backup";
+    let (template, _, metadata) = request_with_metadata(
+        "DeleteBucketReplication", ("records", ""), Method::DELETE, "/records?replication", headers(&[]), (),
+        ScriptedObjects { bucket: Some(BucketInfo::default()), ..Default::default() },
+        ScriptPolicy::default(),
+        ScriptMetadata {
+            replication_missing: true,
+            replication_read_gate: Some(Arc::new(tokio::sync::Barrier::new(2))),
+            ..Default::default()
+        },
+    );
+    let state = Prepared::of(&template.extensions).state;
+    let background = Ctx::background().child();
+    background.cancel();
+    state.repl.bucket_monitor.svc_set(Some(
+        s3lite_kernel::internal::bucket::bandwidth::new_monitor(background.to_token(), 1),
+    ));
+    let targets = new_bucket_target_sys(background, state);
+    targets.targets_map.lock().insert("records".into(), vec![BucketTarget {
+        source_bucket: "records".into(),
+        target_bucket: "backup".into(),
+        arn: ARN.into(),
+        ..Default::default()
+    }]);
+    state.repl.bucket_target_sys.svc_set(Some(targets.clone()));
+    let service = crate::stack::build(state, crate::front::service(state));
+    let signed_delete = || signed_peer_request(state, SignRequest {
+        method: "DELETE".into(), host: "s3.example".into(), path: "/records".into(),
+        query: vec![("replication".into(), String::new())], headers: Vec::new(),
+    }, Bytes::new());
+
+    let (first, second) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(service.clone().oneshot(signed_delete()), service.oneshot(signed_delete()))
+    }).await.expect("both deletes list the target before trying to remove it");
+
+    for result in [first, second] {
+        let response = result.unwrap();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(status, StatusCode::NO_CONTENT, "{}", String::from_utf8_lossy(&body));
+    }
+    assert!(targets.targets_map.lock()["records"].is_empty());
+    let writes = metadata.written.lock();
+    for configuration in [BUCKET_REPLICATION_CONFIG, BUCKET_TARGETS_FILE] {
+        assert_eq!(writes.iter().filter(|(_, name, bytes)| name == configuration && bytes.is_empty()).count(), 2);
+    }
+}
