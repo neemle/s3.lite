@@ -157,7 +157,9 @@ impl AttributesRead<'_> {
         out.version_id = (options.versioned && !object_info.version_id.is_empty()).then(|| object_info.version_id.clone());
         out.checksum = if has(ObjectAttributes::CHECKSUM) { self.checksum_attr(&object_info).await } else { None };
         out.e_tag = if has(ObjectAttributes::ETAG) { etag(&object_info.e_tag) } else { None };
-        out.object_size = has(ObjectAttributes::OBJECT_SIZE).then(|| object_info.get_actual_size().unwrap_or_default());
+        if has(ObjectAttributes::OBJECT_SIZE) {
+            out.object_size = Some(object_info.get_actual_size().map_err(|error| context.fail(&error))?);
+        }
         out.storage_class = has(ObjectAttributes::STORAGE_CLASS).then(|| StorageClass::from(filter_storage_class(&context.state.life, &context.ctx, &object_info.storage_class)));
         object_info.decrypt_parts_checksums(context.state.host_ports(), &context.head.headers).await;
         if has(ObjectAttributes::OBJECT_PARTS) {
@@ -272,3 +274,6 @@ mod tests;
 
 #[cfg(test)]
 mod authorization_tests;
+
+#[cfg(test)]
+mod object_size_tests;
