@@ -28,3 +28,17 @@ fn an_unsupported_string_qualifier_names_both_valid_choices() {
     assert!(parse_string_equals_func(key.clone(), &values, FOR_ALL_VALUES).is_ok());
     assert!(parse_string_equals_func(key, &values, FOR_ANY_VALUE).is_ok());
 }
+
+#[test]
+fn empty_containers_count_toward_the_json_nesting_limit() {
+    use crate::domain::policy::unmarshal_node;
+
+    let nested = |ancestors: usize, innermost: &str| {
+        format!("{}{}{}", "[".repeat(ancestors), innermost, "]".repeat(ancestors))
+    };
+    for innermost in ["[]", "{}", "[null]", "{\"key\": null}"] {
+        assert!(unmarshal_node(nested(999, innermost).as_bytes()).is_ok(), "{innermost} at the limit");
+        let result = unmarshal_node(nested(1_000, innermost).as_bytes());
+        assert!(matches!(result, Err(ref error) if error == "exceeded max depth"), "{innermost} above the limit");
+    }
+}
