@@ -66,6 +66,9 @@ pub(crate) struct BatchObjects {
     pub(crate) purge_removed: Mutex<VecDeque<(usize, usize)>>,
     pub(crate) buckets: Mutex<HashSet<String>>,
     pub(crate) bucket_error: Mutex<bool>,
+    // Whether the buckets this store knows keep versions. A replication job compares this with the
+    // answer of its far end before it starts.
+    pub(crate) local_versioning: Mutex<bool>,
     // The version a key rotation reads and writes back, and what the copy it asked for was.
     pub(crate) versions: Mutex<HashMap<String, ObjectInfo>>,
     pub(crate) infos_read: Mutex<Vec<String>>,
@@ -188,7 +191,7 @@ impl ObjectLayer for BatchObjects {
         if !self.buckets.lock().unwrap().contains(bucket) {
             return Err(s3lite_types::cmd::BucketNotFound { bucket: bucket.into(), ..Default::default() }.into());
         }
-        Ok(BucketInfo { name: bucket.into(), ..Default::default() })
+        Ok(BucketInfo { name: bucket.into(), versioning: *self.local_versioning.lock().unwrap(), ..Default::default() })
     }
 
     async fn list_buckets(&self, _ctx: &Ctx, _options: BucketOptions) -> Result<Vec<BucketInfo>> {

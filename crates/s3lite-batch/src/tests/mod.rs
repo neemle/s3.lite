@@ -1,8 +1,10 @@
 //! The doubles the batch job unit tests install into the process state: the identity store a submitter is resolved
-//! against, and the batch policy port the job authorization reads. Both are ports this crate already names; the real IAM
-//! service is another crate and is never started here.
+//! against, the batch policy port the job authorization reads, and the transport a replication job reaches its remote
+//! endpoint over. All three are ports this crate already names; neither the real IAM service nor a listener is involved.
 #![warn(unused_must_use)]
 
 mod iam;
+mod remote;
 
 pub(crate) use iam::{TestBatchPolicies, TestIam, state_with_batch_authz, state_with_policies};
+pub(crate) use remote::{Remote, Reply};
