@@ -55,6 +55,12 @@ pub(crate) struct BatchObjects {
     pub(crate) delete_error: Mutex<bool>,
     pub(crate) buckets: Mutex<HashSet<String>>,
     pub(crate) bucket_error: Mutex<bool>,
+    // The version a key rotation reads and writes back, and what the copy it asked for was.
+    pub(crate) versions: Mutex<HashMap<String, ObjectInfo>>,
+    pub(crate) infos_read: Mutex<Vec<String>>,
+    pub(crate) bad_infos: Mutex<HashSet<String>>,
+    pub(crate) copies: Mutex<Vec<(String, ObjectInfo, ObjectOptions)>>,
+    pub(crate) bad_copies: Mutex<HashSet<String>>,
 }
 
 impl BatchObjects {
@@ -79,7 +85,7 @@ impl ObjectLayer for BatchObjects {
     }
 
     fn new_object_ns_lock(&self, _bucket: &str, _object: &str) -> Arc<dyn RWLocker> {
-        self.unused()
+        Arc::new(BatchLock)
     }
 
     async fn lock_objects(
@@ -203,9 +209,16 @@ impl ObjectLayer for BatchObjects {
         })
     }
 
-    async fn get_object_info(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions)
+    async fn get_object_info(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions)
         -> Result<ObjectInfo> {
-        self.unused()
+        self.infos_read.lock().unwrap().push(format!("{object}?{}", options.version_id));
+        if self.bad_infos.lock().unwrap().contains(object) {
+            return Err(anyhow::anyhow!("the version cannot be read"));
+        }
+        match self.versions.lock().unwrap().get(object) {
+            Some(info) => Ok(info.clone()),
+            None => Err(s3lite_types::cmd::ObjectNotFound { bucket: bucket.into(), object: object.into(), ..Default::default() }.into()),
+        }
     }
 
     async fn put_object(
@@ -226,8 +239,13 @@ impl ObjectLayer for BatchObjects {
         Ok(ObjectInfo::default())
     }
 
-    async fn copy_object(&self, _ctx: &Ctx, _spec: CopySpec<'_>) -> Result<ObjectInfo> {
-        self.unused()
+    async fn copy_object(&self, _ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+        if self.bad_copies.lock().unwrap().contains(spec.dst_object) {
+            return Err(anyhow::anyhow!("the store refused the copy"));
+        }
+        let written = spec.src_info.clone();
+        self.copies.lock().unwrap().push((spec.dst_object.into(), written.clone(), spec.dst_opts.clone()));
+        Ok(written)
     }
 
     async fn delete_object(
