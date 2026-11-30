@@ -176,7 +176,7 @@ async fn finish(run: &Run<'_>, outcome: anyhow::Result<ObjectInfo>, options: &Ob
     if oi.name.is_empty() {
         return Ok(S3Response::new(DeleteObjectOutput::default()));
     }
-    announce(run, &oi).await;
+    announce(run, &oi, options).await;
     schedule_replication(run, &oi);
     sweep(run.cx, &sweeper);
     Ok(S3Response::new(deleted_output(&oi)))
@@ -207,8 +207,14 @@ fn deleted_output(oi: &ObjectInfo) -> DeleteObjectOutput {
 }
 
 /// ObjectRemoved:Delete, or ObjectRemoved:DeleteMarkerCreated when the delete created a marker.
-async fn announce(run: &Run<'_>, oi: &ObjectInfo) {
-    let name = if oi.delete_marker { event::OBJECT_REMOVED_DELETE_MARKER_CREATED } else { event::OBJECT_REMOVED_DELETE };
+async fn announce(run: &Run<'_>, oi: &ObjectInfo, options: &ObjectOptions) {
+    let creates_marker = options.version_id.is_empty()
+        || (options.delete_marker && options.version_purge_status().empty());
+    let name = if oi.delete_marker && creates_marker {
+        event::OBJECT_REMOVED_DELETE_MARKER_CREATED
+    } else {
+        event::OBJECT_REMOVED_DELETE
+    };
     let mut sink = Sink::default();
     send_event_to(run.cx.state, access_event(run.cx, run.bucket, name, (oi, &mut sink.headers)).await);
 }
