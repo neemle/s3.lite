@@ -112,3 +112,6 @@ fn output(oi: &ObjectInfo, cs: &HashMap<String, String>, source_version: &str) -
     };
     CopyObjectOutput { copy_object_result: Some(result), copy_source_version_id: non_empty(source_version), ..Default::default() }
 }
+
+#[cfg(test)]
+mod tests;

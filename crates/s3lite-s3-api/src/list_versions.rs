@@ -90,3 +90,6 @@ fn marker_of(view: &View, object: &ObjectInfo) -> DeleteMarkerEntry {
         owner: Some(owner()),
     }
 }
+
+#[cfg(test)]
+mod tests;
