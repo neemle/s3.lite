@@ -92,7 +92,14 @@ impl PartJob {
 
     fn compress(&mut self, input: Input) -> S3Result<(Input, Compression)> {
         let w = &self.w;
-        let plain = crate::chain::hash_reader(&w.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() });
+        let options = hash::Options {
+            size: input.size,
+            md5_hex: input.md5,
+            sha256_hex: input.sha256,
+            actual_size: input.actual,
+            ..Default::default()
+        };
+        let plain = hash::new_reader(&w.cx.ctx, input.reader, options).map_err(|error| w.fail(&error))?;
         plain.add_checksum(&w.head.headers, Some(self.trailers.clone()), false).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
         self.prepare_checksum(&plain)?;
         let plain = Arc::new(plain);

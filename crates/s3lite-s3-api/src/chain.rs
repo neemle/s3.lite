@@ -101,8 +101,7 @@ impl Drop for CloseGuard {
     }
 }
 
-/// The hash reader over `source`. The digests it is given (the Content-MD5 and the payload hash) were checked with the request,
-/// and the sizes of the stages of a write agree, so it cannot refuse them.
+/// A hash reader for a derived stream whose size and digests are already known to be valid.
 pub(crate) fn hash_reader(ctx: &Ctx, source: Box<dyn hash::AnyReader>, options: hash::Options) -> hash::Reader {
     sure(hash::new_reader(ctx, source, options))
 }

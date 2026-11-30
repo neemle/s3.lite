@@ -58,3 +58,6 @@ mod tests;
 
 #[cfg(test)]
 mod checksum_tests;
+
+#[cfg(test)]
+mod write_tests;
