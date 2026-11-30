@@ -132,13 +132,20 @@ pub async fn stop_site_run(infra: &'static InfraState, ctx: &Ctx, reader: &Netpe
 }
 
 pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::SiteNetPerfNodeResult {
-    let reader = NetperfReader::random();
-
     let cluster_infos = match app.repl.site_replication_sys.get_cluster_info().await {
         Err(error) => return admin_types::SiteNetPerfNodeResult { error: error.to_string(), ..Default::default() },
         Ok(cluster_infos) => cluster_infos,
     };
+    site_netperf_with_cluster(app, ctx, duration, &cluster_infos).await
+}
 
+async fn site_netperf_with_cluster(
+    app: &'static AppState,
+    ctx: &Ctx,
+    duration: Duration,
+    cluster_infos: &admin_types::SiteReplicationInfo,
+) -> admin_types::SiteNetPerfNodeResult {
+    let reader = NetperfReader::random();
     // Scale the number of connections from 32 -> 4 from small to large clusters.
     // (A cluster that lists no site is measured as one site.)
     let sites = cluster_infos.sites.len().max(1);
@@ -146,7 +153,18 @@ pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration)
 
     let errors: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
     let senders = SiteSenders { host: app.host_ports(), app, ctx: ctx.clone(), duration, reader: reader.clone(), errors: errors.clone() }.spawn(&cluster_infos.sites, connections_per_peer);
-    tokio::time::sleep(duration).await;
+    tokio::select! {
+        biased;
+        () = ctx.cancelled() => {
+            reader.eof.cancel();
+            for sender in senders {
+                sender.abort();
+            }
+            let error = ctx.cause_err().expect("a cancelled context has a cause");
+            return admin_types::SiteNetPerfNodeResult { error: error.to_string(), ..Default::default() };
+        }
+        () = tokio::time::sleep(duration) => {}
+    }
     let (mut receiver, delta) = stop_site_run(&app.infra, ctx, &reader, senders).await;
     let mut error_text = errors.lock().clone();
     // If the first disconnected before the last connected, we likely had a network issue.
