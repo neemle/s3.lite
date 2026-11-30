@@ -169,3 +169,8 @@ pub mod storage_rest_client;
 pub use storage_rest_client::*;
 pub mod xl_storage_disk_id_check;
 pub use xl_storage_disk_id_check::*;
+
+#[cfg(test)]
+mod host_stats_tests;
+#[cfg(test)]
+mod site_rpc_backend_tests;
