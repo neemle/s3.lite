@@ -10,6 +10,7 @@ use s3lite_services::cmd::{
     ValidateReplicationDestinationOptions,
 };
 use s3lite_services::internal::bucket::replication::{self, Config};
+use s3lite_types::cmd::BucketRemoteTargetNotFound;
 use s3lite_types::reloc::api_errors::{
     ERR_MALFORMED_XML, ERR_REPLICATION_DENY_EDIT_ERROR, ERR_REPLICATION_NEEDS_VERSIONING_ERROR,
 };
@@ -110,8 +111,12 @@ pub(crate) async fn delete_bucket_replication(
         .await
         .map_err(|error| context.fail(&error))?;
     let targets = &context.state.repl.bucket_target_sys;
-    let listed = targets.list_bucket_targets(&context.ctx, &bucket).map_err(|error| context.fail(&error))?;
-    for target in listed.targets.iter() {
+    let listed = match targets.list_bucket_targets(&context.ctx, &bucket) {
+        Ok(listed) => listed.targets,
+        Err(error) if s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&error).is_some() => Vec::new(),
+        Err(error) => return Err(context.fail(&error)),
+    };
+    for target in &listed {
         targets
             .remove_target(&context.ctx, &bucket, &target.arn)
             .await
@@ -122,3 +127,6 @@ pub(crate) async fn delete_bucket_replication(
         .map_err(|error| context.fail(&error))?;
     Ok(S3Response::new(DeleteBucketReplicationOutput::default()))
 }
+
+#[cfg(test)]
+mod deletion_tests;
