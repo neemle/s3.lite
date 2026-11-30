@@ -194,3 +194,13 @@ fn binary_conditions_decode_standard_base64_and_report_the_corrupt_offset() {
         "illegal base64 data at input byte 3"
     );
 }
+
+#[test]
+fn binary_equals_keeps_the_lossy_compatibility_behavior_pending_dos_179() {
+    // Preserve the current UTF-8 replacement and serialized value until DOS-179 decides the byte representation.
+    let key = AWS_USERNAME.to_key();
+    let condition = new_binary_equals_func("", key.clone(), &["/w==".to_owned()]).unwrap();
+    let values = HashMap::from([(key.name(), vec!["\u{FFFD}".to_owned()])]);
+    assert!(condition.evaluate(&values));
+    assert_eq!(condition.to_map()[&key].to_slice(), [new_string_value("77+9")]);
+}
