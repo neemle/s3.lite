@@ -183,15 +183,7 @@ impl SiteResyncMetrics {
         if !replication.site_replication_sys.is_enabled() {
             return;
         }
-        let mut state = self.rw_mutex.write(); // defer sm.Unlock()
-        let resync_ids: Vec<String> = state.peer_resync_map.values().map(|resync_state| resync_state.resync_id.clone()).collect();
-        for resync_id in resync_ids {
-            let Some(status) = state.resync_status.get_mut(&resync_id) else { return };
-            if matches!(status.status, RESYNC_COMPLETED | RESYNC_FAILED) {
-                return;
-            }
-            status.bucket_statuses.remove(bucket);
-        }
+        self.rw_mutex.write().delete_bucket(bucket);
     }
 }
 
