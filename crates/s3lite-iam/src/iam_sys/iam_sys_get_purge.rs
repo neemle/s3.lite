@@ -28,15 +28,9 @@ impl IAMSys {
         Ok((identity.credentials, embedded_policy))
     }
 
-    pub async fn get_temp_account(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+    pub async fn get_temp_account(&self, _ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         use base64::Engine;
-        let (identity, claims) = match self.get_account_with_claims(ctx, access_key).await {
-            Err(error) if error.to_string() == IamError::NoSuchAccount.to_string() => return Err(IamError::NoSuchTempAccount.into()),
-            other => other?,
-        };
-        if !identity.credentials.is_temp() {
-            return Err(IamError::NoSuchTempAccount.into());
-        }
+        let (identity, claims) = self.account_with_claims_of_kind(access_key, auth::Credentials::is_temp, IamError::NoSuchTempAccount)?;
 
         let mut embedded_policy: Option<policy::Policy> = None;
 
@@ -51,9 +45,15 @@ impl IAMSys {
 
     // getAccountWithClaims - gets information about an account with claims
     pub async fn get_account_with_claims(&self, _ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
+        self.account_with_claims_of_kind(access_key, |_| true, IamError::NoSuchAccount)
+    }
+
+    pub(super) fn account_with_claims_of_kind(
+        &self, access_key: &str, matches_kind: fn(&auth::Credentials) -> bool, no_such_account: IamError,
+    ) -> Result<(UserIdentity, jwt::MapClaims)> {
         let (identity, found) = self.initialized_store()?.get_user(access_key);
-        if !found {
-            return Err(IamError::NoSuchAccount.into());
+        if !found || !matches_kind(&identity.credentials) {
+            return Err(no_such_account.into());
         }
 
         let jwt_claims = extract_jwt_claims(&self.auth, &identity)?;
@@ -244,3 +244,7 @@ impl IAMSys {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "account_kind_tests.rs"]
+mod account_kind_tests;

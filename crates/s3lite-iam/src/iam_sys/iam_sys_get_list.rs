@@ -232,16 +232,8 @@ impl IAMSys {
         Ok((identity.credentials, embedded_policy))
     }
 
-    pub async fn get_service_account_identity(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
-        let (identity, jwt_claims) = match self.get_account_with_claims(ctx, access_key).await {
-            Ok(found) => found,
-            Err(error) if error.to_string() == IamError::NoSuchAccount.to_string() => return Err(IamError::NoSuchServiceAccount.into()),
-            Err(error) => return Err(error),
-        };
-        if !identity.credentials.is_service_account() {
-            return Err(IamError::NoSuchServiceAccount.into());
-        }
-
+    pub async fn get_service_account_identity(&self, _ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+        let (identity, jwt_claims) = self.account_with_claims_of_kind(access_key, auth::Credentials::is_service_account, IamError::NoSuchServiceAccount)?;
         let embedded_policy = embedded_service_account_policy(&jwt_claims)?;
         Ok((identity, embedded_policy))
     }
