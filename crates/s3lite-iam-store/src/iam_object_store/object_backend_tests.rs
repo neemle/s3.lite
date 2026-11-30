@@ -17,6 +17,9 @@ mod revision_ordering;
 mod storage_reads;
 mod admin_endpoints;
 mod policy_mappings;
+mod group_reloads;
+mod policy_reads;
+mod account_deletions;
 
 pub(crate) fn local_objects() -> (IAMObjectStore, Arc<fixture::MemoryObjects>) {
     let app = Box::leak(Box::new(AppState::new()));

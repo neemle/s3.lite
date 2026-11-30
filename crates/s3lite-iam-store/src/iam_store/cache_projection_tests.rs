@@ -464,3 +464,16 @@ fn a_deleted_policy_is_stripped_from_every_mapping_that_names_it() {
     assert_eq!(cache.iam_group_policy_map.get("team").unwrap().policies, "other", "an unrelated group mapping is untouched");
     assert_eq!(cache.iam_group_policy_map.get("readers").unwrap().policies, "", "the group keeps its mapping without that policy");
 }
+
+#[test]
+fn the_first_load_replaces_a_cache_that_only_looks_newer() {
+    let mut cache = new_iam_cache();
+    cache.updated_at = record_at(200);
+    let mut loaded = new_iam_cache();
+    loaded.iam_policy_docs_map.insert("audit".to_string(), policy_for("photos"));
+
+    IAMStoreSys::swap_in_loaded_cache(&mut cache, &loaded, record_at(150), true);
+
+    assert_eq!(cache.iam_policy_docs_map.keys().map(String::as_str).collect::<Vec<_>>(), ["audit"],
+        "the first load of the store replaces what it found, even when the found cache carries a later stamp");
+}

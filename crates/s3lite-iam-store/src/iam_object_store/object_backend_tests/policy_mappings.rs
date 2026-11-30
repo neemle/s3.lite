@@ -76,14 +76,19 @@ async fn a_group_recreated_after_its_deletion_starts_under_the_revocation_bounda
 }
 
 #[tokio::test]
-async fn a_service_account_is_not_a_member_group_removal_may_name() {
+async fn a_derived_account_is_not_a_member_group_removal_may_name() {
     // A service account is cached together with the long-term accounts (list_access_keys and
     // forget_cached_identity both walk iam_users_map for them), and a group may not name one.
     let (storage, _) = local_objects();
+    let auth = storage.auth;
     {
         let mut cache = storage.iam_cache.write();
         let account = service_credentials("audit-svc", "reader", "audit-svc", "", "unit-test-token-secret");
         cache.iam_users_map.insert("audit-svc".to_string(), new_user_identity(account));
+        // A temporary account cached among the long-term ones: the listings of the store defend
+        // against the same key under both kinds, so a group may name neither.
+        let token = temporary_credentials(auth, "audit-token", "reader");
+        cache.iam_users_map.insert("audit-token".to_string(), new_user_identity(token));
     }
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
@@ -91,6 +96,8 @@ async fn a_service_account_is_not_a_member_group_removal_may_name() {
 
     let refused = store.remove_users_from_group(&ctx, "auditors", vec!["audit-svc".to_string()]).await.unwrap_err();
     assert!(s3lite_errkit::has(&refused, &IamError::IAMActionNotAllowed), "{refused:#}");
+    let refused = store.remove_users_from_group(&ctx, "auditors", vec!["audit-token".to_string()]).await.unwrap_err();
+    assert!(s3lite_errkit::has(&refused, &IamError::IAMActionNotAllowed), "a temporary account cached among the long-term ones is refused the same way");
     let cache = store.rlock();
     assert!(cache.iam_users_map.contains_key("audit-svc"), "the service account is untouched");
     assert!(cache.iam_groups_map.contains_key("auditors"), "and the group is still there");
