@@ -63,3 +63,30 @@ async fn an_account_kind_the_store_does_not_know_is_reported_as_a_defect_of_the_
     let credentials = auth::create_credentials("reader", "unit-test-reader-secret").unwrap();
     let _ = store.load_policy_mapping_of_user(&Ctx::background(), &cache, StoredIdentityKey::new("reader", UNKNOWN_IAM_USER_TYPE), &credentials).await;
 }
+
+#[tokio::test]
+async fn a_session_credential_is_refused_before_it_reaches_storage() {
+    let (storage, _) = local_objects();
+    let store = object_store_sys(storage);
+    let ctx = Ctx::background();
+
+    let mut session = auth::create_credentials("report-token", "unit-test-token-secret").unwrap();
+    session.session_token = "unit-test-session-token".to_string();
+    session.expiration = Timestamp::now() + std::time::Duration::from_secs(900);
+    session.parent_user = "reader".to_string();
+
+    let error = store.set_temp_user(&ctx, "", session.clone(), "").await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "a credential needs a key to be stored under");
+    let plain = auth::create_credentials("plain", "unit-test-plain-secret").unwrap();
+    let error = store.set_temp_user(&ctx, "plain", plain, "").await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "a long-term key is not a session");
+    let mut expired = session.clone();
+    expired.expiration = Timestamp::from_secs_nanos(1_000, 0);
+    let error = store.set_temp_user(&ctx, "report-token", expired, "").await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "a session that is already over is not stored");
+    let mut orphan = session.clone();
+    orphan.parent_user = String::new();
+    let error = store.set_temp_user(&ctx, "report-token", orphan, "").await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "and neither is one whose parent is unknown");
+
+}

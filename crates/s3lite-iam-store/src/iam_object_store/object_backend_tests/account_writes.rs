@@ -79,3 +79,13 @@ async fn a_policy_mapped_to_a_directory_account_is_still_in_use() {
     assert!(s3lite_errkit::has(&error, &IamError::PolicyInUse),
         "a directory account is not in the local map, and that must not free the policy");
 }
+
+#[tokio::test]
+async fn deleting_a_policy_that_storage_no_longer_has_is_not_an_error() {
+    let (storage, _) = local_objects();
+    storage.iam_cache.write().iam_policy_docs_map.insert("audit".to_string(), new_policy_doc(audit_policy()));
+    let store = object_store_sys(storage);
+    store.delete_policy(&Ctx::background(), "audit", false).await.unwrap();
+    assert!(s3lite_errkit::has(&store.get_policy_doc("audit").err().unwrap(), &IamError::NoSuchPolicy),
+        "a document already gone from storage is deleted without an error, and its cached copy goes with it");
+}
