@@ -32,6 +32,7 @@ pub(super) struct MemoryObjects {
     records: Mutex<ObjectRecords>,
     locks: Mutex<HashMap<String, Arc<LocalLock>>>,
     read_failure: Mutex<Option<(String, StorageError)>>,
+    write_failure: Mutex<Option<(String, StorageError)>>,
     walk_failure: Mutex<Option<StorageError>>,
     walk_item_failure: Mutex<Option<StorageError>>,
 }
@@ -43,6 +44,7 @@ impl Default for MemoryObjects {
             records: Mutex::default(),
             locks: Mutex::default(),
             read_failure: Mutex::default(),
+            write_failure: Mutex::default(),
             walk_failure: Mutex::default(),
             walk_item_failure: Mutex::default(),
         }
@@ -64,6 +66,10 @@ impl MemoryObjects {
 
     pub(super) fn fail_next_read(&self, name: &str, error: StorageError) {
         *self.read_failure.lock().unwrap() = Some((name.to_owned(), error));
+    }
+
+    pub(super) fn fail_next_write(&self, name: &str, error: StorageError) {
+        *self.write_failure.lock().unwrap() = Some((name.to_owned(), error));
     }
 
     pub(super) fn fail_next_walk(&self, error: StorageError) {
@@ -204,6 +210,12 @@ impl ObjectLayer for MemoryObjects {
         assert!(options.max_parity);
         if let Some(error) = ctx.err() {
             return Err(error.into());
+        }
+        {
+            let mut failure = self.write_failure.lock().unwrap();
+            if failure.as_ref().is_some_and(|(name, _)| name == object.object) {
+                return Err(failure.take().unwrap().1.into());
+            }
         }
         let mut bytes = Vec::new();
         let mut reader = data.reader.as_ref().unwrap().as_ref();

@@ -17,18 +17,19 @@ fn object_iam() -> Arc<IAMSys> {
     Arc::new(new_iam_sys_with(auth))
 }
 
-async fn loaded_object_iam() -> (Arc<IAMSys>, Ctx) {
+async fn loaded_object_iam() -> (Arc<IAMSys>, Ctx, Arc<MemoryObjects>) {
     let iam = object_iam();
     let ctx = Ctx::background();
-    iam.init_store(Arc::new(MemoryObjects::default()), None);
+    let objects = Arc::new(MemoryObjects::default());
+    iam.init_store(objects.clone(), None);
     iam.load(&ctx, true).await.unwrap();
     assert!(!iam.has_watcher());
-    (iam, ctx)
+    (iam, ctx, objects)
 }
 
 #[tokio::test]
 async fn a_deletion_refused_before_the_commit_is_reported_exactly_as_the_store_said() {
-    let (iam, ctx) = loaded_object_iam().await;
+    let (iam, ctx, _objects) = loaded_object_iam().await;
 
     let error = iam.delete_user(&ctx, "", true).await.unwrap_err();
 
@@ -37,7 +38,7 @@ async fn a_deletion_refused_before_the_commit_is_reported_exactly_as_the_store_s
 
 #[tokio::test]
 async fn a_replicated_revocation_older_than_the_record_keeps_the_user_and_publishes_the_boundary() {
-    let (iam, ctx) = loaded_object_iam().await;
+    let (iam, ctx, _objects) = loaded_object_iam().await;
     add_reader(&iam, &ctx).await;
     let origin = Timestamp::from_secs_nanos(1_700_000_000, 0);
 
@@ -50,11 +51,29 @@ async fn a_replicated_revocation_older_than_the_record_keeps_the_user_and_publis
 
 #[tokio::test]
 async fn a_committed_deletion_of_a_current_record_notifies_peers_and_succeeds() {
-    let (iam, ctx) = loaded_object_iam().await;
+    let (iam, ctx, _objects) = loaded_object_iam().await;
     add_reader(&iam, &ctx).await;
 
     iam.delete_user(&ctx, "report-reader", true).await.unwrap();
 
     let (_, found) = iam.get_user(&ctx, "report-reader").await;
     assert!(!found);
+}
+
+#[tokio::test]
+async fn a_cleanup_that_fails_after_the_commit_is_reported_without_undying_the_revocation() {
+    use super::administration_tests::report_policy;
+
+    let (iam, ctx, objects) = loaded_object_iam().await;
+    add_reader(&iam, &ctx).await;
+    iam.set_policy(&ctx, "reports", report_policy()).await.unwrap();
+    iam.policy_db_set(&ctx, MappedPolicyKey { name: "report-reader", user_type: REG_USER, is_group: false }, "reports").await.unwrap();
+    objects.fail_next_write(&get_mapped_policy_path("report-reader", REG_USER, false), StorageError::DiskNotFound);
+
+    let error = iam.delete_user(&ctx, "report-reader", true).await.unwrap_err();
+
+    let cleanup = error.downcast_ref::<IamCommittedCleanupError>().expect("the revocation committed and the cleanup failed");
+    assert!(!cleanup.retained);
+    let (_, found) = iam.get_user(&ctx, "report-reader").await;
+    assert!(!found, "a failed cleanup cannot resurrect the revoked user");
 }
