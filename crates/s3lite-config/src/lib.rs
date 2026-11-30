@@ -73,3 +73,7 @@ pub mod internal;
 pub mod pkg;
 pub mod consts;
 mod prelude;
+
+#[cfg(test)]
+#[path = "fixtures_tests.rs"]
+mod fixtures;

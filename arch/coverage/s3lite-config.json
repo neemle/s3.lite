@@ -3,20 +3,20 @@
  "crate": "s3lite-config",
  "gate": 100,
  "lines": {
-  "covered": 3203,
-  "total": 3203,
+  "covered": 3207,
+  "total": 3207,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 397,
-  "total": 397,
+  "covered": 399,
+  "total": 399,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 3599,
-  "total": 3599,
+  "covered": 3605,
+  "total": 3605,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -202,9 +202,9 @@
    "branches": [26, 26]
   },
   "crates/s3lite-config/src/internal/config/heal/heal.rs": {
-   "lines": [82, 82],
-   "functions": [7, 7],
-   "regions": [91, 91],
+   "lines": [83, 83],
+   "functions": [8, 8],
+   "regions": [93, 93],
    "branches": [12, 12]
   },
   "crates/s3lite-config/src/internal/config/heal/help.rs": {
@@ -286,9 +286,9 @@
    "branches": [4, 4]
   },
   "crates/s3lite-config/src/internal/config/storageclass/storage_class/validate_parity.rs": {
-   "lines": [100, 100],
-   "functions": [11, 11],
-   "regions": [148, 148],
+   "lines": [103, 103],
+   "functions": [12, 12],
+   "regions": [152, 152],
    "branches": [36, 36]
   },
   "crates/s3lite-config/src/internal/config/trustedproxies.rs": {
@@ -373,7 +373,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
+ "measured": "2026-12-01"
 }

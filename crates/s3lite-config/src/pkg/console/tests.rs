@@ -39,3 +39,36 @@ fn sprintf_substitutes_one_argument_per_verb() {
     assert_eq!(sprintf("100%", &[]), "100%", "a lone trailing percent sign is kept");
     assert_eq!(sprintf("%%", &[]), "%");
 }
+
+#[test]
+fn console_prints_operands_and_debug_messages_to_their_respective_streams() {
+    const CHILD: &str = "S3LITE_CONFIG_CONSOLE_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        printf("loading configuration ");
+        println(&["from", "disk"]);
+        debugf("checked defaults\n");
+        debugf_("loaded %d targets\n", &[&3]);
+        debugln(&["running", "checks"]);
+        debugf_("show only with operands", &[]);
+        debugln(&[] as &[&str]);
+        return;
+    }
+
+    let executable = std::env::current_exe().unwrap();
+    let output = std::process::Command::new(&executable)
+        .args([
+            "--exact",
+            "pkg::console::tests::console_prints_operands_and_debug_messages_to_their_respective_streams",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(String::from_utf8(output.stdout).unwrap().contains("loading configuration from disk\n"));
+    let program = executable.file_name().unwrap().to_string_lossy();
+    let expected = ["checked defaults", "loaded 3 targets", "running checks"]
+        .map(|message| format!("{program}: <DEBUG> {message}\n"))
+        .concat();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), expected);
+}
