@@ -19,6 +19,10 @@ use crate::iam_store::without_absent::validate_svc_expiration_in_utc;
 use crate::iam_store::name_predicate::NamePredicate;
 use crate::iam_store::name_decoder::NameDecoder;
 
+#[cfg(test)]
+#[path = "cache_lock_tests.rs"]
+mod cache_lock_tests;
+
 pub fn new_iam_format_version1() -> IamFormat {
     IamFormat { version: IAM_FORMAT_VERSION1 }
 }

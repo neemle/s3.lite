@@ -8,6 +8,10 @@ use s3lite_time::Timestamp;
 use crate::iam_store::without_absent::reject_unless_absent;
 use crate::iam_store::iam_store_sys::IAMStoreSys;
 
+#[cfg(test)]
+#[path = "access_key_load_tests.rs"]
+mod access_key_load_tests;
+
 /// The load of everything one access key needs (its identity, its parent, the policy mappings and policy documents)
 /// into a fresh cache that is then merged into the live one.
 pub(super) struct AccessKeyLoad<'a> {
