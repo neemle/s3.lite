@@ -58,3 +58,6 @@ use drive_counters::{DriveCounters};
 
 #[cfg(test)]
 mod pool_decommission_info_tests;
+
+#[cfg(test)]
+mod buckets_timeout_tests;
