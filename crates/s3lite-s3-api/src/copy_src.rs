@@ -250,3 +250,6 @@ fn etag_refused(etag: &str, if_match: &str, if_none_match: &str) -> bool {
     let equal = |right: &str| right.trim() == "*" || canonicalize_e_tag(etag) == canonicalize_e_tag(right);
     (!if_match.is_empty() && !equal(if_match)) || (!if_none_match.is_empty() && equal(if_none_match))
 }
+
+#[cfg(test)]
+mod tests;

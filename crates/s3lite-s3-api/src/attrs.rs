@@ -266,3 +266,6 @@ fn part_entry(part: &ObjectPartInfo, size: i64) -> ObjectPart {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests;
