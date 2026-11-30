@@ -472,6 +472,37 @@ async fn a_named_marker_purge_accepts_drives_that_already_removed_the_marker() {
     assert!(is_err_version_not_found(&absent), "{absent:#}");
 }
 
+fn drive_holding_a_stored_marker(info: FileInfo) -> Arc<dyn StorageAPI> {
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(info).unwrap();
+    Arc::new(drive::MetadataDrive::new(Ok(metadata.append_to(Vec::new()).unwrap())))
+}
+
+#[tokio::test]
+async fn removing_a_named_null_marker_in_a_suspended_bucket_reports_the_removed_marker() {
+    let mut marker = object_info();
+    marker.version_id = NULL_VERSION_ID.into();
+    marker.deleted = true;
+    marker.size = 0;
+    marker.parts.clear();
+    marker.erasure = Default::default(); // a stored delete marker carries no erasure layout
+    let set = erasure_set((0..4).map(|_| Some(drive_holding_a_stored_marker(marker.clone()))).collect());
+    let options = ObjectOptions {
+        version_suspended: true,
+        version_id: NULL_VERSION_ID.into(),
+        ..Default::default()
+    };
+
+    let removed = set
+        .delete_object("reports", "report.csv", options.clone())
+        .await
+        .unwrap();
+    assert_eq!(removed.version_id, NULL_VERSION_ID);
+    assert!(removed.delete_marker, "the version that was removed is a delete marker");
+    let absent = set.get_object_info("reports", "report.csv", options).await.unwrap_err();
+    assert!(is_err_version_not_found(&absent), "{absent:#}");
+}
+
 #[tokio::test]
 async fn a_replicating_purge_keeps_the_named_version_until_the_target_confirms_removal() {
     let info = object_info();
