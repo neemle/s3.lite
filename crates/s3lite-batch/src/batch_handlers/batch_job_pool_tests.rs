@@ -527,3 +527,14 @@ async fn a_job_whose_report_says_it_is_done_is_taken_and_never_restarted() {
         assert_eq!(pool.jmu.lock().job_owners[id].state, "terminal", "the {id} job ran to nothing: its report already says it is complete");
     }
 }
+
+#[tokio::test]
+async fn a_worker_that_takes_a_job_the_pool_does_not_own_starts_nothing() {
+    let (pool, _store) = pool(4);
+    let job = Arc::new(BatchJobRequest { id: "job-9".to_string(), ..Default::default() });
+
+    pool.run_job(&job).await;
+
+    assert!(pool.jmu.lock().job_owners.is_empty(), "a manifest the pool never admitted is not started");
+    assert_eq!(pool.worker_size.load(std::sync::atomic::Ordering::SeqCst), 0, "and it adds no worker to the pool");
+}

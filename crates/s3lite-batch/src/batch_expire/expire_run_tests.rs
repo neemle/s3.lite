@@ -597,3 +597,36 @@ async fn a_failed_purge_of_a_run_that_stopped_is_not_tried_again() {
     assert_eq!(store.version_deletes.lock().unwrap().len(), 1, "the purge that failed was the only one");
     assert_eq!((counts.keys_refused, counts.objects_failed), (0, 0), "the attempt that was not spent counts nothing");
 }
+
+#[tokio::test]
+async fn a_batch_that_will_not_fit_is_not_handed_over_and_the_batcher_stops_reading() {
+    // EXPIRE_BATCH_SIZE is 10: the eleventh pending version is sent only when the next key ends.
+    let Run { run, .. } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 1)], &[], Vec::new(), "").await;
+    let listed = std::iter::once(version("a.jpg", true, false))
+        .chain((0..=EXPIRE_BATCH_SIZE as u32).map(|_| version("a.jpg", false, false)))
+        .chain(std::iter::once(version("b.jpg", true, false)))
+        .collect::<Vec<_>>();
+
+    let (results_tx, results_rx) = mpsc::channel(1);
+    let (batches_tx, mut batches_rx) = mpsc::channel(1);
+    batches_tx.try_send(Vec::new()).expect("the channel of the batches has one free slot to fill");
+
+    let drive = async {
+        for item in listed {
+            results_tx.send(ItemOrErr { item, err: None }).await.expect("the batcher reads the listing");
+        }
+        // The batcher holds the last item once the one slot of the listing channel is free again, and it is holding its batch by then.
+        while results_tx.capacity() == 0 {
+            tokio::task::yield_now().await;
+        }
+        run.ctx.cancel();
+    };
+    let batched = async { ExpireBatcher::new(&run, batches_tx).collect(results_rx, &run.ctx.child()).await };
+    let ((), walk_end) = tokio::join!(drive, batched);
+
+    assert!(!walk_end.failed && walk_end.listing_error.is_none(), "the listing itself never failed: the run stopped while the batcher held a batch");
+    let sentinel = batches_rx.recv().await.expect("the batch the test put into the one slot of the channel");
+    assert!(sentinel.is_empty(), "the workers were handed nothing but what the test put in the channel first");
+    assert!(batches_rx.try_recv().is_err(), "a batch the stopped run cannot take is not forced on a worker");
+    assert!(!run.walk_done.load(Ordering::SeqCst), "a walk that stopped with its run does not report that it reached its end");
+}
