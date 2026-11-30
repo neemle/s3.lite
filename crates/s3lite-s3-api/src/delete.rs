@@ -33,6 +33,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// version is transitioned to.
 pub(crate) type Sweeper = Arc<Mutex<ObjSweeper>>;
 
+#[cfg(test)]
+mod null_marker_tests;
+
 pub(crate) async fn delete_object(request: S3Request<DeleteObjectInput>) -> S3Result<S3Response<DeleteObjectOutput>> {
     let i = &request.input;
     let (context, replica) = admit(&request, &i.bucket, &i.key).await?;
@@ -193,9 +196,9 @@ async fn missing(run: &Run<'_>, err: &Error, options: &ObjectOptions) -> S3Resul
     Ok(S3Response::new(DeleteObjectOutput::default()))
 }
 
-/// The version id of the delete (a delete marker is named in both headers); the null version is not announced.
+/// Both headers identify a delete marker, including a null marker in a suspended bucket.
 fn deleted_output(oi: &ObjectInfo) -> DeleteObjectOutput {
-    let named = !oi.version_id.is_empty() && oi.version_id != NULL_VERSION_ID;
+    let named = !oi.version_id.is_empty() && (oi.version_id != NULL_VERSION_ID || oi.delete_marker);
     DeleteObjectOutput {
         version_id: named.then(|| oi.version_id.clone()),
         delete_marker: (named && oi.delete_marker).then_some(true),
