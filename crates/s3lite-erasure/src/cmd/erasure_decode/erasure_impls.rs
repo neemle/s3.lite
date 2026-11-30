@@ -21,7 +21,7 @@ impl Erasure {
     // rebuilt (`FileNotFound` / `FileCorrupt`, the caller queues a heal) or the failure that stopped the read.
     pub async fn decode_value(&self, _ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), readers: Vec<Option<ReaderAtShared>>, request: &DecodeRequest<'_>) -> (i64, Option<Error>) {
         let DecodeRequest { range: DecodeRange { offset, length }, plan: ReadPlan { total_length, prefer } } = *request;
-        if offset < 0 || length < 0 || offset + length > total_length {
+        if offset < 0 || length < 0 || offset.checked_add(length).is_none_or(|end| end > total_length) {
             return (-1, Some(RequestError::InvalidArgument.into()));
         }
 

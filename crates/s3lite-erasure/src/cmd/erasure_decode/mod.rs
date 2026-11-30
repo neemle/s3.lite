@@ -22,3 +22,6 @@ pub use decode_range::DecodeRange;
 pub use read_plan::ReadPlan;
 pub use decode_request::DecodeRequest;
 
+#[cfg(test)]
+mod tests;
+
