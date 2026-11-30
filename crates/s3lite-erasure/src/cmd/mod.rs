@@ -18,6 +18,8 @@ pub(crate) mod erasure_metadata_utils;
 pub(crate) mod erasure_utils;
 pub(crate) mod format_erasure;
 pub(crate) mod shard_coder;
+#[cfg(test)]
+mod bitrot_io_tests;
 
 pub use bitrot::*;
 pub use bitrot_streaming::*;

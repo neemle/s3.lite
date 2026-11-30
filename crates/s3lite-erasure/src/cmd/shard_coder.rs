@@ -4,6 +4,9 @@
 //! same size.
 use reed_solomon_erasure::galois_8::ReedSolomon;
 
+#[cfg(test)]
+mod tests;
+
 /// Failures of the shard coder.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum ShardError {

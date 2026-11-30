@@ -100,13 +100,23 @@ pub async fn init_storage_disks_with_errors(endpoints: &Endpoints, options: Stor
 
 // initFormatErasure - save Erasure format configuration on all disks.
 pub async fn init_format_erasure(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], layout: &FormatLayout<'_>, sys_dirs: &SysDirs) -> Result<FormatErasureV3> {
+    init_format_with_parity(ctx, storage_disks, layout, sys_dirs, ec_drives_no_config).await
+}
+
+pub(super) async fn init_format_with_parity(
+    ctx: &Ctx,
+    storage_disks: &[Option<Arc<dyn StorageAPI>>],
+    layout: &FormatLayout<'_>,
+    sys_dirs: &SysDirs,
+    parity: fn(usize) -> Result<usize>,
+) -> Result<FormatErasureV3> {
     let FormatLayout { set_count, set_drive_count, deployment_id } = *layout;
     let disks = storage_disks.iter().map(|disk| disk.as_ref().ok_or_else(|| anyhow::Error::from(StorageError::DiskNotFound))).collect::<Result<Vec<_>>>()?;
     if set_drive_count == 0 || disks.len() != set_count * set_drive_count {
         return Err(RequestError::InvalidArgument.into());
     }
     let format = new_format_erasure_v3(set_count, set_drive_count);
-    let want_at_most = ec_drives_no_config(set_drive_count)?;
+    let want_at_most = parity(set_drive_count)?;
 
     let mut formats: Vec<FormatErasureV3> = Vec::with_capacity(disks.len());
     for (set_index, set_disks) in disks.chunks(set_drive_count).enumerate() {
@@ -154,8 +164,8 @@ pub(super) fn host_warnings(set_index: usize, want_at_most: usize, drives: &[(St
 // ecDrivesNoConfig returns the erasure coded drives in a set if no config has been set.
 // It will attempt to read it from env variable and fall back to drives/2.
 pub fn ec_drives_no_config(set_drive_count: usize) -> Result<usize> {
-    let sc = storageclass::lookup_config(&config::KVS::default(), set_drive_count as i32)?;
-    Ok(sc.get_parity_for_sc(storageclass::STANDARD) as usize)
+    storageclass::lookup_config(&config::KVS::default(), set_drive_count as i32)
+        .map(|sc| sc.get_parity_for_sc(storageclass::STANDARD) as usize)
 }
 
 // Initialize a new set of set formats which will be written to all disks.
@@ -180,8 +190,7 @@ pub fn new_heal_format_sets(ref_format: &FormatErasureV3, set_count: usize, set_
                     nf.erasure.distribution_algo = ref_format.erasure.distribution_algo.clone();
                     new_formats[i][j] = Some(nf);
                 }
-            if let Some(format) = &formats[i * set_drive_count + j]
-                && errs[i * set_drive_count + j].is_none()
+            if let (Some(format), None) = (&formats[i * set_drive_count + j], &errs[i * set_drive_count + j])
                     && format.info.endpoint != "" {
                         current_disks_info[i][j] = format.info.clone();
                     }

@@ -72,6 +72,8 @@ pub mod prelude;
 pub mod env;
 pub mod cmd;
 pub(crate) mod support;
+#[cfg(test)]
+mod drive_tests;
 
 // Go-io adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
 

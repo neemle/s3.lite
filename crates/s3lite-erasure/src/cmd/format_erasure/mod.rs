@@ -4,6 +4,10 @@
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod drive_tests;
+#[cfg(test)]
+mod migration_tests;
 
 mod constants;
 mod format_erasure_version_detect_erasure;

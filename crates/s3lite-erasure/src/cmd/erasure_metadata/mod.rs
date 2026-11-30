@@ -7,6 +7,8 @@ mod object_quorum;
 mod obj_props;
 mod meta_target;
 mod meta_writer;
+#[cfg(test)]
+mod tests;
 
 pub use constants::S3LITE_ERASURE_UPGRADED;
 pub use object_quorum::{
