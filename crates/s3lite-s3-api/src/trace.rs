@@ -92,3 +92,6 @@ fn node_name(call: &Call) -> String {
         _ => name,
     }
 }
+
+#[cfg(test)]
+mod tests;

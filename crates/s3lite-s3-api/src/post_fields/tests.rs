@@ -1,0 +1,164 @@
+use super::*;
+use axum::body::Body;
+use bytes::Bytes;
+use http_body_util::BodyExt;
+use std::collections::HashMap;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+const BOUNDARY: &str = "q4boundary";
+
+fn form_request(body: impl Into<Body>) -> hyper::Request<Body> {
+    hyper::Request::builder()
+        .method(http::Method::POST)
+        .uri("/")
+        .header(http::header::CONTENT_TYPE, format!("multipart/form-data; boundary={BOUNDARY}"))
+        .body(body.into())
+        .unwrap()
+}
+
+fn replay_with(fields: &[(&str, &str)]) -> hyper::Request<ReplayBody> {
+    let mut map = HashMap::new();
+    for (name, value) in fields {
+        map.insert(name.to_string(), value.to_string());
+    }
+    let mut req = hyper::Request::new(Body::empty().boxed_unsync());
+    req.extensions_mut().insert(FormFields(map));
+    req
+}
+
+/// A body that fails in the middle: the front must not swallow the error, s3s meets it again when it reads the replay.
+struct Broken;
+
+impl hyper::body::Body for Broken {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Result<hyper::body::Frame<Bytes>, axum::Error>>> {
+        let gone = std::io::Error::other("the client went away");
+        Poll::Ready(Some(Err(axum::Error::new(gone))))
+    }
+}
+
+#[tokio::test]
+async fn the_text_fields_before_the_file_are_captured_and_the_bytes_are_replayed() {
+    let body = format!(
+        "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"key\"\r\n\r\nphotos/cat.png\r\n\
+         --{BOUNDARY}\r\nContent-Disposition: form-data; name=\"Policy\"\r\n\r\n{{\"expiration\":\"2030\"}}\r\n\
+         --{BOUNDARY}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\"\r\nContent-Type: image/png\r\n\r\nhello\r\n\
+         --{BOUNDARY}--\r\n"
+    );
+    let req = capture(form_request(body.clone()), BOUNDARY).await;
+    let form = req.extensions().get::<FormFields>().expect("the fields are parked in the extensions");
+    assert_eq!(form.0.get("key").map(String::as_str), Some("photos/cat.png"));
+    assert_eq!(form.0.get("policy").map(String::as_str), Some("{\"expiration\":\"2030\"}"), "s3s keys the fields by lower-case name");
+    assert!(!form.0.contains_key("Policy"));
+    let replay = req.into_body().collect().await.expect("the replayed body").to_bytes();
+    assert_eq!(replay, Bytes::from(body), "every byte of the form still reaches s3s");
+}
+
+#[tokio::test]
+async fn a_form_that_starts_with_the_file_has_no_text_fields() {
+    let body = format!(
+        "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\"\r\nContent-Type: image/png\r\n\r\nhello\r\n--{BOUNDARY}--\r\n"
+    );
+    let req = capture(form_request(body.clone()), BOUNDARY).await;
+    let form = req.extensions().get::<FormFields>().expect("the fields are parked in the extensions");
+    assert!(form.0.is_empty(), "the file is the last part: nothing after it is a field: {:?}", form.0);
+    assert_eq!(req.into_body().collect().await.expect("the replayed body").to_bytes(), Bytes::from(body));
+}
+
+#[tokio::test]
+async fn a_part_without_a_name_is_skipped_and_the_named_field_after_it_is_kept() {
+    let body = format!(
+        "--{BOUNDARY}\r\nContent-Disposition: form-data\r\n\r\nnobody\r\n\
+         --{BOUNDARY}\r\nContent-Disposition: form-data; name=\"key\"\r\n\r\ncat.png\r\n--{BOUNDARY}--\r\n"
+    );
+    let req = capture(form_request(body.clone()), BOUNDARY).await;
+    let form = req.extensions().get::<FormFields>().expect("the fields are parked in the extensions");
+    assert_eq!(form.0.get("key").map(String::as_str), Some("cat.png"));
+    assert_eq!(form.0.len(), 1);
+    assert_eq!(req.into_body().collect().await.expect("the replayed body").to_bytes(), Bytes::from(body));
+}
+
+#[tokio::test]
+async fn a_field_that_never_ends_is_not_captured_but_its_bytes_are_still_replayed() {
+    let value = "a".repeat(HEAD_LIMIT + 4096);
+    let body = format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"key\"\r\n\r\n{value}");
+    let req = capture(form_request(body.clone()), BOUNDARY).await;
+    let form = req.extensions().get::<FormFields>().expect("the fields are parked in the extensions");
+    assert!(form.0.is_empty(), "the head stops at the limit and the field has no end: {:?}", form.0);
+    assert_eq!(req.into_body().collect().await.expect("the replayed body").to_bytes(), Bytes::from(body), "the limit must not drop bytes");
+}
+
+#[tokio::test]
+async fn a_body_that_fails_before_the_file_part_is_replayed_with_the_same_error() {
+    let req = capture(form_request(Body::new(Broken)), BOUNDARY).await;
+    let form = req.extensions().get::<FormFields>().expect("the fields are parked in the extensions");
+    assert!(form.0.is_empty());
+    let error = req.into_body().collect().await.err().expect("the error reaches s3s again");
+    assert!(format!("{error}").contains("the client went away"), "{error}");
+}
+
+#[test]
+fn only_a_post_form_has_a_boundary() {
+    let post = hyper::Request::builder()
+        .method(http::Method::POST)
+        .header(http::header::CONTENT_TYPE, "multipart/form-data; boundary=x")
+        .body(())
+        .unwrap();
+    assert_eq!(boundary_of(&post).as_deref(), Some("x"));
+
+    let spaced = hyper::Request::builder()
+        .method(http::Method::POST)
+        .header(http::header::CONTENT_TYPE, "MultiPart/Form-Data; boundary=x")
+        .body(())
+        .unwrap();
+    assert_eq!(boundary_of(&spaced).as_deref(), Some("x"), "the type is matched case-insensitively");
+
+    let put = hyper::Request::builder()
+        .method(http::Method::PUT)
+        .header(http::header::CONTENT_TYPE, "multipart/form-data; boundary=x")
+        .body(())
+        .unwrap();
+    assert_eq!(boundary_of(&put), None, "a PUT of an object is not a form");
+
+    let xml = hyper::Request::builder()
+        .method(http::Method::POST)
+        .header(http::header::CONTENT_TYPE, "application/xml")
+        .body(())
+        .unwrap();
+    assert_eq!(boundary_of(&xml), None, "a POST of an XML body is not a form");
+
+    let quiet = hyper::Request::builder().method(http::Method::POST).body(()).unwrap();
+    assert_eq!(boundary_of(&quiet), None, "a request without a content type");
+
+    let raw = http::HeaderValue::from_bytes(b"multipart/form-data; boundary=\xff").unwrap();
+    let not_utf8 = hyper::Request::builder().method(http::Method::POST).header(http::header::CONTENT_TYPE, raw).body(()).unwrap();
+    assert_eq!(boundary_of(&not_utf8), None, "a content type that is not UTF-8");
+
+    let missing = hyper::Request::builder()
+        .method(http::Method::POST)
+        .header(http::header::CONTENT_TYPE, "multipart/form-data")
+        .body(())
+        .unwrap();
+    assert_eq!(boundary_of(&missing), None, "the boundary parameter is missing");
+}
+
+#[test]
+fn a_control_character_of_a_field_is_reported_but_a_tab_is_not() {
+    assert!(has_control_character(&replay_with(&[("policy", "a\u{1}b")])));
+    assert!(has_control_character(&replay_with(&[("key", "line\n")])));
+    assert!(!has_control_character(&replay_with(&[("key", "a\tb"), ("policy", "plain")])));
+    assert!(!has_control_character(&replay_with(&[])));
+    assert!(!has_control_character(&hyper::Request::new(Body::empty().boxed_unsync())), "a request that never reached the form parser");
+}
+
+#[test]
+fn the_head_of_the_form_is_read_up_to_the_header_of_the_file_part() {
+    assert!(!file_part_header_done(b"--b\r\nContent-Disposition: form-data; name=\"key\""));
+    assert!(!file_part_header_done(b"--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\""));
+    assert!(file_part_header_done(b"--b\r\nContent-Disposition: form-data; NAME=\"FILE\"; FileName=\"cat.png\"\r\nContent-Type: image/png\r\n\r\n"));
+    assert_eq!(find(b"multipart", b"part"), Some(5));
+    assert_eq!(find(b"multipart", b"FILENAME="), None);
+}

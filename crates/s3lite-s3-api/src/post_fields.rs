@@ -83,3 +83,6 @@ async fn parse_fields(head: Bytes, boundary: &str) -> HashMap<String, String> {
     }
     fields
 }
+
+#[cfg(test)]
+mod tests;
