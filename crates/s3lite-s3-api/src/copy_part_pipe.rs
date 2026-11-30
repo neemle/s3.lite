@@ -4,8 +4,7 @@ use crate::sure::sure;
 use crate::chain::{index_fn, seal_index, ArcHashRead, Chain, CloseGuard, CloserRead, IndexFn};
 use crate::copy_part::Span;
 use crate::copy_src::SourceReader;
-use crate::errors::from_code;
-use crate::part::{object_key, part_nonce};
+use crate::part::{check_customer_key, object_key, part_nonce};
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{multipart_checksum_type, new_s2_compress_reader, prepare_multipart_checksum_reader, ObjectInfoEncRange};
@@ -13,7 +12,6 @@ use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, etag, hash};
 use s3lite_services::sio;
 use s3lite_types::cmd::{MultipartInfo, ObjectInfo};
-use s3lite_types::reloc::api_errors::ERR_SSE_MULTIPART_ENCRYPTED;
 use s3lite_types::reloc::readers::{new_put_obj_reader, PutObjReader};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use s3s::S3Result;
@@ -51,12 +49,9 @@ impl Stage {
     /// An encrypted upload encrypts its parts with keys derived from the object key; SSE-C parts need the client key again.
     pub(crate) async fn encrypt(&mut self, writer: &Write, ids: (&str, i32), mi: &MultipartInfo, destination: &mut ObjectOptions) -> S3Result<()> {
         let ud = &mi.user_defined;
+        check_customer_key(writer, crypto::SSEC.is_encrypted(ud), false)?;
         if !crypto::is_encrypted(ud).1 {
             return Ok(());
-        }
-        let ssec = crypto::SSEC.is_requested(&writer.head.headers);
-        if (!ssec && crypto::SSEC.is_encrypted(ud)) || (ssec && crypto::S3.is_encrypted(ud)) {
-            return Err(from_code(ERR_SSE_MULTIPART_ENCRYPTED));
         }
         self.key = object_key(writer, ud).await?;
         let stream = self.encryptor(ids);

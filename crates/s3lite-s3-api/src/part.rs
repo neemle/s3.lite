@@ -116,15 +116,15 @@ impl PartJob {
     async fn encrypt(&mut self, pipe: &mut Pipeline) -> S3Result<crypto::ObjectKey> {
         let mut key = crypto::ObjectKey::default();
         let metadata = self.info.user_defined.clone();
+        let customer_encrypted = crypto::SSEC.is_encrypted(&metadata);
+        let raw_replica = self.w.trust.replica && customer_encrypted;
+        check_customer_key(&self.w, customer_encrypted, raw_replica)?;
         if !crypto::is_encrypted(&metadata).1 {
             return Ok(key);
         }
-        if !crypto::SSEC.is_requested(&self.w.head.headers) && crypto::SSEC.is_encrypted(&metadata) && !self.w.trust.replica {
-            return Err(from_code(ERR_SSE_MULTIPART_ENCRYPTED));
-        }
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
         self.opts = put_opts_from_req(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(metadata.clone())).await.map_err(|error| self.w.fail(&error))?;
-        if !self.w.trust.replica || !crypto::SSEC.is_encrypted(&metadata) {
+        if !raw_replica {
             key = self.object_key(&metadata).await?;
             self.wrap_encryptor(pipe, &key)?;
             seal_index(self, &key);
@@ -181,6 +181,15 @@ impl PartJob {
         put_enc::echo(&self.w, &mut oi, key, out);
         oi.e_tag
     }
+}
+
+/// Parts use the encryption mode selected when the multipart upload began.
+pub(crate) fn check_customer_key(writer: &Write, customer_encrypted: bool, raw_replica: bool) -> S3Result<()> {
+    let supplied = crypto::SSEC.is_requested(&writer.head.headers);
+    if supplied != customer_encrypted && !raw_replica {
+        return Err(from_code(ERR_SSE_MULTIPART_ENCRYPTED));
+    }
+    Ok(())
 }
 
 /// Content-MD5 is validated before the body is read; returns the declared MD5 (hex).
@@ -241,3 +250,6 @@ pub(crate) async fn object_key(writer: &Write, metadata: &std::collections::Hash
     key.0[..n].copy_from_slice(&raw[..n]);
     Ok(key)
 }
+
+#[cfg(test)]
+mod customer_key_tests;
