@@ -176,3 +176,27 @@ async fn the_job_record_of_a_forgotten_job_is_removed_from_the_meta_volume() {
     assert_eq!(deleted[0].0, store.sys_dirs().meta(), "the removal happens in the meta volume");
     assert!(deleted[0].1.ends_with("/job-1"), "the object removed is the job record of the forgotten job");
 }
+
+#[tokio::test]
+async fn a_report_the_walk_cannot_name_ends_the_startup_load_with_that_failure() {
+    let store = Arc::new(BatchObjects::default());
+    *store.walk_item_error.lock().unwrap() = true;
+
+    let metrics = BatchJobMetrics::default();
+    let error = metrics.init(&Ctx::background(), &*store).await.expect_err("one key of the reports could not be listed");
+    assert_eq!(error.to_string(), "a drive is down", "the failure of the listing is handed back as the reason the metrics did not load");
+}
+
+#[tokio::test]
+async fn a_report_that_cannot_be_read_is_left_out_of_the_metrics_without_failing_the_load() {
+    let store = Arc::new(BatchObjects::default());
+    let (_, info) = finished_job();
+    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    *store.listed.lock().unwrap() = vec![ObjectInfo { name: path.clone(), ..Default::default() }];
+    store.bad_reads.lock().unwrap().insert(path.clone());
+
+    let metrics = BatchJobMetrics::default();
+    metrics.init(&Ctx::background(), &*store).await.expect("a report that cannot be read is not a failed startup");
+    assert!(metrics.report("").jobs.is_empty(), "nothing is remembered for a report the store would not open");
+    assert_eq!(store.reads.lock().unwrap().as_slice(), [path], "the report was opened once before it was given up on");
+}

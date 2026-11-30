@@ -464,3 +464,42 @@ fn every_part_of_a_replicate_job_marshaled_on_its_own_reads_back() {
     assert_eq!((filter.tags[0].key.as_str(), filter.tags[0].value.as_str()), ("name", "pick*"), "a tag the filter selects on is kept with it");
     assert_eq!((filter.metadata[0].key.as_str(), filter.metadata[0].value.as_str()), ("content-type", "image/*"), "a metadata entry the filter selects on is kept with it");
 }
+
+// --- a rule record written on its own, the way a job record writes its rules ---
+
+#[test]
+fn an_expire_rule_marshaled_on_its_own_reads_back_with_every_filter() {
+    let rule = BatchJobExpireFilter {
+        older_than: xtime::Duration(Duration::from_secs(30 * 24 * 3_600)),
+        created_before: Some(Timestamp::from_secs_nanos(1_700_000_000, 0)),
+        tags: vec![BatchJobKV { key: "archive".to_string(), value: "yes".to_string(), ..Default::default() }],
+        metadata: vec![BatchJobKV { key: "content-type".to_string(), value: "text/plain".to_string(), ..Default::default() }],
+        size: serde_json::from_str(r#"{"greaterThan":"1000B","lessThan":"5000B"}"#).expect("a size window of a rule"),
+        type_: "object".to_string(),
+        name: "small-texts".to_string(),
+        purge: BatchJobExpirePurge { retain_versions: 2, ..Default::default() },
+        ..Default::default()
+    };
+
+    let bytes = rule.marshal_msg(Vec::new()).expect("a rule record encodes without failing");
+    let mut read = BatchJobExpireFilter::default();
+    assert!(read.unmarshal_msg(&bytes).expect("the record is complete").is_empty(), "the whole record was consumed");
+    assert_eq!(read.older_than.0, Duration::from_secs(30 * 24 * 3_600), "the age a version must reach is kept");
+    assert_eq!(read.created_before, Some(Timestamp::from_secs_nanos(1_700_000_000, 0)), "the cut-off date is kept");
+    assert_eq!(read.tags.len(), 1);
+    assert_eq!(read.tags[0].key, "archive");
+    assert_eq!(read.metadata[0].value, "text/plain");
+    assert!(read.size.in_range(2_000) && !read.size.in_range(10) && !read.size.in_range(9_000), "the size window of the rule reads back");
+    assert_eq!((read.type_.as_str(), read.name.as_str()), ("object", "small-texts"), "the kind and the name of the rule are kept");
+    assert_eq!(read.purge.retain_versions, 2, "the rule keeps how many versions it leaves");
+}
+
+#[test]
+fn a_purge_rule_marshaled_on_its_own_keeps_the_versions_it_retains() {
+    let purge = BatchJobExpirePurge { retain_versions: 3, ..Default::default() };
+
+    let bytes = purge.marshal_msg(Vec::new()).expect("a purge record encodes without failing");
+    let mut read = BatchJobExpirePurge::default();
+    assert!(read.unmarshal_msg(&bytes).expect("the record is complete").is_empty(), "the whole record was consumed");
+    assert_eq!(read.retain_versions, 3, "the number of versions a purge leaves behind is the whole content of the record");
+}

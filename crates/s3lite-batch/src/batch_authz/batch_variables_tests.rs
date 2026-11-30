@@ -64,3 +64,59 @@ fn the_claims_of_a_verified_token_are_always_supplied() {
     let data = br#"{"StringEquals":{"ldap:username":["${ldap:username}"]}}"#;
     assert!(!batch_conditions_need_variables(data, &HashMap::new()), "a claim of the submitter token is there without the job supplying it");
 }
+
+// --- which statements a batch job has to look at at all ---
+
+fn statement_of(statement: &str) -> policy::Statement {
+    let document = format!(r#"{{"Version":"2012-10-17","Statement":[{statement}]}}"#);
+    policy::Policy::unmarshal_json(document.as_bytes()).expect("a policy document of one statement").statements.into_iter().next().expect("the document has one statement")
+}
+
+fn object_args() -> policy::Args {
+    policy::Args { bucket_name: "photos".to_string(), object_name: "a.jpg".to_string(), ..Default::default() }
+}
+
+#[test]
+fn a_statement_of_s3_tables_actions_is_never_ruled_out_by_its_resource() {
+    let statement = statement_of(r#"{"Effect":"Allow","Action":["s3tables:*"],"Resource":["arn:aws:s3:::contracts/*"]}"#);
+    assert!(batch_statement_may_apply(&statement, &object_args()), "the evaluator can translate a tables action onto the S3 data action, so the job may not skip the statement");
+}
+
+#[test]
+fn a_statement_about_a_resource_of_another_kind_is_not_matched_against_the_bucket() {
+    let statement = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:minio:kms:::photos/a.jpg"]}"#);
+    assert!(batch_statement_may_apply(&statement, &object_args()), "a key resource is not a bucket path, so the statement stays a candidate for the decision");
+}
+
+#[test]
+fn a_statement_of_the_same_bucket_applies_and_one_of_another_bucket_does_not() {
+    let covering = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"]}"#);
+    assert!(batch_statement_may_apply(&covering, &object_args()), "the object of the job is inside the resource of the statement");
+
+    let other = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::contracts/*"]}"#);
+    assert!(!batch_statement_may_apply(&other, &object_args()), "a statement about another bucket cannot say anything about this object");
+}
+
+#[test]
+fn a_request_without_an_object_is_matched_against_both_forms_of_the_bucket() {
+    let bucket_only = policy::Args { bucket_name: "photos".to_string(), ..Default::default() };
+
+    let bucket = statement_of(r#"{"Effect":"Allow","Action":["s3:GetBucketLocation"],"Resource":["arn:aws:s3:::photos"]}"#);
+    assert!(batch_statement_may_apply(&bucket, &bucket_only), "the bare bucket is one of the forms a bucket request takes");
+
+    let prefixed = statement_of(r#"{"Effect":"Allow","Action":["s3:GetBucketLocation"],"Resource":["arn:aws:s3:::photos/*"]}"#);
+    assert!(batch_statement_may_apply(&prefixed, &bucket_only), "the bucket with a slash is the other form");
+
+    let nested = policy::Args { bucket_name: "photos".to_string(), object_name: "/deep/a.jpg".to_string(), ..Default::default() };
+    let objects = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/deep/*"]}"#);
+    assert!(batch_statement_may_apply(&objects, &nested), "a leading slash of the object does not double up in the target");
+}
+
+#[test]
+fn a_statement_that_excludes_the_object_in_its_not_resource_does_not_apply() {
+    let excluded = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"],"NotResource":["arn:aws:s3:::photos/a.jpg"]}"#);
+    assert!(!batch_statement_may_apply(&excluded, &object_args()), "the object the statement carves out is not covered by it");
+
+    let elsewhere = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"],"NotResource":["arn:aws:s3:::photos/private/*"]}"#);
+    assert!(batch_statement_may_apply(&elsewhere, &object_args()), "an exclusion of other objects leaves this one to the statement");
+}

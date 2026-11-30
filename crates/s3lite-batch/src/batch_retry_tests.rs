@@ -299,3 +299,264 @@ async fn a_paused_job_whose_state_cannot_be_saved_is_still_an_outage() {
     assert!(error.to_string().contains("metadata write failed"), "the reason the state could not be written is part of the answer: {error}");
     assert_eq!(info.paused_reason, "IAM is not initialized: the store is not ready", "the in-memory state is paused even though it was not written");
 }
+// --- the fence of a record that no longer holds a request ---
+
+#[test]
+fn a_terminated_record_fences_a_second_request_for_the_same_job() {
+    let pool = pool();
+    let first = request("job-1");
+    admit(&pool, &first, "running");
+    pool.finish_job(&first, None);
+
+    let owners = pool.jmu.lock();
+    assert_eq!(owners.job_owners["job-1"].state, "terminal", "the startup scan has not returned, so the record stays");
+    assert!(owners.job_owners["job-1"].req.is_none(), "the record holds no request any more: it is a fence, not a job");
+    drop(owners);
+
+    let again = request("job-1");
+    assert!(!pool.begin_job(&again), "a request that was never queued cannot restart the job the fence holds");
+
+    pool.finish_job(&again, None);
+    assert_eq!(pool.jmu.lock().job_owners["job-1"].state, "terminal", "the refused request does not replace the fence it was refused by");
+}
+
+#[test]
+fn a_queued_job_that_never_started_cannot_be_finished() {
+    let pool = pool();
+    let job = request("job-1");
+    admit(&pool, &job, "queued");
+
+    pool.finish_job(&job, None);
+
+    let owners = pool.jmu.lock();
+    assert_eq!(owners.job_owners["job-1"].state, "queued", "only a running job can finish: this one still waits for its worker");
+    assert!(owners.job_owners["job-1"].req.is_some(), "the queued request still owns the job");
+}
+
+// --- whether the credential of a StartBatchJob request may start a job at all ---
+
+use crate::tests::{TestBatchPolicies, TestIam, state_with_batch_authz};
+use ::http::{HeaderMap, Method, Uri};
+use s3lite_types::reloc::iam::UserIdentity;
+
+const ROOT_KEY: &str = "root-account";
+const ROOT_SECRET: &str = "root-secret";
+
+// The refusal of a request that was not accepted. The accepted answer carries the
+// object layer, which has no Debug, so expect_err cannot be used on it.
+fn refused<T>(answer: std::result::Result<T, APIError>, why: &str) -> APIError {
+    match answer {
+        Ok(_) => panic!("{}: the request was accepted instead", why),
+        Err(answer) => answer,
+    }
+}
+
+// The head of the admin request that asked for the job, as the handler saw it.
+fn start_head() -> ReqHead {
+    ReqHead::new(&Method::POST, &"/minio/admin/v3/batch/start".parse::<Uri>().unwrap(), &HeaderMap::new(), "127.0.0.1:1", false)
+}
+
+fn account(access_key: &str, secret: &str) -> auth::Credentials {
+    auth::Credentials { access_key: access_key.to_string(), secret_key: secret.to_string(), ..Default::default() }
+}
+
+fn policy_of(document: &str) -> policy::Policy {
+    policy::Policy::unmarshal_json(document.as_bytes()).expect("a valid policy document")
+}
+
+// The identity store behind a submitter that the cache still knows: `store_unreachable`
+// is the live store failing, `decisions_ready` whether IAM may decide at all right now.
+fn store_holding(access_key: &str, identity: UserIdentity, store_unreachable: bool, decisions_ready: bool) -> TestIam {
+    TestIam { identities: parking_lot::RwLock::new(std::collections::HashMap::from([(access_key.to_string(), identity)])), store_unreachable, decisions_ready }
+}
+
+// A process state whose IAM has loaded, holds `access_key`, and maps `mapped` onto it.
+fn state_holding(access_key: &str, identity: UserIdentity, mapped: Option<policy::Policy>) -> &'static AppState {
+    let app = state_with_batch_authz(TestIam::holding(access_key, identity), TestBatchPolicies { mapped, ..Default::default() });
+    let mut root = app.iam.active_cred.write();
+    root.access_key = ROOT_KEY.to_string();
+    root.secret_key = ROOT_SECRET.to_string();
+    app
+}
+
+#[tokio::test]
+async fn a_submitter_whose_policy_allows_starting_jobs_starts_one() {
+    let cred = account("worker-key", "worker-secret");
+    let app = state_holding("worker-key", UserIdentity { credentials: cred.clone(), ..Default::default() }, Some(policy_of(r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["admin:StartBatchJob"]}]}"#)));
+
+    authorize_batch_start(app, &Ctx::background(), &start_head(), &cred, false).await.expect("the policy mapped onto the submitter allows the start");
+}
+
+#[tokio::test]
+async fn a_submitter_with_nothing_allowing_it_cannot_start_a_job() {
+    let cred = account("worker-key", "worker-secret");
+    let app = state_holding("worker-key", UserIdentity { credentials: cred.clone(), ..Default::default() }, None);
+
+    let error = authorize_batch_start(app, &Ctx::background(), &start_head(), &cred, false).await.expect_err("no policy of this account allows it to start a batch job");
+    assert!(is_batch_job_authz_error(&error), "a missing allowance is a decision, not a failure: {error}");
+    assert_eq!(error.to_string(), "the batch job submitter is not allowed admin:StartBatchJob", "the refusal names the action the job was refused");
+}
+
+#[tokio::test]
+async fn an_explicit_deny_refuses_the_start_next_to_an_allow() {
+    let cred = account("worker-key", "worker-secret");
+    let app = state_holding(
+        "worker-key",
+        UserIdentity { credentials: cred.clone(), ..Default::default() },
+        Some(policy_of(r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["admin:StartBatchJob"]},{"Effect":"Deny","Action":["admin:StartBatchJob"]}]}"#)),
+    );
+
+    let error = authorize_batch_start(app, &Ctx::background(), &start_head(), &cred, false).await.expect_err("an explicit Deny wins over the Allow in the same policy");
+    assert!(is_batch_job_authz_error(&error), "the account was told no: {error}");
+}
+
+#[tokio::test]
+async fn the_account_itself_starts_a_job_without_any_policy() {
+    let app = state_holding("unused", UserIdentity { credentials: account("unused", "unused-secret"), ..Default::default() }, None);
+    let root = auth::Credentials { access_key: ROOT_KEY.to_string(), secret_key: ROOT_SECRET.to_string(), ..Default::default() };
+
+    authorize_batch_start(app, &Ctx::background(), &start_head(), &root, true).await.expect("the owner of the account needs no mapped policy to start a job");
+}
+
+#[tokio::test]
+async fn no_job_is_started_while_the_identity_store_is_still_loading() {
+    let cred = account("worker-key", "worker-secret");
+    let app = state_with_batch_authz(store_holding("worker-key", UserIdentity { credentials: cred.clone(), ..Default::default() }, false, false), TestBatchPolicies::default());
+
+    let error = authorize_batch_start(app, &Ctx::background(), &start_head(), &cred, false).await.expect_err("IAM is not answering for the submitter");
+    assert!(is_batch_job_unavailable(&error), "a store that has not loaded is an outage, not a denial: {error}");
+    assert!(!is_batch_job_authz_error(&error), "nothing has been decided about this credential");
+}
+
+#[tokio::test]
+async fn a_submitter_the_store_cannot_reach_waits_for_a_later_start() {
+    let cred = account("worker-key", "worker-secret");
+    let app = state_with_batch_authz(store_holding("worker-key", UserIdentity { credentials: cred.clone(), ..Default::default() }, true, true), TestBatchPolicies::default());
+
+    let error = authorize_batch_start(app, &Ctx::background(), &start_head(), &cred, false).await.expect_err("the store is not answering");
+    assert!(is_batch_job_unavailable(&error), "the request is retried while the store is down: {error}");
+    assert!(error.to_string().contains("the identity store is not reachable"), "the outage of the store is the reason given: {error}");
+}
+
+// --- the admin request that asks for a batch job to start ---
+
+use crate::tests::TestNotify;
+use ::http::HeaderValue;
+use sha2::Digest as _;
+use s3lite_ports::cmd::object_api_interface::BucketOptions;
+
+const BATCH_START_PATH: &str = "/minio/admin/v3/batch/start";
+
+// The head of a StartBatchJob request signed by `access_key` for the admin surface, as the HTTP layer hands it to the handler.
+fn signed_start_head(access_key: &str, secret: &str) -> ReqHead {
+    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+    let day = stamp[..8].to_string();
+    let amz_date = s3s_sigv4::AmzDate::parse(&stamp).expect("a timestamp of the right shape");
+    let hash = hex::encode(sha2::Sha256::digest(b""));
+    let canonical = format!("POST\n{BATCH_START_PATH}\n\nhost:example.test\nx-amz-date:{stamp}\n\nhost;x-amz-date\n{hash}");
+    let string_to_sign = s3s_sigv4::create_string_to_sign(&canonical, &amz_date, "us-east-1", "s3");
+    let signature = s3s_sigv4::calculate_signature(&string_to_sign, secret, &amz_date, "us-east-1", "s3");
+    let authorization = format!("AWS4-HMAC-SHA256 Credential={access_key}/{day}/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature={signature}");
+
+    let mut headers = HeaderMap::new();
+    for (name, value) in [("host", "example.test".to_string()), ("x-amz-date", stamp), ("x-amz-content-sha256", hash), ("authorization", authorization)] {
+        headers.insert(::http::header::HeaderName::from_bytes(name.as_bytes()).expect("a legal header name"), HeaderValue::from_str(&value).expect("a legal header value"));
+    }
+    ReqHead::new(&Method::POST, &BATCH_START_PATH.parse::<Uri>().unwrap(), &headers, "127.0.0.1:1", false)
+}
+
+// A process state ready to accept a batch job: an object layer over `store`, a notification hub, and a loaded IAM.
+fn state_ready_to_start(store: Arc<BatchObjects>, iam: TestIam, policies: TestBatchPolicies) -> &'static AppState {
+    let app = state_with_batch_authz(iam, policies);
+    {
+        let mut root = app.iam.active_cred.write();
+        root.access_key = ROOT_KEY.to_string();
+        root.secret_key = ROOT_SECRET.to_string();
+    }
+    app.infra.objects.svc_set(Some(store));
+    app.notify.notification_sys.svc_set(Some(Arc::new(TestNotify)));
+    app
+}
+
+fn store_with(versions: bool, buckets: &[&str]) -> Arc<BatchObjects> {
+    let store = Arc::new(BatchObjects { local_versioning: std::sync::Mutex::new(versions), ..Default::default() });
+    for bucket in buckets {
+        store.buckets.lock().unwrap().insert(bucket.to_string());
+    }
+    store
+}
+
+#[tokio::test]
+async fn a_batch_job_is_refused_before_the_server_has_an_object_layer() {
+    let app = state_with_batch_authz(TestIam::empty_and_ready(), TestBatchPolicies::default());
+
+    let answer = refused(validate_batch_job_admin_req(app, &Ctx::background(), &start_head()).await, "nothing can run a job yet");
+    assert_eq!(answer.code, "XMinioServerNotInitialized", "the server says what is missing rather than pretending the caller is wrong");
+    assert_eq!(answer.http_status_code, http_status(::http::StatusCode::SERVICE_UNAVAILABLE));
+}
+
+#[tokio::test]
+async fn a_batch_job_is_refused_while_the_cluster_hub_is_missing() {
+    let app = state_ready_to_start(store_with(false, &[]), TestIam::empty_and_ready(), TestBatchPolicies::default());
+    app.notify.notification_sys.svc_set(None);
+
+    let answer = refused(validate_batch_job_admin_req(app, &Ctx::background(), &start_head()).await, "a job reports its progress through the hub, so it cannot start without one");
+    assert_eq!(answer.code, "XMinioServerNotInitialized");
+}
+
+#[tokio::test]
+async fn a_batch_job_is_refused_while_the_identity_store_is_still_loading() {
+    let app = state_ready_to_start(store_with(false, &[]), TestIam::empty_and_ready(), TestBatchPolicies::default());
+    app.iam.iam_sys.svc_set(Some(Arc::new(TestIam { decisions_ready: false, ..Default::default() })));
+
+    let answer = refused(validate_batch_job_admin_req(app, &Ctx::background(), &start_head()).await, "no decision about a submitter is possible yet");
+    assert_eq!(answer.code, "XMinioServerNotInitialized", "the same answer as for any other missing dependency");
+}
+
+#[tokio::test]
+async fn an_unsigned_request_to_start_a_batch_job_is_answered_access_denied() {
+    let app = state_ready_to_start(store_with(false, &[]), TestIam::empty_and_ready(), TestBatchPolicies::default());
+
+    let answer = refused(validate_batch_job_admin_req(app, &Ctx::background(), &start_head()).await, "an anonymous request cannot start a job");
+    assert_eq!(answer.code, "AccessDenied");
+}
+
+#[tokio::test]
+async fn a_signed_request_starts_a_job_as_its_caller_and_hands_over_the_object_layer() {
+    let cred = account("worker-key", "worker-secret");
+    let app = state_ready_to_start(
+        store_with(false, &["photos"]),
+        TestIam::holding("worker-key", UserIdentity { credentials: cred, ..Default::default() }),
+        TestBatchPolicies { mapped: Some(policy_of(r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["admin:StartBatchJob"]}]}"#)), ..Default::default() },
+    );
+
+    let Ok((api, authenticated)) = validate_batch_job_admin_req(app, &Ctx::background(), &signed_start_head("worker-key", "worker-secret")).await else { panic!("the signature and the policy of the caller both hold") };
+    assert_eq!(authenticated.access_key, "worker-key", "the job runs as the credential that signed the request");
+    api.get_bucket_info(&Ctx::background(), "photos", BucketOptions::default()).await.expect("the handler works on the object layer of this server");
+    assert!(api.get_bucket_info(&Ctx::background(), "absent", BucketOptions::default()).await.is_err(), "and it is that layer that knows which buckets exist");
+}
+
+#[tokio::test]
+async fn a_signed_caller_without_the_right_to_start_a_job_is_answered_access_denied() {
+    let cred = account("worker-key", "worker-secret");
+    let app = state_ready_to_start(store_with(false, &[]), TestIam::holding("worker-key", UserIdentity { credentials: cred, ..Default::default() }), TestBatchPolicies::default());
+
+    let answer = refused(validate_batch_job_admin_req(app, &Ctx::background(), &signed_start_head("worker-key", "worker-secret")).await, "the policy of the caller does not allow the start");
+    assert_eq!(answer.code, "AccessDenied", "a decision is final: the client is not asked to retry");
+    assert!(answer.description.contains("admin:StartBatchJob"), "the refusal says what the caller may not do: {}", answer.description);
+}
+
+#[tokio::test]
+async fn a_policy_the_store_cannot_answer_with_is_answered_service_unavailable() {
+    let cred = account("worker-key", "worker-secret");
+    let app = state_ready_to_start(
+        store_with(false, &[]),
+        TestIam::holding("worker-key", UserIdentity { credentials: cred, ..Default::default() }),
+        TestBatchPolicies { failure: Some("the policy store is not reachable".to_string()), ..Default::default() },
+    );
+
+    let answer = refused(validate_batch_job_admin_req(app, &Ctx::background(), &signed_start_head("worker-key", "worker-secret")).await, "nothing was decided about this caller");
+    assert_eq!(answer.code, "ServiceUnavailable", "an outage is not turned into a denial: {}", answer.description);
+    assert_eq!(answer.http_status_code, http_status(::http::StatusCode::SERVICE_UNAVAILABLE));
+    assert!(answer.description.contains("the policy store is not reachable"), "the caller is told what broke: {}", answer.description);
+}

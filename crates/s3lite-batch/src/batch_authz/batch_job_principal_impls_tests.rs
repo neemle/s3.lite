@@ -2,6 +2,7 @@
 #![warn(unused_must_use)]
 
 use super::*;
+use anyhow::anyhow;
 use crate::batch_authz::constants::BATCH_SUBMITTER_USER;
 use crate::pkg::policy::condition;
 use s3lite_ctx::Ctx;
@@ -362,4 +363,58 @@ fn a_tag_set_the_parser_refuses_carries_no_tag_condition_for_the_job() {
 
     assert!(!values.contains_key(&path_join(&["ExistingObjectTag", "k1"])), "a tag set that repeats a key is not read as tags: the job carries no tag value rather than an arbitrary one");
     assert_eq!(values.get("username"), Some(&vec!["worker-key".to_string()]), "the identity values of the job are unaffected by the unreadable tags");
+}
+
+// The arguments of one action of a job, as the job builds them for a decision.
+fn start_args() -> policy::Args {
+    policy::Args {
+        account_name: "worker-key".to_string(),
+        groups: vec!["readers".to_string()],
+        action: policy::GET_OBJECT_ACTION,
+        bucket_name: "photos".to_string(),
+        object_name: "a.jpg".to_string(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn an_authorization_plugin_that_allows_the_action_lets_the_job_do_it() {
+    let policies = Arc::new(TestBatchPolicies { mapped: Some(deny_get()), ..Default::default() });
+    let app = state_with_policies(TestIam::empty_and_ready(), policies.clone());
+
+    user_principal(app).authorize_args_with_plugin(start_args(), Some(&get_request()), Some(std::future::ready(Ok(true)))).await
+        .expect("the plugin answers for the account, so its allow is the decision");
+    assert_eq!(*policies.asked.read(), vec![("s3:GetObject".to_string(), false, false)], "with a plugin the mapped policies are not asked for and no snapshot stands behind them");
+}
+
+#[tokio::test]
+async fn an_authorization_plugin_that_denies_the_action_refuses_the_job() {
+    let app = state(TestBatchPolicies { mapped: Some(allow_get()), ..Default::default() });
+
+    let error = user_principal(app).authorize_args_with_plugin(start_args(), Some(&get_request()), Some(std::future::ready(Ok(false)))).await.unwrap_err();
+    assert!(is_batch_job_authz_error(&error), "a refusal from the plugin is a decision, not a failure: {error}");
+    assert_eq!(error.to_string(), "the batch job submitter is not allowed s3:GetObject on photos/a.jpg", "the job is refused for the action it asked, whatever its own policy says");
+}
+
+#[tokio::test]
+async fn an_authorization_plugin_that_fails_leaves_the_job_for_a_later_start() {
+    let app = state(TestBatchPolicies { mapped: Some(allow_get()), ..Default::default() });
+
+    let error = user_principal(app).authorize_args_with_plugin(start_args(), Some(&get_request()), Some(std::future::ready(Err(anyhow!("the policy service is down"))))).await.unwrap_err();
+    assert!(is_batch_job_unavailable(&error), "a plugin that did not answer is neither an allow nor a denial: {error}");
+    assert_eq!(error.to_string(), "authorization plugin: the policy service is down", "the job names the dependency that failed, so a retry can be decided on it");
+}
+
+#[tokio::test]
+async fn the_session_policy_of_the_submitter_limits_the_job_even_when_the_plugin_allows() {
+    let narrowed = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::photos"]}]}"#;
+    let claims = HashMap::from([(crate::SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::Value::String(narrowed.to_string()))]);
+    let app = state(TestBatchPolicies::default());
+    let principal = BatchJobPrincipal { temp: true, claims: claims.clone(), ..user_principal(app) };
+    let mut args = start_args();
+    args.claims = claims;
+
+    let error = principal.authorize_args_with_plugin(args, Some(&get_request()), Some(std::future::ready(Ok(true)))).await.unwrap_err();
+    assert!(is_batch_job_authz_error(&error), "the session policy refuses on its own: {error}");
+    assert_eq!(error.to_string(), "the batch job submitter is not allowed s3:GetObject on photos/a.jpg", "a plugin cannot grant past what the credential of the submitter carries");
 }
