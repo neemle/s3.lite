@@ -16,6 +16,7 @@ mod group_workflows;
 mod read_failures;
 mod revocation_cleanup;
 mod listing_boundaries;
+mod store_refusals;
 
 type KeyValues = BTreeMap<Vec<u8>, Vec<u8>>;
 
