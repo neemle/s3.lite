@@ -60,14 +60,6 @@ impl TestIam {
         TestIam { store_unreachable: true, decisions_ready: true, ..Default::default() }
     }
 
-    pub(crate) fn insert(&self, access_key: &str, identity: UserIdentity) {
-        self.identities.write().insert(access_key.to_string(), identity);
-    }
-
-    pub(crate) fn remove(&self, access_key: &str) {
-        self.identities.write().remove(access_key);
-    }
-
     fn cached(&self, access_key: &str) -> (UserIdentity, bool) {
         match self.identities.read().get(access_key) {
             Some(identity) => (identity.clone(), !identity.deleted),

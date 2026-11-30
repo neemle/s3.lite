@@ -55,3 +55,56 @@ async fn a_purge_that_holds_no_versions_needs_no_authorization() {
 
     check(Vec::new()).await.expect("there is no version to ask about");
 }
+use crate::AppState;
+
+// The authorizer of the deletes of one key, for a submitter the job evaluates against the policy port of the process state.
+fn state(policies: crate::tests::TestBatchPolicies) -> &'static AppState {
+    crate::tests::state_with_policies(crate::tests::TestIam::empty_and_ready(), Arc::new(policies))
+}
+
+fn authorizer_as(app: &'static AppState, owner: bool) -> ExpireAuthorizer {
+    ExpireAuthorizer {
+        expire: Arc::new(BatchJobExpire { bucket: "photos".to_string(), ..Default::default() }),
+        principal: BatchJobPrincipal { auth: Some(crate::AuthCtx::of(app)), ctx: Some(Ctx::background()), access_key: "worker-key".to_string(), parent_user: "worker-key".to_string(), owner, ..Default::default() },
+        ctx: Ctx::background(),
+        name: "a.jpg".to_string(),
+    }
+}
+
+#[tokio::test]
+async fn a_version_the_submitter_may_delete_is_authorised_for_every_action_of_the_delete() {
+    let app = state(crate::tests::TestBatchPolicies::default());
+    let check = authorizer_as(app, true).into_delete_check("v-1".to_string());
+
+    check(ObjectInfo::default(), None).await.expect("the account itself may expire any version of the key");
+}
+
+#[tokio::test]
+async fn a_version_the_submitter_is_not_allowed_to_delete_is_refused() {
+    let app = state(crate::tests::TestBatchPolicies::default());
+    let check = authorizer_as(app, false).into_delete_check("v-1".to_string());
+
+    let error = check(ObjectInfo::default(), None).await.expect_err("a submitter with no policy for the delete cannot expire the version");
+    assert!(crate::is_batch_job_authz_error(&error), "a refusal of the submitter is a decision about the job, not an outage");
+    assert_eq!(error.to_string(), "the batch job submitter is not allowed s3:GetObject on photos/a.jpg (versionId v-1)", "the delete is refused for the first of the four actions it needs");
+}
+
+#[tokio::test]
+async fn a_delete_marker_that_reads_as_not_allowed_is_still_authorised_before_it_is_dropped() {
+    let app = state(crate::tests::TestBatchPolicies::default());
+    let not_allowed = || Error::new(MethodNotAllowed { bucket: "photos".into(), object: "a.jpg".into(), ..Default::default() });
+    let check = authorizer_as(app, true).into_delete_check("v-1".to_string());
+
+    check(marker(), Some(not_allowed())).await.expect("a delete marker is a version the expire job removes");
+}
+
+#[tokio::test]
+async fn a_purge_is_authorised_for_every_version_it_holds() {
+    let app = state(crate::tests::TestBatchPolicies::default());
+    let versions = vec![ObjectInfo { version_id: "v-1".to_string(), ..Default::default() }, ObjectInfo { version_id: "v-2".to_string(), user_tags: "class=secret".to_string(), ..Default::default() }];
+
+    authorizer_as(app, true).into_purge_check()(versions.clone()).await.expect("the account itself may purge the versions of the key");
+
+    let error = authorizer_as(app, false).into_purge_check()(versions).await.expect_err("a submitter with no policy cannot purge the current version either");
+    assert_eq!(error.to_string(), "the batch job submitter is not allowed s3:GetObject on photos/a.jpg (versionId v-1)", "the purge stops at the first version it may not delete");
+}

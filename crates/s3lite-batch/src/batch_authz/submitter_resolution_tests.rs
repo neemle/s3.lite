@@ -351,3 +351,21 @@ async fn the_pointer_shapes_of_a_submitter_resolve_the_same_principal() {
     };
     assert_eq!(reason(&error), (*ERR_BATCH_JOB_RESUBMIT).to_string(), "a nil pointer is the same job without a submitter");
 }
+#[tokio::test]
+async fn every_pointer_shape_authorizes_the_requests_of_the_job() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let allow = policy::Policy::unmarshal_json(br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"]}]}"#).expect("a valid policy document");
+    let app = state_with_batch_authz(TestIam::holding("worker-key", record(&cred)), TestBatchPolicies { mapped: Some(allow), ..Default::default() });
+    let submitter = bound(app, &cred);
+    let auth = AuthCtx::of(app);
+    let ctx = Ctx::background();
+    let requests = [BatchAuthzRequest { action: policy::GET_OBJECT_ACTION, bucket: "photos".to_string(), object: "a.jpg".to_string(), ..Default::default() }];
+
+    submitter.authorize(auth.clone(), &ctx, &requests).await.expect("the job record that holds the submitter by value");
+    let shared = Arc::new(submitter.clone());
+    shared.authorize(auth.clone(), &ctx, &requests).await.expect("the same record behind a shared pointer");
+    Some(shared).authorize(auth.clone(), &ctx, &requests).await.expect("an optional shared pointer");
+    let missing: Option<Arc<BatchJobSubmitter>> = None;
+    let error = missing.authorize(auth, &ctx, &requests).await.unwrap_err();
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_RESUBMIT).to_string(), "a nil pointer authorizes nothing, as the job that records no submitter");
+}
