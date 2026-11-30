@@ -7,7 +7,7 @@ use crate::internal::http as xhttp;
 use futures::FutureExt;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::s3_client::pkg::tags;
-use crate::erasure_object::info_version::{count_online_disks, read_all_xl, should_check_for_dangling};
+use crate::erasure_object::info_version::{count_online_disks, object_metadata_quorums, read_all_xl, should_check_for_dangling};
 use crate::erasure_object::delete_version::absent_error;
 use crate::erasure_object::dangling_evidence::DanglingEvidence;
 use crate::erasure_object::disk_set::DiskSet;
@@ -42,7 +42,7 @@ impl ErasureObjects {
         } else {
             read_all_file_info(&GLOBAL_CONTEXT, &disks, &VersionSource { origbucket: "", bucket, object, version_id: &options.version_id, read_data: false, healing: false }).await
         };
-        let read_quorum = match object_quorum_from_meta(&GLOBAL_CONTEXT, &meta_arr, &mut errs, self.default_parity_count as i64) {
+        let read_quorum = match object_metadata_quorums(&meta_arr, &mut errs, self.default_parity_count as i64) {
             Ok((read_quorum, _)) => read_quorum,
             Err(error) => {
                 let dangling = should_check_for_dangling(&error, &errs, bucket, self.sys()) && self.delete_if_dangling(bucket, object, DanglingEvidence { meta_arr: &meta_arr, errs: &errs, data_errs_by_part: None }, options).await.is_ok();
