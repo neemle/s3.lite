@@ -62,3 +62,21 @@ async fn a_failed_expiration_outside_a_scan_leaves_the_record_for_the_next_one()
     storage.load_iam_config(&ctx, &mut stored, &path).await.unwrap();
     assert!(!stored.deleted, "a load without a scan state keeps the expired record instead of failing anything");
 }
+
+// A tombstone written by a revocation carries no expiry date: nothing here may
+// reclaim it, so the record a peer still asks for stays where it is.
+#[tokio::test]
+async fn a_deleted_sts_tombstone_without_an_expiry_date_is_left_where_it_is() {
+    let (store, objects) = local_objects();
+    let ctx = with_iam_expiration_cleanup(&Ctx::background());
+    let path = get_user_identity_path("revoked-token", STS_USER);
+    objects.insert(&path, marshal_iam_any(&UserIdentity { version: 1, deleted: true, ..Default::default() }).unwrap(), Timestamp::now());
+
+    let (loaded, error) = store.load_user_identity(&ctx, "revoked-token", STS_USER).await;
+    assert!(s3lite_errkit::has(&error.unwrap_err(), &IamError::NoSuchUser));
+    assert!(loaded.credentials.access_key.is_empty());
+
+    let mut again = UserIdentity::default();
+    store.load_iam_config(&Ctx::background(), &mut again, &path).await.unwrap();
+    assert!(again.deleted, "a revoked token has no expiry to reclaim: its tombstone is kept");
+}

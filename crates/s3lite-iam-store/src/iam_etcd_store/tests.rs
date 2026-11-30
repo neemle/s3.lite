@@ -21,6 +21,7 @@ mod status_and_token_boundaries;
 mod load_failures;
 mod membership_lookup_failures;
 mod stored_identity_records;
+mod sts_mapping_failures;
 
 type KeyValues = BTreeMap<Vec<u8>, Vec<u8>>;
 
