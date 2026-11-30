@@ -55,3 +55,6 @@ pub use decom_bucket_info::DecomBucketInfo;
 
 use constants::{POOL_DECOMMISSION_INFO_FIELDS, POOL_STATUS_FIELDS};
 use drive_counters::{DriveCounters};
+
+#[cfg(test)]
+mod pool_decommission_info_tests;
