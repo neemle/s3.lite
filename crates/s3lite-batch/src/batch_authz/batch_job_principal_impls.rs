@@ -136,10 +136,17 @@ impl BatchJobPrincipal {
 // authorizeArgs uses the same policy snapshot for request-context checks and
     // the decision. No boolean IAM evaluator re-reads and silently drops policies.
     pub async fn authorize_args(&self, args: policy::Args, request: Option<&BatchAuthzRequest>) -> Result<()> {
+        let plugin = self.auth_ctx().iam.authz_plugin();
+        let decision = plugin.as_ref().map(|plugin| plugin.is_allowed(args.clone()));
+        self.authorize_args_with_plugin(args, request, decision).await
+    }
+
+    // The same decision with the call to the authorization plugin handed in as a pending future: it is asked exactly
+    // where it is asked today, and its answer is the whole of what the plugin can change about the decision.
+    async fn authorize_args_with_plugin(&self, args: policy::Args, request: Option<&BatchAuthzRequest>, plugin: Option<impl std::future::Future<Output = Result<bool>>>) -> Result<()> {
         let denied = BatchJobAuthzError { reason: request.map_or_else(|| format!("the batch job submitter is not allowed {}", args.action), batch_denied_reason) };
         let ctx = self.ctx.clone().unwrap_or_else(|| GLOBAL_CONTEXT.clone());
         let auth = self.auth_ctx();
-        let plugin = auth.iam.authz_plugin();
         let snapshot = if plugin.is_none() && !args.is_owner { Some(auth.iam.batch_policies().batch_snapshot(&ctx).await) } else { None };
         let (mapped, session) = self.local_policies_or_denial(&args, plugin.is_none(), snapshot.as_deref(), &denied).await?;
         let (mapped, session, session_narrowed) = match request {
@@ -147,7 +154,7 @@ impl BatchJobPrincipal {
             None => (mapped, session, false),
         };
         if let Some(plugin) = plugin {
-            let allowed = plugin.is_allowed(args.clone()).await.map_err(|err| batch_unavailable("authorization plugin", Some(err)).unwrap())?;
+            let allowed = plugin.await.map_err(|err| batch_unavailable("authorization plugin", Some(err)).unwrap())?;
             // The plugin does not see a session policy; it only limits further.
             if !allowed || self.session_denies(&args, &session, session_narrowed) {
                 return Err(denied.into());
