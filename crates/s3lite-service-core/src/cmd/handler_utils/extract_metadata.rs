@@ -223,7 +223,7 @@ pub fn trim_aws_chunked_content_encoding(content_enc: &str) -> String {
     }
     let mut new_encs: Vec<String> = Vec::new();
     for enc in content_enc.split(',') { // strings.SplitSeq
-        if enc != "aws-chunked" {
+        if !enc.trim_ascii().eq_ignore_ascii_case("aws-chunked") {
             new_encs.push(enc.to_string());
         }
     }

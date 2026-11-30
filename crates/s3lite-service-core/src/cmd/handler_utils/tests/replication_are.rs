@@ -109,10 +109,18 @@ fn aws_chunked_is_removed_from_a_content_encoding_and_nothing_else() {
         ("gzip,aws-chunked,br", "gzip,br"),
         ("gzip", "gzip"),
         ("gzip,br", "gzip,br"),
-        ("AWS-chunked", "AWS-chunked"),
+        ("AWS-chunked", ""),
         ("aws-chunked,aws-chunked", ""),
         ("aws-chunked, gzip", " gzip"),
     ] {
         assert_eq!(trim_aws_chunked_content_encoding(encoding), trimmed, "{encoding:?}");
     }
+}
+
+#[test]
+fn metadata_of_a_streamed_upload_omits_chunked_encoding_after_optional_whitespace() {
+    let ctx = Ctx::background();
+    let headers = xhttp::hdr::GoMap::from([(xhttp::CONTENT_ENCODING.to_owned(), vec!["gzip, AWS-CHUNKED".to_owned()])]);
+    let metadata = crate::cmd::extract_metadata(&ctx, &[&headers]);
+    assert_eq!(metadata[&xhttp::CONTENT_ENCODING.to_lowercase()], "gzip");
 }
