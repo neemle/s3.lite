@@ -230,10 +230,11 @@ pub async fn send_release(_ctx: &CancellationToken, ds: &Dsync, locker: &Option<
     } else {
         ("Unlock", locker.unlock_exclusive(net_lock_ctx, args.clone()).await)
     };
-    if let Err(error) = result {
-        log(format!("dsync: Unable to call {kind} failed with {} for {:?} at {}\n", error, args, locker.string()));
-        return false;
+    match result {
+        Ok(released) => released,
+        Err(error) => {
+            log(format!("dsync: Unable to call {kind} failed with {} for {:?} at {}\n", error, args, locker.string()));
+            false
+        }
     }
-
-    true
 }
