@@ -14,7 +14,7 @@ use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{CopyPartSpec, CopySpec, UploadRef};
 use s3lite_services::cmd::{
-    copy_dst_opts, has_replica_status, is_max_object_size, replication_permission_allowed, try_decrypt_e_tag, ObjRef,
+    copy_dst_opts, has_replica_status, replication_permission_allowed, try_decrypt_e_tag, ObjRef,
 };
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, http as xhttp};
@@ -24,6 +24,8 @@ use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, E
 use s3s::dto::{CopyPartResult, UploadPartCopyInput, UploadPartCopyOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
+
+const MAX_PART_SIZE: i64 = 5 * (1 << 30);
 
 #[cfg(test)]
 mod quota_tests;
@@ -89,7 +91,7 @@ impl Job {
         self.range.check(actual).map_err(from_api)?;
         let (offset, length) = self.range.spec.get_offset_length(actual).map_err(|error| self.w.fail(&error))?;
         self.w.enforce_quota(length).await?;
-        if is_max_object_size(length) {
+        if length > MAX_PART_SIZE {
             return Err(from_code(ERR_ENTITY_TOO_LARGE));
         }
         refuse_federation(&self.w, &self.src).await?;

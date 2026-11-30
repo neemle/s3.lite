@@ -87,3 +87,19 @@ async fn upload_part_copy_checks_quota_against_the_copied_range() {
         .expect("the part exceeds the remaining quota");
     assert_eq!(error.code().as_str(), "XMinioAdminBucketQuotaExceeded");
 }
+
+#[tokio::test]
+async fn upload_part_copy_accepts_five_gib_and_refuses_a_part_one_byte_larger() {
+    const LIMIT: i64 = 5 * (1 << 30);
+    let source = ObjectInfo { size: LIMIT + 11, ..Default::default() };
+    let at_limit = with_hard_quota(&format!("bytes=10-{}", LIMIT + 9)).await;
+    let above_limit = with_hard_quota(&format!("bytes=10-{}", LIMIT + 10)).await;
+    at_limit.w.state.buckets.bucket_quota_sys.svc_set(None);
+    above_limit.w.state.buckets.bucket_quota_sys.svc_set(None);
+
+    let span = at_limit.span(&source).await.unwrap();
+    let error = above_limit.span(&source).await.err().expect("a multipart part cannot exceed five GiB");
+
+    assert_eq!((span.offset, span.length), (10, LIMIT));
+    assert_eq!(error.code(), &s3s::S3ErrorCode::EntityTooLarge);
+}
