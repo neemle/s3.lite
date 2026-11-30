@@ -425,3 +425,34 @@ fn a_replicate_resource_type_is_only_valid_when_it_is_known() {
     assert!(BATCH_JOB_REPLICATE_RESOURCE_REMOTE.is_srv());
     assert!(!BATCH_JOB_REPLICATE_RESOURCE_S3.is_srv());
 }
+
+#[test]
+fn every_part_of_a_replicate_job_marshaled_on_its_own_reads_back() {
+    let job = replicate_job();
+
+    let bytes = job.source.creds.marshal_msg(Vec::new()).expect("the credentials are a record of their own");
+    let mut creds = BatchJobReplicateCredentials::default();
+    assert!(creds.unmarshal_msg(&bytes).expect("the record of the credentials is read back").is_empty(), "the whole record must be consumed");
+    assert_eq!((creds.access_key.as_str(), creds.secret_key.as_str(), creds.session_token.as_str()), ("minioadmin", "minioadmin", "session-token"), "a credential record keeps all three parts");
+
+    let bytes = job.target.marshal_msg(Vec::new()).expect("the target is a record of its own");
+    let mut target = BatchJobReplicateTarget::default();
+    assert!(target.unmarshal_msg(&bytes).expect("the record of the target is read back").is_empty(), "the whole record must be consumed");
+    assert_eq!(target.type_, BATCH_JOB_REPLICATE_RESOURCE_S3, "the kind of the far end is kept");
+    assert_eq!((target.bucket.as_str(), target.prefix.as_str(), target.endpoint.as_str(), target.path.as_str()), ("target-bucket", "in/", "https://s3.example.com", "auto"), "the target is read back with everything the job said about it");
+    assert_eq!(target.creds.access_key, "AKIAEXAMPLE", "the credentials travel inside the record of the side they belong to");
+
+    let bytes = job.source.marshal_msg(Vec::new()).expect("the source is a record of its own");
+    let mut source = BatchJobReplicateSource::default();
+    assert!(source.unmarshal_msg(&bytes).expect("the record of the source is read back").is_empty(), "the whole record must be consumed");
+    assert_eq!(source.type_, BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "the kind of the source is kept");
+    assert_eq!(source.prefix.prefixes(), vec!["spark/".to_string(), "logs/".to_string()], "a source may name several prefixes");
+    assert_eq!((source.snowball.batch, source.snowball.compress), (Some(100), Some(true)), "the snowball options of the source are kept with it");
+
+    let bytes = job.flags.marshal_msg(Vec::new()).expect("the flags are a record of their own");
+    let mut flags = BatchJobReplicateFlags::default();
+    assert!(flags.unmarshal_msg(&bytes).expect("the record of the flags is read back").is_empty(), "the whole record must be consumed");
+    assert_eq!((flags.retry.attempts, flags.retry.delay), (3, 250_000_000), "what the job retries and how long it waits");
+    assert_eq!(flags.filter.tags[0].value, "pick*", "the filter of the job is kept with it");
+    assert_eq!(flags.notify.token, "Bearer token", "the token of the notification endpoint is kept with it");
+}

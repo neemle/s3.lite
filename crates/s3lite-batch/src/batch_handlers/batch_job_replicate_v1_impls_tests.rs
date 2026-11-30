@@ -317,3 +317,86 @@ async fn a_job_without_a_notification_endpoint_reports_to_nobody() {
     job.notify(&app.repl, &Ctx::background(), &BatchJobInfo { job_id: "job-7".to_string(), ..Default::default() }).await.expect("a job with no endpoint has nothing to report");
     assert!(far.requests().is_empty(), "nothing is sent when the job names no endpoint");
 }
+
+// A pull: the source is a bucket of a remote cluster, the target is a bucket of this one.
+fn pull_job() -> BatchJobReplicateV1 {
+    BatchJobReplicateV1 {
+        api_version: BATCH_REPL_JOB_API_VERSION.to_string(),
+        source: BatchJobReplicateSource { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE.clone(), bucket: "photos".to_string(), endpoint: "http://source.example.com".to_string(), path: "on".to_string(), creds: creds("AKSOURCEKEY"), snowball: snowball(), ..Default::default() },
+        target: BatchJobReplicateTarget { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE.clone(), bucket: "archive".to_string(), ..Default::default() },
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_pull_job_keeps_a_client_for_its_remote_source() {
+    let app = AppState::new();
+    let far = far_end();
+    app.repl.set_instance_transport(far.clone());
+    let mut job = pull_job();
+    let api = store();
+    *api.local_versioning.lock().unwrap() = true;
+    let request = BatchJobRequest { id: "job-1".to_string(), ..Default::default() };
+
+    job.ensure_valid(&app.repl, &Ctx::background(), &request, &*api).await.expect("a pull naming an existing local bucket is accepted");
+    assert!(job.clnt.is_some(), "the validated job keeps the client its run reads the source with");
+    let asked = far.requests();
+    assert_eq!(asked.len(), 2, "the local target is read from the drives and only the remote source over the transport: {asked:?}");
+    assert!(asked[1].uri.contains("photos"), "the far end is asked about the source bucket of the job: {}", asked[1].uri);
+    assert!(!asked[1].uri.contains("archive"), "the bucket this cluster holds is never asked of the far end: {}", asked[1].uri);
+}
+
+#[tokio::test]
+async fn a_pull_into_a_cluster_that_keeps_no_versions_is_refused() {
+    let app = AppState::new();
+    let far = far_end();
+    app.repl.set_instance_transport(far);
+    let mut job = pull_job();
+    let request = BatchJobRequest { id: "job-1".to_string(), ..Default::default() };
+
+    let error = job.ensure_valid(&app.repl, &Ctx::background(), &request, &*store()).await.err().expect("this cluster keeps no versions of what the source holds");
+    let problem = error.downcast_ref::<BatchReplicationJobError>().expect("a batch job error naming the code the submitter sees");
+    assert_eq!(problem.code, "InvalidBucketState", "a versioned source may not be pulled where no version is kept: {:?}", problem.description);
+    assert!(problem.description.contains("photos") && problem.description.contains("archive"), "the description names both buckets: {:?}", problem.description);
+}
+
+#[tokio::test]
+async fn a_source_key_too_short_to_sign_with_is_refused() {
+    let mut job = pull_job();
+    job.source.creds.access_key = "ab".to_string();
+    let error = refused(&mut job).await;
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "the key of the remote source is checked like any other credential: {error}");
+}
+
+#[tokio::test]
+async fn a_target_secret_too_short_to_sign_with_is_refused() {
+    let mut job = push_job();
+    job.target.creds.secret_key = "abc".to_string();
+    let error = refused(&mut job).await;
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "a secret below the minimum length is no credential at all: {error}");
+}
+
+#[tokio::test]
+async fn a_push_job_cannot_hand_credentials_for_its_local_source() {
+    let mut job = push_job();
+    job.source.creds = creds("AKSOURCEKEY");
+    let error = refused(&mut job).await;
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "a source this cluster reads itself signs nothing: {error}");
+}
+
+#[tokio::test]
+async fn a_source_lookup_style_the_job_does_not_understand_is_refused() {
+    let mut job = pull_job();
+    job.source.type_ = BATCH_JOB_REPLICATE_RESOURCE_S3.clone();
+    job.source.path = "sideways".to_string();
+    let error = refused(&mut job).await;
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "an S3 source has to say how its buckets are addressed: {error}");
+}
+
+#[tokio::test]
+async fn a_job_must_name_the_bucket_it_copies_from() {
+    let mut job = push_job();
+    job.source.bucket = String::new();
+    let error = refused(&mut job).await;
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "a job that does not say where it copies from copies nothing: {error}");
+}

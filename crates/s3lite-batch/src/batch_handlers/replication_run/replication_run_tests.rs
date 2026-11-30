@@ -1078,3 +1078,81 @@ async fn a_notify_endpoint_that_does_not_answer_does_not_lose_the_run() {
     assert_eq!(told[0].authorization, "job-token", "the listener is given the token of the job");
     assert!(h.run.progress.0.get().complete, "the job is complete even though its listener is down");
 }
+
+// ---------------------------------------------------------------------------
+// What a retry decides at the target, where a pull writes, and how a job is started.
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_retry_of_a_version_the_target_already_holds_is_not_copied_again() {
+    let h = push_run_over(Vec::new(), &[("a.txt", "hello")], Arc::new(TestBatchPolicies { mapped: Some(allow_push_start()), ..Default::default() }), 2);
+    h.far.answer("HEAD", "", Reply::ok());
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+
+    h.run.replicate_object(&ctx, &stored("a.txt", 5), 2, &stop).await;
+
+    assert!(asked_of(&h.far, "PUT").is_empty(), "the target holds the very version, so its bytes are sent again by nobody: {:?}", h.far.requests());
+    let stats = asked_of(&h.far, "HEAD");
+    assert_eq!(stats.len(), 1, "a retry asks the target once whether it holds the version: {:?}", h.far.requests());
+    assert!(stats[0].uri.contains("/archive/a.txt"), "the question is about the key of the copy: {}", stats[0].uri);
+    assert_eq!(header_of(&stats[0], "If-Match"), "\"0123456789abcdef0123456789abcdef\"", "the question names the ETag of the source version, so only an identical copy answers");
+
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (1, 0), "the version the target already holds is counted done, not copied and not failed");
+    assert_eq!((info.bucket.as_str(), info.object.as_str()), ("photos", "a.txt"), "the skipped version is the one the progress of the job names");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pulled_version_lands_under_the_prefix_the_target_names() {
+    let mut definition = pull_definition();
+    definition.target.prefix = "copied".to_string();
+    let h = pull_run(definition);
+    h.far.answer("GET", "versions=", versions_listing(&listed_version("a.txt", "v1", "0123456789abcdef0123456789abcdef", 5)));
+    h.far.answer("GET", "/far-source/a.txt", object_body("hello"));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a pull into a prefixed target completes the job");
+
+    assert!(puts_of(&h.store, "a.txt").is_empty(), "the version is not written at the root of the target bucket: {:?}", h.store.write_paths.lock().unwrap());
+    let puts = puts_of(&h.store, "copied/a.txt");
+    assert_eq!(puts.len(), 1, "the key of the source is written under the prefix of the target: {:?}", h.store.write_paths.lock().unwrap());
+    assert_eq!(puts[0].version_id, "v1", "the copy keeps the version ID of the source under its new name");
+    assert_eq!(puts[0].preserve_e_tag, "0123456789abcdef0123456789abcdef", "and the ETag the source reported");
+
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (1, 0), "the prefixed copy is counted done");
+    assert!(info.complete, "the job is complete after one clean attempt");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_started_job_walks_its_source_and_settles_its_report() {
+    let h = push_run_def(vec![stored("a.txt", 5)], &[("a.txt", "hello")], Arc::new(TestBatchPolicies { mapped: Some(allow_push_start()), ..Default::default() }), 1, push_definition());
+    let ctx = Ctx::background();
+
+    h.run.replication.start(&ctx, h.store.clone(), h.run.job.clone(), h.app).await.expect("the pool starts the job and it runs to its end");
+
+    let put = asked_of(&h.far, "PUT");
+    assert_eq!(put.len(), 1, "starting a job copies what its walk lists: {:?}", h.far.requests());
+    assert_eq!(put[0].uri, "https://target.example.com/archive/a.txt?versionId=v1", "the version of the source is put at the target: {}", put[0].uri);
+
+    let report = h.run.job.get_job_report_path().expect("a replicate job keeps a replicate report");
+    let mut saved = BatchJobInfo::default();
+    saved.load_by_path(&Ctx::background(), &*h.store, &report).await.expect("the started job saves its report");
+    assert!(saved.complete, "the saved report says the job is done: {}", saved.failure_reason);
+    assert_eq!(saved.objects, 1, "the report counts the version it copied");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_whose_report_is_complete_starts_as_nothing_to_do() {
+    let h = push_run(vec![stored("a.txt", 5)], &[("a.txt", "hello")]);
+    let ctx = Ctx::background();
+    h.run.clone().run(&ctx).await.expect("a clean attempt completes the job");
+    let put_before = asked_of(&h.far, "PUT").len();
+    let walked = h.store.walks.lock().unwrap().len();
+
+    h.run.replication.start(&ctx, h.store.clone(), h.run.job.clone(), h.app).await.expect("a job that is already done starts as nothing to do");
+
+    assert_eq!(asked_of(&h.far, "PUT").len(), put_before, "a complete job copies nothing again: {:?}", h.far.requests());
+    assert_eq!(h.store.walks.lock().unwrap().len(), walked, "a complete job never walks its source again");
+}
