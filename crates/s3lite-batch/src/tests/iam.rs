@@ -467,6 +467,7 @@ pub(crate) struct TestBatchPolicies {
     pub(crate) session: Option<policy::Policy>,
     pub(crate) failure: Option<String>,
     pub(crate) asked: RwLock<Vec<(String, bool, bool)>>,
+    pub(crate) asked_versions: RwLock<Vec<(String, Option<Vec<String>>)>>,
 }
 
 // The snapshot of the store the authorization holds across one decision.
@@ -492,6 +493,7 @@ impl IamBatchPolicies for TestBatchPolicies {
         snapshot: Option<&dyn BatchPolicySnapshotHandle>,
     ) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
         self.asked.write().push((args.action.to_string(), with_mapped, snapshot.is_some()));
+        self.asked_versions.write().push((args.action.to_string(), args.condition_values.get("versionid").cloned()));
         if let Some(text) = &self.failure {
             return Err(anyhow!("{text}"));
         }

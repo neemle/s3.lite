@@ -26,3 +26,7 @@ impl<'de> Deserialize<'de> for BatchJobPrefix {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_prefix_tests.rs"]
+mod batch_job_prefix_tests;

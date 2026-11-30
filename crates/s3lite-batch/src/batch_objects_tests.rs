@@ -53,6 +53,8 @@ pub(crate) struct BatchObjects {
     // The walk also reports that one of its keys could not be listed.
     pub(crate) walk_item_error: Mutex<bool>,
     pub(crate) walks: Mutex<Vec<(String, String)>>,
+    // When set, a walk hands every item it found to the filter of its caller and yields only what the filter takes.
+    pub(crate) walk_applies_filter: Mutex<bool>,
     pub(crate) deleted: Mutex<Vec<(String, String)>>,
     pub(crate) delete_error: Mutex<bool>,
     // The version deletes and purges a batch expire run asked for: (bucket, object,
@@ -233,7 +235,7 @@ impl ObjectLayer for BatchObjects {
         _ctx: &Ctx,
         scope: BucketPrefix<'_>,
         results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,
-        _options: WalkOptions,
+        options: WalkOptions,
     ) -> Result<()> {
         self.walks.lock().unwrap().push((scope.bucket.into(), scope.prefix.into()));
         if *self.walk_error.lock().unwrap() {
@@ -243,7 +245,11 @@ impl ObjectLayer for BatchObjects {
             return Err(s3lite_types::cmd::BucketNotFound { bucket: scope.bucket.into(), ..Default::default() }.into());
         }
         let items = self.listed.lock().unwrap().clone();
+        let applies = *self.walk_applies_filter.lock().unwrap();
         for item in items {
+            if applies && !options.filter.as_ref().expect("a walk that applies a filter is asked for one")(walked_info(&item)) {
+                continue;
+            }
             results.send(ItemOrErr { item, err: None }).await?;
         }
         if *self.walk_item_error.lock().unwrap() {
@@ -578,5 +584,18 @@ impl RWLocker for BatchLock {
 
     fn r_unlock(&self, _: LockContext) {
         panic!("scanner leadership requires an exclusive lock")
+    }
+}
+
+// The FileInfo a walk of the meta volumes hands the filter of its caller for one listed object.
+fn walked_info(item: &ObjectInfo) -> FileInfo {
+    FileInfo {
+        name: item.name.clone(),
+        version_id: item.version_id.clone(),
+        is_latest: item.is_latest,
+        deleted: item.delete_marker,
+        mod_time: item.mod_time,
+        metadata: item.user_defined.clone(),
+        ..Default::default()
     }
 }

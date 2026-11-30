@@ -93,6 +93,7 @@ fn push_run_def_store(listed: Vec<ObjectInfo>, documents: &[(&str, &str)], polic
     let core = Arc::new(replication.connect(RemoteEndpoint::of_target(&replication.target), &app.repl, &job.id).expect("a client for the target of the job"));
 
     let progress = OwnedProgress::new(&job);
+    let filter = Arc::new(ObjectFilter::new(&replication.flags.filter));
     Harness {
         far,
         store: store.clone(),
@@ -102,7 +103,7 @@ fn push_run_def_store(listed: Vec<ObjectInfo>, documents: &[(&str, &str)], polic
             job,
             api: store,
             core,
-            filter: Arc::new(ObjectFilter::new(&Default::default())),
+            filter,
             direction: Direction::Push,
             app,
             progress,
@@ -1188,4 +1189,122 @@ async fn a_key_of_the_source_that_cannot_be_listed_ends_the_walk_before_the_next
     let walked = h.store.walks.lock().unwrap().clone();
     assert_eq!(walked.iter().map(|(_, prefix)| prefix.as_str()).collect::<Vec<_>>(), vec!["a/", "b/"], "the walk of the next prefix is already running when the listing of the first one fails");
     assert!(h.far.requests().is_empty(), "an attempt that is already over schedules nothing of the next prefix: {:?}", h.far.requests());
+}
+
+// ---------------------------------------------------------------------------
+// What a denied or partial listing costs, and which version an action is authorized for.
+// ---------------------------------------------------------------------------
+
+use crate::internal::crypto;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_that_answers_the_listing_with_401_refuses_the_job() {
+    let h = pull_run(pull_definition());
+    h.far.only("GET", "versions=", Reply::error(http::StatusCode::UNAUTHORIZED, "AccessDenied", "the source does not know the credential of the job"));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a refusal is the outcome of the run, not an error");
+
+    let info = h.run.progress.0.get();
+    assert!(info.refused(), "a source that rejects the credential of the job refuses it: {}", info.failure_reason);
+    assert!(info.failure_reason.contains("source listing denied"), "the refusal says what was denied: {}", info.failure_reason);
+    assert!(puts_of(&h.store, "a.txt").is_empty(), "a refused listing copies nothing: {:?}", h.store.write_paths.lock().unwrap());
+    let listed = h.far.requests().into_iter().filter(|asked| asked.uri.contains("versions=")).collect::<Vec<_>>();
+    assert_eq!(listed.len(), 1, "a refused listing is not tried again by the run itself: {:?}", listed.iter().map(|asked| asked.uri.clone()).collect::<Vec<_>>());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_filter_on_the_storage_class_alone_copies_straight_from_the_listing() {
+    let mut definition = pull_definition();
+    definition.source.type_ = BATCH_JOB_REPLICATE_RESOURCE_S3.clone();
+    definition.flags.filter.metadata = vec![BatchJobKV { key: "x-amz-storage-class".to_string(), value: "STANDARD".to_string(), ..Default::default() }];
+    let h = pull_run(definition);
+    let entry = "<Contents><Key>a.txt</Key><LastModified>2023-11-14T22:13:20.000Z</LastModified><ETag>\"0123456789abcdef0123456789abcdef\"</ETag><Size>5</Size><StorageClass>STANDARD</StorageClass></Contents>";
+    h.far.answer("GET", "list-type=2", plain_listing(entry));
+    h.far.answer("GET", "/far-source/a.txt", object_body("hello"));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a pull filtered on the storage class completes");
+
+    assert!(asked_of(&h.far, "HEAD").is_empty(), "a listing of an S3 service reports the storage class, so the object is never statted for it: {:?}", h.far.requests());
+    let puts = puts_of(&h.store, "a.txt");
+    assert_eq!(puts.len(), 1, "the object of the listing matches the storage class the job filters on, so it is copied");
+    assert_eq!(h.run.progress.0.get().objects, 1, "the copied object is counted done");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_version_sealed_for_sse_s3_is_written_encrypted_here() {
+    let h = pull_run(pull_definition());
+    h.far.answer("GET", "/far-source/a.txt", object_body("hello"));
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+    let mut source = pulled("a.txt", "v1", "0123456789abcdef0123456789abcdef", 5);
+    source.user_defined.insert(crypto::META_SEALED_KEY_S3.to_string(), "a-sealed-object-key".to_string());
+
+    h.run.replicate_object(&ctx, &source, 1, &stop).await;
+
+    let puts = puts_of(&h.store, "a.txt");
+    assert_eq!(puts.len(), 1, "a version the source keeps encrypted is still copied: {:?}", h.store.write_paths.lock().unwrap());
+    assert!(puts[0].server_side_encryption.is_some(), "the copy is written encrypted, as the source version was");
+    assert_eq!(h.run.progress.0.get().objects, 1, "the encrypted copy is counted done");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pulled_marker_of_a_job_that_involves_s3_is_left_out_entirely() {
+    let mut definition = pull_definition();
+    definition.target.type_ = BATCH_JOB_REPLICATE_RESOURCE_S3;
+    let policies = Arc::new(TestBatchPolicies { mapped: Some(allow_pull_writes()), ..Default::default() });
+    let h = pull_run_with(definition, policies.clone());
+    h.far.only("GET", "versions=", versions_listing(&listed_marker("a.txt", "v2")));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a job that copies nothing still settles its attempt");
+
+    assert!(h.store.delete_options.lock().unwrap().is_empty(), "a marker of a job that involves S3 is never written here: {:?}", h.store.write_paths.lock().unwrap());
+    assert!(reads_of(&h.far, "a.txt").is_empty(), "the skipped marker is not read from the source either: {:?}", h.far.requests());
+    assert!(policies.asked.read().is_empty(), "a marker the job leaves out is not even authorized: {:?}", policies.asked_versions.read().clone());
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.delete_markers, info.delete_markers_failed), (0, 0, 0), "the skipped marker is counted neither copied nor failed");
+    assert!(info.complete, "with the marker left out the job had nothing left to do");
+}
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_into_a_bucket_that_keeps_versions_is_authorized_without_naming_one() {
+    let mut definition = pull_definition();
+    definition.source.type_ = BATCH_JOB_REPLICATE_RESOURCE_S3.clone();
+    let policies = Arc::new(TestBatchPolicies { mapped: Some(allow_pull_writes()), ..Default::default() });
+    let h = pull_run_with(definition, policies.clone());
+    h.app.buckets.bucket_versioning_sys.svc_set(Some(Arc::new(Versioning(crate::internal::bucket::versioning::Versioning { status: "Enabled".to_string(), ..Default::default() }))));
+    h.far.answer("GET", "list-type=2", plain_listing(&listed_plain("a.txt", "0123456789abcdef0123456789abcdef", 5)));
+    h.far.answer("GET", "/far-source/a.txt", object_body("hello"));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a pull into a bucket that versions its keys completes");
+
+    let puts = puts_of(&h.store, "a.txt");
+    assert_eq!(puts.len(), 1, "the object of the S3 source is copied into the versioned target");
+    assert_eq!(puts[0].version_id, "", "the source had no version ID for the write to keep");
+    assert!(puts[0].versioned, "the target keeps the copy as a version of the key");
+    let asked = policies.asked_versions.read().clone();
+    assert!(!asked.is_empty(), "the write is authorized before it happens");
+    assert!(asked.iter().all(|(_, version)| version.is_none()), "a write the target gives a new version is authorized without naming a version: {asked:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_walk_of_the_source_hands_over_only_the_versions_its_filter_takes() {
+    let mut definition = push_definition();
+    definition.flags.filter.metadata = vec![BatchJobKV { key: "x-amz-meta-team".to_string(), value: "core".to_string(), ..Default::default() }];
+    let mut kept = version("kept.txt", "v1", 5);
+    kept.user_defined.insert("x-amz-meta-team".to_string(), "core".to_string());
+    let mut skipped = version("other.txt", "v1", 5);
+    skipped.user_defined.insert("x-amz-meta-team".to_string(), "design".to_string());
+    let h = push_run_def(vec![kept, skipped], &[("kept.txt", "hello"), ("other.txt", "world")], Arc::new(TestBatchPolicies { mapped: Some(allow_push_start()), ..Default::default() }), 1, definition);
+    *h.store.walk_applies_filter.lock().unwrap() = true;
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a push that filters its source completes");
+
+    let put = asked_of(&h.far, "PUT");
+    assert_eq!(put.len(), 1, "only the version matching the filter of the job reaches the target: {:?}", h.far.requests());
+    assert!(put[0].uri.contains("/archive/kept.txt"), "the version the filter took is the one copied: {}", put[0].uri);
+    assert_eq!(h.run.progress.0.get().objects, 1, "the version the filter left out is neither copied nor counted");
 }
