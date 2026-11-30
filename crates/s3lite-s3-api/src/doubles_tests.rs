@@ -30,7 +30,7 @@ use s3lite_services::internal::bucket::{cors, encryption, lifecycle, replication
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::event;
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::{BucketObjectLockConfigNotFound, BucketReplicationConfigNotFound};
+use s3lite_types::cmd::{BucketObjectLockConfigNotFound, BucketReplicationConfigNotFound, HTTPRangeSpecMethods, ObjectNotFound, PreConditionFailed};
 use s3lite_services::pkg::policy;
 use s3s::S3Request;
 use s3lite_types::cmd::{
@@ -69,6 +69,19 @@ impl RWLocker for ScriptLocker {
     }
 }
 
+pub(crate) struct StoredObject {
+    pub(crate) info: ObjectInfo,
+    pub(crate) data: Vec<u8>,
+}
+
+pub(crate) struct StoredCopy {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) checksum: Vec<u8>,
+    pub(crate) metadata_only: bool,
+    pub(crate) metadata: std::collections::HashMap<String, String>,
+    pub(crate) options: ObjectOptions,
+}
+
 /// An object layer that answers from the script below and records every call it received, in order.
 ///
 /// A method that is not scripted answers with an error naming itself, so a test that reaches it learns at once which
@@ -81,6 +94,8 @@ pub(crate) struct ScriptedObjects {
     /// The answer of `get_object_info`; `None` means the object is not there.
     pub(crate) object: Option<ObjectInfo>,
     pub(crate) object_read_error: Mutex<Option<Error>>,
+    pub(crate) stored_object: Option<StoredObject>,
+    pub(crate) copy_writes: Mutex<Vec<StoredCopy>>,
     /// The answer of `list_buckets`.
     pub(crate) buckets: Vec<BucketInfo>,
     /// The answer of `list_objects`.
@@ -125,6 +140,8 @@ impl Default for ScriptedObjects {
             bucket: None,
             object: None,
             object_read_error: Mutex::new(None),
+            stored_object: None,
+            copy_writes: Mutex::new(Vec::new()),
             buckets: Vec::new(),
             listing: ListObjectsInfo::default(),
             listing_fail: None,
@@ -181,7 +198,11 @@ impl ObjectLayer for ScriptedObjects {
         Ok((LockContext::default(), Box::new(|| {})))
     }
     async fn prepare_copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<CopyObjectPlan> {
-        Err(self.not_scripted("prepare_copy_object"))
+        if self.stored_object.is_none() {
+            return Err(self.not_scripted("prepare_copy_object"));
+        }
+        self.calls.lock().push("prepare_copy_object".to_string());
+        Ok(CopyObjectPlan::default())
     }
     async fn shutdown(&self, ctx: &Ctx) -> Result<()> {
         self.calls.lock().push("shutdown".to_string());
@@ -242,7 +263,27 @@ impl ObjectLayer for ScriptedObjects {
             self.calls.lock().push(format!("get_object_n_info {} {}", object.bucket, object.object));
             return Err(error);
         }
-        Err(self.not_scripted("get_object_n_info"))
+        let Some(stored) = &self.stored_object else {
+            return Err(self.not_scripted("get_object_n_info"));
+        };
+        self.calls.lock().push(format!("get_object_n_info {} {}", object.bucket, object.object));
+        let info = &stored.info;
+        if (object.bucket, object.object) != (info.bucket.as_str(), info.name.as_str()) {
+            return Err(ObjectNotFound { bucket: object.bucket.into(), object: object.object.into(), ..Default::default() }.into());
+        }
+        if let Some(check) = options.check_precond_fn
+            && check(info.clone()).await
+        {
+            return Err(PreConditionFailed {}.into());
+        }
+        let (offset, length) = request.rs.get_offset_length(stored.data.len() as i64)?;
+        let data = stored.data[offset as usize..(offset + length) as usize].to_vec();
+        Ok(GetObjectReader {
+            reader: Box::new(std::io::Cursor::new(data)),
+            obj_info: info.clone(),
+            clean_up_fns: Vec::new(),
+            once: std::sync::Once::new(),
+        })
     }
     async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.calls.lock().push(format!("get_object_info {bucket} {object}"));
@@ -254,7 +295,26 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         self.calls.lock().push("copy_object".to_string());
-        Ok(self.written.clone())
+        if self.stored_object.is_none() {
+            return Ok(self.written.clone());
+        }
+        let mut bytes = Vec::new();
+        let mut written = self.written.clone();
+        if !spec.src_info.metadata_only {
+            let put = spec.src_info.put_obj_reader.as_ref().expect("the copy has a put reader");
+            let reader = put.reader.clone().expect("the copy has a body reader");
+            tokio::io::AsyncReadExt::read_to_end(&mut s3lite_services::internal::hash::ArcReaderIo(reader), &mut bytes).await?;
+            let etag = put.md5_current_hex_string();
+            if !etag.is_empty() {
+                written.e_tag = etag;
+            }
+        }
+        written.user_defined = spec.src_info.user_defined;
+        self.copy_writes.lock().push(StoredCopy {
+            bytes, checksum: spec.src_info.checksum, metadata_only: spec.src_info.metadata_only,
+            metadata: written.user_defined.clone(), options: spec.dst_opts,
+        });
+        Ok(written)
     }
     async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.calls.lock().push(format!("delete_object {bucket} {object}"));

@@ -26,6 +26,9 @@ use std::sync::Mutex;
 #[cfg(test)]
 mod size_tests;
 
+#[cfg(test)]
+mod replica_ssec_tests;
+
 pub(crate) async fn copy_object(request: S3Request<CopyObjectInput>) -> S3Result<S3Response<CopyObjectOutput>> {
     let mut job = Job::prepare(&request).await?;
     let lock = job.lock().await?;

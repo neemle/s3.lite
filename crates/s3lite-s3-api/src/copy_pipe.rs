@@ -56,6 +56,16 @@ impl Job {
         self.compress = is_compressible(self.w.state.host_ports(), &self.w.head.headers, &self.w.key) && self.actual > MIN_COMPRESSIBLE_SIZE;
         let first = self.first_reader(lock, &opened.reader)?;
         let mut preader = new_put_obj_reader(first.clone());
+        if self.is_raw_ssec_metadata_update() {
+            // Plan an in-place update of the addressed version. Its reader contains ciphertext.
+            self.plan_copy(lock).await?;
+            self.dst_opts.server_side_encryption = None;
+            self.enc_meta = [crypto::META_ALGORITHM, crypto::META_IV, crypto::META_SEALED_KEY_SSEC, crypto::META_MULTIPART]
+                .into_iter()
+                .filter_map(|name| self.info.user_defined.get(name).map(|value| (name.to_owned(), value.clone())))
+                .collect();
+            return Ok(Built { preader, _guard: CloseGuard(None) });
+        }
         let enc = self.encryption_plan()?;
         let mut guard = CloseGuard(None);
         if let Some(metadata) = self.rotate_in_place(lock, &enc).await? {
@@ -66,6 +76,22 @@ impl Job {
             (preader, guard) = self.reencrypt(lock, &enc, first).await?;
         }
         Ok(Built { preader, _guard: guard })
+    }
+
+    /// A peer forwards metadata separately from data. For an existing SSE-C version, preserve the local ciphertext and
+    /// checksum when the request changes only metadata. Bucket default encryption applies to new data.
+    fn is_raw_ssec_metadata_update(&self) -> bool {
+        let headers = &self.w.cx.head.headers;
+        self.w.trust.replica
+            && self.info.metadata_only
+            && !self.info.legacy
+            && !self.dst_opts.version_id.is_empty()
+            && self.src_opts.version_id == self.dst_opts.version_id
+            && crate::copy_meta::meta_replace(headers)
+            && crypto::SSEC.is_encrypted(&self.info.user_defined)
+            && !crypto::SSE_COPY.is_requested(headers)
+            && !crypto::requested(headers)
+            && !hash::new_checksum_header(headers).is_set()
     }
 
     /// The source through the hash reader (a compressed destination also needs the MD5 of the plain content).
