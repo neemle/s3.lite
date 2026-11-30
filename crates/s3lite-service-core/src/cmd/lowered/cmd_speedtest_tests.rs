@@ -64,3 +64,22 @@ async fn the_speed_test_of_the_drives_of_a_node_names_its_endpoint_by_the_scheme
     app.cells.rt.is_tls.store(true, std::sync::atomic::Ordering::SeqCst);
     assert!(drive_speed_test(&app, &Ctx::background(), admin_types::DriveSpeedTestOpts::default()).await.endpoint.starts_with("https://"));
 }
+
+#[tokio::test]
+async fn a_drive_benchmark_rejects_unrepresentable_block_sizes_before_starting() {
+    let options = admin_types::DriveSpeedTestOpts { block_size: u64::MAX, file_size: 10, ..Default::default() };
+    let (results, error) = drive_perf_run(&CancellationToken::new(), Vec::new(), &options).await;
+    assert!(results.is_empty());
+    assert_eq!(error, "drive benchmark block size exceeds the supported maximum");
+}
+
+#[test]
+fn a_block_larger_than_the_benchmark_file_writes_only_the_requested_bytes() {
+    let directory = scratch("short-last-block");
+    let file = directory.join("perf");
+    assert!(drive_perf_write(&file, 4096, 256).unwrap() > 0);
+    assert_eq!(std::fs::read(&file).unwrap(), vec![0xa5; 256]);
+    assert!(drive_perf_read(&file, 4096, 256).unwrap() > 0);
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(directory).unwrap();
+}

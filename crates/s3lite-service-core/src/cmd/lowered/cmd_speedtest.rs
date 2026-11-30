@@ -31,7 +31,7 @@ pub struct SpeedTestOpts {
 // drivePerfWrite writes `size` bytes in `block` sized writes to `file`, syncs it and returns the bytes per second.
 pub fn drive_perf_write(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
     use std::io::Write;
-    let buffer = vec![0xa5u8; block];
+    let buffer = drive_perf_buffer(block, size, 0xa5)?;
     let start = std::time::Instant::now();
     let mut output = std::fs::File::create(file)?;
     let mut written: u64 = 0;
@@ -47,11 +47,19 @@ pub fn drive_perf_write(file: &std::path::Path, block: usize, size: u64) -> std:
 // drivePerfRead reads `file` back in `block` sized reads and returns the bytes per second.
 pub fn drive_perf_read(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
     use std::io::Read;
-    let mut buffer = vec![0u8; block];
+    let mut buffer = drive_perf_buffer(block, size, 0)?;
     let start = std::time::Instant::now();
     let mut input = std::fs::File::open(file)?;
     while input.read(&mut buffer)? != 0 {}
     Ok((size as f64 / start.elapsed().as_secs_f64().max(1e-9)) as u64)
+}
+
+fn drive_perf_buffer(block: usize, size: u64, fill: u8) -> std::io::Result<Vec<u8>> {
+    let length = size.min(block as u64) as usize;
+    let mut buffer = Vec::new();
+    buffer.try_reserve_exact(length).map_err(std::io::Error::other)?;
+    buffer.resize(length, fill);
+    Ok(buffer)
 }
 
 // drivePerfOne benchmarks one drive: a temporary file below `dir` is written, read back and removed.
@@ -73,7 +81,11 @@ pub fn drive_perf_one(path: String, directory: String, block: usize, size: u64) 
 // drivePerfRun benchmarks the (drive path, temp dir) pairs, one after the other when opts.Serial is set; the
 // results keep the input order. The string is the run error ("" when there is none).
 pub async fn drive_perf_run(ctx: &CancellationToken, drives: Vec<(String, String)>, options: &admin_types::DriveSpeedTestOpts) -> (Vec<admin_types::DrivePerf>, String) {
-    let block = (if options.block_size == 0 { 4 << 20 } else { options.block_size }) as usize;
+    let block_size = if options.block_size == 0 { 4 << 20 } else { options.block_size };
+    if block_size > isize::MAX as u64 {
+        return (Vec::new(), "drive benchmark block size exceeds the supported maximum".to_owned());
+    }
+    let block = block_size as usize;
     let size = if options.file_size == 0 { 1 << 30 } else { options.file_size };
     let mut results = Vec::with_capacity(drives.len());
     let mut pending = Vec::with_capacity(drives.len());
