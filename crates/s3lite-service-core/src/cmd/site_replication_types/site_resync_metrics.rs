@@ -31,7 +31,10 @@ impl SiteResyncMetrics {
             let duration = std::cmp::max(Duration::from_secs_f64(rand::random::<f64>() * 10.0),
                 // Make sure to sleep at least a second to avoid high CPU ticks.
                 Duration::from_secs(1));
-            tokio::time::sleep(duration).await;
+            tokio::select! {
+                () = ctx.cancelled() => return,
+                () = tokio::time::sleep(duration) => {}
+            }
         }
     }
 
@@ -239,3 +242,7 @@ impl SiteResyncMetrics {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "site_resync_metrics_tests.rs"]
+mod site_resync_metrics_tests;
