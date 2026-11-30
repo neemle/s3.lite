@@ -133,3 +133,6 @@ async fn anonymous_may(context: &Cx, bucket: &str, action: policy::Action) -> bo
     };
     context.state.buckets.policy_sys.is_allowed(args).await
 }
+
+#[cfg(test)]
+mod tests;

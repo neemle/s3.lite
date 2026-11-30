@@ -62,3 +62,6 @@ pub(crate) async fn get_object_lock_configuration(
         object_lock_configuration: Some(dto),
     }))
 }
+
+#[cfg(test)]
+mod tests;

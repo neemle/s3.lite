@@ -20,7 +20,15 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_http::internal::http::ConnMeta;
 use s3lite_services::admin_types;
-use s3lite_services::cmd::{AppState, BucketPolicyQueries, HubAny, PolicySysHandle};
+use s3lite_services::cmd::{
+    AppState, BucketConfigChange, BucketConfigDocuments, BucketConfigRules, BucketConfigUpdates, BucketMetadata, BucketMetadataHandle, BucketMetadataRegistry,
+    BucketMetadataRefresh, BucketMetadataStore, BucketMetadataUpdate, BucketPolicyQueries, BucketReplicationSources, HubAny, PolicySysHandle,
+};
+use s3lite_services::internal::bucket::{cors, encryption, lifecycle, replication, versioning};
+use s3lite_services::internal::bucket::object::lock as objectlock;
+use s3lite_services::internal::event;
+use s3lite_time::Timestamp;
+use s3lite_types::cmd::BucketObjectLockConfigNotFound;
 use s3lite_services::pkg::policy;
 use s3s::S3Request;
 use s3lite_types::cmd::{
@@ -344,14 +352,19 @@ impl ObjectLayer for ScriptedObjects {
 /// handler makes inside its body is answered by the bucket policy of the process state: this answers it with one
 /// verdict and records the action it was asked about, so an authorized handler can be driven without the IAM system.
 pub(crate) struct ScriptPolicy {
-    pub(crate) calls: Mutex<Vec<String>>,
+    /// The checks this system was asked about, shared so a test can read it after the handler took the double.
+    pub(crate) calls: Arc<Mutex<Vec<String>>>,
     /// The verdict every access check gets.
     pub(crate) allow: bool,
+    /// When set, the verdict is per action: only these actions get `allow`, every other check gets the opposite.
+    pub(crate) only: Option<Vec<policy::Action>>,
+    /// The document `get_value` answers; when unset the policy system holds no policy for the bucket.
+    pub(crate) document: Option<policy::BucketPolicy>,
 }
 
 impl Default for ScriptPolicy {
     fn default() -> Self {
-        ScriptPolicy { calls: Mutex::new(Vec::new()), allow: true }
+        ScriptPolicy { calls: Arc::new(Mutex::new(Vec::new())), allow: true, only: None, document: None }
     }
 }
 
@@ -368,13 +381,211 @@ impl HubAny for ScriptPolicy {
 impl BucketPolicyQueries for ScriptPolicy {
     async fn get_value(&self, bucket: &str) -> Result<Arc<policy::BucketPolicy>> {
         self.calls.lock().push(format!("get_value {bucket}"));
-        Err(anyhow!("not scripted: bucket policy"))
+        self.document.clone().map(Arc::new).ok_or_else(|| anyhow!("not scripted: bucket policy"))
     }
     async fn is_allowed(&self, args: policy::BucketPolicyArgs) -> bool {
         self.calls.lock().push(format!("is_allowed {} {}", args.action, args.bucket_name));
-        self.allow
+        match self.only.as_ref() {
+            Some(actions) => actions.contains(&args.action),
+            None => self.allow,
+        }
     }
 }
+
+/// The bucket metadata system of the double: the stored configuration of a bucket, answered from a script and recorded
+/// when a handler changes it. Every bucket configuration operation of this crate reads or writes it.
+#[derive(Default)]
+pub(crate) struct ScriptMetadata {
+    pub(crate) calls: Mutex<Vec<String>>,
+    /// When set, every read and every change of a configuration fails with this message.
+    pub(crate) fail: Option<String>,
+    /// When set, only a change of a configuration fails with this message; the reads still answer.
+    pub(crate) write_fail: Option<String>,
+    /// `get_object_lock_config` answers that the bucket has no object lock configuration at all (a bucket that was not
+    /// created with object lock), instead of the scripted configuration.
+    pub(crate) no_object_lock: bool,
+    /// The instant a change of a configuration reports.
+    pub(crate) updated_at: Timestamp,
+    pub(crate) policy: Option<policy::BucketPolicy>,
+    pub(crate) tags: Option<tags::Tags>,
+    pub(crate) sse: Option<encryption::BucketSSEConfig>,
+    pub(crate) cors_xml: Option<Vec<u8>>,
+    pub(crate) cors: Option<cors::Config>,
+    pub(crate) lifecycle: Option<lifecycle::Lifecycle>,
+    pub(crate) notification: Option<event::Config>,
+    pub(crate) object_lock: Option<objectlock::Config>,
+    pub(crate) versioning: Option<versioning::Versioning>,
+    pub(crate) quota: Option<admin_types::BucketQuota>,
+    pub(crate) replication: Option<replication::Config>,
+    pub(crate) targets: Option<admin_types::BucketTargets>,
+    /// The changes a handler made here: (bucket, configuration file, the bytes it stored).
+    pub(crate) written: Mutex<Vec<(String, String, Vec<u8>)>>,
+}
+
+impl ScriptMetadata {
+    /// The scripted configuration of one kind, with the instant it was stored.
+    fn read<T: Clone>(&self, what: &str, scripted: &Option<T>) -> Result<(T, Timestamp)> {
+        self.calls.lock().push(what.to_string());
+        if let Some(why) = self.fail.clone() {
+            return Err(anyhow!(why));
+        }
+        scripted.clone().map(|value| (value, self.updated_at)).ok_or_else(|| anyhow!("not scripted: {what}"))
+    }
+    /// The refusal a change of a configuration reports: `fail` breaks reads and writes alike, `write_fail` only a write.
+    fn refusal(&self) -> Option<Error> {
+        self.fail.clone().or_else(|| self.write_fail.clone()).map(|why| anyhow!(why))
+    }
+}
+
+impl HubAny for ScriptMetadata {
+    fn hub_as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn hub_into_any_arc(self: Arc<Self>) -> Arc<dyn std::any::Any + Send + Sync> {
+        self
+    }
+}
+
+#[async_trait]
+impl BucketConfigDocuments for ScriptMetadata {
+    async fn get_bucket_policy(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, Timestamp)> {
+        self.read("get_bucket_policy", &self.policy).map(|(value, at)| (Arc::new(value), at))
+    }
+    async fn get_tagging_config(&self, bucket: &str) -> Result<(Arc<tags::Tags>, Timestamp)> {
+        self.read("get_tagging_config", &self.tags).map(|(value, at)| (Arc::new(value), at))
+    }
+    async fn get_sse_config(&self, bucket: &str) -> Result<(Arc<encryption::BucketSSEConfig>, Timestamp)> {
+        self.read("get_sse_config", &self.sse).map(|(value, at)| (Arc::new(value), at))
+    }
+    async fn get_cors_config_xml(&self, bucket: &str) -> Result<(Vec<u8>, Timestamp)> {
+        self.read("get_cors_config_xml", &self.cors_xml)
+    }
+    fn get_resident_cors_config(&self, bucket: &str) -> Result<(Arc<cors::Config>, Timestamp)> {
+        self.read("get_resident_cors_config", &self.cors).map(|(value, at)| (Arc::new(value), at))
+    }
+}
+
+#[async_trait]
+impl BucketConfigRules for ScriptMetadata {
+    async fn get_lifecycle_config(&self, bucket: &str) -> Result<(Arc<lifecycle::Lifecycle>, Timestamp)> {
+        self.read("get_lifecycle_config", &self.lifecycle).map(|(value, at)| (Arc::new(value), at))
+    }
+    async fn get_notification_config(&self, bucket: &str) -> Result<Option<Arc<event::Config>>> {
+        self.calls.lock().push("get_notification_config".to_string());
+        if let Some(why) = self.fail.clone() {
+            return Err(anyhow!(why));
+        }
+        Ok(self.notification.clone().map(Arc::new))
+    }
+    async fn get_object_lock_config(&self, bucket: &str) -> Result<(Arc<objectlock::Config>, Timestamp)> {
+        self.calls.lock().push("get_object_lock_config".to_string());
+        if self.no_object_lock {
+            return Err(Error::from(BucketObjectLockConfigNotFound { bucket: bucket.to_string(), ..Default::default() }));
+        }
+        if let Some(why) = self.fail.clone() {
+            return Err(anyhow!(why));
+        }
+        self.object_lock.clone().map(|value| (Arc::new(value), self.updated_at)).ok_or_else(|| anyhow!("not scripted: get_object_lock_config"))
+    }
+    async fn get_versioning_config(&self, bucket: &str) -> Result<(Option<Arc<versioning::Versioning>>, Timestamp)> {
+        self.calls.lock().push("get_versioning_config".to_string());
+        if let Some(why) = self.fail.clone() {
+            return Err(anyhow!(why));
+        }
+        Ok((self.versioning.clone().map(Arc::new), self.updated_at))
+    }
+    async fn get_quota_config(&self, ctx: &Ctx, bucket: &str) -> Result<(Option<Arc<admin_types::BucketQuota>>, Timestamp)> {
+        self.calls.lock().push("get_quota_config".to_string());
+        if let Some(why) = self.fail.clone() {
+            return Err(anyhow!(why));
+        }
+        Ok((self.quota.clone().map(Arc::new), self.updated_at))
+    }
+}
+
+#[async_trait]
+impl BucketReplicationSources for ScriptMetadata {
+    async fn get_replication_config(&self, ctx: &Ctx, bucket: &str) -> Result<(Arc<replication::Config>, Timestamp)> {
+        self.read("get_replication_config", &self.replication).map(|(value, at)| (Arc::new(value), at))
+    }
+    async fn get_bucket_targets_config(&self, bucket: &str) -> Result<Arc<admin_types::BucketTargets>> {
+        self.read("get_bucket_targets_config", &self.targets).map(|(value, _)| Arc::new(value))
+    }
+    async fn get_config_from_disk(&self, ctx: &Ctx, bucket: &str) -> Result<BucketMetadata> {
+        self.calls.lock().push("get_config_from_disk".to_string());
+        Err(anyhow!("not scripted: the bucket metadata on the drives"))
+    }
+    async fn created_at(&self, bucket: &str) -> Result<Timestamp> {
+        self.calls.lock().push("created_at".to_string());
+        Ok(self.updated_at)
+    }
+}
+
+#[async_trait]
+impl BucketConfigUpdates for ScriptMetadata {
+    async fn update(&self, ctx: &Ctx, bucket: &str, config_file: &str, config_data: Vec<u8>) -> Result<Timestamp> {
+        self.calls.lock().push(format!("update {bucket} {config_file}"));
+        if let Some(why) = self.refusal() {
+            return Err(anyhow!(why));
+        }
+        self.written.lock().push((bucket.to_string(), config_file.to_string(), config_data));
+        Ok(self.updated_at)
+    }
+    async fn delete(&self, ctx: &Ctx, bucket: &str, config_file: &str) -> Result<Timestamp> {
+        self.calls.lock().push(format!("delete {bucket} {config_file}"));
+        if let Some(why) = self.refusal() {
+            return Err(anyhow!(why));
+        }
+        self.written.lock().push((bucket.to_string(), config_file.to_string(), Vec::new()));
+        Ok(self.updated_at)
+    }
+    async fn update_and_parse_metadata(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> (BucketMetadataUpdate, Option<Error>) {
+        self.calls.lock().push(format!("update_and_parse_metadata {} {}", change.bucket, change.file));
+        if let Some(why) = self.refusal() {
+            return (BucketMetadataUpdate::default(), Some(anyhow!(why)));
+        }
+        self.written.lock().push((change.bucket.to_string(), change.file.to_string(), change.data.clone()));
+        (BucketMetadataUpdate { meta: BucketMetadata::default(), updated_at: self.updated_at, changed: true }, None)
+    }
+    async fn update_expiry_lc_config(&self, ctx: &Ctx, bucket: &str, exp_lc_config: Option<&str>, updated_at: Timestamp) -> Result<()> {
+        self.calls.lock().push(format!("update_expiry_lc_config {bucket} {}", exp_lc_config.unwrap_or_default()));
+        self.refusal().map_or(Ok(()), |why| Err(anyhow!(why)))
+    }
+}
+
+#[async_trait]
+impl BucketMetadataStore for ScriptMetadata {
+    async fn save_metadata(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata) -> Result<()> {
+        self.calls.lock().push("save_metadata".to_string());
+        Err(anyhow!("not scripted: save_metadata"))
+    }
+    fn set(&self, bucket: &str, metadata: BucketMetadata) {
+        self.calls.lock().push("set".to_string());
+    }
+    fn get_value(&self, bucket: &str) -> (BucketMetadata, Result<()>) {
+        self.calls.lock().push("get_value".to_string());
+        (BucketMetadata::default(), Err(anyhow!("not scripted: the bucket metadata of the cache")))
+    }
+}
+
+#[async_trait]
+impl BucketMetadataRegistry for ScriptMetadata {
+    async fn initialize(self: Arc<Self>, ctx: &Ctx, buckets: Vec<String>, obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
+        Err(anyhow!("not scripted: initialize"))
+    }
+    fn initialized(&self) -> bool {
+        false
+    }
+    fn remove_entries(&self, buckets: &[String]) {}
+    fn count(&self) -> usize {
+        0
+    }
+}
+
+impl BucketMetadataRefresh for ScriptMetadata {
+    fn reset(&self) {}
+}
+
 
 /// The request of a handler whose access checks are allowed: the common case, the one every handler test of this crate uses.
 pub(crate) fn request<T>(
@@ -401,17 +612,36 @@ pub(crate) fn request_with_policy<T>(
     script: ScriptedObjects,
     access: ScriptPolicy,
 ) -> (S3Request<T>, Arc<ScriptedObjects>) {
+    let (request, objects, _) = request_with_metadata(api, target, method, uri, headers, input, script, access, ScriptMetadata::default());
+    (request, objects)
+}
+
+/// The same request with a chosen bucket metadata system as well: the bucket configuration operations read and change
+/// the stored configuration of a bucket through it. The test keeps the `ScriptMetadata` it passes here.
+pub(crate) fn request_with_metadata<T>(
+    api: &str,
+    target: (&str, &str),
+    method: http::Method,
+    uri: &str,
+    headers: http::HeaderMap,
+    input: T,
+    script: ScriptedObjects,
+    access: ScriptPolicy,
+    meta: ScriptMetadata,
+) -> (S3Request<T>, Arc<ScriptedObjects>, Arc<ScriptMetadata>) {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
     let objects = Arc::new(script);
     state.infra.objects.svc_set(Some(objects.clone() as Arc<dyn ObjectLayer>));
     let access = Arc::new(access);
     state.buckets.policy_sys.svc_set(Some(access as Arc<dyn PolicySysHandle>));
+    let meta = Arc::new(meta);
+    state.buckets.bucket_metadata_sys.svc_set(Some(meta.clone() as Arc<dyn BucketMetadataHandle>));
     let uri: http::Uri = uri.parse().expect("a test uri");
     let head = Arc::new(crate::ctx::head_of(&method, &uri, &headers, &ConnMeta::detached()));
     let ctx = crate::ctx::new_ctx(state.host_ports(), state.host_ports(), api, target, &head, Some("req-9".to_string()));
     let mut extensions = http::Extensions::new();
     extensions.insert(crate::ctx::Prepared { ctx, head, state, host: state.host_ports() });
-    (S3Request { input, method, uri, headers, extensions, credentials: None, region: None, service: None, trailing_headers: None }, objects)
+    (S3Request { input, method, uri, headers, extensions, credentials: None, region: None, service: None, trailing_headers: None }, objects, meta)
 }
 
 /// The headers of a request as the server hands them to the handler.
