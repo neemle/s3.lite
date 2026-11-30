@@ -1,5 +1,5 @@
+use crate::drwmutex::locker_tests::{Locker, Operation, TEST_TIMEOUTS};
 use crate::{Dsync, NetLocker, new_drw_mutex};
-use crate::drwmutex::locker_tests::{Locker, Operation, client};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -23,7 +23,10 @@ async fn every_grant_is_released_when_a_peer_appeared_after_mutex_creation() {
             (peers, "owner-node".into())
         })
     };
-    let ds = Arc::new(Dsync { get_lockers, timeouts: client(Vec::new()).timeouts });
+    let ds = Arc::new(Dsync {
+        get_lockers,
+        timeouts: TEST_TIMEOUTS,
+    });
     let mutex = new_drw_mutex(ds, vec!["bucket/object".into()]);
 
     has_second.store(true, Ordering::SeqCst);
@@ -31,7 +34,9 @@ async fn every_grant_is_released_when_a_peer_appeared_after_mutex_creation() {
     assert_eq!(added.calls(Operation::WriteLock)[0].quorum, Some(2));
     mutex.unlock_exclusive(CancellationToken::new());
     for peer in [&first, &added] {
-        timeout(Duration::from_millis(200), peer.wait_for(Operation::WriteUnlock, 1)).await.unwrap();
+        timeout(Duration::from_millis(200), peer.wait_for(Operation::WriteUnlock, 1))
+            .await
+            .unwrap();
         assert_eq!(peer.calls(Operation::WriteUnlock)[0].uid, "held");
     }
 }
@@ -54,13 +59,18 @@ async fn a_release_returns_the_grant_to_the_acquiring_peer_and_owner() {
             (vec![Some(peer)], owner.into())
         })
     };
-    let ds = Arc::new(Dsync { get_lockers, timeouts: client(Vec::new()).timeouts });
+    let ds = Arc::new(Dsync {
+        get_lockers,
+        timeouts: TEST_TIMEOUTS,
+    });
     let mutex = new_drw_mutex(ds, vec!["bucket/object".into()]);
     mutex.r_lock("held", "object read").await;
 
     replaced.store(true, Ordering::SeqCst);
     mutex.r_unlock(CancellationToken::new());
-    timeout(Duration::from_millis(200), original.wait_for(Operation::ReadUnlock, 1)).await.unwrap();
+    timeout(Duration::from_millis(200), original.wait_for(Operation::ReadUnlock, 1))
+        .await
+        .unwrap();
     assert_eq!(original.calls(Operation::ReadUnlock)[0].owner, "old-owner");
     assert!(replacement.calls(Operation::ReadUnlock).is_empty());
 }

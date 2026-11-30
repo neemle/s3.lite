@@ -6,7 +6,7 @@ use tokio_util::sync::CancellationToken;
 use crate::drwmutex::log_lock::{lock_quorum, log, with_timeout};
 use crate::drwmutex::drw_mutex_state::{HeldLock, LockerSnapshot};
 use crate::drwmutex::release_lock::lock_on_snapshot;
-use crate::drwmutex::constants::{DRW_MUTEX_INFINITE, DRW_MUTEX_UNLOCK_CALL_TIMEOUT, LOCK_RETRY_BACK_OFF};
+use crate::drwmutex::constants::{DRW_MUTEX_INFINITE, LOCK_RETRY_BACK_OFF};
 use crate::drwmutex::DRWMutexState;
 use crate::drwmutex::Options;
 use crate::drwmutex::LockAttempt;
@@ -165,7 +165,7 @@ impl DRWMutex {
     }
 
 // The unlocking that no longer blocks on the network or on missing quorum: the held locks are released in a task.
-    fn release_in_background(&self, is_read_lock: bool, ctx: CancellationToken, bound_by_unlock_timeout: bool) {
+    fn release_in_background(&self, is_read_lock: bool, ctx: CancellationToken) {
         let HeldLock { snapshot: (rest_clnts, owner), slots: locks, cancel_refresh } =
             self.take_held_lock(is_read_lock);
         cancel_refresh.cancel();
@@ -181,27 +181,21 @@ impl DRWMutex {
         };
         // Do async unlocking.
         // This means unlock will no longer block on the network or missing quorum.
-        tokio::spawn(async move {
-            if !bound_by_unlock_timeout {
-                return release.run(&ctx, locks).await;
-            }
-            let (ctx, _done) = with_timeout(&ctx, DRW_MUTEX_UNLOCK_CALL_TIMEOUT);
-            release.run(&ctx, locks).await;
-        });
+        tokio::spawn(async move { release.run(&ctx, locks).await });
     }
 
 // Unlock unlocks the write lock.
     //
     // It is a run-time error if dm is not locked on entry to Unlock.
     pub fn unlock_exclusive(&self, ctx: CancellationToken) {
-        self.release_in_background(false, ctx, true);
+        self.release_in_background(false, ctx);
     }
 
 // RUnlock releases a read lock held on dm.
     //
     // It is a run-time error if dm is not locked on entry to RUnlock.
     pub fn r_unlock(&self, ctx: CancellationToken) {
-        self.release_in_background(true, ctx, false);
+        self.release_in_background(true, ctx);
     }
 }
 

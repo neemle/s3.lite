@@ -1,5 +1,5 @@
-use crate::{Dsync, LockArgs, NetLocker, Timeouts};
 use crate::prelude::Result;
+use crate::{Dsync, LockArgs, NetLocker, Timeouts};
 use parking_lot::Mutex;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -40,7 +40,9 @@ impl Locker {
     }
 
     pub(super) fn calls(&self, operation: Operation) -> Vec<LockArgs> {
-        self.calls.lock().iter()
+        self.calls
+            .lock()
+            .iter()
             .filter(|(actual, _)| *actual == operation)
             .map(|(_, args)| args.clone())
             .collect()
@@ -55,7 +57,12 @@ impl Locker {
     async fn handle(&self, operation: Operation, ctx: CancellationToken, args: LockArgs) -> Result<bool> {
         self.calls.lock().push((operation, args));
         self.called.notify_one();
-        let reply = self.replies.lock().get_mut(&operation).and_then(VecDeque::pop_front).unwrap_or(Reply::Grant);
+        let reply = self
+            .replies
+            .lock()
+            .get_mut(&operation)
+            .and_then(VecDeque::pop_front)
+            .unwrap_or(Reply::Grant);
         match reply {
             Reply::Grant => Ok(true),
             Reply::Refuse => Ok(false),
@@ -71,22 +78,23 @@ impl Locker {
     }
 }
 
-pub(super) fn client(lockers: Vec<Option<Arc<Locker>>>) -> Arc<Dsync> {
-    client_with_timeouts(lockers, Timeouts {
-        acquire: Duration::from_millis(20),
-        refresh_call: Duration::from_millis(30),
-        unlock_call: Duration::from_millis(70),
-        force_unlock_call: Duration::from_millis(50),
-    })
-}
+pub(super) const TEST_TIMEOUTS: Timeouts = Timeouts {
+    acquire: Duration::from_millis(20),
+    refresh_call: Duration::from_millis(30),
+    unlock_call: Duration::from_millis(70),
+    force_unlock_call: Duration::from_millis(50),
+};
 
-pub(super) fn client_with_timeouts(lockers: Vec<Option<Arc<Locker>>>, timeouts: Timeouts) -> Arc<Dsync> {
+pub(super) fn client(lockers: Vec<Option<Arc<Locker>>>) -> Arc<Dsync> {
     Arc::new(Dsync {
         get_lockers: Arc::new(move || {
-            let lockers = lockers.iter().map(|locker| locker.clone().map(|locker| locker as Arc<dyn NetLocker>)).collect();
+            let lockers = lockers
+                .iter()
+                .map(|locker| locker.clone().map(|locker| locker as Arc<dyn NetLocker>))
+                .collect();
             (lockers, "owner-node".to_owned())
         }),
-        timeouts,
+        timeouts: TEST_TIMEOUTS,
     })
 }
 

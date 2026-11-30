@@ -11,7 +11,10 @@ async fn the_release_deadline_includes_time_spent_in_retries() {
     let node = Arc::new(Locker::default());
     node.reply(
         Operation::WriteUnlock,
-        [Reply::RefuseAfter(Duration::from_millis(40)), Reply::Delay(Duration::from_secs(1))],
+        [
+            Reply::RefuseAfter(Duration::from_millis(40)),
+            Reply::Delay(Duration::from_secs(1)),
+        ],
     );
     let ds = client(vec![Some(node.clone())]);
     let (peers, owner) = (ds.get_lockers)();
@@ -29,7 +32,9 @@ async fn the_release_deadline_includes_time_spent_in_retries() {
         retry_min: Duration::ZERO,
         started: start,
     };
-    release.run(&CancellationToken::new(), vec!["write-request".into()]).await;
+    release
+        .run(&CancellationToken::new(), vec!["write-request".into()])
+        .await;
     assert_eq!(node.calls(Operation::WriteUnlock).len(), 2);
     assert_eq!(start.elapsed(), limit);
 }

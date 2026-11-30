@@ -59,8 +59,14 @@ async fn a_mutex_cannot_release_the_same_acquisition_twice() {
 #[tokio::test(start_paused = true)]
 async fn an_empty_locker_set_cannot_grant_a_read_lock() {
     let mutex = new_drw_mutex(client(Vec::new()), vec!["bucket/object".into()]);
-    let owner = LockOwner { id: "reader", source: "object read" };
-    let options = Options { timeout: Duration::from_millis(12), retry_interval: Duration::from_millis(4) };
+    let owner = LockOwner {
+        id: "reader",
+        source: "object read",
+    };
+    let options = Options {
+        timeout: Duration::from_millis(12),
+        retry_interval: Duration::from_millis(4),
+    };
     let started = tokio::time::Instant::now();
     assert!(!mutex.get_r_lock(CancellationToken::new(), None, owner, options).await);
     assert_eq!(started.elapsed(), options.timeout);
