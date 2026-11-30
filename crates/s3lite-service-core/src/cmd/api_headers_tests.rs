@@ -148,6 +148,7 @@ async fn the_user_metadata_of_an_object_becomes_reply_headers_and_the_hidden_ent
         (xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5.to_string(), "xyz".to_string()),
         ("Cache-Control".to_string(), "no-cache".to_string()),
         ("X-Amz-Meta-Key".to_string(), "value".to_string()),
+        ("X-Amz-Meta-Empty".to_string(), String::new()),
         ("X-Amz-Meta-Accent".to_string(), "\u{e9}".to_string()),
         ("X-Amz-Meta-Quote".to_string(), "a\"b".to_string()),
         ("X-Minio-Meta-AccentQuote".to_string(), "\u{e9}\"".to_string()),
@@ -161,6 +162,7 @@ async fn the_user_metadata_of_an_object_becomes_reply_headers_and_the_hidden_ent
     }
     assert_eq!(xhttp::hdr::get(&headers, "Cache-Control"), "no-cache", "an entry that is no user metadata keeps its name and its value");
     assert_eq!(xhttp::hdr::get(&headers, "x-amz-meta-key"), "value", "user metadata is lower-cased and travels as it is when nothing has to be encoded");
+    assert_eq!(headers.get("x-amz-meta-empty").unwrap().as_bytes(), b"");
     assert_eq!(xhttp::hdr::get(&headers, "x-amz-meta-accent"), "=?UTF-8?q?=C3=A9?=", "a value that is mostly ASCII takes the Q encoding");
     assert_eq!(xhttp::hdr::get(&headers, "x-amz-meta-quote"), "a\"b", "a quote alone needs no encoding: the value is printable ASCII");
     assert_eq!(xhttp::hdr::get(&headers, "x-minio-meta-accentquote"), "=?UTF-8?b?w6ki?=", "a value that has to be encoded and holds a character the Q encoding cannot carry takes the B encoding");
@@ -211,6 +213,11 @@ async fn the_tag_count_is_only_sent_to_a_call_that_may_read_it_and_only_for_a_re
     set_object_headers(&env, &mut headers, obj.clone(), None, counting_options()).await.unwrap();
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_TAG_COUNT), "", "a tag list that repeats a key is no list to count");
 
+    obj.user_tags.clear();
+    let mut headers = ::http::HeaderMap::new();
+    set_object_headers(&env, &mut headers, obj.clone(), None, counting_options()).await.unwrap();
+    assert!(!headers.contains_key("x-amz-tagging-count"));
+
     obj.user_tags = "a=b".to_string();
     let mut headers = ::http::HeaderMap::new();
     set_object_headers(&env, &mut headers, obj.clone(), None, counting_options()).await.unwrap();
@@ -252,6 +259,29 @@ async fn a_ranged_reply_names_its_range_and_a_range_outside_the_object_is_refuse
     // a range that starts behind the object is refused
     let mut headers = ::http::HeaderMap::new();
     assert!(set_object_headers(&env, &mut headers, obj, Some(HTTPRangeSpec { start: 200, end: -1, ..Default::default() }), options()).await.is_err(), "a range behind the object cannot be served");
+}
+
+#[tokio::test]
+async fn object_headers_cannot_claim_sizes_for_damaged_compression_or_encryption_metadata() {
+    use s3lite_types::reloc::{api_errors::TamperError, misc::COMPRESSION_ALGORITHM_V2, reserved::RESERVED_METADATA_PREFIX};
+    let state = app();
+    let env = env(state);
+    let mut compressed = object(10);
+    compressed.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}compression"), COMPRESSION_ALGORITHM_V2.into());
+    let mut reply = ::http::HeaderMap::new();
+    let error = set_object_headers(&env, &mut reply, compressed, None, options()).await.unwrap_err();
+    assert!(error.to_string().to_ascii_lowercase().contains("size"), "{error}");
+    assert!(!reply.contains_key("content-length"));
+
+    let mut encrypted = object(40);
+    encrypted.actual_size = Some(8);
+    encrypted.user_defined.insert(s3lite_crypto::internal::crypto::META_IV.into(), "unreadable iv".into());
+    encrypted.parts = vec![ObjectPartInfo { number: 1, size: 3, actual_size: 8, ..Default::default() }];
+    let mut request = options();
+    request.part_number = 1;
+    let error = set_object_headers(&env, &mut reply, encrypted, None, request).await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &TamperError::ObjectTampered), "{error}");
+    assert!(!reply.contains_key("content-length"));
 }
 
 #[tokio::test]

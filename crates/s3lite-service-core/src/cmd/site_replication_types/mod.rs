@@ -68,3 +68,11 @@ mod bucket_sr_tests;
 
 #[cfg(test)]
 mod site_resync_status_tests;
+#[cfg(test)]
+pub(in crate::cmd) mod site_topology_tests;
+#[cfg(test)]
+mod site_resync_workflow_tests;
+#[cfg(test)]
+mod site_netperf_paths_tests;
+#[cfg(test)]
+pub(in crate::cmd) mod target_health_tests;

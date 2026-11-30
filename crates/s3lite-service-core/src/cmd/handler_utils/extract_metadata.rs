@@ -243,10 +243,9 @@ pub fn get_resource(path: &str, host: &str, domains: &[String]) -> Result<String
         if xhost.name == SYS_RESERVED_BUCKET.to_string() + "." + domain {
             continue;
         }
-        if !xhost.name.ends_with(&(".".to_string() + domain)) {
+        let Some(bucket) = xhost.name.strip_suffix(&format!(".{domain}")) else {
             continue;
-        }
-        let bucket = xhost.name.strip_suffix(&(".".to_string() + domain)).unwrap_or(&xhost.name);
+        };
         return Ok(SLASH_SEPARATOR.to_string() + &path_join(&[bucket, path]));
     }
     Ok(path.to_string())

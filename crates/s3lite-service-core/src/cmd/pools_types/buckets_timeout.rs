@@ -119,7 +119,7 @@ pub async fn is_server_resolvable(infra: &InfraState, endpoint: &Endpoint, timeo
         ..Default::default()
     };
 
-    let transport = infra.internode_transport.read().clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
+    let transport = crate::cmd::utils::transport_or_default(infra.internode_transport.read().clone());
 
     let ctx = GLOBAL_CONTEXT.with_timeout(timeout);
 

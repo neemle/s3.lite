@@ -24,3 +24,7 @@ s3lite_state::state_struct! {
 });
     }
 }
+
+#[cfg(test)]
+#[path = "tier_metrics_state_tests.rs"]
+mod tier_metrics_state_tests;

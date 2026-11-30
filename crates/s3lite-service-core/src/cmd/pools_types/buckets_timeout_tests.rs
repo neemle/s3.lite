@@ -48,3 +48,29 @@ fn a_report_whose_offline_count_already_holds_every_drive_is_left_as_it_is() {
     assert_eq!(counts(&online), [("/drive1".to_string(), 0), ("/drive2".to_string(), 0)]);
     assert_eq!(counts(&offline), [("/drive1".to_string(), 1), ("/drive2".to_string(), 1)], "the two drives of the report are the two drives counted offline, so no drive is reclassified");
 }
+
+#[tokio::test]
+async fn the_liveness_probe_reports_an_invalid_peer_address_before_sending_a_request() {
+    use crate::cmd::{AppState, Endpoint};
+    use s3lite_kernel::domain::kernel::roundtrip::{ReqBody, RoundTripper};
+    use std::{sync::Arc, time::Duration};
+
+    struct NoRequest;
+
+    #[async_trait::async_trait]
+    impl RoundTripper for NoRequest {
+        async fn round_trip_streaming(&self, _: http::Request<ReqBody>) -> anyhow::Result<http::Response<ReqBody>> {
+            panic!("the malformed peer address must fail before transport is used");
+        }
+    }
+
+    let app = AppState::new();
+    app.infra.internode_transport.svc_set(Some(Arc::new(NoRequest)));
+    let endpoint = Endpoint {
+        url: s3lite_urlkit::URL { scheme: "https".into(), host: "[2001:db8::1".into(), ..Default::default() },
+        ..Default::default()
+    };
+
+    let error = is_server_resolvable(&app.infra, &endpoint, Duration::from_secs(1)).await.unwrap_err();
+    assert!(error.downcast_ref::<http::Error>().is_some(), "{error:#}");
+}

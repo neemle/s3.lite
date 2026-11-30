@@ -18,6 +18,98 @@ fn recorded(name: &str) -> String {
 }
 
 #[tokio::test]
+async fn multipart_replica_options_keep_the_stored_full_object_crc() {
+    let kind = hash::CHECKSUM_CRC32_C | hash::CHECKSUM_MULTIPART | hash::CHECKSUM_FULL_OBJECT;
+    let mut checksum = hash::new_checksum_from_data(kind, b"report data").unwrap();
+    checksum.want_parts = 2;
+    let source = ObjectInfo {
+        e_tag: "8d777f385d3dfec8815d20f7496026dc-2".into(),
+        checksum: checksum.append_to(Vec::new(), None),
+        ..object(&[])
+    };
+    let (options, multipart) = put_replication_opts(app().host_ports(), &Ctx::background(), "", &source).await.unwrap();
+    assert!(multipart);
+    assert_eq!(options.user_metadata[&hash::CHECKSUM_CRC32_C.key()], checksum.encoded);
+    assert_eq!(options.user_metadata[xhttp::AMZ_CHECKSUM_TYPE], xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT);
+}
+
+#[tokio::test]
+async fn replication_uses_the_checksum_mode_when_a_multipart_upload_keeps_its_source_etag() {
+    let app = app();
+    let ctx = Ctx::background();
+    let algorithm = hash::CHECKSUM_CRC32_C;
+    // A replicated multipart upload can preserve a source ETag without a part count.
+    for (mode, multipart) in [(hash::CHECKSUM_FULL_OBJECT, false), (hash::ChecksumType(0), true)] {
+        let mut checksum = hash::new_checksum_from_data(algorithm | hash::CHECKSUM_MULTIPART | mode, b"report data").unwrap();
+        checksum.want_parts = 2;
+        let source = ObjectInfo {
+            e_tag: "8d777f385d3dfec8815d20f7496026dc".into(),
+            checksum: checksum.append_to(Vec::new(), None),
+            ..object(&[])
+        };
+
+        let (options, from_parts) = put_replication_opts(app.host_ports(), &ctx, "", &source).await.unwrap();
+
+        assert_eq!(from_parts, multipart);
+        let expected = if multipart { format!("{}-2", checksum.encoded) } else { checksum.encoded };
+        assert_eq!(options.user_metadata[&algorithm.key()], expected);
+        assert_eq!(options.user_metadata.contains_key(xhttp::AMZ_CHECKSUM_TYPE), !multipart);
+    }
+}
+
+#[tokio::test]
+async fn an_unsupported_legacy_part_checksum_does_not_replace_the_checksum_replication_can_send() {
+    let algorithm = hash::CHECKSUM_CRC32_C;
+    let mut checksum = hash::new_checksum_from_data(algorithm, b"data").unwrap();
+    let part: s3lite_types::cmd::ObjectPartInfo = serde_json::from_value(serde_json::json!({
+        "number": 1,
+        "size": 4,
+        "actualSize": 4,
+        "crc": { "CRC32C": checksum.encoded, "MD5": "jXd/OF09/siBXSD3SWAm3A==" }
+    })).unwrap();
+    let source = ObjectInfo {
+        checksum: checksum.append_to(Vec::new(), None),
+        parts: vec![part],
+        ..object(&[])
+    };
+
+    let (headers, multipart) = get_crc_meta(app().host_ports(), &source, 1, None).await;
+
+    assert!(multipart);
+    assert_eq!(headers, HashMap::from([
+        (algorithm.key(), checksum.encoded),
+        (xhttp::AMZ_CHECKSUM_ALGO.into(), "CRC32C".into()),
+    ]));
+}
+
+#[tokio::test]
+async fn the_replica_of_a_single_put_copies_its_content_checksum_without_starting_a_multipart_upload() {
+    let algorithm = hash::CHECKSUM_SHA256;
+    let mut checksum = hash::new_checksum_from_data(algorithm, b"report data").unwrap();
+    let source = ObjectInfo {
+        e_tag: "8d777f385d3dfec8815d20f7496026dc".into(),
+        checksum: checksum.append_to(Vec::new(), None),
+        ..object(&[])
+    };
+    let (options, multipart) = put_replication_opts(app().host_ports(), &Ctx::background(), "", &source).await.unwrap();
+    assert!(!multipart);
+    assert_eq!(options.user_metadata[&algorithm.key()], checksum.encoded);
+}
+
+#[test]
+fn replication_to_a_site_with_independent_kms_keys_uses_the_target_default_key() {
+    let source = object(&[
+        (crypto::META_SEALED_KEY_KMS, "sealed"),
+        (crypto::META_KEY_ID, "source-site-archive-key"),
+    ]);
+    let mut options = ReplicaPutOptions::new(&source).unwrap();
+    options.set_encryption(|| false);
+    assert_eq!(options.options.server_side_encryption, Some(encrypt::new_ssekms("", None)));
+    options.set_encryption(|| true);
+    assert_eq!(options.options.server_side_encryption, Some(encrypt::new_ssekms("arn:aws:kms:source-site-archive-key", None)));
+}
+
+#[tokio::test]
 async fn the_metadata_of_a_replica_is_the_custom_metadata_of_the_source_and_its_content_headers() {
     let source = ObjectInfo {
         content_type: "text/plain".into(),
@@ -50,7 +142,13 @@ async fn the_retention_and_the_legal_hold_of_a_source_are_sent_with_their_orderi
     let stamped = object(&[("x-amz-object-lock-mode", "GOVERNANCE"), (recorded(OBJECT_LOCK_RETENTION_TIMESTAMP).as_str(), "2024-01-02T03:04:05.000000006Z")]);
     assert_eq!(options_of(&stamped, "").await.unwrap().internal.retention_timestamp.to_rfc3339_nano(), "2024-01-02T03:04:05.000000006Z");
     let removed = object(&[("x-amz-object-lock-retain-until-date", ""), (recorded(OBJECT_LOCK_RETENTION_TIMESTAMP).as_str(), "2024-01-02T03:04:05Z")]);
-    assert!(options_of(&removed, "").await.is_ok(), "a removed retention is sent as an update without a value");
+    let update = options_of(&removed, "").await.unwrap();
+    assert!(update.mode.0.is_empty() && update.retain_until_date.is_zero());
+    assert_eq!(update.internal.retention_timestamp.to_rfc3339_nano(), "2024-01-02T03:04:05Z");
+    let tombstone = object(&[(recorded(OBJECT_LOCK_RETENTION_TIMESTAMP).as_str(), "2024-01-02T03:04:05Z")]);
+    let cleared = options_of(&tombstone, "").await.unwrap();
+    assert!(cleared.mode.0.is_empty() && cleared.retain_until_date.is_zero());
+    assert_eq!(cleared.internal.retention_timestamp, update.internal.retention_timestamp);
     assert!(options_of(&object(&[("x-amz-object-lock-mode", "GOVERNANCE"), ("x-amz-object-lock-retain-until-date", "tomorrow")]), "").await.is_err());
     assert!(options_of(&object(&[(recorded(OBJECT_LOCK_RETENTION_TIMESTAMP).as_str(), "yesterday")]), "").await.is_err());
 
@@ -59,6 +157,13 @@ async fn the_retention_and_the_legal_hold_of_a_source_are_sent_with_their_orderi
     let stamped_hold = options_of(&object(&[("x-amz-object-lock-legal-hold", "OFF"), (recorded(OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP).as_str(), "2024-01-02T03:04:05Z")]), "").await.unwrap();
     assert_eq!(stamped_hold.internal.legalhold_timestamp.to_rfc3339_nano(), "2024-01-02T03:04:05Z");
     assert!(options_of(&object(&[("x-amz-object-lock-legal-hold", "ON"), (recorded(OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP).as_str(), "yesterday")]), "").await.is_err());
+}
+
+#[tokio::test]
+async fn a_corrupt_tagging_timestamp_prevents_replication_even_when_the_tag_update_cleared_all_tags() {
+    let source = object(&[(recorded(TAGGING_TIMESTAMP).as_str(), "2025-04-31T12:00:00Z")]);
+    let expected = parse_rfc3339_nano("2025-04-31T12:00:00Z").unwrap_err().to_string();
+    assert_eq!(options_of(&source, "").await.unwrap_err().to_string(), expected);
 }
 
 #[tokio::test]

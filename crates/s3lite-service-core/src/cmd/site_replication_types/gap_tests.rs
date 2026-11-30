@@ -21,3 +21,22 @@ fn the_metrics_of_the_peers_of_a_summary_are_marshaled_and_read_back() {
     assert!(read.unmarshal_msg(&bytes).unwrap().is_empty());
     assert!(read.metrics.contains_key("peer-1"));
 }
+
+#[test]
+fn a_peer_metric_round_trips_its_endpoint_health_and_replicated_bytes() {
+    let metric = SRMetric {
+        deployment_id: "west".into(),
+        endpoint: "west.example.test:9000".into(),
+        total_downtime: Duration::from_secs(12),
+        replicated_count: 3,
+        replicated_size: 512,
+        ..Default::default()
+    };
+    let bytes = metric.marshal_msg(Vec::new()).unwrap();
+    let mut decoded = SRMetric::default();
+    assert!(decoded.unmarshal_msg(&bytes).unwrap().is_empty());
+    assert_eq!(decoded.deployment_id, metric.deployment_id);
+    assert_eq!(decoded.endpoint, metric.endpoint);
+    assert_eq!(decoded.total_downtime, metric.total_downtime);
+    assert_eq!((decoded.replicated_count, decoded.replicated_size), (3, 512));
+}

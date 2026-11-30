@@ -152,3 +152,7 @@ pub struct IamGroupBoundary {
     #[serde(rename = "before")]
     pub before: Timestamp,
 }
+
+#[cfg(test)]
+#[path = "iam_types_tests.rs"]
+mod iam_types_tests;

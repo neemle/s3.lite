@@ -68,6 +68,7 @@ fn a_method_the_server_does_not_implement_becomes_the_request_error_of_the_named
     let kept = resp("MethodNotAllowed", 405);
     let view = object_err_view(&kept, &["bucket", "key"]);
     assert!(matches!(view, ObjectErrView::Converted(_)), "the view holds the converted error while the caller keeps its own");
+    assert_eq!(view.to_string(), converted.to_string());
 }
 
 #[test]
@@ -137,15 +138,15 @@ fn the_codes_of_an_object_become_the_errors_of_that_object() {
 
 #[test]
 fn a_missing_object_is_the_bucket_when_the_request_named_no_key() {
-    let no_key = not_found_resp_err("NoSuchKey", "bucket", "", "");
+    let no_key = object_err("NoSuchKey", 404, &["bucket"]);
     let missing_bucket = s3lite_errkit::find::<_, BucketNotFound>(&no_key).expect("a request that named no key asked for a bucket");
     assert_eq!(missing_bucket.bucket, "bucket");
 
-    let key = not_found_resp_err("NoSuchKey", "bucket", "key", "v1");
+    let key = object_err("NoSuchKey", 404, &["bucket", "key", "v1"]);
     let missing_object = s3lite_errkit::find::<_, ObjectNotFound>(&key).expect("a request that named a key asked for an object");
     assert_eq!((missing_object.bucket.as_str(), missing_object.object.as_str(), missing_object.version_id.as_str()), ("bucket", "key", ""), "a missing key names no version, whatever the request carried");
 
-    let version = not_found_resp_err("NoSuchVersion", "bucket", "key", "v1");
+    let version = object_err("NoSuchVersion", 404, &["bucket", "key", "v1"]);
     let missing_version = s3lite_errkit::find::<_, ObjectNotFound>(&version).expect("a request that named a version asked for that version");
     assert_eq!((missing_version.object.as_str(), missing_version.version_id.as_str()), ("key", "v1"), "a missing version names the version that is gone");
 

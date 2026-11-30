@@ -42,6 +42,10 @@ pub enum ServiceSignal {
 }
 pub use ServiceSignal::*;
 
+#[cfg(test)]
+#[path = "service_lifecycle_tests.rs"]
+mod service_lifecycle_tests;
+
 // Global service signal channel.
 // (Go: make(chan serviceSignal) -- unbuffered; send/recv wrapper over a tokio mpsc channel)
 pub struct ServiceSignalCh {

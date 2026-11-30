@@ -18,6 +18,10 @@ enum BypassVerdict {
     NeedsPermission,
 }
 
+#[cfg(test)]
+#[path = "put_retention_policy_tests.rs"]
+mod put_retention_policy_tests;
+
 // A PutObjectRetention request: the retention it asks for and who asks.
 pub struct PutRetentionRequest<'a> {
     pub iam: &'a IamState,
@@ -34,15 +38,15 @@ impl PutRetentionRequest<'_> {
     // handler can decide s3:PutObjectRetention before reading any object state.
     pub async fn is_action_allowed(&self, action: policy::Action, bucket: &str, object: &str) -> bool {
         // (An async body is made again in every test binary that calls it: the decisions are made by the plain function.)
-        futures::future::OptionFuture::from(self.action_args(action, bucket, object).map(|args| self.iam.iam_sys.is_allowed(args))).await.unwrap_or(false)
+        futures::future::OptionFuture::from(self.action_args(action, bucket, object, objectlock::utc_now_ntp).map(|args| self.iam.iam_sys.is_allowed(args))).await.unwrap_or(false)
     }
 
     // The arguments of the check of `action`; none for a caller without an access key or when the clock cannot be read.
-    fn action_args(&self, action: policy::Action, bucket: &str, object: &str) -> Option<policy::Args> {
+    fn action_args(&self, action: policy::Action, bucket: &str, object: &str, clock: fn() -> Result<Timestamp>) -> Option<policy::Args> {
         if self.cred.access_key.is_empty() {
             return None;
         }
-        let now = objectlock::utc_now_ntp().ok()?;
+        let now = clock().ok()?;
         let mut conditions = get_condition_values(self.iam, self.request_head, "", self.cred);
         conditions.insert("object-lock-mode".to_string(), vec![self.retention.mode.to_string()]);
         let until = self.retention.retain_until_date.time.unwrap_or_else(go_zero_time);

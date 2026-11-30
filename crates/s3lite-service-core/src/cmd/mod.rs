@@ -174,3 +174,12 @@ pub use xl_storage_disk_id_check::*;
 mod host_stats_tests;
 #[cfg(test)]
 mod site_rpc_backend_tests;
+
+#[cfg(test)]
+mod api_utils_tests;
+
+#[cfg(test)]
+mod memory_objects_tests;
+
+#[cfg(test)]
+mod iam_directory_tests;

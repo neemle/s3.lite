@@ -48,3 +48,7 @@ pub fn part_number_to_range_spec(oi: &ObjectInfo, part_number: i32) -> Result<Op
 
     Ok(Some(HTTPRangeSpec { start: start, end: end, ..Default::default() }))
 }
+
+#[cfg(test)]
+#[path = "part_number_range_tests.rs"]
+mod part_number_range_tests;

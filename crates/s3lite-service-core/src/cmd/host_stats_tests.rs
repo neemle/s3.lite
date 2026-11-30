@@ -1,7 +1,7 @@
 //! The figures of the machine the node runs on: the memory and the logical cpu count behind the API limits, the load
 //! average and the cpu times of the admin realtime metrics, and the cpu model the update user agent reports. The reads go
 //! to the running system (sysinfo and /proc), so every assertion here is an invariant the node itself relies on.
-use super::host_stats::{CpuModel, available_memory, cpu_model, cpu_model_of, cpu_times, load_average, logical_cpus};
+use super::host_stats::{CpuModel, available_memory, cpu_model, cpu_model_at, cpu_model_of, cpu_times, load_average, logical_cpus};
 use std::collections::HashSet;
 
 #[test]
@@ -76,6 +76,17 @@ fn the_cpu_model_counts_the_ids_over_every_processor_and_reads_the_rest_from_the
     for name in ["vendor_id", "cpu family", "model", "stepping", "model name"] {
         assert_eq!(reported(&model, name), field(&blocks[0], name), "{name} is the value the first processor of the cpuinfo names, whether the processors share it or not");
     }
+}
+
+#[test]
+fn an_unmounted_procfs_leaves_cpu_model_telemetry_unavailable() {
+    let directory = std::env::temp_dir().join(format!("s3lite-procfs-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&directory).unwrap();
+    let directory = scopeguard::guard(directory, |directory| {
+        std::fs::remove_dir(directory).unwrap();
+    });
+
+    assert!(cpu_model_at(&directory.join("cpuinfo")).is_none());
 }
 
 /// The cpuinfo of the machine the node runs on, copied as it is: the first four of its sixteen processor blocks.

@@ -14,6 +14,23 @@ fn names(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_settle_delay_waits_for_its_interval_or_ends_early_on_cancellation() {
+    let ctx = Ctx::background().child();
+    let start = tokio::time::Instant::now();
+    sleep_context(&ctx, Duration::from_secs(3)).await.unwrap();
+    assert_eq!(start.elapsed(), Duration::from_secs(3));
+
+    let start = tokio::time::Instant::now();
+    let cancel = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        ctx.cancel();
+    };
+    let (result, ()) = tokio::join!(sleep_context(&ctx, Duration::from_secs(5)), cancel);
+    assert_eq!(result.unwrap_err().to_string(), "context canceled");
+    assert_eq!(start.elapsed(), Duration::from_secs(1));
+}
+
 #[test]
 fn a_transport_with_a_timeout_waits_that_long_for_response_headers_and_speaks_http_one() {
     let app = AppState::new();

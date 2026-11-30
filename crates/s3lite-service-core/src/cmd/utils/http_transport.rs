@@ -16,9 +16,13 @@ use crate::cmd::utils::err_resp::conn_settings_of;
 use crate::cmd::utils::constants::DEFAULT_DIAL_TIMEOUT;
 use crate::cmd::utils::audit_log_options::AuditLogOptions;
 
+pub(crate) fn transport_or_default(transport: Option<Arc<dyn xhttp::RoundTripper>>) -> Arc<dyn xhttp::RoundTripper> {
+    transport.unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone())
+}
+
 // NewHTTPTransportWithClientCerts returns a new http configuration
 // used while communicating with the cloud backends.
-pub async fn new_http_transport_with_client_certs(runtime: HostPorts<'_>, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
+pub async fn new_http_transport_with_client_certs(runtime: HostPorts<'_>, client_cert: &str, client_key: &str) -> Arc<xhttp::Transport> {
     let settings = xhttp::ConnSettings {
         dial_timeout: DEFAULT_DIAL_TIMEOUT,
         cipher_suites: crypto::tls_ciphers_backward_compatible(),
@@ -26,15 +30,12 @@ pub async fn new_http_transport_with_client_certs(runtime: HostPorts<'_>, client
         ..conn_settings_of(runtime)
     };
 
-    if !client_cert.is_empty() && !client_key.is_empty() {
-        if let Some(transport) = load_client_cert_transport(&settings, client_cert, client_key).await {
-            return Arc::new(transport);
-        }
-        // Client certs are not readable return default transport.
-        return Arc::new(settings.new_http_transport_with_timeout(Duration::from_secs(60)));
+    if !client_cert.is_empty() && !client_key.is_empty()
+        && let Some(transport) = load_client_cert_transport(&settings, client_cert, client_key).await {
+        return Arc::new(transport);
     }
 
-    // TODO(port): Go returns globalRemoteTargetTransport (reqwest::Client here is not an xhttp::RoundTripper); use an equivalent default transport.
+    // Use the same timeout when the client does not have a usable certificate pair.
     Arc::new(settings.new_http_transport_with_timeout(Duration::from_secs(60)))
 }
 
@@ -249,3 +250,7 @@ pub fn new_tls_config(get_cert: Option<certs::GetCertificateFunc>) -> Option<Ser
     }
     Some(tls_config)
 }
+
+#[cfg(test)]
+#[path = "http_transport_tls_tests.rs"]
+mod http_transport_tls_tests;

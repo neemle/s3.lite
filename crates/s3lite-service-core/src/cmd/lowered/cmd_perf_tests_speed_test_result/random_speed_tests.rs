@@ -24,3 +24,15 @@ fn a_benchmark_using_caller_credentials_does_not_need_the_root_client() {
 
     assert!(speed_test_client(host, &app.repl, host, &options).is_ok());
 }
+
+#[test]
+fn a_benchmark_without_a_published_local_endpoint_reports_why_it_cannot_create_a_client() {
+    let app = AppState::new();
+    app.cells.cfg.api_config.mu.write().root_access = false;
+    let host = app.host_ports();
+
+    let error = speed_test_client(host, &app.repl, host, &SpeedTestOpts::default()).err().unwrap();
+    let error = s3c::to_error_response(&error);
+    assert_eq!(error.code, "InvalidEndpoint");
+    assert_eq!(error.message, "Endpoint url cannot be empty");
+}

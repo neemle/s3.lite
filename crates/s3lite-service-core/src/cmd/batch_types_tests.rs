@@ -117,8 +117,69 @@ fn a_job_metric_that_hides_nothing_shows_every_field_and_one_that_does_hides_the
 }
 
 #[test]
+fn disk_metrics_are_serialized_in_disk_name_order() {
+    let disks = HashMap::from([
+        ("/volumes/zeta".into(), admin_types::DiskMetric { n_disks: 1, offline: 1, ..Default::default() }),
+        ("/volumes/alpha".into(), admin_types::DiskMetric { n_disks: 1, ..Default::default() }),
+    ]);
+    let metrics = RealtimeMetrics {
+        realtime_metrics: admin_types::RealtimeMetrics { by_disk: disks, ..Default::default() },
+        ..Default::default()
+    };
+    let wire = serde_json::to_string(&metrics).unwrap();
+    assert!(wire.find("\"/volumes/alpha\"").unwrap() < wire.find("\"/volumes/zeta\"").unwrap());
+    let restored: RealtimeMetrics = serde_json::from_str(&wire).unwrap();
+    assert_eq!(restored.realtime_metrics.by_disk["/volumes/zeta"].offline, 1);
+    assert_eq!(restored.realtime_metrics.by_disk["/volumes/alpha"].offline, 0);
+}
+
+#[test]
+fn the_first_batch_report_populates_an_empty_aggregate() {
+    let remote = RealtimeMetrics {
+        aggregated: RealtimeMetricGroups {
+            batch_jobs: Some(BatchJobMetricsReport {
+                collected_at: later(),
+                jobs: HashMap::from([("backup-session".into(), job(earlier()))]),
+            }),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut combined = RealtimeMetrics::default();
+    combined.merge(Some(&remote));
+    let jobs = combined.aggregated.batch_jobs.unwrap();
+    assert_eq!(jobs.collected_at, later());
+    assert_eq!(jobs.jobs["backup-session"].job_metric.last_update, earlier());
+}
+
+#[test]
 fn a_process_without_the_batch_service_reports_no_job() {
     let report = EmptyBatchMetrics.report("");
     assert!(report.jobs.is_empty());
     assert!(report.collected_at.is_zero());
+}
+
+#[test]
+fn a_report_keeps_its_newer_collection_time_and_serializes_jobs_in_id_order() {
+    let current = BatchJobMetricsReport {
+        collected_at: later(),
+        jobs: HashMap::from([("zeta".into(), job(later()))]),
+    };
+    let older = BatchJobMetricsReport {
+        collected_at: earlier(),
+        jobs: HashMap::from([("alpha".into(), job(earlier()))]),
+    };
+    let metrics = |report| RealtimeMetrics {
+        aggregated: RealtimeMetricGroups { batch_jobs: Some(report), ..Default::default() },
+        ..Default::default()
+    };
+    let mut combined = metrics(current);
+    combined.merge(Some(&metrics(older)));
+    let report = combined.aggregated.batch_jobs.unwrap();
+    assert_eq!(report.collected_at, later());
+    let wire = serde_json::to_string(&report).unwrap();
+    assert!(wire.find("\"alpha\"").unwrap() < wire.find("\"zeta\"").unwrap());
+    let restored: BatchJobMetricsReport = serde_json::from_str(&wire).unwrap();
+    assert_eq!(restored.jobs["alpha"].job_metric.last_update, earlier());
+    assert_eq!(restored.jobs["zeta"].job_metric.last_update, later());
 }

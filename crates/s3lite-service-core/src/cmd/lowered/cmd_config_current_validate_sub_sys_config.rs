@@ -44,3 +44,7 @@ pub fn drain_resp_fn() -> Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>> {
 #[cfg(test)]
 #[path = "cfg_http_client_tests.rs"]
 mod cfg_http_client_tests;
+
+#[cfg(test)]
+#[path = "remote_config_trust_tests.rs"]
+mod remote_config_trust_tests;

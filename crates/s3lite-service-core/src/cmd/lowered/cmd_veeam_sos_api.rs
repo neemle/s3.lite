@@ -259,3 +259,7 @@ pub async fn xml_object_reader(bucket: &str, object: &str, buffer: Vec<u8>, rang
     )
     .await
 }
+
+#[cfg(test)]
+#[path = "cmd_veeam_sos_api_tests.rs"]
+mod cmd_veeam_sos_api_tests;

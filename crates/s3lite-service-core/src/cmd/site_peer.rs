@@ -42,4 +42,8 @@ pub async fn peer_iam_revisions(app: &'static AppState, ctx: &Ctx, batch_json: &
     app.iam.iam_sys.peer_iam_revisions(app, ctx, batch_json).await
 }
 
+#[cfg(test)]
+#[path = "site_peer_credential_tests.rs"]
+mod site_peer_credential_tests;
+
 

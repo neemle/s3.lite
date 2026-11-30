@@ -38,3 +38,7 @@ pub fn add_stsxmlns(text: &str) -> std::borrow::Cow<'_, str> {
     }
     std::borrow::Cow::Borrowed(text)
 }
+
+#[cfg(test)]
+#[path = "cmd_api_headers_tests.rs"]
+mod cmd_api_headers_tests;

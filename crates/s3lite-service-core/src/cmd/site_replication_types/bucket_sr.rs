@@ -115,6 +115,10 @@ pub fn get_sr_bucket_delete_op(is_site_replicated: bool) -> SRBucketDeleteOp {
 }
 
 pub fn new_sr_stats() -> SRStats {
+    new_sr_stats_with_context(&GLOBAL_CONTEXT).0
+}
+
+pub(super) fn new_sr_stats_with_context(ctx: &Ctx) -> (SRStats, tokio::task::JoinHandle<()>) {
     let stats = SRStats {
         replica_size: Arc::new(AtomicI64::new(0)),
         replica_count: Arc::new(AtomicI64::new(0)),
@@ -123,11 +127,13 @@ pub fn new_sr_stats() -> SRStats {
         lock: Arc::new(PLRwLock::new(())),
     };
     let tracked = stats.clone();
-    spawn_supervised("site replication stats EWMA", GLOBAL_CONTEXT.to_token(), move || {
+    let ctx = ctx.clone();
+    let worker = spawn_supervised("site replication stats EWMA", ctx.to_token(), move || {
         let tracked = tracked.clone();
-        async move { tracked.track_ewma().await }
+        let ctx = ctx.clone();
+        async move { tracked.track_ewma_until(&ctx).await }
     });
-    stats
+    (stats, worker)
 }
 
 pub fn err_sr_invalid_request(err: impl Into<anyhow::Error>) -> anyhow::Error {

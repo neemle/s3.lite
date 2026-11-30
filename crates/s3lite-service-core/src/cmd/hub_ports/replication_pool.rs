@@ -65,3 +65,7 @@ pub fn schedule_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, obj_ap
         scheduling.schedule_ilm_expiry_replication(ctx, obj_api, source, dobj);
     }
 }
+
+#[cfg(test)]
+#[path = "replication_scheduling_tests.rs"]
+mod replication_scheduling_tests;

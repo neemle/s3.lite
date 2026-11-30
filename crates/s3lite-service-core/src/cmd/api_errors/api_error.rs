@@ -1,14 +1,10 @@
-use crate::cmd::*;
-use s3lite_types::reloc::api_errors::{APIError, APIErrorCode, APIErrorResponse, ERROR_CODES, ERR_INTERNAL_ERROR};
+use s3lite_types::reloc::api_errors::{APIError, APIErrorCode, APIErrorResponse, ERROR_CODES};
 use crate::internal::logger;
 use s3lite_ctx::Ctx;
 
 // getAPIError provides API Error for input API error code.
 pub fn get_api_error(code: APIErrorCode) -> APIError {
-    if let Some(api_err) = ERROR_CODES.get(&code) {
-        return api_err.clone();
-    }
-    ERROR_CODES.to_api_err(ERR_INTERNAL_ERROR)
+    ERROR_CODES.to_api_err_with_region(code, None, "")
 }
 
 // getAPIErrorResponse gets in standard error and resource value and

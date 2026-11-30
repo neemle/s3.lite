@@ -99,3 +99,7 @@ pub async fn stored_role_arn(obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Op
 #[cfg(test)]
 #[path = "cmd_data_usage_tests.rs"]
 mod cmd_data_usage_tests;
+
+#[cfg(test)]
+#[path = "cmd_data_usage_report_tests.rs"]
+mod cmd_data_usage_report_tests;

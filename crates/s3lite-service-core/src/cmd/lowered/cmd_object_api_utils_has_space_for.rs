@@ -66,15 +66,15 @@ pub fn has_space_for(runtime: HostPorts<'_>, disks: &[Option<DiskInfo>], size: i
 
     // Make sure we can fit "size" on to the disk without getting above the diskFillFraction
     let available: u64 = usable.iter().map(|disk| disk.total - disk.used).sum();
-    if available < size as u64 {
-        return Ok(false);
-    }
-
-    // How much will be left after adding the file.
-    let left = available - size as u64;
+    // A shortfall leaves nothing for the required free-space reserve.
+    let left = available.saturating_sub(size as u64);
 
     // wantLeft is how much space there at least must be left.
     let total: u64 = usable.iter().map(|disk| disk.total).sum();
     let want_left = ((total as f64) * (1.0 - DISK_FILL_FRACTION)) as u64;
     Ok(left > want_left)
 }
+
+#[cfg(test)]
+#[path = "cmd_object_api_utils_has_space_for_tests.rs"]
+mod cmd_object_api_utils_has_space_for_tests;

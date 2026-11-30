@@ -47,11 +47,23 @@ async fn an_object_sealed_with_a_key_is_opened_only_by_the_request_that_brings_t
 
     let (encrypted, error) = decrypt_object_info(env, &mut ssec.clone(), Some(&get(no_headers()))).await;
     assert!(encrypted && s3lite_errkit::has(&error.unwrap(), &EncryptionError::EncryptedObject), "an SSE-C object without a key");
+
+    let replica = with_replication_trust(&ctx, true, true);
+    let (encrypted, error) = decrypt_object_info((config, &replica), &mut ssec.clone(), Some(&get(no_headers()))).await;
+    assert!(encrypted && error.is_none(), "an authenticated replication request reads ciphertext");
+    let unauthenticated = with_replication_trust(&ctx, false, true);
+    let (encrypted, error) = decrypt_object_info((config, &unauthenticated), &mut ssec.clone(), Some(&get(no_headers()))).await;
+    assert!(encrypted && s3lite_errkit::has(&error.unwrap(), &EncryptionError::EncryptedObject));
     let (server_metadata, server_data) = stored(config, s3_headers(), b"server sealed").await;
     let mut server = info_of(server_metadata, &server_data);
     server.e_tag = "0123456789abcdef0123456789abcdef-5".to_string();
     let (_, error) = decrypt_object_info(env, &mut server.clone(), Some(&get(customer_headers(&key)))).await;
     assert!(s3lite_errkit::has(&error.unwrap(), &EncryptionError::EncryptedObject), "a key of the client for an object the server sealed");
+
+    let mut copy = customer_headers(&key);
+    copy.insert(::http::HeaderName::from_static("x-amz-copy-source"), "/bkt/server-sealed".parse().unwrap());
+    let (encrypted, error) = decrypt_object_info(env, &mut server.clone(), Some(&request(::http::Method::PUT, copy, 0))).await;
+    assert!(encrypted && error.is_none(), "the copy's destination key does not try to open the server-sealed source");
 
     let (encrypted, error) = decrypt_object_info(env, &mut ssec.clone(), Some(&get(customer_headers(&key)))).await;
     assert!(encrypted && error.is_none());

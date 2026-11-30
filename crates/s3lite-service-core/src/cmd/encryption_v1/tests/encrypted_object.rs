@@ -93,6 +93,13 @@ async fn the_etags_and_sizes_of_a_listing_of_encrypted_objects_are_made_readable
     assert!(decrypt_e_tags(&cancel, None, &mut without_key).await.is_err(), "the KMS is needed for the object keys");
     let mut unreadable = vec![ObjectInfo { e_tag: "not-an-etag".to_string(), user_defined: objects[2].user_defined.clone(), size: 5, actual_size: Some(5), ..Default::default() }];
     assert!(decrypt_e_tags(&cancel, None, &mut unreadable).await.is_err());
+
+    let mut damaged_tag = hex::decode(&sealed.e_tag).unwrap();
+    *damaged_tag.last_mut().unwrap() ^= 1;
+    let mut damaged = [ObjectInfo { e_tag: hex::encode(&damaged_tag), ..sealed }];
+    let error = decrypt_e_tags(&cancel, config.kms.kms().as_deref(), &mut damaged).await.unwrap_err();
+    assert_eq!(error.to_string(), "sio: data is not authentic");
+    assert_eq!(damaged[0].e_tag, hex::encode(damaged_tag));
 }
 
 /// A multipart object sealed by the KMS: its info, the encrypted stream of all parts and the plain content.

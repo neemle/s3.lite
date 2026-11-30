@@ -88,6 +88,23 @@ fn a_rule_both_sites_changed_keeps_the_transition_of_this_site_and_the_expiry_of
 }
 
 #[test]
+fn a_peer_expiry_update_preserves_local_current_and_noncurrent_transitions() {
+    let mut metadata = bucket();
+    let only_transition = "<Rule><ID>current-tier</ID><Status>Enabled</Status><Transition><Days>6</Days><StorageClass>GLACIER</StorageClass></Transition></Rule>";
+    let noncurrent = "<Rule><ID>old-tier</ID><Status>Enabled</Status><Expiration><Days>7</Days></Expiration><NoncurrentVersionTransition><NoncurrentDays>3</NoncurrentDays><StorageClass>GLACIER</StorageClass></NoncurrentVersionTransition></Rule>";
+    metadata.lifecycle_config_xml = lifecycle_document(&format!("{only_transition}{noncurrent}{EXPIRY_AND_TRANSITION}"));
+    let document = merge_expiry_with_lc_config("bucket", &metadata, Some(&on_wire(NEWER_EXPIRY)), stamp()).unwrap();
+    let parsed = lifecycle::Lifecycle::unmarshal_xml_bytes(&document).unwrap();
+    let rules = rules_by_id(&parsed);
+    assert_eq!(rules.len(), 3);
+    assert_eq!(rules["current-tier"].transition.days.0, 6);
+    assert!(rules["old-tier"].expiration.is_null());
+    assert!(!rules["old-tier"].noncurrent_version_transition.is_null());
+    assert_eq!(rules["archive"].expiration.days.0, 3);
+    assert_eq!(rules["archive"].transition.days.0, 30);
+}
+
+#[test]
 fn a_configuration_that_is_no_lifecycle_document_is_refused() {
     let mut metadata = bucket();
     metadata.lifecycle_config_xml = lifecycle_document("<Rule><ID>broken</ID><Status>Enabled</Status><Expiration><Days>0</Days></Expiration></Rule>");
@@ -96,6 +113,10 @@ fn a_configuration_that_is_no_lifecycle_document_is_refused() {
     let mut metadata = bucket();
     metadata.lifecycle_config_xml = lifecycle_document(EXPIRY);
     assert!(merge_expiry_with_lc_config("bucket", &metadata, Some("not base64 at all!"), stamp()).is_err(), "the expiry of a peer has to arrive encoded");
+    let malformed = base64::engine::general_purpose::STANDARD.encode(b"<LifecycleConfiguration><UnknownRule /></LifecycleConfiguration>");
+    let error = merge_expiry_with_lc_config("bucket", &metadata, Some(&malformed), stamp()).unwrap_err();
+    assert!(error.to_string().contains("UnknownRule"), "{error}");
+    assert_eq!(metadata.lifecycle_config_xml, lifecycle_document(EXPIRY));
 }
 
 #[test]

@@ -79,3 +79,6 @@ mod cmd_restore_capability;
 pub use cmd_restore_capability::*;
 mod cmd_config_current_validate_sub_sys_config;
 pub use cmd_config_current_validate_sub_sys_config::*;
+
+#[cfg(test)]
+mod cmd_object_api_input_checks_tests;

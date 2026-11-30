@@ -208,3 +208,7 @@ impl SpeedTestRun {
 #[cfg(test)]
 #[path = "speed_test_run_tests.rs"]
 mod speed_test_run_tests;
+
+#[cfg(test)]
+#[path = "speed_test_workers_tests.rs"]
+mod speed_test_workers_tests;

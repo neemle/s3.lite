@@ -67,3 +67,7 @@ s3lite_state::state_struct! {
         pub peer_metrics_groups: LazyLock<PLRwLock<Vec<Arc<MetricsGroupV2>>>> = LazyLock::new(|| PLRwLock::new(Vec::new()));
     }
 }
+
+#[cfg(test)]
+#[path = "telemetry_defaults_tests.rs"]
+mod telemetry_defaults_tests;

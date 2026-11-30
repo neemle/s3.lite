@@ -16,9 +16,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
 
+#[path = "volume_quorum_tests.rs"]
+mod volume_quorum_tests;
+
 struct VolumeDisk {
     volumes: Result<Vec<VolInfo>, StorageError>,
     deleted: Result<HashMap<String, Option<VolInfo>>, StorageError>,
+    info: Option<Result<DiskInfo, StorageError>>,
 }
 
 #[async_trait::async_trait]
@@ -86,7 +90,7 @@ impl StorageAPI for VolumeDisk {
         unreachable!("a volume listing does not call healing")
     }
     async fn disk_info(&self, _: &Ctx, _: DiskInfoOptions) -> Result<DiskInfo> {
-        unreachable!("a volume listing does not call disk_info")
+        Ok(self.info.as_ref().expect("the test provides disk info").clone()?)
     }
     async fn ns_scanner(&self, _: &Ctx, _: DataUsageCache, _: NSScannerOpts) -> Result<DataUsageCache> {
         unreachable!("a volume listing does not call ns_scanner")
@@ -202,9 +206,11 @@ fn volume(name: &str) -> VolInfo {
 
 #[tokio::test]
 async fn deleted_bucket_names_match_live_bucket_keys_after_listing_directories() {
+    let sys_dirs = SysDirs::standard();
     let live_drive = VolumeDisk {
-        volumes: Ok(vec![volume("records")]),
+        volumes: Ok(vec![volume("records"), volume(sys_dirs.meta())]),
         deleted: Err(StorageError::FileNotFound),
+        info: None,
     };
     let deleted_drive = VolumeDisk {
         volumes: Ok(Vec::new()),
@@ -212,18 +218,19 @@ async fn deleted_bucket_names_match_live_bucket_keys_after_listing_directories()
             ("records".into(), Some(volume("old-path"))),
             ("vanished".into(), None),
         ])),
+        info: None,
     };
     let disks: [Option<Arc<dyn StorageAPI>>; 3] = [Some(Arc::new(live_drive)), Some(Arc::new(deleted_drive)), None];
     let live = dashmap::DashMap::new();
     let deleted = dashmap::DashMap::new();
     let ctx = Ctx::background();
-    let sys_dirs = SysDirs::standard();
     list_all_buckets(&ctx, &disks, &live, 1, &sys_dirs).await.unwrap();
     list_deleted_buckets(&ctx, &disks, &deleted, 1, &sys_dirs)
         .await
         .unwrap();
 
     let live_bucket = live.get("records").unwrap();
+    assert!(!live.contains_key(sys_dirs.meta()));
     let tombstone = deleted
         .get(&live_bucket.name)
         .expect("a live bucket on another drive retains its deletion timestamp");

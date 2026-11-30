@@ -64,7 +64,12 @@ pub fn cpu_times() -> Result<TimesStat> {
 
 pub fn cpu_model() -> Option<CpuModel> {
     use procfs::Current as _;
-    cpu_model_of(&procfs::CpuInfo::current().ok()?)
+    cpu_model_at(std::path::Path::new(procfs::CpuInfo::PATH))
+}
+
+pub(super) fn cpu_model_at(path: &std::path::Path) -> Option<CpuModel> {
+    use procfs::FromRead as _;
+    cpu_model_of(&procfs::CpuInfo::from_file(path).ok()?)
 }
 
 /// The model of the machine from a parsed cpuinfo: the two counts go over every processor, the five descriptive

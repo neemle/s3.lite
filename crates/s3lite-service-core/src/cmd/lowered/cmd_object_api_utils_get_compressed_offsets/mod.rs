@@ -11,6 +11,12 @@ mod compressed_read;
 mod encrypted_read;
 #[cfg(test)]
 mod read_gap_tests;
+#[cfg(test)]
+mod compressed_object_tests;
+#[cfg(test)]
+mod indexed_compressed_read_tests;
+#[cfg(test)]
+mod object_reader_precondition_tests;
 
 pub use compressed_start::CompressedStart;
 pub use object_reader::{

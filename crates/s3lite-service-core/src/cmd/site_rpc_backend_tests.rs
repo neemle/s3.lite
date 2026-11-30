@@ -101,3 +101,90 @@ async fn the_speed_test_of_a_site_that_is_not_configured_reports_the_reason_at_o
     assert_eq!((reply.tx, reply.rx, reply.total_conn), (0, 0, 0), "no connection was opened and no byte was sent");
     assert_eq!((reply.tx_total_duration_nanos, reply.rx_total_duration_nanos), (0, 0), "the durations are counted in nanoseconds, and none passed");
 }
+
+#[tokio::test]
+async fn a_peer_status_request_reads_the_local_iam_revision_store() {
+    use crate::cmd::iam_directory_tests::TestDirectory;
+    use std::sync::Arc;
+
+    let rpc = rpc();
+    let directory = Arc::new(TestDirectory::default());
+    *rpc.app.cells.rt.local_node_name.write() = "primary-9000".into();
+    rpc.app.iam.iam_sys.svc_set(Some(directory.clone()));
+
+    let reply = rpc.iam_revisions(pb::IamRevisionsRequest::default()).await.unwrap();
+    assert_eq!(reply.node, "primary-9000");
+    assert_eq!(*directory.batches.lock(), [Vec::<u8>::new()]);
+}
+
+#[tokio::test]
+async fn a_ready_node_without_site_replication_reports_why_metadata_is_unavailable() {
+    use crate::cmd::memory_objects_tests::MemoryObjects;
+    use std::sync::Arc;
+
+    let rpc = rpc();
+    rpc.app.infra.objects.svc_set(Some(Arc::new(MemoryObjects::new("records"))));
+    let result = rpc.meta_info(pb::MetaInfoRequest { buckets: true, ..Default::default() }).await.unwrap_err();
+    assert!(result.message().contains("site replication is not configured"));
+}
+
+struct BenchmarkChunkDecoder;
+
+impl tonic::codec::Decoder for BenchmarkChunkDecoder {
+    type Item = pb::Chunk;
+    type Error = tonic::Status;
+
+    fn decode(&mut self, body: &mut tonic::codec::DecodeBuf<'_>) -> Result<Option<Self::Item>, Self::Error> {
+        use bytes::Buf;
+        Ok(Some(pb::Chunk { data: body.copy_to_bytes(body.remaining()) }))
+    }
+}
+
+fn benchmark_frame(chunk: &[u8]) -> Vec<u8> {
+    let mut frame = vec![0];
+    frame.extend_from_slice(&u32::try_from(chunk.len()).unwrap().to_be_bytes());
+    frame.extend_from_slice(chunk);
+    frame
+}
+
+#[tokio::test]
+async fn site_benchmark_counts_the_bytes_of_each_chunk_and_disconnects_at_end_of_stream() {
+    use s3lite_kernel::domain::kernel::roundtrip::full_body;
+    use std::sync::atomic::Ordering;
+
+    let rpc = rpc();
+    let frames = [benchmark_frame(b"chunk one"), benchmark_frame(b"chunk two")].concat();
+    let stream = tonic::Streaming::new_request(BenchmarkChunkDecoder, full_body(frames.into()), None, None);
+    rpc.dev_null(stream).await.unwrap();
+
+    let receiver = &rpc.app.infra.site_net_perf_rx;
+    assert_eq!(receiver.active_connections(), 0);
+    assert_eq!(receiver.rx_sample.load(Ordering::SeqCst), 18);
+}
+
+#[tokio::test(start_paused = true)]
+async fn site_benchmark_reports_a_broken_stream_and_releases_the_connection() {
+    use crate::cmd::GLOBAL_NET_PERF_MIN_DURATION;
+    use s3lite_kernel::domain::kernel::roundtrip::async_reader_body;
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+    use tokio::io::AsyncWriteExt;
+
+    for delay in [Duration::ZERO, GLOBAL_NET_PERF_MIN_DURATION] {
+        let rpc = rpc();
+        let (mut sender, receiver) = tokio::io::duplex(128);
+        let stream = tonic::Streaming::new_request(BenchmarkChunkDecoder, async_reader_body(receiver), None, None);
+        let corrupt = async move {
+            sender.write_all(&benchmark_frame(b"complete chunk")).await.unwrap();
+            tokio::time::sleep(delay).await;
+            let frame = benchmark_frame(b"interrupted chunk");
+            sender.write_all(&frame[..frame.len() - 1]).await.unwrap();
+        };
+        let (result, ()) = tokio::join!(rpc.dev_null(stream), corrupt);
+
+        assert_eq!(result.unwrap_err().code(), Code::Internal);
+        let receiver = &rpc.app.infra.site_net_perf_rx;
+        assert_eq!(receiver.active_connections(), 0);
+        assert_eq!(receiver.rx_sample.load(Ordering::SeqCst), 14);
+    }
+}

@@ -127,3 +127,7 @@ pub fn is_pcf_tile() -> bool {
 pub fn srv_version_to_release_time(version: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(version)?.with_timezone(&Utc))) // time.Parse(time.RFC3339, version)
 }
+
+#[cfg(test)]
+#[path = "marker_present_tests.rs"]
+mod marker_present_tests;

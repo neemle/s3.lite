@@ -9,7 +9,7 @@ use std::io::Cursor;
 
 enum UsageFile {
     Bytes(Vec<u8>),
-    Unreadable,
+    Unreadable(&'static str),
 }
 
 struct UsageStore {
@@ -34,7 +34,7 @@ impl ObjectIO for UsageStore {
                 clean_up_fns: Vec::new(),
                 once: std::sync::Once::new(),
             }),
-            Some(UsageFile::Unreadable) => Err(std::io::Error::other("primary usage read failed").into()),
+            Some(UsageFile::Unreadable(reason)) => Err(std::io::Error::other(*reason).into()),
             None => Err(ObjectNotFound { bucket: object.bucket.into(), object: object.object.into(), ..Default::default() }.into()),
         }
     }
@@ -50,7 +50,7 @@ impl ObjectIO for UsageStore {
 async fn an_unreadable_primary_usage_file_is_an_error_when_there_is_no_backup() {
     let store = UsageStore {
         sys_dirs: SysDirs::standard(),
-        files: HashMap::from([(DATA_USAGE_OBJ_NAME_PATH.into(), UsageFile::Unreadable)]),
+        files: HashMap::from([(DATA_USAGE_OBJ_NAME_PATH.into(), UsageFile::Unreadable("primary usage read failed"))]),
     };
     let error = read_data_usage_buffer(&Ctx::background(), &store).await.unwrap_err();
     assert_eq!(error.to_string(), "primary usage read failed");
@@ -62,7 +62,20 @@ async fn a_saved_backup_recovers_usage_when_the_primary_read_fails() {
     let mut store = UsageStore { sys_dirs: SysDirs::standard(), files: HashMap::new() };
     assert_eq!(read_data_usage_buffer(&Ctx::background(), &store).await.unwrap(), None);
 
-    store.files.insert(DATA_USAGE_OBJ_NAME_PATH.into(), UsageFile::Unreadable);
+    store.files.insert(DATA_USAGE_OBJ_NAME_PATH.into(), UsageFile::Unreadable("primary usage read failed"));
     store.files.insert(format!("{DATA_USAGE_OBJ_NAME_PATH}.bkp"), UsageFile::Bytes(snapshot.to_vec()));
     assert_eq!(read_data_usage_buffer(&Ctx::background(), &store).await.unwrap().as_deref(), Some(snapshot.as_slice()));
+}
+
+#[tokio::test]
+async fn an_unreadable_usage_backup_is_reported_when_recovery_cannot_read_it() {
+    let store = UsageStore {
+        sys_dirs: SysDirs::standard(),
+        files: HashMap::from([
+            (DATA_USAGE_OBJ_NAME_PATH.into(), UsageFile::Unreadable("primary usage read failed")),
+            (format!("{DATA_USAGE_OBJ_NAME_PATH}.bkp"), UsageFile::Unreadable("backup usage read failed")),
+        ]),
+    };
+    let error = read_data_usage_buffer(&Ctx::background(), &store).await.unwrap_err();
+    assert_eq!(error.to_string(), "backup usage read failed");
 }

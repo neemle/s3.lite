@@ -31,7 +31,7 @@ pub async fn proxy_request(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, endp
     let scheme = if pc.rt.node.is_tls() { "https" } else { "http" };
     // handlers::Forwarder (reqwest/http-crate based) is not used: the reverse proxy (PassHost: true, ErrorHandler below)
     // is done directly over ep.Transport.
-    let transport = endpoint.transport.clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
+    let transport = crate::cmd::utils::transport_or_default(endpoint.transport.clone());
     let sent = match proxy_http_request(head, scheme, &endpoint, body) {
         Ok(out_req) => transport.round_trip(out_req).await,
         Err(error) => Err(error),

@@ -68,3 +68,7 @@ pub async fn self_speed_test(app: &AppState, ctx: &Ctx, opts: SpeedTestOpts) -> 
 #[cfg(test)]
 #[path = "random_speed_tests.rs"]
 mod random_speed_tests;
+
+#[cfg(test)]
+#[path = "self_speed_test_tests.rs"]
+mod self_speed_test_tests;

@@ -16,6 +16,18 @@ use s3lite_metacache::cmd::metacache::Metacache;
 
 pub use s3lite_rpc_client::cmd::peer_rest_client::*;
 
+async fn forward_peer_metrics(ctx: grid::Ctx, sender: mpsc::Sender<MetricV2>, items: Vec<MetricV2>) {
+    for metric in items {
+        let delivered = tokio::select! {
+            _ = ctx.cancelled() => return,
+            result = sender.send(metric) => result,
+        };
+        if delivered.is_err() {
+            return;
+        }
+    }
+}
+
 #[expect(async_fn_in_trait, reason = "only implemented by peerRESTClient and never used as a trait object")]
 pub trait PeerRESTClientRoot {
     // GetLocks - fetch older locks for a remote node.
@@ -105,22 +117,7 @@ impl PeerRESTClientRoot for PeerRESTClient {
         let mut response = GET_RESOURCE_METRICS_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
         let (ch, receiver) = mpsc::channel::<MetricV2>(1);
         let items: Vec<MetricV2> = std::mem::take(response.value());
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            // defer close(ch): ch dropped on exit
-            for m in items {
-                tokio::select! {
-                    _ = ctx.cancelled() => {
-                        return;
-                    }
-                    r = ch.send(m) => {
-                        if r.is_err() {
-                            return;
-                        }
-                    }
-                }
-            }
-        });
+        tokio::spawn(forward_peer_metrics(ctx.clone(), ch, items));
         Ok(receiver)
     }
 
@@ -129,22 +126,7 @@ impl PeerRESTClientRoot for PeerRESTClient {
         let mut response = GET_PEER_METRICS_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
         let (ch, receiver) = mpsc::channel::<MetricV2>(1);
         let items: Vec<MetricV2> = std::mem::take(response.value());
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            // defer close(ch): ch dropped on exit
-            for m in items {
-                tokio::select! {
-                    _ = ctx.cancelled() => {
-                        return;
-                    }
-                    r = ch.send(m) => {
-                        if r.is_err() {
-                            return;
-                        }
-                    }
-                }
-            }
-        });
+        tokio::spawn(forward_peer_metrics(ctx.clone(), ch, items));
         Ok(receiver)
     }
 
@@ -153,22 +135,7 @@ impl PeerRESTClientRoot for PeerRESTClient {
         let mut response = GET_PEER_BUCKET_METRICS_RPC.call(ctx.clone(), as_requester(&connection), grid::new_mss()).await?;
         let (ch, receiver) = mpsc::channel::<MetricV2>(1);
         let items: Vec<MetricV2> = std::mem::take(response.value());
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            // defer close(ch): ch dropped on exit
-            for m in items {
-                tokio::select! {
-                    _ = ctx.cancelled() => {
-                        return;
-                    }
-                    r = ch.send(m) => {
-                        if r.is_err() {
-                            return;
-                        }
-                    }
-                }
-            }
-        });
+        tokio::spawn(forward_peer_metrics(ctx.clone(), ch, items));
         Ok(receiver)
     }
 
@@ -213,6 +180,10 @@ impl PeerRESTClientRoot for PeerRESTClient {
         Ok(response)
     }
 }
+
+#[cfg(test)]
+#[path = "peer_rest_client_tests.rs"]
+mod peer_rest_client_tests;
 
 #[cfg(test)]
 #[path = "peer_speedtest_cancel_tests.rs"]

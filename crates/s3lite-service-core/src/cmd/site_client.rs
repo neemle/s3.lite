@@ -9,8 +9,8 @@ use std::time::Duration;
 
 /// The RPC client of one peer site.
 #[derive(Clone)]
-pub struct SiteClient {
-    rpc: sitepb::Rpc,
+pub struct SiteClient<T = sitepb::Signed<tonic::transport::Channel>> {
+    rpc: pb::site_client::SiteClient<T>,
     endpoint: String,
 }
 
@@ -43,7 +43,15 @@ impl SiteClient {
         let rpc = sitepb::dial(host_port, secure, tls, access_key, secret_key)?;
         Ok(SiteClient { rpc, endpoint: format!("{scheme}://{host_port}") })
     }
+}
 
+impl<T> SiteClient<T>
+where
+    T: tonic::client::GrpcService<tonic::body::Body> + Clone,
+    T::Error: Into<tonic::codegen::StdError>,
+    T::ResponseBody: tonic::codegen::Body<Data = Bytes> + Send + 'static,
+    <T::ResponseBody as tonic::codegen::Body>::Error: Into<tonic::codegen::StdError> + Send,
+{
     /// The endpoint of the peer (`https://site2.example.com:9000`).
     pub fn endpoint(&self) -> &str {
         &self.endpoint
@@ -235,3 +243,6 @@ fn bucket_op_to_pb(bucket: &str, op: &admin_types::BktOp, options: Option<&HashM
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod site_client_calls_tests;

@@ -81,6 +81,17 @@ pub fn drive_perf_one(path: String, directory: String, block: usize, size: u64) 
 // drivePerfRun benchmarks the (drive path, temp dir) pairs, one after the other when opts.Serial is set; the
 // results keep the input order. The string is the run error ("" when there is none).
 pub async fn drive_perf_run(ctx: &CancellationToken, drives: Vec<(String, String)>, options: &admin_types::DriveSpeedTestOpts) -> (Vec<admin_types::DrivePerf>, String) {
+    drive_perf_run_with(ctx, drives, options, |path, directory, block, size| {
+        tokio::task::spawn_blocking(move || drive_perf_one(path, directory, block, size))
+    }).await
+}
+
+async fn drive_perf_run_with(
+    ctx: &CancellationToken,
+    drives: Vec<(String, String)>,
+    options: &admin_types::DriveSpeedTestOpts,
+    worker: fn(String, String, usize, u64) -> tokio::task::JoinHandle<admin_types::DrivePerf>,
+) -> (Vec<admin_types::DrivePerf>, String) {
     let block_size = if options.block_size == 0 { 4 << 20 } else { options.block_size };
     if block_size > isize::MAX as u64 {
         return (Vec::new(), "drive benchmark block size exceeds the supported maximum".to_owned());
@@ -93,7 +104,7 @@ pub async fn drive_perf_run(ctx: &CancellationToken, drives: Vec<(String, String
         if ctx.is_cancelled() {
             return (results, "context canceled".to_string());
         }
-        let task = tokio::task::spawn_blocking(move || drive_perf_one(path, directory, block, size));
+        let task = worker(path, directory, block, size);
         if !options.serial {
             pending.push(task);
         } else if let Some(error) = collect_drive_perf(vec![task], &mut results).await {

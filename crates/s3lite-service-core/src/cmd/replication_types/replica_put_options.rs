@@ -51,7 +51,7 @@ impl<'a> ReplicaPutOptions<'a> {
         self.set_content_headers();
         self.set_retention()?;
         self.set_legal_hold()?;
-        self.set_encryption();
+        self.set_encryption(kms::replicate_key_id);
         Ok((self.options, multipart))
     }
 
@@ -157,7 +157,7 @@ impl<'a> ReplicaPutOptions<'a> {
         Ok(())
     }
 
-    fn set_encryption(&mut self) {
+    fn set_encryption(&mut self, replicate_key_id: fn() -> bool) {
         if crypto::S3.is_encrypted(&self.source.user_defined) {
             self.options.server_side_encryption = Some(encrypt::new_sse());
         }
@@ -167,7 +167,7 @@ impl<'a> ReplicaPutOptions<'a> {
             // always set the SSE-KMS header. If no KMS key ID is
             // specified, s3.lite is supposed to use whatever default
             // config applies on the site or bucket.
-            let key_id = if kms::replicate_key_id() { self.source.kms_key_id() } else { String::new() };
+            let key_id = if replicate_key_id() { self.source.kms_key_id() } else { String::new() };
             self.options.server_side_encryption = Some(encrypt::new_ssekms(&key_id, None));
         }
     }

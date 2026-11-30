@@ -136,3 +136,7 @@ pub fn send_event_to(app: &AppState, mut args: EventArgs) {
 
     notify.event_notifier.deliver_entry(args);
 }
+
+#[cfg(test)]
+#[path = "cmd_event_notification_tests.rs"]
+mod cmd_event_notification_tests;

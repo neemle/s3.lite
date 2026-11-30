@@ -1,6 +1,7 @@
 use crate::cmd::*;
 use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
+use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use std::sync::atomic::AtomicI64;
 use crate::cmd::site_replication_types::constants::SR_STATS_FIELDS;
@@ -56,14 +57,18 @@ impl SRStats {
 }
 
 impl SRStats {
-    pub async fn track_ewma(&self) {
+    pub fn track_ewma(&self) -> impl std::future::Future<Output = ()> + '_ {
+        self.track_ewma_until(&GLOBAL_CONTEXT)
+    }
+
+    pub(super) async fn track_ewma_until(&self, ctx: &Ctx) {
         let mut ticker = tokio::time::interval(self.moving_avg_ticker);
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
                     self.update_moving_avg();
                 }
-                _ = GLOBAL_CONTEXT.cancelled() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
             }
@@ -111,3 +116,7 @@ impl SRStats {
         Ok(rest)
     }
 }
+
+#[cfg(test)]
+#[path = "sr_stats_tests.rs"]
+mod sr_stats_tests;

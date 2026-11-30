@@ -167,3 +167,7 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
 #[cfg(test)]
 #[path = "admin_server_info_secrets_tests.rs"]
 mod admin_server_info_secrets_tests;
+
+#[cfg(test)]
+#[path = "admin_server_info_tests.rs"]
+mod admin_server_info_tests;
