@@ -1,4 +1,4 @@
-﻿//! The paging limits of ListParts, the sizes and ETags of the parts and the shaping of both listings.
+//! The paging limits of ListParts, the sizes and ETags of the parts and the shaping of both listings.
 use super::*;
 use s3lite_time::Timestamp;
 use s3s::dto::ETag;
@@ -142,3 +142,166 @@ fn the_url_encoding_of_the_request_is_applied_to_every_name_the_answer_shows() {
     assert_eq!(out.uploads.expect("the page has an upload")[0].key.as_deref(), Some("a+b/c"));
 }
 
+
+
+
+use crate::doubles_tests::{ScriptedObjects, headers, request};
+use s3lite_types::cmd::{ListMultipartsInfo, ListPartsInfo, MultipartInfo};
+use s3lite_types::reloc::api_errors::{ERR_INVALID_MAX_UPLOADS, ERR_INVALID_PART_NUMBER_MARKER};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
+use s3s::S3ErrorCode;
+use std::sync::Arc;
+
+fn parts(i: ListPartsInput, script: ScriptedObjects) -> (S3Result<ListPartsOutput>, Arc<ScriptedObjects>) {
+    let (request, objects) = request("ListParts", ("bucket", "key"), http::Method::GET, "/key?uploadId=u-1", headers(&[]), i, script);
+    (s3lite_rt::block_on(list_parts(request)).map(|response| response.output), objects)
+}
+
+fn uploads(i: ListMultipartUploadsInput, script: ScriptedObjects) -> (S3Result<ListMultipartUploadsOutput>, Arc<ScriptedObjects>) {
+    let (request, objects) = request("ListMultipartUploads", ("bucket", ""), http::Method::GET, "/bucket?uploads", headers(&[]), i, script);
+    (s3lite_rt::block_on(list_multipart_uploads(request)).map(|response| response.output), objects)
+}
+
+fn stored_parts() -> ListPartsInfo {
+    ListPartsInfo {
+        bucket: "bucket".to_string(),
+        object: "key".to_string(),
+        upload_id: "u-1".to_string(),
+        part_number_marker: 1,
+        next_part_number_marker: 3,
+        max_parts: 2,
+        is_truncated: true,
+        parts: vec![
+            PartInfo { part_number: 2, e_tag: "5b3c2a8".to_string(), size: 5_242_880, actual_size: 5_242_876, last_modified: s3lite_time::Timestamp::from_unix(1_700_000_000, 0).expect("an instant in range"), ..Default::default() },
+            PartInfo { part_number: 3, e_tag: String::new(), size: 1_000, actual_size: 996, ..Default::default() },
+        ],
+        checksum_algorithm: "CRC32C".to_string(),
+        checksum_type: "composite".to_string(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_parts_of_an_upload_are_answered_with_the_page_the_layer_returned() {
+    let script = ScriptedObjects { parts: stored_parts(), ..Default::default() };
+    let (answer, layer) = parts(ListPartsInput { bucket: "bucket".to_string(), key: "key".to_string(), upload_id: "u-1".to_string(), part_number_marker: Some(1), max_parts: Some(2), ..Default::default() }, script);
+    let out = answer.expect("a paged list parts request is valid");
+    assert_eq!((out.bucket.as_deref(), out.key.as_deref(), out.upload_id.as_deref()), (Some("bucket"), Some("key"), Some("u-1")));
+    assert_eq!((out.part_number_marker, out.next_part_number_marker, out.max_parts, out.is_truncated), (Some(1), Some(3), Some(2), Some(true)));
+    assert_eq!(out.checksum_algorithm.as_ref().map(|algorithm| algorithm.as_str()), Some("CRC32C"));
+    let shown = out.parts.expect("the page is there");
+    assert_eq!(shown.len(), 2);
+    assert_eq!((shown[0].part_number, shown[0].size), (Some(2), Some(5_242_880)), "an unencrypted upload shows the size the layer stored");
+    assert_eq!(shown[0].e_tag.as_ref().and_then(|tag| tag.as_strong()), Some("5b3c2a8"));
+    assert_eq!(shown[1].e_tag, None, "a part with no etag has no etag field");
+    assert_eq!(layer.asked(), vec!["list_object_parts u-1"], "the upload the request names is the upload the layer is asked about");
+}
+
+#[test]
+fn a_compressed_upload_shows_the_size_of_the_data_the_client_sent() {
+    let mut info = stored_parts();
+    info.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}compression"), "on".to_string());
+    let (answer, _) = parts(ListPartsInput { bucket: "bucket".to_string(), key: "key".to_string(), upload_id: "u-1".to_string(), ..Default::default() }, ScriptedObjects { parts: info, ..Default::default() });
+    let out = answer.expect("a compressed upload is listed like any other");
+    let shown = out.parts.expect("the page is there");
+    assert_eq!((shown[0].size, shown[1].size), (Some(5_242_876), Some(996)), "the client sees the size of its own data, not the stored size");
+}
+
+#[test]
+fn a_negative_part_marker_or_limit_is_refused_before_the_layer_is_asked() {
+    let base = ListPartsInput { bucket: "bucket".to_string(), key: "key".to_string(), upload_id: "u-1".to_string(), ..Default::default() };
+    let (answer, layer) = parts(ListPartsInput { part_number_marker: Some(-1), ..base.clone() }, ScriptedObjects::default());
+    let error = answer.expect_err("there is no part zero minus one");
+    assert_eq!(error.code(), from_code(ERR_INVALID_PART_NUMBER_MARKER).code());
+    assert!(layer.asked().is_empty());
+
+    let (answer, layer) = parts(ListPartsInput { max_parts: Some(-1), ..base }, ScriptedObjects::default());
+    let error = answer.expect_err("a negative limit is no limit");
+    assert_eq!(error.code(), from_code(ERR_INVALID_MAX_PARTS).code());
+    assert!(layer.asked().is_empty());
+}
+
+#[test]
+fn a_failure_of_the_parts_listing_is_answered_as_an_s3_error() {
+    let mut script = ScriptedObjects::default();
+    script.listing_fail = Some("the drives are down".to_string());
+    let (answer, layer) = parts(ListPartsInput { bucket: "bucket".to_string(), key: "key".to_string(), upload_id: "u-1".to_string(), ..Default::default() }, script);
+    let error = answer.expect_err("the layer refused the page");
+    assert_eq!(error.code(), &S3ErrorCode::InternalError);
+    assert_eq!(error.request_id().as_deref(), Some("req-9"));
+    assert_eq!(layer.asked(), vec!["list_object_parts u-1"], "the refusal happened after the layer was asked for the upload");
+}
+
+fn stored_uploads() -> ListMultipartsInfo {
+    ListMultipartsInfo {
+        key_marker: "a".to_string(),
+        upload_id_marker: "u-0".to_string(),
+        next_key_marker: "b".to_string(),
+        next_upload_id_marker: "u-2".to_string(),
+        max_uploads: 1,
+        is_truncated: true,
+        uploads: vec![MultipartInfo { bucket: "bucket".to_string(), object: "a b/1".to_string(), upload_id: "u-1".to_string(), initiated: s3lite_time::Timestamp::from_unix(1_700_000_000, 0).expect("an instant in range"), ..Default::default() }],
+        prefix: "a ".to_string(),
+        delimiter: "/".to_string(),
+        common_prefixes: vec!["a b/".to_string()],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_uploads_of_a_bucket_are_answered_with_their_markers_and_their_page() {
+    let script = ScriptedObjects { uploads: stored_uploads(), ..Default::default() };
+    let (answer, layer) = uploads(ListMultipartUploadsInput { bucket: "bucket".to_string(), prefix: Some("a ".to_string()), key_marker: Some("a".to_string()), upload_id_marker: Some("u-0".to_string()), delimiter: Some("/".to_string()), ..Default::default() }, script);
+    let out = answer.expect("a listing of uploads is a valid request");
+    assert_eq!(out.bucket.as_deref(), Some("bucket"));
+    assert_eq!((out.key_marker.as_deref(), out.upload_id_marker.as_deref()), (Some("a"), Some("u-0")));
+    assert_eq!((out.next_key_marker.as_deref(), out.next_upload_id_marker.as_deref()), (Some("b"), Some("u-2")));
+    assert_eq!((out.max_uploads, out.is_truncated), (Some(1), Some(true)));
+    assert_eq!(out.encoding_type, None, "a plain listing names no encoding");
+    let shown = out.uploads.expect("a listing always answers its uploads");
+    assert_eq!(shown.len(), 1);
+    assert_eq!((shown[0].upload_id.as_deref(), shown[0].key.as_deref()), (Some("u-1"), Some("a b/1")));
+    assert_eq!(shown[0].initiator.as_ref().and_then(|who| who.id.clone()).as_deref(), Some(GLOBAL_SRV_DEFAULT_OWNER_ID));
+    let prefixes = out.common_prefixes.expect("the prefixes are there");
+    assert_eq!(prefixes[0].prefix.as_deref(), Some("a b/"));
+    assert_eq!(layer.asked(), vec!["list_multipart_uploads bucket"]);
+}
+
+#[test]
+fn a_url_listing_of_uploads_encodes_every_name_and_reports_the_encoding() {
+    let script = ScriptedObjects { uploads: stored_uploads(), ..Default::default() };
+    let (answer, _) = uploads(ListMultipartUploadsInput { bucket: "bucket".to_string(), encoding_type: Some(EncodingType::from("url".to_string())), ..Default::default() }, script);
+    let out = answer.expect("an encoded listing is a valid request");
+    assert_eq!(out.encoding_type.map(|kind| kind.as_str().to_string()), Some("url".to_string()));
+    assert_eq!(out.prefix.as_deref(), Some("a+"));
+    assert_eq!(out.uploads.expect("the page is there")[0].key.as_deref(), Some("a+b/1"));
+    assert_eq!(out.common_prefixes.expect("the prefixes are there")[0].prefix.as_deref(), Some("a+b/"));
+}
+
+#[test]
+fn a_listing_of_uploads_without_common_prefixes_answers_no_such_field() {
+    let mut info = stored_uploads();
+    info.common_prefixes.clear();
+    info.delimiter.clear();
+    let (answer, _) = uploads(ListMultipartUploadsInput { bucket: "bucket".to_string(), ..Default::default() }, ScriptedObjects { uploads: info, ..Default::default() });
+    let out = answer.expect("a bucket with no grouped uploads is a valid request");
+    assert_eq!(out.common_prefixes, None, "an empty group list is no field at all");
+    assert_eq!(out.delimiter, None, "an empty delimiter is no field either");
+}
+
+#[test]
+fn a_negative_upload_limit_is_refused_before_the_layer_is_asked() {
+    let (answer, layer) = uploads(ListMultipartUploadsInput { bucket: "bucket".to_string(), max_uploads: Some(-1), ..Default::default() }, ScriptedObjects::default());
+    let error = answer.expect_err("a negative limit is no limit");
+    assert_eq!(error.code(), from_code(ERR_INVALID_MAX_UPLOADS).code());
+    assert!(layer.asked().is_empty());
+}
+
+#[test]
+fn a_failure_of_the_upload_listing_is_answered_as_an_s3_error() {
+    let mut script = ScriptedObjects::default();
+    script.listing_fail = Some("the drives are down".to_string());
+    let (answer, _) = uploads(ListMultipartUploadsInput { bucket: "bucket".to_string(), ..Default::default() }, script);
+    let error = answer.expect_err("the layer refused the listing");
+    assert_eq!(error.code(), &S3ErrorCode::InternalError);
+}

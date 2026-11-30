@@ -20,7 +20,8 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_http::internal::http::ConnMeta;
 use s3lite_services::admin_types;
-use s3lite_services::cmd::AppState;
+use s3lite_services::cmd::{AppState, BucketPolicyQueries, HubAny, PolicySysHandle};
+use s3lite_services::pkg::policy;
 use s3s::S3Request;
 use s3lite_types::cmd::{
     BucketInfo, CompletePart, DataUsageInfo, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo,
@@ -261,7 +262,7 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         self.calls.lock().push(format!("list_multipart_uploads {}", args.bucket));
-        Ok(self.uploads.clone())
+        self.listing_fail.as_ref().map_or(Ok(self.uploads.clone()), |why| Err(anyhow!(why.clone())))
     }
     async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
         self.calls.lock().push(format!("new_multipart_upload {bucket} {object}"));
@@ -281,7 +282,7 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn list_object_parts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
         self.calls.lock().push(format!("list_object_parts {}", upload.upload_id));
-        Ok(self.parts.clone())
+        self.listing_fail.as_ref().map_or(Ok(self.parts.clone()), |why| Err(anyhow!(why.clone())))
     }
     async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()> {
         self.calls.lock().push(format!("abort_multipart_upload {}", upload.upload_id));
@@ -339,9 +340,43 @@ impl ObjectLayer for ScriptedObjects {
     }
 }
 
-/// The request of a handler: a process state of its own with the scripted object layer installed, the head the option
-/// builders read, and the `Prepared` the access hook would have parked in the extensions of the request (`Cx::of` reads
-/// both, and panics without them). Every handler test builds its request through this.
+/// The bucket policy system of the double. The caller a test builds carries no credential, so every access check a
+/// handler makes inside its body is answered by the bucket policy of the process state: this answers it with one
+/// verdict and records the action it was asked about, so an authorized handler can be driven without the IAM system.
+pub(crate) struct ScriptPolicy {
+    pub(crate) calls: Mutex<Vec<String>>,
+    /// The verdict every access check gets.
+    pub(crate) allow: bool,
+}
+
+impl Default for ScriptPolicy {
+    fn default() -> Self {
+        ScriptPolicy { calls: Mutex::new(Vec::new()), allow: true }
+    }
+}
+
+impl HubAny for ScriptPolicy {
+    fn hub_as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn hub_into_any_arc(self: Arc<Self>) -> Arc<dyn std::any::Any + Send + Sync> {
+        self
+    }
+}
+
+#[async_trait]
+impl BucketPolicyQueries for ScriptPolicy {
+    async fn get_value(&self, bucket: &str) -> Result<Arc<policy::BucketPolicy>> {
+        self.calls.lock().push(format!("get_value {bucket}"));
+        Err(anyhow!("not scripted: bucket policy"))
+    }
+    async fn is_allowed(&self, args: policy::BucketPolicyArgs) -> bool {
+        self.calls.lock().push(format!("is_allowed {} {}", args.action, args.bucket_name));
+        self.allow
+    }
+}
+
+/// The request of a handler whose access checks are allowed: the common case, the one every handler test of this crate uses.
 pub(crate) fn request<T>(
     api: &str,
     target: (&str, &str),
@@ -351,9 +386,26 @@ pub(crate) fn request<T>(
     input: T,
     script: ScriptedObjects,
 ) -> (S3Request<T>, Arc<ScriptedObjects>) {
+    request_with_policy(api, target, method, uri, headers, input, script, ScriptPolicy::default())
+}
+
+/// The same request with a chosen verdict for the access checks a handler makes inside its body. The test keeps the
+/// `ScriptPolicy` it passes here, so it can read the actions the handler asked about.
+pub(crate) fn request_with_policy<T>(
+    api: &str,
+    target: (&str, &str),
+    method: http::Method,
+    uri: &str,
+    headers: http::HeaderMap,
+    input: T,
+    script: ScriptedObjects,
+    access: ScriptPolicy,
+) -> (S3Request<T>, Arc<ScriptedObjects>) {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
     let objects = Arc::new(script);
     state.infra.objects.svc_set(Some(objects.clone() as Arc<dyn ObjectLayer>));
+    let access = Arc::new(access);
+    state.buckets.policy_sys.svc_set(Some(access as Arc<dyn PolicySysHandle>));
     let uri: http::Uri = uri.parse().expect("a test uri");
     let head = Arc::new(crate::ctx::head_of(&method, &uri, &headers, &ConnMeta::detached()));
     let ctx = crate::ctx::new_ctx(state.host_ports(), state.host_ports(), api, target, &head, Some("req-9".to_string()));

@@ -97,3 +97,6 @@ pub(crate) async fn get_bucket_logging(request: S3Request<GetBucketLoggingInput>
     exists(&request, &request.input.bucket).await?;
     Ok(S3Response::new(GetBucketLoggingOutput::default()))
 }
+
+#[cfg(test)]
+mod tests;
