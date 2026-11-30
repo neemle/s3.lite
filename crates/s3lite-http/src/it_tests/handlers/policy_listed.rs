@@ -196,7 +196,11 @@ pub(super) fn upstream() -> axum::Router {
             .iter()
             .map(|k| format!("{k}={}", header_of(&request, k)))
             .collect();
-        reply(200, &format!("{} {}?{}\n{}", request.method(), request.uri().path(), request.uri().query().unwrap_or(""), seen.join("\n")))
+        let line = format!("{} {}?{}", request.method(), request.uri().path(), request.uri().query().unwrap_or(""));
+        let body = axum::body::to_bytes(request.into_body(), 64).await.unwrap();
+        let mut response = reply(200, &format!("{line}\n{}\nBody={}", seen.join("\n"), String::from_utf8_lossy(&body)));
+        response.headers_mut().insert("x-upstream", http::HeaderValue::from_static("received"));
+        response
     })
 }
 
@@ -222,6 +226,7 @@ async fn the_forwarder_relays_the_request_and_adds_the_forwarding_headers() {
     let f = handlers::new_forwarder(handlers::Forwarder::default());
     let response = f.serve_http(proxied(address, "203.0.113.5:4444", &[("X-Custom", "keep")])).await;
     assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()["x-upstream"], "received");
     let got = lines(&response);
     assert_eq!(got[0], "POST /obj/a?x=1");
     assert_eq!(got[1], format!("Host={address}"), "the upstream authority replaces the Host header");
@@ -230,6 +235,7 @@ async fn the_forwarder_relays_the_request_and_adds_the_forwarding_headers() {
     assert_eq!(got[4], format!("X-Forwarded-Port={}", address.port()));
     assert_eq!(got[5], format!("X-Forwarded-Host={address}"));
     assert_eq!(got[6], "X-Custom=keep");
+    assert_eq!(got[7], "Body=body");
 }
 
 #[tokio::test]
