@@ -25,6 +25,9 @@ use s3s::dto::{CopyPartResult, UploadPartCopyInput, UploadPartCopyOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
 
+#[cfg(test)]
+mod quota_tests;
+
 pub(crate) async fn upload_part_copy(request: S3Request<UploadPartCopyInput>) -> S3Result<S3Response<UploadPartCopyOutput>> {
     let job = Job::prepare(&request).await?;
     let opened = job.open().await?;
@@ -80,12 +83,12 @@ impl Job {
         copy_src::open(&self.w, &self.src, &self.w.cx.ctx, plan).await
     }
 
-    /// What the source is worth: the quota, the range against the size, the largest part.
+    /// The selected range, checked against the source size and the destination quota.
     async fn span(&self, info: &ObjectInfo) -> S3Result<Span> {
         let actual = info.get_actual_size().map_err(|error| self.w.fail(&error))?;
-        self.w.enforce_quota(actual).await?;
         self.range.check(actual).map_err(from_api)?;
         let (offset, length) = self.range.spec.get_offset_length(actual).map_err(|error| self.w.fail(&error))?;
+        self.w.enforce_quota(length).await?;
         if is_max_object_size(length) {
             return Err(from_code(ERR_ENTITY_TOO_LARGE));
         }
