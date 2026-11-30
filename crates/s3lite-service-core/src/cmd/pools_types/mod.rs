@@ -61,3 +61,6 @@ mod pool_decommission_info_tests;
 
 #[cfg(test)]
 mod buckets_timeout_tests;
+
+#[cfg(test)]
+mod pool_vocabulary_tests;
