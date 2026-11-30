@@ -222,3 +222,7 @@ impl IAMStoreSys {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "account_status_tests.rs"]
+mod account_status_tests;

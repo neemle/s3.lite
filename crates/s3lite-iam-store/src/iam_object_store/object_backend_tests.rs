@@ -27,6 +27,7 @@ mod cache_pruning;
 mod identity_gaps;
 mod notification_gaps;
 mod policy_reload;
+mod expiration_cleanup;
 
 pub(crate) fn local_objects() -> (IAMObjectStore, Arc<fixture::MemoryObjects>) {
     let app = Box::leak(Box::new(AppState::new()));
