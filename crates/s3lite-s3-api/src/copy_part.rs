@@ -28,6 +28,9 @@ use std::sync::Arc;
 #[cfg(test)]
 mod quota_tests;
 
+#[cfg(test)]
+mod etag_tests;
+
 pub(crate) async fn upload_part_copy(request: S3Request<UploadPartCopyInput>) -> S3Result<S3Response<UploadPartCopyOutput>> {
     let job = Job::prepare(&request).await?;
     let opened = job.open().await?;
@@ -143,13 +146,13 @@ impl Job {
 
     /// The ETag the client sees; the SSE headers of the upload go to the reply.
     fn shown_etag(&self, stored: &str, key: &crypto::ObjectKey, mi: &MultipartInfo, sink: &mut Sink) -> String {
-        if !crypto::is_encrypted(&mi.user_defined).1 {
+        let (kind, encrypted) = crypto::is_encrypted(&mi.user_defined);
+        if !encrypted {
             return stored.to_string();
         }
         let mut scratch = ObjectInfo { e_tag: stored.to_string(), user_defined: mi.user_defined.clone(), ..Default::default() };
         put_enc::echo(&self.w, &mut scratch, key, &mut sink.headers);
-        let sse_s3 = crypto::S3.is_requested(&self.w.head.headers) || crypto::S3.is_encrypted(&mi.user_defined);
-        try_decrypt_e_tag(&key.0[..], stored, sse_s3)
+        try_decrypt_e_tag(&key.0[..], stored, kind == crypto::S3)
     }
 }
 
