@@ -249,3 +249,17 @@ async fn directory_policy_queries_apply_the_user_filter_to_persisted_sts_mapping
     assert_eq!(result.user_mappings[0].policies.as_ref().unwrap(), &["reports"]);
     assert_eq!(result.policy_mappings[0].users, [accepted]);
 }
+
+// A replicated member removal may reach a node that already deleted the group.
+// The group need not exist there: the deletion is idempotent, and only a local
+// one insists on it.
+#[tokio::test]
+async fn a_replicated_removal_from_a_group_that_is_already_gone_is_not_an_error() {
+    let (backend, _) = local_etcd();
+    let store = initialized_store(backend);
+    let ctx = with_iam_replication_time(&Ctx::background(), Timestamp::from_secs_nanos(1_700_000_000, 0));
+
+    store.remove_users_from_group(&ctx, "readers", Vec::new()).await.unwrap();
+
+    assert!(store.list_cached_groups(&ctx).await.unwrap().is_empty(), "nothing was created by the deletion of an absent group");
+}
