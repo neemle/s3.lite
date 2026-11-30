@@ -3,6 +3,7 @@ use s3lite_services::internal::etag as etagpkg;
 use s3lite_services::internal::http as xhttp;
 use crate::convert::non_empty;
 use crate::errors::from_code;
+use crate::read::sse_headers;
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::UploadRef;
@@ -10,7 +11,7 @@ use s3lite_services::cmd::{
     ObjSweeper, new_obj_sweeper,
 };
 use s3lite_services::internal::hash;
-use s3lite_types::cmd::CompletePart;
+use s3lite_types::cmd::{CompletePart, ObjectInfo};
 use s3lite_types::reloc::api_errors::{
     ERR_INVALID_PART_ORDER, ERR_INVALID_REQUEST,
     ERR_MISSING_PART,
@@ -45,7 +46,12 @@ pub(crate) async fn create(request: S3Request<CreateMultipartUploadInput>) -> S3
         checksum_type: non_empty(&res.checksum_type).map(ChecksumType::from),
         ..Default::default()
     };
-    Ok(S3Response::new(out))
+    let mut response = S3Response::new(out);
+    if !init.raw_ssec {
+        let stored = ObjectInfo { user_defined: init.metadata, ..Default::default() };
+        sse_headers(&mut response.headers, &init.w.head.headers, &stored);
+    }
+    Ok(response)
 }
 
 pub(crate) async fn complete(request: S3Request<CompleteMultipartUploadInput>) -> S3Result<S3Response<CompleteMultipartUploadOutput>> {

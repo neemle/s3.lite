@@ -9,3 +9,6 @@ mod complete;
 
 pub(crate) use create_complete::{abort, complete, create};
 
+#[cfg(test)]
+mod create_encryption_tests;
+
