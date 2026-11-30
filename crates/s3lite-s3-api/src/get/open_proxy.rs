@@ -34,6 +34,9 @@ use crate::get::gate::Gate;
 use crate::get::closing::Closing;
 use crate::get::pipe_stream::PipeStream;
 
+#[cfg(test)]
+mod authorization_tests;
+
 pub(crate) async fn get_object(request: S3Request<GetObjectInput>) -> S3Result<S3Response<GetObjectOutput>> {
     let i = &request.input;
     let mut rd = Read::begin(&request, &i.bucket, &i.key).await?;
@@ -172,10 +175,10 @@ async fn respond(mut rd: Read, gate: &Gate, gr: GetObjectReader, proxied: bool) 
     Ok(reply(body, sink))
 }
 
-/// The checks of an opened object: authorization with its tags when the precondition callback did not see them, the
+/// The checks of an opened object: authorization with its tags when the local precondition callback did not see them, the
 /// expiry rule and the replication heal queue (both only for the local copy).
 async fn admit(reader: &Read, gate: &Gate, stored: &ObjectInfo, proxied: bool) -> S3Result<()> {
-    if gate.tags().is_none() {
+    if proxied || gate.tags().is_none() {
         reader.authorize_existing(&stored.user_tags).await?;
     }
     if !proxied {
