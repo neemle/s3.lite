@@ -64,6 +64,10 @@ impl MemoryObjects {
         info
     }
 
+    pub(super) fn record(&self, name: &str) -> Option<Vec<u8>> {
+        self.records.lock().unwrap().get(name).map(|(_, bytes)| bytes.clone())
+    }
+
     pub(super) fn fail_next_read(&self, name: &str, error: StorageError) {
         *self.read_failure.lock().unwrap() = Some((name.to_owned(), error));
     }

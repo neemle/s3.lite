@@ -102,3 +102,16 @@ async fn the_notification_of_a_live_mapping_replaces_the_cached_one() {
     store.policy_mapping_notification_handler(&ctx, "reader", false, REG_USER).await.unwrap();
     assert_eq!(store.rlock().iam_user_policy_map.get("reader").unwrap().policies, "audit", "the notification republishes what storage holds");
 }
+
+#[tokio::test]
+async fn the_notification_of_an_unreadable_mapping_is_reported() {
+    let (storage, objects) = local_objects();
+    let ctx = Ctx::background();
+    let path = get_mapped_policy_path("reader", REG_USER, false);
+    storage.save_iam_config(&ctx, &new_mapped_policy("audit"), &path, Vec::new()).await.unwrap();
+    objects.fail_next_read(&path, StorageError::FaultyDisk);
+
+    let store = object_store_sys(storage);
+    let error = store.policy_mapping_notification_handler(&ctx, "reader", false, REG_USER).await.unwrap_err();
+    assert!(error.to_string().contains("drive is faulty"), "a mapping that could not be read is not treated as deleted: {error:#}");
+}

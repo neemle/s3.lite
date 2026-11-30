@@ -19,6 +19,7 @@ async fn a_deleted_account_of_a_directory_site_loses_its_mapping_without_the_gro
         let mut cache = storage.iam_cache.write();
         cache.iam_users_map.insert("reader".to_string(), new_user_identity(auth::create_credentials("reader", "unit-test-reader-secret").unwrap()));
         cache.iam_sts_accounts_map.insert("report-token".to_string(), new_user_identity(auth::create_credentials("report-token", "unit-test-token-secret").unwrap()));
+        cache.iam_users_map.insert("keeper".to_string(), new_user_identity(auth::create_credentials("keeper", "unit-test-keeper-secret").unwrap()));
         cache.iam_user_policy_map.insert("reader".to_string(), new_mapped_policy("audit"));
     }
     let store = object_store_sys(storage);
@@ -31,6 +32,7 @@ async fn a_deleted_account_of_a_directory_site_loses_its_mapping_without_the_gro
     assert!(!cache.iam_users_map.contains_key("reader"), "the account the site no longer has is gone from the cache");
     assert!(!cache.iam_sts_accounts_map.contains_key("report-token"), "and so is the session");
     assert!(!cache.iam_user_policy_map.contains_key("reader"), "with the mapping that named it");
+    assert!(cache.iam_users_map.contains_key("keeper"), "the other accounts of the site are kept");
 }
 
 #[tokio::test]
