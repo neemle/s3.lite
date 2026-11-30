@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use crate::cmd::NetperfReader;
 use anyhow::Result;
-use crate::cmd::{context_canceled, sleep_context};
+use crate::cmd::context_canceled;
 use std::io::Read;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
@@ -42,17 +42,29 @@ pub fn spawn_peer_senders(app: &'static AppState, ctx: &Ctx, reader: &Arc<Netper
 pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::NetperfNodeResult {
     let reader = NetperfReader::random();
     let errors: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
-    let senders = spawn_peer_senders(app, ctx, &reader, &errors);
+    let mut senders = spawn_peer_senders(app, ctx, &reader, &errors);
 
-    tokio::time::sleep(duration).await;
-    reader.eof.cancel(); // xioutil.SafeClose(r.eof)
-    for sender in senders {
-        let _ = sender.await;
-    }
-    while app.infra.net_perf_rx.active_connections() != 0 {
-        if let Err(error) = sleep_context(ctx, Duration::from_secs(1)).await {
+    let finish = async {
+        tokio::time::sleep(duration).await;
+        reader.eof.cancel();
+        for sender in &mut senders {
+            let _ = sender.await;
+        }
+        while app.infra.net_perf_rx.active_connections() != 0 {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = ctx.cancelled() => {
+            reader.eof.cancel();
+            for sender in &senders {
+                sender.abort();
+            }
+            let error = ctx.cause_err().expect("a cancelled context has a cause");
             return admin_types::NetperfNodeResult { error: error.to_string(), ..Default::default() };
         }
+        () = finish => {}
     }
     let (mut receiver, delta) = app.infra.net_perf_rx.sample();
     if delta < chrono::Duration::zero() {

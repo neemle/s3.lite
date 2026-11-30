@@ -24,3 +24,20 @@ async fn cancelling_a_node_benchmark_releases_its_receive_wait() {
     assert_eq!((report.rx, report.tx), (0, 0));
     assert_eq!(active, 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn cancelling_a_node_benchmark_ends_the_measurement_window_early() {
+    let app = Box::leak(Box::new(AppState::new()));
+    app.notify.notification_sys.svc_set(Some(Arc::new(NoPeers)));
+    let ctx = Ctx::background().child();
+    let cancel = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        ctx.cancel();
+    };
+    let run = netperf(app, &ctx, Duration::from_secs(30));
+    let (result, ()) = tokio::join!(tokio::time::timeout(Duration::from_secs(5), run), cancel);
+
+    let report = result.expect("the benchmark ends before the rest of the measurement window");
+    assert_eq!(report.error, s3lite_ctx::CtxError::Canceled.to_string());
+    assert_eq!((report.rx, report.tx), (0, 0));
+}
