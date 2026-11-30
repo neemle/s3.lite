@@ -56,6 +56,25 @@ fn a_copy_source_if_match_of_the_stored_etag_lets_the_copy_go_on() {
 }
 
 #[test]
+fn copy_source_if_match_takes_precedence_over_if_unmodified_since() {
+    let stale = "Tue, 14 Nov 2023 22:13:19 GMT";
+    let matching = head(&[
+        (xhttp::AMZ_COPY_SOURCE_IF_MATCH, "\"5b3c2a8-3\""),
+        (xhttp::AMZ_COPY_SOURCE_IF_UNMODIFIED_SINCE, stale),
+    ]);
+    assert!(precondition(&matching, &source()).is_none());
+
+    let mismatching = head(&[
+        (xhttp::AMZ_COPY_SOURCE_IF_MATCH, "\"00000000\""),
+        (xhttp::AMZ_COPY_SOURCE_IF_UNMODIFIED_SINCE, STORED),
+    ]);
+    assert_eq!(
+        precondition(&mismatching, &source()).unwrap().status_code(),
+        Some(http::StatusCode::PRECONDITION_FAILED)
+    );
+}
+
+#[test]
 fn a_copy_source_if_none_match_of_the_stored_etag_answers_precondition_failed() {
     let quoted = head(&[(xhttp::AMZ_COPY_SOURCE_IF_NONE_MATCH, "\"5b3c2a8-3\"")]);
     assert!(precondition(&quoted, &source()).is_some(), "the client already holds this source, so the copy must not repeat");
