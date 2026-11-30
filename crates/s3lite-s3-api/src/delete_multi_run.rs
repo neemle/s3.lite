@@ -49,6 +49,7 @@ impl Rules {
 #[derive(Default)]
 struct Executed {
     deleted: DeletedObject,
+    removed_marker_version: Option<String>,
     err: Option<anyhow::Error>,
 }
 
@@ -109,7 +110,7 @@ impl Batch {
         let objects: Vec<ObjectToDelete> = bulk.iter().map(|(_, object)| object.clone()).collect();
         let (deleted, errs) = self.cx.objects.delete_objects(&self.cx.ctx, &self.bucket, objects, options).await;
         for ((pos, _), (deleted, error)) in bulk.iter().zip(deleted.into_iter().zip(errs)) {
-            done[*pos] = Executed { deleted, err: error };
+            done[*pos] = Executed { deleted, err: error, removed_marker_version: None };
         }
     }
 
@@ -125,7 +126,10 @@ impl Batch {
             let (object, first) = &self.queue[pos];
             let slot = match err {
                 Some(err) if !(is_err_object_not_found(&err) || is_err_version_not_found(&err)) => self.failed(object, &err),
-                _ => Slot::Done(self.recorded(object, std::mem::take(&mut done[pos].deleted))),
+                _ => Slot::Done {
+                    deleted: self.recorded(object, std::mem::take(&mut done[pos].deleted)),
+                    removed_marker_version: done[pos].removed_marker_version.take(),
+                },
             };
             self.slots[*first] = slot;
         }
@@ -166,5 +170,9 @@ fn executed(object: &ObjectToDelete, outcome: anyhow::Result<s3lite_types::cmd::
         deleted.delete_marker_version_id = oi.version_id.clone();
         deleted.delete_marker_m_time = DeleteMarkerMTime { time: Some(oi.mod_time) };
     }
-    Executed { deleted, err: error }
+    // The replication record's marker flag means creation. A removed marker
+    // also needs its identity in the S3 response.
+    let removed_marker_version = (error.is_none() && !object.version_id.is_empty() && oi.delete_marker)
+        .then(|| object.version_id.clone());
+    Executed { deleted, removed_marker_version, err: error }
 }

@@ -33,13 +33,16 @@ pub(crate) const MAX_BODY: i64 = 8 << 20;
 /// What became of one object of the request.
 #[derive(Clone)]
 pub(crate) enum Slot {
-    Done(DeletedObject),
+    Done {
+        deleted: DeletedObject,
+        removed_marker_version: Option<String>,
+    },
     Failed(s3s::dto::Error),
 }
 
 impl Default for Slot {
     fn default() -> Slot {
-        Slot::Done(DeletedObject::default())
+        Slot::Done { deleted: DeletedObject::default(), removed_marker_version: None }
     }
 }
 
