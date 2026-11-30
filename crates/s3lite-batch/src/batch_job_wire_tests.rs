@@ -455,4 +455,12 @@ fn every_part_of_a_replicate_job_marshaled_on_its_own_reads_back() {
     assert_eq!((flags.retry.attempts, flags.retry.delay), (3, 250_000_000), "what the job retries and how long it waits");
     assert_eq!(flags.filter.tags[0].value, "pick*", "the filter of the job is kept with it");
     assert_eq!(flags.notify.token, "Bearer token", "the token of the notification endpoint is kept with it");
+
+    let bytes = job.flags.filter.marshal_msg(Vec::new()).expect("the filter of a job is a record of its own");
+    let mut filter = BatchReplicateFilter::default();
+    assert!(filter.unmarshal_msg(&bytes).expect("the record of the filter is read back").is_empty(), "the whole record must be consumed");
+    assert_eq!((filter.newer_than.0, filter.older_than.0), (Duration::from_secs(60), Duration::from_secs(3_600)), "the age window of the filter is kept");
+    assert_eq!((filter.created_after, filter.created_before), (Timestamp::from_secs_nanos(1_700_000_000, 0), Timestamp::from_secs_nanos(1_800_000_000, 0)), "the creation window of the filter is kept");
+    assert_eq!((filter.tags[0].key.as_str(), filter.tags[0].value.as_str()), ("name", "pick*"), "a tag the filter selects on is kept with it");
+    assert_eq!((filter.metadata[0].key.as_str(), filter.metadata[0].value.as_str()), ("content-type", "image/*"), "a metadata entry the filter selects on is kept with it");
 }

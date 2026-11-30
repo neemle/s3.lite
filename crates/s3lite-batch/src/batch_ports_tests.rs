@@ -60,3 +60,19 @@ fn installing_the_batch_services_keeps_the_metrics_and_starts_no_pool() {
     assert!(Arc::ptr_eq(&before, &app.batch.job_metrics()), "installing is idempotent: the metrics that already exist are kept");
     assert!(app.batch.batch_pool().is_none(), "the pool belongs to the background, not to the install");
 }
+
+#[test]
+fn the_metrics_view_of_a_process_state_reports_the_job_its_metrics_hold() {
+    let metrics = BatchJobMetrics::default();
+    metrics.save("rotate-sealed", &BatchJobInfo { job_id: "rotate-sealed".to_string(), keys_refused: 3, failure_reason: "the source is unreachable".to_string(), ..Default::default() });
+
+    let view: &dyn BatchMetricsView = &metrics;
+    let report = view.report("rotate-sealed");
+    let job = report.jobs.get("rotate-sealed").expect("a collector that asks for a job by its id gets its figures");
+    assert_eq!(job.keys_refused, 3, "the counters a job recorded reach the collector that reads them");
+    assert_eq!(job.failure_reason, "the source is unreachable", "the reason a job stopped for reaches the collector");
+    assert_eq!(job.versions_skipped_locked, Some(0), "a figure the job never touched is reported as zero, not as missing");
+
+    let unknown = view.report("never-submitted");
+    assert!(unknown.jobs.is_empty(), "a job nobody submitted has no figures to report");
+}
