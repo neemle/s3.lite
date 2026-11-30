@@ -23,6 +23,7 @@ pub(super) enum Reply {
     Refuse,
     Error,
     Delay(Duration),
+    RefuseAfter(Duration),
     Panic,
 }
 
@@ -54,14 +55,14 @@ impl Locker {
     async fn handle(&self, operation: Operation, ctx: CancellationToken, args: LockArgs) -> Result<bool> {
         self.calls.lock().push((operation, args));
         self.called.notify_one();
-        let reply = self.replies.lock().get_mut(&operation).and_then(VecDeque::pop_front);
-        match reply.unwrap_or(Reply::Grant) {
+        let reply = self.replies.lock().get_mut(&operation).and_then(VecDeque::pop_front).unwrap_or(Reply::Grant);
+        match reply {
             Reply::Grant => Ok(true),
             Reply::Refuse => Ok(false),
             Reply::Error => Err(anyhow::anyhow!("locker is unavailable")),
-            Reply::Delay(duration) => {
+            Reply::Delay(duration) | Reply::RefuseAfter(duration) => {
                 tokio::select! {
-                    _ = tokio::time::sleep(duration) => Ok(true),
+                    _ = tokio::time::sleep(duration) => Ok(matches!(reply, Reply::Delay(_))),
                     _ = ctx.cancelled() => Err(anyhow::anyhow!("locker call canceled")),
                 }
             }
