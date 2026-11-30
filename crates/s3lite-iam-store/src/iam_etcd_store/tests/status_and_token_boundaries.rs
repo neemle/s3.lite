@@ -30,22 +30,27 @@ async fn updating_a_service_account_for_a_key_that_holds_a_regular_user_is_repor
 }
 
 #[tokio::test]
-async fn listing_access_keys_keeps_an_account_whose_session_token_no_longer_verifies() {
+async fn listing_access_keys_never_publishes_the_session_token_of_a_temporary_account() {
     let store = local_iam_sys();
     let ctx = Ctx::background();
     add_reader(&store, &ctx, "reader").await;
     let token = session_credentials(&store, "report-token", "reader", "report-job");
     store.set_temp_user(&ctx, "report-token", token, "").await.unwrap();
 
-    let cached_claims = store.get_user("report-token").0.credentials.claims.clone();
-    assert!(!cached_claims.is_empty());
+    let listed = store.list_access_keys(&ctx).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].access_key, "report-token");
+    assert_eq!(listed[0].claims, store.get_user("report-token").0.credentials.claims, "a verifying token still gives its own claims");
+    assert!(listed[0].session_token.is_empty(), "the session token is never published");
+    assert!(!listed[0].claims.is_empty());
 
+    let cached_claims = listed[0].claims.clone();
     *store.auth.active_cred().write() = auth::create_credentials("local-root", "rotated-signing-key").unwrap();
 
     let keys = store.list_access_keys(&ctx).await.unwrap();
     assert_eq!(keys.len(), 1);
     assert_eq!(keys[0].access_key, "report-token");
+    assert!(keys[0].session_token.is_empty(), "an account whose token no longer verifies is listed without its token");
     assert_eq!(keys[0].claims, cached_claims, "a token that no longer verifies keeps the claims the cache already held");
     assert!(keys[0].secret_key.is_empty(), "the secret of a listed account is always cleared");
-    assert!(!keys[0].session_token.is_empty(), "known gap: the session token is still published when its claims could not be refreshed");
 }

@@ -49,15 +49,17 @@ impl IAMStoreSys {
         let mut access_keys = self.collect_sts_and_service_accounts(&cache);
         for credentials in &mut access_keys {
             credentials.secret_key = String::new();
+            // The token is taken out before its claims are read from it, so an account whose token no
+            // longer verifies is still listed without it: skipping the claims must not skip the clearing.
+            let session_token = std::mem::take(&mut credentials.session_token);
             if credentials.is_temp() {
                 let secret = get_token_signing_key(&self.auth)?;
-                let claims = match get_claims_from_token_with_secret_with(&self.auth, &credentials.session_token, &secret) {
+                let claims = match get_claims_from_token_with_secret_with(&self.auth, &session_token, &secret) {
                     Err(_) => continue, // ignore invalid session tokens
                     Ok(claims) => claims,
                 };
                 credentials.claims = claims.map_claims.into_iter().collect();
             }
-            credentials.session_token = String::new();
         }
 
         Ok(access_keys)
