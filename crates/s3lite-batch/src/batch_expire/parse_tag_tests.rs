@@ -1,7 +1,6 @@
 //! The tag string of a version, and the pair matching the expire filters use.
 #![warn(unused_must_use)]
 use super::*;
-use anyhow::Context as _;
 
 #[test]
 fn an_empty_tag_string_is_an_empty_map_and_a_broken_one_is_no_map_at_all() {
