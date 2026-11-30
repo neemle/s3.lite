@@ -56,7 +56,7 @@ pub(crate) async fn get_bucket_notification_configuration(
         .get_notification_config(&bucket)
         .await
         .map_err(|error| context.fail(&error))?;
-    let config = current(&context, stored.map(|config| (*config).clone()).unwrap_or_default())?;
+    let config = current(&context, stored.map(|config| (*config).clone()).unwrap_or_default());
     let xml = marshaled(&config);
     from_stored_xml(&xml, &[]).map(|dto: NotificationConfiguration| S3Response::new(GetBucketNotificationConfigurationOutput {
         event_bridge_configuration: dto.event_bridge_configuration,
@@ -68,17 +68,12 @@ pub(crate) async fn get_bucket_notification_configuration(
 
 /// The stored configuration with the region set; a queue whose target no longer exists is left out (older versions let
 /// such entries in, the answer must not fail for them).
-fn current(context: &Cx, mut config: Config) -> S3Result<Config> {
+fn current(context: &Cx, mut config: Config) -> Config {
     let region = context.host.site.snapshot().region();
     config.set_region(&region);
-    // `Queue::ensure_valid` fails in two ways: a region other than the site one, or a target that is gone. Writing the
-    // region of the site into every queue rules the first out, so only the stale target is left to handle here.
-    if let Err(error) = config.ensure_valid(&region, &context.state.notify.event_notifier.target_list()) {
-        if let Some(stale) = s3lite_errkit::find::<_, event::ErrARNNotFound>(&error) {
-            config.queue_list.retain(|queue| queue.arn != stale.arn);
-        }
-    }
-    Ok(config)
+    let targets = context.state.notify.event_notifier.target_list();
+    config.queue_list.retain(|queue| targets.exists(&queue.arn.target_id));
+    config
 }
 
 #[cfg(test)]

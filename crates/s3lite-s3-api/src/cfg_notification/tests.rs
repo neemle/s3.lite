@@ -4,6 +4,7 @@
 use super::*;
 use crate::doubles_tests::{ScriptMetadata, ScriptNotifier, ScriptPolicy, ScriptedObjects, headers, request_with_notifier};
 use crate::errors::from_code;
+use s3lite_services::internal::store;
 use s3lite_types::cmd::BucketInfo;
 use s3lite_types::reloc::api_errors::ERR_MALFORMED_XML;
 use s3s::dto::{Event, FilterRule, FilterRuleName, NotificationConfigurationFilter, QueueConfiguration, S3KeyFilter, TopicConfiguration};
@@ -52,6 +53,34 @@ fn queue(arn: &str, events: &[&str]) -> QueueConfiguration {
 
 /// The ARN of a minio-style queue target: region, id and name of the target.
 const TARGET_ARN: &str = "arn:minio:sqs::primary:webhook";
+
+struct RegisteredQueue(event::TargetID);
+
+impl event::Target for RegisteredQueue {
+    fn id(&self) -> event::TargetID {
+        self.0.clone()
+    }
+
+    fn is_active(&self) -> anyhow::Result<bool> {
+        Ok(true)
+    }
+
+    fn save(&self, _: event::Event) -> anyhow::Result<()> {
+        unreachable!("reading the configuration does not deliver events")
+    }
+
+    fn send_from_store(&self, _: store::Key) -> anyhow::Result<()> {
+        unreachable!("reading the configuration does not deliver events")
+    }
+
+    fn close(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn store(&self) -> Option<&dyn store::Store<event::Event>> {
+        None
+    }
+}
 
 #[test]
 fn an_empty_configuration_is_stored_and_handed_to_the_notifier() {
@@ -198,6 +227,30 @@ fn a_stored_queue_whose_target_is_gone_is_left_out_of_the_answer() {
     let response = s3lite_rt::block_on(get_bucket_notification_configuration(request)).expect("an old configuration naming a removed target must not break the answer");
     assert_eq!(response.output.queue_configurations.map_or(0, |queues| queues.len()), 0);
     assert_eq!(*meta.calls.lock(), vec!["get_notification_config".to_string()]);
+}
+
+#[test]
+fn reading_notifications_keeps_the_registered_queue_and_omits_all_removed_queues() {
+    let queue = |id: &str| event::Queue {
+        common: event::Common { events: vec![event::OBJECT_CREATED_PUT], ..Default::default() },
+        arn: event::ARN {
+            target_id: event::TargetID { id: id.to_string(), name: "webhook".to_string() },
+            region: String::new(),
+        },
+    };
+    let active = queue("primary");
+    let notifier = ScriptNotifier::default();
+    notifier.targets.add_entry(vec![Arc::new(RegisteredQueue(active.arn.target_id.clone()))]).unwrap();
+    let stored = event::Config {
+        queue_list: vec![queue("old-photos"), active, queue("old-reports")],
+        ..Default::default()
+    };
+    let meta = ScriptMetadata { notification: Some(stored), ..Default::default() };
+    let (request, _, _) = asked("GetBucketNotificationConfiguration", http::Method::GET, "/bucket?notification", get(), meta, notifier);
+
+    let response = s3lite_rt::block_on(get_bucket_notification_configuration(request)).unwrap();
+    let queues = response.output.queue_configurations.expect("the registered queue still exists");
+    assert_eq!(queues.iter().map(|queue| queue.queue_arn.as_str()).collect::<Vec<_>>(), [TARGET_ARN]);
 }
 
 #[test]
