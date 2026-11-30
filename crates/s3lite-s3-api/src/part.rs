@@ -24,12 +24,14 @@ use s3lite_services::internal::hash::sha256;
 use s3lite_services::internal::{crypto, etag as etagpkg, hash, http as xhttp};
 use s3lite_services::sio;
 use s3lite_types::cmd::{MultipartInfo, ObjectInfo, PartInfo};
-use s3lite_types::reloc::api_errors::{ERR_INVALID_DIGEST, ERR_INVALID_MAX_PARTS, ERR_INVALID_PART, ERR_SSE_MULTIPART_ENCRYPTED};
+use s3lite_types::reloc::api_errors::{ERR_ENTITY_TOO_LARGE, ERR_INVALID_DIGEST, ERR_INVALID_MAX_PARTS, ERR_INVALID_PART, ERR_SSE_MULTIPART_ENCRYPTED};
 use s3lite_types::reloc::readers::new_put_obj_reader;
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use s3s::dto::{UploadPartInput, UploadPartOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
+
+pub(crate) const MAX_PART_SIZE: i64 = 5 * (1 << 30);
 
 pub(crate) async fn upload_part(mut request: S3Request<UploadPartInput>) -> S3Result<S3Response<UploadPartOutput>> {
     let mut job = PartJob::prepare(&request).await?;
@@ -63,6 +65,10 @@ impl PartJob {
         w.enforce_quota(size).await?;
         let (options, info) = multipart_info(&w, &i.upload_id).await?;
         w.evaluate_trust().await?;
+        // Peers can send framed ciphertext, so the public plaintext limit does not bound their request body.
+        if size > MAX_PART_SIZE && !w.trust.trusted {
+            return Err(from_code(ERR_ENTITY_TOO_LARGE));
+        }
         w.trust.replica = w.trust.trusted && stored_replica(&info);
         w.apply_trust();
         let trailers = trailer_slot();
@@ -253,3 +259,6 @@ pub(crate) async fn object_key(writer: &Write, metadata: &std::collections::Hash
 
 #[cfg(test)]
 mod customer_key_tests;
+
+#[cfg(test)]
+mod size_tests;

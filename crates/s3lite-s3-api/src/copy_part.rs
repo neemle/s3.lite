@@ -6,7 +6,7 @@ use crate::copy_part_pipe::Stage;
 use crate::copy_range::Range;
 use crate::copy_src::{self, Opened, ReadPlan, Source};
 use crate::errors::{from_api, from_code};
-use crate::part::check_part_number;
+use crate::part::{MAX_PART_SIZE, check_part_number};
 use crate::put_enc;
 use crate::put_reply::stamp_request_id;
 use crate::reply::Sink;
@@ -24,8 +24,6 @@ use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, E
 use s3s::dto::{CopyPartResult, UploadPartCopyInput, UploadPartCopyOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
-
-const MAX_PART_SIZE: i64 = 5 * (1 << 30);
 
 #[cfg(test)]
 mod quota_tests;
