@@ -24,6 +24,41 @@ fn sys_with_store(store: Arc<MetadataStore>) -> BucketMetadataSys {
 }
 
 #[tokio::test]
+async fn put_encryption_rejects_an_unusable_kms_id_and_stored_configs_still_load() {
+    use crate::bucket_encryption::validate_bucket_sse_config;
+
+    let document = |id: &str| {
+        format!("<ServerSideEncryptionConfiguration><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>aws:kms</SSEAlgorithm><KMSMasterKeyID>{id}</KMSMasterKeyID></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>")
+    };
+    let stored = document("archive&#10;key");
+    for id in ["archive&#10;key", "archivé", "arn:aws:kms:", "arn:aws:kms: archive-key"] {
+        let invalid = document(id);
+        // The PUT handler returns this validation diagnostic in MalformedXML.
+        let error = validate_bucket_sse_config(&mut invalid.as_bytes()).unwrap_err();
+        assert_eq!(error.to_string(), "MasterKeyID contains unsupported characters");
+    }
+    let valid = document("arn:aws:kms:archive-key");
+    assert_eq!(validate_bucket_sse_config(&mut valid.as_bytes()).unwrap().key_id(), "archive-key");
+
+    let bucket = "stored-encryption";
+    let timestamp = Timestamp::from_secs_nanos(1_700_000_000, 123);
+    let store = Arc::new(MetadataStore::new(
+        bucket,
+        BucketMetadata {
+            created: timestamp,
+            encryption_config_xml: stored.into_bytes(),
+            encryption_config_updated_at: timestamp,
+            ..Default::default()
+        },
+    ));
+    let sys = sys_with_store(store.clone());
+    let (loaded, at) = sys.get_sse_config(bucket).await.unwrap();
+    assert_eq!(loaded.key_id(), "archive\nkey");
+    assert_eq!(at, timestamp);
+    assert_eq!(*store.events.lock().unwrap(), ["read"]);
+}
+
+#[tokio::test]
 async fn a_disk_read_caches_the_parsed_document_and_later_reads_use_the_cache() {
     let bucket = "document-cache";
     let timestamp = Timestamp::from_secs_nanos(1_700_000_100, 0);
