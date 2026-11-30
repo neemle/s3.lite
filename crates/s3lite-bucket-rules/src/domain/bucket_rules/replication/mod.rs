@@ -19,3 +19,6 @@ mod sourceselectioncriteria;
 pub use sourceselectioncriteria::*;
 mod tag;
 pub use tag::*;
+
+#[cfg(test)]
+mod replication_tests;

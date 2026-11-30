@@ -5,3 +5,6 @@ mod error;
 pub use error::*;
 mod versioning;
 pub use versioning::*;
+
+#[cfg(test)]
+mod versioning_tests;

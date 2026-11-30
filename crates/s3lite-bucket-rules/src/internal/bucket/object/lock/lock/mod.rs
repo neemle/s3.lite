@@ -45,3 +45,5 @@ pub use object_retention::ObjectRetention;
 pub use object_legal_hold::ObjectLegalHold;
 pub use crate::internal::bucket::object::lock::lock::ntp_clock::*;
 
+#[cfg(test)]
+mod object_lock_tests;

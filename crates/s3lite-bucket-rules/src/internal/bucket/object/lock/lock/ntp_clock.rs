@@ -4,6 +4,7 @@ use anyhow::Context;
 use crate::pkg::env;
 use anyhow::anyhow;
 use crate::prelude::Result;
+use std::io;
 use std::time::{Duration, SystemTime};
 use s3lite_time::Timestamp;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
@@ -54,39 +55,75 @@ impl NtpClock {
 
     /// The current time; fails when the server cannot be reached or answers nonsense.
     pub fn now(&self) -> Result<Timestamp> {
+        self.now_with(&Timestamp::now, &|| self.offset())
+    }
+
+    fn now_with(
+        &self,
+        local_now: &dyn Fn() -> Timestamp,
+        offset: &dyn Fn() -> Result<chrono::Duration>,
+    ) -> Result<Timestamp> {
         if self.server.is_empty() {
-            return Ok(Timestamp::now());
+            return Ok(local_now());
         }
-        Ok(Timestamp::now() + self.offset()?)
+        Ok(local_now() + offset()?)
     }
 
     /// A UDP socket with the exchange timeout and the resolved address of the server.
     fn connect(&self) -> Result<(UdpSocket, SocketAddr)> {
+        self.connect_with(
+            &<str as ToSocketAddrs>::to_socket_addrs,
+            &UdpSocket::bind::<SocketAddr>,
+            &UdpSocket::set_read_timeout,
+            &UdpSocket::set_write_timeout,
+        )
+    }
+
+    fn connect_with<S>(
+        &self,
+        resolve: &dyn Fn(&str) -> io::Result<std::vec::IntoIter<SocketAddr>>,
+        bind: &dyn Fn(SocketAddr) -> io::Result<S>,
+        read_timeout: &dyn Fn(&S, Option<Duration>) -> io::Result<()>,
+        write_timeout: &dyn Fn(&S, Option<Duration>) -> io::Result<()>,
+    ) -> Result<(S, SocketAddr)> {
         let address = if self.server.starts_with('[') || self.server.matches(':').count() == 1 {
             self.server.clone()
         } else {
             format!("{}:123", self.server)
         };
-        let remote = address
-            .to_socket_addrs()
+        let remote = resolve(&address)
             .map_err(anyhow::Error::from)
             .and_then(|mut addresses| addresses.next().context(format!("ntp: cannot resolve {}", self.server)))?;
-        let socket = UdpSocket::bind(if remote.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })
-            .and_then(|socket| socket.set_read_timeout(Some(self.timeout)).and(socket.set_write_timeout(Some(self.timeout))).map(|()| socket))?;
+        let local = if remote.is_ipv4() { SocketAddr::from(([0; 4], 0)) } else { SocketAddr::from(([0; 8], 0)) };
+        let socket = bind(local).and_then(|socket| {
+            read_timeout(&socket, Some(self.timeout))
+                .and(write_timeout(&socket, Some(self.timeout)))
+                .map(|()| socket)
+        })?;
         Ok((socket, remote))
     }
 
     /// One SNTP exchange; the server clock minus the local clock.
     fn offset(&self) -> Result<chrono::Duration> {
-        let (socket, remote) = self.connect()?;
+        self.offset_with(&|| self.connect(), &UdpSocket::send_to::<SocketAddr>, &UdpSocket::recv_from, &SystemTime::now)
+    }
+
+    fn offset_with<S>(
+        &self,
+        connect: &dyn Fn() -> Result<(S, SocketAddr)>,
+        send: &dyn Fn(&S, &[u8], SocketAddr) -> io::Result<usize>,
+        receive: &dyn Fn(&S, &mut [u8]) -> io::Result<(usize, SocketAddr)>,
+        clock: &dyn Fn() -> SystemTime,
+    ) -> Result<chrono::Duration> {
+        let (socket, remote) = connect()?;
         let mut request = [0u8; PACKET_LEN];
         request[0] = CLIENT_REQUEST_HEADER;
-        let sent = SystemTime::now();
+        let sent = clock();
         request[40..PACKET_LEN].copy_from_slice(&ntp_timestamp(sent));
-        socket.send_to(&request, remote)?;
+        send(&socket, &request, remote)?;
         let mut response = [0u8; PACKET_LEN];
-        let (length, _) = socket.recv_from(&mut response)?;
-        let received = SystemTime::now();
+        let (length, _) = receive(&socket, &mut response)?;
+        let received = clock();
         let mode = response[0] & 7;
         let stratum = response[1];
         if length < PACKET_LEN || (mode != 4 && mode != 5) || stratum == 0 {
@@ -121,3 +158,7 @@ fn from_ntp_timestamp(bytes: &[u8]) -> i128 {
 fn unix_nanos(time: SystemTime) -> i128 {
     time.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as i128
 }
+
+#[cfg(test)]
+#[path = "ntp_clock_tests.rs"]
+mod ntp_clock_tests;

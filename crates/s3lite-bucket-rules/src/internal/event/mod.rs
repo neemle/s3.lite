@@ -25,3 +25,5 @@ pub use targetlookup::*;
 
 #[cfg(test)]
 mod event_mask_tests;
+#[cfg(test)]
+mod notification_tests;

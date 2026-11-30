@@ -2,6 +2,7 @@ use crate::internal::bucket::object::lock::lock::utc_now_ntp;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
+use s3lite_time::Timestamp;
 use crate::internal::bucket::object::lock::lock::ENABLED;
 use crate::internal::bucket::object::lock::lock::lock_log_if;
 use crate::internal::bucket::object::lock::lock::Retention;
@@ -64,6 +65,10 @@ impl Config {
 
 /// ToRetention - convert to Retention type.
     pub fn to_retention(&self) -> Retention {
+        self.to_retention_with_clock(&utc_now_ntp)
+    }
+
+    pub(super) fn to_retention_with_clock(&self, clock: &dyn Fn() -> Result<Timestamp>) -> Retention {
         let config = self;
         let mut retention = Retention {
             lock_enabled: config.object_lock_enabled == ENABLED,
@@ -72,7 +77,7 @@ impl Config {
         if let Some(rule) = &config.rule {
             retention.mode = rule.default_retention.mode.clone();
 
-            let now = match utc_now_ntp() {
+            let now = match clock() {
                 Ok(now) => now,
                 Err(error) => {
                     lock_log_if(error);

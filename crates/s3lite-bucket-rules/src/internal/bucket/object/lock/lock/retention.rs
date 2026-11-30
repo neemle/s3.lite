@@ -2,6 +2,7 @@ use s3lite_time::Timestamp;
 use crate::internal::bucket::object::lock::lock::utc_now_ntp;
 use crate::internal::bucket::object::lock::lock::lock_log_if;
 use crate::internal::bucket::object::lock::lock::RetMode;
+use crate::prelude::Result;
 
 /// Retention - bucket level retention configuration.
 #[derive(Debug, Clone)]
@@ -20,7 +21,11 @@ impl Default for Retention {
 impl Retention {
 /// Retain - check whether given date is retainable by validity time.
     pub fn retain(&self, created: Timestamp) -> bool {
-        let now = match utc_now_ntp() {
+        self.retain_with_clock(created, &utc_now_ntp)
+    }
+
+    pub(super) fn retain_with_clock(&self, created: Timestamp, clock: &dyn Fn() -> Result<Timestamp>) -> bool {
+        let now = match clock() {
             Ok(now) => now,
             Err(error) => {
                 lock_log_if(error);

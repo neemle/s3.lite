@@ -26,3 +26,6 @@ pub(crate) use cors_xml_value::CorsXMLValue;
 pub(crate) use config_xml::ConfigXML;
 pub(crate) use rule_xml::RuleXML;
 
+#[cfg(test)]
+mod cors_tests;
+
