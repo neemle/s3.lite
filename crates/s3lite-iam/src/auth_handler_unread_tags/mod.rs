@@ -22,3 +22,8 @@ pub use object_tags::{
 pub use constants::MAX_EXISTING_TAG_CANDIDATES;
 pub use unread_tag_mappings::UnreadTagMappings;
 
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod bucket_policy_tests;
+

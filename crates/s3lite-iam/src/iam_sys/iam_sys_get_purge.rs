@@ -1,6 +1,8 @@
 use crate::*;
 use crate::prelude::*;
 use crate::internal::{auth, jwt};
+use crate::internal::config::identity::ldap::Config as LdapConfig;
+use crate::internal::config::identity::openid;
 use s3lite_types::reloc::iam::SVC_USER;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
@@ -10,6 +12,9 @@ use crate::s3_client::pkg::set;
 use crate::iam_sys::iam_sys::IAMSys;
 use crate::iam_sys::service_account::log_peer_failures;
 use crate::iam_sys::ldap_credential_index::LdapCredentialIndex;
+
+type DirectoryGroups = HashMap<String, set::StringSet>;
+type LookupDirectoryGroups = fn(&LdapConfig, &[String], &HashMap<String, String>) -> Result<DirectoryGroups>;
 
 impl IAMSys {
     // GetTemporaryAccount - wrapper method to get information about a temporary account
@@ -104,6 +109,14 @@ impl IAMSys {
     // purgeExpiredCredentialsForExternalSSO - validates if local credentials are still valid
     // by checking remote IDP if the relevant users are still active and present.
     pub async fn purge_expired_credentials_for_external_sso(&self, ctx: &Ctx) {
+        self.purge_external_sso_credentials_with(ctx, async |config, role, subject| {
+            Ok(config.lookup_user(role, subject).await?.enabled)
+        }).await;
+    }
+
+    pub(super) async fn purge_external_sso_credentials_with(
+        &self, ctx: &Ctx, lookup: impl AsyncFn(&openid::Config, &str, &str) -> Result<bool>,
+    ) {
         let parent_users_map = self.store().get_all_parent_users();
         let mut expired_users: Vec<String> = Vec::new();
         for (parent_user, parent_info) in parent_users_map.iter() {
@@ -119,8 +132,8 @@ impl IAMSys {
             // least one roleARN to a parent user.
             let role_arn = parent_info.role_arns.to_slice().swap_remove(0);
             let open_id_config = self.open_id_config.read().duplicate();
-            let user = match open_id_config.lookup_user(&role_arn, &parent_info.sub_claim_value).await {
-                Ok(user) => user,
+            let enabled = match lookup(&open_id_config, &role_arn, &parent_info.sub_claim_value).await {
+                Ok(enabled) => enabled,
                 Err(error) => {
                     iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
                     continue;
@@ -128,7 +141,7 @@ impl IAMSys {
             };
             // If user is set to "disabled", we will remove them
             // subsequently.
-            if !user.enabled {
+            if !enabled {
                 expired_users.push(parent_user.clone());
             }
         }
@@ -140,6 +153,14 @@ impl IAMSys {
     // purgeExpiredCredentialsForLDAP - validates if local credentials are still
     // valid by checking LDAP server if the relevant users are still present.
     pub async fn purge_expired_credentials_for_ldap(&self, ctx: &Ctx) {
+        self.purge_ldap_credentials_with(ctx, LdapConfig::get_non_eligible_user_dist_names).await;
+    }
+
+    pub(super) async fn purge_ldap_credentials_with(
+        &self,
+        ctx: &Ctx,
+        lookup: fn(&LdapConfig, &[String]) -> Result<Vec<String>>,
+    ) {
         let parent_users = self.store().get_all_parent_users();
         let mut all_dist_names: Vec<String> = Vec::new();
         for (parent_user, parent_info) in parent_users.iter() {
@@ -155,7 +176,7 @@ impl IAMSys {
             }
         }
 
-        let expired_users = match self.ldap_config.read().get_non_eligible_user_dist_names(&all_dist_names) {
+        let expired_users = match lookup(&self.ldap_config.read(), &all_dist_names) {
             Ok(names) => names,
             Err(error) => {
                 // Log and return on error - perhaps it'll work the next time.
@@ -170,11 +191,15 @@ impl IAMSys {
 
     // updateGroupMembershipsForLDAP - updates the list of groups associated with the credential.
     pub async fn update_group_memberships_for_ldap(&self, ctx: &Ctx) {
+        self.update_ldap_group_memberships_with(ctx, LdapConfig::lookup_group_memberships).await;
+    }
+
+    pub(super) async fn update_ldap_group_memberships_with(&self, ctx: &Ctx, lookup: LookupDirectoryGroups) {
         // 1. Collect all LDAP users with active creds.
         let index = self.index_ldap_credentials(&self.store().get_sts_and_service_accounts());
 
         // 2. Query LDAP server for groups of the LDAP users collected.
-        let updated_groups = match self.ldap_config.read().lookup_group_memberships(&index.actual_dns, &index.username_by_actual_dn) {
+        let updated_groups = match lookup(&self.ldap_config.read(), &index.actual_dns, &index.username_by_actual_dn) {
             Ok(groups) => groups,
             Err(error) => {
                 // Log and return on error - perhaps it'll work the next time.

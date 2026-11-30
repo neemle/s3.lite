@@ -6,9 +6,26 @@ use s3lite_types::reloc::iam::{
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use crate::admin_types;
+use crate::internal::config::identity::ldap::Config as LdapConfig;
+use crate::pkg::ldap;
 use crate::iam_sys::iam_sys::IAMSys;
 use crate::iam_sys::service_account::log_peer_failures;
 use crate::iam_sys::policy_mapping_change::PolicyMappingChange;
+
+type LookupPolicyUser = fn(&LdapConfig, &str) -> Result<Option<ldap::DNSearchResult>>;
+type LookupPolicyGroup = fn(
+    &LdapConfig, Option<&mut ldap::Conn>, &str,
+) -> Result<(Option<ldap::DNSearchResult>, bool)>;
+
+pub(super) struct LdapPolicyLookups {
+    pub(super) user: LookupPolicyUser,
+    pub(super) group: LookupPolicyGroup,
+}
+
+const LIVE_LDAP_POLICY_LOOKUPS: LdapPolicyLookups = LdapPolicyLookups {
+    user: LdapConfig::get_validated_dn_for_username,
+    group: LdapConfig::get_validated_group_dn,
+};
 
 impl IAMSys {
     // ListGroups - lists groups.
@@ -87,31 +104,48 @@ impl IAMSys {
     pub async fn policy_db_update_ldap(&self, ctx: &Ctx, is_attach: bool,
         request: admin_types::PolicyAssociationReq,
     ) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
+        self.policy_db_update_ldap_with(ctx, is_attach, request, &LIVE_LDAP_POLICY_LOOKUPS).await
+    }
+
+    pub(super) async fn policy_db_update_ldap_with(
+        &self,
+        ctx: &Ctx,
+        is_attach: bool,
+        request: admin_types::PolicyAssociationReq,
+        lookups: &LdapPolicyLookups,
+    ) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
         self.initialized_store()?;
 
         let is_group = request.user.is_empty();
-        let dn = if is_group { self.ldap_group_dn(ctx, &request.group, is_attach)? } else { self.ldap_user_dn(ctx, &request.user, is_attach)? };
+        let dn = if is_group {
+            self.ldap_group_dn(ctx, &request.group, is_attach, lookups.group)?
+        } else {
+            self.ldap_user_dn(ctx, &request.user, is_attach, lookups.user)?
+        };
 
         // Backward compatibility in detaching non-normalized DNs.
         if !is_attach {
-            let old_dn = if is_group { request.group.clone() } else { request.user.clone() };
-            if old_dn != dn {
-                let _ = self.store().policy_db_update(ctx, MappedPolicyKey { name: &old_dn, user_type: STS_USER, is_group }, request.policies.clone(), is_attach).await;
+            let old_dn = if is_group { &request.group } else { &request.user };
+            if old_dn != &dn {
+                let key = MappedPolicyKey { name: old_dn, user_type: STS_USER, is_group };
+                let _ = self.store().policy_db_update(ctx, key, request.policies.clone(), is_attach).await;
             }
         }
 
         let user_type = STS_USER;
-        let (updated_at, added_or_removed, effective_policies) = self.store().policy_db_update(
-            ctx, MappedPolicyKey { name: &dn, user_type, is_group }, request.policies.clone(), is_attach).await?;
+        let key = MappedPolicyKey { name: &dn, user_type, is_group };
+        let updated = self.store().policy_db_update(ctx, key, request.policies, is_attach).await?;
+        let change = PolicyMappingChange {
+            name: &dn, user_type, is_group, updated_at: updated.0, effective_policies: &updated.2,
+        };
+        self.publish_policy_mapping(ctx, change).await;
 
-        self.publish_policy_mapping(ctx, PolicyMappingChange { name: &dn, user_type, is_group, updated_at, effective_policies: &effective_policies }).await;
-
-        Ok((updated_at, added_or_removed, effective_policies))
+        Ok(updated)
     }
 
     // The normalized DN of the user a policy is attached to or detached from.
-    pub(super) fn ldap_user_dn(&self, ctx: &Ctx, user: &str, is_attach: bool) -> Result<String> {
-        let validated = match self.ldap_config.read().get_validated_dn_for_username(user) {
+    fn ldap_user_dn(&self, ctx: &Ctx, user: &str, is_attach: bool, lookup: LookupPolicyUser) -> Result<String> {
+        let validated = match lookup(&self.ldap_config.read(), user) {
             Ok(validated) => validated,
             Err(error) => {
                 iam_log_if(ctx, Some(&error), &[]);
@@ -121,14 +155,16 @@ impl IAMSys {
         match validated {
             Some(found) => Ok(found.norm_dn),
             // dn not found - still attempt to detach if provided user is a DN.
-            None if !is_attach && self.ldap_config.read().is_ldap_user_dn(user) => Ok(self.ldap_config.read().quick_normalize_dn(user)),
+            None if !is_attach && self.ldap_config.read().is_ldap_user_dn(user) => {
+                Ok(self.ldap_config.read().quick_normalize_dn(user))
+            }
             None => Err(IamError::NoSuchUser.into()),
         }
     }
 
     // The normalized DN of the group a policy is attached to or detached from.
-    pub(super) fn ldap_group_dn(&self, ctx: &Ctx, group: &str, is_attach: bool) -> Result<String> {
-        let (validated, under_base_dn) = match self.ldap_config.read().get_validated_group_dn(None, group) {
+    fn ldap_group_dn(&self, ctx: &Ctx, group: &str, is_attach: bool, lookup: LookupPolicyGroup) -> Result<String> {
+        let (validated, under_base_dn) = match lookup(&self.ldap_config.read(), None, group) {
             Ok(validated) => validated,
             Err(error) => {
                 iam_log_if(ctx, Some(&error), &[]);
