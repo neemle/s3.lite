@@ -1,6 +1,13 @@
 use super::*;
 
 #[test]
+fn shard_counts_that_overflow_the_total_are_rejected() {
+    let result = new_erasure(&Ctx::background(), usize::MAX, 1, 1024);
+    assert!(matches!(result, Err(error) if matches!(error.downcast_ref::<ShardError>(), Some(ShardError::MaxShardNum))));
+    assert!(matches!(ShardCoder::new(usize::MAX, 1), Err(ShardError::MaxShardNum)));
+}
+
+#[test]
 fn a_digest_that_differs_names_the_configuration() {
     let error = check_erasure_digests(&[([4, 2], 1)]).unwrap_err().to_string();
     assert!(error.contains("[d:4,p:2]") && error.contains("want 0x1"), "{error}");

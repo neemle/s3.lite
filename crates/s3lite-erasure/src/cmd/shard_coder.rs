@@ -48,10 +48,10 @@ impl ShardCoder {
         if data == 0 {
             return Err(ShardError::InvShardNum);
         }
-        if data + parity > 256 {
+        let total = data.saturating_add(parity);
+        if total > 256 {
             return Err(ShardError::MaxShardNum);
         }
-        let total = data + parity;
         if parity == 0 {
             return Ok(ShardCoder { data, total, rs: None });
         }
