@@ -35,9 +35,12 @@ pub struct SpeedTestRun {
 
 impl SpeedTestRun {
     pub fn new(opts: SpeedTestOpts) -> SpeedTestRun {
-        let worker_count = usize::try_from(opts.concurrency).unwrap_or_default();
+        let mut worker_count = usize::try_from(opts.concurrency).unwrap_or_default();
         let failure = if worker_count == 0 {
             "benchmark concurrency must be positive".to_owned()
+        } else if opts.object_size < 0 {
+            worker_count = 0;
+            "benchmark object size must be nonnegative".to_owned()
         } else {
             String::new()
         };

@@ -20,6 +20,14 @@ fn speed_test_reports_nonpositive_worker_counts() {
     }
 }
 
+#[test]
+fn speed_test_reports_a_negative_object_size_before_uploading() {
+    let run = SpeedTestRun::new(SpeedTestOpts { concurrency: 1, object_size: -1, ..Default::default() });
+
+    assert_eq!(run.result().error, "benchmark object size must be nonnegative");
+    assert!(run.objects_per_worker.is_empty());
+}
+
 #[async_trait::async_trait]
 impl RoundTripper for DownloadPeer {
     async fn round_trip_streaming(&self, request: Request<ReqBody>) -> Result<Response<ReqBody>> {
