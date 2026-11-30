@@ -23,7 +23,10 @@ pub fn iam_replication_marker(item: &IamReplicationItem) -> (String, String) {
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
 pub async fn expire_iamsts_config(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
     let key = trim_iam_key(path, IAM_CONFIG_STS_PREFIX, &format!("/{IAM_IDENTITY_FILE}"));
-    store.delete_iam_config(ctx, &get_mapped_policy_path(key, STS_USER, false)).await?;
+    if let Err(error) = store.delete_iam_config(ctx, &get_mapped_policy_path(key, STS_USER, false)).await
+        && !s3lite_errkit::has(&error, &ConfigError::NotFound) {
+            return Err(error);
+        }
     store.delete_iam_config(ctx, path).await
 }
 
