@@ -27,7 +27,7 @@ pub(crate) fn validate_request(writer: &Write) -> S3Result<()> {
     if !is_directive_valid(&xhttp::hdr::get(headers, xhttp::AMZ_TAG_DIRECTIVE)) {
         return Err(from_code(ERR_INVALID_TAG_DIRECTIVE));
     }
-    let class = xhttp::hdr::get(headers, xhttp::AMZ_STORAGE_CLASS);
+    let class = requested_class(writer);
     if !class.is_empty() && !storageclass::is_valid(&class) {
         return Err(from_code(ERR_INVALID_STORAGE_CLASS));
     }
@@ -126,3 +126,6 @@ pub(crate) fn replica_markers(metadata: &mut HashMap<String, String>) {
 pub(crate) fn stored_stamp(info: &ObjectInfo) -> String {
     info.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default()
 }
+
+#[cfg(test)]
+mod storage_class_tests;
