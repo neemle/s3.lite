@@ -95,11 +95,8 @@ async fn the_block_writer_cuts_blocks_by_channel_capacity_and_names_their_range(
     bw.close().await.unwrap();
     let got = blocks.lock().unwrap().clone();
     let ranges: Vec<(i32, &str, &str, bool)> = got.iter().map(|second| (second.0, second.1.as_str(), second.2.as_str(), second.3)).collect();
-    // pinned (same in the Go source): the entry that triggers a cut is written into the NEW block but the first-name
-    // register was cleared by the cut, so every later block names its SECOND entry as `First` (block 1 holds d,e,f but
-    // says First = "e") and the final block has an empty `First`. Marker lookups still land on the right block because
-    // `First` only ever errs upward, but `pastPrefix` can wrongly report a block as past a prefix its first entry has.
-    assert_eq!(ranges, [(0, "a", "c", false), (1, "e", "f", false), (2, "", "g", true)]);
+    // The entry that triggers a cut is the first entry in the new block.
+    assert_eq!(ranges, [(0, "a", "c", false), (1, "d", "f", false), (2, "g", "g", true)]);
     // each block is a complete stream of its own entries
     for (i, want) in [["a", "b", "c"].as_slice(), ["d", "e", "f"].as_slice(), ["g"].as_slice()].into_iter().enumerate() {
         let (block, end) = read_to_end(&mut reader(got[i].4.clone()));
@@ -107,7 +104,7 @@ async fn the_block_writer_cuts_blocks_by_channel_capacity_and_names_their_range(
         assert!(!format!("{end:#}").contains("unexpected"));
     }
     let b1 = MetacacheBlock { first: got[1].1.clone(), last: got[1].2.clone(), ..Default::default() };
-    assert!(b1.past_prefix("d"), "the block that holds d is reported as past the prefix d (the First quirk)");
+    assert!(!b1.past_prefix("d"), "the block holding d is eligible for the prefix d");
 }
 
 #[tokio::test]
