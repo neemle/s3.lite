@@ -111,7 +111,22 @@ async fn parse_request(context: &Cx, typed: &RestoreRequest) -> S3Result<Restore
     };
     let mut xml = Vec::new();
     typed.serialize(&mut Serializer::new(&mut xml)).map_err(|error| malformed(error.into()))?;
-    let rreq = parse_restore_request(xml.as_slice()).map_err(malformed)?;
+    let mut rreq = parse_restore_request(xml.as_slice()).map_err(malformed)?;
+    // S3 wraps its MetadataEntry list in UserMetadata. The legacy XML parser expects unwrapped entries.
+    if let Some(entries) = typed
+        .output_location
+        .as_ref()
+        .and_then(|location| location.s3.as_ref())
+        .and_then(|location| location.user_metadata.as_ref())
+    {
+        rreq.output_location.s3.user_metadata = entries
+            .iter()
+            .map(|entry| s3lite_types::reloc::ilm::MetadataEntry {
+                name: entry.name.clone().unwrap_or_default(),
+                value: entry.value.clone().unwrap_or_default(),
+            })
+            .collect();
+    }
     if rreq.days < 0 && rreq.type_ != SELECT_RESTORE_REQUEST {
         return Err(malformed(anyhow::anyhow!("restoration days should be at least 1")));
     }
