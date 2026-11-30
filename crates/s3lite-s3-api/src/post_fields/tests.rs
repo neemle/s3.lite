@@ -3,6 +3,9 @@ use axum::body::Body;
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use std::collections::HashMap;
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const BOUNDARY: &str = "q4boundary";
 
@@ -40,6 +43,35 @@ async fn the_text_fields_before_the_file_are_captured_and_the_bytes_are_replayed
     assert!(!form.0.contains_key("Policy"));
     let replay = req.into_body().collect().await.expect("the replayed body").to_bytes();
     assert_eq!(replay, Bytes::from(body), "every byte of the form still reaches s3s");
+}
+
+#[tokio::test]
+async fn a_key_containing_filename_does_not_hide_later_text_fields() {
+    let tagging = "<Tagging><TagSet><Tag><Key>animal</Key><Value>cat</Value></Tag></TagSet></Tagging>";
+    let before_tagging = format!(
+        "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"key\"\r\n\r\nphotos/filename=cat.png\r\n\
+         --{BOUNDARY}\r\nContent-Disposition: form-data; name=\"tagging\"\r\n\r\n"
+    );
+    let through_file_name = format!(
+        "{tagging}\r\n--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\"\r\n"
+    );
+    let through_file_header = "Content-Type: image/png\r\n\r\n".to_string();
+    let file_and_end = format!("file bytes\r\n--{BOUNDARY}--\r\n");
+    let expected = format!("{before_tagging}{through_file_name}{through_file_header}{file_and_end}");
+    let frames = [before_tagging, through_file_name, through_file_header, file_and_end];
+    let read = Arc::new(AtomicUsize::new(0));
+    let observed = read.clone();
+    let stream = futures::stream::iter(frames.into_iter().map(|frame| Ok::<_, Infallible>(Bytes::from(frame)))).inspect(move |_| {
+        observed.fetch_add(1, Ordering::Relaxed);
+    });
+
+    let request = capture(form_request(Body::from_stream(stream)), BOUNDARY).await;
+
+    let fields = &request.extensions().get::<FormFields>().unwrap().0;
+    assert_eq!(fields.get("key").map(String::as_str), Some("photos/filename=cat.png"));
+    assert_eq!(fields.get("tagging").map(String::as_str), Some(tagging));
+    assert_eq!(read.load(Ordering::Relaxed), 3, "capture must stop before the file data");
+    assert_eq!(request.into_body().collect().await.unwrap().to_bytes(), Bytes::from(expected));
 }
 
 #[tokio::test]
@@ -144,13 +176,4 @@ fn a_control_character_of_a_field_is_reported_but_a_tab_is_not() {
     assert!(!has_control_character(&replay_with(&[("key", "a\tb"), ("policy", "plain")])));
     assert!(!has_control_character(&replay_with(&[])));
     assert!(!has_control_character(&hyper::Request::new(Body::empty().boxed_unsync())), "a request that never reached the form parser");
-}
-
-#[test]
-fn the_head_of_the_form_is_read_up_to_the_header_of_the_file_part() {
-    assert!(!file_part_header_done(b"--b\r\nContent-Disposition: form-data; name=\"key\""));
-    assert!(!file_part_header_done(b"--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cat.png\""));
-    assert!(file_part_header_done(b"--b\r\nContent-Disposition: form-data; NAME=\"FILE\"; FileName=\"cat.png\"\r\nContent-Type: image/png\r\n\r\n"));
-    assert_eq!(find(b"multipart", b"part"), Some(5));
-    assert_eq!(find(b"multipart", b"FILENAME="), None);
 }
