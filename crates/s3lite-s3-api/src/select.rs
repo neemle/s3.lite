@@ -28,6 +28,7 @@ use s3s::dto::{SelectObjectContentEvent, SelectObjectContentEventStream, SelectO
 use s3s::{S3Error, S3ErrorCode, S3Request, S3Response, S3Result};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use tokio::sync::mpsc;
 
@@ -156,16 +157,23 @@ fn object_reader(rd: &Read, ctx: &Ctx, size: i64) -> ObjectReadSeekCloser {
 }
 
 /// Runs the evaluation on its own task: the frames the engine writes become the events of the response, the read lock is
-/// released at the end and the access event goes out.
+/// released at the end and an access event follows a completed result.
 fn evaluate(state: &'static AppState, mut engine: S3Select, held: Held, args: s3lite_services::cmd::EventArgs) -> SelectObjectContentEventStream {
     let (sender, receiver) = mpsc::channel::<Item>(IN_FLIGHT);
     tokio::spawn(async move {
-        let sink: s3select::ResponseSink = Box::new(FrameWriter { tx: sender.clone(), decoder: FrameDecoder::default() });
+        let completed = Arc::new(AtomicBool::new(false));
+        let sink: s3select::ResponseSink = Box::new(FrameWriter {
+            tx: sender.clone(),
+            decoder: FrameDecoder::default(),
+            completed: completed.clone(),
+        });
         let evaluated = engine.evaluate(Arc::new(Mutex::new(sink))).await;
         let _ = engine.close();
         drop(held);
         match evaluated {
-            Ok(()) => send_event_to(state, args),
+            // The engine also returns Ok after writing a terminal error frame.
+            Ok(()) if completed.load(Ordering::Relaxed) => send_event_to(state, args),
+            Ok(()) => {}
             Err(error) => {
                 // A panic of the evaluation: the response started already, so the error travels in the stream.
                 let _ = sender.send(Err(from_err(&Ctx::background(), &error))).await;
@@ -180,13 +188,18 @@ fn evaluate(state: &'static AppState, mut engine: S3Select, held: Held, args: s3
 struct FrameWriter {
     tx: mpsc::Sender<Item>,
     decoder: FrameDecoder,
+    completed: Arc<AtomicBool>,
 }
 
 impl std::io::Write for FrameWriter {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         for event in self.decoder.push(bytes) {
+            let end = matches!(&event, Ok(SelectObjectContentEvent::End(_)));
             let sender = self.tx.clone();
             block_on_sync(async move { sender.send(event).await }).map_err(|_| std::io::Error::other("client is gone"))?;
+            if end {
+                self.completed.store(true, Ordering::Relaxed);
+            }
         }
         Ok(bytes.len())
     }
@@ -204,3 +217,6 @@ impl Stream for Events {
         self.0.poll_recv(cx)
     }
 }
+
+#[cfg(test)]
+mod terminal_event_tests;
