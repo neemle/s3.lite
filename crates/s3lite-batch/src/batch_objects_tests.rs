@@ -69,6 +69,8 @@ pub(crate) struct BatchObjects {
     // Whether the buckets this store knows keep versions. A replication job compares this with the
     // answer of its far end before it starts.
     pub(crate) local_versioning: Mutex<bool>,
+    // The version a reader opened for a push reports: the metadata of the copy it is reading.
+    pub(crate) opened: Mutex<HashMap<String, ObjectInfo>>,
     // The version a key rotation reads and writes back, and what the copy it asked for was.
     pub(crate) versions: Mutex<HashMap<String, ObjectInfo>>,
     pub(crate) infos_read: Mutex<Vec<String>>,
@@ -256,7 +258,7 @@ impl ObjectLayer for BatchObjects {
         })?;
         Ok(GetObjectReader {
             reader: Box::new(std::io::Cursor::new(bytes)),
-            obj_info: ObjectInfo::default(),
+            obj_info: self.opened.lock().unwrap().get(object.object).cloned().unwrap_or_default(),
             clean_up_fns: Vec::new(),
             once: std::sync::Once::new(),
         })

@@ -76,6 +76,13 @@ impl Remote {
         })
     }
 
+    /// Forget every answer: the far end of one test says only what that test asks it.
+    pub(crate) fn only(&self, method: &str, uri_part: &str, reply: Reply) {
+        let mut answers = self.answers.lock().unwrap();
+        answers.clear();
+        answers.push((method.to_string(), uri_part.to_string(), reply));
+    }
+
     /// The requests this endpoint was given, in order.
     pub(crate) fn requests(&self) -> Vec<Asked> {
         self.asked.lock().unwrap().iter().map(|asked| Asked { method: asked.method.clone(), uri: asked.uri.clone(), agent: asked.agent.clone(), authorization: asked.authorization.clone(), body: asked.body.clone() }).collect()
