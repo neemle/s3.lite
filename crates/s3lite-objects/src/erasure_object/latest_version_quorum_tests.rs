@@ -1,6 +1,6 @@
 use super::local_drive_tests::DriveDirectory;
 use crate::prelude::Arc;
-use crate::{ErasureObjects, FileInfo, ObjectLayerDeps, ObjectOptions, StorageAPI, XlMetaV2};
+use crate::{ErasureObjects, FileInfo, ObjectLayerDeps, ObjectOptions, XlMetaV2};
 use crate::{XL_STORAGE_FORMAT_FILE, is_err_read_quorum, new_file_info, new_ns_lock};
 use s3lite_time::Timestamp;
 use std::sync::Mutex;

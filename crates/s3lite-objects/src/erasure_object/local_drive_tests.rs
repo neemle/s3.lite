@@ -32,6 +32,10 @@ impl Drop for DriveDirectory {
 
 impl DriveDirectory {
     pub(crate) fn create(bucket: &str) -> (Self, Arc<dyn StorageAPI>) {
+        Self::create_with_distribution(bucket, "SIPMOD+PARITY")
+    }
+
+    pub(crate) fn create_with_distribution(bucket: &str, distribution: &str) -> (Self, Arc<dyn StorageAPI>) {
         let id = uuid::Uuid::new_v4();
         let path = std::env::temp_dir().join(format!("s3lite-unit-drive-{id}"));
         std::fs::create_dir(&path).unwrap();
@@ -41,7 +45,7 @@ impl DriveDirectory {
         let system = directory.0.join(sys.meta());
         std::fs::create_dir(&system).unwrap();
         let format = format!(
-            r#"{{"version":"1","format":"xl","id":"unit-drive-deployment","xl":{{"version":"3","this":"{id}","sets":[["{id}"]],"distributionAlgo":"SIPMOD+PARITY"}}}}"#
+            r#"{{"version":"1","format":"xl","id":"unit-drive-deployment","xl":{{"version":"3","this":"{id}","sets":[["{id}"]],"distributionAlgo":"{distribution}"}}}}"#
         );
         std::fs::write(system.join("format.json"), format).unwrap();
         let mut endpoint = new_endpoint(directory.0.to_str().unwrap()).unwrap();

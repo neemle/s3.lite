@@ -17,8 +17,6 @@ use crate::erasure_healing::object_heal::heal_step::HealStep;
 use crate::erasure_healing::object_heal::object_state::ObjectState;
 use crate::erasure_healing::object_heal::outdated_disks::OutdatedDisks;
 use crate::erasure_healing::object_heal::heal_plan::HealPlan;
-use crate::erasure_healing::object_heal::distribution_mismatch::DistributionMismatch;
-use crate::erasure_healing::object_heal::object_heal_functions::describe_disks;
 
 /// One heal pass over one object version under the object lock.
 pub(super) struct ObjectHeal<'a> {
@@ -218,8 +216,10 @@ pub(super) fn cannot_heal(state: &ObjectState, xl_meta_to_heal_count: i64) -> bo
         let ObjectState { parts_metadata, errs, online_disks, latest_meta, data_errs_by_part, .. } = state;
         let OutdatedDisks { disks: outdated_disks, to_heal_count: disks_to_heal, .. } = outdated;
 
-        if let Some(mismatch) = Self::find_distribution_mismatch(&latest_meta, &online_disks, &outdated_disks, &parts_metadata) {
-            return Err(self.refuse_distribution(ctx, &latest_meta, &errs, &mismatch));
+        // Each drive has one online, outdated and metadata slot, including
+        // drives whose reads failed. Only the stored distribution may differ.
+        if !latest_meta.deleted && latest_meta.erasure.distribution.len() != online_disks.len() {
+            return Err(self.refuse_distribution(ctx, &latest_meta, &errs, &online_disks));
         }
 
         let distribution = &latest_meta.erasure.distribution;
@@ -248,21 +248,6 @@ pub(super) fn cannot_heal(state: &ObjectState, xl_meta_to_heal_count: i64) -> bo
             dst_data_dir,
             inline_buffers: Vec::new(),
         })
-    }
-
-/// The first part of the file distribution of the latest version that does not match the drives or the metadata.
-    pub(super) fn find_distribution_mismatch(latest_meta: &FileInfo, online_disks: &DiskList, outdated_disks: &DiskList, parts_metadata: &[FileInfo]) -> Option<DistributionMismatch<'static>> {
-        if latest_meta.deleted {
-            return None;
-        }
-        let expected = latest_meta.erasure.distribution.len();
-        if expected != online_disks.len() {
-            return Some(DistributionMismatch { source: "online disks", listing: describe_disks(online_disks), log_id: "heal-object-online-disks" });
-        }
-        if expected != outdated_disks.len() {
-            return Some(DistributionMismatch { source: "outdated disks", listing: describe_disks(outdated_disks), log_id: "heal-object-outdated-disks" });
-        }
-        (expected != parts_metadata.len()).then(|| DistributionMismatch { source: "metadata entries", listing: parts_metadata.len().to_string(), log_id: "heal-object-metadata-entries" })
     }
 
 /// The metadata of the drives that hold the latest version are kept as they are, the metadata of the outdated drives

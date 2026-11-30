@@ -42,6 +42,13 @@ fn the_common_counter_leaves_out_the_drives_that_reported_an_error() {
 }
 
 #[test]
+fn a_tied_listing_quorum_prefers_the_drives_with_the_higher_counter() {
+    let infos = [info(5, 4, ""), info(8, 1, ""), info(5, 4, ""), info(8, 1, "")];
+    assert_eq!(calc_common_writes_deletes(&infos, 2), (8, 4));
+    assert_eq!(calc_common_writes_deletes(&infos, 3), (0, 0));
+}
+
+#[test]
 fn the_drives_that_lag_behind_the_common_counter_are_left_out_of_the_listing() {
     let infos = [info(6, 4, ""), info(6, 4, ""), info(6, 4, ""), info(2, 1, "")];
     let drives: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; infos.len()];
@@ -63,4 +70,110 @@ fn the_value_that_most_drives_report_is_the_common_one_whatever_the_order_of_the
         let infos = [info(5, 0, ""), info(5, 0, ""), info(5, 0, ""), info(7, 0, "")];
         assert_eq!(calc_common_writes_deletes(&infos, 2).0, 5);
     }
+}
+
+#[test]
+fn divergent_walk_snapshots_request_a_fresh_read_only_for_a_qualified_latest_listing() {
+    use crate::object_version_revision_tests::object_info;
+    use crate::restore_generation_tests::erasure_set;
+
+    let name = "report.csv";
+    let old = object_info();
+    let mut recent = old.clone();
+    recent.version_id = "33333333-3333-4333-8333-333333333333".into();
+    recent.mod_time = recent.mod_time + std::time::Duration::from_secs(30);
+    let entry = |version| {
+        let mut metadata = XlMetaV2::default();
+        metadata.add_version(version).unwrap();
+        MetaCacheEntry { name: name.into(), metadata: metadata.append_to(Vec::new()).unwrap(), ..Default::default() }
+    };
+    let snapshots = MetaCacheEntries(vec![entry(old), entry(recent)]);
+    let set = Arc::new(erasure_set(vec![None; 4]));
+    let mut params = MetadataResolutionParams {
+        bucket: "reports".into(), dir_quorum: 2, obj_quorum: 2, requested_versions: 1, ..Default::default()
+    };
+    let pending = set.resolve_list_entry(&mut snapshots.clone(), &[None, None], &mut params).unwrap();
+    assert_eq!(pending.name, name);
+    assert!(pending.metadata.is_empty());
+    let owner = pending.listing_set.unwrap().downcast::<ErasureObjects>().unwrap();
+    assert!(Arc::ptr_eq(&owner, &set));
+
+    params.requested_versions = 0;
+    assert!(set.resolve_list_entry(&mut snapshots.clone(), &[None, None], &mut params).is_none());
+    params.requested_versions = 1;
+    params.obj_quorum = 3;
+    assert!(set.resolve_list_entry(&mut snapshots.clone(), &[None, None], &mut params).is_none());
+    assert!(set.resolve_list_entry(&mut MetaCacheEntries::default(), &[None, None], &mut params).is_none());
+}
+
+#[tokio::test]
+async fn automatic_listing_reports_unavailable_when_every_drive_is_offline() {
+    use crate::restore_generation_tests::erasure_set;
+    use s3lite_ctx::Ctx;
+
+    let set = Arc::new(erasure_set(vec![None; 8]));
+    let options = ListPathOptions { bucket: "reports".into(), ask_disks: "auto".into(), ..Default::default() };
+    let (send, mut receive) = tokio::sync::mpsc::channel(1);
+    let error = set.list_path(&Ctx::background(), options, &send).await.unwrap_err();
+    assert_eq!(error.to_string(), "listPathRaw: 0 drives provided");
+    drop(send);
+    assert!(receive.recv().await.is_none());
+}
+
+#[test]
+fn missing_cache_blocks_are_classified_by_their_typed_storage_cause() {
+    use super::quorum_common::is_missing_block;
+
+    for missing in [StorageError::FileNotFound, StorageError::FileVersionNotFound, StorageError::VolumeNotFound] {
+        let error = Error::new(missing).context("reading the listing cache");
+        assert!(is_missing_block(&error));
+    }
+    assert!(!is_missing_block(&Error::new(StorageError::DiskNotFound)));
+    assert!(!is_missing_block(&Error::new(StorageError::FileAccessDenied)));
+    assert!(!is_missing_block(&anyhow::anyhow!("cache file not found")));
+}
+
+#[tokio::test]
+async fn an_in_memory_cache_entry_keeps_its_metadata_and_a_closed_receiver_is_harmless() {
+    use super::quorum_common::deliver_entry;
+    use s3lite_ctx::Ctx;
+
+    let ctx = Ctx::background();
+    let (send, mut receive) = tokio::sync::mpsc::channel(1);
+    let entry = MetaCacheEntry {
+        name: "reports/monthly".to_owned(),
+        metadata: vec![7, 9],
+        reusable: true,
+        ..Default::default()
+    };
+    deliver_entry(&send, &ctx, entry.clone()).await;
+    let reported = receive.try_recv().unwrap();
+    assert_eq!(reported.name, entry.name);
+    assert_eq!(reported.metadata, [7, 9]);
+    assert!(reported.reusable);
+
+    drop(receive);
+    deliver_entry(&send, &ctx, entry).await;
+    assert!(send.is_closed());
+    assert!(ctx.err().is_none());
+}
+
+#[tokio::test]
+async fn canceling_a_cache_listing_discards_an_entry_waiting_for_channel_capacity() {
+    use super::quorum_common::deliver_entry;
+    use s3lite_ctx::Ctx;
+    use tokio::sync::mpsc::error::TryRecvError;
+
+    let ctx = Ctx::background();
+    let (send, mut receive) = tokio::sync::mpsc::channel(1);
+    let first = MetaCacheEntry { name: "reports/first".into(), ..Default::default() };
+    deliver_entry(&send, &ctx, first).await;
+    let waiting = MetaCacheEntry { name: "reports/second".into(), ..Default::default() };
+    let mut pending = deliver_entry(&send, &ctx, waiting);
+    assert!(futures::poll!(pending.as_mut()).is_pending());
+
+    ctx.cancel();
+    pending.await;
+    assert_eq!(receive.try_recv().unwrap().name, "reports/first");
+    assert!(matches!(receive.try_recv(), Err(TryRecvError::Empty)));
 }

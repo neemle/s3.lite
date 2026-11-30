@@ -8,7 +8,6 @@ mod heal_step;
 mod object_state;
 mod outdated_disks;
 mod heal_plan;
-mod distribution_mismatch;
 mod object_heal;
 mod object_heal_heal_part;
 mod object_heal_functions;
