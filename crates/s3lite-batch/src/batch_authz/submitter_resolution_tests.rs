@@ -1,0 +1,353 @@
+//! Who a batch job acts as: the credential recorded at submission, resolved again against the IAM state of every start.
+#![warn(unused_must_use)]
+
+use super::*;
+use crate::tests::{TestBatchPolicies, TestIam, state_with_batch_authz};
+use crate::{AppState, BatchAuthzRequest, BatchJobSubmitterPtr, is_batch_job_authz_error, is_batch_job_unavailable, new_batch_job_submitter_with};
+use base64::Engine;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use s3lite_time::Timestamp;
+use std::sync::Arc;
+
+const ROOT_KEY: &str = "root-account";
+const ROOT_SECRET: &str = "root-secret";
+
+// A process state whose IAM has loaded, holds one account, and answers for the batch policy port.
+fn state_holding(access_key: &str, identity: UserIdentity) -> &'static AppState {
+    let app = state_with_batch_authz(TestIam::holding(access_key, identity), TestBatchPolicies::default());
+    let mut root = app.iam.active_cred.write();
+    root.access_key = ROOT_KEY.to_string();
+    root.secret_key = ROOT_SECRET.to_string();
+    app
+}
+
+fn account(access_key: &str, secret: &str, parent_user: &str) -> auth::Credentials {
+    auth::Credentials { access_key: access_key.to_string(), secret_key: secret.to_string(), parent_user: parent_user.to_string(), ..Default::default() }
+}
+
+fn record(cred: &auth::Credentials) -> UserIdentity {
+    UserIdentity { credentials: cred.clone(), ..Default::default() }
+}
+
+// The submitter a StartBatchJob request bound to the credential it authenticated with.
+fn bound(app: &'static AppState, cred: &auth::Credentials) -> BatchJobSubmitter {
+    new_batch_job_submitter_with(&AuthCtx::of(app), cred).expect("an authenticated StartBatchJob request binds its credential to the job")
+}
+
+async fn resolve(app: &'static AppState, submitter: BatchJobSubmitter) -> Result<BatchJobPrincipal> {
+    Some(submitter).principal(AuthCtx::of(app), &Ctx::background()).await
+}
+
+// The refusal a submitter record got. A principal carries no Debug: a resolved job here is the failure.
+async fn refusal_of(app: &'static AppState, submitter: Option<BatchJobSubmitter>) -> Error {
+    match submitter.principal(AuthCtx::of(app), &Ctx::background()).await {
+        Ok(_) => panic!("the job resolved as a principal, but this record had to be refused"),
+        Err(error) => error,
+    }
+}
+
+// The reason a resolution refused, as the job records it.
+fn reason(error: &Error) -> String {
+    error.to_string()
+}
+
+#[tokio::test]
+async fn a_job_recorded_by_another_submitter_version_is_not_resolved() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let mut submitter = bound(app, &cred);
+    submitter.version = BATCH_JOB_SUBMITTER_VERSION + 1;
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert!(reason(&error).contains("unsupported batch job submitter version 2"), "the job says which version it was written by: {error}");
+    assert!(!is_batch_job_unavailable(&error), "a version we cannot read is a decision, not a temporary failure");
+}
+
+#[tokio::test]
+async fn a_job_that_records_no_submitter_is_refused() {
+    let app = state_holding("worker-key", record(&account("worker-key", "secret", "worker-key")));
+
+    let error = refusal_of(app, None::<BatchJobSubmitter>).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_RESUBMIT).to_string(), "a job queued by an earlier release is never authorized");
+
+    // The same for a record that names no account: it says nothing about who submitted the job.
+    let anonymous = BatchJobSubmitter { version: BATCH_JOB_SUBMITTER_VERSION, type_: BATCH_SUBMITTER_USER.to_string(), ..Default::default() };
+    assert_eq!(reason(&refusal_of(app, Some(anonymous)).await), (*ERR_BATCH_JOB_RESUBMIT).to_string());
+}
+
+#[tokio::test]
+async fn nothing_is_decided_while_the_identity_store_is_loading() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_with_batch_authz(TestIam::default(), TestBatchPolicies::default());
+    let mut root = app.iam.active_cred.write();
+    root.access_key = ROOT_KEY.to_string();
+    root.secret_key = ROOT_SECRET.to_string();
+    drop(root);
+    let submitter = BatchJobSubmitter { version: BATCH_JOB_SUBMITTER_VERSION, type_: BATCH_SUBMITTER_USER.to_string(), access_key: cred.access_key.clone(), parent_user: cred.parent_user.clone(), binding: batch_submitter_binding(BATCH_SUBMITTER_USER, &cred), ..Default::default() };
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert!(is_batch_job_unavailable(&error), "a store that has not loaded cannot say whether the submitter still holds: {error}");
+    assert!(!is_batch_job_authz_error(&error), "the store is not saying anything about the submitter: this is not a decision");
+}
+
+#[tokio::test]
+async fn a_submitter_of_an_unknown_kind_has_to_submit_the_job_again() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = BatchJobSubmitter { type_: "instance-role".to_string(), binding: batch_submitter_binding("instance-role", &cred), ..bound(app, &cred) };
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_RESUBMIT).to_string(), "a kind of credential the resolver does not know is not guessed at");
+}
+
+#[tokio::test]
+async fn the_root_credential_acts_as_the_root_owner_of_its_job() {
+    let app = state_holding("unused", record(&account("unused", "unused-secret", "unused")));
+    let root = auth::Credentials { access_key: ROOT_KEY.to_string(), secret_key: ROOT_SECRET.to_string(), ..Default::default() };
+    let submitter = bound(app, &root);
+    assert_eq!(submitter.type_, BATCH_SUBMITTER_ROOT, "the root credential is bound as itself");
+    assert_eq!(submitter.parent_user, "", "root has no parent record");
+
+    let principal = resolve(app, submitter).await.expect("the root credential is still the one that submitted the job");
+    assert_eq!(principal.typ, BATCH_SUBMITTER_ROOT);
+    assert_eq!(principal.access_key, ROOT_KEY);
+    assert!(principal.owner, "a root job runs with the authority of the account");
+    assert!(!principal.temp && !principal.service);
+}
+
+#[tokio::test]
+async fn a_root_job_is_refused_while_root_access_is_turned_off() {
+    let app = state_holding("unused", record(&account("unused", "unused-secret", "unused")));
+    let root = auth::Credentials { access_key: ROOT_KEY.to_string(), secret_key: ROOT_SECRET.to_string(), ..Default::default() };
+    let submitter = bound(app, &root);
+    app.cells.cfg.api_config.mu.write().root_access = false;
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_INVALID).to_string(), "a disabled root account cannot run a job even when the binding still matches");
+}
+
+#[tokio::test]
+async fn a_rotated_root_secret_ends_the_root_job() {
+    let app = state_holding("unused", record(&account("unused", "unused-secret", "unused")));
+    let submitter = bound(app, &auth::Credentials { access_key: ROOT_KEY.to_string(), secret_key: ROOT_SECRET.to_string(), ..Default::default() });
+    app.iam.active_cred.write().secret_key = "a-rotated-root-secret".to_string();
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_CHANGED).to_string(), "the job was submitted with the old root secret");
+}
+
+#[tokio::test]
+async fn a_key_promoted_to_root_is_no_longer_the_submitter() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+    app.iam.active_cred.write().access_key = cred.access_key.clone();
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_CHANGED).to_string(), "the same access key now names the root account, not the account that submitted the job");
+}
+
+#[tokio::test]
+async fn a_deleted_credential_is_not_a_valid_submitter() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+    let gone = UserIdentity { deleted: true, ..record(&cred) };
+    let app = state_with_batch_authz(TestIam::holding("worker-key", gone), TestBatchPolicies::default());
+    app.iam.active_cred.write().access_key = ROOT_KEY.to_string();
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_INVALID).to_string(), "a removed account cannot act any more, whatever its binding says");
+}
+
+#[tokio::test]
+async fn an_identity_store_that_cannot_answer_leaves_the_job_for_a_later_start() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+    let app = state_with_batch_authz(TestIam::unreachable(), TestBatchPolicies::default());
+    app.iam.active_cred.write().access_key = ROOT_KEY.to_string();
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert!(is_batch_job_unavailable(&error), "an outage is not a revocation: {error}");
+    assert!(!is_batch_job_authz_error(&error), "the store failure is reported as itself");
+}
+// A session token as the identity service issues one: the claims of the account, signed HS256 with the secret
+// `extract_jwt_claims` tries first (the credential's own secret key).
+fn signed_session_token(claims: &str, secret: &str) -> String {
+    let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let signing_input = format!("{}.{}", engine.encode(r#"{"alg":"HS256","typ":"JWT"}"#), engine.encode(claims));
+    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(secret.as_bytes()).expect("any length of secret");
+    mac.update(signing_input.as_bytes());
+    format!("{signing_input}.{}", engine.encode(mac.finalize().into_bytes()))
+}
+
+fn temp_account(session_token: &str) -> auth::Credentials {
+    auth::Credentials {
+        access_key: "session-key".to_string(),
+        secret_key: "temp-secret".to_string(),
+        parent_user: ROOT_KEY.to_string(),
+        session_token: session_token.to_string(),
+        expiration: Timestamp::from_secs_nanos(4_000_000_000, 0),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_rotated_secret_is_not_the_credential_that_submitted_the_job() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+
+    let rotated = auth::Credentials { secret_key: "a-rotated-secret".to_string(), ..cred.clone() };
+    let app = state_holding("worker-key", record(&rotated));
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_CHANGED).to_string(), "the job may not act with a secret it was never given");
+}
+
+#[tokio::test]
+async fn a_reissued_session_token_is_not_the_credential_that_submitted_the_job() {
+    let token = signed_session_token(r#"{"accessKey":"session-key","exp":4000000000}"#, "temp-secret");
+    let cred = temp_account(&token);
+    let app = state_holding("session-key", record(&cred));
+    let submitter = bound(app, &cred);
+
+    let reissued = temp_account(&signed_session_token(r#"{"accessKey":"session-key","exp":4000000001}"#, "temp-secret"));
+    let app = state_holding("session-key", record(&reissued));
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_CHANGED).to_string(), "a new session of the same account is a different credential");
+}
+
+#[tokio::test]
+async fn a_credential_recreated_under_the_same_key_is_not_the_submitter() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+
+    // The account was removed and created again: the same access key, a new record behind it.
+    let recreated = UserIdentity { revoked_before: Timestamp::from_secs_nanos(3_000_000_000, 0), ..record(&cred) };
+    let app = state_holding("worker-key", recreated);
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_CHANGED).to_string(), "the revocation boundary of the record says the old credential is gone");
+}
+
+#[tokio::test]
+async fn an_edit_that_keeps_the_credential_keeps_the_job() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+
+    // A description, a later expiry, a refreshed group list: the credential itself is untouched, so the job keeps running
+    // and reads the new groups on this start.
+    let edited = UserIdentity { updated_at: Timestamp::from_secs_nanos(2_000_000_000, 0), credentials: auth::Credentials { groups: vec!["readers".to_string()], ..cred.clone() }, ..Default::default() };
+    let app = state_holding("worker-key", edited);
+    let principal = resolve(app, submitter).await.expect("an edit that keeps the credential keeps the job");
+    assert_eq!(principal.groups, vec!["readers".to_string()], "the groups are read again for every start");
+    assert_eq!(principal.typ, BATCH_SUBMITTER_USER);
+}
+
+#[tokio::test]
+async fn an_account_of_the_root_acts_as_the_owner_of_its_job() {
+    let cred = account("worker-key", "secret", ROOT_KEY);
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+
+    let principal = resolve(app, submitter).await.expect("the credential is still the one that was bound");
+    assert!(principal.owner, "a credential whose parent is the root account carries the authority of the account");
+    assert!(!principal.temp && !principal.service);
+}
+
+#[tokio::test]
+async fn an_owner_job_is_refused_while_root_access_is_turned_off() {
+    let cred = account("worker-key", "secret", ROOT_KEY);
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+    app.cells.cfg.api_config.mu.write().root_access = false;
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_INVALID).to_string(), "a job that would act as the account is refused while the account itself is disabled");
+}
+
+#[tokio::test]
+async fn a_temporary_credential_carries_the_claims_of_its_session_token() {
+    let cred = temp_account(&signed_session_token(r#"{"accessKey":"session-key","exp":4000000000,"policy":"inherited"}"#, "temp-secret"));
+    let app = state_holding("session-key", record(&cred));
+    let submitter = bound(app, &cred);
+    assert_eq!(submitter.type_, BATCH_SUBMITTER_TEMPORARY);
+
+    let principal = resolve(app, submitter).await.expect("the token of the session still verifies");
+    assert!(principal.temp, "a session token that expires is a temporary credential");
+    assert_eq!(principal.typ, BATCH_SUBMITTER_TEMPORARY);
+    assert_eq!(principal.claims.get("policy").and_then(serde_json::Value::as_str), Some("inherited"), "the claims of the token are evaluated with the job");
+    assert!(principal.owner, "a session of the root account acts with the authority of the account");
+}
+
+#[tokio::test]
+async fn a_session_policy_claim_takes_the_job_out_of_the_root_account() {
+    let narrowed = base64::engine::general_purpose::STANDARD.encode(r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"]}]}"#);
+    let cred = temp_account(&signed_session_token(&format!(r#"{{"accessKey":"session-key","exp":4000000000,"{policy}":"{narrowed}"}}"#, policy = policy::SESSION_POLICY_NAME), "temp-secret"));
+    let app = state_holding("session-key", record(&cred));
+    let submitter = bound(app, &cred);
+
+    let principal = resolve(app, submitter).await.expect("a session policy narrows the job, it does not invalidate it");
+    assert!(principal.claims.contains_key(policy::SESSION_POLICY_NAME), "the claim itself is kept for the policy evaluator");
+    assert!(principal.claims.contains_key(&*crate::SESSION_POLICY_NAME_EXTRACTED), "and the decoded document is what the job evaluates");
+    assert!(!principal.owner, "a job narrowed by a session policy is not the account acting");
+}
+
+#[tokio::test]
+async fn a_session_token_that_cannot_be_verified_ends_the_job() {
+    let cred = temp_account("not-a-session-token");
+    let app = state_holding("session-key", record(&cred));
+    let submitter = bound(app, &cred);
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_INVALID).to_string(), "a token no signing key of this deployment issued cannot authorize a job");
+}
+
+#[tokio::test]
+async fn every_request_of_the_job_is_authorized_as_its_submitter() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let allow = policy::Policy::unmarshal_json(br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"]}]}"#).expect("a valid policy document");
+    let app = state_with_batch_authz(TestIam::holding("worker-key", record(&cred)), TestBatchPolicies { mapped: Some(allow), ..Default::default() });
+    let submitter = bound(app, &cred);
+    let requests = [
+        BatchAuthzRequest { action: policy::GET_OBJECT_ACTION, bucket: "photos".to_string(), object: "a.jpg".to_string(), ..Default::default() },
+        BatchAuthzRequest { action: policy::GET_OBJECT_ACTION, bucket: "photos".to_string(), object: "b.jpg".to_string(), ..Default::default() },
+    ];
+
+    Some(submitter).authorize(AuthCtx::of(app), &Ctx::background(), &requests).await.expect("the policy of the submitter allows both objects");
+}
+
+#[tokio::test]
+async fn a_request_the_submitter_is_not_allowed_refuses_the_whole_job() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+    let requests = [BatchAuthzRequest { action: policy::DELETE_OBJECT_ACTION, bucket: "photos".to_string(), object: "a.jpg".to_string(), ..Default::default() }];
+
+    let error = Some(submitter).authorize(AuthCtx::of(app), &Ctx::background(), &requests).await.unwrap_err();
+    assert!(is_batch_job_authz_error(&error), "a refusal of the submitter is a decision about the job");
+    assert_eq!(reason(&error), "the batch job submitter is not allowed s3:DeleteObject on photos/a.jpg");
+}
+
+#[tokio::test]
+async fn the_pointer_shapes_of_a_submitter_resolve_the_same_principal() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+    let auth = AuthCtx::of(app);
+    let ctx = Ctx::background();
+
+    assert_eq!(submitter.principal(auth.clone(), &ctx).await.unwrap().access_key, "worker-key", "the value held by the job record");
+    let shared = Arc::new(submitter.clone());
+    assert_eq!(shared.principal(auth.clone(), &ctx).await.unwrap().access_key, "worker-key", "the same record behind a shared pointer");
+    assert_eq!(Some(shared).principal(auth.clone(), &ctx).await.unwrap().access_key, "worker-key", "an optional shared pointer");
+    let missing: Option<Arc<BatchJobSubmitter>> = None;
+    let error = match missing.principal(auth, &ctx).await {
+        Ok(_) => panic!("a nil pointer cannot resolve a principal"),
+        Err(error) => error,
+    };
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_RESUBMIT).to_string(), "a nil pointer is the same job without a submitter");
+}

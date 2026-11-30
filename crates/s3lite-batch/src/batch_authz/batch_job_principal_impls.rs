@@ -192,3 +192,7 @@ impl BatchJobPrincipal {
         (false, false)
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_principal_impls_tests.rs"]
+mod batch_job_principal_impls_tests;

@@ -141,3 +141,7 @@ pub(super) async fn resolve(self) -> Result<BatchJobPrincipal> {
         Ok(claims)
     }
 }
+
+#[cfg(test)]
+#[path = "submitter_resolution_tests.rs"]
+mod submitter_resolution_tests;
