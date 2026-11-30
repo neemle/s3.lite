@@ -161,10 +161,13 @@ async fn launch(
     let path = (!location.bucket_name.is_empty()).then(|| path_join(&[&location.bucket_name, &location.prefix, &must_get_uuid()]));
     let args = access_event(&context, &i.bucket, &info).await;
     send_event_to(context.state, EventArgs { event_name: event::OBJECT_RESTORE_POST, ..args.clone() });
+    let status = started.is_some().then_some(http::StatusCode::ACCEPTED);
     let job = Job { cx: context, bucket: i.bucket.clone(), key: i.key.clone(), rreq, info, opts: options, started, expiry, event: args };
     tokio::spawn(run(job));
     let out = RestoreObjectOutput { restore_output_path: path, ..Default::default() };
-    Ok(S3Response::new(out))
+    let mut response = S3Response::new(out);
+    response.status = status;
+    Ok(response)
 }
 
 async fn access_event(context: &Cx, bucket: &str, info: &ObjectInfo) -> EventArgs {
