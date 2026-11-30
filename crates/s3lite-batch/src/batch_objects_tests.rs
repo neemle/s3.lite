@@ -50,6 +50,8 @@ pub(crate) struct BatchObjects {
     pub(crate) walk_error: Mutex<bool>,
     // The walk answers that the bucket of the job is not there at all.
     pub(crate) walk_missing_bucket: Mutex<bool>,
+    // The walk also reports that one of its keys could not be listed.
+    pub(crate) walk_item_error: Mutex<bool>,
     pub(crate) walks: Mutex<Vec<(String, String)>>,
     pub(crate) deleted: Mutex<Vec<(String, String)>>,
     pub(crate) delete_error: Mutex<bool>,
@@ -181,6 +183,9 @@ impl ObjectLayer for BatchObjects {
         let items = self.listed.lock().unwrap().clone();
         for item in items {
             results.send(ItemOrErr { item, err: None }).await?;
+        }
+        if *self.walk_item_error.lock().unwrap() {
+            results.send(ItemOrErr { item: ObjectInfo::default(), err: Some(anyhow::anyhow!("a drive is down")) }).await?;
         }
         Ok(())
     }

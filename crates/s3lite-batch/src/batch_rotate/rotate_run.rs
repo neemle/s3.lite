@@ -264,3 +264,7 @@ async fn persist(&self) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "rotate_run_tests.rs"]
+mod rotate_run_tests;
