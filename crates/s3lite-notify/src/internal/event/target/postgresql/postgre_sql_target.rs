@@ -193,7 +193,7 @@ pub fn check_active(&self) -> Result<()> {
     }
 
 pub fn init(&self) -> Result<()> {
-        self.init_once.execute(|| self.init_postgre_sql())
+        self.init_once.execute(|| self.init_postgre_sql()).map_err(not_connected_if_conn_err)
     }
 
 pub(crate) fn init_postgre_sql(&self) -> Result<()> {

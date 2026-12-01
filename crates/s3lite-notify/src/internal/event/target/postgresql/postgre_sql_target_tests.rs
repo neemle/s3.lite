@@ -61,3 +61,17 @@ fn postgres_keeps_an_existing_namespace_table_and_prepares_keyed_changes() {
     assert!(target.update_stmt.lock().unwrap().is_none());
     assert!(target.delete_stmt.lock().unwrap().is_none());
 }
+
+#[test]
+fn postgres_save_reports_a_refused_initial_connection_as_offline() {
+    let mut target = target("namespace");
+    Arc::get_mut(&mut target).unwrap().dial =
+        Arc::new(|_| Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused).into()));
+
+    let mut notification = crate::internal::event::Event::default();
+    notification.event_name = crate::internal::event::OBJECT_CREATED_PUT;
+    notification.s3.bucket.name = "photos".into();
+    notification.s3.object.key = "cat.jpg".into();
+    let error = target.save(notification).unwrap_err();
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}
