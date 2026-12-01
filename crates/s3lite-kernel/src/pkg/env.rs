@@ -173,6 +173,20 @@ pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, 
 /// For regular environment variables the value is returned as-is with empty
 /// credentials. An unset variable gives an empty value.
 pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
+    lookup_env_with(
+        key,
+        &get_env_value_from_http,
+        &|name| std::env::var_os(name),
+        &mut |name, value| envname::write_process_value(name, value.as_ref()),
+    )
+}
+
+fn lookup_env_with(
+    key: &str,
+    fetch: &dyn Fn(&str, &str) -> Result<(String, String, String)>,
+    read_cached: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    write_cached: &mut dyn FnMut(&str, &str),
+) -> Result<(String, String, String)> {
     // `key` is quoted to the remote server and cached under the spelling that carries the value.
     let (key, resolved_value) = match envname::resolve(key) {
         None => return Ok((String::new(), String::new(), String::new())),
@@ -180,8 +194,9 @@ pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
     };
     if resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME)) || resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
         // If env value starts with `env*://` continue to parse and fetch from remote
-        return match get_env_value_from_http(go_trim_space(&resolved_value), &key) {
-            Err(error) => match std::env::var_os(format!("_{}", key)) {
+        let cache_key = format!("_{key}");
+        return match fetch(go_trim_space(&resolved_value), &key) {
+            Err(error) => match read_cached(&cache_key) {
                 // fallback to cached value if-any.
                 Some(cached) => Ok((cached.to_string_lossy().into_owned(), String::new(), String::new())),
                 None => Err(error),
@@ -189,8 +204,7 @@ pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
             Ok((value, user, pwd)) => {
                 // Set the ENV value to _env value, this value is a fallback in-case of
                 // server restarts when webhook server is down.
-                // FIXME: Audit that the environment access only happens in single-threaded code.
-                unsafe { std::env::set_var(format!("_{}", key), &value) };
+                write_cached(&cache_key, &value);
                 Ok((value, user, pwd))
             }
         };
