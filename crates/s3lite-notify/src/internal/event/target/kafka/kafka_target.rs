@@ -56,7 +56,7 @@ pub fn check_active(&self) -> Result<()> {
             }
             return state.put(event_data).map(|_key| ());
         }
-        self.init().and_then(|()| self.send(event_data))
+        self.init().and_then(|()| self.send(event_data).map_err(offline_if_kafka_conn))
     }
 
 fn producer_or_offline(&self) -> Result<Connection> {
@@ -113,10 +113,11 @@ pub(crate) fn init_kafka(&self) -> Result<()> {
             .and_then(|()| {
                 (self.connect)(&producer_config(args)).map_err(|failure| {
                     // a broker that cannot be reached is the normal "target offline" case and not logged
-                    if !failure.offline {
-                        let error = anyhow!("{}", failure.error);
-                        (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
+                    if failure.offline {
+                        return store::StoreError::NotConnected.into();
                     }
+                    let error = anyhow!("{}", failure.error);
+                    (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
                     failure.error
                 })
             })
