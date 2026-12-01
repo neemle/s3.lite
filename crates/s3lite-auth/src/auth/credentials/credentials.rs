@@ -127,3 +127,6 @@ impl std::fmt::Display for Credentials {
         write!(f, "{}", self.string())
     }
 }
+#[cfg(test)]
+#[path = "credentials_tests.rs"]
+mod credentials_tests;

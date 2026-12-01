@@ -52,3 +52,6 @@ impl std::fmt::Display for ValidationError {
 }
 
 impl std::error::Error for ValidationError {}
+#[cfg(test)]
+#[path = "validation_error_tests.rs"]
+mod validation_error_tests;

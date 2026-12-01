@@ -66,3 +66,6 @@ pub fn get_value(data: &[u8], key: &str) -> Result<(Vec<u8>, ValueType, usize)> 
         }
     }
 }
+#[cfg(test)]
+#[path = "jsonparser_tests.rs"]
+mod jsonparser_tests;
