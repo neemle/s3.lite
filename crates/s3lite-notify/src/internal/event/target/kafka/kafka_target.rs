@@ -93,12 +93,11 @@ fn producer_or_offline(&self) -> Result<Arc<sk::Producer>> {
     pub fn close(&self) -> Result<()> {
         let _ = self.quit_ch.cancel(); // close(target.quitCh)
 
-        if let Some(batch) = &self.batch {
-            let _ = batch.close(); // Go's batch.Close() has no result
-        }
-
+        let flushed = self.batch.as_ref().map_or(Ok(()), |batch| batch.close());
         self.producer.lock().unwrap().take();
-        Ok(())
+        flushed.inspect_err(|error| {
+            (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[]);
+        })
     }
 
 pub fn init(&self) -> Result<()> {

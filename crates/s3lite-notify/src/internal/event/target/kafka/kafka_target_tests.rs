@@ -6,7 +6,7 @@ use crate::pkg::net::parse_host;
 use crate::prelude::Result;
 use std::io;
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use store::Store;
 
@@ -113,6 +113,7 @@ fn kafka_batch_uses_decoded_event_keys_and_stops_at_the_first_failed_publish() {
 struct ReplayQueue {
     entry: Mutex<Option<(store::Key, Vec<event::Event>)>>,
     deletes: AtomicUsize,
+    reject_writes: AtomicBool,
 }
 
 impl Store<event::Event> for ReplayQueue {
@@ -121,6 +122,7 @@ impl Store<event::Event> for ReplayQueue {
     }
 
     fn put_multiple(&self, entries: Vec<event::Event>) -> Result<store::Key> {
+        anyhow::ensure!(!self.reject_writes.load(Ordering::SeqCst), "queue limit exceeded");
         let key = store::Key {
             name: "persisted".into(),
             item_count: i32::try_from(entries.len()).unwrap(),
@@ -168,6 +170,39 @@ impl Store<event::Event> for ReplayQueue {
     fn open(&self) -> Result<()> {
         Ok(())
     }
+}
+
+#[test]
+fn kafka_close_reports_a_failed_final_batch_and_can_retry_the_pending_event() {
+    let reports = Arc::new(Mutex::new(Vec::new()));
+    let recorded = reports.clone();
+    let log: crate::internal::logger::LogOnce = Arc::new(move |_, error, id, _| {
+        recorded.lock().unwrap().push((id.to_owned(), error.unwrap().to_string()));
+    });
+    let mut target = new_kafka_target("archive", args(), log).unwrap();
+    let queue = Arc::new(ReplayQueue { reject_writes: AtomicBool::new(true), ..Default::default() });
+    let target_fields = Arc::get_mut(&mut target).unwrap();
+    target_fields.store = Some(queue.clone());
+    target_fields.batch = Some(store::new_batch(store::BatchConfig {
+        limit: 2,
+        store: Some(queue.clone()),
+        commit_timeout: Duration::from_hours(1),
+        log: None,
+    }));
+    target.save(created_object("pending.json")).unwrap();
+
+    let result = target.close();
+
+    assert_eq!(result.unwrap_err().to_string(), "queue limit exceeded");
+    assert_eq!(*reports.lock().unwrap(), [("archive:kafka".into(), "queue limit exceeded".into())]);
+    assert!(target.quit_ch.is_cancelled());
+    assert_eq!(target.batch.as_ref().unwrap().length(), 1);
+    assert_eq!(queue.length(), 0);
+    queue.reject_writes.store(false, Ordering::SeqCst);
+    target.close().unwrap();
+    let keys = queue.list_all();
+    assert_eq!(keys.len(), 1);
+    assert_eq!(queue.get_value(&keys[0]).unwrap().s3.object.key, "pending.json");
 }
 
 #[test]
