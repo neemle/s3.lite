@@ -85,8 +85,7 @@ fn parse_endpoints_splits_on_commas_and_detects_https() {
 }
 
 #[test]
-fn parse_endpoints_rejects_http_after_https_but_not_the_other_way_round() {
-    // Go parity: the mix is only detected when the https endpoint comes first (pinned, not endorsed)
+fn parse_endpoints_rejects_mixed_schemes_in_both_orders() {
     let error = etcd::parse_endpoints("https://a:2379,http://b:2379")
         .unwrap_err()
         .to_string();
@@ -94,8 +93,13 @@ fn parse_endpoints_rejects_http_after_https_but_not_the_other_way_round() {
         error.contains("all endpoints should be https or http: http://b:2379"),
         "{error}"
     );
-    let (_, secure) = etcd::parse_endpoints("http://a:2379,https://b:2379").unwrap();
-    assert!(secure, "a later https endpoint turns the whole list secure");
+    let error = etcd::parse_endpoints("http://a:2379,https://b:2379")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("all endpoints should be https or http: https://b:2379"),
+        "{error}"
+    );
 }
 
 #[test]

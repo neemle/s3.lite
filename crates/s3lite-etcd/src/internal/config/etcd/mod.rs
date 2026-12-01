@@ -5,3 +5,6 @@ mod etcd;
 pub use etcd::*;
 mod help;
 pub use help::*;
+
+#[cfg(test)]
+mod endpoint_tests;
