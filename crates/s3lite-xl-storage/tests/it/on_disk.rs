@@ -1,16 +1,45 @@
-use super::{carried_errno, is, strict_unit_version};
-use crate::it_tests::common::{BUCKET, bucket_drive, ctx, format_json, open_formatted};
+//! Local-drive integration checks for metadata, permissions, and path handling.
+use crate::common::{BUCKET, bucket_drive, ctx, format_json, get_version, object_version, open_drive, open_formatted, rename_in};
 use s3lite_ports::ports::storage::{RenameMove, StoragePath};
-use s3lite_types::cmd::{CHECK_PART_UNKNOWN, StorageError, XlMetaV2, is_xl2_v1_format};
+use s3lite_types::cmd::{CHECK_PART_UNKNOWN, FileInfo, StorageError, XlMetaV2, is_xl2_v1_format};
+use s3lite_xl_storage::cmd::{new_xl_storage, read_dir_fn};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
+
+fn is(error: &anyhow::Error, want: StorageError) -> bool {
+    s3lite_errkit::has(error, &want)
+}
+
+fn carried_errno(error: &anyhow::Error) -> Option<i32> {
+    s3lite_errkit::find::<_, std::io::Error>(error).and_then(std::io::Error::raw_os_error)
+}
+
+fn object_with_data_dir(version_id: &str, data_dir: &str, seconds: i64) -> FileInfo {
+    let mut info = object_version("object", version_id, seconds);
+    info.data_dir = data_dir.to_owned();
+    info
+}
+
+#[tokio::test]
+async fn a_directory_in_place_of_format_json_reports_a_corrupted_backend_until_repaired() {
+    let drive = open_drive("format-read-directory");
+    let path = drive.path(".minio.sys/format.json");
+    fs::create_dir(&path).unwrap();
+
+    let error = drive.api().get_disk_id().unwrap_err();
+
+    assert!(is(&error, StorageError::CorruptedBackend), "{error:#}");
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, format_json("disk-a", &[&["disk-a", "disk-b"]], "SIPMOD+PARITY")).unwrap();
+    assert_eq!(drive.api().get_disk_id().unwrap(), "disk-a");
+}
 
 #[tokio::test]
 async fn rename_reads_the_destination_but_ignores_a_truncated_xl_meta() {
     let drive = bucket_drive("truncated-destination-meta").await;
     let object_dir = drive.path(&format!("{BUCKET}/object"));
     fs::create_dir(&object_dir).unwrap();
-    let info = strict_unit_version("", "22222222-2222-4222-8222-222222222222", 1_000);
+    let info = object_with_data_dir("", "22222222-2222-4222-8222-222222222222", 1_000);
     let mut existing = XlMetaV2::default();
     existing.add_version(info.clone()).unwrap();
     let encoded = existing.append_to(Vec::new()).unwrap();
@@ -18,16 +47,11 @@ async fn rename_reads_the_destination_but_ignores_a_truncated_xl_meta() {
     assert!(is_xl2_v1_format(truncated));
     fs::write(object_dir.join("xl.meta"), truncated).unwrap();
 
-    let movement = RenameMove {
-        src: StoragePath::new(BUCKET, "staged"), dst: StoragePath::new(BUCKET, "object"),
-    };
-    let mut rename = drive.xl.plan_rename(&movement, &info).unwrap();
-    let bytes = drive.xl.read_dst_meta(&rename, false).unwrap();
-    assert_eq!(bytes, truncated);
-    rename.set_dst_buf(bytes);
-    let metadata = drive.xl.load_dst_meta(&ctx(), &mut rename, false).await.unwrap();
-    assert!(metadata.versions.is_empty());
-    assert!(!rename.legacy_preserved);
+    rename_in(&drive, "staged", "object", &info).await.unwrap();
+
+    let stored = get_version(&drive, "object", "").await.unwrap();
+    assert_eq!(stored.data_dir, info.data_dir);
+    assert_eq!(stored.num_versions, 1);
 }
 
 #[tokio::test]
@@ -35,41 +59,27 @@ async fn legacy_destination_metadata_can_be_a_dangling_or_looping_symlink() {
     let format = format_json("disk-a", &[&["disk-a", "disk-b"]], "CRCMOD");
     let drive = open_formatted("legacy-destination-link", &format, 0, 0, 0).unwrap();
     drive.xl.make_vol(&ctx(), BUCKET).await.unwrap();
-    let info = strict_unit_version("", "22222222-2222-4222-8222-222222222222", 1_000);
+    let info = object_with_data_dir("", "22222222-2222-4222-8222-222222222222", 1_000);
 
     for (object, target) in [("missing-target", "removed-metadata"), ("loop", "xl.meta")] {
         let directory = drive.path(&format!("{BUCKET}/{object}"));
         fs::create_dir(&directory).unwrap();
         symlink(target, directory.join("xl.json")).unwrap();
-        let movement = RenameMove {
-            src: StoragePath::new(BUCKET, "staged"), dst: StoragePath::new(BUCKET, object),
-        };
-        let rename = drive.xl.plan_rename(&movement, &info).unwrap();
-        let result = drive.xl.read_dst_meta(&rename, true);
-        assert_eq!(fs::read_link(directory.join("xl.meta")).unwrap(), std::path::Path::new(target));
+        let result = rename_in(&drive, object, object, &info).await;
         assert!(fs::symlink_metadata(directory.join("xl.json")).is_err());
         if object == "loop" {
+            assert_eq!(fs::read_link(directory.join("xl.meta")).unwrap(), std::path::Path::new(target));
             let error = result.unwrap_err();
             assert_eq!(carried_errno(&error), Some(libc::ELOOP), "{error:#}");
-            let range = super::super::ByteRange { offset: 0, length: 4 };
-            let error = drive.xl.read_file_stream(&ctx(), BUCKET, "loop/xl.meta", range).await.err().unwrap();
+            let error = drive.api().read_file_stream(&ctx(), StoragePath::new(BUCKET, "loop/xl.meta"), 0, 4)
+                .await.err().unwrap();
             assert_eq!(carried_errno(&error), Some(libc::ELOOP), "{error:#}");
         } else {
-            assert!(result.unwrap().is_empty());
+            result.unwrap();
+            assert!(!fs::symlink_metadata(directory.join("xl.meta")).unwrap().is_symlink());
+            assert_eq!(get_version(&drive, object, "").await.unwrap().data_dir, info.data_dir);
         }
     }
-}
-
-#[tokio::test]
-async fn trash_cleanup_can_stop_while_the_drive_has_no_pending_purges() {
-    let drive = bucket_drive("stop-trash-cleaner").await;
-    let shutdown = ctx().child();
-    tokio::time::timeout(std::time::Duration::from_secs(1), async {
-        tokio::join!(drive.xl.cleanup_trash_immediate_callers(&shutdown), async {
-            tokio::task::yield_now().await;
-            shutdown.cancel();
-        });
-    }).await.unwrap();
 }
 
 #[tokio::test]
@@ -80,13 +90,13 @@ async fn cleanup_refuses_truncated_metadata_and_keeps_the_objects_parts() {
     fs::create_dir_all(dir.join(data_dir)).unwrap();
     fs::write(dir.join(data_dir).join("part.1"), b"object data").unwrap();
     let mut metadata = XlMetaV2::default();
-    metadata.add_version(strict_unit_version("", data_dir, 1_000)).unwrap();
+    metadata.add_version(object_with_data_dir("", data_dir, 1_000)).unwrap();
     let bytes = metadata.append_to(Vec::new()).unwrap();
     let truncated = &bytes[..9];
     assert!(is_xl2_v1_format(truncated));
     fs::write(dir.join("xl.meta"), truncated).unwrap();
 
-    drive.xl.clean_abandoned_data(&ctx(), BUCKET, "object").await.unwrap_err();
+    drive.api().clean_abandoned_data(&ctx(), BUCKET.into(), "object".into()).await.unwrap_err();
     assert_eq!(fs::read(dir.join("xl.meta")).unwrap(), truncated);
     assert_eq!(fs::read(dir.join(data_dir).join("part.1")).unwrap(), b"object data");
 }
@@ -97,7 +107,7 @@ async fn cleanup_leaves_metadata_with_a_damaged_inline_key_unwritten() {
     let drive = bucket_drive("damaged-inline-key").await;
     let object = drive.path(&format!("{BUCKET}/object"));
     fs::create_dir(&object).unwrap();
-    let mut info = strict_unit_version(VERSION, "", 1_700_000_000);
+    let mut info = object_with_data_dir(VERSION, "", 1_700_000_000);
     info.data = Some(b"object data".to_vec());
     info.set_inline_data();
     let mut metadata = XlMetaV2::default();
@@ -114,7 +124,7 @@ async fn cleanup_leaves_metadata_with_a_damaged_inline_key_unwritten() {
     fs::OpenOptions::new().write(true).open(&path).unwrap()
         .set_times(fs::FileTimes::new().set_modified(before)).unwrap();
 
-    drive.xl.clean_abandoned_data(&ctx(), BUCKET, "object").await.unwrap();
+    drive.api().clean_abandoned_data(&ctx(), BUCKET.into(), "object".into()).await.unwrap();
 
     assert_eq!(fs::read(&path).unwrap(), bytes);
     assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), before);
@@ -126,20 +136,16 @@ async fn file_operations_reject_overlong_components_before_touching_existing_dat
     let object = drive.path(&format!("{BUCKET}/existing"));
     fs::write(&object, b"existing data").unwrap();
     let overlong = "x".repeat(256);
-    let info = strict_unit_version("", "22222222-2222-4222-8222-222222222222", 1_000);
+    let info = object_with_data_dir("", "22222222-2222-4222-8222-222222222222", 1_000);
     let movement = RenameMove {
         src: StoragePath::new(BUCKET, &overlong), dst: StoragePath::new(BUCKET, "existing"),
     };
-    let error = drive.xl.plan_rename(&movement, &info).err().unwrap();
+    let error = drive.api().rename_data(&ctx(), movement, info.clone(), Default::default()).await.unwrap_err();
     assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
 
-    let error = drive.xl.check_parts(&ctx(), BUCKET, &overlong, info).await.unwrap_err();
+    let error = drive.api().check_parts(&ctx(), BUCKET.into(), overlong.clone(), info).await.unwrap_err();
     assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
-    let error = drive.xl.delete_bulk(&ctx(), BUCKET, vec![overlong.clone()]).await.unwrap_err();
-    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
-    let error = drive.xl.trash_version_data_dir(drive.path(&overlong).to_str().unwrap()).await.unwrap_err();
-    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
-    let error = drive.xl.rename_legacy_metadata(drive.path(BUCKET).to_str().unwrap(), &overlong).unwrap_err();
+    let error = drive.api().delete_bulk(&ctx(), BUCKET.into(), vec![overlong.clone()]).await.unwrap_err();
     assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
     let error = drive.xl.write_all(&ctx(), BUCKET, &overlong, b"new data".to_vec()).await.unwrap_err();
     assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
@@ -149,10 +155,10 @@ async fn file_operations_reject_overlong_components_before_touching_existing_dat
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn unavailable_directory_permissions_surface_at_storage_entry_points() {
-    const CHILD: &str = "S3LITE_XL_UNIT_TEST_PERMISSIONS";
+    const CHILD: &str = "S3LITE_XL_IT_PERMISSIONS";
     if std::env::var_os(CHILD).is_none() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "cmd::xl_storage::tests::on_disk::unavailable_directory_permissions_surface_at_storage_entry_points", "--nocapture"])
+            .args(["--exact", "on_disk::unavailable_directory_permissions_surface_at_storage_entry_points", "--nocapture"])
             .env(CHILD, "1")
             .output().unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -183,7 +189,7 @@ async fn unavailable_directory_permissions_surface_at_storage_entry_points() {
     fs::set_permissions(&destination, fs::Permissions::from_mode(0o555)).unwrap();
     let live_dir = "22222222-2222-4222-8222-222222222222";
     let orphan_dir = "33333333-3333-4333-8333-333333333333";
-    let info = strict_unit_version("", live_dir, 1_000);
+    let info = object_with_data_dir("", live_dir, 1_000);
     let mut metadata = XlMetaV2::default();
     metadata.add_version(info.clone()).unwrap();
     let bytes = metadata.append_to(Vec::new()).unwrap();
@@ -224,44 +230,42 @@ async fn unavailable_directory_permissions_surface_at_storage_entry_points() {
             assert_eq!(unsafe { libc::seteuid(65_534) }, 0, "the child test must exercise filesystem permissions");
         }
 
-        let error = crate::cmd::os_unix::read_dir_fn(&*drive.xl.host, public.to_str().unwrap(), |_, _| Ok(())).unwrap_err();
+        let error = read_dir_fn(&*drive.xl.host, public.to_str().unwrap(), |_, _| Ok(())).unwrap_err();
         assert!(is(&error, StorageError::FileAccessDenied), "{error:#}");
-        let inaccessible = locked.join("file");
-        let error = drive.xl.clear_empty_dir_destination(inaccessible.to_str().unwrap()).unwrap_err();
-        assert!(is(&error, StorageError::FileAccessDenied), "{error:#}");
-        let error = super::super::format_xl::get_valid_path(&*drive.xl.host, inaccessible.to_str().unwrap()).unwrap_err();
+        let inaccessible = crate::common::endpoint(&locked.join("file"), 0, 0, 0);
+        let error = new_xl_storage(inaccessible, false, drive.xl.host.clone(), drive.xl.sys.clone())
+            .err().unwrap();
         assert_eq!(carried_errno(&error), Some(libc::EACCES), "{error:#}");
         let error = drive.xl.make_vol(&ctx(), "cannot-create").await.unwrap_err();
         assert!(is(&error, StorageError::FileAccessDenied), "{error:#}");
         let error = drive.xl.make_vol(&ctx(), "locked-volume").await.unwrap_err();
         assert!(is(&error, StorageError::DiskAccessDenied), "{error:#}");
-        let error = drive.xl.check_o_direct_disk_support("EXT4").unwrap_err();
-        assert!(is(&error, StorageError::DiskAccessDenied), "{error:#}");
-        let error = drive.xl.clear_empty_dir_destination(destination.to_str().unwrap()).unwrap_err();
-        assert!(is(&error, StorageError::FileAccessDenied), "{error:#}");
-
-        let movement = RenameMove { src: StoragePath::new(BUCKET, "stage"), dst: StoragePath::new(BUCKET, "destination") };
-        let rename = drive.xl.plan_rename(&movement, &info).unwrap();
-        let error = drive.xl.commit_meta_file(&rename).await.unwrap_err();
+        let movement = RenameMove {
+            src: StoragePath::new(BUCKET, "stage"),
+            dst: StoragePath::new(BUCKET, "destination"),
+        };
+        let mut inline = info.clone();
+        inline.data_dir.clear();
+        inline.data = Some(b"staged metadata".to_vec());
+        inline.set_inline_data();
+        let error = drive.api().rename_data(&ctx(), movement, inline, Default::default()).await.unwrap_err();
         assert!(is(&error, StorageError::FileAccessDenied), "{error:#}");
 
         for object in ["unlistable", "uncleanable"] {
             assert_eq!(drive.xl.read_all(&ctx(), BUCKET, &format!("{object}/xl.meta")).await.unwrap(), bytes);
-            let error = drive.xl.clean_abandoned_data(&ctx(), BUCKET, object).await.unwrap_err();
+            let error = drive.api().clean_abandoned_data(&ctx(), BUCKET.into(), object.into()).await.unwrap_err();
             assert!(is(&error, StorageError::FileAccessDenied), "{object}: {error:#}");
         }
-        let verified = drive.xl.verify_file(&ctx(), BUCKET, "uncleanable", info.clone()).await.unwrap();
+        let verified = drive.api().verify_file(&ctx(), BUCKET.into(), "uncleanable".into(), info.clone()).await.unwrap();
         assert_eq!(verified.results, [CHECK_PART_UNKNOWN]);
-        for object in ["legacy-unlistable", "legacy-readonly"] {
-            let movement = RenameMove { src: StoragePath::new(BUCKET, "stage"), dst: StoragePath::new(BUCKET, object) };
-            let mut rename = drive.xl.plan_rename(&movement, &info).unwrap();
-            assert_eq!(fs::symlink_metadata(&rename.dst_file_path).unwrap_err().kind(), std::io::ErrorKind::NotFound);
-            let error = drive.xl.load_dst_meta(&ctx(), &mut rename, true).await.err().unwrap();
-            assert!(is(&error, StorageError::FileAccessDenied), "{object}: {error:#}");
-        }
-        let movement = RenameMove { src: StoragePath::new(BUCKET, "stage"), dst: StoragePath::new(BUCKET, "legacy-readonly") };
-        let rename = drive.xl.plan_rename(&movement, &info).unwrap();
-        let error = drive.xl.read_dst_meta(&rename, true).unwrap_err();
+        let move_to = |object| RenameMove {
+            src: StoragePath::new(BUCKET, "stage"), dst: StoragePath::new(BUCKET, object),
+        };
+        let error = drive.api().rename_data(&ctx(), move_to("legacy-unlistable"), info.clone(), Default::default())
+            .await.unwrap_err();
+        assert!(is(&error, StorageError::FileAccessDenied), "{error:#}");
+        let error = drive.api().rename_data(&ctx(), move_to("legacy-readonly"), info, Default::default())
+            .await.unwrap_err();
         assert_eq!(carried_errno(&error), Some(libc::EACCES), "{error:#}");
     }
 

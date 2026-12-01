@@ -1,4 +1,4 @@
-use crate::it_tests::common::{BUCKET, bucket_drive, ctx, object_version, staged_move};
+use crate::common::{BUCKET, bucket_drive, ctx, object_version, staged_move};
 use s3lite_types::cmd::{FileInfo, XlMetaV2};
 use std::fs;
 
