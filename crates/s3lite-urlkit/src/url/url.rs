@@ -131,3 +131,7 @@ impl fmt::Display for URL {
         f.write_str(&self.string())
     }
 }
+
+#[cfg(test)]
+#[path = "url_tests.rs"]
+mod url_tests;

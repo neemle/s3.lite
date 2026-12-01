@@ -129,3 +129,7 @@ pub fn query_unescape(text: &str) -> Result<String> {
 pub fn path_unescape(text: &str) -> Result<String> {
     Ok(unescape(text, Mode::Path)?)
 }
+
+#[cfg(test)]
+#[path = "escape_tests.rs"]
+mod escape_tests;
