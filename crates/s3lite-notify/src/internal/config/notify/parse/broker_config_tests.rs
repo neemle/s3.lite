@@ -6,6 +6,75 @@ use s3lite_kernel::pkg::{env, envname};
 use std::collections::HashMap;
 use std::time::Duration;
 
+#[cfg(all(
+    feature = "amqp",
+    feature = "elasticsearch",
+    feature = "kafka",
+    feature = "mqtt",
+    feature = "mysql",
+    feature = "nats",
+    feature = "nsq",
+    feature = "postgres",
+    feature = "redis",
+))]
+#[tokio::test]
+async fn configured_notification_kinds_are_built_under_the_same_named_target() {
+    let _guard = env::lock_set_env();
+    let id = "unit-notify-archive";
+    let definitions: &[(&str, &str, &[(&str, &str)])] = &[
+        (config::NOTIFY_AMQP_SUB_SYS, "amqp", &[(target::AMQP_URL, "amqp://rabbit.example:5672/events")]),
+        (config::NOTIFY_ES_SUB_SYS, "elasticsearch", &[
+            (target::ELASTIC_URL, "https://index.example:9200"),
+            (target::ELASTIC_INDEX, "event_journal"),
+        ]),
+        (config::NOTIFY_KAFKA_SUB_SYS, "kafka", &[
+            (target::KAFKA_BROKERS, "kafka.example:9092"),
+            (target::KAFKA_TOPIC, "objects"),
+        ]),
+        (config::NOTIFY_MQTT_SUB_SYS, "mqtt", &[
+            (target::MQTT_BROKER, "tcp://mqtt.example:1883"),
+            (target::MQTT_TOPIC, "objects/created"),
+        ]),
+        (config::NOTIFY_MY_SQL_SUB_SYS, "mysql", &[
+            (target::MY_SQLDSN_STRING, "archive@tcp(mysql.example:3306)/events"),
+            (target::MY_SQL_TABLE, "object_log"),
+        ]),
+        (config::NOTIFY_NATS_SUB_SYS, "nats", &[
+            (target::NATS_ADDRESS, "nats.example:4222"),
+            (target::NATS_SUBJECT, "objects.created"),
+        ]),
+        (config::NOTIFY_NSQ_SUB_SYS, "nsq", &[
+            (target::NSQ_ADDRESS, "nsq.example:4150"),
+            (target::NSQ_TOPIC, "objects-created"),
+        ]),
+        (config::NOTIFY_POSTGRES_SUB_SYS, "postgresql", &[
+            (target::POSTGRES_CONNECTION_STRING, "host=pg.example dbname=events"),
+            (target::POSTGRES_TABLE, "object_log"),
+        ]),
+        (config::NOTIFY_REDIS_SUB_SYS, "redis", &[
+            (target::REDIS_ADDRESS, "redis.example:6379"),
+            (target::REDIS_KEY, "archive-objects"),
+        ]),
+        (config::NOTIFY_WEBHOOK_SUB_SYS, "webhook", &[(target::WEBHOOK_ENDPOINT, "https://hook.example/events")]),
+    ];
+    let cfg = config::Config(definitions.iter().map(|(subsystem, _, values)| {
+        let defaults = &super::DEFAULT_NOTIFICATION_KVS[*subsystem];
+        (subsystem.to_string(), HashMap::from([(id.to_string(), enabled(defaults, values))]))
+    }).collect());
+
+    let cancellation = tokio_util::sync::CancellationToken::new();
+    let registered = super::fetch_enabled_targets(&cancellation, &cfg, None).await.unwrap();
+
+    assert_eq!(registered.list_all().len(), definitions.len());
+    for (_, kind, _) in definitions {
+        let name = crate::internal::event::TargetID { id: id.into(), name: (*kind).into() };
+        let destination = registered.get(&name).expect("enabled target is registered by id and kind");
+        assert_eq!(destination.id(), name);
+        assert!(destination.store().is_none());
+        destination.close().unwrap();
+    }
+}
+
 fn enabled(defaults: &KVS, fields: &[(&str, &str)]) -> KVS {
     let mut kvs = defaults.clone();
     kvs.set(config::ENABLE, config::ENABLE_ON);

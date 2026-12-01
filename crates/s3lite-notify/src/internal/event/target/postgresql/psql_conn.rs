@@ -11,6 +11,10 @@ use crate::internal::event::target::postgresql::PostgreSQLArgs;
 #[cfg(feature = "postgres")]
 use crate::internal::event::target::postgresql::PostgreSQLTarget;
 
+#[cfg(all(test, feature = "postgres"))]
+#[path = "psql_conn_tests.rs"]
+mod tests;
+
 // Go blocking calls -> async tokio-postgres; bridge with block_on.
 pub(super) fn psql_block<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
