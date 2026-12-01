@@ -208,3 +208,7 @@ pub(super) fn map_read_error(error: std::io::Error) -> std::io::Error {
     }
     error
 }
+
+#[cfg(test)]
+#[path = "read_reader_tests.rs"]
+mod read_reader_tests;
