@@ -14,3 +14,6 @@ pub(crate) use file_header_info::FileHeaderInfo;
 pub(crate) use reader_args::ReaderArgs;
 pub(crate) use writer_args::WriterArgs;
 
+#[cfg(test)]
+mod writer_args_tests;
+

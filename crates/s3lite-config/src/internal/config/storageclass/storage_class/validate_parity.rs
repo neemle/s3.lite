@@ -159,11 +159,27 @@ pub fn set_log_once_hook(f: LogOnceFn) -> bool {
 
 /// Reports `err` once per `id` through the installed sink; stderr when none is installed.
 pub fn config_log_once_if(err: Error, id: &str) {
-    match LOG_ONCE_HOOK.get() {
+    report_config_error(LOG_ONCE_HOOK.get(), err, id, &mut print_config_error);
+}
+
+fn report_config_error(
+    hook: Option<&LogOnceFn>,
+    err: Error,
+    id: &str,
+    print: &mut dyn FnMut(std::fmt::Arguments<'_>),
+) {
+    match hook {
         Some(sink) => sink(err, id),
-        None => eprintln!("config: {id}: {err}"),
+        None => print(format_args!("config: {id}: {err}")),
     }
 }
+
+fn print_config_error(message: std::fmt::Arguments<'_>) {
+    eprintln!("{message}");
+}
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 #[path = "inline_block_tests.rs"]

@@ -5,6 +5,8 @@
 mod request_xml;
 #[cfg(test)]
 mod object_reader_tests;
+#[cfg(test)]
+mod open_tests;
 
 mod record_reader;
 mod read_closer;

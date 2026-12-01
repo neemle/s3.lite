@@ -107,6 +107,26 @@ fn malformed_framing_is_corrupt() {
 }
 
 #[test]
+fn a_bad_checksum_leaves_only_the_already_validated_bytes_in_the_output() {
+    let accepted = b"the first part of the report\n";
+    let rejected = b"the next part of the report\n";
+    let mut damaged = stored(rejected);
+    damaged[4] ^= 1;
+    let stream = stream_of(&[stored(accepted), damaged]);
+
+    let mut sync_output = Vec::new();
+    let sync_error = s2::new_reader_sync(Source::new(&stream)).read_to_end(&mut sync_output).unwrap_err();
+    assert_eq!(sync_error.to_string(), "s2: corrupt input, crc mismatch");
+    assert_eq!(sync_output, accepted);
+
+    let mut async_output = Vec::new();
+    let mut reader = s2::new_reader(Source::new(&stream), vec![]);
+    let async_error = block_on(reader.read_to_end(&mut async_output)).unwrap_err();
+    assert_eq!(async_error.to_string(), "s2: corrupt input, crc mismatch");
+    assert_eq!(async_output, accepted);
+}
+
+#[test]
 fn reader_options_are_validated_and_applied() {
     let message = "s2: block size too large. Must be <= 4MB and > 0";
     assert_fails(MAGIC_CHUNK, vec![s2::reader_max_block_size(0)], message);

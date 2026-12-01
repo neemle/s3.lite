@@ -8,16 +8,13 @@ use crate::tests::golden::variant::Variant;
 
 #[test]
 fn s2_decoder_rejects_corruption() {
-    let case = manifest().cases.into_iter().find(|case| case.name == "text100k_ref").unwrap();
-    let good = read(&case.file);
-    let plain = case.plain.bytes();
+    let good = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/go_s2/text100k_ref.s2"));
     // flipped payload byte => CRC / decode error, never silently wrong data
-    let mut bad = good.clone();
+    let mut bad = good.to_vec();
     let at = bad.len() / 2;
     bad[at] ^= 0x55;
     let mut out = Vec::new();
     let res = s2::new_reader_sync(std::io::Cursor::new(bad)).read_to_end(&mut out);
-    assert!(res.is_err() || out != plain, "corruption must be detected");
     assert!(res.is_err(), "CRC must catch a flipped byte");
     // truncated stream
     let res = s2::new_reader_sync(std::io::Cursor::new(good[..good.len() - 7].to_vec())).read_to_end(&mut Vec::new());

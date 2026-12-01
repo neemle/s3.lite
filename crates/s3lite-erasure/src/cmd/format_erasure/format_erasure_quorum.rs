@@ -168,7 +168,7 @@ pub fn ec_drives_no_config(set_drive_count: usize) -> Result<usize> {
         .map(|sc| sc.get_parity_for_sc(storageclass::STANDARD) as usize)
 }
 
-// Initialize a new set of set formats which will be written to all disks.
+// Initialize replacement formats from load_format_erasure_all, which returns either a format or an error per drive.
 pub fn new_heal_format_sets(ref_format: &FormatErasureV3, set_count: usize, set_drive_count: usize, formats: &[Option<FormatErasureV3>], errs: &[Option<Error>]) -> (Vec<Vec<Option<FormatErasureV3>>>, Vec<Vec<DiskInfo>>) {
     let mut new_formats: Vec<Vec<Option<FormatErasureV3>>> = vec![vec![]; set_count];
     let mut current_disks_info: Vec<Vec<DiskInfo>> = vec![vec![]; set_count];
@@ -190,7 +190,7 @@ pub fn new_heal_format_sets(ref_format: &FormatErasureV3, set_count: usize, set_
                     nf.erasure.distribution_algo = ref_format.erasure.distribution_algo.clone();
                     new_formats[i][j] = Some(nf);
                 }
-            if let (Some(format), None) = (&formats[i * set_drive_count + j], &errs[i * set_drive_count + j])
+            if let Some(format) = &formats[i * set_drive_count + j]
                     && format.info.endpoint != "" {
                         current_disks_info[i][j] = format.info.clone();
                     }

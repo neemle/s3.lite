@@ -3,8 +3,8 @@
  "crate": "s3lite-sitepb",
  "gate": 100,
  "lines": {
-  "covered": 118,
-  "total": 118,
+  "covered": 136,
+  "total": 136,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,8 +15,8 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 196,
-  "total": 196,
+  "covered": 204,
+  "total": 204,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -34,9 +34,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-sitepb/src/client.rs": {
-   "lines": [54, 54],
+   "lines": [72, 72],
    "functions": [16, 16],
-   "regions": [95, 95],
+   "regions": [103, 103],
    "branches": [4, 4]
   },
   "crates/s3lite-sitepb/src/service.rs": {
@@ -49,7 +49,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 3,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p s3lite-sitepb --lib (Rust 1.100.0, unit tests only)",
+ "mode": "pkg",
+ "measured": "2026-11-29"
 }

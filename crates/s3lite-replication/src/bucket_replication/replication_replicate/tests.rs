@@ -29,6 +29,20 @@ fn the_metadata_of_a_copy_keeps_the_standard_classes_and_drops_the_tiers() {
 }
 
 #[test]
+fn a_metadata_copy_requests_replacement_of_the_replicas_metadata_and_tags() {
+    let source = ObjectInfo {
+        user_defined: HashMap::from([("X-Amz-Meta-Owner".into(), "reports".into())]),
+        user_tags: "state=published".into(),
+        ..Default::default()
+    };
+    let headers = get_copy_obj_metadata(&source, "");
+    assert_eq!(headers.get("X-Amz-Meta-Owner").map(String::as_str), Some("reports"));
+    assert_eq!(headers.get(xhttp::AMZ_OBJECT_TAGGING).map(String::as_str), Some("state=published"));
+    assert_eq!(headers.get(xhttp::AMZ_TAG_DIRECTIVE).map(String::as_str), Some("REPLACE"));
+    assert_eq!(headers.get(xhttp::AMZ_METADATA_DIRECTIVE).map(String::as_str), Some("REPLACE"));
+}
+
+#[test]
 fn only_the_entries_the_replication_keeps_in_sync_are_compared_and_an_empty_lock_is_no_entry() {
     let entries = vec![
         (xhttp::AMZ_OBJECT_LOCK_MODE, String::new()),

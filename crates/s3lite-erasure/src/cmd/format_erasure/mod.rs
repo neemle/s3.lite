@@ -50,3 +50,6 @@ pub use format_layout::FormatLayout;
 
 #[cfg(test)]
 use format_erasure_quorum::host_warnings;
+
+#[cfg(test)]
+mod drive_format_tests;

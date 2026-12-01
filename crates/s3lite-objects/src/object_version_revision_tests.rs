@@ -1,0 +1,160 @@
+use crate::internal::http as xhttp;
+use crate::*;
+use s3lite_time::Timestamp;
+use std::collections::HashMap;
+
+pub(crate) fn object_info() -> FileInfo {
+    let mut info = new_file_info("report.csv", 2, 2);
+    info.volume = "reports".into();
+    info.version_id = "11111111-1111-4111-8111-111111111111".into();
+    info.data_dir = "22222222-2222-4222-8222-222222222222".into();
+    info.mod_time = Timestamp::from_secs_nanos(1_700_000_000, 0);
+    info.erasure.index = 1;
+    info.size = 4;
+    info.parts = vec![ObjectPartInfo {
+        number: 1,
+        size: 4,
+        actual_size: 4,
+        ..Default::default()
+    }];
+    info
+}
+
+fn encoded(info: FileInfo) -> XlMetaV2ShallowVersion {
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(info).unwrap();
+    metadata.versions.into_iter().next().unwrap()
+}
+
+#[test]
+fn a_version_revision_matches_its_shards_and_changes_with_user_metadata() {
+    let mut first = object_info();
+    first.metadata.insert("content-type".into(), "text/csv".into());
+    first
+        .metadata
+        .insert("x-amz-meta-report-date".into(), "2026-11-28".into());
+    let mut second = first.clone();
+    second.erasure.index = 2;
+    let first = version_revision(&encoded(first), XL_META_VERSION);
+    assert!(first == version_revision(&encoded(second.clone()), XL_META_VERSION));
+
+    second
+        .metadata
+        .insert("x-amz-meta-report-date".into(), "2026-11-29".into());
+    assert_ne!(first.digest, version_revision(&encoded(second), XL_META_VERSION).digest);
+}
+
+#[test]
+fn the_restore_neutral_revision_ignores_restore_progress_and_preserves_other_metadata() {
+    let mut ongoing = object_info();
+    ongoing
+        .metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    let mut untouched = object_info();
+    let with_restore = encoded(ongoing);
+    let without_restore = encoded(untouched.clone());
+    assert_ne!(
+        version_revision(&with_restore, XL_META_VERSION).digest,
+        version_revision(&without_restore, XL_META_VERSION).digest,
+    );
+    let neutral = restore_neutral_revision(&with_restore, XL_META_VERSION).unwrap();
+    assert!(neutral == restore_neutral_revision(&without_restore, XL_META_VERSION).unwrap());
+
+    untouched.metadata.insert("content-type".into(), "text/csv".into());
+    let changed = restore_neutral_revision(&encoded(untouched), XL_META_VERSION).unwrap();
+    assert_ne!(neutral.digest, changed.digest);
+}
+
+#[test]
+fn delete_markers_and_truncated_metadata_do_not_produce_a_restore_generation() {
+    let mut deleted = object_info();
+    deleted.deleted = true;
+    let marker = encoded(deleted);
+    assert!(restore_neutral_revision(&marker, XL_META_VERSION).is_none());
+    assert_eq!(marker.header.type_, DELETE_TYPE);
+    assert_eq!(version_revision(&marker, XL_META_VERSION).header.type_, DELETE_TYPE);
+
+    let mut damaged = encoded(object_info());
+    damaged.meta.truncate(1);
+    assert!(restore_neutral_revision(&damaged, XL_META_VERSION).is_none());
+    let revision = version_revision(&damaged, XL_META_VERSION);
+    assert!(revision.header == damaged.header);
+    assert!(revision == version_revision(&damaged.clone(), XL_META_VERSION));
+    damaged.meta.clear();
+    assert_ne!(revision.digest, version_revision(&damaged, XL_META_VERSION).digest);
+}
+
+#[test]
+fn healing_copies_only_restore_fields_that_have_a_quorum_for_the_same_version() {
+    let mut latest = object_info();
+    latest.metadata.insert("content-type".into(), "text/csv".into());
+    let mut restoring = latest.clone();
+    restoring
+        .metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    let mut other_revision = restoring.clone();
+    other_revision.mod_time = Timestamp::from_secs_nanos(1_700_000_001, 0);
+
+    let (healed, error) = restore_heal_meta(&[restoring.clone(), latest.clone(), other_revision], latest.clone(), 2);
+    assert!(
+        error
+            .as_ref()
+            .is_some_and(|error| s3lite_errkit::has(error, &ErasureError::ReadQuorum))
+    );
+    assert_eq!(healed.metadata, latest.metadata);
+
+    let (healed, error) = restore_heal_meta(&[restoring.clone(), latest.clone(), restoring], latest, 2);
+    assert!(error.is_none());
+    assert_eq!(healed.metadata[xhttp::AMZ_RESTORE], "ongoing-request=\"true\"");
+    assert_eq!(healed.metadata["content-type"], "text/csv");
+}
+
+#[test]
+fn a_legacy_revision_matches_different_shard_hashes_and_release_versions() {
+    use s3lite_types::reloc::erasure::SHA256;
+    use sha2::{Digest, Sha256};
+
+    let object = object_info();
+    let mut metadata = XlMetaV1Object {
+        version: "1.0.1".into(),
+        format: "xl".into(),
+        stat: StatInfo {
+            size: object.size,
+            mod_time: object.mod_time,
+            ..Default::default()
+        },
+        erasure: object.erasure,
+        parts: object.parts,
+        data_dir: "legacy".into(),
+        meta: Some(HashMap::from([("content-type".into(), "text/csv".into())])),
+        ..Default::default()
+    };
+    metadata.srv.release = "RELEASE.2021-12-10T23-03-39Z".into();
+    metadata.erasure.checksums = vec![ChecksumInfo {
+        part_number: 1,
+        algorithm: SHA256,
+        hash: Sha256::digest(b"re").to_vec(),
+    }];
+    let encode = |legacy| {
+        let mut metadata = XlMetaV2::default();
+        metadata.add_legacy(legacy).unwrap();
+        version_revision(&metadata.versions[0], XL_META_VERSION)
+    };
+    let first = encode(metadata.clone());
+    metadata.erasure.index = 2;
+    metadata.srv.release = "RELEASE.2022-01-25T19-56-04Z".into();
+    metadata.erasure.checksums[0].hash = Sha256::digest(b"ad").to_vec();
+    let second = encode(metadata.clone());
+    assert_eq!(first.header.type_, LEGACY_TYPE);
+    assert!(first == second);
+    assert_eq!(
+        first.header.signature.as_slice(),
+        &first.digest[..first.header.signature.len()]
+    );
+    metadata
+        .meta
+        .as_mut()
+        .unwrap()
+        .insert("content-type".into(), "application/csv".into());
+    assert_ne!(first.digest, encode(metadata).digest);
+}

@@ -10,23 +10,48 @@ use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use chrono::Utc;
 use crate::admin_types;
+use crate::internal::config::identity::ldap::Config as LdapConfig;
+use crate::pkg::ldap;
 use crate::s3_client::pkg::set;
 use std::collections::HashMap;
 use crate::iam_sys::iam_sys::IAMSys;
 use crate::iam_sys::service_account::{add_snapshot_claims, log_peer_failures, new_service_account_credentials, service_account_policy_claims, validate_new_service_account};
 
+type QueryLdapUser = fn(&LdapConfig, &str) -> Result<Option<(ldap::DNSearchResult, Vec<String>)>>;
+type QueryLdapGroup = fn(
+    &LdapConfig, Option<&mut ldap::Conn>, &str,
+) -> Result<(Option<ldap::DNSearchResult>, bool)>;
+
+pub(super) struct LdapQueryLookups {
+    pub(super) user: QueryLdapUser,
+    pub(super) group: QueryLdapGroup,
+}
+
+const LIVE_LDAP_QUERY: LdapQueryLookups = LdapQueryLookups {
+    user: LdapConfig::get_validated_dn_with_groups,
+    group: LdapConfig::get_validated_group_dn,
+};
+
 impl IAMSys {
     // createCleanEntitiesQuery - maps users to their groups and normalizes user or group DNs if ldap.
     pub async fn create_clean_entities_query(&self, query: &admin_types::PolicyEntitiesQuery, ldap: bool) -> CleanEntitiesQuery {
+        self.clean_entities_query_with(query, ldap.then_some(&LIVE_LDAP_QUERY)).await
+    }
+
+    async fn clean_entities_query_with(
+        &self,
+        query: &admin_types::PolicyEntitiesQuery,
+        lookups: Option<&LdapQueryLookups>,
+    ) -> CleanEntitiesQuery {
         let mut clean_query = CleanEntitiesQuery {
             users: HashMap::new(),
             groups: set::create_string_set(&query.groups),
             policies: set::create_string_set(&query.policy),
         };
 
-        if ldap {
-            self.normalize_ldap_users(query, &mut clean_query);
-            self.normalize_ldap_groups(query, &mut clean_query);
+        if let Some(lookups) = lookups {
+            self.normalize_ldap_users(query, &mut clean_query, lookups.user);
+            self.normalize_ldap_groups(query, &mut clean_query, lookups.group);
         } else {
             for user in query.users.iter() {
                 let member_of = self.store().get_user_info(user).await.ok().map(|info| set::create_string_set(&info.member_of));
@@ -38,12 +63,18 @@ impl IAMSys {
 
     // Validate and normalize users, then fetch and normalize their groups
     // Also include unvalidated users for backward compatibility.
-    pub(super) fn normalize_ldap_users(&self, query: &admin_types::PolicyEntitiesQuery, clean_query: &mut CleanEntitiesQuery) {
+    fn normalize_ldap_users(
+        &self,
+        query: &admin_types::PolicyEntitiesQuery,
+        clean_query: &mut CleanEntitiesQuery,
+        lookup: QueryLdapUser,
+    ) {
         for user in query.users.iter() {
-            let validated = self.ldap_config.read().get_validated_dn_with_groups(user);
+            let validated = lookup(&self.ldap_config.read(), user);
             if let Ok(Some((lookup_result, actual_groups))) = validated {
                 // duplicates can be overwritten, fetched groups should be identical.
-                clean_query.users.insert(lookup_result.norm_dn, Some(set::create_string_set(&actual_groups)));
+                let groups = set::create_string_set(&actual_groups);
+                clean_query.users.insert(lookup_result.norm_dn, Some(groups));
             }
             // Search for non-normalized DN as well for backward compatibility.
             if !clean_query.users.contains_key(user) {
@@ -53,16 +84,32 @@ impl IAMSys {
     }
 
     // Validate and normalize groups.
-    pub(super) fn normalize_ldap_groups(&self, query: &admin_types::PolicyEntitiesQuery, clean_query: &mut CleanEntitiesQuery) {
+    fn normalize_ldap_groups(
+        &self,
+        query: &admin_types::PolicyEntitiesQuery,
+        clean_query: &mut CleanEntitiesQuery,
+        lookup: QueryLdapGroup,
+    ) {
         for group in query.groups.iter() {
-            if let Ok((Some(lookup_result), true)) = self.ldap_config.read().get_validated_group_dn(None, group) {
+            if let Ok((Some(lookup_result), true)) = lookup(&self.ldap_config.read(), None, group) {
                 clean_query.groups.add_entry(&lookup_result.norm_dn);
             }
         }
     }
 
     // QueryLDAPPolicyEntities - queries policy associations for LDAP users/groups/policies.
-    pub async fn query_ldap_policy_entities(&self, ctx: &Ctx, query: admin_types::PolicyEntitiesQuery) -> Result<admin_types::PolicyEntitiesResult> {
+    pub async fn query_ldap_policy_entities(
+        &self, ctx: &Ctx, query: admin_types::PolicyEntitiesQuery,
+    ) -> Result<admin_types::PolicyEntitiesResult> {
+        self.query_ldap_policy_entities_with(ctx, query, &LIVE_LDAP_QUERY).await
+    }
+
+    pub(super) async fn query_ldap_policy_entities_with(
+        &self,
+        ctx: &Ctx,
+        query: admin_types::PolicyEntitiesQuery,
+        lookups: &LdapQueryLookups,
+    ) -> Result<admin_types::PolicyEntitiesResult> {
         self.initialized_store()?;
 
         if !self.ldap_config.read().enabled() {
@@ -70,7 +117,7 @@ impl IAMSys {
         }
 
         self.await_config_loaded(ctx).await?;
-        let clean_query = self.create_clean_entities_query(&query, true).await;
+        let clean_query = self.clean_entities_query_with(&query, Some(lookups)).await;
         let mut entities = self.store().list_policy_mappings(clean_query,
             Some(&|dn: &str| self.ldap_config.read().is_ldap_user_dn(dn)),
             Some(&|dn: &str| self.ldap_config.read().is_ldap_group_dn(dn)),
@@ -232,16 +279,8 @@ impl IAMSys {
         Ok((identity.credentials, embedded_policy))
     }
 
-    pub async fn get_service_account_identity(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
-        let (identity, jwt_claims) = match self.get_account_with_claims(ctx, access_key).await {
-            Ok(found) => found,
-            Err(error) if error.to_string() == IamError::NoSuchAccount.to_string() => return Err(IamError::NoSuchServiceAccount.into()),
-            Err(error) => return Err(error),
-        };
-        if !identity.credentials.is_service_account() {
-            return Err(IamError::NoSuchServiceAccount.into());
-        }
-
+    pub async fn get_service_account_identity(&self, _ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+        let (identity, jwt_claims) = self.account_with_claims_of_kind(access_key, auth::Credentials::is_service_account, IamError::NoSuchServiceAccount)?;
         let embedded_policy = embedded_service_account_policy(&jwt_claims)?;
         Ok((identity, embedded_policy))
     }

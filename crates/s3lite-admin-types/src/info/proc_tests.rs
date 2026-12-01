@@ -70,6 +70,49 @@ fn small_parsers() {
 }
 
 #[test]
+fn proc_ids_keep_valid_values_in_order_and_skip_unreadable_ids() {
+    let input = "1000\t1001  unavailable   2147483647 2147483648 1000".to_owned();
+    assert_eq!(parse_ids(Some(&input)), [1000, 1001, i32::MAX, 1000]);
+    assert!(parse_ids(Some(&String::new())).is_empty());
+    assert!(parse_ids(None).is_empty());
+}
+
+#[test]
+fn proc_stat_reads_linux_field_numbers_and_returns_zero_for_missing_values() {
+    let fields = ["S", "7", "800", "-1", "unknown"].map(str::to_owned);
+    assert_eq!(stat_u64(&fields, 4), 7);
+    assert_eq!(stat_u64(&fields, 5), 800);
+    assert_eq!(stat_u64(&fields, 6), 0);
+    assert_eq!(stat_u64(&fields, 7), 0);
+    assert_eq!(stat_u64(&fields, 22), 0);
+}
+
+#[test]
+fn proc_cpu_total_sums_accounted_fields_without_double_counting_guest_times() {
+    let sample = ProcTimesStat {
+        user: 2.5, system: 1.5, idle: 4.0, nice: 0.5, iowait: 1.0,
+        irq: 2.0, softirq: 0.25, steal: 0.25, guest: 2.0, guest_nice: 0.5,
+        ..Default::default()
+    };
+    assert_eq!(times_total(&sample), 12.0);
+    assert_eq!(times_total(&ProcTimesStat::default()), 0.0);
+}
+
+#[test]
+fn process_paths_use_the_thread_local_root_then_restore_the_default() {
+    use super::super::sysroot::use_root;
+
+    let process = Process::new(PID);
+    assert_eq!(process.path("status"), "/proc/4242/status");
+    {
+        let _root = use_root(std::path::Path::new("/memory-collector"));
+        assert_eq!(process.path("status"), "/memory-collector/proc/4242/status");
+        assert_eq!(process.path("stat"), "/memory-collector/proc/4242/stat");
+    }
+    assert_eq!(process.path("status"), "/proc/4242/status");
+}
+
+#[test]
 fn process_statistics_are_read_from_proc() {
     let fx = full_fixture("procstats");
     assert_eq!(Process::new(PID).stat().unwrap()[0], "S");

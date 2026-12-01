@@ -51,11 +51,13 @@ impl IAMStoreSys {
             credentials.secret_key = String::new();
             if credentials.is_temp() {
                 let secret = get_token_signing_key(&self.auth)?;
-                let claims = match get_claims_from_token_with_secret_with(&self.auth, &credentials.session_token, &secret) {
-                    Err(_) => continue, // ignore invalid session tokens
-                    Ok(claims) => claims,
-                };
-                credentials.claims = claims.map_claims.into_iter().collect();
+                // The claims of a temporary account come from its own token; when the token no longer
+                // verifies the claims the cache holds are kept. Reading the claims must not skip the
+                // clearing of the token below, which is what publishes it.
+                match get_claims_from_token_with_secret_with(&self.auth, &credentials.session_token, &secret) {
+                    Err(_) => {} // ignore invalid session tokens
+                    Ok(claims) => credentials.claims = claims.map_claims.into_iter().collect(),
+                }
             }
             credentials.session_token = String::new();
         }

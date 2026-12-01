@@ -27,6 +27,16 @@ fn a_block_is_writable_through_deref_mut_and_keeps_what_was_written() {
 }
 
 #[test]
+fn the_public_aligned_block_accepts_an_unrounded_length() {
+    let mut block = crate::disk::aligned_block(4097);
+    assert_eq!(block.len(), 4097);
+    assert_eq!(block.as_ptr() as usize % 4096, 0);
+    assert!(block.iter().all(|byte| *byte == 0));
+    block[4096] = 7;
+    assert_eq!(block[4096], 7);
+}
+
+#[test]
 fn a_block_moves_across_threads() {
     let mut block = AlignedBuf::new(4096);
     block[7] = 7;

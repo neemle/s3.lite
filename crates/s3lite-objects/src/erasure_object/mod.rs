@@ -23,6 +23,8 @@ mod disk_responses;
 mod object_quorum;
 #[cfg(test)]
 mod object_quorum_tests;
+#[cfg(test)]
+pub(crate) mod local_drive_tests;
 mod quorum_outcome;
 mod file_info_lookup;
 mod disk_renames;

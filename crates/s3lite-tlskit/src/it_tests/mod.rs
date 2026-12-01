@@ -9,7 +9,21 @@ use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::CertificateDer;
 
 pub fn fixture(name: &str) -> Vec<u8> {
-    std::fs::read(format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    let bytes: &'static [u8] = match name {
+        "anyeku.pem" => include_bytes!("../../tests/fixtures/anyeku.pem"),
+        "ca1.pem" => include_bytes!("../../tests/fixtures/ca1.pem"),
+        "ca2leaf.crt" => include_bytes!("../../tests/fixtures/ca2leaf.crt"),
+        "client.key" => include_bytes!("../../tests/fixtures/client.key"),
+        "client.pem" => include_bytes!("../../tests/fixtures/client.pem"),
+        "expired.crt" => include_bytes!("../../tests/fixtures/expired.crt"),
+        "inter.pem" => include_bytes!("../../tests/fixtures/inter.pem"),
+        "root.pem" => include_bytes!("../../tests/fixtures/root.pem"),
+        "serveronly.pem" => include_bytes!("../../tests/fixtures/serveronly.pem"),
+        "valid.crt" => include_bytes!("../../tests/fixtures/valid.crt"),
+        "valid.key" => include_bytes!("../../tests/fixtures/valid.key"),
+        _ => panic!("unknown TLS test fixture: {name}"),
+    };
+    bytes.to_vec()
 }
 
 pub fn der(name: &str) -> Vec<u8> {

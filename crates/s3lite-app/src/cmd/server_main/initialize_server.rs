@@ -48,7 +48,7 @@ pub(crate) async fn initialize_server_config(app: App, ctx: Ctx, new_object: Arc
         }
 
         // Any other unhandled return right here.
-        return Err(anyhow!("Unable to initialize sub-systems: {error}"));
+        return Err(error.context("Unable to initialize sub-systems"));
     }
 }
 

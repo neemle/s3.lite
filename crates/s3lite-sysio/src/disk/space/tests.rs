@@ -83,11 +83,33 @@ fn get_info_describes_the_volume_of_a_directory() {
 }
 
 #[test]
+fn a_symlinked_drive_path_reports_the_volume_it_points_to() {
+    let directory = TempDir::new("drive-symlink");
+    let volume = directory.join("volume");
+    let alias = directory.join("drive");
+    std::fs::create_dir(&volume).unwrap();
+    std::os::unix::fs::symlink(&volume, &alias).unwrap();
+
+    let mounted = get_info(&volume).unwrap();
+    let linked = get_info(&alias).unwrap();
+    assert_eq!((linked.major, linked.minor), (mounted.major, mounted.minor));
+    assert_eq!(linked.fs_type, mounted.fs_type);
+    assert_eq!(linked.total, mounted.total);
+    assert!(is_root_disk(&alias, &volume).unwrap());
+}
+
+#[test]
 fn get_info_reports_a_missing_path_and_a_path_with_a_nul_byte_as_io_errors() {
     let missing = get_info("/no/such/dir").unwrap_err();
     assert_eq!(missing.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
     let nul = get_info("/tmp/a\0b").unwrap_err();
     assert_eq!(nul.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::InvalidInput);
+}
+
+#[test]
+fn get_info_rejects_a_nul_path_before_calling_the_kernel() {
+    let error = get_info("/synthetic\0path").unwrap_err();
+    assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::InvalidInput);
 }
 
 #[test]

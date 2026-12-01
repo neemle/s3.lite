@@ -117,26 +117,20 @@ fn json_record(kvs: jstream::KVS) -> Box<dyn Record> {
     Box::new(json::Record { kvs, select_format: SELECT_FMT_JSON })
 }
 
-// fmt's %T of what a row of a FROM path cannot be made of
-fn go_type_name(shape: &Shape) -> &'static str {
-    match shape {
-        // (an object is a row: it never gets here)
-        Shape::Items(_) | Shape::Object(_) => "[]interface {}",
+// the row of an element of the array a FROM path found: elements must be objects
+fn element_record(element: PathNode) -> Result<Box<dyn Record>> {
+    // fmt's %T of what a row of a FROM path cannot be made of
+    let found_type = match element.shape() {
+        Shape::Object(kvs) => return Ok(json_record(kvs)),
+        Shape::Items(_) => "[]interface {}",
         Shape::Missing => "sql.Missing",
         Shape::Scalar(serde_json::Value::String(_)) => "string",
         Shape::Scalar(serde_json::Value::Bool(_)) => "bool",
         // (the JSON numbers are all floats, as in Go)
         Shape::Scalar(serde_json::Value::Number(_)) => "float64",
         Shape::Scalar(_) => "<nil>",
-    }
-}
-
-// the row of an element of the array a FROM path found: elements must be objects
-fn element_record(element: PathNode) -> Result<Box<dyn Record>> {
-    match element.shape() {
-        Shape::Object(kvs) => Ok(json_record(kvs)),
-        other => Err(anyhow!("cannot replace internal data in json record with type {}", go_type_name(&other))),
-    }
+    };
+    Err(anyhow!("cannot replace internal data in json record with type {found_type}"))
 }
 
 fn eval_from_kvs(root: &jstream::KVS, path: &[Arc<JSONPathElement>]) -> Result<Vec<Box<dyn Record>>> {

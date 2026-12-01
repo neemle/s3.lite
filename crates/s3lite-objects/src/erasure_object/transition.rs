@@ -10,6 +10,9 @@ use crate::erasure_object::read_window::ReadWindow;
 use crate::erasure_object::object_snapshot::ObjectSnapshot;
 use crate::erasure_object::disk_set::DiskSet;
 
+#[cfg(test)]
+mod transition_tests;
+
 // Moves the data of an object to the remote tier, as read from the drives of the set.
 pub(super) struct Transition<'a> {
     pub(super) erasure_objects: &'a ErasureObjects,

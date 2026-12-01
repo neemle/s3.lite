@@ -49,3 +49,7 @@ impl Splitter {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "splitter_tests.rs"]
+mod tests;

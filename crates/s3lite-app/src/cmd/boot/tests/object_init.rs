@@ -75,14 +75,22 @@ async fn configuration_startup_retries_storage_and_treats_cancellation_as_termin
 }
 
 #[tokio::test]
-async fn startup_continues_after_a_nonretriable_storage_error_but_reports_invalid_legacy_notifications() {
+async fn startup_continues_after_a_nonretriable_storage_error() {
     let _environment = Environment::lock();
     let app = fresh_app();
     let objects = Arc::new(BootObjects::default());
     objects.fail_next_read(StorageError::DiskAccessDenied.into());
     initialize_server_config(app, Ctx::background(), objects.clone()).await.unwrap();
     assert!(app.cells.cfg.server_config.read().is_none());
+}
 
+#[tokio::test]
+async fn startup_stops_with_the_typed_invalid_legacy_notification_error() {
+    use s3lite_api::internal::config::notify::LegacyDatabaseTargetError;
+
+    let _environment = Environment::lock();
+    let app = fresh_app();
+    let objects = Arc::new(BootObjects::default());
     let mut legacy = ServerConfigV33 { version: "33".into(), ..Default::default() };
     let target = legacy.notify.my_sql.entry("events".into()).or_default();
     target.enable = true;
@@ -93,10 +101,6 @@ async fn startup_continues_after_a_nonretriable_storage_error_but_reports_invali
         serde_json::to_vec(&legacy).unwrap(),
         std::time::UNIX_EPOCH,
     );
-    let error = initialize_server_config(app, Ctx::background(), objects.clone()).await.unwrap_err();
-    assert!(error.to_string().contains("Unable to initialize sub-systems"), "{error:#}");
-    assert_eq!(error.to_string(), "Unable to initialize sub-systems: Unable to initialize config system");
-
     let boot = ObjectBoot {
         app,
         warnings: BootWarnings::default(),
@@ -104,8 +108,15 @@ async fn startup_continues_after_a_nonretriable_storage_error_but_reports_invali
         object: RefCell::new(Some(objects)),
         config_error: RefCell::new(None),
     };
-    boot.load_configuration().await.unwrap();
-    assert_eq!(boot.config_error.borrow().as_ref().unwrap().to_string(), error.to_string());
+    let Err(failure) = boot.load_configuration().await else {
+        panic!("an invalid legacy notification must stop startup, carried error: {:?}", boot.config_error.borrow());
+    };
+    let BootError::Fatal { message, source } = failure else { panic!("expected fatal configuration error: {failure:?}") };
+    assert_eq!(message, "Unable to initialize the server");
+    assert!(format!("{source:#}").contains("Unable to initialize config system"));
+    let target = s3lite_errkit::find::<_, LegacyDatabaseTargetError>(&source).expect("legacy error in the fatal cause chain");
+    assert_eq!((target.subsystem.as_str(), target.target.as_str(), target.connection_key.as_str()), ("notify_mysql", "events", "dsn_string"));
+    assert!(!target.invalid);
 }
 
 fn bootstrap_app() -> App {

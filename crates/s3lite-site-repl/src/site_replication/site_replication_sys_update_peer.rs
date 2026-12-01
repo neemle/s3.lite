@@ -251,12 +251,7 @@ pub async fn update_target_endpoints(&self, replication: &ReplState, prev_info: 
         if arg.updated_at <= state.updated_at {
             return Ok(());
         }
-        // update only the ReplicateILMExpiry flag for the peers from incoming request
-        for peer in arg.peers.values() {
-            let mut current_peer = state.peers.get(&peer.deployment_id).cloned().unwrap_or_default();
-            current_peer.replicate_ilm_expiry = peer.replicate_ilm_expiry;
-            state.peers.insert(peer.deployment_id.clone(), current_peer);
-        }
+        apply_peer_expiry_settings(&mut state.peers, &arg.peers);
         state.updated_at = arg.updated_at;
         let name = state.name.clone();
         self.save_to_disk(state)
@@ -264,3 +259,15 @@ pub async fn update_target_endpoints(&self, replication: &ReplState, prev_info: 
             .map_err(|error| err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {name}: {error}")))
     }
 }
+
+fn apply_peer_expiry_settings(local: &mut HashMap<String, admin_types::PeerInfo>, incoming: &HashMap<String, admin_types::PeerInfo>) {
+    for peer in incoming.values() {
+        if let Some(current_peer) = local.get_mut(&peer.deployment_id) {
+            current_peer.replicate_ilm_expiry = peer.replicate_ilm_expiry;
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "site_replication_sys_update_peer_tests.rs"]
+mod tests;

@@ -11,6 +11,9 @@ use crate::pkg::env;
 // extra crates: x509-parser (not in Cargo.toml)
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
+#[cfg(test)]
+mod strict_unit_tests;
+
 /// EnvCertPassword is the environment variable which contains the password used
 /// to decrypt the TLS private key. It must be set if the TLS private key is
 /// password protected.
@@ -23,9 +26,13 @@ pub use s3lite_tlskit::TlsCertificate;
 /// TODO(port): returns DER bytes of each certificate (x509.Certificate -> parse with
 /// `x509_parser::parse_x509_certificate(&der)` where a parsed form is needed).
 pub fn parse_public_cert_file(cert_file: &str) -> Result<Vec<Vec<u8>>> {
+    parse_public_cert_file_from(cert_file, &|path| std::fs::read(path))
+}
+
+fn parse_public_cert_file_from(cert_file: &str, read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>) -> Result<Vec<Vec<u8>>> {
     let mut x509_certs: Vec<Vec<u8>> = Vec::new();
     // Read certificate file.
-    let data = std::fs::read(cert_file)?;
+    let data = read(cert_file)?;
 
     // Trimming leading and tailing white spaces.
     let data = data.trim_ascii();
@@ -82,14 +89,23 @@ fn pem_decode(data: &[u8]) -> Option<(Vec<u8>, &[u8])> {
 /// from the provided paths. The private key may be encrypted and is
 /// decrypted using the ENV_VAR: S3LITE_CERT_PASSWD.
 pub fn load_x509_key_pair(cert_file: &str, key_file: &str) -> Result<TlsCertificate> {
-    let cert_pem_block = std::fs::read(cert_file)
+    load_x509_key_pair_from(cert_file, key_file, &|path| std::fs::read(path), &env::get_value)
+}
+
+fn load_x509_key_pair_from(
+    cert_file: &str,
+    key_file: &str,
+    read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>,
+    env_value: &dyn Fn(&str, &str) -> String,
+) -> Result<TlsCertificate> {
+    let cert_pem_block = read(cert_file)
         .map_err(|error| err_tls_read_error(None).msgf(format!("Unable to read the public key: {}", error)))?;
-    let key_pem_block = std::fs::read(key_file)
+    let key_pem_block = read(key_file)
         .map_err(|error| err_tls_read_error(None).msgf(format!("Unable to read the private key: {}", error)))?;
     let key_str = String::from_utf8_lossy(&key_pem_block).to_string();
     check_private_key_text(&key_str)?;
     // x509.IsEncryptedPEMBlock(key): legacy "DEK-Info" header
-    let key_pem_block = if key_str.contains("DEK-Info:") { decrypt_key_pem(&key_pem_block)? } else { key_pem_block };
+    let key_pem_block = if key_str.contains("DEK-Info:") { decrypt_key_pem(&key_pem_block, env_value)? } else { key_pem_block };
     parse_x509_key_pair(&cert_pem_block, &key_pem_block)
 }
 
@@ -113,8 +129,8 @@ fn check_private_key_text(key_str: &str) -> Result<()> {
 }
 
 /// Decrypts a legacy encrypted private key PEM with the password of the environment, back into PEM.
-fn decrypt_key_pem(key_pem_block: &[u8]) -> Result<Vec<u8>> {
-    let password = env::get_value(ENV_CERT_PASSWORD, "");
+fn decrypt_key_pem(key_pem_block: &[u8], env_value: &dyn Fn(&str, &str) -> String) -> Result<Vec<u8>> {
+    let password = env_value(ENV_CERT_PASSWORD, "");
     if password.len() == 0 {
         return Err(err_tls_no_password(None).into());
     }

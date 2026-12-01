@@ -134,6 +134,19 @@ fn a_literal_with_a_token_type_matches_only_tokens_of_that_type() {
 }
 
 #[test]
+fn keyword_literals_match_the_unicode_case_variants_recognized_by_the_lexer() {
+    use crate::vendor::participle::lexer::Definition;
+
+    let lexer = Definition::new(r"(?i)(?P<Ident>LIKE|MISSING)");
+    let insensitive = HashSet::from(["Ident".to_string()]);
+    for (literal, input) in [("\"LIKE\"", "LI\u{212a}E"), ("\"MISSING\"", "MIS\u{17f}ING")] {
+        let grammar = grammar(literal, None, &["Ident"]).unwrap();
+        let tokens = lexer.lex(input).unwrap();
+        assert_eq!(parse(&grammar, &tokens, &insensitive), Ok(()));
+    }
+}
+
+#[test]
 fn a_group_that_must_not_be_empty_is_named_by_its_content() {
     assert_eq!(parsed("(\"a\"*)!", &[]), Err("1:1: sub-expression \"a\"*! cannot be empty".to_string()));
     assert_eq!(parsed("(\"a\" | \"b\")!", &[]), Err("1:1: sub-expression \"a\" | \"b\"! cannot be empty".to_string()));

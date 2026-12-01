@@ -4,6 +4,9 @@ use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::erasure::disk_info::disk_err_to_drive_state;
 
+#[cfg(test)]
+mod disk_reporter_tests;
+
 /// Builds the drive report of one disk of a set.
 pub(super) struct DiskReporter {
     pub(super) include_metrics: bool,
@@ -32,9 +35,6 @@ pub(super) async fn report(&self, disk: Option<Arc<dyn StorageAPI>>, endpoint: &
         report.state = disk_err_to_drive_state(error.as_ref());
         report.heal_info = disk.healing().map(|healing| healing.to_healing_disk());
         report.metrics = Some(Self::metrics_of(&info));
-        if info.total > 0 {
-            report.utilization = (info.used / info.total * 100) as f64;
-        }
         report
     }
 
@@ -43,6 +43,9 @@ fn copy_usage(report: &mut admin_types::Disk, info: &DiskInfo) {
         report.total_space = info.total;
         report.used_space = info.used;
         report.available_space = info.free;
+        if info.total > 0 {
+            report.utilization = 100.0 * (info.used as f64 / info.total as f64);
+        }
         report.uuid = info.id.clone();
         report.major = info.major;
         report.minor = info.minor;

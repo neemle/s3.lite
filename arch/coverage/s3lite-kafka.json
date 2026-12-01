@@ -3,20 +3,20 @@
  "crate": "s3lite-kafka",
  "gate": 100,
  "lines": {
-  "covered": 169,
-  "total": 169,
+  "covered": 222,
+  "total": 222,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 36,
-  "total": 36,
+  "covered": 45,
+  "total": 45,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 237,
-  "total": 237,
+  "covered": 286,
+  "total": 286,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -46,22 +46,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-kafka/src/producer.rs": {
-   "lines": [77, 77],
-   "functions": [18, 18],
-   "regions": [121, 121],
+   "lines": [125, 125],
+   "functions": [27, 27],
+   "regions": [167, 167],
    "branches": [8, 8]
   },
   "crates/s3lite-kafka/src/tls.rs": {
-   "lines": [54, 54],
+   "lines": [59, 59],
    "functions": [10, 10],
-   "regions": [68, 68],
+   "regions": [71, 71],
    "branches": [6, 6]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p s3lite-kafka --lib (Rust 1.100.0, unit tests only)",
+ "mode": "pkg",
+ "measured": "2026-11-29"
 }

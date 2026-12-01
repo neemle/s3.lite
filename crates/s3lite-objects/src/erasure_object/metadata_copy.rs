@@ -5,7 +5,7 @@ use crate::StagedReplica;
 use crate::prelude::Arc;
 use crate::reconcile_stored_object_tags;
 use s3lite_ctx::Ctx;
-use crate::erasure_object::info_version::{delete_marker_error, er_get_object_info_fn, read_all_xl};
+use crate::erasure_object::info_version::{delete_marker_error, er_get_object_info_fn, object_metadata_quorums, read_all_xl};
 use crate::erasure_object::metadata_stamp::MetadataStamp;
 use crate::erasure_object::source_metadata::SourceMetadata;
 use crate::erasure_object::dangling_evidence::DanglingEvidence;
@@ -44,7 +44,7 @@ async fn read_source(&self) -> Result<SourceMetadata> {
         let spec = &self.spec;
         let storage_disks = self.objects.get_disks();
         let (meta_arr, mut errs) = self.read_source_metadata(&storage_disks).await;
-        let (read_quorum, write_quorum) = match object_quorum_from_meta(&GLOBAL_CONTEXT, &meta_arr, &mut errs, self.objects.default_parity_count as i64) {
+        let (read_quorum, write_quorum) = match object_metadata_quorums(&meta_arr, &mut errs, self.objects.default_parity_count as i64) {
             Ok(quorums) => quorums,
             Err(error) => {
                 let evidence = DanglingEvidence { meta_arr: &meta_arr, errs: &errs, data_errs_by_part: None };

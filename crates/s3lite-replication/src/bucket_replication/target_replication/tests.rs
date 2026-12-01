@@ -34,3 +34,62 @@ fn a_pool_starts_with_the_worker_counts_of_its_priority() {
     assert_eq!(capped(3, 4), 3);
     assert_eq!(capped(10, 0), 10);
 }
+
+#[test]
+fn copying_metadata_keeps_unrelated_fields_and_only_allocates_to_remove_replication_status() {
+    use std::borrow::Cow;
+
+    let key = xhttp::AMZ_BUCKET_REPLICATION_STATUS;
+    let mut source = HashMap::from([("Content-Type".to_string(), "text/csv".to_string())]);
+    let copy = filter_replication_status_metadata(&source);
+    assert!(matches!(copy, Cow::Borrowed(map) if std::ptr::eq(map, &source)));
+
+    source.insert(key.to_string(), "COMPLETED".to_string());
+    let copy = filter_replication_status_metadata(&source);
+    assert!(matches!(copy, Cow::Owned(_)));
+    assert_eq!(copy.len(), 1);
+    assert_eq!(copy["Content-Type"], "text/csv");
+    assert_eq!(source[key], "COMPLETED");
+}
+
+#[test]
+fn purge_statistics_preserve_status_except_for_the_legacy_success_spelling() {
+    for (purge, expected) in [
+        (replication::VERSION_PURGE_COMPLETE.clone(), replication::COMPLETED.clone()),
+        (replication::VERSION_PURGE_PENDING.clone(), replication::PENDING.clone()),
+        (replication::VERSION_PURGE_FAILED.clone(), replication::FAILED.clone()),
+        (VersionPurgeStatusType::default(), replication::StatusType::default()),
+    ] {
+        assert_eq!(purge_replication_status(purge), expected);
+    }
+}
+
+#[tokio::test]
+async fn suspended_versions_and_forwarded_requests_have_no_proxy_targets() {
+    let app = Box::leak(Box::new(AppState::new()));
+    let ctx = Ctx::background();
+    for options in [
+        ObjectOptions { version_suspended: true, ..Default::default() },
+        ObjectOptions { proxy_request: true, ..Default::default() },
+        ObjectOptions { proxy_header_set: true, ..Default::default() },
+    ] {
+        let targets = get_proxy_targets(app, &ctx, "reports", "summary.csv", &options).await;
+        assert!(targets.targets.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_head_without_a_proxy_target_returns_an_empty_response() {
+    let app = AppState::new();
+    let ctx = Ctx::background();
+    for proxy_request in [false, true] {
+        let options = ObjectOptions { proxy_request, ..Default::default() };
+        let targets = admin_types::BucketTargets::default();
+        let request = ProxyRequest { ctx: &ctx, bucket: "reports", object: "summary.csv", options: &options, targets: &targets };
+        let (object, result) = proxy_head_to_replication_target(&app.repl, &request, None).await;
+        assert!(object.name.is_empty());
+        assert!(object.version_id.is_empty());
+        assert!(!result.proxy);
+        assert!(result.err.is_none());
+    }
+}

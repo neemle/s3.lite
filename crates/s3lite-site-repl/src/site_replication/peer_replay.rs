@@ -6,6 +6,10 @@ use crate::{
 use crate::prelude::{Error, Result};
 use std::collections::HashMap;
 
+#[cfg(test)]
+#[path = "peer_replay_tests.rs"]
+mod tests;
+
 // The replay of the IAM deletions and revocation boundaries to one peer site.
 pub(super) struct PeerReplay<'a> {
     pub(super) site: &'a SiteReplicationSys,

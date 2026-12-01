@@ -51,9 +51,7 @@ impl<T: Display, const N: usize> ConsoleArgs for [T; N] {
 
 /// Printf - prints the (already formatted) text to stdout.
 pub fn printf(text: &str) {
-    let mut stdout = std::io::stdout().lock();
-    let _ = stdout.write_all(text.as_bytes());
-    let _ = stdout.flush();
+    write_and_flush(&mut std::io::stdout().lock(), text);
 }
 
 /// Println - prints the operands to stdout, space separated, followed by a newline.
@@ -81,18 +79,35 @@ pub fn debugln<A: ConsoleArgs + ?Sized>(data: &A) {
 
 /// Writes a debug line to stderr; colored when stderr is a terminal and NO_COLOR is not set.
 fn emit_debug(text: &str, operand_count: usize) {
+    emit_debug_to(text, operand_count, &mut write_debug);
+}
+
+fn emit_debug_to(text: &str, operand_count: usize, output: &mut dyn FnMut(&str)) {
     if operand_count == 0 {
         return;
     }
+    output(text);
+}
+
+fn write_debug(text: &str) {
     let mut stderr = std::io::stderr().lock();
-    let line = debug_line(&DEBUG_COLOR.read(), text, stderr.is_terminal(), std::env::var_os("NO_COLOR").is_some());
-    let _ = stderr.write_all(line.as_bytes());
-    let _ = stderr.flush();
+    let line = {
+        let color = DEBUG_COLOR.read();
+        let terminal = stderr.is_terminal();
+        let no_color = std::env::var_os("NO_COLOR").is_some();
+        debug_line(&color, text, terminal, no_color, &program_name())
+    };
+    write_and_flush(&mut stderr, &line);
+}
+
+fn write_and_flush(output: &mut dyn Write, text: &str) {
+    let _ = output.write_all(text.as_bytes());
+    let _ = output.flush();
 }
 
 /// The debug line `prog: <DEBUG> text`, wrapped in the color only for a terminal and without NO_COLOR.
-fn debug_line(color: &str, text: &str, stream_is_terminal: bool, no_color: bool) -> String {
-    let line = format!("{}: <DEBUG> {}", program_name(), text);
+fn debug_line(color: &str, text: &str, stream_is_terminal: bool, no_color: bool, program: &str) -> String {
+    let line = format!("{program}: <DEBUG> {text}");
     if stream_is_terminal && !no_color && !color.is_empty() {
         return format!("{color}{line}{ANSI_RESET}");
     }
@@ -101,8 +116,11 @@ fn debug_line(color: &str, text: &str, stream_is_terminal: bool, no_color: bool)
 
 /// The base name of the program (filepath.Split(os.Args[0])).
 fn program_name() -> String {
-    let program = std::env::args().next().unwrap_or_default();
-    program.rsplit(['/', std::path::MAIN_SEPARATOR]).next().unwrap_or_default().to_string()
+    program_name_from(std::env::args().next().as_deref()).to_owned()
+}
+
+fn program_name_from(program: Option<&str>) -> &str {
+    program.unwrap_or_default().rsplit(['/', std::path::MAIN_SEPARATOR]).next().unwrap_or_default()
 }
 
 /// Sprintln - joins the operands like fmt.Sprintln (space separated, trailing newline).

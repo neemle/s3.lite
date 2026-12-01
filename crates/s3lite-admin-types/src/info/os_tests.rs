@@ -52,6 +52,28 @@ fn platform_families() {
 const MEMINFO: &str = "MemTotal:       1000 kB\nMemFree:         100 kB\nMemAvailable:    400 kB\nBuffers:          50 kB\nCached:          200 kB\nSReclaimable:     30 kB\nShmem:            20 kB\nSwapTotal:       500 kB\nSwapFree:        400 kB\nGarbage line\nBroken: x kB\n";
 
 #[test]
+fn meminfo_sample_parses_kibibytes_and_zero_values() {
+    let entries = parse_meminfo("MemTotal: 8192 kB\r\n MemFree :\t 512 kB\r\nSwapTotal: 0 kB\r\n");
+    assert_eq!(entries, HashMap::from([("MemTotal", 8_388_608), ("MemFree", 524_288), ("SwapTotal", 0)]));
+}
+
+#[test]
+fn meminfo_keeps_the_last_valid_measurement_and_skips_unreadable_lines() {
+    let entries = parse_meminfo(concat!(
+        "Cached: 10 kB\n",
+        "no key/value separator\n",
+        "SwapFree: unknown kB\n",
+        "Cached: 12 kB\n",
+        "Cached: not reported\n",
+        "Buffers: -1 kB\n",
+        "Shmem: 1 MB\n",
+        "SReclaimable: 2 kB\n",
+    ));
+    assert_eq!(entries, HashMap::from([("Cached", 12_288), ("SReclaimable", 2048)]));
+    assert!(parse_meminfo("").is_empty());
+}
+
+#[test]
 fn memory_info_from_proc_meminfo() {
     let fx = Fixture::new("meminfo");
     fx.write("/proc/meminfo", MEMINFO);
@@ -81,4 +103,18 @@ fn the_cgroup_limit_replaces_the_total_when_smaller() {
     let memory = block_on(get_mem_info(&(), "n"));
     assert!(!memory.node_common.error.is_empty());
     assert_eq!(memory.total, 0);
+}
+
+#[test]
+fn the_cgroup_v2_limit_takes_precedence_over_a_legacy_memory_file() {
+    let fixture = Fixture::new("hybrid-cgroup");
+    fixture.write("/proc/meminfo", MEMINFO)
+        .write("/sys/fs/cgroup/memory/memory.limit_in_bytes", "16384\n")
+        .write("/sys/fs/cgroup/memory.max", "524288\n");
+    assert_eq!(block_on(get_mem_info(&(), "node")).limit, 524_288);
+
+    fixture.write("/sys/fs/cgroup/memory.max", "max\n");
+    let unlimited = block_on(get_mem_info(&(), "node"));
+    assert_eq!(unlimited.limit, 1_024_000);
+    assert_eq!(unlimited.limit, unlimited.total);
 }

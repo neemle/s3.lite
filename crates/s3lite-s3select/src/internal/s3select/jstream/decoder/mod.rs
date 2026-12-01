@@ -12,6 +12,9 @@ mod any_value;
 mod string_state;
 mod constants;
 
+#[cfg(test)]
+mod stream_tests;
+
 pub use kv::KV;
 pub use kvs::KVS;
 pub(crate) use go_marshal::{document_kvs, go_marshal_string, go_marshal_value, kvs_from_map};

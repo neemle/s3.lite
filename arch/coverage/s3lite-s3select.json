@@ -3,20 +3,20 @@
  "crate": "s3lite-s3select",
  "gate": 100,
  "lines": {
-  "covered": 9039,
-  "total": 9039,
+  "covered": 9036,
+  "total": 9036,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 1321,
-  "total": 1321,
+  "covered": 1320,
+  "total": 1320,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 11777,
-  "total": 11777,
+  "covered": 11773,
+  "total": 11773,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -670,9 +670,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3select/src/internal/s3select/sql/statement.rs": {
-   "lines": [139, 139],
-   "functions": [21, 21],
-   "regions": [188, 188],
+   "lines": [136, 136],
+   "functions": [20, 20],
+   "regions": [184, 184],
    "branches": [36, 36]
   },
   "crates/s3lite-s3select/src/internal/s3select/sql/stringfuncs.rs": {
@@ -903,5 +903,5 @@
  "unwrap_expect": 27,
  "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-25"
+ "measured": "2026-11-29"
 }

@@ -242,10 +242,11 @@ pub(super) fn report_size_error(&self, bucket: &str, item: &ScannerItem, error: 
 
 pub(super) fn send_many_folders_event(&self, prefix_name: &str, total_folders: usize) {
         let svc = self.scanner.svc;
+        let (bucket_name, prefix) = path2_bucket_object_with_base_path(&self.scanner.root, prefix_name);
         send_event_to(svc.app, EventArgs {
             event_name: event::PREFIX_MANY_FOLDERS,
-            bucket_name: self.scanner.root.clone(),
-            object: ObjectInfo { name: prefix_name.to_string(), size: total_folders as i64, ..Default::default() },
+            bucket_name,
+            object: ObjectInfo { name: prefix, size: total_folders as i64, ..Default::default() },
             user_agent: "Scanner".to_string(),
             host: svc.node.srv_host(),
             ..Default::default()

@@ -188,3 +188,7 @@ pub(crate) fn json_float(f: f64) -> String {
     }
     format!("{f}")
 }
+
+
+#[cfg(test)]
+mod row_codec_tests;

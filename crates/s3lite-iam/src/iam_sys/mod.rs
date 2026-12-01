@@ -46,3 +46,30 @@ pub use s3lite_types::reloc::iam::IAMUserType;
 
 
 s3lite_service_core::impl_hub_any!(IAMSys);
+
+#[cfg(test)]
+mod identity_unit_tests;
+#[cfg(test)]
+mod delete_notify_tests;
+#[cfg(test)]
+#[path = "tests/support.rs"]
+pub(crate) mod test_support;
+#[cfg(test)]
+mod administration_tests;
+#[cfg(test)]
+mod cache_workflow_tests;
+#[cfg(test)]
+mod authorization_tests;
+#[cfg(test)]
+mod startup_tests;
+#[cfg(test)]
+mod directory_refresh_tests;
+#[cfg(test)]
+mod replication_workflow_tests;
+#[cfg(test)]
+mod ldap_policy_tests;
+#[cfg(test)]
+mod object_boot_tests;
+#[cfg(test)]
+#[path = "tests/object_layer.rs"]
+mod test_objects;

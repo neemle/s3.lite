@@ -16,6 +16,10 @@ pub(super) struct BlockPipeline {
     pub(super) next_block: MetacacheNextBlockFn,
 }
 
+#[cfg(test)]
+#[path = "block_pipeline_tests.rs"]
+mod tests;
+
 impl BlockPipeline {
 pub(super) async fn run(mut self, mut r#in: Receiver<MetaCacheEntry>, block_entries: usize) {
         let mut n: usize = 0;
@@ -23,11 +27,10 @@ pub(super) async fn run(mut self, mut r#in: Receiver<MetaCacheEntry>, block_entr
             if entry.name.is_empty() || self.stream_err.lock().unwrap().is_some() {
                 continue;
             }
+            n = self.cut_if_full(n, block_entries).await + 1;
             if self.current.first == "" {
                 self.current.first = entry.name.clone();
             }
-
-            n = self.cut_if_full(n, block_entries).await + 1;
 
             self.append(entry).await;
         }

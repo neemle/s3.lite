@@ -1,15 +1,15 @@
 //! The clock retention dates are compared with: the local clock, or the local clock corrected by the offset measured
 //! against an SNTP (RFC 4330) server.
-use anyhow::Context;
 use crate::pkg::env;
-use anyhow::anyhow;
 use crate::prelude::Result;
-use std::io;
-use std::time::{Duration, SystemTime};
+use anyhow::Context;
+use anyhow::anyhow;
 use s3lite_time::Timestamp;
+use std::io;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::LazyLock;
 use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime};
 
 /// Name of the environment variable that names the NTP server; unset means the local clock.
 pub(crate) const NTP_SERVER_ENV: &str = "S3LITE_NTP_SERVER";
@@ -30,6 +30,11 @@ static ENVIRONMENT_CLOCK: LazyLock<NtpClock> = LazyLock::new(|| NtpClock::new(&e
 /// but only used when we do not wish to rely on system
 /// time.
 pub fn utc_now_ntp() -> Result<Timestamp> {
+    #[cfg(test)]
+    if let Some(clock) = clock_failure_tests::CLOCK.get() {
+        return clock();
+    }
+
     ENVIRONMENT_CLOCK.now()
 }
 
@@ -41,11 +46,39 @@ pub struct NtpClock {
     timeout: Duration,
 }
 
+type ResolvedAddrs = <str as ToSocketAddrs>::Iter;
+type ReceivedDatagram = (usize, SocketAddr);
+
+struct SntpOps<'a, S> {
+    resolve: &'a dyn Fn(&str) -> io::Result<ResolvedAddrs>,
+    bind: &'a dyn Fn(&'static str) -> io::Result<S>,
+    set_read_timeout: fn(&S, Option<Duration>) -> io::Result<()>,
+    set_write_timeout: fn(&S, Option<Duration>) -> io::Result<()>,
+    send_to: fn(&S, &[u8], SocketAddr) -> io::Result<usize>,
+    recv_from: fn(&S, &mut [u8]) -> io::Result<ReceivedDatagram>,
+    system_now: &'a dyn Fn() -> SystemTime,
+    timestamp_now: fn() -> Timestamp,
+}
+
+const SYSTEM_SNTP_OPS: SntpOps<'_, UdpSocket> = SntpOps {
+    resolve: &str::to_socket_addrs,
+    bind: &UdpSocket::bind::<&'static str>,
+    set_read_timeout: UdpSocket::set_read_timeout,
+    set_write_timeout: UdpSocket::set_write_timeout,
+    send_to: UdpSocket::send_to::<SocketAddr>,
+    recv_from: UdpSocket::recv_from,
+    system_now: &SystemTime::now,
+    timestamp_now: Timestamp::now,
+};
+
 impl NtpClock {
     /// A clock for `server` (`host`, `host:port` or `[ipv6]:port`; the port defaults to 123); the empty name is the
     /// local clock.
     pub fn new(server: &str) -> NtpClock {
-        NtpClock { server: server.to_string(), timeout: Duration::from_secs(5) }
+        NtpClock {
+            server: server.to_string(),
+            timeout: Duration::from_secs(5),
+        }
     }
 
     /// The same clock with `timeout` as the limit of one exchange with the server.
@@ -55,85 +88,56 @@ impl NtpClock {
 
     /// The current time; fails when the server cannot be reached or answers nonsense.
     pub fn now(&self) -> Result<Timestamp> {
-        self.now_with(&Timestamp::now, &|| self.offset())
+        self.now_with(&SYSTEM_SNTP_OPS)
     }
 
-    fn now_with(
-        &self,
-        local_now: &dyn Fn() -> Timestamp,
-        offset: &dyn Fn() -> Result<chrono::Duration>,
-    ) -> Result<Timestamp> {
+    fn now_with<S>(&self, ops: &SntpOps<'_, S>) -> Result<Timestamp> {
         if self.server.is_empty() {
-            return Ok(local_now());
+            return Ok((ops.timestamp_now)());
         }
-        Ok(local_now() + offset()?)
+        Ok((ops.timestamp_now)() + self.offset(ops)?)
     }
 
     /// A UDP socket with the exchange timeout and the resolved address of the server.
-    fn connect(&self) -> Result<(UdpSocket, SocketAddr)> {
-        self.connect_with(
-            &<str as ToSocketAddrs>::to_socket_addrs,
-            &UdpSocket::bind::<SocketAddr>,
-            &UdpSocket::set_read_timeout,
-            &UdpSocket::set_write_timeout,
-        )
-    }
-
-    fn connect_with<S>(
-        &self,
-        resolve: &dyn Fn(&str) -> io::Result<std::vec::IntoIter<SocketAddr>>,
-        bind: &dyn Fn(SocketAddr) -> io::Result<S>,
-        read_timeout: &dyn Fn(&S, Option<Duration>) -> io::Result<()>,
-        write_timeout: &dyn Fn(&S, Option<Duration>) -> io::Result<()>,
-    ) -> Result<(S, SocketAddr)> {
+    fn connect<S>(&self, ops: &SntpOps<'_, S>) -> Result<(S, SocketAddr)> {
         let address = if self.server.starts_with('[') || self.server.matches(':').count() == 1 {
             self.server.clone()
         } else {
             format!("{}:123", self.server)
         };
-        let remote = resolve(&address)
-            .map_err(anyhow::Error::from)
-            .and_then(|mut addresses| addresses.next().context(format!("ntp: cannot resolve {}", self.server)))?;
-        let local = if remote.is_ipv4() { SocketAddr::from(([0; 4], 0)) } else { SocketAddr::from(([0; 8], 0)) };
-        let socket = bind(local).and_then(|socket| {
-            read_timeout(&socket, Some(self.timeout))
-                .and(write_timeout(&socket, Some(self.timeout)))
-                .map(|()| socket)
-        })?;
+        let remote = (ops.resolve)(&address)?
+            .next()
+            .context(format!("ntp: cannot resolve {}", self.server))?;
+        let socket = (ops.bind)(if remote.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
+        (ops.set_read_timeout)(&socket, Some(self.timeout))
+            .and((ops.set_write_timeout)(&socket, Some(self.timeout)))?;
         Ok((socket, remote))
     }
 
     /// One SNTP exchange; the server clock minus the local clock.
-    fn offset(&self) -> Result<chrono::Duration> {
-        self.offset_with(&|| self.connect(), &UdpSocket::send_to::<SocketAddr>, &UdpSocket::recv_from, &SystemTime::now)
-    }
-
-    fn offset_with<S>(
-        &self,
-        connect: &dyn Fn() -> Result<(S, SocketAddr)>,
-        send: &dyn Fn(&S, &[u8], SocketAddr) -> io::Result<usize>,
-        receive: &dyn Fn(&S, &mut [u8]) -> io::Result<(usize, SocketAddr)>,
-        clock: &dyn Fn() -> SystemTime,
-    ) -> Result<chrono::Duration> {
-        let (socket, remote) = connect()?;
+    fn offset<S>(&self, ops: &SntpOps<'_, S>) -> Result<chrono::Duration> {
+        let (socket, remote) = self.connect(ops)?;
         let mut request = [0u8; PACKET_LEN];
         request[0] = CLIENT_REQUEST_HEADER;
-        let sent = clock();
+        let sent = (ops.system_now)();
         request[40..PACKET_LEN].copy_from_slice(&ntp_timestamp(sent));
-        send(&socket, &request, remote)?;
+        (ops.send_to)(&socket, &request, remote)?;
         let mut response = [0u8; PACKET_LEN];
-        let (length, _) = receive(&socket, &mut response)?;
-        let received = clock();
+        let (length, _) = (ops.recv_from)(&socket, &mut response)?;
+        let received = (ops.system_now)();
         let mode = response[0] & 7;
         let stratum = response[1];
         if length < PACKET_LEN || (mode != 4 && mode != 5) || stratum == 0 {
             return Err(anyhow!("ntp: invalid response from {}", self.server));
         }
         let (sent, received) = (unix_nanos(sent), unix_nanos(received));
-        let (server_received, server_sent) = (from_ntp_timestamp(&response[32..40]), from_ntp_timestamp(&response[40..PACKET_LEN]));
+        let server_received = from_ntp_timestamp(&response[32..40]);
+        let server_sent = from_ntp_timestamp(&response[40..PACKET_LEN]);
         // offset = ((T2 - T1) + (T3 - T4)) / 2
         let offset = i128::midpoint(server_received - sent, server_sent - received);
-        Ok(chrono::Duration::nanoseconds(offset.clamp(i64::MIN.into(), i64::MAX.into()) as i64))
+        Ok(chrono::Duration::nanoseconds(
+            offset.clamp(i64::MIN.into(), i64::MAX.into()) as i64,
+        ))
     }
 }
 
@@ -158,6 +162,14 @@ fn from_ntp_timestamp(bytes: &[u8]) -> i128 {
 fn unix_nanos(time: SystemTime) -> i128 {
     time.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as i128
 }
+
+#[cfg(test)]
+#[path = "ntp_clock_unit_tests.rs"]
+mod strict_unit_tests;
+
+#[cfg(test)]
+#[path = "clock_failure_tests.rs"]
+mod clock_failure_tests;
 
 #[cfg(test)]
 #[path = "ntp_clock_tests.rs"]

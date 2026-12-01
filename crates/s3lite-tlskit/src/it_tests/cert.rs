@@ -20,6 +20,18 @@ fn a_chain_file_keeps_every_certificate_in_order() {
 }
 
 #[test]
+fn a_key_bundle_uses_the_first_private_key() {
+    let certificate = fixture("client.pem");
+    let mut keys = fixture("client.key");
+    let expected = TlsCertificate::from_pem(&certificate, &keys).unwrap().private_key.unwrap();
+    keys.push(b'\n');
+    keys.extend(fixture("valid.key"));
+
+    let loaded = TlsCertificate::from_pem(&certificate, &keys).unwrap().private_key.unwrap();
+    assert!(loaded.secret_der() == expected.secret_der());
+}
+
+#[test]
 fn missing_pem_parts_are_reported() {
     let error = TlsCertificate::from_pem(b"", &fixture("valid.key")).err().unwrap().to_string();
     assert!(error.contains("certificate PEM"), "{error}");

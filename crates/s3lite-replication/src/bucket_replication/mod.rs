@@ -10,6 +10,8 @@ mod pool_resync_tests;
 #[cfg(test)]
 #[path = "pool_mrf_tests.rs"]
 mod pool_mrf_tests;
+#[cfg(test)]
+mod target_workflow_tests;
 
 mod constants;
 mod replication_replicate;

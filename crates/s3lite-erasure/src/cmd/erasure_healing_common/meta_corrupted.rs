@@ -63,3 +63,6 @@ pub(super) async fn verify_inline_data(metadata: &FileInfo, meta_data: &[u8]) ->
     let verify_err = bitrot_verify(&mut reader, spec, &checksum_info.hash).await;
     conv_part_err_to_int(verify_err.as_ref().err())
 }
+
+#[cfg(test)]
+mod metadata_policy_tests;
