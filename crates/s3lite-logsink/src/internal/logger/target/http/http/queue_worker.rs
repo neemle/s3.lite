@@ -2,6 +2,7 @@
 use crate::internal::logger::target::http::http::{
     LOG_CH_BUFFERS, LOG_CH_LOCK, LogChan, Payload, Target, block_on,
 };
+use super::constants::STATUS_CLOSED;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
@@ -96,7 +97,13 @@ impl<'a> QueueWorker<'a> {
 
     // handOverPending hands what the worker still holds to the current global buffer, which a new target may have
     // replaced meanwhile; the main worker also drains the queue itself.
-    pub(super) fn hand_over_pending(self) {
+    pub(super) fn hand_over_pending(mut self) {
+        if self.target.status.load(Ordering::SeqCst) == STATUS_CLOSED
+            && self.target.migrate_target.lock().is_none()
+        {
+            self.flush_queued_on_shutdown();
+            return;
+        }
         let current: Option<LogChan> = {
             let _l = LOG_CH_LOCK.lock();
             LOG_CH_BUFFERS.lock().get(&self.name).cloned()
@@ -109,6 +116,27 @@ impl<'a> QueueWorker<'a> {
             while let Ok(entry) = self.log_rx.try_recv() {
                 let _ = current.0.send(entry);
             }
+        }
+    }
+
+    fn flush_queued_on_shutdown(&mut self) {
+        // The worker token interrupted the normal send. Give queued entries one final attempt.
+        let ctx = CancellationToken::new();
+        loop {
+            while self.main_worker && self.count < self.target.batch_size {
+                let Ok(entry) = self.global_buffer.1.try_recv().or_else(|_| self.log_rx.try_recv()) else {
+                    break;
+                };
+                self.accept(entry);
+            }
+            if self.count == 0 {
+                return;
+            }
+            if let Err(error) = self.send_batch(ctx.clone()) {
+                self.report_send_error(error);
+                return;
+            }
+            self.reset_batch();
         }
     }
 
@@ -161,16 +189,12 @@ impl<'a> QueueWorker<'a> {
         let mut retries: isize = 0;
         loop {
             self.maybe_spawn_worker();
-            let Err(error) = self.send_batch() else { return true };
+            let Err(error) = self.send_batch(self.ctx.clone()) else { return true };
             // errors.Is(err, context.Canceled)
             if self.ctx.is_cancelled() {
                 return false;
             }
-            self.target.log_once_if(
-                CancellationToken::new(),
-                anyhow!("unable to send audit/log entry(s) to '{}' err '{error}': {}", self.name, self.count),
-                &self.name,
-            );
+            self.report_send_error(error);
             std::thread::sleep(retry_intvl);
             if config.max_retry == 0 {
                 continue;
@@ -182,13 +206,21 @@ impl<'a> QueueWorker<'a> {
         }
     }
 
-    fn send_batch(&self) -> Result<()> {
+    fn report_send_error(&self, error: crate::prelude::Error) {
+        self.target.log_once_if(
+            CancellationToken::new(),
+            anyhow!("unable to send audit/log entry(s) to '{}' err '{error}': {}", self.name, self.count),
+            &self.name,
+        );
+    }
+
+    fn send_batch(&self, ctx: CancellationToken) -> Result<()> {
         if self.is_dir_queue {
             let state = self.target.store.read().clone().unwrap();
             return state.put_multiple(self.entries.clone()).map(|_| ());
         }
         let payload = Payload { bytes: &self.buf, count: self.count, content_type: &self.target.payload_type };
-        block_on(self.target.send(self.ctx.clone(), &payload, self.target.http_timeout))
+        block_on(self.target.send(ctx, &payload, self.target.http_timeout))
     }
 
     // If the channel reaches above half capacity the main worker spawns more workers. The workers spawned from

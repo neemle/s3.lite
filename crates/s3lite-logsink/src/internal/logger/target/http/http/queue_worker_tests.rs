@@ -1,10 +1,12 @@
 use super::super::{Config, LOG_CH_BUFFERS, LOG_CH_LOCK, create_or_adjust_global_buffer, new};
-use crate::domain::kernel::roundtrip::{ReqBody, RoundTripper, empty_body};
+use crate::domain::kernel::roundtrip::{HttpRequest, HttpResponse, ReqBody, RoundTripper, empty_body};
 use crate::pkg::net::parse_httpurl;
 use ::http::{Request, Response, StatusCode};
 use s3lite_ctx::Ctx;
-use serde_json::json;
+use parking_lot::Mutex;
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
@@ -57,6 +59,59 @@ impl RoundTripper for StalledDelivery {
         self.0.notify_one();
         std::future::pending().await
     }
+}
+
+#[derive(Default)]
+struct StalledFirstDelivery {
+    first_attempt: AtomicBool,
+    started: Notify,
+    delivered: Mutex<Vec<Value>>,
+}
+
+#[async_trait::async_trait]
+impl RoundTripper for StalledFirstDelivery {
+    async fn round_trip_streaming(&self, _request: Request<ReqBody>) -> anyhow::Result<Response<ReqBody>> {
+        unreachable!("the webhook sends a buffered request")
+    }
+
+    async fn round_trip(&self, request: HttpRequest) -> anyhow::Result<HttpResponse> {
+        if !self.first_attempt.swap(true, Ordering::SeqCst) {
+            self.started.notify_one();
+            return std::future::pending().await;
+        }
+        for entry in serde_json::Deserializer::from_slice(request.body()).into_iter::<Value>() {
+            self.delivered.lock().push(entry?);
+        }
+        Ok(Response::new(bytes::Bytes::new()))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shutting_down_a_memory_webhook_flushes_its_interrupted_and_queued_entries() {
+    let transport = Arc::new(StalledFirstDelivery::default());
+    let target = new(Config {
+        enabled: true,
+        name: "shutdown-memory-webhook".into(),
+        endpoint: Some(parse_httpurl("https://logs.example/archive").unwrap()),
+        queue_size: 2,
+        batch_size: 1,
+        transport: Some(transport.clone()),
+        http_timeout: Duration::from_secs(5),
+        ..Default::default()
+    }).unwrap();
+    let ctx = Ctx::background().child();
+    let _cancel_on_exit = ctx.to_token().drop_guard();
+    target.initialize(&ctx).await.unwrap();
+    let interrupted = json!({"message": "already in flight"});
+    let queued = json!({"message": "still in the queue"});
+    target.deliver_entry(ctx.to_token(), interrupted.clone()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), transport.started.notified()).await.unwrap();
+    target.deliver_entry(ctx.to_token(), queued.clone()).unwrap();
+
+    target.cancel();
+
+    assert_eq!(*transport.delivered.lock(), [interrupted, queued]);
+    assert_eq!(target.stats().queue_length, 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

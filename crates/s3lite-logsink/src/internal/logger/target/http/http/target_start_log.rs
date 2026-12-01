@@ -60,7 +60,9 @@ pub(super) fn log_once_if(&self, ctx: CancellationToken, err: Error, id: &str) {
     // Messages are queued in the disk if the store is enabled
     // If Cancel has been called the message is ignored.
     pub fn deliver_entry(&self, ctx: CancellationToken, entry: Value) -> Result<()> {
+        let log_ch = self.log_ch.read();
         if self.status.load(Ordering::SeqCst) == STATUS_CLOSED {
+            drop(log_ch);
             let mt = self.migrate_target.lock().clone();
             if let Some(mt) = mt {
                 return mt.deliver_entry(ctx, entry);
@@ -68,8 +70,7 @@ pub(super) fn log_once_if(&self, ctx: CancellationToken, err: Error, id: &str) {
             return Ok(());
         }
 
-        // the channel is gone once Cancel ran (an entry that raced it is dropped)
-        self.log_ch.read().as_ref().map_or(Ok(()), |(sender, _)| match sender.try_send(entry) {
+        log_ch.as_ref().map_or(Ok(()), |(sender, _)| match sender.try_send(entry) {
             // The worker counts accepted entries when it takes them from the queue.
             Ok(()) => Ok(()),
             Err(_) => {
@@ -85,11 +86,13 @@ pub(super) fn log_once_if(&self, ctx: CancellationToken, err: Error, id: &str) {
         })
     }
 
-// Cancel - cancels the target.
-    // All queued messages are flushed and the function returns afterwards.
-    // All messages sent to the target after this function has been called will be dropped.
+    // Cancel waits for workers to flush queued messages or hand them to the replacement.
+    // New messages go to the replacement if one was assigned.
     pub fn cancel(&self) {
-        self.status.store(STATUS_CLOSED, Ordering::SeqCst);
+        {
+            let _log_ch = self.log_ch.write();
+            self.status.store(STATUS_CLOSED, Ordering::SeqCst);
+        }
         if let Some(cancel) = self.store_ctx_cancel.lock().as_ref() {
             cancel.cancel();
         }
