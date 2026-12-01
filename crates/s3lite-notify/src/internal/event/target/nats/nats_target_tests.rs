@@ -198,6 +198,24 @@ fn synchronous_close_flushes_a_connection_opened_on_the_runtime() {
     assert_eq!(broker.0.lock().unwrap().flushes, 1);
 }
 
+#[tokio::test]
+async fn closing_a_nats_target_releases_the_connection_and_stops_delivery() {
+    for settings in [args(), jetstream_args()] {
+        let (target, broker) = connected_target(settings);
+        target.save(created_event()).unwrap();
+
+        target.close().unwrap();
+
+        assert_not_connected(target.send(created_event()).unwrap_err());
+        assert_not_connected(target.check_active().unwrap_err());
+        assert_not_connected(target.save(created_event()).unwrap_err());
+        target.close().unwrap();
+        let state = broker.0.lock().unwrap();
+        assert_eq!(state.deliveries.len(), 1);
+        assert_eq!(state.flushes, 1);
+    }
+}
+
 #[test]
 fn an_offline_target_dials_again_then_lets_the_sdk_reconnect() {
     let broker = Broker::default();

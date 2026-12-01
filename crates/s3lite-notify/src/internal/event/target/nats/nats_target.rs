@@ -75,19 +75,16 @@ impl NATSTarget {
         self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
-pub fn check_active(&self) -> Result<()> {
-        self.check_nats_conn().map_err(not_connected_if_no_servers).map(|connection| self.open_jet_stream(connection))
-    }
-
-// (Re)connects the NATS connection when it is gone and returns it. An existing connection that is not connected is an
-    // offline target.
-    fn check_nats_conn(&self) -> Result<Connection> {
+    pub fn check_active(&self) -> Result<()> {
         let mut nats_conn = self.nats_conn.lock().unwrap();
-        match nats_conn.as_ref() {
+        self.require_open()?;
+        let connection = match nats_conn.as_ref() {
             None => store_dialed(&mut nats_conn, self.dial()),
             Some(connection) if connection.state() == async_nats::connection::State::Connected => Ok(connection.clone()),
             Some(_) => Err(store::StoreError::NotConnected.into()),
-        }
+        }.map_err(not_connected_if_no_servers)?;
+        self.open_jet_stream(connection);
+        Ok(())
     }
 
 // target.natsConn.JetStream(), when JetStream is enabled.
@@ -107,8 +104,10 @@ pub fn check_active(&self) -> Result<()> {
 
 // send - sends an event to the Nats.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
+        self.require_open()?;
         let subject = self.args.subject.clone();
-        log_message(event_data).and_then(|(_, data)| match self.jstream.lock().unwrap().clone() {
+        let stream = self.jstream.lock().unwrap().clone();
+        log_message(event_data).and_then(|(_, data)| match stream {
             Some(jstream) => {
                 let ack = jstream.publish_event(subject, data.into())?;
                 nats_block(ack).map(|_acknowledged| ()).map_err(Error::from)
@@ -127,30 +126,41 @@ pub fn check_active(&self) -> Result<()> {
 
 // Close - closes underneath connections to NATS server.
     pub fn close(&self) -> Result<()> {
-        let _ = self.quit_ch.cancel(); // close(target.quitCh)
-        if let Some(nats_conn) = self.nats_conn.lock().unwrap().as_ref() {
-            flush_for_close(nats_conn); // natsConn.Close()
+        self.quit_ch.cancel();
+        let connection = self.nats_conn.lock().unwrap().take();
+        self.jstream.lock().unwrap().take();
+        if let Some(connection) = connection {
+            flush_for_close(&connection);
         }
 
         Ok(())
     }
 
-pub fn init(&self) -> Result<()> {
+    pub fn init(&self) -> Result<()> {
+        self.require_open()?;
         self.init_once.execute(|| self.init_nats())
     }
 
-pub(crate) fn init_nats(&self) -> Result<()> {
-        // the slot is locked for the dial only: the checks below lock it again
-        let dialed = store_dialed(&mut self.nats_conn.lock().unwrap(), self.dial())
-            .map_err(not_connected_if_no_servers);
-        dialed
+    fn require_open(&self) -> Result<()> {
+        if self.quit_ch.is_cancelled() {
+            return Err(store::StoreError::NotConnected.into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn init_nats(&self) -> Result<()> {
+        let dialed = {
+            let mut connection = self.nats_conn.lock().unwrap();
+            self.require_open()?;
+            store_dialed(&mut connection, self.dial())
+        };
+        dialed.map_err(not_connected_if_no_servers)
             .inspect_err(|error| {
                 if error.downcast_ref() != Some(&store::StoreError::NotConnected) {
                     (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[]);
                 }
             })
-            .map(|connection| self.open_jet_stream(connection))
-            .and_then(|()| self.check_active())
+            .and_then(|_connection| self.check_active())
     }
 }
 
