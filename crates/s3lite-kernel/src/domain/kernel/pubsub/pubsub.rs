@@ -12,6 +12,9 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::task_tracker::TaskTrackerToken;
 use tokio_util::task::TaskTracker;
 
+#[cfg(test)]
+mod tests;
+
 // defaultByteBuffer - the byte buffer source of a subscription that names none (`SubscribeJSONOpts::byteBuffer`).
 fn default_byte_buffer() -> Vec<u8> {
     Vec::with_capacity(4096)
@@ -80,7 +83,7 @@ impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'sta
         out.clear();
         out.extend_from_slice(buffer);
         tokio::select! {
-            _ = self.out.send(out) => true,
+            result = self.out.send(out) => result.is_ok(),
             _ = self.done.cancelled() => false,
         }
     }
