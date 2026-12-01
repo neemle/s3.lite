@@ -38,7 +38,7 @@ pub(super) fn read_reply(stream: &mut (impl Read + Write)) -> std::io::Result<Re
             continue;
         }
         return Ok(if frame_type == 1 {
-            Err(anyhow!("E_{}", String::from_utf8_lossy(&data)))
+            Err(anyhow!("{}", String::from_utf8_lossy(&data)))
         } else {
             Ok(())
         });

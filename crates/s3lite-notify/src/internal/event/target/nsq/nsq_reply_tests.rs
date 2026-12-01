@@ -16,7 +16,7 @@ fn nsq_response_reader_distinguishes_a_pub_acknowledgement_from_a_server_error()
     let error = read_reply(&mut Cursor::new(frame(1, b"E_BAD_TOPIC")))
         .unwrap()
         .unwrap_err();
-    assert!(error.to_string().contains("E_BAD_TOPIC"));
+    assert_eq!(error.to_string(), "E_BAD_TOPIC");
 }
 
 #[test]
