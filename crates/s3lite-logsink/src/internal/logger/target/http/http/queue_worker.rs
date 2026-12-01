@@ -230,7 +230,8 @@ impl<'a> QueueWorker<'a> {
         let target = self.target;
         // (the conditions are cheap and read together)
         let queue_is_busy = self.main_worker & (self.log_rx.len() > self.half_capacity());
-        let room_for_one_more = (target.workers.load(Ordering::SeqCst) < target.max_workers) & (target.last_started.lock().elapsed().as_millis() > 10);
+        let room_for_one_more = (target.tracker.len() < target.max_workers as usize)
+            & (target.last_started.lock().elapsed().as_millis() > 10);
         if queue_is_busy & room_for_one_more {
             *target.last_started.lock() = Instant::now();
             target.spawn_queue_processor(self.ctx.clone(), false);
@@ -261,3 +262,7 @@ impl<'a> QueueWorker<'a> {
 #[cfg(test)]
 #[path = "queue_worker_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "worker_limit_tests.rs"]
+mod worker_limit_tests;

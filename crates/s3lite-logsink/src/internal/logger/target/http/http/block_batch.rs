@@ -103,7 +103,6 @@ pub fn new(config: Config) -> Result<Arc<Target>> {
         total_messages: AtomicI64::new(0),
         failed_messages: AtomicI64::new(0),
         status: AtomicI32::new(STATUS_OFFLINE),
-        workers: AtomicI64::new(0),
         max_workers: max_workers_n,
         last_started: parking_lot::Mutex::new(Instant::now()),
         tracker: TaskTracker::new(),

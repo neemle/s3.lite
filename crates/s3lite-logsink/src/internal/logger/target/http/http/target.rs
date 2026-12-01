@@ -25,7 +25,6 @@ pub struct Target {
     pub(super) status: AtomicI32,
 
     // Worker control
-    pub(super) workers: AtomicI64,
     pub(super) max_workers: i64,
 
     // workerStartMu sync.Mutex

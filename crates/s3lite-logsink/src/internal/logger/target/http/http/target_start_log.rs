@@ -43,13 +43,9 @@ impl Target {
         worker: Option<(Receiver<Value>, TaskTrackerToken)>,
     ) {
         let Some((log_rx, _tracked)) = worker else { return };
-        self.workers.fetch_add(1, Ordering::SeqCst);
         let mut worker = QueueWorker::new(self, ctx, main_worker, log_rx);
         worker.run();
-        // defer func() { ... }()
         worker.hand_over_pending();
-
-        self.workers.fetch_add(-1, Ordering::SeqCst);
     }
 
 pub(super) fn log_once_if(&self, ctx: CancellationToken, err: Error, id: &str) {
