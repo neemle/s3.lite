@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use anyhow::Result;
 use parking_lot::RwLock;
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,11 +16,20 @@ use std::time::Duration;
 pub struct DnsCache {
     timeout: Duration,
     hosts: RwLock<HashMap<String, Vec<String>>>,
+    lookup: Box<NameLookup>,
 }
 
 impl DnsCache {
     pub fn new(timeout: Duration) -> DnsCache {
-        DnsCache { timeout, hosts: RwLock::new(HashMap::new()) }
+        Self::with_lookup(timeout, Box::new(system_lookup))
+    }
+
+    fn with_lookup(timeout: Duration, lookup: Box<NameLookup>) -> Self {
+        Self {
+            timeout,
+            hosts: RwLock::new(HashMap::new()),
+            lookup,
+        }
     }
 
     /// The (distinct) addresses of `host`, cached; a lookup takes at most the cache timeout.
@@ -33,7 +42,7 @@ impl DnsCache {
         if let Some(addrs) = self.hosts.read().get(host) {
             return Ok(addrs.clone());
         }
-        let addrs = resolve(host, timeout).await?;
+        let addrs = resolve(host, timeout, self.lookup.as_ref()).await?;
         self.hosts.write().insert(host.to_string(), addrs.clone());
         Ok(addrs)
     }
@@ -42,41 +51,38 @@ impl DnsCache {
     pub async fn refresh(&self) {
         let names: Vec<String> = self.hosts.read().keys().cloned().collect();
         for name in names {
-            if let Ok(addrs) = resolve(&name, self.timeout).await {
+            if let Ok(addrs) = resolve(&name, self.timeout, self.lookup.as_ref()).await {
                 self.hosts.write().insert(name, addrs);
             }
         }
     }
 }
 
-/// The system resolver (`getaddrinfo`) is a blocking call. Inside a tokio runtime it runs on the blocking pool (bounded
-/// by `timeout`); with no runtime at all (a library caller, a plain `#[test]`, `s3lite_rt::block_on` on a park executor)
-/// it runs on the calling thread, because there is no reactor to starve. `tokio::net::lookup_host` and
-/// `tokio::time::timeout` panic in that case ("no reactor running").
-async fn lookup_blocking(host: &str, timeout: Duration) -> Result<Vec<std::net::SocketAddr>> {
+fn system_lookup(host: &str) -> Lookup {
     use std::net::ToSocketAddrs;
     let owned = host.to_string();
-    run_lookup(timeout, Box::new(move || (owned.as_str(), 0u16).to_socket_addrs().map(std::iter::Iterator::collect::<Vec<_>>))).await
+    Box::new(move || (owned.as_str(), 0u16).to_socket_addrs().map(Iterator::collect))
 }
 
 /// A blocking name lookup.
-type Lookup = Box<dyn FnOnce() -> std::io::Result<Vec<std::net::SocketAddr>> + Send>;
+type Lookup = Box<dyn FnOnce() -> std::io::Result<Vec<SocketAddr>> + Send>;
+type NameLookup = dyn Fn(&str) -> Lookup + Send + Sync;
 
-/// Runs a blocking lookup as described at `lookup_blocking`; a lookup that is still running after `timeout` fails with
-/// the elapsed deadline (which `is_timeout_err` recognises).
-async fn run_lookup(timeout: Duration, lookup: Lookup) -> Result<Vec<std::net::SocketAddr>> {
+/// Inside Tokio the blocking resolver runs on the blocking pool with a deadline. Library callers
+/// without a Tokio reactor run it on the calling thread.
+async fn run_lookup(timeout: Duration, lookup: Lookup) -> Result<Vec<SocketAddr>> {
     match tokio::runtime::Handle::try_current() {
         Ok(runtime) => Ok(tokio::time::timeout(timeout, runtime.spawn_blocking(lookup)).await???),
         Err(_) => Ok(lookup()?),
     }
 }
 
-async fn resolve(host: &str, timeout: Duration) -> Result<Vec<String>> {
+async fn resolve(host: &str, timeout: Duration, lookup: &NameLookup) -> Result<Vec<String>> {
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Ok(vec![ip.to_string()]);
     }
     let mut seen = std::collections::HashSet::new();
-    let addresses = lookup_blocking(host, timeout).await?;
+    let addresses = run_lookup(timeout, lookup(host)).await?;
     Ok(addresses.into_iter().map(|address| address.ip().to_string()).filter(|ip| seen.insert(ip.clone())).collect())
 }
 
