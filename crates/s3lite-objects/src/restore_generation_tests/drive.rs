@@ -27,6 +27,7 @@ pub(crate) struct MetadataDrive {
     closes: AtomicUsize,
     endpoint: Option<Endpoint>,
     probe: Option<std::result::Result<DiskInfo, StorageError>>,
+    healing: Option<HealingTracker>,
     metrics_requests: Mutex<Vec<bool>>,
     scan_results: Mutex<HashMap<String, std::result::Result<DataUsageEntry, StorageError>>>,
     scanned: Mutex<Vec<(String, u32, bool)>>,
@@ -56,6 +57,7 @@ impl MetadataDrive {
             closes: AtomicUsize::new(0),
             endpoint: None,
             probe: None,
+            healing: None,
             metrics_requests: Mutex::new(Vec::new()),
             scan_results: Mutex::new(HashMap::new()),
             scanned: Mutex::new(Vec::new()),
@@ -69,8 +71,13 @@ impl MetadataDrive {
         self
     }
 
-    pub(super) fn with_probe(mut self, probe: std::result::Result<DiskInfo, StorageError>) -> Self {
+    pub(crate) fn with_probe(mut self, probe: std::result::Result<DiskInfo, StorageError>) -> Self {
         self.probe = Some(probe);
+        self
+    }
+
+    pub(crate) fn with_healing(mut self, tracker: HealingTracker) -> Self {
+        self.healing = Some(tracker);
         self
     }
 
@@ -214,7 +221,7 @@ impl StorageAPI for MetadataDrive {
     }
     fn healing(&self) -> Option<HealingTracker> {
         assert!(self.probe.is_some(), "unexpected healing inspection");
-        None
+        self.healing.clone()
     }
     fn get_disk_loc(&self) -> (isize, isize, isize) {
         panic!("unexpected drive location lookup")
