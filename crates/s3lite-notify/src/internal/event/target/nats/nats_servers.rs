@@ -35,7 +35,7 @@ pub(super) fn is_nats_err_no_servers(err: &Error) -> bool {
 
 #[cfg(feature = "nats")]
 pub(super) fn flush_for_close(connection: &Connection) {
-    let _ = nats_block(tokio::time::timeout(FLUSH_TIMEOUT, connection.flush_pending()));
+    let _ = nats_block(async { tokio::time::timeout(FLUSH_TIMEOUT, connection.flush_pending()).await });
 }
 
 // Keeps a freshly dialed connection in its slot and returns it; a failed dial empties the slot and returns the error.
