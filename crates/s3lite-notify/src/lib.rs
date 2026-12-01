@@ -63,6 +63,3 @@
 pub mod internal;
 pub mod pkg;
 mod prelude;
-
-#[cfg(test)]
-mod it_tests;

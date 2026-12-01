@@ -137,15 +137,15 @@ fn the_committer_stores_pending_items_every_timeout_and_reports_failures() {
 }
 
 #[test]
-fn a_full_batch_whose_store_fails_hands_its_items_to_the_store_anyway() {
+fn a_full_batch_retains_its_entries_when_the_disk_write_fails() {
     let missing = Dir::new();
     let broken: Arc<dyn Store<Item>> = Arc::new(new_queue_store::<Item>(missing.path(), 10, ".test"));
     let batch = new_batch::<Item>(BatchConfig { limit: 2, store: Some(broken), commit_timeout: Duration::from_hours(1), log: None });
     batch.add_entry("a".into()).unwrap();
     batch.add_entry("b".into()).unwrap();
     assert!(batch.add_entry("c".into()).is_err());
-    assert_eq!(batch.length(), 0, "the failed commit took the items out of the batch");
-    batch.close().unwrap();
+    assert_eq!(batch.length(), 2, "a failed commit must retain previously accepted entries");
+    assert!(batch.close().is_err());
 }
 
 #[test]

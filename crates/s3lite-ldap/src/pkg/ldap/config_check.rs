@@ -1,9 +1,10 @@
 use crate::pkg::go_ldap as goldap;
-use crate::pkg::ldap::constants::{ATTR_DELIMITER, CONFIG_OK, CONNECTION_PARAM_MISCONFIGURED, CONNECTIVITY_ERROR, CONNECT_SUGGESTION, DN_DELIMITER, GROUP_SEARCH_PARAMS_MISCONFIGURED, LOOKUP_BIND_ERROR, USER_SEARCH_PARAMS_MISCONFIGURED};
-use crate::pkg::ldap::dn_search::{failure, lookup_bind_failure, parse_base_d_ns, split_and_trim};
+use crate::pkg::ldap::constants::{ATTR_DELIMITER, CONFIG_OK, CONNECTION_PARAM_MISCONFIGURED, CONNECTIVITY_ERROR, CONNECT_SUGGESTION, GROUP_SEARCH_PARAMS_MISCONFIGURED, LOOKUP_BIND_ERROR, USER_SEARCH_PARAMS_MISCONFIGURED};
+use crate::pkg::ldap::dn_search::{failure, lookup_bind_failure, parse_base_d_ns, split_and_trim, split_base_dn_list};
 use crate::pkg::ldap::validate_dn::{check_for_dn_overlaps, compile_filter_expression, validate_attributes};
 use crate::pkg::ldap::Validation;
 use crate::pkg::ldap::Config;
+use super::config::{DirectoryIo, SystemDirectoryIo};
 
 impl Config {
 /// Validate validates the LDAP configuration. It can be called with any subset of configuration parameters
@@ -12,13 +13,13 @@ impl Config {
     /// This function updates the UserDNSearchBaseDistNames and GroupSearchBaseDistNames fields of the Config -
     /// however this an idempotent operation.
     pub fn ensure_valid(&mut self) -> Validation {
-        self.validate(false)
+        self.validate(false, &SystemDirectoryIo)
     }
 
 /// ValidateOffline validates the LDAP configuration without connecting to the LDAP server. It is used to
     /// validate the configuration when the server is not reachable.
     pub fn validate_offline(&mut self) -> Validation {
-        self.validate(true)
+        self.validate(true, &SystemDirectoryIo)
     }
 
 // checkConnectionParams - the address and the SRV record name must be usable.
@@ -37,7 +38,7 @@ impl Config {
         None
     }
 
-pub(super) fn validate(&mut self, offline: bool) -> Validation {
+pub(super) fn validate(&mut self, offline: bool, io: &dyn DirectoryIo) -> Validation {
         if !self.enabled {
             return Validation { result: CONFIG_OK, detail: "Config is not enabled".to_string(), ..Default::default() };
         }
@@ -47,7 +48,7 @@ pub(super) fn validate(&mut self, offline: bool) -> Validation {
 
         let mut connection: Option<goldap::Conn> = None;
         if !offline {
-            match self.open_connection() {
+            match self.open_connection_with(io) {
                 Ok(established) => connection = Some(established),
                 Err(error) => {
                     let detail = format!("Could not connect to LDAP server: {}", error);
@@ -77,10 +78,9 @@ pub(super) fn validate_with_conn(&mut self, offline: bool, mut connection: Optio
         if let Some(failure) = self.check_user_search(offline, connection.as_deref_mut()) {
             return failure;
         }
-        // If group lookup is not configured, it's ok.
-        if (self.group_search_base_dist_name != "" || self.group_search_filter != "")
-            && let Some(failure) = self.check_group_search(offline, connection)
-        {
+        if self.group_search_base_dist_name.is_empty() && self.group_search_filter.is_empty() {
+            self.group_search_base_dist_names.clear();
+        } else if let Some(failure) = self.check_group_search(offline, connection) {
             return failure;
         }
 
@@ -92,7 +92,7 @@ pub(super) fn check_user_search(&mut self, offline: bool, connection: Option<&mu
     }
 
 pub(super) fn check_user_base_d_ns(&mut self, offline: bool, connection: Option<&mut goldap::Conn>) -> Option<Validation> {
-        let user_base_dn_list = split_and_trim(&self.user_dn_search_base_dist_name, DN_DELIMITER);
+        let user_base_dn_list = split_base_dn_list(&self.user_dn_search_base_dist_name);
         match parse_base_d_ns(offline, connection, &user_base_dn_list) {
             Ok(names) => self.user_dn_search_base_dist_names = names,
             Err(error) => {
@@ -113,11 +113,11 @@ pub(super) fn check_user_base_d_ns(&mut self, offline: bool, connection: Option<
         }
 
         // Validate that BaseDNs represent non-overlapping subtrees.
-        let (ancestor, descendant) = check_for_dn_overlaps(&self.user_dn_search_base_dist_names);
-        if ancestor != "" {
+        if let Some(overlap) = check_for_dn_overlaps(&self.user_dn_search_base_dist_names) {
+            self.user_dn_search_base_dist_names.clear();
             return Some(Validation::of(
                 USER_SEARCH_PARAMS_MISCONFIGURED,
-                format!("User Search Base DN `{}` is an ancestor of `{}`", ancestor, descendant),
+                format!("User Search Base DN {overlap}"),
                 "No two base DNs may overlap - please remove one of them",
             ));
         }
@@ -128,6 +128,7 @@ pub(super) fn check_user_attributes(&mut self) -> Option<Validation> {
         let user_dn_attributes = split_and_trim(&self.user_dn_attributes, ATTR_DELIMITER);
         // Check that the attributes are valid.
         if let Err(error) = validate_attributes(&user_dn_attributes) {
+            self.user_dn_attributes_list.clear();
             return Some(Validation::of(
                 USER_SEARCH_PARAMS_MISCONFIGURED,
                 format!("UserDN attributes `{}` are invalid: {}", self.user_dn_attributes, error),
@@ -176,7 +177,7 @@ pub(super) fn check_user_filter(&self) -> Option<Validation> {
     }
 
 pub(super) fn check_group_base_d_ns(&mut self, offline: bool, connection: Option<&mut goldap::Conn>) -> Option<Validation> {
-        let group_base_dn_list = split_and_trim(&self.group_search_base_dist_name, DN_DELIMITER);
+        let group_base_dn_list = split_base_dn_list(&self.group_search_base_dist_name);
         match parse_base_d_ns(offline, connection, &group_base_dn_list) {
             Ok(names) => self.group_search_base_dist_names = names,
             Err(error) => {
@@ -197,11 +198,11 @@ pub(super) fn check_group_base_d_ns(&mut self, offline: bool, connection: Option
         }
 
         // Validate that BaseDNs represent non-overlapping subtrees.
-        let (ancestor, descendant) = check_for_dn_overlaps(&self.group_search_base_dist_names);
-        if ancestor != "" {
+        if let Some(overlap) = check_for_dn_overlaps(&self.group_search_base_dist_names) {
+            self.group_search_base_dist_names.clear();
             return Some(Validation::of(
                 GROUP_SEARCH_PARAMS_MISCONFIGURED,
-                format!("Group Search Base DN `{}` is an ancestor of `{}`", ancestor, descendant),
+                format!("Group Search Base DN {overlap}"),
                 "No two base DNs may overlap - please remove one of them",
             ));
         }

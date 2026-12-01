@@ -7,3 +7,6 @@ mod queuestore;
 pub use queuestore::*;
 mod store;
 pub use store::*;
+
+#[cfg(test)]
+mod replay_batch_tests;

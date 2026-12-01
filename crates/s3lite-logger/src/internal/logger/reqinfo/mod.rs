@@ -18,3 +18,7 @@ pub use req_info_locks_tags::ReqInfo;
 pub use request_origin::RequestOrigin;
 pub use req_info_ptr::ReqInfoPtr;
 pub use s3lite_ctx::Ctx;
+
+#[cfg(test)]
+#[path = "req_info_tests.rs"]
+mod tests;

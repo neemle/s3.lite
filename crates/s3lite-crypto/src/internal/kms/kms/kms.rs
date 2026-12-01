@@ -173,3 +173,7 @@ pub(crate) fn update_metrics(&self, err: Option<&anyhow::Error>, latency: Durati
         k.req_err.fetch_add(1, Ordering::SeqCst);
     }
 }
+
+#[cfg(test)]
+#[path = "kms_tests.rs"]
+mod kms_tests;

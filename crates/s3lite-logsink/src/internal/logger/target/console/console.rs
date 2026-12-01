@@ -133,3 +133,7 @@ fn format_api_args(args: &log::Args) -> String {
 pub fn new(w: Box<dyn Write + Send>) -> Box<Target> {
     Box::new(Target { output: parking_lot::Mutex::new(w) })
 }
+
+#[cfg(test)]
+#[path = "console_tests.rs"]
+mod tests;

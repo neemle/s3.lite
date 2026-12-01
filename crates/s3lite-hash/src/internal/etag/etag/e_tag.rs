@@ -129,3 +129,7 @@ impl ETag {
         ETag(self.0[self.0.len() - 16..].to_vec())
     }
 }
+
+#[cfg(test)]
+#[path = "e_tag_tests.rs"]
+mod e_tag_tests;

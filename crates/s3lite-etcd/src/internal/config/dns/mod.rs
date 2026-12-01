@@ -11,3 +11,6 @@ mod store;
 pub use store::*;
 mod types;
 pub use types::*;
+
+#[cfg(test)]
+mod core_dns_tests;

@@ -8,6 +8,7 @@ mod constants;
 mod config_tls;
 mod config_sasl;
 mod config;
+mod producer;
 mod target;
 mod target_init_send;
 mod entry_value;
@@ -20,4 +21,8 @@ pub use config_sasl::ConfigSASL;
 pub use config::Config;
 pub use target::Target;
 pub use entry_value::new;
+
+#[cfg(test)]
+#[path = "cancel_tests.rs"]
+mod cancel_tests;
 

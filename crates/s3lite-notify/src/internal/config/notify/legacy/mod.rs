@@ -6,6 +6,10 @@ mod notify_kvs;
 mod notify_kvs_brokers;
 mod legacy_database_target_error;
 
+#[cfg(test)]
+#[path = "legacy_notify_tests.rs"]
+mod tests;
+
 pub use notify_kvs::{
     set_notify_amqp, set_notify_es, set_notify_kafka, set_notify_postgres, set_notify_redis,
     set_notify_webhook,

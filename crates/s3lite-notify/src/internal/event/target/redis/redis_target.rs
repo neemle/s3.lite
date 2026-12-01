@@ -1,19 +1,21 @@
 use s3lite_ctx::Ctx;
 use crate::internal::event::target::format::{EventFormat, json_bytes};
 use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_refused};
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::redis::RedisArgs;
 use crate::internal::event::target::redis::RedisAccessEvent;
-#[cfg(feature = "redis")]
-use crate::internal::event::target::redis::RedisConn;
 #[cfg(feature = "redis")]
 use crate::internal::event::target::redis::RedisPool;
 #[cfg(feature = "redis")]
 use crate::internal::event::target::redis::redis_target_queue::ping_redis;
 #[cfg(feature = "redis")]
 use crate::internal::event::target::redis::redis_records::RedisRecords;
+
+#[cfg(all(test, feature = "redis"))]
+#[path = "redis_target_tests.rs"]
+mod tests;
 
 // RedisTarget - Redis target.
 #[cfg(feature = "redis")]
@@ -50,9 +52,13 @@ impl RedisTarget {
         self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
-pub fn check_active(&self) -> Result<()> {
+    pub fn check_active(&self) -> Result<()> {
         // defer conn.Close() -> Drop
-        self.pool.get_value().and_then(|mut connection| ping_redis(&mut connection).map_err(not_connected_if_refused).map(|()| self.pool.put(connection)))
+        self.pool.get_value().and_then(|mut connection| {
+            ping_redis(&mut connection)?;
+            self.pool.put(connection);
+            Ok(())
+        }).map_err(not_connected_if_refused)
     }
 
 // Save - saves the events to the store if questore is configured, which will be replayed when the redis connection is active.
@@ -66,35 +72,46 @@ pub fn check_active(&self) -> Result<()> {
 // send - sends an event to the redis.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
         self.pool.get_value().and_then(|mut connection| {
-            EventFormat::parse(&self.args.format).and_then(|format| match format {
-                EventFormat::Namespace => self.send_namespace(&mut connection, &event_data),
-                EventFormat::Access => ::redis::cmd("RPUSH")
-                    .arg(&self.args.key)
-                    .arg(json_bytes(&vec![RedisAccessEvent { event: vec![event_data.clone()], event_time: event_data.event_time }]))
-                    .query::<()>(&mut connection)
-                    .map_err(Error::from),
-            })
-            .map(|()| self.pool.put(connection))
-        })
+            self.event_command(event_data)?.query::<()>(&mut connection)?;
+            self.pool.put(connection);
+            Ok(())
+        }).map_err(not_connected_if_refused)
     }
 
-// The namespace format: a hash of the objects, the removal of an object deletes its field.
-    fn send_namespace(&self, connection: &mut RedisConn, event_data: &event::Event) -> Result<()> {
-        crate::pkg::url::query_unescape(&event_data.s3.object.key).and_then(|object_name| {
-            let key = format!("{}{}{}", event_data.s3.bucket.name, "/", object_name);
-            if event_data.event_name == event::OBJECT_REMOVED_DELETE {
-                return ::redis::cmd("HDEL").arg(&self.args.key).arg(&key).query::<()>(connection).map_err(Error::from);
+    fn event_command(&self, event_data: event::Event) -> Result<::redis::Cmd> {
+        match EventFormat::parse(&self.args.format)? {
+            EventFormat::Namespace => self.namespace_command(event_data),
+            EventFormat::Access => {
+                let entry = RedisAccessEvent {
+                    event_time: event_data.event_time.clone(),
+                    event: vec![event_data],
+                };
+                let mut command = ::redis::cmd("RPUSH");
+                command.arg(&self.args.key).arg(json_bytes(&[entry]));
+                Ok(command)
             }
-            let data = json_bytes(&RedisRecords { records: vec![event_data.clone()] });
-            ::redis::cmd("HSET").arg(&self.args.key).arg(&key).arg(data).query::<()>(connection).map_err(Error::from)
-        })
+        }
+    }
+
+    // The namespace format stores one hash field per object.
+    fn namespace_command(&self, event_data: event::Event) -> Result<::redis::Cmd> {
+        let object = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
+        let key = format!("{}/{object}", event_data.s3.bucket.name);
+        if event_data.event_name == event::OBJECT_REMOVED_DELETE {
+            let mut command = ::redis::cmd("HDEL");
+            command.arg(&self.args.key).arg(&key);
+            return Ok(command);
+        }
+        let mut command = ::redis::cmd("HSET");
+        command.arg(&self.args.key).arg(&key).arg(json_bytes(&RedisRecords { records: vec![event_data] }));
+        Ok(command)
     }
 
 // SendFromStore - reads an event from store and sends it to redis.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         self.init()
             .and_then(|()| self.check_active())
-            .and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data).map_err(not_connected_if_refused)))
+            .and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data)))
     }
 
 // Close - releases the resources used by the pool.
@@ -116,6 +133,7 @@ pub(crate) fn init_redis(&self) -> Result<()> {
                     .and_then(|()| self.args.validate_format(&mut connection).inspect_err(|error| (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[])))
             })
             .and_then(|()| self.check_active())
+            .map_err(not_connected_if_refused)
     }
 }
 

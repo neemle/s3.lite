@@ -89,3 +89,7 @@ pub fn expand_endpoints(text: &str) -> Result<Vec<String>> {
     }
     Ok(endpoints)
 }
+
+#[cfg(test)]
+#[path = "kes_complete_tests.rs"]
+mod kes_complete_tests;

@@ -1,11 +1,48 @@
 use anyhow::Result;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
+use std::time::Duration;
 use crate::pkg::ldap::dns_srv::SRV;
 use crate::pkg::ldap::dns_srv::DNSError;
 use crate::pkg::ldap::dns_srv::DnsConf;
 use crate::pkg::ldap::dns_srv::name_domain::{is_domain_name, read_name, sort_by_priority_weight};
 use crate::pkg::ldap::dns_srv::reply::Reply;
+
+trait DnsTransport {
+    fn udp(&self, address: &SocketAddr, timeout: Duration, query: &[u8]) -> std::io::Result<Vec<u8>>;
+    fn tcp(&self, address: &SocketAddr, timeout: Duration, query: &[u8]) -> std::io::Result<Vec<u8>>;
+}
+
+struct UdpOperations<S> {
+    bind: fn(SocketAddr) -> std::io::Result<S>,
+    set_read_timeout: fn(&S, Option<Duration>) -> std::io::Result<()>,
+    connect: fn(&S, SocketAddr) -> std::io::Result<()>,
+    send: fn(&S, &[u8]) -> std::io::Result<usize>,
+    receive: fn(&S, &mut [u8]) -> std::io::Result<usize>,
+}
+
+const UDP_OPERATIONS: UdpOperations<UdpSocket> = UdpOperations {
+    bind: UdpSocket::bind,
+    set_read_timeout: UdpSocket::set_read_timeout,
+    connect: UdpSocket::connect,
+    send: UdpSocket::send,
+    receive: UdpSocket::recv,
+};
+
+struct TcpOperations<S> {
+    connect: fn(&SocketAddr, Duration) -> std::io::Result<S>,
+    set_read_timeout: fn(&S, Option<Duration>) -> std::io::Result<()>,
+}
+
+const TCP_OPERATIONS: TcpOperations<TcpStream> = TcpOperations {
+    connect: TcpStream::connect_timeout,
+    set_read_timeout: TcpStream::set_read_timeout,
+};
+
+struct SocketTransport<U, T> {
+    udp: UdpOperations<U>,
+    tcp: TcpOperations<T>,
+}
 
 // defaultSearch - the search list when resolv.conf has none: the domain part of the host name
 pub(super) fn default_search(hostname: &str) -> Vec<String> {
@@ -47,8 +84,13 @@ pub(crate) fn lookup_srv(service: &str, proto: &str, name: &str) -> Result<(Stri
 
 /// LookupSRVWith - LookupSRV with an explicit resolver configuration.
 pub fn lookup_srv_with(conf: &DnsConf, service: &str, proto: &str, name: &str) -> Result<(String, Vec<SRV>)> {
+    let transport = SocketTransport { udp: UDP_OPERATIONS, tcp: TCP_OPERATIONS };
+    lookup_srv_with_transport(conf, service, proto, name, &transport)
+}
+
+fn lookup_srv_with_transport(conf: &DnsConf, service: &str, proto: &str, name: &str, transport: &dyn DnsTransport) -> Result<(String, Vec<SRV>)> {
     let target = if service.is_empty() && proto.is_empty() { name.to_string() } else { format!("_{}._{}.{}", service, proto, name) };
-    let (cname, mut addrs) = lookup(conf, &target)?;
+    let (cname, mut addrs) = lookup(conf, &target, transport)?;
     sort_by_priority_weight(&mut addrs);
     if !is_domain_name(&cname) {
         return Err(DNSError { err: "SRV header name is invalid".into(), name: name.to_string(), server: String::new() }.into());
@@ -62,11 +104,11 @@ pub fn lookup_srv_with(conf: &DnsConf, service: &str, proto: &str, name: &str) -
 }
 
 // lookup - tries every candidate name against the servers, returns the first answer with SRV records.
-fn lookup(conf: &DnsConf, target: &str) -> Result<(String, Vec<SRV>)> {
+fn lookup(conf: &DnsConf, target: &str, transport: &dyn DnsTransport) -> Result<(String, Vec<SRV>)> {
     let mut last = DNSError { err: "no such host".into(), name: target.to_string(), server: String::new() };
     for fqdn in conf.name_list(target) {
         for _attempt in 0..conf.attempts {
-            match try_servers(conf, &fqdn, target) {
+            match try_servers(conf, &fqdn, target, transport) {
                 Ok(Some(found)) => return Ok(found),
                 Ok(None) => {}
                 Err(error) => last = error,
@@ -77,11 +119,11 @@ fn lookup(conf: &DnsConf, target: &str) -> Result<(String, Vec<SRV>)> {
 }
 
 // tryServers - one attempt: the servers in order until one answers; the last failure is reported as a DNSError
-fn try_servers(conf: &DnsConf, fqdn: &str, target: &str) -> std::result::Result<Option<(String, Vec<SRV>)>, DNSError> {
+fn try_servers(conf: &DnsConf, fqdn: &str, target: &str, transport: &dyn DnsTransport) -> std::result::Result<Option<(String, Vec<SRV>)>, DNSError> {
     let mut last = None;
     for server in &conf.servers {
         let fail = |why: &str| DNSError { err: why.to_string(), name: target.to_string(), server: server.clone() };
-        match exchange(conf, server, fqdn) {
+        match exchange(conf, server, fqdn, transport) {
             Ok(Reply::Answers(cname, addrs)) => return Ok(Some((cname, addrs))),
             Ok(Reply::NoSuchHost) => return Err(fail("no such host")),
             Ok(Reply::Misbehaving) => last = Some(fail("server misbehaving")),
@@ -91,13 +133,13 @@ fn try_servers(conf: &DnsConf, fqdn: &str, target: &str) -> std::result::Result<
     last.map_or(Ok(None), Err)
 }
 
-fn exchange(conf: &DnsConf, server: &str, fqdn: &str) -> std::result::Result<Reply, String> {
+fn exchange(conf: &DnsConf, server: &str, fqdn: &str, transport: &dyn DnsTransport) -> std::result::Result<Reply, String> {
     let id: u16 = rand::random();
     let query = build_query(id, fqdn)?;
     let address = server_address(server).map_err(|error| io_message(&error, server))?;
-    let mut response = udp_exchange(conf, &address, &query).map_err(|error| io_message(&error, server))?;
+    let mut response = transport.udp(&address, conf.timeout, &query).map_err(|error| io_message(&error, server))?;
     if response.len() >= 4 && response[2] & 0x02 != 0 {
-        response = tcp_exchange(conf, &address, &query).map_err(|error| io_message(&error, server))?;
+        response = transport.tcp(&address, conf.timeout, &query).map_err(|error| io_message(&error, server))?;
     }
     parse_reply(id, &response)
 }
@@ -128,32 +170,39 @@ pub(crate) fn wildcard_for(address: &SocketAddr) -> SocketAddr {
     SocketAddr::new(wildcards[usize::from(address.is_ipv6())], 0)
 }
 
-// Each step hands the socket to the next one and an error ends the chain: the steps cannot be told apart by a caller anyway.
-fn udp_exchange(conf: &DnsConf, address: &SocketAddr, query: &[u8]) -> std::io::Result<Vec<u8>> {
-    UdpSocket::bind(wildcard_for(address))
-        .and_then(|sock| sock.set_read_timeout(Some(conf.timeout)).map(|()| sock))
-        .and_then(|sock| sock.connect(address).map(|()| sock))
-        .and_then(|sock| sock.send(query).map(|_| sock))
-        .and_then(|sock| {
-            let mut buffer = vec![0u8; 65535];
-            sock.recv(&mut buffer).map(|received| {
-                buffer.truncate(received);
-                buffer
-            })
-        })
+impl<U, T: Read + Write> DnsTransport for SocketTransport<U, T> {
+    fn udp(&self, address: &SocketAddr, timeout: Duration, query: &[u8]) -> std::io::Result<Vec<u8>> {
+        let socket = (self.udp.bind)(wildcard_for(address))?;
+        (self.udp.set_read_timeout)(&socket, Some(timeout))?;
+        (self.udp.connect)(&socket, *address)?;
+        (self.udp.send)(&socket, query)?;
+        receive_udp_reply(|buffer| (self.udp.receive)(&socket, buffer))
+    }
+
+    fn tcp(&self, address: &SocketAddr, timeout: Duration, query: &[u8]) -> std::io::Result<Vec<u8>> {
+        let mut stream = (self.tcp.connect)(address, timeout)?;
+        // The connect timeout also applies to reading the reply.
+        let _ = (self.tcp.set_read_timeout)(&stream, Some(timeout));
+        exchange_tcp_query(&mut stream, query)
+    }
 }
 
-fn tcp_exchange(conf: &DnsConf, address: &SocketAddr, query: &[u8]) -> std::io::Result<Vec<u8>> {
-    let mut stream = TcpStream::connect_timeout(address, conf.timeout)?;
-    // connect_timeout refused a zero timeout already, so the read timeout of the same value is accepted
-    let _ = stream.set_read_timeout(Some(conf.timeout));
+fn receive_udp_reply(receive: impl FnOnce(&mut [u8]) -> std::io::Result<usize>) -> std::io::Result<Vec<u8>> {
+    let mut buffer = vec![0u8; 65535];
+    let received = receive(&mut buffer)?;
+    buffer.truncate(received);
+    Ok(buffer)
+}
+
+fn exchange_tcp_query(stream: &mut (impl Read + Write), query: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut message = (query.len() as u16).to_be_bytes().to_vec();
     message.extend_from_slice(query);
-    stream.write_all(&message).and_then(|()| read_length_prefixed(&mut stream))
+    stream.write_all(&message)?;
+    read_length_prefixed(stream)
 }
 
 // One DNS message of a TCP stream: two bytes of length, then the message.
-fn read_length_prefixed(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
+fn read_length_prefixed(stream: &mut dyn Read) -> std::io::Result<Vec<u8>> {
     let mut length_prefix = [0u8; 2];
     stream.read_exact(&mut length_prefix).and_then(|()| {
         let mut buffer = vec![0u8; u16::from_be_bytes(length_prefix) as usize];
@@ -234,3 +283,7 @@ pub(crate) fn skip_name(message: &[u8], mut pos: usize) -> std::result::Result<u
         pos += 1 + length;
     }
 }
+
+#[cfg(test)]
+#[path = "dns_lookup_tests.rs"]
+mod tests;

@@ -92,9 +92,10 @@ impl Writer {
 
         // Go closes the file right away, so bytes the listener has read but not written yet were lost. The listener
         // ends on its own once it reads the end of the closed pipe: wait for it.
-        let listener = self.listener.lock().take();
-        if let Some(listener) = listener {
-            let _ = listener.join();
+        // Hold this lock until the file is closed so a concurrent close also waits for the listener.
+        let mut listener = self.listener.lock();
+        if let Some(thread) = listener.take() {
+            let _ = thread.join();
         }
 
         self.close_current_file()
@@ -173,12 +174,10 @@ impl Writer {
     }
 
     fn rotate(&self) -> Result<()> {
-        self.close_current_file()?;
-
-        // This function is a no-op if opts.Compress is false
-        // writes an error in JSON form to stderr, if we cannot
-        // compress.
-        if let Err(error) = self.compress() {
+        // A failed rotation can leave no open file. Still try to open the next one.
+        if self.close_current_file().is_ok()
+            && let Err(error) = self.compress()
+        {
             report_error(format!("unable to compress log file {}: {error}, ignoring and moving on", self.current_name()));
         }
 
@@ -190,10 +189,14 @@ impl Writer {
 
 // Writes `<path>.gz` (synced to disk) with the compressed content of `path`, then removes `path`.
 fn gzip_and_remove(path: &str) -> std::io::Result<()> {
+    gzip_and_remove_with(path, std::fs::File::sync_all)
+}
+
+fn gzip_and_remove_with(path: &str, sync: fn(&std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
     let mut reader = std::fs::File::open(path)?;
     let mut encoder = flate2::write::GzEncoder::new(std::fs::File::create(path.to_string() + ".gz")?, flate2::Compression::default());
     // Persist to disk any caches.
-    std::io::copy(&mut reader, &mut encoder).and_then(|_| encoder.finish()).and_then(|compressed| compressed.sync_all())?;
+    std::io::copy(&mut reader, &mut encoder).and_then(|_| encoder.finish()).and_then(|compressed| sync(&compressed))?;
     // Attempt to remove after all fd's are closed (the reader is closed first).
     drop(reader);
     std::fs::remove_file(path)
@@ -245,3 +248,7 @@ fn new_file(path: &str) -> Result<std::fs::File> {
     }
     Ok(oo.open(path)?)
 }
+
+#[cfg(test)]
+#[path = "logrotate_tests.rs"]
+mod tests;

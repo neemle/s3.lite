@@ -199,3 +199,7 @@ impl Client {
         unb64(string_member(&json, "hmac"))
     }
 }
+
+#[cfg(test)]
+#[path = "kes_tests.rs"]
+pub(crate) mod kes_tests;

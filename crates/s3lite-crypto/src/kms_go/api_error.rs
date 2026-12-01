@@ -27,3 +27,7 @@ impl std::fmt::Display for ApiError {
 }
 
 impl std::error::Error for ApiError {}
+
+#[cfg(test)]
+#[path = "api_error_tests.rs"]
+mod api_error_tests;

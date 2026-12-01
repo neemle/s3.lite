@@ -10,10 +10,15 @@ use crate::internal::event::target::mqtt::constants::{RECONNECT_INTERVAL, STORE_
 use crate::internal::event::target::mqtt::MQTTArgs;
 #[cfg(feature = "mqtt")]
 use crate::internal::event::target::mqtt::MQTTTarget;
+#[cfg(feature = "mqtt")]
+use super::mqtt_client::MqttSession;
+#[cfg(feature = "mqtt")]
+use tokio_util::sync::CancellationToken;
 
 // The rumqttc options for the broker of the target.
 #[cfg(feature = "mqtt")]
 pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
+    args.validate_keep_alive()?;
     // Using hex here, to make sure we avoid 23
     // character limit on client_id according to
     // MQTT spec.
@@ -30,28 +35,41 @@ pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
     options.set_keep_alive(args.keep_alive);
     // TODO(port): SetMaxReconnectInterval(args.MaxReconnectInterval) has no rumqttc equivalent
     if tls {
-        // SetTLSConfig(&tls.Config{RootCAs: args.RootCAs})
-        // TODO(port): build rumqttc::TlsConfiguration from args.RootCAs
-        options.set_transport(rumqttc::Transport::tls_with_default_config());
+        let transport = args.root_c_as.clone().map_or_else(rumqttc::Transport::tls_with_default_config, |ca| rumqttc::Transport::tls(ca, None, None));
+        options.set_transport(transport);
     }
     Ok(options)
 }
 
 // The connection driver (paho runs this internally): keeps `connected` in step with the broker.
 #[cfg(feature = "mqtt")]
-pub(super) fn spawn_connection_driver(mut connection: rumqttc::Connection, connected: Arc<AtomicBool>) {
+pub(super) fn spawn_connection_driver(mut connection: rumqttc::Connection, session: Arc<MqttSession>, quit: CancellationToken) {
     std::thread::spawn(move || {
-        for notification in connection.iter() {
+        drive_connection(&quit, || {
+            let Ok(notification) = connection.recv() else { return false };
             match notification {
-                Ok(rumqttc::Event::Incoming(rumqttc::Packet::ConnAck(_))) => connected.store(true, Ordering::SeqCst),
-                Ok(_) => {}
+                Ok(event) => session.observe(event),
                 Err(_) => {
-                    connected.store(false, Ordering::SeqCst);
+                    session.disconnect(|| {
+                        if session.durable {
+                            // Replay starts again from disk. Discard anything queued during the failed session.
+                            connection.eventloop.clean();
+                            connection.eventloop.pending.clear();
+                            connection.eventloop.state.events.clear();
+                        }
+                    });
                     std::thread::sleep(Duration::from_secs(1));
                 }
             }
-        }
+            true
+        });
+        session.disconnect(|| {});
     });
+}
+
+#[cfg(feature = "mqtt")]
+pub(super) fn drive_connection(quit: &CancellationToken, mut poll_connection: impl FnMut() -> bool) {
+    while !quit.is_cancelled() && poll_connection() {}
 }
 
 // token := target.client.Connect(); token.WaitTimeout(reconnectInterval)

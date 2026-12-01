@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use crate::internal::store::store::{Key, Store, parse_key};
 use anyhow::anyhow;
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::time::SystemTime;
@@ -21,11 +21,6 @@ pub(crate) const COMPRESS_EXT: &str = ".snappy";
 // errLimitExceeded error is sent when the maximum limit is reached.
 // (errors.New("the maximum store limit reached"))
 pub const ERR_LIMIT_EXCEEDED: &str = "the maximum store limit reached";
-
-// os.IsNotExist
-fn is_not_exist(err: &Error) -> bool {
-    s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|io_error| io_error.kind() == std::io::ErrorKind::NotFound)
-}
 
 // QueueStore - Filestore for persisting items.
 pub struct QueueStore<I> {
@@ -158,10 +153,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
 
         // defer: RUnlock, then on error remove the entry
         drop(guard);
-        if let Err(err) = &res
-            && !is_not_exist(err)
-        {
-            // Upon error we remove the entry.
+        if res.is_err() {
             let _ = self.delete_key(key);
         }
         res
@@ -200,3 +192,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
         listed.into_iter().map(|(name, _)| parse_key(name)).collect()
     }
 }
+
+#[cfg(test)]
+#[path = "queue_store_tests.rs"]
+mod tests;

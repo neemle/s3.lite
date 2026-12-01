@@ -11,10 +11,9 @@ use crate::internal::event::target::postgresql::PostgreSQLArgs;
 #[cfg(feature = "postgres")]
 use crate::internal::event::target::postgresql::PostgreSQLTarget;
 
-// Go blocking calls -> async tokio-postgres; bridge with block_on.
-pub(super) fn psql_block<F: std::future::Future>(f: F) -> F::Output {
-    s3lite_rt::block_on(f)
-}
+#[cfg(all(test, feature = "postgres"))]
+#[path = "psql_conn_tests.rs"]
+mod tests;
 
 // fmt.Sprintf(tmpl, table) for the single-%s templates above
 pub(super) fn psql_fmt(tmpl: &str, table: &str) -> String {
@@ -76,20 +75,7 @@ pub fn new_postgre_sql_target(id: &str, args: PostgreSQLArgs, logger_once: logge
     let conn_str = psql_conn_string(&args);
     let queue_store = open_psql_queue_store(id, &args)?;
 
-    let quit_ch = tokio_util::sync::CancellationToken::new();
-    let target = Arc::new(PostgreSQLTarget {
-        init_once: Default::default(),
-        id: event::TargetID { id: id.to_string(), name: "postgresql".to_string() },
-        args,
-        update_stmt: std::sync::Mutex::new(None),
-        delete_stmt: std::sync::Mutex::new(None),
-        insert_stmt: std::sync::Mutex::new(None),
-        db: std::sync::Mutex::new(None),
-        store: queue_store,
-        conn_string: conn_str,
-        logger_once,
-        quit_ch,
-    });
+    let target = Arc::new(PostgreSQLTarget::new(id, args, conn_str, logger_once, queue_store));
 
     if target.store.is_some() {
         store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());

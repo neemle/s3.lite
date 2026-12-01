@@ -116,3 +116,7 @@ pub fn decrypt_data(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
     dec_reader.read_to_end(&mut out).map_err(|_| err_malicious_data())?;
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "legacy_payload_tests.rs"]
+mod legacy_payload_tests;

@@ -113,3 +113,7 @@ pub fn is_kafka_conn_err(err: &Error) -> bool {
     let text = err.to_string();
     text.contains("LeaderNotAvailable") || text.contains("Connection error") || text.contains("Retry exceeded deadline")
 }
+
+#[cfg(test)]
+#[path = "kafka_conn_tests.rs"]
+mod tests;

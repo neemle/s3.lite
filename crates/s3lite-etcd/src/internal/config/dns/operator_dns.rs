@@ -6,9 +6,14 @@ use crate::internal::config::dns::types::SrvRecord;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 use crate::internal::config;
+
+#[cfg(test)]
+#[path = "operator_dns_tests.rs"]
+mod tests;
 
 pub const DEFAULT_OPERATOR_CONTEXT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -65,24 +70,22 @@ impl OperatorDNS {
         Ok(req)
     }
 
-    // A failed Put removes the entry again; the error of that removal wins over the original one.
-    async fn undo_put(&self, bucket: &str, put_err: anyhow::Error) -> anyhow::Error {
-        match self.delete(bucket).await {
-            Err(derr) => new_error(bucket, derr),
-            Ok(()) => put_err,
-        }
-    }
-}
-
-#[async_trait::async_trait]
-impl Store for OperatorDNS {
-    // Put - Adds DNS entries into operator webhook server
-    async fn put(&self, bucket: &str) -> Result<()> {
+    async fn put_with<Fut>(&self, bucket: &str, execute: impl Fn(reqwest::Request) -> Fut) -> Result<()>
+    where
+        Fut: Future<Output = Result<reqwest::Response>>,
+    {
         // ctx with defaultOperatorContextTimeout
         let req = self.request(bucket, false).map_err(|error| new_error(bucket, error))?;
-        let response = match self.http_client.execute(req).await {
+        let response = match execute(req).await {
             Ok(value) => value,
-            Err(error) => return Err(self.undo_put(bucket, error.into()).await),
+            // A failed send removes the entry again. An error during removal takes precedence.
+            Err(error) => {
+                let failure = match self.delete_with(bucket, &execute).await {
+                    Ok(()) => error,
+                    Err(delete_error) => new_error(bucket, delete_error),
+                };
+                return Err(failure);
+            }
         };
 
         if response.status() != reqwest::StatusCode::OK {
@@ -93,17 +96,36 @@ impl Store for OperatorDNS {
         Ok(())
     }
 
-    // Delete - Removes DNS entries added in Put().
-    async fn delete(&self, bucket: &str) -> Result<()> {
+    async fn delete_with<Fut>(&self, bucket: &str, execute: impl FnOnce(reqwest::Request) -> Fut) -> Result<()>
+    where
+        Fut: Future<Output = Result<reqwest::Response>>,
+    {
         // ctx with defaultOperatorContextTimeout
         let req = self.request(bucket, true)?;
-        let response = self.http_client.execute(req).await?;
+        let response = execute(req).await?;
         let status = response.status();
         let _ = response.bytes().await; // drain body
         if status != reqwest::StatusCode::OK {
             return Err(anyhow!("request to delete the service for bucket {bucket}, failed with status {status}"));
         }
         Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl Store for OperatorDNS {
+    // Put - Adds DNS entries into operator webhook server
+    async fn put(&self, bucket: &str) -> Result<()> {
+        self.put_with(bucket, |request| async move {
+            self.http_client.execute(request).await.map_err(Into::into)
+        }).await
+    }
+
+    // Delete - Removes DNS entries added in Put().
+    async fn delete(&self, bucket: &str) -> Result<()> {
+        self.delete_with(bucket, |request| async move {
+            self.http_client.execute(request).await.map_err(Into::into)
+        }).await
     }
 
     // DeleteRecord - Removes a specific DNS entry

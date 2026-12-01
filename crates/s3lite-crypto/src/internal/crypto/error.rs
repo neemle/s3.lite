@@ -89,3 +89,6 @@ pub enum SseError {
     #[error("Unable to read enough randomness from the system")]
     OutOfEntropy,
 }
+#[cfg(test)]
+#[path = "error_tests.rs"]
+mod error_tests;

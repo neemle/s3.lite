@@ -10,3 +10,7 @@ impl std::fmt::Display for InvalidChecksumError {
 }
 
 impl std::error::Error for InvalidChecksumError {}
+
+#[cfg(test)]
+#[path = "invalid_checksum_error_tests.rs"]
+mod invalid_checksum_error_tests;
