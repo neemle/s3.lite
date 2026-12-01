@@ -4,6 +4,9 @@ use crate::internal::ioutil::ioutil::io_read_full;
 use crate::internal::ioutil::ioutil::DIRECTIO_ALIGN_SIZE;
 use crate::internal::ioutil::ioutil::chunk_write::ChunkWrite;
 
+#[cfg(test)]
+mod tests;
+
 /// Reads the next chunk (at most the bytes still promised) into `alignedBuf`; the flag tells that EOF was hit.
 pub(super) fn read_chunk<'a>(reader: &mut dyn Read, aligned_buf: &'a mut [u8], total_size: i64, written: i64) -> Result<(&'a [u8], bool)> {
     let mut buffer: &mut [u8] = aligned_buf;
@@ -34,7 +37,14 @@ pub(super) fn write_chunk(w: &mut dyn Write, buffer: &[u8], disable_direct_io: &
             Err(error) => ChunkWrite { nw: 0, err: Some(error) },
         });
     }
-    let mut nw: i64 = if remain < buffer.len() { w.write(&buffer[..buffer.len() - remain])? as i64 } else { 0 };
+    let aligned_len = buffer.len() - remain;
+    let mut written = 0;
+    if aligned_len > 0 {
+        written = w.write(&buffer[..aligned_len])?;
+        if written != aligned_len {
+            return Ok(ChunkWrite { nw: written as i64, err: None });
+        }
+    }
 
     // Disable O_DIRECT on fd's on unaligned buffer
     // perform an amortized Fdatasync(fd) on the fd at
@@ -45,11 +55,11 @@ pub(super) fn write_chunk(w: &mut dyn Write, buffer: &[u8], disable_direct_io: &
     // buf is not aligned, hence use writeUnaligned()
     // for the remainder
     let mut err: Option<std::io::Error> = None;
-    match w.write(&buffer[buffer.len() - remain..]) {
-        Ok(un) => nw += un as i64,
+    match w.write(&buffer[aligned_len..]) {
+        Ok(tail) => written += tail,
         Err(error) => err = Some(error),
     }
-    Ok(ChunkWrite { nw, err })
+    Ok(ChunkWrite { nw: written as i64, err })
 }
 
 // SafeClose safely closes any channel of any type
