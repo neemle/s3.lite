@@ -23,7 +23,11 @@ pub const CONSOLE_LOGGER_TGT: &str = "console+http";
 
 // ExitFunc is called by Fatal() class functions, by default it calls os.Exit()
 pub static EXIT_FUNC: LazyLock<parking_lot::RwLock<Arc<dyn Fn(i32) + Send + Sync>>> =
-    LazyLock::new(|| parking_lot::RwLock::new(Arc::new(|code: i32| std::process::exit(code))));
+    LazyLock::new(|| parking_lot::RwLock::new(Arc::new(default_exit)));
+
+fn default_exit(code: i32) {
+    std::process::exit(code)
+}
 
 // exitProcess calls ExitFunc without holding its lock (an exit callback may replace it).
 fn exit_process(code: i32) {
