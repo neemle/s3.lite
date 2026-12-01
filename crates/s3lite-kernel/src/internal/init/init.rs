@@ -2,13 +2,14 @@
 #![warn(unused_must_use)]
 
 use crate::pkg::envname::WRITE_PROCESS_VALUE;
+use std::ffi::OsStr;
 
 // Go: func init() -- runs automatically at program start; call this from main.
 pub fn init() {
-    init_with(|name, value| WRITE_PROCESS_VALUE(name, value.as_ref()));
+    init_with(WRITE_PROCESS_VALUE);
 }
 
-fn init_with(set: impl FnOnce(&str, &str)) {
+fn init_with(set: impl FnOnce(&str, &OsStr)) {
     // All s3.lite operations must be under UTC.
-    set("TZ", "UTC");
+    set("TZ", OsStr::new("UTC"));
 }

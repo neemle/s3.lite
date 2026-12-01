@@ -16,15 +16,15 @@ use std::time::Duration;
 pub struct DnsCache {
     timeout: Duration,
     hosts: RwLock<HashMap<String, Vec<String>>>,
-    lookup: Box<NameLookup>,
+    lookup: Arc<NameLookup>,
 }
 
 impl DnsCache {
     pub fn new(timeout: Duration) -> DnsCache {
-        Self::with_lookup(timeout, Box::new(SYSTEM_LOOKUP))
+        Self::with_lookup(timeout, Arc::new(SYSTEM_LOOKUP))
     }
 
-    fn with_lookup(timeout: Duration, lookup: Box<NameLookup>) -> Self {
+    fn with_lookup(timeout: Duration, lookup: Arc<NameLookup>) -> Self {
         Self {
             timeout,
             hosts: RwLock::new(HashMap::new()),
@@ -42,7 +42,7 @@ impl DnsCache {
         if let Some(addrs) = self.hosts.read().get(host) {
             return Ok(addrs.clone());
         }
-        let addrs = resolve(host, timeout, self.lookup.as_ref()).await?;
+        let addrs = resolve(host, timeout, &self.lookup).await?;
         self.hosts.write().insert(host.to_string(), addrs.clone());
         Ok(addrs)
     }
@@ -51,25 +51,24 @@ impl DnsCache {
     pub async fn refresh(&self) {
         let names: Vec<String> = self.hosts.read().keys().cloned().collect();
         for name in names {
-            if let Ok(addrs) = resolve(&name, self.timeout, self.lookup.as_ref()).await {
+            if let Ok(addrs) = resolve(&name, self.timeout, &self.lookup).await {
                 self.hosts.write().insert(name, addrs);
             }
         }
     }
 }
 
-const SYSTEM_LOOKUP: fn(&str) -> Lookup = |host| {
-    blocking_lookup(host, |name| (name, 0u16).to_socket_addrs().map(Iterator::collect))
-};
+const SYSTEM_LOOKUP: fn(&str) -> std::io::Result<Vec<SocketAddr>> =
+    |host| (host, 0u16).to_socket_addrs().map(Iterator::collect);
 
-fn blocking_lookup(host: &str, find_addresses: fn(&str) -> std::io::Result<Vec<SocketAddr>>) -> Lookup {
+fn blocking_lookup(host: &str, find_addresses: Arc<NameLookup>) -> Lookup {
     let host = host.to_owned();
     Box::new(move || find_addresses(&host))
 }
 
 /// A blocking name lookup.
 type Lookup = Box<dyn FnOnce() -> std::io::Result<Vec<SocketAddr>> + Send>;
-type NameLookup = dyn Fn(&str) -> Lookup + Send + Sync;
+type NameLookup = dyn Fn(&str) -> std::io::Result<Vec<SocketAddr>> + Send + Sync;
 
 /// Inside Tokio the blocking resolver runs on the blocking pool with a deadline. Library callers
 /// without a Tokio reactor run it on the calling thread.
@@ -80,12 +79,12 @@ async fn run_lookup(timeout: Duration, lookup: Lookup) -> Result<Vec<SocketAddr>
     }
 }
 
-async fn resolve(host: &str, timeout: Duration, lookup: &NameLookup) -> Result<Vec<String>> {
+async fn resolve(host: &str, timeout: Duration, lookup: &Arc<NameLookup>) -> Result<Vec<String>> {
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Ok(vec![ip.to_string()]);
     }
     let mut seen = std::collections::HashSet::new();
-    let addresses = run_lookup(timeout, lookup(host)).await?;
+    let addresses = run_lookup(timeout, blocking_lookup(host, Arc::clone(lookup))).await?;
     Ok(addresses.into_iter().map(|address| address.ip().to_string()).filter(|ip| seen.insert(ip.clone())).collect())
 }
 
