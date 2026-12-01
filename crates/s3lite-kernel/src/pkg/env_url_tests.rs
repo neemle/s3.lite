@@ -45,3 +45,45 @@ fn the_remote_configuration_key_preserves_existing_query_parameters() {
 
     assert_eq!(value, "eu-west-1");
 }
+
+#[test]
+fn escaped_webhook_credentials_sign_the_token_with_the_original_password() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use hmac::{Hmac, KeyInit, Mac};
+    use sha2::Sha512;
+
+    let (value, username, password) = get_env_value_with(
+        "env+tls://ops%2Breader:p%40ss+word@settings.example/vars",
+        "S3LITE_REGION",
+        &|_, token, _| {
+            let (signed, signature) = token.rsplit_once('.').unwrap();
+            let verification_key = b"p@ss+word";
+            let mut mac = <Hmac<Sha512> as KeyInit>::new_from_slice(verification_key).unwrap();
+            mac.update(signed.as_bytes());
+            mac.verify_slice(&URL_SAFE_NO_PAD.decode(signature).unwrap()).unwrap();
+
+            let (_, claims) = signed.split_once('.').unwrap();
+            let claims: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(claims).unwrap()).unwrap();
+            assert_eq!(claims["iss"], "ops+reader");
+            Ok("eu-west-1".into())
+        },
+    )
+    .unwrap();
+
+    assert_eq!((value.as_str(), username.as_str(), password.as_str()), ("eu-west-1", "ops+reader", "p@ss+word"));
+}
+
+#[test]
+fn malformed_webhook_credential_escapes_fail_before_fetching() {
+    for endpoint in [
+        "env+tls://ops%zz:password@settings.example/vars",
+        "env+tls://ops:pass%zz@settings.example/vars",
+    ] {
+        let error = get_env_value_with(endpoint, "S3LITE_REGION", &|_, _, _| {
+            Ok("unexpected webhook reply".into())
+        })
+        .unwrap_err();
+
+        assert_eq!(error.to_string(), "invalid escape in environment endpoint credentials");
+    }
+}

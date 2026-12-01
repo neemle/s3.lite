@@ -170,6 +170,11 @@ fn get_env_value_with(
     url.query_pairs_mut().append_pair("key", env_key);
     url.set_fragment(None);
     let (username, password, req_url) = fetch_http_constituent_parts(&url);
+    let decode_credential = |encoded: &str| {
+        s3lite_urlkit::path_unescape(encoded).map_err(|_| anyhow!("invalid escape in environment endpoint credentials"))
+    };
+    let username = decode_credential(&username)?;
+    let password = decode_credential(&password)?;
     let token = sign_env_token(&username, env_key, &password);
     let cas = GLOBAL_ROOT_C_AS.read().clone();
     let value = fetch(req_url, token, cas)?;
