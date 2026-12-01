@@ -125,6 +125,7 @@ pub fn new_amqp_target(id: &str, args: AMQPArgs, logger_once: logger::LogOnce) -
         id: event::TargetID { id: id.to_string(), name: "amqp".to_string() },
         args,
         conn: std::sync::Mutex::new(None),
+        dial: Box::new(dial_amqp),
         logger_once,
         store: queue_store,
         quit_ch,
