@@ -111,6 +111,28 @@ fn an_nsq_save_publishes_the_configured_topic_and_decoded_object_key() {
     assert_eq!(broker.stops.load(Ordering::SeqCst), 1);
 }
 
+#[test]
+fn closing_an_nsq_target_prevents_later_delivery_and_reconnection() {
+    for previously_active in [false, true] {
+        let broker = Arc::new(MemoryProducer::default());
+        let target = target_with(broker.clone(), None, Arc::new(|_, _, _, _| {}));
+        if previously_active {
+            target.save(created_event()).unwrap();
+        }
+        target.close().unwrap();
+
+        let first = target.save(created_event()).unwrap_err();
+        let second = target.send(created_event()).unwrap_err();
+        let third = target.check_active().unwrap_err();
+
+        for error in [first, second, third] {
+            assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+        }
+        assert_eq!(broker.deliveries.lock().unwrap().len(), usize::from(previously_active));
+        assert_eq!(broker.stops.load(Ordering::SeqCst), usize::from(previously_active));
+    }
+}
+
 #[derive(Default)]
 struct MemoryQueue(Mutex<Option<event::Event>>);
 

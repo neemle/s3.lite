@@ -60,10 +60,10 @@ impl NSQTarget {
         self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
-pub fn check_active(&self) -> Result<()> {
-        let mut pg = self.producer.lock().unwrap();
-        let producer = pg.get_or_insert_with(|| (self.make_producer)(&self.args.nsqd_address.string())).clone();
-        drop(pg);
+    pub fn check_active(&self) -> Result<()> {
+        let mut slot = self.producer.lock().unwrap();
+        self.require_open()?;
+        let producer = slot.get_or_insert_with(|| (self.make_producer)(&self.args.nsqd_address.string()));
 
         // To treat "connection refused" errors as errNotConnected.
         producer.ping().map_err(not_connected_if_refused)
@@ -79,8 +79,11 @@ pub fn check_active(&self) -> Result<()> {
 
 // send - sends an event to the NSQ.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let producer = self.producer.lock().unwrap().clone().ok_or(store::StoreError::NotConnected)?;
-        log_message(event_data).and_then(|(_, data)| producer.publish(&self.args.topic, &data))
+        let slot = self.producer.lock().unwrap();
+        self.require_open()?;
+        let producer = slot.as_ref().ok_or(store::StoreError::NotConnected)?;
+        let (_, data) = log_message(event_data)?;
+        producer.publish(&self.args.topic, &data)
     }
 
 // SendFromStore - reads an event from store and sends it to NSQ.
@@ -91,30 +94,39 @@ pub fn check_active(&self) -> Result<()> {
 // Close - closes underneath connections to NSQD server.
     pub fn close(&self) -> Result<()> {
         let _ = self.quit_ch.cancel(); // close(target.quitCh)
-        if let Some(producer) = self.producer.lock().unwrap().as_ref() {
+        let producer = self.producer.lock().unwrap().take();
+        if let Some(producer) = producer {
             // this blocks until complete:
             producer.stop();
         }
         Ok(())
     }
 
-pub fn init(&self) -> Result<()> {
+    pub fn init(&self) -> Result<()> {
+        self.require_open()?;
         self.init_once.execute(|| self.init_nsq())
     }
 
-pub(crate) fn init_nsq(&self) -> Result<()> {
-        let producer = (self.make_producer)(&self.args.nsqd_address.string());
-        *self.producer.lock().unwrap() = Some(producer.clone());
+    fn require_open(&self) -> Result<()> {
+        if self.quit_ch.is_cancelled() {
+            return Err(store::StoreError::NotConnected.into());
+        }
+        Ok(())
+    }
 
-        producer
-            .ping()
-            .inspect_err(|error| {
-                // To treat "connection refused" errors as errNotConnected.
-                log_unless_offline(&self.logger_once, &self.id, error);
-                producer.stop();
-            })
-            .map_err(not_connected_if_refused)
-            .and_then(|()| self.check_active())
+    pub(crate) fn init_nsq(&self) -> Result<()> {
+        let mut slot = self.producer.lock().unwrap();
+        self.require_open()?;
+        let producer = (self.make_producer)(&self.args.nsqd_address.string());
+        if let Err(error) = producer.ping() {
+            drop(slot);
+            log_unless_offline(&self.logger_once, &self.id, &error);
+            producer.stop();
+            return Err(not_connected_if_refused(error));
+        }
+        *slot = Some(producer);
+        drop(slot);
+        self.check_active()
     }
 }
 
