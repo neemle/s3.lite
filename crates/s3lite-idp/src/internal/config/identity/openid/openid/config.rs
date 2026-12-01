@@ -54,9 +54,7 @@ impl Config {
             enabled: false,
             arn_provider_cfgs_map: HashMap::new(),
             provider_cfgs: HashMap::new(),
-            pub_keys: PublicKeys {
-                pk_map: Arc::new(parking_lot::RwLock::new(HashMap::new())),
-            },
+            pub_keys: PublicKeys::default(),
             role_arn_policy_map: HashMap::new(),
             transport,
             close_resp_fn,
