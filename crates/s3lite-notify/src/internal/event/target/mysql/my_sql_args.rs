@@ -80,7 +80,7 @@ impl MySQLArgs {
         if self.port == "" {
             return Err(anyhow!("unspecified port"));
         }
-        if self.port.parse::<i64>().is_err() {
+        if self.port.parse::<u16>().is_err() {
             return Err(anyhow!("invalid port"));
         }
         if self.database == "" {
@@ -89,3 +89,7 @@ impl MySQLArgs {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "my_sql_args_tests.rs"]
+mod tests;
