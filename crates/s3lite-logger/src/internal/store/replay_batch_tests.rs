@@ -286,6 +286,27 @@ fn strict_unit_batch_retries_the_pending_item_after_a_single_write_failure() {
 }
 
 #[test]
+fn a_successfully_persisted_single_entry_is_removed_from_the_batch() {
+    let memory = Arc::new(MemoryStore::default());
+    let batch = new_batch::<Item>(BatchConfig {
+        limit: 1,
+        store: Some(memory.clone()),
+        commit_timeout: Duration::from_hours(1),
+        log: None,
+    });
+    batch.add_entry("first notification".into()).unwrap();
+    batch.add_entry("second notification".into()).unwrap();
+    batch.close().unwrap();
+    batch.close().unwrap();
+
+    let keys = memory.list_all();
+    assert_eq!(keys.iter().map(|key| key.item_count).collect::<Vec<_>>(), [1, 1]);
+    assert_eq!(memory.get_value(&keys[0]).unwrap(), "first notification");
+    assert_eq!(memory.get_value(&keys[1]).unwrap(), "second notification");
+    assert_eq!(batch.length(), 0);
+}
+
+#[test]
 fn strict_unit_batch_can_resubmit_items_after_a_failed_multi_item_write() {
     let memory = Arc::new(MemoryStore {
         refuse_next_put_multiple: AtomicBool::new(true),

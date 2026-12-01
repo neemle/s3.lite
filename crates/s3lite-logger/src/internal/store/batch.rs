@@ -64,8 +64,9 @@ impl<I: Clone + Send + 'static> Batch<I> {
         match items.len() {
             0 => return Ok(()),
             1 => {
-                // _, err := b.store.Put(b.items[0]); return err
-                return store.put(items[0].clone()).map(|_| ());
+                store.put(items[0].clone())?;
+                items.clear();
+                return Ok(());
             }
             _ => {}
         }
