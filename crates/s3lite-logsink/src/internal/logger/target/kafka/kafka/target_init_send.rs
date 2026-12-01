@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use crossbeam_channel::Receiver;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::task_tracker::TaskTrackerToken;
 use crate::internal::store;
 use s3lite_logger::internal::store::Store;
 use s3lite_ctx::Ctx;
@@ -71,8 +72,10 @@ pub fn validate(&self) -> Result<()> {
         }
         // (through the once: a send that runs after Cancel must find the producer gone, not dial a new one)
         self.init_kafka_once.execute(|| self.init())?;
+        // Keep the receiver and track the worker before scheduling it so cancel can wait for it.
+        let worker = self.track_logger_worker();
         let me = self.clone();
-        tokio::task::spawn_blocking(move || me.start_kafka_logger());
+        tokio::task::spawn_blocking(move || me.drain_logger(worker));
         Ok(())
     }
 
@@ -102,22 +105,21 @@ pub(crate) async fn init_queue_store(self: &Arc<Self>, ctx: CancellationToken) -
 
 // Blocking worker (Go goroutine); run it via spawn_blocking.
     pub fn start_kafka_logger(self: &Arc<Self>) {
-        let (log_ch, _tracked) = {
-            let guard = self.log_ch.read();
-            let log_ch: Option<Receiver<Value>> = guard.as_ref().map(|(_, receiver)| receiver.clone());
-            // We are not allowed to track when logCh is nil
-            let tracked = log_ch.is_some().then(|| self.tracker.token());
-            (log_ch, tracked)
-        };
+        self.drain_logger(self.track_logger_worker());
+    }
 
-        let Some(log_ch) = log_ch else { return };
+    fn track_logger_worker(&self) -> Option<(Receiver<Value>, TaskTrackerToken)> {
+        let channel = self.log_ch.read();
+        channel.as_ref().map(|(_, receiver)| (receiver.clone(), self.tracker.token()))
+    }
 
+    fn drain_logger(&self, worker: Option<(Receiver<Value>, TaskTrackerToken)>) {
+        let Some((log_ch, _tracked)) = worker else { return };
         // Create a routine which sends json logs received
         // from an internal channel.
         for entry in log_ch.iter() {
             self.log_entry(entry);
         }
-
     }
 
 pub fn log_entry(&self, entry: Value) {
