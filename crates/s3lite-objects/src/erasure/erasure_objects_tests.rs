@@ -29,3 +29,12 @@ fn a_set_hands_out_the_endpoints_of_its_own_drives() {
         Endpoint { pool_idx: 0, set_idx: 1, disk_idx: 1, ..Default::default() },
     ]);
 }
+
+#[tokio::test]
+async fn the_namespace_lock_of_a_set_is_taken_and_released_again() {
+    let set = erasure_set(vec![None; 4]);
+
+    let lock = set.new_ns_lock("reports", "report.csv");
+    let held = lock.get_lock(&GLOBAL_CONTEXT, &set.deps.operation_timeout).await.unwrap();
+    lock.unlock_exclusive(held);
+}

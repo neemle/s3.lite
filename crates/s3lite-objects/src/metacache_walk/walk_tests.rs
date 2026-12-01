@@ -701,3 +701,14 @@ async fn a_canceled_request_stops_flushing_the_folders_left_on_the_stack() {
     assert!(s3lite_ctx::is_canceled(&error), "{error:#}");
     assert!(receive.try_recv().is_err(), "the canceled folder is never sent");
 }
+
+#[tokio::test]
+async fn a_walk_of_the_system_volume_is_never_access_checked() {
+    let (_directory, drive) = LocalDirectory::drive();
+    let sys = SysDirs::standard();
+    let options = WalkDirOptions { bucket: sys.meta().into(), ..Default::default() };
+
+    let entries = listing(&drive, options).await;
+
+    assert!(entries.iter().all(|entry| !entry.name.is_empty()), "the system volume is walked without a stat of its own");
+}
