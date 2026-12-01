@@ -4,6 +4,9 @@
 
 use super::*;
 use crate::batch_handlers::constants::BATCH_REPL_JOB_API_VERSION;
+use crate::internal::auth;
+use crate::tests::{TestBatchPolicies, TestIam, state_with_policies};
+use crate::{BatchActor, UserIdentity, is_batch_job_authz_error, new_batch_job_submitter_with};
 use crate::batch_objects_tests::BatchObjects;
 use crate::tests::{Remote, Reply};
 use crate::{
@@ -399,4 +402,85 @@ async fn a_job_must_name_the_bucket_it_copies_from() {
     job.source.bucket = String::new();
     let error = refused(&mut job).await;
     assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "a job that does not say where it copies from copies nothing: {error}");
+}
+
+// ---------------------------------------------------------------------------
+// What a copy needs before it copies: a remote end it can reach and a submitter it can name.
+// ---------------------------------------------------------------------------
+
+fn account() -> auth::Credentials {
+    auth::Credentials { access_key: "worker-key".to_string(), secret_key: "secret".to_string(), parent_user: "worker-key".to_string(), ..Default::default() }
+}
+
+#[tokio::test]
+async fn a_target_endpoint_whose_port_is_not_a_number_is_refused() {
+    let mut job = push_job();
+    job.target.endpoint = "https://target.example.com:not-a-port".to_string();
+    let error = refused(&mut job).await;
+    assert!(error.to_string().contains("invalid port"), "no client is built for an endpoint whose port is not a number: {error}");
+}
+
+#[tokio::test]
+async fn a_target_of_a_kind_the_server_does_not_run_is_refused() {
+    let mut job = push_job();
+    job.target.type_ = BatchJobReplicateResourceType("ftp".to_string().into());
+    let error = refused(&mut job).await;
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "a job may only copy to an s3.lite cluster or an S3 service: {error}");
+}
+
+#[tokio::test]
+async fn a_replication_job_whose_progress_cannot_be_read_never_starts_a_run() {
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    app.repl.set_instance_transport(far_end());
+    let store = store();
+    let definition = push_job();
+    let request = Arc::new(BatchJobRequest { id: "job-1".to_string(), replicate: Some(definition.clone()), ..Default::default() });
+    let report = BatchJobInfo { job_id: request.id.clone(), job_type: request.type_().to_string(), ..Default::default() }.get_job_report_path().expect("a replication job keeps a progress report");
+    store.bad_reads.lock().unwrap().insert(report);
+
+    let error = definition.start(&Ctx::background(), store, request, app).await.expect_err("a run that cannot read the progress of its job does not start");
+    assert!(error.to_string().contains("loading job progress"), "the job says which step of its start failed: {error}");
+}
+
+#[tokio::test]
+async fn a_copy_whose_submitter_is_no_longer_an_account_of_this_cluster_copies_nothing() {
+    // The account that submitted the job was deleted before the run reached the version: the node cannot say who the
+    // job acts as, so it neither pushes nor pulls.
+    let submitted_with = account();
+    let bound_in = state_with_policies(TestIam::holding("worker-key", UserIdentity { credentials: submitted_with.clone(), ..Default::default() }), Arc::new(TestBatchPolicies::default()));
+    let submitter = new_batch_job_submitter_with(&AuthCtx::of(bound_in), &submitted_with).expect("a submitted job records the credential that submitted it");
+    let app = state_with_policies(TestIam::empty_and_ready(), Arc::new(TestBatchPolicies::default()));
+    let far = far_end();
+    app.repl.set_instance_transport(far.clone());
+    let store = store();
+    let definition = push_job();
+    let core = definition.connect(RemoteEndpoint::of_target(&definition.target), &app.repl, "job-1").expect("a client for the target of the job");
+    let ctx = Ctx::background();
+    let env = ReplicationEnv { ctx: &ctx, api: &*store, core: &core, actor: BatchActor { app, sub: &submitter } };
+    let source = ObjectInfo { name: "a.jpg".to_string(), version_id: "v-1".to_string(), ..Default::default() };
+
+    let error = definition.replicate_to_target(&env, &source, false).await.expect_err("a push whose submitter is gone is not a copy");
+    assert!(is_batch_job_authz_error(&error), "the job ends with its own reason, not with a transport failure: {error}");
+    let error = definition.replicate_from_source(&env, &source).await.expect_err("a pull whose submitter is gone is not a copy");
+    assert!(is_batch_job_authz_error(&error), "the pull asks the same question first: {error}");
+    assert!(far.requests().is_empty(), "the far end was never asked for the version: {:?}", far.requests());
+    assert!(store.copies.lock().unwrap().is_empty(), "nothing was written here");
+}
+
+#[tokio::test]
+async fn a_delete_the_submitter_may_not_read_is_never_sent_to_the_target() {
+    let app = state_with_policies(TestIam::holding("worker-key", UserIdentity { credentials: account(), ..Default::default() }), Arc::new(TestBatchPolicies { mapped: Some(policy::Policy::unmarshal_json(br#"{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":["s3:*"],"Resource":["*"]}]}"#).expect("a policy that allows nothing")), ..Default::default() }));
+    let far = far_end();
+    app.repl.set_instance_transport(far.clone());
+    let store = store();
+    let definition = push_job();
+    let core = definition.connect(RemoteEndpoint::of_target(&definition.target), &app.repl, "job-1").expect("a client for the target of the job");
+    let submitter = new_batch_job_submitter_with(&AuthCtx::of(app), &account()).expect("a submitted job records its credential");
+    let ctx = Ctx::background();
+    let env = ReplicationEnv { ctx: &ctx, api: &*store, core: &core, actor: BatchActor { app, sub: &submitter } };
+    let marker = ObjectInfo { name: "a.jpg".to_string(), version_id: "v-1".to_string(), delete_marker: true, ..Default::default() };
+
+    let error = definition.replicate_to_target(&env, &marker, false).await.expect_err("the delete of a version the submitter may not read is refused");
+    assert!(is_batch_job_authz_error(&error), "a denial of the submitter is a decision about the job: {error}");
+    assert!(far.requests().is_empty(), "the target is never asked to remove what the submitter may not read: {:?}", far.requests());
 }

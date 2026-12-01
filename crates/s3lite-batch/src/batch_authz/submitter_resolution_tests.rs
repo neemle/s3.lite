@@ -369,3 +369,53 @@ async fn every_pointer_shape_authorizes_the_requests_of_the_job() {
     let error = missing.authorize(auth, &ctx, &requests).await.unwrap_err();
     assert_eq!(reason(&error), (*ERR_BATCH_JOB_RESUBMIT).to_string(), "a nil pointer authorizes nothing, as the job that records no submitter");
 }
+
+#[tokio::test]
+async fn a_root_account_replaced_by_another_access_key_ends_the_root_job() {
+    let app = state_holding("unused", record(&account("unused", "unused-secret", "unused")));
+    let submitter = bound(app, &auth::Credentials { access_key: ROOT_KEY.to_string(), secret_key: ROOT_SECRET.to_string(), ..Default::default() });
+    // The account was removed and a different key is now the root of this deployment.
+    app.iam.active_cred.write().access_key = "a-different-root-key".to_string();
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_CHANGED).to_string(), "the record the job was bound to is no longer the root credential at all");
+}
+
+#[tokio::test]
+async fn a_credential_that_changed_its_kind_is_not_the_submitter() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+    assert_eq!(submitter.type_, BATCH_SUBMITTER_USER, "a plain account key is bound as a user");
+
+    // The same access key now names a session credential: a different kind of authority.
+    let now_temporary = auth::Credentials { session_token: "a-reissued-session-token".to_string(), expiration: Timestamp::from_secs_nanos(4_000_000_000, 0), ..cred.clone() };
+    let app = state_holding("worker-key", record(&now_temporary));
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_CHANGED).to_string(), "the job was submitted as an account key, not as a session");
+}
+
+#[tokio::test]
+async fn a_credential_moved_under_another_parent_is_not_the_submitter() {
+    let cred = account("worker-key", "secret", "worker-key");
+    let app = state_holding("worker-key", record(&cred));
+    let submitter = bound(app, &cred);
+
+    // The same key and secret, now owned by a different account: the kind is unchanged, the authority is not.
+    let moved = auth::Credentials { parent_user: "another-account".to_string(), ..cred.clone() };
+    let app = state_holding("worker-key", record(&moved));
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_CHANGED).to_string(), "a credential that answers to another account is not the one that submitted the job");
+}
+
+#[tokio::test]
+async fn a_session_policy_that_cannot_be_decoded_ends_the_job() {
+    let cred = temp_account(&signed_session_token(&format!(r#"{{"accessKey":"session-key","exp":4000000000,"{policy}":"not base64 at all!"}}"#, policy = policy::SESSION_POLICY_NAME), "temp-secret"));
+    let app = state_holding("session-key", record(&cred));
+    let submitter = bound(app, &cred);
+
+    let error = refusal_of(app, Some(submitter)).await;
+    assert_eq!(reason(&error), (*ERR_BATCH_JOB_INVALID).to_string(), "a session whose policy the server cannot read is not a policy the job may run under");
+}

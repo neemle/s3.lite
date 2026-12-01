@@ -410,3 +410,40 @@ async fn a_rotation_of_a_run_that_has_stopped_never_takes_the_name_lock_of_its_v
     assert!(error.to_string().contains("cancel"), "the name lock is refused for a run that has stopped: {error}");
     assert!(store.copies.lock().unwrap().is_empty() && store.write_paths.lock().unwrap().is_empty(), "a version whose name lock was never taken is neither read nor rewritten");
 }
+
+#[tokio::test]
+async fn a_rotation_job_whose_progress_cannot_be_read_never_starts_a_run() {
+    let app = state_with_start_authz();
+    let store = store();
+    let rotate = rotation(SSES3, "");
+    let job = submitted_rotation_job(app);
+    let report = BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() }.get_job_report_path().expect("a key rotation job writes a rotation report");
+    store.bad_reads.lock().unwrap().insert(report);
+
+    let error = rotate.start(&Ctx::background(), store.clone(), job, app).await.expect_err("a run that cannot read the progress of its job does not start");
+    assert!(error.to_string().contains("loading job progress"), "the job says which step of its start failed: {error}");
+    assert!(store.walks.lock().unwrap().is_empty(), "the bucket of the job was never walked");
+}
+
+// The worker count of a rotation is read from the server environment once per run, so a server configured with no
+// workers is exercised in a child of the test binary.
+const NO_WORKERS_CHILD: &str = "S3LITE_BATCH_KEYROTATION_NO_WORKERS_START_UNIT_CHILD";
+const NO_WORKERS_TEST: &str = "batch_rotate::batch_job_key_rotate_v1::batch_job_key_rotate_v1_tests::a_rotation_job_of_a_server_configured_without_workers_never_starts";
+
+#[tokio::test]
+async fn a_rotation_job_of_a_server_configured_without_workers_never_starts() {
+    if std::env::var_os(NO_WORKERS_CHILD).is_some() {
+        let app = state_with_start_authz();
+        let error = rotation(SSES3, "").start(&Ctx::background(), store(), submitted_rotation_job(app), app).await.expect_err("a run cannot be built with zero workers");
+        assert_eq!(error.to_string(), "n must be > 0", "the server says what it refused about the configured count: {error}");
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().expect("the test binary itself"))
+        .args(["--exact", NO_WORKERS_TEST, "--nocapture"])
+        .env(NO_WORKERS_CHILD, "1")
+        .env("_S3LITE_BATCH_KEYROTATION_WORKERS", "0")
+        .output()
+        .expect("the child could not be run");
+    assert!(output.status.success(), "the child did not see the refusal it was sent to look for: {}", String::from_utf8_lossy(&output.stdout));
+}
