@@ -22,3 +22,7 @@ pub use config_webhook::new_config;
 pub use config_sub::{lookup_config_for_sub_sys, validate_sub_sys_config};
 pub use config::Config;
 
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;
+
