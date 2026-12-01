@@ -74,3 +74,11 @@ async fn webhook_body_errors_keep_the_cause_without_query_credentials() {
     assert_eq!(error.to_string(), "error decoding response body");
     assert!(!format!("{error:?}").contains("example-token"));
 }
+
+#[tokio::test]
+async fn an_environment_endpoint_that_is_not_listening_fails_as_a_connect_error() {
+    let error = super::fetch_remote("http://127.0.0.1:1/variables?key=S3LITE_REGION".to_owned(), "token".to_owned(), None).await.unwrap_err();
+
+    assert!(error.downcast_ref::<reqwest::Error>().unwrap().is_connect(), "{error}");
+    assert_eq!(error.to_string(), "error sending request");
+}

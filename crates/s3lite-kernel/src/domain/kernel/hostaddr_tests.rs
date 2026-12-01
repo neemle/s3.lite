@@ -120,3 +120,14 @@ fn sort_ips_orders_native_ipv6_addresses_by_last_byte_instead_of_panicking() {
     let got = sort_i_ps(vec!["2001:db8::1".into(), "2001:db8::2".into(), "::1".into()]);
     assert_eq!(got, vec!["2001:db8::2", "2001:db8::1", "::1"]);
 }
+
+#[tokio::test]
+async fn the_default_cache_asks_the_system_resolver_for_a_name_it_has_never_seen() {
+    let cache = DnsCache::new(Duration::from_secs(5));
+
+    let addrs = cache.lookup_host("localhost").await.unwrap();
+
+    assert!(!addrs.is_empty(), "the system resolver answers for localhost");
+    assert!(addrs.iter().all(|addr| addr == "127.0.0.1" || addr == "::1"), "{addrs:?}");
+    assert_eq!(cache.lookup_host("localhost").await.unwrap(), addrs, "the second lookup comes from the cache");
+}

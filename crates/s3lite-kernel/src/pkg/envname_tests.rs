@@ -213,3 +213,17 @@ fn clearing_all_overrides_restores_inherited_environment_values() {
     let output = String::from_utf8_lossy(&result.stdout);
     assert!(result.status.success() && output.contains("1 passed"), "{output}");
 }
+
+#[test]
+fn a_real_process_write_and_removal_reach_every_spelling_of_the_variable() {
+    const PRIMARY: &str = "S3LITE_NOTIFY_WEBHOOK_ENABLE_coverage_process";
+    const MINIO: &str = "MINIO_NOTIFY_WEBHOOK_ENABLE_coverage_process";
+    unsafe { std::env::set_var(MINIO, "on") };
+
+    set_var(PRIMARY, "off");
+    assert_eq!(var_os(PRIMARY).as_deref(), Some(OsStr::new("off")), "the primary spelling wins over the inherited one");
+
+    remove_var(PRIMARY);
+    assert_eq!(var_os(PRIMARY), None, "removing the name takes every spelling with it");
+    assert_eq!(std::env::var_os(MINIO), None, "the legacy spelling is gone from the process too");
+}
