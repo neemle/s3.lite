@@ -194,7 +194,9 @@ fn enabled_webhooks_validate_credentials_and_delivery_options() {
         ("batch_size", "-1", "invalid batch_size value"),
         ("max_retry", "unlimited", "invalid digit"),
         ("max_retry", "-1", "invalid -1 max_retry"),
+        ("retry_interval", "soon", "invalid duration"),
         ("retry_interval", "61s", "maximum allowed value for retry interval"),
+        ("http_timeout", "later", "invalid duration"),
         ("http_timeout", "999ms", "minimum value allowed for http_timeout"),
     ];
 
@@ -222,6 +224,22 @@ fn enabled_webhooks_validate_credentials_and_delivery_options() {
         &[("enable", "on"), ("endpoint", "https://logs.example/archive")],
     );
     assert!(validate_sub_sys_config(&ctx, &scfg, subsystem).is_ok());
+}
+
+#[test]
+fn invalid_audit_webhook_settings_fail_validation() {
+    let _env = env::lock_set_env();
+    let subsystem = config::AUDIT_WEBHOOK_SUB_SYS;
+    let mut config = config::Config::default();
+    insert_settings(&mut config, subsystem, "archive", &[
+        ("enable", "on"),
+        ("endpoint", "https://audit.example/entries"),
+        ("queue_size", "0"),
+    ]);
+
+    let error = validate_sub_sys_config(&Ctx::background(), &config, subsystem).unwrap_err();
+
+    assert_eq!(error.to_string(), "invalid queue_size value");
 }
 
 #[test]

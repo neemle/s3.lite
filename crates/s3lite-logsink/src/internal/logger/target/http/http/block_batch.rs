@@ -12,6 +12,10 @@ use crate::internal::logger::target::http::http::LogChan;
 use crate::internal::logger::target::http::http::Config;
 use crate::internal::logger::target::http::http::Target;
 
+#[cfg(test)]
+#[path = "block_batch_tests.rs"]
+mod tests;
+
 // run a future to completion from a blocking (processor) thread.
 pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)

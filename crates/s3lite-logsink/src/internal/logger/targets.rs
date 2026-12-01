@@ -70,6 +70,10 @@ pub(crate) async fn update_http_targets(ctx: &Ctx, cfgs: &HashMap<String, http::
     errs
 }
 
+#[cfg(test)]
+#[path = "targets_tests.rs"]
+mod tests;
+
 // newHTTPTargets creates the enabled http targets of cfgs; a target that cannot be created is reported instead.
 fn new_http_targets(cfgs: &HashMap<String, http::Config>) -> (Vec<Arc<http::Target>>, Vec<Error>) {
     let mut errs: Vec<Error> = Vec::new();

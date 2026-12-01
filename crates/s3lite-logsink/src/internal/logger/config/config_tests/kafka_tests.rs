@@ -62,6 +62,7 @@ fn enabled_kafka_targets_reject_missing_brokers_and_invalid_numeric_settings() {
     let ctx = Ctx::background();
     let subsystem = config::AUDIT_KAFKA_SUB_SYS;
     let cases = [
+        ("enable", "sometimes", "invalid syntax"),
         ("brokers", "", "brokers' cannot be empty"),
         ("brokers", "broker.example,", "invalid argument"),
         ("tls_client_auth", "required", "invalid digit"),

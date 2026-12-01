@@ -1,4 +1,4 @@
-use super::new;
+use super::{format_api, new};
 use crate::admin_types::logger::log;
 use crate::internal::logger::{EVENT_KIND, JSON_FLAG};
 use crate::pkg::env;
@@ -9,6 +9,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 struct ConsoleMode(bool);
+
+#[test]
+fn console_api_label_omits_parentheses_when_request_arguments_are_empty() {
+    let api = log::API { name: "ListBuckets".into(), args: Some(log::Args::default()) };
+
+    assert_eq!(format_api(Some(&api)), "API: ListBuckets");
+}
 
 impl ConsoleMode {
     fn set(json: bool) -> Self {

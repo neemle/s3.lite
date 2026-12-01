@@ -1,7 +1,11 @@
 use super::super::{Config, Payload, Target, new};
-use crate::domain::kernel::roundtrip::{ReqBody, RoundTripper, empty_body};
+use crate::domain::kernel::roundtrip::{DEFAULT_TRANSPORT, ReqBody, RoundTripper, empty_body};
+use crate::internal::logger::target::queue_directory::QueueDirectory;
 use crate::pkg::net::parse_httpurl;
 use ::http::{Request, Response, StatusCode};
+use parking_lot::Mutex;
+use s3lite_ctx::Ctx;
+use serde_json::json;
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -70,8 +74,8 @@ fn webhook_status_errors_distinguish_authorization_from_an_upstream_failure() {
     assert!(gateway.to_string().contains("please check your endpoint configuration"));
 }
 
-#[test]
-fn webhook_request_preparation_rejects_an_invalid_authorization_header() {
+#[tokio::test]
+async fn webhook_send_rejects_an_invalid_authorization_header() {
     let target = new(Config {
         enabled: true,
         endpoint: Some(parse_httpurl("https://logs.example/archive").unwrap()),
@@ -80,13 +84,25 @@ fn webhook_request_preparation_rejects_an_invalid_authorization_header() {
     })
     .unwrap();
 
-    let error = target.build_request(&audit_payload()).unwrap_err();
+    let error = target.send(CancellationToken::new(), &audit_payload(), Duration::from_secs(5)).await.unwrap_err();
 
     assert!(
         error
             .to_string()
             .contains("invalid configuration for 'https://logs.example/archive'")
     );
+    assert_eq!(target.stats().failed_messages, 1);
+}
+
+#[test]
+fn webhook_transport_uses_the_default_when_no_override_is_configured() {
+    let target = new(Config {
+        enabled: true,
+        endpoint: Some(parse_httpurl("https://logs.example/archive").unwrap()),
+        ..Default::default()
+    }).unwrap();
+
+    assert!(std::ptr::eq(target.transport(), DEFAULT_TRANSPORT.as_ref()));
 }
 
 #[tokio::test]
@@ -140,6 +156,65 @@ async fn a_reply_that_arrives_after_cancellation_leaves_the_webhook_closed() {
 
     assert!(!target.is_online(CancellationToken::new()));
     assert_eq!(target.stats().failed_messages, 0);
+}
+
+#[tokio::test]
+async fn disk_webhook_persists_an_entry_before_shutdown_returns() {
+    let queue = QueueDirectory::new();
+    let target = new(Config {
+        enabled: true,
+        endpoint: Some(parse_httpurl("https://logs.example/archive").unwrap()),
+        queue_dir: queue.config_path(),
+        queue_size: 8,
+        transport: Some(Arc::new(UnavailableEndpoint)),
+        ..Default::default()
+    }).unwrap();
+    let context = Ctx::background().child();
+    let _cancel_on_exit = context.to_token().drop_guard();
+    let logger: &dyn crate::internal::logger::Target = target.as_ref();
+    logger.initialize(&context).await.unwrap();
+    logger.initialize(&context).await.unwrap();
+    let entry = json!({"event": "PutObject"});
+    logger.deliver_entry(&context, &entry).unwrap();
+
+    logger.cancel();
+
+    let store = target.store.read().clone().unwrap();
+    let keys = store.list_all();
+    assert_eq!(keys.len(), 1);
+    assert_eq!(store.get_value(&keys[0]).unwrap(), entry);
+    assert!(!logger.is_online(&context));
+    assert_eq!(logger.stats().total_messages, 1);
+}
+
+#[test]
+fn webhook_replay_logger_passes_store_errors_to_the_configured_callback() {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let recorded = events.clone();
+    let target = new(Config {
+        enabled: true,
+        endpoint: Some(parse_httpurl("https://logs.example/archive").unwrap()),
+        log_once_if: Some(Arc::new(move |context, error, id| {
+            recorded.lock().push((context.is_cancelled(), error.to_string(), id.to_owned()));
+        })),
+        ..Default::default()
+    }).unwrap();
+    let context = Ctx::background().child();
+    context.cancel();
+    let log = target.store_log_once();
+    log(&context, None, "audit-archive", &[]);
+    log(&context, Some(&anyhow::anyhow!("queue unreadable")), "audit-archive", &[]);
+
+    assert_eq!(*events.lock(), [(true, "queue unreadable".into(), "audit-archive".into())]);
+}
+
+struct UnavailableEndpoint;
+
+#[async_trait::async_trait]
+impl RoundTripper for UnavailableEndpoint {
+    async fn round_trip_streaming(&self, _: Request<ReqBody>) -> anyhow::Result<Response<ReqBody>> {
+        Ok(Response::builder().status(StatusCode::SERVICE_UNAVAILABLE).body(empty_body())?)
+    }
 }
 
 fn audit_payload() -> Payload<'static> {

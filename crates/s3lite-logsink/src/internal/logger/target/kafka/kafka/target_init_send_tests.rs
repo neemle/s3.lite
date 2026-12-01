@@ -4,6 +4,7 @@ use super::super::{Config, ConfigSASL, ConfigTLS, Target, new};
 use crate::admin_types::logger::{audit, log};
 use crate::internal::logger::Target as LogTarget;
 use crate::internal::logger::target::loggertypes::TARGET_KAFKA;
+use crate::internal::logger::target::queue_directory::QueueDirectory;
 use crate::pkg::net::parse_host;
 use parking_lot::Mutex;
 use s3lite_ctx::Ctx;
@@ -13,6 +14,76 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
+
+#[tokio::test]
+async fn kafka_disk_replay_retains_a_failed_entry_and_deletes_it_after_delivery() {
+    let directory = QueueDirectory::new();
+    let producer = Arc::new(RecordingProducer::default());
+    let target = capturing_target(
+        Config { queue_dir: directory.config_path(), ..audit_config() },
+        producer.clone(),
+        Arc::default(),
+    );
+    let ctx = Ctx::background();
+    target.initialize(&ctx).await.unwrap();
+    let entry = json!({"event": "PutObject"});
+    target.deliver_entry(ctx.to_token(), entry.clone()).unwrap();
+    let state = target.store.read().clone().unwrap();
+    let keys = state.list_all();
+    assert_eq!(keys.len(), 1);
+    let store: &dyn crate::internal::store::Target = target.as_ref();
+    assert_eq!(store.name(), "minio-kafka-audit");
+
+    producer.unavailable_topic.store(true, Ordering::SeqCst);
+    assert!(store.send_from_store(keys[0].clone()).is_err());
+    assert_eq!(state.list_all(), keys);
+    assert_eq!(target.stats().failed_messages, 1);
+    producer.unavailable_topic.store(false, Ordering::SeqCst);
+    store.send_from_store(keys[0].clone()).unwrap();
+    store.send_from_store(keys[0].clone()).unwrap();
+    target.cancel();
+
+    assert!(state.list_all().is_empty());
+    assert_eq!(*producer.messages.lock(), [("audit".into(), entry.to_string().into_bytes())]);
+    assert_eq!(target.stats().total_messages, 2);
+}
+
+#[tokio::test]
+async fn kafka_queue_open_failure_is_returned_before_connecting_to_the_broker() {
+    let connections = Arc::new(Mutex::new(Vec::new()));
+    let target = capturing_target(
+        Config {
+            queue_dir: std::env::current_exe().unwrap().to_str().unwrap().into(),
+            ..audit_config()
+        },
+        Arc::default(),
+        connections.clone(),
+    );
+    let error = target.initialize(&Ctx::background()).await.unwrap_err();
+
+    assert!(error.to_string().contains("unable to initialize the queue store of minio-kafka-audit"));
+    assert!(connections.lock().is_empty());
+    assert!(target.store.read().is_none());
+}
+
+#[test]
+fn kafka_replay_logger_reports_only_errors_to_the_configured_callback() {
+    let messages = Arc::new(Mutex::new(Vec::new()));
+    let seen = messages.clone();
+    let target = new(Config {
+        log_once: Some(Arc::new(move |context, error, id| {
+            seen.lock().push((context.is_cancelled(), error.to_string(), id.to_owned()));
+        })),
+        ..audit_config()
+    });
+    let context = Ctx::background().child();
+    context.cancel();
+    let callback = target.store_log_once();
+    callback(&context, None, "audit", &[]);
+    callback(&context, Some(&anyhow::anyhow!("read failed")), "audit", &[]);
+
+    assert_eq!(*messages.lock(), [(true, "read failed".into(), "audit".into())]);
+}
 
 #[derive(Default)]
 struct RecordingProducer {
@@ -215,6 +286,7 @@ async fn failed_kafka_bootstrap_leaves_a_bounded_queue_and_reports_dropped_entri
     );
 
     let sink: &dyn LogTarget = target.as_ref();
+    assert!(sink.deliver_entry(&ctx, &"unsupported audit entry").is_err());
     sink.deliver_entry(&ctx, &json!({"message": "queued"})).unwrap();
     assert_eq!(sink.stats().queue_length, 1);
     let error = sink.deliver_entry(&ctx, &json!({"message": "overflow"})).unwrap_err();
@@ -229,8 +301,22 @@ async fn failed_kafka_bootstrap_leaves_a_bounded_queue_and_reports_dropped_entri
     assert_eq!(sink.stats().total_messages, 1);
     assert_eq!(sink.stats().failed_messages, 1);
     sink.cancel();
+    target.start_kafka_logger();
     sink.deliver_entry(&ctx, &json!({"message": "retired target"})).unwrap();
     assert_eq!(sink.stats().queue_length, 0);
+}
+
+#[test]
+fn kafka_counts_failed_entries_when_no_error_callback_is_configured() {
+    let producer = Arc::new(RecordingProducer::default());
+    let target = capturing_target(audit_config(), producer.clone(), Arc::default());
+    producer.unavailable_topic.store(true, Ordering::SeqCst);
+
+    target.log_entry(json!({"event": "GetObject"}));
+
+    assert_eq!(target.stats().total_messages, 1);
+    assert_eq!(target.stats().failed_messages, 1);
+    assert!(producer.messages.lock().is_empty());
 }
 
 #[test]
