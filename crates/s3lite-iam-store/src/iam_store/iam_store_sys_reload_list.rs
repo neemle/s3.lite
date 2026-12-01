@@ -141,7 +141,7 @@ impl IAMStoreSys {
                 // policyDBGet found the group in the store but could not memoize it into the (shared) cache.
                 let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
                 self.load_group(&Ctx::background(), group, &mut loaded).await?;
-                loaded.get(group).cloned().ok_or_else(|| anyhow::Error::new(IamError::NoSuchGroup))?
+                loaded.remove(group).expect("load_group returned Ok without the group it was asked for")
             }
         };
 

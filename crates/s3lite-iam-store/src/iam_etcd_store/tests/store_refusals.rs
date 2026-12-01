@@ -172,3 +172,22 @@ async fn deleting_users_removes_the_regular_user_with_the_service_account_and_to
     assert!(!store.get_user("service-key").1);
     assert!(!store.get_user("report-token").1);
 }
+
+#[tokio::test]
+async fn a_cached_service_account_is_not_replaced_by_a_user_of_the_same_key() {
+    let store = local_iam_sys();
+    let ctx = Ctx::background();
+    add_reader(&store, &ctx, "reader").await;
+    store.add_service_account(&ctx, service_credentials("reader")).await.unwrap();
+
+    let error = store.add_user(&ctx, "service-key", admin_types::AddOrUpdateUserReq {
+        secret_key: "unit-test-reader-secret".into(),
+        status: admin_types::ACCOUNT_ENABLED,
+        ..Default::default()
+    }).await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &IamError::IAMActionNotAllowed),
+        "a user record under a service account key would replace the cached account and leave the stored one behind: {error:#}");
+    assert!(store.get_user("service-key").1, "the service account keeps its cached record");
+    assert!(store.rlock().iam_users_map.get("service-key").is_some_and(|identity| identity.credentials.is_service_account()),
+        "the refusal leaves the cached service account as it was");
+}

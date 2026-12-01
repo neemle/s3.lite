@@ -18,6 +18,10 @@ mod revocation_cleanup;
 mod listing_boundaries;
 mod store_refusals;
 mod status_and_token_boundaries;
+mod load_failures;
+mod membership_lookup_failures;
+mod stored_identity_records;
+mod sts_mapping_failures;
 
 type KeyValues = BTreeMap<Vec<u8>, Vec<u8>>;
 
@@ -26,6 +30,7 @@ struct MemoryKv {
     records: Mutex<KeyValues>,
     writes: AtomicUsize,
     write_failure: Mutex<Option<(Vec<u8>, std::io::ErrorKind)>>,
+    read_failure: Mutex<Option<(Vec<u8>, std::io::ErrorKind)>>,
     next_lease: AtomicI64,
     leases: Mutex<HashSet<i64>>,
     watches: Mutex<VecDeque<anyhow::Result<Box<dyn RawWatch>>>>,
@@ -55,6 +60,12 @@ impl KvBackend for MemoryKv {
     async fn range(
         &self, key: Vec<u8>, prefix: bool, keys_only: bool,
     ) -> anyhow::Result<Vec<(Vec<u8>, Vec<u8>)>> {
+        {
+            let mut failure = self.read_failure.lock().unwrap();
+            if failure.as_ref().is_some_and(|(target, _)| *target == key) {
+                return Err(std::io::Error::from(failure.take().unwrap().1).into());
+            }
+        }
         let entries = self.records.lock().unwrap().iter()
             .filter(|(stored, _)| if prefix { stored.starts_with(&key) } else { **stored == key })
             .map(|(stored, value)| (stored.clone(), if keys_only { Vec::new() } else { value.clone() }))

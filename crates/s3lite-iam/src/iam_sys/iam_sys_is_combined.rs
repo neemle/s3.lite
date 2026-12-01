@@ -176,3 +176,6 @@ impl IAMSys {
         Some(combined_policy)
     }
 }
+
+#[cfg(test)]
+mod combined_policy_tests;

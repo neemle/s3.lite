@@ -25,5 +25,7 @@ pub use unread_tag_mappings::UnreadTagMappings;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod explicit_deny_tests;
+#[cfg(test)]
 mod bucket_policy_tests;
 
