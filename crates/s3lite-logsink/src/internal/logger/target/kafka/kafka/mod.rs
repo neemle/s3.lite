@@ -8,6 +8,7 @@ mod constants;
 mod config_tls;
 mod config_sasl;
 mod config;
+mod producer;
 mod target;
 mod target_init_send;
 mod entry_value;

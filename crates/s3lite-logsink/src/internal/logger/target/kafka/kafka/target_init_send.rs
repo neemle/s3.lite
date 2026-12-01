@@ -167,8 +167,8 @@ pub fn init(&self) -> Result<()> {
         if self.kconfig.version != "" {
             s3lite_kafka::validate_version(&self.kconfig.version)?;
         }
-        let producer = s3lite_rt::block_on(s3lite_kafka::Producer::connect(&self.producer_config()))?;
-        *self.producer.lock() = Some(Arc::new(producer));
+        let producer = (self.connect_producer)(&self.producer_config())?;
+        *self.producer.lock() = Some(producer);
         self.status.store(STATUS_ONLINE, Ordering::SeqCst);
         Ok(())
     }
