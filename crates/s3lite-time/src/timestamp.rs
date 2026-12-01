@@ -260,6 +260,6 @@ impl<'de> serde::Deserialize<'de> for Timestamp {
     }
 }
 
-
-
-
+#[cfg(test)]
+#[path = "timestamp_tests.rs"]
+mod timestamp_tests;
