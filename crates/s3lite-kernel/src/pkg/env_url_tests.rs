@@ -1,4 +1,4 @@
-use super::fetch_http_constituent_parts;
+use super::{fetch_http_constituent_parts, get_env_value_with};
 
 #[test]
 fn a_remote_configuration_path_keeps_its_host_port_and_at_sign() {
@@ -18,4 +18,19 @@ fn remote_configuration_credentials_leave_the_request_endpoint_unchanged() {
         fetch_http_constituent_parts(&parsed),
         ("reader".into(), "p%40ss".into(), "https://settings.example:8443/config/@group".into())
     );
+}
+
+#[test]
+fn the_remote_configuration_key_preserves_existing_query_parameters() {
+    let (value, _, _) = get_env_value_with(
+        "env+tls://settings.example/vars?tenant=reports#configuration",
+        "S3LITE_REGION",
+        &|request_url, _, _| {
+            assert_eq!(request_url, "https://settings.example/vars?tenant=reports&key=S3LITE_REGION");
+            Ok("eu-west-1".into())
+        },
+    )
+    .unwrap();
+
+    assert_eq!(value, "eu-west-1");
 }

@@ -148,6 +148,14 @@ fn join_lookup(result: std::thread::Result<Result<String>>) -> Result<String> {
 /// getEnvValueFromHTTP fetches the value of envKey from the `env://[user:pass@]host/path` (http) or
 /// `env+tls://...` (https) server. Returns (value, username, password).
 pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, String, String)> {
+    get_env_value_with(url_str, env_key, &run_remote_lookup)
+}
+
+fn get_env_value_with(
+    url_str: &str,
+    env_key: &str,
+    fetch: &dyn Fn(String, String, Option<Vec<Vec<u8>>>) -> Result<String>,
+) -> Result<(String, String, String)> {
     let http_url = if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME)) {
         format!("http://{}", rest)
     } else if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
@@ -157,18 +165,23 @@ pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, 
         url::Url::parse(url_str).map_err(|error| anyhow!("parse {:?}: {}", url_str, error))?;
         return Err(anyhow!("invalid arguments"));
     };
-    let url = url::Url::parse(&http_url).map_err(|error| anyhow!("parse {:?}: {}", url_str, error))?;
-    let (username, password, env_url) = fetch_http_constituent_parts(&url);
+    let mut url = url::Url::parse(&http_url).map_err(|error| anyhow!("parse {:?}: {}", url_str, error))?;
+    url.query_pairs_mut().append_pair("key", env_key);
+    url.set_fragment(None);
+    let (username, password, req_url) = fetch_http_constituent_parts(&url);
     let token = sign_env_token(&username, env_key, &password);
-    let req_url = format!("{}?key={}", env_url, env_key);
     let cas = GLOBAL_ROOT_C_AS.read().clone();
+    let value = fetch(req_url, token, cas)?;
+    Ok((value, username, password))
+}
+
+fn run_remote_lookup(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>) -> Result<String> {
     // The reqwest client is async; run it on a private runtime thread so LookupEnv stays callable from sync and async code.
     let handle = std::thread::spawn(move || -> Result<String> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(anyhow::Error::from);
         rt.and_then(|rt| rt.block_on(fetch_remote(req_url, token, cas)))
     });
-    let value = join_lookup(handle.join())?;
-    Ok((value, username, password))
+    join_lookup(handle.join())
 }
 
 /// LookupEnv retrieves the value of the environment variable named by `key`.
