@@ -532,6 +532,15 @@ async fn get_closes_its_reader_if_a_lifecycle_prerequisite_cannot_be_loaded() {
 
 #[tokio::test]
 async fn get_applies_a_local_objects_tag_condition_before_sending_any_data() {
+    assert_local_tags_deny_read(false).await;
+}
+
+#[tokio::test]
+async fn get_checks_local_tags_when_the_reader_skips_the_precondition_callback() {
+    assert_local_tags_deny_read(true).await;
+}
+
+async fn assert_local_tags_deny_read(skip_precondition: bool) {
     use crate::ctx::Prepared;
     use s3lite_services::cmd::new_policy_sys_over;
     use s3lite_services::pkg::policy;
@@ -552,7 +561,11 @@ async fn get_applies_a_local_objects_tag_condition_before_sending_any_data() {
         "/bucket/key",
         headers(&[]),
         GetObjectInput { bucket: "bucket".into(), key: "key".into(), ..Default::default() },
-        ScriptedObjects { stored_object: Some(object), ..Default::default() },
+        ScriptedObjects {
+            stored_object: Some(object),
+            skip_read_precondition: skip_precondition.into(),
+            ..Default::default()
+        },
         ScriptPolicy::default(),
         ScriptMetadata { policy: Some(policy), ..Default::default() },
         ScriptNotifier::default(),
@@ -566,6 +579,9 @@ async fn get_applies_a_local_objects_tag_condition_before_sending_any_data() {
     assert_eq!(error.code(), &S3ErrorCode::AccessDenied);
     assert_eq!(objects.asked(), ["get_object_n_info bucket key"]);
     assert!(notifier.calls.lock().is_empty());
+    if skip_precondition {
+        tokio::time::timeout(std::time::Duration::from_secs(5), objects.read_closed.notified()).await.unwrap();
+    }
 }
 
 #[tokio::test]

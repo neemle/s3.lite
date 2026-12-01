@@ -165,12 +165,12 @@ async fn respond(mut rd: Read, gate: &Gate, gr: GetObjectReader, proxied: bool) 
     Ok(reply(body, sink))
 }
 
-/// Authorize the replica using its own tags. Local readers already ran the precondition under the read lock.
+/// Authorize the served object's own tags when it came from a replica or the local reader skipped the precondition.
 async fn admit(reader: &Read, gate: &Gate, stored: &ObjectInfo, proxied: bool) -> S3Result<()> {
-    if proxied {
+    if proxied || gate.tags().is_none() {
         reader.authorize_existing(&stored.user_tags).await?;
-    } else {
-        crate::sure::sure(gate.tags().ok_or("a local reader ran its precondition"));
+    }
+    if !proxied {
         reader.expire_on_read(stored, LC_EVENT_SRC_S3_GET_OBJECT).await?;
         reader.queue_heal(stored).await;
     }

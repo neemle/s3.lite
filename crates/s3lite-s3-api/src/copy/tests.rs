@@ -640,6 +640,15 @@ async fn a_caller_without_permission_to_write_the_destination_cannot_begin_a_cop
 
 #[tokio::test]
 async fn copy_checks_the_stored_source_tags_before_writing_the_destination() {
+    assert_source_tags_deny_copy(false).await;
+}
+
+#[tokio::test]
+async fn copy_checks_source_tags_when_the_reader_skips_the_precondition_callback() {
+    assert_source_tags_deny_copy(true).await;
+}
+
+async fn assert_source_tags_deny_copy(skip_precondition: bool) {
     use s3lite_services::cmd::new_policy_sys_over;
 
     let document = br#"{"Version":"2012-10-17","Statement":[
@@ -650,6 +659,7 @@ async fn copy_checks_the_stored_source_tags_before_writing_the_destination() {
     let (state, objects, notifier) = copy_state_with_source("source", "archive", DATA, |source| {
         source.user_tags = "classification=internal".into();
     });
+    objects.skip_read_precondition.store(skip_precondition, std::sync::atomic::Ordering::Relaxed);
     state.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(ScriptMetadata {
         policy: Some(policy),
         ..Default::default()
@@ -674,6 +684,9 @@ async fn copy_checks_the_stored_source_tags_before_writing_the_destination() {
     assert_eq!(*objects.locker.calls.lock(), ["unlock_objects"]);
     assert!(objects.copy_writes.lock().is_empty());
     assert!(notifier.calls.lock().is_empty());
+    if skip_precondition {
+        tokio::time::timeout(std::time::Duration::from_secs(5), objects.read_closed.notified()).await.unwrap();
+    }
 }
 
 #[tokio::test]

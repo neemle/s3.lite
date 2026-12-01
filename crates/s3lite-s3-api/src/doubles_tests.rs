@@ -183,6 +183,7 @@ pub(crate) struct ScriptedObjects {
     pub(crate) open_after_info_error: Mutex<Option<Error>>,
     /// A single persisted object served by `get_object_n_info`.
     pub(crate) stored_object: Option<StoredObject>,
+    pub(crate) skip_read_precondition: std::sync::atomic::AtomicBool,
     pub(crate) read_error_after: Option<usize>,
     pub(crate) read_closed: Arc<tokio::sync::Notify>,
     /// The answer of `list_buckets`.
@@ -264,6 +265,7 @@ impl Default for ScriptedObjects {
             during_lookup: Mutex::new(None),
             open_after_info_error: Mutex::new(None),
             stored_object: None,
+            skip_read_precondition: false.into(),
             read_error_after: None,
             read_closed: Arc::new(tokio::sync::Notify::new()),
             buckets: Vec::new(),
@@ -452,7 +454,8 @@ impl ObjectLayer for ScriptedObjects {
         if (object.bucket, object.object) != (info.bucket.as_str(), info.name.as_str()) {
             return Err(ObjectNotFound { bucket: object.bucket.into(), object: object.object.into(), ..Default::default() }.into());
         }
-        if let Some(check) = options.check_precond_fn
+        if !self.skip_read_precondition.load(std::sync::atomic::Ordering::Relaxed)
+            && let Some(check) = options.check_precond_fn
             && check(info.clone()).await
         {
             return Err(PreConditionFailed {}.into());
