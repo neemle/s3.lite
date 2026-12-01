@@ -81,3 +81,21 @@ fn mqtt_constructor_supplies_the_session_defaults_and_uses_the_configured_addres
     assert_eq!(options.broker_address(), ("mqtt.example".to_string(), 1883));
     assert_eq!(options.keep_alive(), Duration::from_secs(10));
 }
+
+#[test]
+fn a_closed_mqtt_target_does_not_accept_further_notifications() {
+    let (target, _connection, connected) = queued_client(2);
+    connected.store(true, Ordering::SeqCst);
+    target.init_once.execute(|| Ok(())).unwrap();
+    target.check_active().unwrap();
+
+    target.close().unwrap();
+
+    for error in [
+        target.send(created_event()).unwrap_err(),
+        target.check_active().unwrap_err(),
+        target.init().unwrap_err(),
+    ] {
+        assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    }
+}

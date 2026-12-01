@@ -54,7 +54,9 @@ pub fn check_active(&self) -> Result<()> {
     }
 
     fn client_or_offline(&self) -> Result<Arc<MQTTClient>> {
-        self.client.lock().unwrap().clone().ok_or_else(|| store::StoreError::NotConnected.into())
+        let client = self.client.lock().unwrap();
+        self.require_open()?;
+        client.clone().ok_or_else(|| store::StoreError::NotConnected.into())
     }
 
 // send - sends an event to the mqtt.
@@ -87,26 +89,37 @@ pub fn check_active(&self) -> Result<()> {
         self.init().and_then(|()| self.check_active()).and_then(|()| self.send(event_data))
     }
 
-// Close - does nothing and available for interface compatibility.
     pub fn close(&self) -> Result<()> {
-        if let Some(client) = self.client.lock().unwrap().as_ref() {
+        self.quit_ch.cancel();
+        let client = self.client.lock().unwrap().take();
+        if let Some(client) = client {
             client.disconnect(100);
         }
-        let _ = self.quit_ch.cancel(); // close(target.quitCh)
         Ok(())
     }
 
-pub fn init(&self) -> Result<()> {
+    pub fn init(&self) -> Result<()> {
+        self.require_open()?;
         self.init_once.execute(|| self.init_mqtt())
     }
 
-pub(crate) fn init_mqtt(&self) -> Result<()> {
+    fn require_open(&self) -> Result<()> {
+        if self.quit_ch.is_cancelled() {
+            return Err(store::StoreError::NotConnected.into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn init_mqtt(&self) -> Result<()> {
         mqtt_options(&self.args)
             .and_then(|options| {
+                let mut slot = self.client.lock().unwrap();
+                self.require_open()?;
                 let (client, connection) = rumqttc::Client::new(options, 10);
                 let connected = Arc::new(AtomicBool::new(false));
                 spawn_connection_driver(connection, connected.clone());
-                *self.client.lock().unwrap() = Some(Arc::new(MQTTClient { client, connected: connected.clone() }));
+                *slot = Some(Arc::new(MQTTClient { client, connected: connected.clone() }));
+                drop(slot);
                 wait_connected(&connected)
             })
             .and_then(|()| self.check_active())
