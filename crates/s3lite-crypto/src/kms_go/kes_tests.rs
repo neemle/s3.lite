@@ -335,11 +335,12 @@ async fn a_server_failure_is_an_api_error_for_the_api_list_and_the_key_list() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_body_that_is_not_json_fails_the_answer_of_generate_decrypt_and_hmac() {
+async fn a_body_that_is_not_json_fails_the_answer_of_generate_decrypt_hmac_and_the_api_list() {
     let server = fake_kes(vec![
         ("POST /v1/key/generate/mykey", text_answer(200, "gateway said no")),
         ("POST /v1/key/decrypt/mykey", text_answer(200, "gateway said no")),
         ("POST /v1/key/hmac/mykey", text_answer(200, "gateway said no")),
+        ("GET /v1/api", text_answer(200, "gateway said no")),
     ])
     .await;
     let client = client_for(endpoint_of(&server));
@@ -347,6 +348,7 @@ async fn a_body_that_is_not_json_fails_the_answer_of_generate_decrypt_and_hmac()
         client.generate_key("mykey", b"").await.expect_err("a DEK answer must be JSON"),
         client.decrypt("mykey", b"", b"").await.expect_err("a plaintext answer must be JSON"),
         client.hmac("mykey", b"").await.expect_err("a MAC answer must be JSON"),
+        client.ap_is().await.expect_err("the API list answer must be JSON"),
     ] {
         assert!(error.to_string().contains("expected value"), "the decode error is kept: {error}");
         assert!(s3lite_errkit::find::<_, Error>(&error).is_none(), "a body that is not JSON is not an API error");
