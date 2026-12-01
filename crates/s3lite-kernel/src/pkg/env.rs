@@ -122,13 +122,17 @@ fn sign_env_token(username: &str, env_key: &str, password: &str) -> String {
 
 // fetchRemote GETs `reqURL` with the bearer token and returns the response body.
 async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>) -> Result<String> {
+    let request = build_remote_request(&req_url, &token, cas)?;
+    read_remote_value(request.send()).await
+}
+
+fn build_remote_request(req_url: &str, token: &str, cas: Option<Vec<Vec<u8>>>) -> reqwest::Result<reqwest::RequestBuilder> {
     // Adding a timeout of 6.5 seconds to deal with k3s slow dns resolution caused in turn by
     // CoreDNS 6 second default timeout.
     let mut builder = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
     builder = cas.unwrap_or_default().iter().flat_map(|der| reqwest::Certificate::from_der(der)).fold(builder, |builder, certificate| builder.add_root_certificate(certificate));
     let client = builder.build()?;
-    let request = client.get(&req_url).header("Authorization", format!("Bearer {}", token));
-    read_remote_value(request.send()).await
+    Ok(client.get(req_url).header("Authorization", format!("Bearer {}", token)))
 }
 
 async fn read_remote_value(reply: impl std::future::Future<Output = reqwest::Result<reqwest::Response>>) -> Result<String> {
