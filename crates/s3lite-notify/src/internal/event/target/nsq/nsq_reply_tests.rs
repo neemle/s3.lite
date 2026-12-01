@@ -1,5 +1,5 @@
 use super::read_reply;
-use std::io::{self, Cursor};
+use std::io::{self, Cursor, Read, Write};
 
 fn frame(frame_type: u32, body: &[u8]) -> Vec<u8> {
     let size = u32::try_from(4 + body.len()).unwrap();
@@ -35,4 +35,38 @@ fn nsq_reply_rejects_a_frame_size_smaller_than_the_type_field() {
     let mut input = Cursor::new(3u32.to_be_bytes().to_vec());
     let error = read_reply(&mut input).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+}
+
+struct Exchange {
+    incoming: Cursor<Vec<u8>>,
+    outgoing: Vec<u8>,
+}
+
+impl Read for Exchange {
+    fn read(&mut self, data: &mut [u8]) -> io::Result<usize> {
+        self.incoming.read(data)
+    }
+}
+
+impl Write for Exchange {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.outgoing.write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn an_nsq_heartbeat_does_not_acknowledge_the_pending_publish() {
+    let mut exchange = Exchange {
+        incoming: Cursor::new([frame(0, b"_heartbeat_"), frame(1, b"E_PUB_FAILED")].concat()),
+        outgoing: Vec::new(),
+    };
+
+    let error = read_reply(&mut exchange).unwrap().unwrap_err();
+
+    assert!(error.to_string().contains("E_PUB_FAILED"));
+    assert_eq!(exchange.outgoing, b"NOP\n");
 }
