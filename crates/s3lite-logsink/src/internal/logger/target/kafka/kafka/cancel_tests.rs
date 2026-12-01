@@ -45,6 +45,18 @@ fn target_with(producer: Arc<PendingAudit>) -> Arc<super::Target> {
     )
 }
 
+#[tokio::test]
+async fn cancelled_kafka_target_reports_offline() {
+    let target = target_with(Arc::new(PendingAudit::default()));
+    let ctx = Ctx::background();
+    target.initialize(&ctx).await.unwrap();
+    assert!(target.is_online(ctx.to_token()));
+
+    target.cancel();
+
+    assert!(!target.is_online(ctx.to_token()));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn kafka_cancel_drains_the_queued_audit_entry_after_the_send_already_in_progress() {
     let producer = Arc::new(PendingAudit::default());

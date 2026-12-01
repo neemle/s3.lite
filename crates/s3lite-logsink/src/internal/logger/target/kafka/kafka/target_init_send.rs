@@ -176,7 +176,7 @@ pub fn init(&self) -> Result<()> {
     }
 
 pub fn is_online(&self, _ctx: CancellationToken) -> bool {
-        self.status.load(Ordering::SeqCst) == STATUS_ONLINE
+        self.status.load(Ordering::SeqCst) == STATUS_ONLINE && self.log_ch.read().is_some()
     }
 
 // Send log message 'e' to kafka target.
