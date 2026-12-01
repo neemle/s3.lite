@@ -50,3 +50,7 @@ impl DynDigest for CrcHasher {
         Box::new(self.clone())
     }
 }
+
+#[cfg(test)]
+#[path = "crc_hasher_tests.rs"]
+mod crc_hasher_tests;

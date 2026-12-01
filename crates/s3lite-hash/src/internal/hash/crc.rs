@@ -213,3 +213,7 @@ pub fn crc32_combine(poly: u32, crc1: u32, crc2: u32, len2: i64) -> u32 {
 pub fn crc64_combine(poly: u64, crc1: u64, crc2: u64, len2: i64) -> u64 {
     crc_combine(poly, 64, crc1, crc2, len2)
 }
+
+#[cfg(test)]
+#[path = "crc_tests.rs"]
+mod crc_tests;
