@@ -113,6 +113,7 @@ pub(super) fn check_user_base_d_ns(&mut self, offline: bool, connection: Option<
 
         // Validate that BaseDNs represent non-overlapping subtrees.
         if let Some(overlap) = check_for_dn_overlaps(&self.user_dn_search_base_dist_names) {
+            self.user_dn_search_base_dist_names.clear();
             return Some(Validation::of(
                 USER_SEARCH_PARAMS_MISCONFIGURED,
                 format!("User Search Base DN {overlap}"),
@@ -197,6 +198,7 @@ pub(super) fn check_group_base_d_ns(&mut self, offline: bool, connection: Option
 
         // Validate that BaseDNs represent non-overlapping subtrees.
         if let Some(overlap) = check_for_dn_overlaps(&self.group_search_base_dist_names) {
+            self.group_search_base_dist_names.clear();
             return Some(Validation::of(
                 GROUP_SEARCH_PARAMS_MISCONFIGURED,
                 format!("Group Search Base DN {overlap}"),
