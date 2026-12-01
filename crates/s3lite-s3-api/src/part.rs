@@ -246,8 +246,7 @@ fn seal_index(job: &mut PartJob, key: &crypto::ObjectKey) {
 /// The object key of an encrypted upload: unsealed with the client key (SSE-C) or the KMS (SSE-S3).
 pub(crate) async fn object_key(writer: &Write, metadata: &std::collections::HashMap<String, String>) -> S3Result<crypto::ObjectKey> {
     let client = if crypto::SSEC.is_requested(&writer.head.headers) {
-        // The part's destination options already validated these headers.
-        sure(parse_sse_customer_request(&writer.head))
+        parse_sse_customer_request(&writer.head).map_err(|error| writer.fail(&error))?
     } else {
         Vec::new()
     };
