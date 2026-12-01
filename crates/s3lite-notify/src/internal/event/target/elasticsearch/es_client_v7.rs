@@ -91,11 +91,15 @@ pub(crate) fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) 
 
 // Sends the event as a document; `what` names the operation in the error of a refusal.
     fn store_document(&self, method: reqwest::Method, path: &str, ctx: Ctx, event_data: event::Event, what: &str) -> Result<()> {
-        let mut buffer = json_bytes(&serde_json::json!({ "Records": vec![event_data] }));
-        buffer.push(b'\n'); // json.Encoder.Encode appends a newline
-        es_block(async { self.req(method, path, ctx).header("Content-Type", "application/json").body(buffer).send().await })
+        es_block(async { self.document_request(method, path, ctx, event_data).send().await })
             .map_err(Error::from)
             .and_then(|res| if res.status().as_u16() >= 400 { Err(anyhow!("{what} err: {}", res.status())) } else { Ok(()) })
+    }
+
+    fn document_request(&self, method: Method, path: &str, ctx: Ctx, event_data: event::Event) -> reqwest::RequestBuilder {
+        let mut buffer = json_bytes(&serde_json::json!({ "Records": vec![event_data] }));
+        buffer.push(b'\n');
+        self.req(method, path, ctx).header("Content-Type", "application/json").body(buffer)
     }
 }
 

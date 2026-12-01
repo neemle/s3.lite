@@ -3,6 +3,7 @@ use super::TargetLookup;
 use crate::internal::{event, store};
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -12,6 +13,8 @@ use tokio_util::sync::CancellationToken;
 struct RecordingTarget {
     id: event::TargetID,
     reject: bool,
+    active: Option<bool>,
+    checks: AtomicUsize,
     received: Mutex<Vec<String>>,
     saved: Notify,
     closes: AtomicUsize,
@@ -22,6 +25,8 @@ impl RecordingTarget {
         Arc::new(Self {
             id: target_id(name),
             reject,
+            active: Some(true),
+            checks: AtomicUsize::new(0),
             received: Mutex::new(Vec::new()),
             saved: Notify::new(),
             closes: AtomicUsize::new(0),
@@ -35,7 +40,8 @@ impl Target for RecordingTarget {
     }
 
     fn is_active(&self) -> Result<bool> {
-        Ok(true)
+        self.checks.fetch_add(1, Ordering::SeqCst);
+        self.active.ok_or_else(|| anyhow::anyhow!("broker refused the status check"))
     }
 
     fn save(&self, entry: event::Event) -> Result<()> {
@@ -138,4 +144,31 @@ async fn send_worker_drains_a_queued_notification_and_stops_on_cancellation() {
     assert_eq!(stats.total_events, 1);
     assert_eq!(stats.current_queued_calls, 0);
     assert_eq!(stats.target_stats[&destination.id].current_send_calls, 0);
+}
+
+#[test]
+fn configuration_checks_allow_optional_failures_and_close_all_targets_on_a_required_failure() {
+    use crate::internal::config::notify::check_targets_state;
+
+    let mut optional = RecordingTarget::new("optional", false);
+    Arc::get_mut(&mut optional).unwrap().active = None;
+    let active = RecordingTarget::new("active", false);
+    let mut offline = RecordingTarget::new("offline", false);
+    Arc::get_mut(&mut offline).unwrap().active = Some(false);
+    let unchecked = RecordingTarget::new("unchecked", false);
+    let targets: Vec<Arc<dyn Target>> = vec![
+        optional.clone(), active.clone(), offline.clone(), unchecked.clone(),
+    ];
+    let required = HashMap::from([("active".into(), true), ("offline".into(), true)]);
+
+    let error = check_targets_state(&targets, &required).unwrap_err().to_string();
+
+    assert!(error.contains("offline:webhook") && error.contains("one or more targets are offline"));
+    assert_eq!(optional.checks.load(Ordering::SeqCst), 1);
+    assert_eq!(active.checks.load(Ordering::SeqCst), 1);
+    assert_eq!(offline.checks.load(Ordering::SeqCst), 1);
+    assert_eq!(unchecked.checks.load(Ordering::SeqCst), 0);
+    for target in [optional, active, offline, unchecked] {
+        assert_eq!(target.closes.load(Ordering::SeqCst), 1);
+    }
 }

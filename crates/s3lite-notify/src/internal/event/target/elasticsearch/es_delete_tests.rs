@@ -51,3 +51,35 @@ fn elasticsearch_skips_a_missing_document_and_removes_an_existing_one() {
     }).unwrap();
     assert_eq!(requests, [Method::HEAD, Method::DELETE]);
 }
+
+#[test]
+fn elasticsearch_document_request_includes_basic_auth_and_the_event_record() {
+    use super::super::es_document::new_client_v7;
+    use crate::internal::event;
+    use crate::pkg::net::parse_httpurl;
+    use std::time::Duration;
+
+    let client = new_client_v7(&super::ElasticsearchArgs {
+        url: parse_httpurl("https://search.example:9200/").unwrap(),
+        username: "archive".into(),
+        password: "pass".into(),
+        ..Default::default()
+    });
+    let mut entry = event::Event { event_name: event::OBJECT_CREATED_PUT, ..Default::default() };
+    entry.s3.bucket.name = "archive".into();
+    entry.s3.object.key = "daily.json".into();
+
+    let request = client.document_request(
+        Method::PUT, "/archive/_doc/record", Duration::from_secs(7), entry,
+    ).build().unwrap();
+
+    assert_eq!(request.method(), Method::PUT);
+    assert_eq!(request.url().as_str(), "https://search.example:9200/archive/_doc/record");
+    assert_eq!(request.timeout(), Some(&Duration::from_secs(7)));
+    assert_eq!(request.headers()[reqwest::header::AUTHORIZATION], "Basic YXJjaGl2ZTpwYXNz");
+    assert_eq!(request.headers()[reqwest::header::CONTENT_TYPE], "application/json");
+    let bytes = request.body().and_then(reqwest::Body::as_bytes).unwrap();
+    assert_eq!(bytes.last(), Some(&b'\n'));
+    let body: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+    assert_eq!(body["Records"][0]["s3"]["object"]["key"], "daily.json");
+}
