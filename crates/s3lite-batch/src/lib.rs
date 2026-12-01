@@ -59,6 +59,7 @@ pub use batch_retry::*;
 pub mod batch_rotate;
 pub use batch_rotate::*;
 pub mod batch_rotate_gen;
+mod batch_workers;
 pub mod batchjobmetric_string;
 pub mod metrics_batch;
 
@@ -72,3 +73,10 @@ pub use batch_policy_port::*;
 
 #[cfg(test)]
 mod gap_tests;
+#[cfg(test)]
+mod batch_job_wire_tests;
+#[cfg(test)]
+#[path = "batch_objects_tests.rs"]
+mod batch_objects_tests;
+#[cfg(test)]
+mod tests;

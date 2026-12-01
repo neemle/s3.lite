@@ -49,3 +49,6 @@ pub async fn batch_load_and_authorize(info: BatchJobInfoRef, ctx: &Ctx, api: &dy
     }
     Ok(true)
 }
+#[cfg(test)]
+#[path = "parse_tag_tests.rs"]
+mod parse_tag_tests;

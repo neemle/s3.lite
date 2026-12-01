@@ -58,3 +58,6 @@ pub fn create_credentials(access_key: &str, secret_key: &str) -> Result<Credenti
     cred.status = ACCOUNT_ON.to_string();
     Ok(cred)
 }
+#[cfg(test)]
+#[path = "sorted_claims_tests.rs"]
+mod sorted_claims_tests;

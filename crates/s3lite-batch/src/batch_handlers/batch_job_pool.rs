@@ -231,3 +231,7 @@ async fn start_job(&self, job: &Arc<BatchJobRequest>) -> Result<()> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_pool_tests.rs"]
+mod batch_job_pool_tests;

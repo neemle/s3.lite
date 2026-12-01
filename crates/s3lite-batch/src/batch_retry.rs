@@ -254,3 +254,6 @@ pub fn batch_service_unavailable(err: &Error) -> APIError {
 pub fn batch_iam_ready(iam: &IamState) -> bool {
     iam.iam_sys.as_ref().is_some_and(|sys| sys.ready_for_decisions())
 }
+#[cfg(test)]
+#[path = "batch_retry_tests.rs"]
+mod batch_retry_tests;

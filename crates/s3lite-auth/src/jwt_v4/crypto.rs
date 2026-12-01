@@ -30,3 +30,6 @@ impl Hash {
         }
     }
 }
+#[cfg(test)]
+#[path = "crypto_tests.rs"]
+mod crypto_tests;

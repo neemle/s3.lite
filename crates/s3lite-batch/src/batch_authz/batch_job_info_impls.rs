@@ -72,3 +72,7 @@ pub fn refused(&self) -> bool {
         (true, None)
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_info_impls_tests.rs"]
+mod batch_job_info_impls_tests;

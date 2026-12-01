@@ -17,3 +17,7 @@ pub fn of_target(target: &'a BatchJobReplicateTarget) -> Self {
         RemoteEndpoint { endpoint: &target.endpoint, credentials: &target.creds, path_style: &target.path }
     }
 }
+
+#[cfg(test)]
+#[path = "remote_endpoint_tests.rs"]
+mod remote_endpoint_tests;

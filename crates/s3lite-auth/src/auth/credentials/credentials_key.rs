@@ -256,3 +256,6 @@ pub fn jwt_sign_with_access_key(
     let signal = enc.encode(mac.finalize().into_bytes());
     format!("{}.{}", signing, signal)
 }
+#[cfg(test)]
+#[path = "credentials_key_tests.rs"]
+mod credentials_key_tests;

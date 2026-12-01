@@ -76,3 +76,6 @@ impl StandardClaims {
         Ok(())
     }
 }
+#[cfg(test)]
+#[path = "standard_claims_tests.rs"]
+mod standard_claims_tests;

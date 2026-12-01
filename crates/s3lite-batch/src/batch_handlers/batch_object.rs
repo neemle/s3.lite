@@ -276,3 +276,6 @@ pub(super) fn report_header_of(path: &str) -> Result<(u16, u16)> {
         Err(anyhow!("no supported batch job request specified"))
     }
 }
+#[cfg(test)]
+#[path = "batch_object_tests.rs"]
+mod batch_object_tests;

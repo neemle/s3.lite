@@ -43,3 +43,7 @@ impl BatchAuthzRequest {
         supplied
     }
 }
+
+#[cfg(test)]
+#[path = "batch_authz_request_tests.rs"]
+mod batch_authz_request_tests;

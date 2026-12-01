@@ -12,3 +12,6 @@ impl std::fmt::Display for JwtError {
 }
 
 impl std::error::Error for JwtError {}
+#[cfg(test)]
+#[path = "jwt_error_tests.rs"]
+mod jwt_error_tests;

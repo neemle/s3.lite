@@ -39,3 +39,7 @@ impl BatchJobReplicateV1 {
         if prefixes.is_empty() { vec![String::new()] } else { prefixes }
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_replicate_v1_impls_tests.rs"]
+mod batch_job_replicate_v1_impls_tests;
