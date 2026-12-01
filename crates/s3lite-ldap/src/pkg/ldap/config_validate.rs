@@ -5,6 +5,10 @@ use crate::pkg::ldap::Validation;
 use crate::pkg::ldap::UserLookupResult;
 use crate::pkg::ldap::Config;
 
+#[cfg(test)]
+#[path = "online_config_tests.rs"]
+mod tests;
+
 impl Config {
 /// ValidateLookup takes a test username and performs user and group lookup (if configured) and returns the
     /// result. It is to validate the LDAP configuration. The lookup is performed without requiring the password for

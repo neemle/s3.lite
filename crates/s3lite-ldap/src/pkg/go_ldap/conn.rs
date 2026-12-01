@@ -36,6 +36,11 @@ impl std::fmt::Debug for Conn {
 }
 
 impl Conn {
+    #[cfg(test)]
+    pub(crate) fn with_test_stream(stream: impl std::io::Read + Write + Send + Sync + 'static) -> Self {
+        Self { stream: Some(ConnStream::Test(Box::new(stream))), ..Default::default() }
+    }
+
 pub(super) fn stream(&mut self) -> Result<&mut ConnStream> {
         self.stream.as_mut().ok_or_else(|| new_error(ERROR_NETWORK, "ldap: connection closed"))
     }
@@ -47,9 +52,9 @@ pub(crate) fn next_id(&mut self) -> i32 {
 
 fn apply_timeout(&mut self) {
         let timeout = if self.timeout.is_zero() { None } else { Some(self.timeout) };
-        if let Some(stream) = &self.stream {
-            let _ = stream.tcp().set_read_timeout(timeout);
-            let _ = stream.tcp().set_write_timeout(timeout);
+        if let Some(tcp) = self.stream.as_ref().and_then(ConnStream::tcp) {
+            let _ = tcp.set_read_timeout(timeout);
+            let _ = tcp.set_write_timeout(timeout);
         }
     }
 
@@ -110,8 +115,10 @@ fn read_message(&mut self) -> Result<Message> {
                 let _ = stream.conn.write_tls(&mut stream.sock);
             }
         }
-        if let Some(stream) = self.stream.take() {
-            let _ = stream.tcp().shutdown(std::net::Shutdown::Both);
+        if let Some(stream) = self.stream.take()
+            && let Some(tcp) = stream.tcp()
+        {
+            let _ = tcp.shutdown(std::net::Shutdown::Both);
         }
         Ok(())
     }

@@ -177,7 +177,7 @@ pub(crate) fn connect_any(addrs: &[SocketAddr], timeout: Option<Duration>) -> Re
 pub(crate) fn take_plain(stream: Option<ConnStream>) -> Result<TcpStream> {
     match stream {
         Some(ConnStream::Plain(stream)) => Ok(stream),
-        Some(ConnStream::Tls(_)) => Err(new_error(ERROR_NETWORK, "ldap: already encrypted")),
+        Some(_) => Err(new_error(ERROR_NETWORK, "ldap: already encrypted")),
         None => Err(new_error(ERROR_NETWORK, "ldap: connection closed")),
     }
 }

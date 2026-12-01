@@ -7,6 +7,10 @@ use crate::pkg::ldap::DNSearchResult;
 use crate::pkg::ldap::BaseDNInfo;
 use crate::pkg::ldap::TlsConfig;
 
+#[cfg(test)]
+#[path = "offline_config_tests.rs"]
+mod tests;
+
 /// Config contains configuration to connect to an LDAP server.
 #[derive(Clone, Debug, Default)]
 pub struct Config {

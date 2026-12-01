@@ -1,6 +1,10 @@
 use std::fmt;
 use crate::pkg::go_ldap::RelativeDN;
 
+#[cfg(test)]
+#[path = "dn_tests.rs"]
+mod tests;
+
 /// DN - a distinguished name made of RDNs (most specific first, as written).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct DN {
