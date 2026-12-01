@@ -127,7 +127,16 @@ async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>)
     let mut builder = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
     builder = cas.unwrap_or_default().iter().flat_map(|der| reqwest::Certificate::from_der(der)).fold(builder, |builder, certificate| builder.add_root_certificate(certificate));
     let client = builder.build()?;
-    let response = client.get(&req_url).header("Authorization", format!("Bearer {}", token)).send().await?;
+    let request = client.get(&req_url).header("Authorization", format!("Bearer {}", token));
+    read_remote_value(request.send()).await
+}
+
+async fn read_remote_value(reply: impl std::future::Future<Output = reqwest::Result<reqwest::Response>>) -> Result<String> {
+    let response = reply.await?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(anyhow!("environment endpoint returned HTTP {status}"));
+    }
     Ok(String::from_utf8_lossy(&response.bytes().await?).into_owned())
 }
 
@@ -245,3 +254,6 @@ mod tests;
 #[cfg(test)]
 #[path = "env_url_tests.rs"]
 mod url_tests;
+#[cfg(test)]
+#[path = "env_status_regression_tests.rs"]
+mod status_regression_tests;
