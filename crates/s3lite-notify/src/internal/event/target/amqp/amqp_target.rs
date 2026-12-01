@@ -76,6 +76,7 @@ pub fn check_active(&self) -> Result<()> {
     // from basic_publish, so a bool ("confirms enabled") is returned instead.
     pub(crate) fn channel(&self) -> Result<(Session::Channel, bool)> {
         let mut conn_guard = self.conn.lock().unwrap(); // connMutex.Lock(); defer Unlock()
+        self.require_open()?;
         self.channel_with(&mut conn_guard, &|| (self.dial)(&self.args.url))
     }
 
@@ -113,6 +114,7 @@ pub fn check_active(&self) -> Result<()> {
 
 // send - sends an event to the AMQP091.
     pub fn send(&self, event_data: event::Event, ch: &Session::Channel, _confirms: bool) -> Result<()> {
+        self.require_open()?;
         self.send_with(event_data, ch)
     }
 
@@ -161,6 +163,8 @@ fn publish_properties(&self, event_data: &event::Event) -> lapin::BasicPropertie
 // Save - saves the events to the store which will be replayed when the amqp connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(state) = &self.store {
+            let _connection = self.conn.lock().unwrap();
+            self.require_open()?;
             return state.put(event_data).map(|_key| ());
         }
         self.init().and_then(|()| self.channel()).and_then(|(ch, confirms)| {
@@ -185,24 +189,37 @@ fn publish_properties(&self, event_data: &event::Event) -> lapin::BasicPropertie
         deliver_stored(self.store.as_deref().unwrap(), key, &|event_data| self.send_with(event_data, publisher))
     }
 
-// Close - does nothing and available for interface compatibility.
+// Stops accepting notifications and releases the connection.
     pub fn close(&self) -> Result<()> {
-        let _ = self.quit_ch.cancel(); // close(target.quitCh)
-        if let Some(connection) = self.conn.lock().unwrap().as_ref() {
+        self.quit_ch.cancel();
+        let connection = self.conn.lock().unwrap().take();
+        if let Some(connection) = connection {
             return connection.close_connection();
         }
         Ok(())
     }
 
 pub fn init(&self) -> Result<()> {
+        self.require_open()?;
         self.init_once.execute(|| self.init_amqp())
     }
 
+    fn require_open(&self) -> Result<()> {
+        if self.quit_ch.is_cancelled() {
+            return Err(store::StoreError::NotConnected.into());
+        }
+        Ok(())
+    }
+
 pub(crate) fn init_amqp(&self) -> Result<()> {
-        (self.dial)(&self.args.url)
+        let started = {
+            let mut slot = self.conn.lock().unwrap();
+            self.require_open()?;
+            (self.dial)(&self.args.url).map(|connection| *slot = Some(connection))
+        };
+        started
             .inspect_err(|error| log_unless_offline(&self.logger_once, &self.id, error))
             .map_err(not_connected_if_refused)
-            .map(|connection| *self.conn.lock().unwrap() = Some(connection))
     }
 }
 
