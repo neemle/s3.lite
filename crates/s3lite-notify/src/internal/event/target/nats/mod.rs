@@ -10,6 +10,9 @@ mod nats_args_jet_stream;
 mod nats_args;
 mod nats_target;
 
+#[cfg(all(test, feature = "nats"))]
+mod nats_target_tests;
+
 #[cfg(feature = "nats")]
 pub use nats_servers::new_nats_target;
 #[cfg(feature = "nats")]

@@ -88,7 +88,7 @@ pub fn check_active(&self) -> Result<()> {
                 nats_block(jstream.publish(subject, data.into())).map_err(Error::from).and_then(|ack| nats_block(ack).map(|_acknowledged| ()).map_err(Error::from))
             }
             None => {
-                let nats_conn = self.nats_conn.lock().unwrap().clone().unwrap();
+                let nats_conn = self.nats_conn.lock().unwrap().clone().ok_or(store::StoreError::NotConnected)?;
                 nats_block(nats_conn.publish(subject, data.into())).map_err(Error::from)
             }
         })
