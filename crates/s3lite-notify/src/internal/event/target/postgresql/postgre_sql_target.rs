@@ -9,6 +9,10 @@ use crate::internal::event::target::postgresql::psql_conn::{prepared, psql_block
 use crate::internal::event::target::postgresql::constants::{PSQL_CREATE_ACCESS_TABLE, PSQL_CREATE_NAMESPACE_TABLE, PSQL_DELETE_ROW, PSQL_INSERT_ROW, PSQL_TABLE_EXISTS, PSQL_UPDATE_ROW};
 use crate::internal::event::target::postgresql::PostgreSQLArgs;
 
+#[cfg(all(test, feature = "postgres"))]
+#[path = "postgre_sql_target_tests.rs"]
+mod tests;
+
 // PostgreSQLTarget - PostgreSQL target.
 #[cfg(feature = "postgres")]
 pub struct PostgreSQLTarget {
@@ -135,32 +139,33 @@ pub fn check_active(&self) -> Result<()> {
 
 // Executes the table creation statements.
     pub(crate) fn execute_stmts(&self) -> Result<()> {
-        self.db_client().and_then(|client| {
-            let exists = psql_block(client.execute(psql_fmt(PSQL_TABLE_EXISTS, &self.args.table).as_str(), &[]));
-            EventFormat::parse(&self.args.format).and_then(|format| {
-                let created = if exists.is_err() {
-                    let create_stmt = match format {
-                        EventFormat::Namespace => PSQL_CREATE_NAMESPACE_TABLE,
-                        EventFormat::Access => PSQL_CREATE_ACCESS_TABLE,
-                    };
-                    psql_block(client.execute(psql_fmt(create_stmt, &self.args.table).as_str(), &[])).map(|_rows| ()).map_err(Error::from)
-                } else {
-                    Ok(())
-                };
-                created.map(|()| match format {
-                    EventFormat::Namespace => {
-                        // insert or update statement
-                        *self.update_stmt.lock().unwrap() = Some(psql_fmt(PSQL_UPDATE_ROW, &self.args.table)); // db.Prepare
-                        // delete statement
-                        *self.delete_stmt.lock().unwrap() = Some(psql_fmt(PSQL_DELETE_ROW, &self.args.table)); // db.Prepare
-                    }
-                    EventFormat::Access => {
-                        // insert statement
-                        *self.insert_stmt.lock().unwrap() = Some(psql_fmt(PSQL_INSERT_ROW, &self.args.table)); // db.Prepare
-                    }
-                })
-            })
+        let client = self.db_client()?;
+        self.execute_stmts_with(|sql| {
+            psql_block(client.execute(sql, &[])).map(|_rows| ()).map_err(Error::from)
         })
+    }
+
+    fn execute_stmts_with(&self, mut execute: impl FnMut(&str) -> Result<()>) -> Result<()> {
+        let table = &self.args.table;
+        let exists = execute(&psql_fmt(PSQL_TABLE_EXISTS, table)).is_ok();
+        let format = EventFormat::parse(&self.args.format)?;
+        if !exists {
+            let create = match format {
+                EventFormat::Namespace => PSQL_CREATE_NAMESPACE_TABLE,
+                EventFormat::Access => PSQL_CREATE_ACCESS_TABLE,
+            };
+            execute(&psql_fmt(create, table))?;
+        }
+        match format {
+            EventFormat::Namespace => {
+                *self.update_stmt.lock().unwrap() = Some(psql_fmt(PSQL_UPDATE_ROW, table));
+                *self.delete_stmt.lock().unwrap() = Some(psql_fmt(PSQL_DELETE_ROW, table));
+            }
+            EventFormat::Access => {
+                *self.insert_stmt.lock().unwrap() = Some(psql_fmt(PSQL_INSERT_ROW, table));
+            }
+        }
+        Ok(())
     }
 
 pub fn init(&self) -> Result<()> {
