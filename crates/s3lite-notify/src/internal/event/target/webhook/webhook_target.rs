@@ -7,6 +7,10 @@ use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::webhook::WebhookArgs;
 use crate::internal::event::target::webhook::client_webhook::{client_with_certificate, connect_to_first};
 
+#[cfg(test)]
+#[path = "webhook_target_tests.rs"]
+mod tests;
+
 // WebhookTarget - Webhook target.
 pub struct WebhookTarget {
     pub init_once: once::Init,
@@ -64,7 +68,7 @@ pub fn check_active(&self) -> Result<()> {
         let (_, data) = log_message(event_data)?;
 
         // TODO(port): http.NewRequest + httpClient.Do is async in reqwest; using blocking bridge
-        let client = self.http_client.read().clone().unwrap();
+        let client = self.http_client.read().clone().ok_or(store::StoreError::NotConnected)?;
         let mut request = client.post(self.args.endpoint.string()).body(data);
 
         // Verify if the authToken already contains
