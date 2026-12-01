@@ -15,6 +15,10 @@ use crate::internal::event::target::amqp::AMQPArgs;
 #[cfg(feature = "amqp")]
 use crate::internal::event::target::amqp::AMQPTarget;
 
+#[cfg(all(test, feature = "amqp"))]
+#[path = "amqp_uri_tests.rs"]
+mod tests;
+
 /// de_amqp_uri reads the "url" field of a legacy config.json. Go marshals an amqp091.URI as an object (Scheme, Host, Port,
 /// Username, Password, Vhost, ...); the port keeps the URI in its string form (URI.String()), which is also accepted here.
 pub(crate) fn de_amqp_uri<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<AmqpURI, D::Error> {
@@ -63,7 +67,15 @@ fn amqp_uri_string(object: &AmqpUriObj) -> String {
 /// which the broker rejects as `vhost  not found`).
 #[cfg(feature = "amqp")]
 fn amqp_dial_uri(url: &str) -> lapin::uri::AMQPUri {
-    let mut uri = lapin::uri::AMQPUri::from_str(url).unwrap_or_default();
+    let Ok(mut uri) = lapin::uri::AMQPUri::from_str(url) else {
+        return lapin::uri::AMQPUri::default();
+    };
+    // The client URI parser uses Url::domain and substitutes localhost for an IPv6 literal.
+    if let Ok(parsed) = url::Url::parse(url)
+        && let Some(url::Host::Ipv6(address)) = parsed.host()
+    {
+        uri.authority.host = address.to_string();
+    }
     if uri.vhost.is_empty() {
         uri.vhost = "/".to_string();
     }
