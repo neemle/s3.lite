@@ -163,3 +163,15 @@ fn new_reader_takes_its_cancellation_from_the_request_context() {
     assert_eq!(read_all(&mut reader).unwrap(), b"abc");
     assert_eq!(hex::encode(reader.md5_current()), md5_hex_of(b"abc"));
 }
+
+#[test]
+fn a_second_caller_that_knows_less_does_not_change_the_reader_it_inherits() {
+    let inner = create(source(b"abc"), options(3)).expect("a reader of a known size");
+    let mut merged = create(inner, options(-1)).expect("the new caller does not know the size");
+    assert_eq!(merged.size(), 3, "the size the inherited reader already had is kept");
+    assert_eq!(read_all(&mut merged).unwrap(), b"abc", "the limit of the inherited reader still applies");
+
+    let inner = create(source(b"abc"), Options { size: -1, actual_size: 7, ..Default::default() }).expect("a reader with a pre-modified size");
+    let merged = create(inner, Options { size: -1, actual_size: -1, ..Default::default() }).expect("the new caller knows neither size");
+    assert_eq!((merged.size(), merged.actual_size()), (-1, 7), "an unknown size is not wrapped again and a known pre-modified size is not overwritten");
+}

@@ -21,3 +21,7 @@ impl tokio::io::AsyncRead for ArcReaderIo {
         std::task::Poll::Ready(Ok(()))
     }
 }
+
+#[cfg(test)]
+#[path = "arc_reader_io_tests.rs"]
+mod arc_reader_io_tests;

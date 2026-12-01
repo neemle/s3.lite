@@ -12,3 +12,7 @@ pub fn serialize<S: Serializer>(timestamp: &Timestamp, serializer: S) -> Result<
 pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Timestamp, D::Error> {
     <Timestamp as serde::Deserialize>::deserialize(deserializer)
 }
+
+#[cfg(test)]
+#[path = "go_json_tests.rs"]
+mod go_json_tests;

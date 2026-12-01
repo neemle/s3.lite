@@ -19,6 +19,3 @@ pub mod timestamp;
 
 pub use timestamp::{Timestamp, ZERO_TIME_UNIX};
 pub use duration::{duration_string, parse_duration, parse_duration_nanos, parse_signed_duration, SignedDuration};
-
-#[cfg(test)]
-mod it_tests;
