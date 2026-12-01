@@ -24,4 +24,6 @@ pub use iam_replication_at::IamReplicationAt;
 
 #[cfg(test)]
 mod policy_tests;
+#[cfg(test)]
+mod group_tests;
 
