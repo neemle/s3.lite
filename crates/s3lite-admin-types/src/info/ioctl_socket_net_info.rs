@@ -4,10 +4,14 @@ use crate::info::collectors_kauditd_running::ETHTOOL_GRINGPARAM;
 use crate::info::collectors_kauditd_running::Ethtool;
 use crate::info::collectors_kauditd_running::EthtoolChannels;
 use crate::info::collectors_kauditd_running::EthtoolDrvinfo;
+use crate::info::collectors_kauditd_running::EthtoolIoctl;
 use crate::info::collectors_kauditd_running::EthtoolRing;
 use crate::info::collectors_kauditd_running::IoctlSocket;
 use crate::info::collectors_kauditd_running::cstr;
+use crate::info::collectors_kauditd_running::raw_ethtool_ioctl;
+use crate::info::collectors_kauditd_running::syscall_result;
 use std::io;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
 use crate::info::collectors::{go_errno_text, Res};
 use crate::info::sys_config_procinfo::{NetInfo, NetSettings};
@@ -41,13 +45,20 @@ impl Ethtool for IoctlSocket {
 
 /// GetNetInfo returns information of the given network interface
 pub fn get_net_info(address: &str, iface: &str) -> NetInfo {
-    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
-    if fd < 0 {
-        return net_info(address, iface, Err(io::Error::last_os_error()));
+    net_info_on_socket(address, iface, open_ethtool_socket(), raw_ethtool_ioctl)
+}
+
+fn open_ethtool_socket() -> io::Result<OwnedFd> {
+    let fd = syscall_result(unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) }, io::Error::last_os_error)?;
+    // A successful socket call transfers ownership of a new descriptor.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+fn net_info_on_socket(address: &str, iface: &str, socket: io::Result<OwnedFd>, invoke: EthtoolIoctl) -> NetInfo {
+    match socket {
+        Ok(socket) => net_info(address, iface, Ok(&IoctlSocket::new(socket.as_raw_fd(), invoke))),
+        Err(error) => net_info(address, iface, Err(error)),
     }
-    let ni = net_info(address, iface, Ok(&IoctlSocket::new(fd)));
-    unsafe { libc::close(fd) };
-    ni
 }
 
 /// Fill the report from an ethtool socket or its opening error.

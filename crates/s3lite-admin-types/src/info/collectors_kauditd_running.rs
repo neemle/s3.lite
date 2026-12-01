@@ -247,17 +247,21 @@ pub(crate) struct EthtoolChannels {
 }
 
 #[repr(C)]
-struct Ifreq {
+pub(super) struct Ifreq {
     name: [u8; 16],
     data: *mut libc::c_void,
     pad: [u8; 16],
 }
 
-fn raw_ethtool_ioctl(fd: i32, request: &mut Ifreq) -> io::Result<()> {
-    if unsafe { libc::ioctl(fd, SIOCETHTOOL, request as *mut Ifreq) } < 0 {
-        return Err(io::Error::last_os_error());
+pub(super) fn syscall_result(result: i32, last_error: fn() -> io::Error) -> io::Result<i32> {
+    if result < 0 {
+        return Err(last_error());
     }
-    Ok(())
+    Ok(result)
+}
+
+pub(super) fn raw_ethtool_ioctl(fd: i32, request: &mut Ifreq) -> io::Result<()> {
+    syscall_result(unsafe { libc::ioctl(fd, SIOCETHTOOL, request as *mut Ifreq) }, io::Error::last_os_error).map(|_| ())
 }
 
 pub(crate) fn cstr(bytes: &[u8]) -> String {
@@ -275,12 +279,14 @@ pub(crate) trait Ethtool {
 /// An AF_INET datagram socket the ethtool ioctls are issued on.
 pub(crate) struct IoctlSocket {
     fd: i32,
-    invoke: fn(i32, &mut Ifreq) -> io::Result<()>,
+    invoke: EthtoolIoctl,
 }
 
+pub(super) type EthtoolIoctl = fn(i32, &mut Ifreq) -> io::Result<()>;
+
 impl IoctlSocket {
-    pub(super) fn new(fd: i32) -> Self {
-        Self { fd, invoke: raw_ethtool_ioctl }
+    pub(super) fn new(fd: i32, invoke: EthtoolIoctl) -> Self {
+        Self { fd, invoke }
     }
 
     pub(super) fn ethtool_ioctl<T>(&self, iface: &str, request: &mut T) -> Res<()> {
