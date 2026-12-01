@@ -204,7 +204,11 @@ fn lookup_env_with(
     if resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME)) || resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
         // If env value starts with `env*://` continue to parse and fetch from remote
         let cache_key = format!("_{key}");
-        return match fetch(go_trim_space(&resolved_value), &key) {
+        let result = match fetch(go_trim_space(&resolved_value), &key) {
+            Ok((value, _, _)) if value.contains('\0') => Err(anyhow!("environment value contains a NUL byte")),
+            other => other,
+        };
+        return match result {
             Err(error) => match read_cached(&cache_key) {
                 // fallback to cached value if-any.
                 Some(cached) => Ok((cached.to_string_lossy().into_owned(), String::new(), String::new())),
@@ -257,3 +261,6 @@ mod url_tests;
 #[cfg(test)]
 #[path = "env_status_regression_tests.rs"]
 mod status_regression_tests;
+#[cfg(test)]
+#[path = "env_nul_regression_tests.rs"]
+mod nul_regression_tests;
