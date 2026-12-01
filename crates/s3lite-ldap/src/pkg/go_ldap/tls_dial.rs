@@ -2,7 +2,7 @@ use anyhow::{Result, anyhow};
 use std::sync::Arc;
 use std::time::Duration;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use rustls::pki_types::ServerName;
+use rustls::pki_types::{CertificateDer, ServerName};
 use crate::pkg::go_ldap::constants_scope::{ERROR_NETWORK, LDAP_RESULT_CONNECT_ERROR};
 use crate::pkg::go_ldap::error_fold::{decode_ber_value, hex_byte, new_error, trim_dn_padding};
 use crate::pkg::go_ldap::AttributeTypeAndValue;
@@ -108,9 +108,13 @@ pub(crate) fn insecure_tls_config() -> Arc<rustls::ClientConfig> {
 
 fn default_tls_config() -> Arc<rustls::ClientConfig> {
     // system trust store (Go: nil tls.Config.RootCAs)
+    tls_config_from_certificates(rustls_native_certs::load_native_certs().certs)
+}
+
+pub(super) fn tls_config_from_certificates(certs: Vec<CertificateDer<'static>>) -> Arc<rustls::ClientConfig> {
     let mut roots = rustls::RootCertStore::empty();
-    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
-    Arc::new(tls_builder().with_root_certificates(roots).with_no_client_auth())
+    roots.add_parsable_certificates(certs);
+    tls_config_with_roots(roots)
 }
 
 /// The client configuration that trusts `roots` and sends no client certificate.
@@ -283,27 +287,43 @@ pub fn dial_url(address: &str, options: Vec<DialOpt>) -> Result<Conn> {
 
 /// Dial connects to the given address on the given network (plain TCP).
 pub fn dial(network: &str, address: &str) -> Result<Conn> {
-    if !network.starts_with("tcp") {
-        return Err(new_error(ERROR_NETWORK, format!("ldap: unsupported network {:?}", network)));
-    }
-    let (host, port) = match address.rsplit_once(':') {
-        Some((host, port_text)) => (host.trim_matches(|character| character == '[' || character == ']').to_string(), port_text.parse::<u16>().map_err(|error| new_error(ERROR_NETWORK, error))?),
-        None => (address.to_string(), 389),
-    };
-    let tcp = dial_socket(&host, port, None)?;
-    Ok(Conn { stream: Some(ConnStream::Plain(tcp)), msg_id: 0, host, insecure_skip_verify: false, is_tls: false, timeout: Duration::ZERO })
+    dial_direct_with(network, address, None, dial_socket)
 }
 
 /// DialTLS connects to the given address using TLS.
 pub fn dial_tls(network: &str, address: &str, config: Arc<rustls::ClientConfig>) -> Result<Conn> {
+    dial_direct_with(network, address, Some(config), dial_socket)
+}
+
+pub(super) fn dial_direct_with(
+    network: &str,
+    address: &str,
+    config: Option<Arc<rustls::ClientConfig>>,
+    connect: impl FnOnce(&str, u16, Option<Duration>) -> Result<Socket>,
+) -> Result<Conn> {
     if !network.starts_with("tcp") {
         return Err(new_error(ERROR_NETWORK, format!("ldap: unsupported network {:?}", network)));
     }
+    let default_port = if config.is_some() { 636 } else { 389 };
     let (host, port) = match address.rsplit_once(':') {
-        Some((host, port_text)) => (host.trim_matches(|character| character == '[' || character == ']').to_string(), port_text.parse::<u16>().map_err(|error| new_error(ERROR_NETWORK, error))?),
-        None => (address.to_string(), 636),
+        Some((host, port_text)) => {
+            let host = host.trim_matches(|character| character == '[' || character == ']');
+            let port = port_text.parse::<u16>().map_err(|error| new_error(ERROR_NETWORK, error))?;
+            (host.to_string(), port)
+        }
+        None => (address.to_string(), default_port),
     };
-    let tcp = dial_socket(&host, port, None)?;
-    let stream = tls_wrap(tcp, &host, config)?;
-    Ok(Conn { stream: Some(stream), msg_id: 0, host, insecure_skip_verify: false, is_tls: true, timeout: Duration::ZERO })
+    let tcp = connect(&host, port, None)?;
+    let (stream, is_tls) = match config {
+        Some(config) => (tls_wrap(tcp, &host, config)?, true),
+        None => (ConnStream::Plain(tcp), false),
+    };
+    Ok(Conn {
+        stream: Some(stream),
+        msg_id: 0,
+        host,
+        insecure_skip_verify: false,
+        is_tls,
+        timeout: Duration::ZERO,
+    })
 }
