@@ -12,6 +12,6 @@ pub enum DialOpt {
     TLSConfig(Arc<rustls::ClientConfig>),
     /// Skip server certificate verification
     InsecureSkipVerify(bool),
-    /// Connect timeout
+    /// Connect timeout. Zero disables the timeout.
     Timeout(Duration),
 }

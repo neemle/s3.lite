@@ -263,7 +263,7 @@ pub(super) fn dial_opts_with(
         match option {
             DialOpt::TLSConfig(config) => tls_cfg = Some(config.clone()),
             DialOpt::InsecureSkipVerify(skip) => insecure = *skip,
-            DialOpt::Timeout(duration) => timeout = Some(*duration),
+            DialOpt::Timeout(duration) => timeout = Some(*duration).filter(|value| !value.is_zero()),
         }
     }
     let tcp = connect(&host, port, timeout)?;

@@ -269,6 +269,21 @@ fn ldaps_negotiates_with_the_default_trust_configuration() {
 }
 
 #[test]
+fn zero_dial_timeout_clears_an_earlier_deadline() {
+    let mut connection = dial_opts_with(
+        "ldaps://localhost",
+        &[DialOpt::Timeout(Duration::from_secs(5)), DialOpt::Timeout(Duration::ZERO)],
+        |host, port, deadline| {
+            assert_eq!((host, port, deadline), ("localhost", 636, None));
+            Ok(TlsPeer::socket(false))
+        },
+        tls::client_config,
+    ).unwrap();
+
+    connection.bind("cn=admin", "secret").unwrap();
+}
+
+#[test]
 fn ldaps_refuses_a_certificate_outside_its_explicit_trust_store() {
     let config = tls_config_with_roots(rustls::RootCertStore::empty());
     let error = dial_opts_with(
