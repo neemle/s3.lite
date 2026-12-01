@@ -12,9 +12,6 @@ mod nats_target;
 #[cfg(feature = "nats")]
 mod nats_transport;
 
-#[cfg(all(test, feature = "nats"))]
-mod nats_target_tests;
-
 #[cfg(feature = "nats")]
 pub use nats_servers::new_nats_target;
 #[cfg(feature = "nats")]

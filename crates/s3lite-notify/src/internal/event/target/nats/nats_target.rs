@@ -6,10 +6,13 @@ use crate::internal::event::target::format::log_message;
 use crate::internal::event::target::outcome::deliver_stored;
 #[cfg(feature = "nats")]
 use crate::internal::event::target::nats::nats_servers::{flush_for_close, nats_block, not_connected_if_no_servers, store_dialed};
-use crate::internal::event::target::nats::nats_servers::is_nats_err_no_servers;
 #[cfg(feature = "nats")]
 use super::nats_transport::{Connection, Dial, NatsStream, connect};
 use crate::internal::event::target::nats::NATSArgs;
+
+#[cfg(all(test, feature = "nats"))]
+#[path = "nats_target_tests.rs"]
+mod tests;
 
 // NATSTarget - NATS target.
 #[cfg(feature = "nats")]
@@ -138,10 +141,11 @@ pub fn init(&self) -> Result<()> {
 
 pub(crate) fn init_nats(&self) -> Result<()> {
         // the slot is locked for the dial only: the checks below lock it again
-        let dialed = store_dialed(&mut self.nats_conn.lock().unwrap(), self.dial());
+        let dialed = store_dialed(&mut self.nats_conn.lock().unwrap(), self.dial())
+            .map_err(not_connected_if_no_servers);
         dialed
             .inspect_err(|error| {
-                if !is_nats_err_no_servers(error) {
+                if error.downcast_ref() != Some(&store::StoreError::NotConnected) {
                     (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[]);
                 }
             })
