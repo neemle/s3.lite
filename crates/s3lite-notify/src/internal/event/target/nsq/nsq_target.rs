@@ -113,6 +113,7 @@ pub(crate) fn init_nsq(&self) -> Result<()> {
                 log_unless_offline(&self.logger_once, &self.id, error);
                 producer.stop();
             })
+            .map_err(not_connected_if_refused)
             .and_then(|()| self.check_active())
     }
 }

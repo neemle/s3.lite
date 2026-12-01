@@ -198,3 +198,28 @@ fn nsq_replay_keeps_failed_delivery_and_acknowledges_success_once() {
     assert_eq!(deliveries.len(), 1);
     assert_eq!(deliveries[0].1["Key"], "archive/daily report.csv");
 }
+
+#[test]
+fn refused_nsq_bootstrap_is_reported_as_offline() {
+    let broker = Arc::new(MemoryProducer {
+        ping_error: Some(io::ErrorKind::ConnectionRefused),
+        ..Default::default()
+    });
+    let logs = Arc::new(AtomicUsize::new(0));
+    let count = logs.clone();
+    let target = target_with(
+        broker.clone(),
+        None,
+        Arc::new(move |_, error, _, _| {
+            if error.is_some() {
+                count.fetch_add(1, Ordering::SeqCst);
+            }
+        }),
+    );
+
+    let error = target.save(created_event()).unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert_eq!(logs.load(Ordering::SeqCst), 0);
+    assert_eq!(broker.stops.load(Ordering::SeqCst), 1);
+}
