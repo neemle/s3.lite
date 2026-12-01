@@ -97,6 +97,20 @@ async fn an_authenticated_key_can_load_from_storage_while_the_initial_reload_is_
 }
 
 #[tokio::test]
+async fn the_openid_config_handed_to_iam_closes_its_own_responses() {
+    register_identity_defaults();
+    let iam = super::test_support::local_iam();
+    let ctx = Ctx::background();
+    let mut providers = ProviderInit::new(&iam, &ctx);
+    providers.server_config = config::new();
+    providers.attempt_pending().await;
+    assert!(providers.openid_ready, "OpenID settings did not load");
+    let openid = iam.open_id_config.read();
+    assert!(openid.enabled, "an empty OpenID sub-system still loads a configuration");
+    assert!(openid.close_resp_fn.is_none(), "IAM passes no response closer, so the OpenID client closes its own responses");
+}
+
+#[tokio::test]
 async fn a_key_cache_miss_reports_an_unreadable_identity_then_recovers_after_repair() {
     let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();

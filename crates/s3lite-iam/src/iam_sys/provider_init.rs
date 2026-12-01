@@ -75,7 +75,7 @@ impl<'a> ProviderInit<'a> {
         // TODO(compile): Go passes xhttp.WithUserAgent(NewHTTPTransport(), getUserAgent(mode)); the config lookups take a
         // reqwest::Client, so cfgHTTPClient(self.auth.host) (config_current) is used and the User-Agent is not applied.
         let site_region = self.iam.auth.host.site.snapshot().region(); // do not hold the lock guard across the await
-        match openid::lookup_config(&mut self.server_config, cfg_http_client(self.iam.auth.host), Some(Arc::new(|| {})), &site_region).await {
+        match openid::lookup_config(&mut self.server_config, cfg_http_client(self.iam.auth.host), None, &site_region).await {
             Err(error) => self.warn(format!("Unable to initialize OpenID: {error}")),
             Ok(openid_config) => {
                 self.openid_ready = true;
