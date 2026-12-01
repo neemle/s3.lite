@@ -30,6 +30,18 @@ fn records_split_across_writes() {
 }
 
 #[test]
+fn a_declared_frame_shorter_than_its_prelude_and_trailer_is_not_consumed() {
+    for total in [0u32, 4, 15] {
+        let mut bytes = [0; PRELUDE + TRAILER];
+        bytes[..4].copy_from_slice(&total.to_be_bytes());
+        let mut decoder = FrameDecoder::default();
+
+        assert!(decoder.push(&bytes).is_empty(), "declared length {total}");
+        assert_eq!(decoder.pending, bytes);
+    }
+}
+
+#[test]
 fn stats_and_error() {
     let xml = b"<Stats><BytesScanned>7</BytesScanned><BytesProcessed>8</BytesProcessed><BytesReturned>9</BytesReturned></Stats>";
     let mut bytes = frame(&[(":message-type", "event"), (":event-type", "Stats")], xml);

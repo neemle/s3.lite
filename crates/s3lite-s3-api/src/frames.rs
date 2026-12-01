@@ -34,8 +34,7 @@ impl FrameDecoder {
     fn next_frame(&mut self) -> Option<Vec<u8>> {
         let &[a, b, c, d, ..] = self.pending.as_slice() else { return None };
         let total = u32::from_be_bytes([a, b, c, d]) as usize;
-        // The SELECT engine always includes the prelude and trailer in its declared length.
-        if self.pending.len() < total {
+        if total < PRELUDE + TRAILER || self.pending.len() < total {
             return None;
         }
         Some(self.pending.drain(..total).collect())
