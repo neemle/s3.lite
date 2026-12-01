@@ -93,3 +93,7 @@ pub fn parse_query(query: &str) -> Result<Values> {
         (_, Some(error)) => Err(error),
     }
 }
+
+#[cfg(test)]
+#[path = "values_tests.rs"]
+mod values_tests;

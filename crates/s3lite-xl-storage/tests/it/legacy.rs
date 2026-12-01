@@ -67,6 +67,45 @@ async fn part_files_without_an_xl_meta_are_moved_to_the_legacy_dir_by_an_overwri
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_in_place_of_the_legacy_directory_prevents_an_overwrite() {
+    let drive = legacy_drive("legacy-dir-conflict").await;
+    let directory = drive.path(&format!("{BUCKET}/obj"));
+    std::fs::create_dir(&directory).unwrap();
+    std::fs::write(directory.join("part.1"), b"old part").unwrap();
+    std::fs::write(directory.join("legacy"), b"not a directory").unwrap();
+    let version = object_version("obj", "", 1_700_000_000);
+    stage_data(&drive, "stage-1", &version, &[8; 1000]).await;
+
+    let error = drive
+        .api()
+        .rename_data(&ctx(), staged_move("stage-1", "obj"), version.clone(), RenameOptions::default())
+        .await
+        .unwrap_err();
+
+    assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
+    assert_eq!(std::fs::read(directory.join("part.1")).unwrap(), b"old part");
+    assert!(!directory.join("xl.meta").exists());
+    let staged = drive.path(&format!(".minio.sys/tmp/stage-1/{}/part.1", version.data_dir));
+    assert_eq!(std::fs::read(staged).unwrap(), vec![8; 1000]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_conflict_moving_a_legacy_part_prevents_the_new_version_from_being_published() {
+    let drive = legacy_drive("legacy-part-conflict").await;
+    let directory = drive.path(&format!("{BUCKET}/obj"));
+    std::fs::create_dir_all(directory.join("legacy/part.1")).unwrap();
+    std::fs::write(directory.join("part.1"), b"old part").unwrap();
+    let version = object_version("obj", "", 1_700_000_000);
+
+    let error = rename_in(&drive, "stage-1", "obj", &version).await.unwrap_err();
+
+    assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
+    assert_eq!(std::fs::read(directory.join("part.1")).unwrap(), b"old part");
+    assert!(!directory.join("xl.meta").exists());
+    assert!(!directory.join(&version.data_dir).exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_directory_without_part_files_is_not_legacy_data() {
     let drive = legacy_drive("legacynoparts").await;
     let dir = drive.path(&format!("{BUCKET}/plain"));
@@ -78,6 +117,22 @@ async fn a_directory_without_part_files_is_not_legacy_data() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_directory_in_place_of_legacy_metadata_blocks_an_overwrite() {
+    let drive = legacy_drive("legacy-meta-directory").await;
+    for (object, filename) in [("modern-name", "xl.meta"), ("legacy-name", "xl.json")] {
+        let object_dir = drive.path(&format!("{BUCKET}/{object}"));
+        std::fs::create_dir_all(object_dir.join(filename)).unwrap();
+        std::fs::write(object_dir.join("part.1"), b"old").unwrap();
+        let file_info = object_version(object, &Uuid::new_v4().to_string(), 1_700_000_000);
+
+        let error = rename_in(&drive, object, object, &file_info).await.unwrap_err();
+        assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
+        assert_eq!(std::fs::read(object_dir.join("part.1")).unwrap(), b"old");
+        assert!(object_dir.join("xl.meta").is_dir());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_corrupt_xl_json_is_dropped_by_an_overwrite() {
     let drive = legacy_drive("legacycorrupt").await;
     let dir = drive.path(&format!("{BUCKET}/broken"));
@@ -85,6 +140,22 @@ async fn a_corrupt_xl_json_is_dropped_by_an_overwrite() {
     std::fs::write(dir.join("xl.json"), b"{ not json").unwrap();
     rename_in(&drive, "stage-1", "broken", &object_version("broken", "", 1_700_000_000)).await.unwrap();
     assert!(get_version(&drive, "broken", "").await.is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn legacy_json_with_an_invalid_format_does_not_create_a_version_during_overwrite() {
+    let drive = legacy_drive("legacy-invalid-format").await;
+    write_legacy_object(&drive, "obj");
+    let directory = drive.path(&format!("{BUCKET}/obj"));
+    let invalid = XL_JSON.replacen(r#""format":"xl""#, r#""format":"unknown""#, 1);
+    std::fs::write(directory.join("xl.json"), invalid).unwrap();
+    let version = object_version("obj", &Uuid::new_v4().to_string(), 1_700_000_000);
+
+    rename_in(&drive, "stage-1", "obj", &version).await.unwrap();
+
+    let stored = get_version(&drive, "obj", &version.version_id).await.unwrap();
+    assert_eq!(stored.data_dir, version.data_dir);
+    assert_eq!(stored.num_versions, 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -86,7 +86,9 @@ async fn inline_data_is_settled_by_the_header_the_version_or_the_data_dir_on_dis
     let mut empty = inline_version("empty", &version_id, b"");
     empty.data = Some(Vec::new());
     put_version(&drive, "empty", empty).await;
-    assert!(read_with_data(&drive, "empty", &version_id).await.is_ok());
+    let read = read_with_data(&drive, "empty", &version_id).await.unwrap();
+    assert!(read.data.as_deref().is_none_or(<[u8]>::is_empty));
+    assert!(read.inline_data(), "an empty inline payload is settled without a part-file lookup");
 
     // A versioned object whose data was written without the inline header: the data dir on disk tells which is right.
     put_version(&drive, "versioned", inline_version("versioned", &version_id, b"inline bytes")).await;

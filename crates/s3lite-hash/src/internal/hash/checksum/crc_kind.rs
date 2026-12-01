@@ -18,3 +18,7 @@ impl CrcKind {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "crc_kind_tests.rs"]
+mod crc_kind_tests;

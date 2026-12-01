@@ -132,3 +132,7 @@ pub fn error_matches(err: &anyhow::Error, target: &dyn std::fmt::Display) -> boo
     let target_text = target.to_string();
     err.chain().any(|cause| cause.to_string() == target_text)
 }
+
+#[cfg(test)]
+#[path = "errors_tests.rs"]
+mod errors_tests;

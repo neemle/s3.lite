@@ -167,3 +167,7 @@ impl Ssekms {
         Ok((key_id, kms_key, sealed_key, ctx))
     }
 }
+
+#[cfg(test)]
+#[path = "sse_kms_tests.rs"]
+mod sse_kms_tests;

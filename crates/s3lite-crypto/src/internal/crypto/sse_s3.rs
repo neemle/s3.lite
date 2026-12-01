@@ -133,3 +133,7 @@ impl Sses3 {
         parse_sealed_metadata(metadata, META_SEALED_KEY_S3, "SSE-S3")
     }
 }
+
+#[cfg(test)]
+#[path = "sse_s3_tests.rs"]
+mod sse_s3_tests;

@@ -211,3 +211,7 @@ impl Conn for KesConn {
         Ok(mac)
     }
 }
+
+#[cfg(test)]
+#[path = "kes_tests.rs"]
+mod kes_tests;

@@ -17,3 +17,7 @@ impl AnyReader for EtagWrapReader {
         Some(etag::Tagger::e_tag(&self.0))
     }
 }
+
+#[cfg(test)]
+#[path = "etag_wrap_reader_tests.rs"]
+mod etag_wrap_reader_tests;

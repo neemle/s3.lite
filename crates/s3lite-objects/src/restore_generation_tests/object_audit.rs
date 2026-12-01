@@ -51,6 +51,7 @@ impl logger::Target for AuditSink {
 
 #[tokio::test]
 async fn an_audit_records_the_set_and_the_unrepaired_critical_shards() {
+    let _registry = crate::erasure_object::info_version_dangling_audit_tests::AUDIT_REGISTRY.lock().unwrap();
     let (mut set, _) = object_healing::set_with_endpoints();
     set.pool_index = 1;
     set.set_index = 2;

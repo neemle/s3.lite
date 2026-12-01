@@ -323,3 +323,13 @@ async fn the_buffered_source_of_a_large_upload_can_stream_its_prefix_before_the_
     source.read_exact(&mut prefix).await.unwrap();
     assert_eq!(prefix, *b"rrrrrrrrrrrrrrrr");
 }
+
+#[test]
+fn an_object_is_absent_as_a_version_only_when_a_version_was_addressed() {
+    use super::delete_version::absent_error;
+
+    let unaddressed = absent_error("");
+    assert!(s3lite_errkit::has(&unaddressed, &StorageError::FileNotFound), "the object itself is gone: {unaddressed}");
+    let addressed = absent_error("11111111-1111-4111-8111-111111111111");
+    assert!(s3lite_errkit::has(&addressed, &StorageError::FileVersionNotFound), "only that version is gone: {addressed}");
+}

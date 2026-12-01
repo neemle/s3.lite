@@ -90,14 +90,13 @@ mod trace;
 mod track;
 mod write;
 
-// The in-process server suite remains available to ordinary test runs.
-#[cfg(all(test, not(coverage)))]
-mod tests;
-
 use s3lite_http::internal::http::FrontService;
 use s3lite_services::cmd::AppState;
 
 use std::sync::Arc;
+
+pub use front::request_service;
+pub use stack::Stack as RequestService;
 
 /// The front service that answers every request no surface claimed with `s3s` (install it with `Server::UseFrontService`); the state is the
 /// one of the server it is installed in.

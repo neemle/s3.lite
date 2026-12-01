@@ -9,3 +9,7 @@ impl<T: tokio::io::AsyncRead + Send + Unpin> Read for SyncAdapter<T> {
         read_blocking(&mut self.0, buffer)
     }
 }
+
+#[cfg(test)]
+#[path = "sync_adapter_tests.rs"]
+mod sync_adapter_tests;

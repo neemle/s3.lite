@@ -133,3 +133,6 @@ impl Conn for SecretKey {
         Ok(mac.finalize().into_bytes().to_vec())
     }
 }
+#[cfg(test)]
+#[path = "secret_key_tests.rs"]
+mod secret_key_tests;

@@ -174,3 +174,7 @@ impl ChecksumType {
         self.is(CHECKSUM_TRAILING)
     }
 }
+
+#[cfg(test)]
+#[path = "checksum_type_tests.rs"]
+mod checksum_type_tests;

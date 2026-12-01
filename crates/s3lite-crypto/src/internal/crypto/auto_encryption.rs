@@ -17,3 +17,7 @@ pub fn lookup_auto_encryption() -> bool {
     
     config::parse_bool(&env::get_value(ENV_KMS_AUTO_ENCRYPTION, config::ENABLE_OFF)).unwrap_or(false)
 }
+
+#[cfg(test)]
+#[path = "auto_encryption_tests.rs"]
+mod auto_encryption_tests;

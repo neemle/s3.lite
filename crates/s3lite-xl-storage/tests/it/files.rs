@@ -41,6 +41,17 @@ async fn write_all_and_read_all_round_trip_through_the_filesystem() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reading_format_without_cached_bytes_reads_the_file_on_disk() {
+    let drive = open_drive("format-read");
+    let layout: &[&[&str]] = &[&["disk-a", "disk-b"]];
+    let format = format_json("disk-a", layout, "SIPMOD+PARITY");
+    std::fs::write(drive.path(".minio.sys/format.json"), &format).unwrap();
+
+    let bytes = drive.xl.read_all(&ctx(), ".minio.sys", "format.json").await.unwrap();
+    assert_eq!(bytes, format.as_bytes());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reading_a_missing_file_or_volume_reports_the_typed_error() {
     let drive = drive_with_volume("rmiss").await;
     let api = drive.api();
@@ -114,6 +125,20 @@ async fn create_file_with_short_input_fails() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_short_staged_file_is_removed_with_its_upload_directory() {
+    let drive = open_drive("short-staging");
+    let mut data = &b"incomplete"[..];
+    let source = FileSource { size: 1000, reader: &mut data };
+    let staging = ".minio.sys/tmp";
+    let location = StoragePath::new(staging, "upload/part.1");
+
+    let error = drive.api().create_file(&ctx(), String::new(), location, source).await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::LessData), "{error:#}");
+    assert!(!drive.path(".minio.sys/tmp/upload").exists());
+    assert!(drive.path(staging).is_dir());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn read_file_and_read_file_stream_honour_offsets() {
     let drive = drive_with_volume("readoff").await;
     let api = drive.api();
@@ -164,6 +189,18 @@ async fn list_dir_marks_directories_with_a_trailing_slash() {
         .await
         .unwrap();
     assert_eq!(one.len(), 1, "count limits the listing");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn list_dir_requires_a_named_original_volume_to_exist() {
+    let drive = drive_with_volume("list-orig-volume").await;
+    std::fs::create_dir(drive.path("bucket-a/top")).unwrap();
+    let location = StoragePath::new("bucket-a", "top");
+    let names = drive.api().list_dir(&ctx(), "bucket-a".into(), location.clone(), -1).await.unwrap();
+    assert!(names.is_empty());
+
+    let error = drive.api().list_dir(&ctx(), "missing-volume".into(), location, -1).await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::VolumeNotFound), "{error:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

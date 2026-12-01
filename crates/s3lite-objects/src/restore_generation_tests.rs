@@ -7,7 +7,7 @@ use std::{collections::HashMap, sync::Arc};
 mod bulk_deletes;
 pub(crate) mod drive;
 mod drive_reports;
-mod lifecycle_policy;
+pub(crate) mod lifecycle_policy;
 mod metadata_copy;
 mod metacache_listing;
 mod namespace_scan;

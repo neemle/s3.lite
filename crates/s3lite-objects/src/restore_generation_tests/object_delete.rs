@@ -591,3 +591,14 @@ async fn an_unversioned_delete_without_enough_online_drives_preserves_the_existi
     let version = get_file_info(raw.buf.as_deref().unwrap(), "reports", "report.csv", NULL_VERSION_ID, FileInfoOpts::default()).unwrap();
     assert_eq!(version.mod_time, info.mod_time);
 }
+
+#[tokio::test]
+async fn a_purge_of_a_versionless_object_is_proved_by_drives_answering_a_missing_object() {
+    let ctx = Ctx::background();
+    let absent = erasure_set((0..4).map(|_| missing_version()).collect());
+
+    let (all_absent, error) = absent.confirm_version_absent(&ctx, "reports", "report.csv", "").await;
+
+    assert!(all_absent, "every drive says the object is not there");
+    assert!(error.is_none(), "{error:?}");
+}

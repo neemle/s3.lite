@@ -137,6 +137,73 @@ async fn a_rename_whose_staged_data_is_missing_fails_and_leaves_no_object_direct
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_staged_metadata_write_failure_leaves_the_committed_object_and_staged_part_intact() {
+    let drive = bucket_drive("stage-meta-conflict").await;
+    let version_id = Uuid::new_v4().to_string();
+    let first = object_version("obj", &version_id, 1_700_000_000);
+    let second = object_version("obj", &version_id, 1_700_000_100);
+    rename_in(&drive, "stage-1", "obj", &first).await.unwrap();
+    let committed_meta = object_dir(&drive, "obj/xl.meta");
+    let original = std::fs::read(&committed_meta).unwrap();
+    stage_data(&drive, "stage-2", &second, &[9; 1000]).await;
+    std::fs::create_dir(drive.path(".minio.sys/tmp/stage-2/xl.meta")).unwrap();
+
+    let error = drive
+        .api()
+        .rename_data(&ctx(), staged_move("stage-2", "obj"), second.clone(), RenameOptions::default())
+        .await
+        .unwrap_err();
+
+    assert!(is_storage_err(&error, &SE::IsNotRegular), "{error:#}");
+    assert_eq!(std::fs::read(committed_meta).unwrap(), original);
+    assert_eq!(get_version(&drive, "obj", &version_id).await.unwrap().data_dir, first.data_dir);
+    let staged_part = drive.path(&format!(".minio.sys/tmp/stage-2/{}/part.1", second.data_dir));
+    assert_eq!(std::fs::read(staged_part).unwrap(), vec![9; 1000]);
+    assert!(!object_dir(&drive, &format!("obj/{}", second.data_dir)).exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_backup_write_failure_does_not_publish_the_replacement_metadata() {
+    let drive = bucket_drive("backup-meta-conflict").await;
+    let version_id = Uuid::new_v4().to_string();
+    let first = object_version("obj", &version_id, 1_700_000_000);
+    let second = object_version("obj", &version_id, 1_700_000_100);
+    rename_in(&drive, "stage-1", "obj", &first).await.unwrap();
+    let committed_meta = object_dir(&drive, "obj/xl.meta");
+    let original = std::fs::read(&committed_meta).unwrap();
+    let backup = object_dir(&drive, &format!("obj/{}/xl.meta.bkp", first.data_dir));
+    std::fs::create_dir(&backup).unwrap();
+
+    let error = rename_in(&drive, "stage-2", "obj", &second).await.unwrap_err();
+
+    assert!(is_storage_err(&error, &SE::IsNotRegular), "{error:#}");
+    assert_eq!(std::fs::read(committed_meta).unwrap(), original);
+    let stored = get_version(&drive, "obj", &version_id).await.unwrap();
+    assert_eq!(stored.data_dir, first.data_dir);
+    assert_eq!(stored.mod_time, first.mod_time);
+    assert!(backup.is_dir());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_invalid_version_id_leaves_the_previous_version_untouched() {
+    let drive = bucket_drive("invalid-version-rename").await;
+    let version_id = Uuid::new_v4().to_string();
+    let first = object_version("obj", &version_id, 1_700_000_000);
+    rename_in(&drive, "stage-1", "obj", &first).await.unwrap();
+    let meta = object_dir(&drive, "obj/xl.meta");
+    let original = std::fs::read(&meta).unwrap();
+    let invalid = object_version("obj", "not-a-version-id", 1_700_000_100);
+
+    let error = rename_in(&drive, "stage-2", "obj", &invalid).await.unwrap_err();
+
+    assert!(error.downcast_ref::<uuid::Error>().is_some(), "{error:#}");
+    assert_eq!(std::fs::read(meta).unwrap(), original);
+    assert_eq!(get_version(&drive, "obj", &version_id).await.unwrap().data_dir, first.data_dir);
+    let staged = drive.path(&format!(".minio.sys/tmp/stage-2/{}/part.1", invalid.data_dir));
+    assert_eq!(std::fs::read(staged).unwrap(), vec![7; 1000]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_rename_of_the_wrong_volume_or_a_long_name_is_refused_before_anything_moves() {
     let drive = bucket_drive("badrename").await;
     let file_info = object_version("obj", "", 1_700_000_000);

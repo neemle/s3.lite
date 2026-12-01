@@ -19,3 +19,5 @@ pub use decoder::{Decoder, Name, StartElement, Token, XmlErr};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod token_tests;

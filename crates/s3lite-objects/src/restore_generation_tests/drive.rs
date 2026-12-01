@@ -27,11 +27,13 @@ pub(crate) struct MetadataDrive {
     closes: AtomicUsize,
     endpoint: Option<Endpoint>,
     probe: Option<std::result::Result<DiskInfo, StorageError>>,
+    healing: Option<HealingTracker>,
     metrics_requests: Mutex<Vec<bool>>,
     scan_results: Mutex<HashMap<String, std::result::Result<DataUsageEntry, StorageError>>>,
     scanned: Mutex<Vec<(String, u32, bool)>>,
     directories: Mutex<Option<HashSet<String>>>,
     cleanup_calls: Mutex<Vec<(String, String)>>,
+    renamed: Mutex<Vec<FileInfo>>,
 }
 
 impl MetadataDrive {
@@ -56,11 +58,13 @@ impl MetadataDrive {
             closes: AtomicUsize::new(0),
             endpoint: None,
             probe: None,
+            healing: None,
             metrics_requests: Mutex::new(Vec::new()),
             scan_results: Mutex::new(HashMap::new()),
             scanned: Mutex::new(Vec::new()),
             directories: Mutex::new(None),
             cleanup_calls: Mutex::new(Vec::new()),
+            renamed: Mutex::new(Vec::new()),
         }
     }
 
@@ -69,8 +73,13 @@ impl MetadataDrive {
         self
     }
 
-    pub(super) fn with_probe(mut self, probe: std::result::Result<DiskInfo, StorageError>) -> Self {
+    pub(crate) fn with_probe(mut self, probe: std::result::Result<DiskInfo, StorageError>) -> Self {
         self.probe = Some(probe);
+        self
+    }
+
+    pub(crate) fn with_healing(mut self, tracker: HealingTracker) -> Self {
+        self.healing = Some(tracker);
         self
     }
 
@@ -159,6 +168,10 @@ impl MetadataDrive {
         self.files.lock().unwrap().keys().filter(|(volume, _)| volume == sys.tmp()).count()
     }
 
+    pub(crate) fn renamed_infos(&self) -> Vec<FileInfo> {
+        self.renamed.lock().unwrap().clone()
+    }
+
     fn change_metadata(
         &self,
         path: StoragePath,
@@ -214,7 +227,7 @@ impl StorageAPI for MetadataDrive {
     }
     fn healing(&self) -> Option<HealingTracker> {
         assert!(self.probe.is_some(), "unexpected healing inspection");
-        None
+        self.healing.clone()
     }
     fn get_disk_loc(&self) -> (isize, isize, isize) {
         panic!("unexpected drive location lookup")
@@ -346,6 +359,7 @@ impl StorageAPI for MetadataDrive {
         _: RenameOptions,
     ) -> Result<RenameDataResp> {
         assert_eq!(paths.src.volume, SysDirs::standard().tmp());
+        self.renamed.lock().unwrap().push(info.clone());
         if info.inline_data() {
             self.change_metadata(paths.dst, true, |metadata| metadata.add_version(info))?;
             return Ok(RenameDataResp::default());

@@ -46,6 +46,26 @@ mod expiry_rules;
 mod delete_target;
 mod delete_mode;
 mod object_deletion;
+#[cfg(test)]
+mod object_deletion_tests;
+#[cfg(test)]
+mod hash_reader_src_tests;
+#[cfg(test)]
+pub(crate) mod info_version_dangling_audit_tests;
+#[cfg(test)]
+mod info_version_reads_tests;
+#[cfg(test)]
+mod metadata_stamp_tests;
+#[cfg(test)]
+mod put_object_staging_tests;
+#[cfg(test)]
+mod put_finalize_tests;
+#[cfg(test)]
+mod version_deletion_tests;
+#[cfg(test)]
+mod disk_renames_tests;
+#[cfg(test)]
+mod dangling_evidence_tests;
 mod object_deletion_delete;
 mod transition;
 

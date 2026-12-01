@@ -18,3 +18,7 @@ impl etag::Tagger for SharedAny {
         self.0.lock().tagger_e_tag().unwrap_or(etag::ETag(Vec::new()))
     }
 }
+
+#[cfg(test)]
+#[path = "shared_any_tests.rs"]
+mod shared_any_tests;

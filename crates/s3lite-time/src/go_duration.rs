@@ -24,3 +24,7 @@ pub fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Duration, D::Erro
         Repr::Native { secs, nanos } => Duration::new(secs, nanos),
     })
 }
+
+#[cfg(test)]
+#[path = "go_duration_tests.rs"]
+mod go_duration_tests;

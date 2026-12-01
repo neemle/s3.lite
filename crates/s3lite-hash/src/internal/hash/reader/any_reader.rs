@@ -21,3 +21,7 @@ pub trait AnyReader: Read + Send {
         None
     }
 }
+
+#[cfg(test)]
+#[path = "any_reader_tests.rs"]
+mod any_reader_tests;

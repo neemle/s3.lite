@@ -20,3 +20,7 @@ impl AnyReader for EtagReader {
         Some(etag::Tagger::e_tag(&self.0))
     }
 }
+
+#[cfg(test)]
+#[path = "etag_reader_tests.rs"]
+mod etag_reader_tests;
