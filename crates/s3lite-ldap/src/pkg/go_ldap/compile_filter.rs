@@ -3,6 +3,7 @@ use crate::pkg::go_ldap::constants_application::{FILTER_AND, FILTER_NOT, FILTER_
 use crate::pkg::go_ldap::error_fold::hexval;
 use crate::pkg::go_ldap::decode_enc::{close_paren, decode_rune, enc_octets, filter_err};
 use crate::pkg::go_ldap::pkt::Pkt;
+use crate::pkg::go_ldap::read_state::ReadState;
 use crate::pkg::go_ldap::simple_filter::SimpleFilter;
 
 fn compile_filter_set(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<usize> {
@@ -66,7 +67,8 @@ fn compile_simple_filter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
         if current == ')' {
             break;
         }
-        if current == '\u{fffd}' {
+        // U+FFFD is valid UTF-8 in an assertion value. Attribute and rule names are ASCII.
+        if current == '\u{fffd}' && !matches!(simple.state, ReadState::Condition) {
             return Err(filter_err(format!("ldap: error reading rune at position {}", pos)));
         }
         pos += simple.step(&filter[pos..], current, width);

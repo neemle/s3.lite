@@ -21,6 +21,15 @@ fn filter_compile() {
 }
 
 #[test]
+fn filter_assertions_accept_the_utf8_replacement_character() {
+    let expected = compile_filter(r"(displayName=Marie\ef\bf\bd)").unwrap();
+
+    let actual = compile_filter("(displayName=Marie\u{fffd})").unwrap();
+
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn url_split() {
     assert_eq!(split_url("ldap://h").unwrap(), ("ldap".to_string(), "h".to_string(), 389));
     assert_eq!(split_url("ldaps://h:1636").unwrap(), ("ldaps".to_string(), "h".to_string(), 1636));
