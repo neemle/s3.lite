@@ -169,6 +169,15 @@ fn get_env_value_with(
         return Err(anyhow!("invalid arguments"));
     };
     let mut url = url::Url::parse(&http_url).map_err(parse_error)?;
+    if let Some(query) = url.query() {
+        // The lookup key is reserved. Keep the encoding and order of the endpoint's other parameters.
+        let retained_query = query
+            .split('&')
+            .filter(|field| url::form_urlencoded::parse(field.as_bytes()).all(|(name, _)| name != "key"))
+            .collect::<Vec<_>>()
+            .join("&");
+        url.set_query(Some(&retained_query));
+    }
     url.query_pairs_mut().append_pair("key", env_key);
     url.set_fragment(None);
     let (username, password, req_url) = fetch_http_constituent_parts(&url);

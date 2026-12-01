@@ -47,6 +47,21 @@ fn the_remote_configuration_key_preserves_existing_query_parameters() {
 }
 
 #[test]
+fn the_remote_configuration_lookup_replaces_keys_in_the_configured_url() {
+    let (value, _, _) = get_env_value_with(
+        "env+tls://settings.example/vars?key=S3LITE_SITE_NAME&tenant=backup%20ops&%6Bey=S3LITE_SITE_REGION",
+        "S3LITE_REGION",
+        &|request_url, _, _| {
+            assert_eq!(request_url, "https://settings.example/vars?tenant=backup%20ops&key=S3LITE_REGION");
+            Ok("eu-west-1".into())
+        },
+    )
+    .unwrap();
+
+    assert_eq!(value, "eu-west-1");
+}
+
+#[test]
 fn escaped_webhook_credentials_sign_the_token_with_the_original_password() {
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     use hmac::{Hmac, KeyInit, Mac};
