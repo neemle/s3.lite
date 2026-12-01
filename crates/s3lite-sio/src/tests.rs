@@ -4,6 +4,21 @@ use super::*;
 use sha2::Digest;
 use std::io::Read;
 
+mod adapter_async_cases;
+mod adapter_sync_cases;
+mod format_cases;
+mod stream_cases;
+
+fn dare_config() -> Config {
+    Config { key: vec![42; 32], nonce: Some([3; 12]), cipher_suites: vec![AES_GCM], ..Default::default() }
+}
+
+fn seal_dare(input: &[u8], config: Config) -> Vec<u8> {
+    let mut ciphertext = Vec::new();
+    encrypt(&mut ciphertext, &mut std::io::Cursor::new(input), config).unwrap();
+    ciphertext
+}
+
 fn enc(ad: Option<&[u8]>, data: &[u8]) -> Vec<u8> {
     let key: Vec<u8> = (0u8..32).collect();
     let nonce: Vec<u8> = (100u8..108).collect();
