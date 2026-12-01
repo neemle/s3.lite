@@ -109,3 +109,19 @@ fn mqtt_options_report_a_subsecond_keep_alive_as_invalid() {
 
     assert!(error.to_string().contains("keepAliveInterval"));
 }
+
+#[test]
+fn mqtt_tls_uses_the_configured_broker_ca() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let ca = include_bytes!("../../../../../tests/fixtures/go_tls/ca1.pem");
+    let mut args = target_without_connection().args.clone();
+    args.broker = parse_url("tls://mqtt.example:8883").unwrap();
+    args.root_c_as = Some(ca.to_vec());
+
+    let transport = mqtt_options(&args).unwrap().transport();
+
+    let rumqttc::Transport::Tls(rumqttc::TlsConfiguration::Simple { ca: configured_ca, .. }) = transport else {
+        panic!("the MQTT transport should carry the configured CA");
+    };
+    assert_eq!(configured_ca.as_slice(), ca);
+}

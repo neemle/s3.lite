@@ -31,9 +31,8 @@ pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
     options.set_keep_alive(args.keep_alive);
     // TODO(port): SetMaxReconnectInterval(args.MaxReconnectInterval) has no rumqttc equivalent
     if tls {
-        // SetTLSConfig(&tls.Config{RootCAs: args.RootCAs})
-        // TODO(port): build rumqttc::TlsConfiguration from args.RootCAs
-        options.set_transport(rumqttc::Transport::tls_with_default_config());
+        let transport = args.root_c_as.clone().map_or_else(rumqttc::Transport::tls_with_default_config, |ca| rumqttc::Transport::tls(ca, None, None));
+        options.set_transport(transport);
     }
     Ok(options)
 }
