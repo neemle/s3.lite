@@ -92,9 +92,10 @@ impl Writer {
 
         // Go closes the file right away, so bytes the listener has read but not written yet were lost. The listener
         // ends on its own once it reads the end of the closed pipe: wait for it.
-        let listener = self.listener.lock().take();
-        if let Some(listener) = listener {
-            let _ = listener.join();
+        // Hold this lock until the file is closed so a concurrent close also waits for the listener.
+        let mut listener = self.listener.lock();
+        if let Some(thread) = listener.take() {
+            let _ = thread.join();
         }
 
         self.close_current_file()
