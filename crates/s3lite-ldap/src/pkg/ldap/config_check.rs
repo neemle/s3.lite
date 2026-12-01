@@ -77,10 +77,9 @@ pub(super) fn validate_with_conn(&mut self, offline: bool, mut connection: Optio
         if let Some(failure) = self.check_user_search(offline, connection.as_deref_mut()) {
             return failure;
         }
-        // If group lookup is not configured, it's ok.
-        if (self.group_search_base_dist_name != "" || self.group_search_filter != "")
-            && let Some(failure) = self.check_group_search(offline, connection)
-        {
+        if self.group_search_base_dist_name.is_empty() && self.group_search_filter.is_empty() {
+            self.group_search_base_dist_names.clear();
+        } else if let Some(failure) = self.check_group_search(offline, connection) {
             return failure;
         }
 

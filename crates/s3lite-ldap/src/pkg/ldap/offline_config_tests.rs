@@ -116,6 +116,21 @@ fn malformed_search_bases_never_leave_stale_user_or_group_base_entries() {
 }
 
 #[test]
+fn removing_group_search_configuration_clears_its_cached_bases() {
+    let mut config = configured_directory();
+    config.group_search_base_dist_name = "ou=Teams,dc=example,dc=net".into();
+    config.group_search_filter = "(member=%d)".into();
+    assert!(config.validate_offline().is_ok());
+    assert_eq!(config.get_group_search_base_dist_names().len(), 1);
+
+    config.group_search_base_dist_name.clear();
+    config.group_search_filter.clear();
+    assert!(config.validate_offline().is_ok());
+
+    assert!(config.get_group_search_base_dist_names().is_empty());
+}
+
+#[test]
 fn validation_names_the_ancestor_for_overlapping_search_bases_in_either_order() {
     let mut config = configured_directory();
     let parent = "ou=Teams,dc=example,dc=net";
