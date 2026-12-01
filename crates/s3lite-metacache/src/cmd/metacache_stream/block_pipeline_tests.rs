@@ -1,12 +1,40 @@
 use super::*;
 use crate::cmd::metacache_set::get_metacache_block_info;
 use crate::cmd::metacache_stream::{ReadFilter, new_metacache_block_writer, new_metacache_reader};
-use crate::it_tests::common::{dir, live};
-use s3lite_types::cmd::FileInfo;
+use s3lite_types::cmd::{ErasureInfo, FileInfo, ObjectPartInfo, XlMetaV2};
 use std::io::Cursor;
 use std::sync::Mutex;
 
 const LISTING_CHANNEL_CAPACITY: usize = 5_000;
+
+fn dir(name: &str) -> MetaCacheEntry {
+    assert!(name.ends_with('/'));
+    MetaCacheEntry { name: name.into(), ..Default::default() }
+}
+
+fn live(name: &str) -> MetaCacheEntry {
+    let mut meta = XlMetaV2::default();
+    meta.add_version(FileInfo {
+        volume: "bucket".into(),
+        name: name.into(),
+        version_id: uuid::Uuid::from_u128(1).to_string(),
+        data_dir: uuid::Uuid::from_u128(1_001).to_string(),
+        mod_time: s3lite_time::Timestamp::from_secs_nanos(100, 0),
+        size: 10,
+        erasure: ErasureInfo {
+            algorithm: "ReedSolomon".into(),
+            data_blocks: 2,
+            parity_blocks: 2,
+            block_size: 1 << 20,
+            index: 1,
+            distribution: vec![1, 2, 3, 4],
+            ..Default::default()
+        },
+        parts: vec![ObjectPartInfo { number: 1, size: 10, actual_size: 10, e_tag: "etag".into(), ..Default::default() }],
+        ..Default::default()
+    }).unwrap();
+    MetaCacheEntry { name: name.into(), metadata: meta.append_to(Vec::new()).unwrap(), ..Default::default() }
+}
 
 async fn write_listing_blocks(entries: impl IntoIterator<Item = MetaCacheEntry>) -> Vec<MetacacheBlock> {
     let (send, receive) = tokio::sync::mpsc::channel(LISTING_CHANNEL_CAPACITY);
