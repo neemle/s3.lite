@@ -176,6 +176,21 @@ fn user_search_validation_checks_attributes_and_the_filter_template() {
 }
 
 #[test]
+fn invalid_user_attributes_clear_the_previous_attribute_selection() {
+    let mut config = configured_directory();
+    config.user_dn_attributes = "mail".into();
+    assert!(config.validate_offline().is_ok());
+    assert_eq!(config.get_user_dn_attributes_list(), ["mail"]);
+
+    config.user_dn_attributes = "displayName,1.1".into();
+    let validation = config.validate_offline();
+
+    assert_eq!(validation.result, USER_SEARCH_PARAMS_MISCONFIGURED);
+    assert!(validation.detail.contains("attribute name `1.1` is invalid"));
+    assert!(config.get_user_dn_attributes_list().is_empty());
+}
+
+#[test]
 fn group_search_requires_a_base_and_a_membership_filter() {
     let mut config = configured_directory();
     config.group_search_filter = "(member=%d)".into();

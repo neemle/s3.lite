@@ -126,6 +126,7 @@ pub(super) fn check_user_attributes(&mut self) -> Option<Validation> {
         let user_dn_attributes = split_and_trim(&self.user_dn_attributes, ATTR_DELIMITER);
         // Check that the attributes are valid.
         if let Err(error) = validate_attributes(&user_dn_attributes) {
+            self.user_dn_attributes_list.clear();
             return Some(Validation::of(
                 USER_SEARCH_PARAMS_MISCONFIGURED,
                 format!("UserDN attributes `{}` are invalid: {}", self.user_dn_attributes, error),
