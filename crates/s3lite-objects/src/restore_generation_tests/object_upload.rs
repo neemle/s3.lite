@@ -1,0 +1,147 @@
+use super::*;
+use crate::internal::hash;
+use s3lite_ports::ports::object::ObjectRef;
+use s3lite_time::Timestamp;
+use s3lite_types::reloc::readers::{PutObjReader, new_put_obj_reader};
+use std::io::Cursor;
+use tokio::io::AsyncReadExt;
+
+pub(super) const ETAG: &str = "5d41402abc4b2a76b9719d911017c592";
+
+pub(crate) fn hello_body() -> PutObjReader {
+    let data = b"hello";
+    let reader = hash::new_reader(
+        &Ctx::background(),
+        Box::new(hash::PlainReader(Box::new(Cursor::new(data)))),
+        hash::Options {
+            md5_hex: ETAG.into(),
+            size: data.len() as i64,
+            actual_size: data.len() as i64,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    new_put_obj_reader(Arc::new(reader))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_put_writes_inline_erasure_shards_that_a_versioned_get_can_decode() {
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+    let at = Timestamp::from_secs_nanos(1_700_000_000, 0);
+    let options = ObjectOptions {
+        versioned: true,
+        m_time: at,
+        ..Default::default()
+    };
+    let committed = set
+        .put_object("reports", "report.csv", &mut hello_body(), options)
+        .await
+        .unwrap();
+    assert!(!committed.version_id.is_empty());
+    assert_eq!(committed.size, 5);
+    assert_eq!(committed.mod_time, at);
+    assert_eq!(committed.e_tag, ETAG);
+
+    let options = ObjectOptions {
+        versioned: true,
+        version_id: committed.version_id.clone(),
+        ..Default::default()
+    };
+    let object = ObjectRef::new("reports", "report.csv");
+    let mut stream = set
+        .get_object_n_info(object, None, &::http::HeaderMap::new(), options)
+        .await
+        .unwrap();
+    assert_eq!(stream.obj_info.version_id, committed.version_id);
+    let mut body = Vec::new();
+    stream.reader.read_to_end(&mut body).await.unwrap();
+    assert_eq!(body, b"hello");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_versioned_get_returns_exact_range_bytes_and_rejects_an_out_of_bounds_range() {
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+    let versioned = ObjectOptions { versioned: true, ..Default::default() };
+    let uploaded = set.put_object("reports", "report.csv", &mut hello_body(), versioned).await.unwrap();
+    let options = ObjectOptions { versioned: true, version_id: uploaded.version_id, ..Default::default() };
+    let object = ObjectRef::new("reports", "report.csv");
+    let headers = ::http::HeaderMap::new();
+    let range = parse_request_range_spec("bytes=1-3").unwrap();
+    let mut stream = set.get_object_n_info(object, Some(&range), &headers, options.clone()).await.unwrap();
+    let mut body = Vec::new();
+    stream.reader.read_to_end(&mut body).await.unwrap();
+    assert_eq!(body, b"ell");
+
+    let outside = parse_request_range_spec("bytes=6-7").unwrap();
+    let error = set.get_object_n_info(object, Some(&outside), &headers, options).await.err().unwrap();
+    let range = error.downcast_ref::<InvalidRange>().expect("out-of-bounds request has a typed range error");
+    assert_eq!(range.resource_size, 5);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_declined_read_releases_its_lock_and_the_lock_owner_can_read_the_same_version() {
+    use std::time::Duration;
+
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+    let versioned = ObjectOptions { versioned: true, ..Default::default() };
+    let uploaded = set.put_object("reports", "report.csv", &mut hello_body(), versioned).await.unwrap();
+    let versioned = ObjectOptions { versioned: true, version_id: uploaded.version_id, ..Default::default() };
+    let object = ObjectRef::new("reports", "report.csv");
+    let headers = ::http::HeaderMap::new();
+    let denied = ObjectOptions {
+        check_precond_fn: Some(Arc::new(|info| Box::pin(async move {
+            assert_eq!(info.e_tag, ETAG);
+            true
+        }))),
+        ..versioned.clone()
+    };
+    let error = set.get_object_n_info(object, None, &headers, denied).await.err().unwrap();
+    assert!(error.downcast_ref::<PreConditionFailed>().is_some(), "{error:#}");
+
+    let ctx = Ctx::background();
+    let locker = set.new_ns_lock("reports", "report.csv");
+    let locked = tokio::time::timeout(Duration::from_secs(3), locker.get_lock(&ctx, &set.deps.operation_timeout)).await.unwrap().unwrap();
+    let _release = scopeguard::guard((locker, locked), |(locker, context)| locker.unlock_exclusive(context));
+    let already_locked = ObjectOptions { no_lock: true, ..versioned };
+    let read = set.get_object_n_info(object, None, &headers, already_locked);
+    let mut stream = tokio::time::timeout(Duration::from_secs(3), read).await.unwrap().unwrap();
+    let mut body = Vec::new();
+    stream.reader.read_to_end(&mut body).await.unwrap();
+    assert_eq!(body, b"hello");
+}
+
+#[tokio::test]
+async fn a_put_precondition_failure_leaves_the_committed_version_unchanged() {
+    let mut info = object_info();
+    info.metadata.insert("etag".into(), "original".into());
+    let set = erasure_set_with_version(&info);
+    let options = ObjectOptions {
+        check_precond_fn: Some(Arc::new(|found| {
+            Box::pin(async move {
+                assert_eq!(found.e_tag, "original");
+                true
+            })
+        })),
+        ..Default::default()
+    };
+
+    let error = set
+        .put_object("reports", "report.csv", &mut hello_body(), options)
+        .await
+        .unwrap_err();
+    assert!(error.downcast_ref::<PreConditionFailed>().is_some(), "{error:#}");
+    let latest = set
+        .get_object_info(
+            "reports",
+            "report.csv",
+            ObjectOptions {
+                versioned: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(latest.version_id, info.version_id);
+    assert_eq!(latest.e_tag, "original");
+    assert_eq!(latest.mod_time, info.mod_time);
+}

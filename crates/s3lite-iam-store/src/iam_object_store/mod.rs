@@ -10,6 +10,9 @@ mod object_store_load;
 mod config_item_lister;
 mod iam_object_store_identities;
 
+#[cfg(test)]
+pub(crate) mod object_backend_tests;
+
 pub use iam_object_store::IAMObjectStore;
 pub use iam_config::{
     absent_as, absent_when_stale, find_second_index, iam_config_name_unstorable, iam_users_prefix,

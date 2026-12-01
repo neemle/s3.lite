@@ -62,6 +62,8 @@ pub use object_layer_deps::*;
 pub mod erasure_audit;
 pub use erasure_audit::*;
 pub mod object_tag_revision;
+#[cfg(test)]
+mod object_tag_revision_tests;
 pub use object_tag_revision::*;
 pub mod delete_all_errors;
 pub use delete_all_errors::*;
@@ -70,9 +72,13 @@ pub mod expiry_lock_check;
 mod expiry_lock_check_tests;
 pub use expiry_lock_check::*;
 pub mod restore_generation;
+#[cfg(test)]
+mod restore_generation_tests;
 pub use restore_generation::*;
 pub mod restore_generation_key;
 pub use restore_generation_key::*;
 pub mod object_version_revision;
+#[cfg(test)]
+mod object_version_revision_tests;
 pub use object_version_revision::*;
 pub mod erasure_delete_all;

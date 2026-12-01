@@ -96,11 +96,13 @@ pub(super) async fn delete_version(&self, target: &DeleteTarget, mut mode: Delet
         let mut info = file_info.to_object_info(&HostDecrypter(self.erasure_objects.deps.host), self.bucket, self.object, self.versioning());
         if creates_marker {
             info.replication_decision = target.info.replication_decision.clone();
-        } else if purge {
+        } else if purge || target.info.delete_marker {
             // Preserve the DELETE response's identity without reusing it as a disk
             // instruction to create a marker. The lookup also exposes a data
             // version pending purge as deleted for visibility; only a stored
-            // marker, which carries no erasure layout, is reported as one.
+            // marker, which carries no erasure layout, is reported as one. A named
+            // null marker is never a version purge (is_version_purge rejects the
+            // null version id), so the removed marker is taken from the lookup here.
             info.delete_marker = target.info.delete_marker && target.info.data_blocks == 0;
         }
         Ok(info)

@@ -16,7 +16,7 @@ pub(super) struct ExplicitDenyCheck<'a, 'auth> {
 }
 
 impl ExplicitDenyCheck<'_, '_> {
-    fn condition_values(&self, location: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
+    pub(super) fn condition_values(&self, location: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
         let mut values = get_condition_values_with_tags(self.auth.iam, self.request_head, location, cred, self.tags);
         if action_uses_object_version(self.action) {
             if self.version_id.is_empty() {

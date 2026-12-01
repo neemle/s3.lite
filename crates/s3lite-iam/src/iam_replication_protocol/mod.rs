@@ -11,6 +11,9 @@ mod iam_apply;
 mod iam_group_snapshot;
 mod replication_item_builder;
 
+#[cfg(test)]
+mod revision_unit_tests;
+
 pub use constants::IAM_REVISION_INSTANCE;
 pub use iam_revision_status::IamRevisionStatus;
 pub use iam_revision_batch_error::IamRevisionBatchError;

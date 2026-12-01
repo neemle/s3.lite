@@ -85,3 +85,6 @@ pub use crate::ports::iam::IamConfigWatcher;
 pub use crate::ports::iam::MappedPolicyKey;
 pub use s3lite_types::reloc::iam::IamStorageWatcher;
 
+
+#[cfg(test)]
+mod cache_projection_tests;

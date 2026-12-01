@@ -11,6 +11,9 @@ use s3lite_ports::ports::locking::RWLocker;
 use crate::erasure_healing::constants::HEALING_METRIC_CHECK_ABANDONED_PARTS;
 use crate::erasure_healing::object_dangling::{error_equals, is_all_not_found, is_object_dir_dangling, object_err_to_drive_state, stat_all_dirs};
 
+#[cfg(test)]
+mod directory_heal_tests;
+
 impl ErasureObjects {
 // checkAbandonedParts will check if an object has abandoned parts,
     // meaning data-dirs or inlined data that are no longer referenced by the xl.meta

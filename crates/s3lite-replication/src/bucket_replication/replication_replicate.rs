@@ -205,6 +205,7 @@ pub fn get_copy_obj_metadata(object_info: &ObjectInfo, storage_class: &str) -> H
 
     set_header_once(&mut metadata, xhttp::AMZ_OBJECT_TAGGING, object_info.user_tags.clone());
     set_header_once(&mut metadata, xhttp::AMZ_TAG_DIRECTIVE, "REPLACE".to_string());
+    set_header_once(&mut metadata, xhttp::AMZ_METADATA_DIRECTIVE, "REPLACE".to_string());
 
     let storage_class = if storage_class.is_empty() { object_info.storage_class.as_str() } else { storage_class };
     // drop non standard storage classes for tiering from replication

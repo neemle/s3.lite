@@ -221,3 +221,62 @@ fn a_bucket_that_one_site_lacks_is_not_counted_as_replicated_and_a_group_mapping
     let info = assemble(&everything(), vec![report("a", false), grouped]);
     assert!(info.user_stats.contains_key("alice"));
 }
+
+#[test]
+fn a_cors_tombstone_is_a_mismatch_and_an_agreed_configuration_is_counted_on_each_site() {
+    let cors = b64(
+        "<CORSConfiguration><CORSRule><AllowedOrigin>https://example.com</AllowedOrigin><AllowedMethod>GET</AllowedMethod></CORSRule></CORSConfiguration>",
+    );
+    let report = |id: &str, tombstone: bool| {
+        let mut report = admin_types::SRInfo {
+            deployment_id: id.to_owned(),
+            ..Default::default()
+        };
+        report.state.name = format!("site-{id}");
+        report.state.updated_at = at(30);
+        for bucket in ["photos", "archive"] {
+            let deleted = bucket == "photos" && tombstone;
+            report.buckets.insert(
+                bucket.to_owned(),
+                admin_types::SRBucketInfo {
+                    bucket: bucket.to_owned(),
+                    created_at: at(10),
+                    cors_config: (!deleted).then(|| cors.clone()),
+                    cors_config_updated_at: at(if deleted { 20 } else { 15 }),
+                    ..Default::default()
+                },
+            );
+        }
+        report
+    };
+    let options = admin_types::SRStatusOptions {
+        buckets: true,
+        peer_state: true,
+        ..Default::default()
+    };
+    let status = assemble(&options, vec![report("a", false), report("b", true)]);
+
+    let photos = &status.bucket_stats["photos"];
+    assert!(photos["a"].cors_cfg_mismatch && photos["b"].cors_cfg_mismatch);
+    assert!(photos["a"].has_cors_cfg_set);
+    assert!(!photos["b"].has_cors_cfg_set);
+    assert!(!status.bucket_stats["archive"]["a"].cors_cfg_mismatch);
+    assert_eq!(status.stats_summary["a"].total_cors_config_count, 2);
+    assert_eq!(status.stats_summary["b"].total_cors_config_count, 1);
+    assert_eq!(status.stats_summary["a"].replicated_cors_config, 1);
+    assert_eq!(status.stats_summary["b"].replicated_cors_config, 1);
+    assert_eq!(status.peer_states["b"].name, "site-b");
+    assert_eq!(status.peer_states["b"].updated_at, at(30));
+
+    let mut projected = admin_types::SRStatusInfo::default();
+    cors_replication::collect_status_stats(&mut projected, &status, &options);
+    assert_eq!(projected.bucket_stats.keys().collect::<Vec<_>>(), ["photos"]);
+    assert_eq!(projected.bucket_stats["photos"].len(), 2);
+    let both = admin_types::SRStatusOptions {
+        entity: admin_types::SR_BUCKET_ENTITY,
+        ..Default::default()
+    };
+    cors_replication::collect_status_stats(&mut projected, &status, &both);
+    assert!(projected.bucket_stats.contains_key("archive"));
+    assert!(projected.bucket_stats.contains_key("photos"));
+}

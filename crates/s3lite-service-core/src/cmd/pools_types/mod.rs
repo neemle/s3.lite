@@ -25,6 +25,9 @@ mod pool_decommission_info;
 mod drive_counters;
 mod decom_bucket_info;
 
+#[cfg(test)]
+mod pool_status_tests;
+
 pub use decom_error::DecomError;
 pub use constants::{
     BG_HEALING_UUID, BUCKET_METADATA_OP_IGNORED_ERRS, BUCKET_OP_IGNORED_ERRS,
