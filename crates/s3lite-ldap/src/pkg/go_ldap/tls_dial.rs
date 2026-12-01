@@ -11,7 +11,7 @@ use crate::pkg::go_ldap::DN;
 use crate::pkg::go_ldap::dn_parser::DnParser;
 use crate::pkg::go_ldap::DialOpt;
 use crate::pkg::go_ldap::Conn;
-use crate::pkg::go_ldap::conn_stream::{ConnStream, Socket};
+use crate::pkg::go_ldap::conn_stream::{ConnStream, Socket, TCP_OPERATIONS};
 use crate::pkg::go_ldap::no_verify::NoVerify;
 
 // pushUnescapedChar - a character that is not an escape character goes to the builder as is (a few must be escaped).
@@ -157,13 +157,11 @@ pub(crate) fn split_url(address: &str) -> Result<(String, String, u16)> {
     Ok((scheme, host.to_string(), port.unwrap_or(def_port)))
 }
 
-fn tcp_connect(host: &str, port: u16, timeout: Option<Duration>) -> Result<TcpStream> {
-    let addrs: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|error| new_error(LDAP_RESULT_CONNECT_ERROR, error))?.collect();
-    connect_any(&addrs, timeout)
-}
-
 fn dial_socket(host: &str, port: u16, timeout: Option<Duration>) -> Result<Socket> {
-    tcp_connect(host, port, timeout).map(Socket::Tcp)
+    let addrs: Vec<SocketAddr> = (host, port).to_socket_addrs()
+        .map_err(|error| new_error(LDAP_RESULT_CONNECT_ERROR, error))?
+        .collect();
+    connect_any(&addrs, timeout).map(|stream| Socket::new(stream, TCP_OPERATIONS))
 }
 
 // connectAny - the first address that accepts the connection; the last failure otherwise.
@@ -171,9 +169,21 @@ pub(super) fn connect_any(addrs: &[SocketAddr], timeout: Option<Duration>) -> Re
     connect_any_with(
         addrs,
         timeout,
-        |address, timeout| timeout.map_or_else(|| TcpStream::connect(address), |duration| TcpStream::connect_timeout(address, duration)),
+        |address, timeout| connect_tcp_with(address, timeout, TcpStream::connect, TcpStream::connect_timeout),
         TcpStream::set_nodelay,
     )
+}
+
+pub(super) fn connect_tcp_with<S>(
+    address: &SocketAddr,
+    timeout: Option<Duration>,
+    connect: fn(SocketAddr) -> std::io::Result<S>,
+    connect_timeout: fn(&SocketAddr, Duration) -> std::io::Result<S>,
+) -> std::io::Result<S> {
+    match timeout {
+        Some(duration) => connect_timeout(address, duration),
+        None => connect(*address),
+    }
 }
 
 pub(super) fn connect_any_with<S>(
@@ -195,15 +205,6 @@ pub(super) fn connect_any_with<S>(
     Err(new_error(LDAP_RESULT_CONNECT_ERROR, last))
 }
 
-// takePlain - the TCP socket of a connection that is not encrypted yet.
-pub(super) fn take_plain(stream: Option<ConnStream>) -> Result<Socket> {
-    match stream {
-        Some(ConnStream::Plain(stream)) => Ok(stream),
-        Some(_) => Err(new_error(ERROR_NETWORK, "ldap: already encrypted")),
-        None => Err(new_error(ERROR_NETWORK, "ldap: connection closed")),
-    }
-}
-
 pub(super) fn tls_wrap(tcp: Socket, host: &str, config: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
     tls_wrap_with_timeout(tcp, host, config, None)
 }
@@ -220,11 +221,8 @@ fn tls_wrap_with_timeout(tcp: Socket, host: &str, config: Arc<rustls::ClientConf
         &mut stream,
         timeout,
         |stream, timeout| {
-            if let Some(tcp) = stream.sock.tcp() {
-                tcp.set_read_timeout(timeout)?;
-                tcp.set_write_timeout(timeout)?;
-            }
-            Ok(())
+            stream.sock.set_read_timeout(timeout)?;
+            stream.sock.set_write_timeout(timeout)
         },
         |stream| {
             // Complete the handshake eagerly so certificate errors surface from Dial / StartTLS.

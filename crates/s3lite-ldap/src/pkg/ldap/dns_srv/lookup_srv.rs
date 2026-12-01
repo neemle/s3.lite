@@ -13,7 +13,36 @@ trait DnsTransport {
     fn tcp(&self, address: &SocketAddr, timeout: Duration, query: &[u8]) -> std::io::Result<Vec<u8>>;
 }
 
-struct SocketTransport;
+struct UdpOperations<S> {
+    bind: fn(SocketAddr) -> std::io::Result<S>,
+    set_read_timeout: fn(&S, Option<Duration>) -> std::io::Result<()>,
+    connect: fn(&S, SocketAddr) -> std::io::Result<()>,
+    send: fn(&S, &[u8]) -> std::io::Result<usize>,
+    receive: fn(&S, &mut [u8]) -> std::io::Result<usize>,
+}
+
+const UDP_OPERATIONS: UdpOperations<UdpSocket> = UdpOperations {
+    bind: UdpSocket::bind,
+    set_read_timeout: UdpSocket::set_read_timeout,
+    connect: UdpSocket::connect,
+    send: UdpSocket::send,
+    receive: UdpSocket::recv,
+};
+
+struct TcpOperations<S> {
+    connect: fn(&SocketAddr, Duration) -> std::io::Result<S>,
+    set_read_timeout: fn(&S, Option<Duration>) -> std::io::Result<()>,
+}
+
+const TCP_OPERATIONS: TcpOperations<TcpStream> = TcpOperations {
+    connect: TcpStream::connect_timeout,
+    set_read_timeout: TcpStream::set_read_timeout,
+};
+
+struct SocketTransport<U, T> {
+    udp: UdpOperations<U>,
+    tcp: TcpOperations<T>,
+}
 
 // defaultSearch - the search list when resolv.conf has none: the domain part of the host name
 pub(super) fn default_search(hostname: &str) -> Vec<String> {
@@ -55,7 +84,8 @@ pub(crate) fn lookup_srv(service: &str, proto: &str, name: &str) -> Result<(Stri
 
 /// LookupSRVWith - LookupSRV with an explicit resolver configuration.
 pub fn lookup_srv_with(conf: &DnsConf, service: &str, proto: &str, name: &str) -> Result<(String, Vec<SRV>)> {
-    lookup_srv_with_transport(conf, service, proto, name, &SocketTransport)
+    let transport = SocketTransport { udp: UDP_OPERATIONS, tcp: TCP_OPERATIONS };
+    lookup_srv_with_transport(conf, service, proto, name, &transport)
 }
 
 fn lookup_srv_with_transport(conf: &DnsConf, service: &str, proto: &str, name: &str, transport: &dyn DnsTransport) -> Result<(String, Vec<SRV>)> {
@@ -140,19 +170,19 @@ pub(crate) fn wildcard_for(address: &SocketAddr) -> SocketAddr {
     SocketAddr::new(wildcards[usize::from(address.is_ipv6())], 0)
 }
 
-impl DnsTransport for SocketTransport {
+impl<U, T: Read + Write> DnsTransport for SocketTransport<U, T> {
     fn udp(&self, address: &SocketAddr, timeout: Duration, query: &[u8]) -> std::io::Result<Vec<u8>> {
-        let socket = UdpSocket::bind(wildcard_for(address))?;
-        socket.set_read_timeout(Some(timeout))?;
-        socket.connect(address)?;
-        socket.send(query)?;
-        receive_udp_reply(|buffer| socket.recv(buffer))
+        let socket = (self.udp.bind)(wildcard_for(address))?;
+        (self.udp.set_read_timeout)(&socket, Some(timeout))?;
+        (self.udp.connect)(&socket, *address)?;
+        (self.udp.send)(&socket, query)?;
+        receive_udp_reply(|buffer| (self.udp.receive)(&socket, buffer))
     }
 
     fn tcp(&self, address: &SocketAddr, timeout: Duration, query: &[u8]) -> std::io::Result<Vec<u8>> {
-        let mut stream = TcpStream::connect_timeout(address, timeout)?;
-        // connect_timeout refused a zero timeout already, so the read timeout of the same value is accepted
-        let _ = stream.set_read_timeout(Some(timeout));
+        let mut stream = (self.tcp.connect)(address, timeout)?;
+        // The connect timeout also applies to reading the reply.
+        let _ = (self.tcp.set_read_timeout)(&stream, Some(timeout));
         exchange_tcp_query(&mut stream, query)
     }
 }

@@ -5,7 +5,7 @@ use std::io::Write;
 use crate::pkg::go_ldap::constants_scope::{APPLICATION_BIND_REQUEST, APPLICATION_BIND_RESPONSE, APPLICATION_EXTENDED_REQUEST, APPLICATION_SEARCH_REQUEST, APPLICATION_SEARCH_RESULT_ENTRY, APPLICATION_UNBIND_REQUEST, CONTROL_TYPE_PAGING, ERROR_EMPTY_PASSWORD, ERROR_NETWORK, ERROR_UNEXPECTED_RESPONSE, START_TLSOID};
 use crate::pkg::go_ldap::constants_application::{APPLICATION_EXTENDED_RESPONSE, TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE};
 use crate::pkg::go_ldap::new_error;
-use crate::pkg::go_ldap::tls_dial::{insecure_tls_config, take_plain, tls_wrap};
+use crate::pkg::go_ldap::tls_dial::{insecure_tls_config, tls_wrap};
 use crate::pkg::go_ldap::decode_enc::{absorb_search_message, compile_filter, concat, decode_controls, enc_bool, enc_int, enc_octets, encode_controls, paging_cookie, read_frame_from, request_controls, tlv};
 use crate::pkg::go_ldap::SearchRequest;
 use crate::pkg::go_ldap::EntryAttribute;
@@ -42,7 +42,7 @@ impl std::fmt::Debug for Conn {
 impl Conn {
     #[cfg(test)]
     pub(crate) fn with_test_stream(stream: impl std::io::Read + Write + Send + Sync + 'static) -> Self {
-        let socket = super::conn_stream::Socket::InMemory(Box::new(stream));
+        let socket = super::conn_stream::Socket::in_memory(stream);
         Self { stream: Some(ConnStream::Plain(socket)), ..Default::default() }
     }
 
@@ -57,9 +57,9 @@ pub(crate) fn next_id(&mut self) -> i32 {
 
 fn apply_timeout(&mut self) {
         let timeout = if self.timeout.is_zero() { None } else { Some(self.timeout) };
-        if let Some(tcp) = self.stream.as_ref().and_then(ConnStream::tcp) {
-            let _ = tcp.set_read_timeout(timeout);
-            let _ = tcp.set_write_timeout(timeout);
+        if let Some(stream) = self.stream.as_ref() {
+            let _ = stream.socket().set_read_timeout(timeout);
+            let _ = stream.socket().set_write_timeout(timeout);
         }
     }
 
@@ -120,10 +120,8 @@ fn read_message(&mut self) -> Result<Message> {
                 let _ = stream.conn.write_tls(&mut stream.sock);
             }
         }
-        if let Some(stream) = self.stream.take()
-            && let Some(tcp) = stream.tcp()
-        {
-            let _ = tcp.shutdown(std::net::Shutdown::Both);
+        if let Some(stream) = self.stream.take() {
+            let _ = stream.into_socket().shutdown();
         }
         Ok(())
     }
@@ -144,9 +142,9 @@ fn read_message(&mut self) -> Result<Message> {
         let res = LDAPResult::parse(&Elem { tag: message.op_tag, content: &message.op_content })?;
         res.check()?;
         let cfg = if self.insecure_skip_verify { insecure_tls_config() } else { config };
-        // no stream, or one that is encrypted already, cannot be here: the exchange above went over the plain one
-        let host = self.host.clone();
-        self.stream = Some(take_plain(self.stream.take()).and_then(|tcp| tls_wrap(tcp, &host, cfg))?);
+        // A successful extended operation leaves the same plain stream in place.
+        let stream = self.stream.take().expect("successful StartTLS exchange has a stream");
+        self.stream = Some(tls_wrap(stream.into_socket(), &self.host, cfg)?);
         self.is_tls = true;
         Ok(())
     }

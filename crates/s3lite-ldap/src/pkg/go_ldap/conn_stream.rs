@@ -1,53 +1,102 @@
-use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::io::{self, Read, Write};
+use std::net::{Shutdown, TcpStream};
+use std::time::Duration;
 
-#[cfg(test)]
-pub(super) trait TestStream: Read + Write + Send + Sync {}
-
-#[cfg(test)]
-impl<T: Read + Write + Send + Sync> TestStream for T {}
-
-pub(super) enum Socket {
-    Tcp(TcpStream),
-    #[cfg(test)]
-    InMemory(Box<dyn TestStream>),
+trait SocketIo: Read + Write + Send + Sync {
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()>;
+    fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()>;
+    fn shutdown(&self) -> io::Result<()>;
 }
 
+pub(super) struct SocketOperations<S> {
+    set_read_timeout: fn(&S, Option<Duration>) -> io::Result<()>,
+    set_write_timeout: fn(&S, Option<Duration>) -> io::Result<()>,
+    shutdown: fn(&S, Shutdown) -> io::Result<()>,
+}
+
+pub(super) const TCP_OPERATIONS: SocketOperations<TcpStream> = SocketOperations {
+    set_read_timeout: TcpStream::set_read_timeout,
+    set_write_timeout: TcpStream::set_write_timeout,
+    shutdown: TcpStream::shutdown,
+};
+
+pub(super) struct Socket(Box<dyn SocketIo>);
+
 impl Socket {
-    pub(super) fn tcp(&self) -> Option<&TcpStream> {
-        match self {
-            Self::Tcp(stream) => Some(stream),
-            #[cfg(test)]
-            Self::InMemory(_) => None,
-        }
+    pub(super) fn new<S: Read + Write + Send + Sync + 'static>(stream: S, operations: SocketOperations<S>) -> Self {
+        Self(Box::new(StreamSocket { stream, operations }))
+    }
+
+    pub(super) fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        self.0.set_read_timeout(timeout)
+    }
+
+    pub(super) fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        self.0.set_write_timeout(timeout)
+    }
+
+    pub(super) fn shutdown(&self) -> io::Result<()> {
+        self.0.shutdown()
+    }
+
+    #[cfg(test)]
+    pub(super) fn in_memory(stream: impl Read + Write + Send + Sync + 'static) -> Self {
+        Self::new(stream, SocketOperations {
+            set_read_timeout: |_, _| Ok(()),
+            set_write_timeout: |_, _| Ok(()),
+            shutdown: |_, _| Ok(()),
+        })
     }
 }
 
 impl Read for Socket {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        match self {
-            Self::Tcp(stream) => stream.read(buffer),
-            #[cfg(test)]
-            Self::InMemory(stream) => stream.read(buffer),
-        }
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buffer)
     }
 }
 
 impl Write for Socket {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        match self {
-            Self::Tcp(stream) => stream.write(buffer),
-            #[cfg(test)]
-            Self::InMemory(stream) => stream.write(buffer),
-        }
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.0.write(buffer)
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
-        match self {
-            Self::Tcp(stream) => stream.flush(),
-            #[cfg(test)]
-            Self::InMemory(stream) => stream.flush(),
-        }
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+struct StreamSocket<S> {
+    stream: S,
+    operations: SocketOperations<S>,
+}
+
+impl<S: Read> Read for StreamSocket<S> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.stream.read(buffer)
+    }
+}
+
+impl<S: Write> Write for StreamSocket<S> {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.stream.write(buffer)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+impl<S: Read + Write + Send + Sync> SocketIo for StreamSocket<S> {
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        (self.operations.set_read_timeout)(&self.stream, timeout)
+    }
+
+    fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        (self.operations.set_write_timeout)(&self.stream, timeout)
+    }
+
+    fn shutdown(&self) -> io::Result<()> {
+        (self.operations.shutdown)(&self.stream, Shutdown::Both)
     }
 }
 
@@ -58,10 +107,17 @@ pub(super) enum ConnStream {
 }
 
 impl ConnStream {
-    pub(super) fn tcp(&self) -> Option<&TcpStream> {
+    pub(super) fn socket(&self) -> &Socket {
         match self {
-            Self::Plain(stream) => stream.tcp(),
-            Self::Tls(stream) => stream.sock.tcp(),
+            Self::Plain(stream) => stream,
+            Self::Tls(stream) => &stream.sock,
+        }
+    }
+
+    pub(super) fn into_socket(self) -> Socket {
+        match self {
+            Self::Plain(stream) => stream,
+            Self::Tls(stream) => stream.sock,
         }
     }
 }

@@ -113,7 +113,7 @@ fn ldap_bind_paging_and_unbind_work_through_the_in_memory_connection() {
         &[DialOpt::Timeout(timeout)],
         |host, port, deadline| {
             assert_eq!((host, port, deadline), ("directory.example", 389, Some(timeout)));
-            Ok(Socket::InMemory(Box::new(stream)))
+            Ok(Socket::in_memory(stream))
         },
         || unreachable!("plain LDAP does not load a TLS configuration"),
     ).unwrap();
@@ -186,12 +186,12 @@ struct TlsPeer {
 
 impl TlsPeer {
     fn socket(waits_for_start_tls: bool) -> Socket {
-        Socket::InMemory(Box::new(Self {
+        Socket::in_memory(Self {
             tls: rustls::ServerConnection::new(tls::server_config()).unwrap(),
             bytes_for_client: Cursor::new(Vec::new()),
             requests: Vec::new(),
             waits_for_start_tls,
-        }))
+        })
     }
 
     fn answer_binds(&mut self) -> io::Result<()> {
