@@ -222,3 +222,31 @@ async fn an_entity_query_still_asks_about_a_user_the_directory_no_longer_returns
     assert!(kept.member_of_mappings.is_none(), "the directory resolved no groups for a departed user");
     assert_eq!(kept.policies.as_ref().unwrap(), &["readonly".to_owned()]);
 }
+#[tokio::test]
+async fn a_departed_user_already_recorded_as_its_canonical_name_is_detached_once() {
+    let iam = stored_iam().await;
+    let ctx = Ctx::background();
+    configure_directory(&iam);
+    let key = MappedPolicyKey { name: READER, user_type: STS_USER, is_group: false };
+    iam.policy_db_set(&ctx, key, "readonly").await.unwrap();
+    let missing = LdapPolicyLookups { user: |_, _| Ok(None), ..DIRECTORY };
+
+    let (_, removed, remaining) = iam.policy_db_update_ldap_with(&ctx, false, assignment(READER, ""), &missing).await.unwrap();
+
+    assert_eq!(removed, ["readonly"], "the canonical name is the only mapping the detach had to touch");
+    assert!(remaining.is_empty());
+    assert!(iam.store().get_all_sts_user_mappings(None).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_name_that_is_not_a_name_of_the_directory_cannot_have_a_policy_detached() {
+    let iam = stored_iam().await;
+    let ctx = Ctx::background();
+    configure_directory(&iam);
+    let missing = LdapPolicyLookups { user: |_, _| Ok(None), ..DIRECTORY };
+
+    let error = iam.policy_db_update_ldap_with(&ctx, false, assignment("departed-reader", ""), &missing).await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&error, &IamError::NoSuchUser), "only a directory name may be detached without the directory");
+    assert!(iam.store().get_all_sts_user_mappings(None).await.unwrap().is_empty());
+}

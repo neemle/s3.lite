@@ -287,3 +287,52 @@ async fn item_builder_preserves_payloads_that_do_not_need_revision_annotation() 
         assert!(replicated.sts_expires_at.is_zero());
     }
 }
+
+#[tokio::test]
+async fn the_site_replication_handlers_of_this_node_apply_carried_items_as_they_are() {
+    let app = iam_without_storage();
+    let auth = AuthCtx::of(app);
+    let ctx = Ctx::background();
+    let time = Timestamp::from_secs_nanos(10, 0);
+
+    let mut service = replication_item(admin_types::SRIAM_ITEM_SVC_ACC, time.clone());
+    service.svc_acc_change = Some(admin_types::SRSvcAccChange {
+        delete: Some(admin_types::SRSvcAccDelete { access_key: "report-service".into() }),
+        ..Default::default()
+    });
+    let mut mapping = replication_item(admin_types::SRIAM_ITEM_POLICY_MAPPING, time.clone());
+    mapping.policy_mapping = Some(admin_types::SRPolicyMapping {
+        user_or_group: "report-reader".into(), policy: "readonly".into(), ..Default::default()
+    });
+    let mut token = replication_item(admin_types::SRIAM_ITEM_STS_ACC, time.clone());
+    token.sts_credential = Some(admin_types::SRSTSCredential {
+        access_key: "session-a".into(), parent_user: "report-reader".into(), ..Default::default()
+    });
+    let mut user = replication_item(admin_types::SRIAM_ITEM_IAM_USER, time.clone());
+    user.iam_user = Some(admin_types::SRIAMUser { access_key: "report-reader".into(), is_delete_req: true, ..Default::default() });
+
+    for item in [service, mapping, token, user] {
+        apply_iam_replication_item(&auth, &ctx, item).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_token_name_that_is_not_a_plain_key_is_refused() {
+    let auth = AuthCtx::of(iam_without_storage());
+    let ctx = Ctx::background();
+    let time = Timestamp::from_secs_nanos(10, 0);
+
+    for name in ["uid=reader/ou=people", "reader\\ou=people"] {
+        let mut item = replication_item(IAM_STS_DELETE_TYPE, time.clone());
+        item.name = name.to_owned();
+        assert_invalid_request(apply_iam_replication_item(&auth, &ctx, item).await.unwrap_err());
+    }
+}
+
+#[tokio::test]
+async fn a_user_revocation_without_a_user_name_is_refused() {
+    let mut item = replication_item(IAM_USER_BOUNDARY_TYPE, Timestamp::from_secs_nanos(10, 0));
+    item.user_revocation = Some(IamUserBoundary { user: String::new(), before: Timestamp::from_secs_nanos(10, 0) });
+
+    assert_invalid_request(apply_iam_replication_item(&AuthCtx::of(iam_without_storage()), &Ctx::background(), item).await.unwrap_err());
+}

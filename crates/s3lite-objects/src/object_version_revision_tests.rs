@@ -158,3 +158,46 @@ fn a_legacy_revision_matches_different_shard_hashes_and_release_versions() {
         .insert("content-type".into(), "application/csv".into());
     assert_ne!(first.digest, encode(metadata).digest);
 }
+
+#[test]
+fn a_revision_counts_the_etag_of_a_part_and_the_original_size_it_records() {
+    let plain = encoded(object_info());
+
+    let mut with_etag = object_info();
+    with_etag.parts[0].e_tag = "9a1f8cba4a4c8d5b".into();
+    assert_ne!(
+        version_revision(&encoded(with_etag), XL_META_VERSION).digest,
+        version_revision(&plain, XL_META_VERSION).digest,
+        "the ETag of a part belongs to the revision of the version",
+    );
+
+    let mut without_original_size = object_info();
+    without_original_size.parts[0].actual_size = 0;
+    assert_ne!(
+        version_revision(&encoded(without_original_size), XL_META_VERSION).digest,
+        version_revision(&plain, XL_META_VERSION).digest,
+        "a version that recorded no original size is not the version that did",
+    );
+}
+
+#[test]
+fn metadata_that_cannot_be_decoded_leaves_the_version_without_a_read_quorum() {
+    use s3lite_ctx::Ctx;
+
+    let set = crate::restore_generation_tests::erasure_set(vec![None; 4]);
+    let ctx = Ctx::background();
+    let quorum = VersionQuorum {
+        erasure: &set,
+        ctx: &ctx,
+        object: ObjectRef::new("reports", "report.csv"),
+        drive_count: 4,
+    };
+
+    let mut damaged = encoded(object_info());
+    damaged.meta.truncate(1);
+    assert_eq!(quorum.read_quorum(&damaged, XL_META_VERSION), 5, "undecodable metadata: every drive has to be read");
+
+    let mut empty = encoded(object_info());
+    empty.meta.clear();
+    assert_eq!(quorum.read_quorum(&empty, XL_META_VERSION), 5);
+}

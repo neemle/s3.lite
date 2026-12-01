@@ -46,6 +46,8 @@ mod expiry_rules;
 mod delete_target;
 mod delete_mode;
 mod object_deletion;
+#[cfg(test)]
+mod object_deletion_tests;
 mod object_deletion_delete;
 mod transition;
 
