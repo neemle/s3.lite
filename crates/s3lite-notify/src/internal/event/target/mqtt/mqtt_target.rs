@@ -9,6 +9,10 @@ use crate::internal::event::target::mqtt::MQTTClient;
 #[cfg(feature = "mqtt")]
 use crate::internal::event::target::mqtt::mqtt_functions::{mqtt_options, spawn_connection_driver, wait_connected};
 
+#[cfg(all(test, feature = "mqtt"))]
+#[path = "mqtt_target_tests.rs"]
+mod tests;
+
 // MQTTTarget - MQTT target.
 #[cfg(feature = "mqtt")]
 pub struct MQTTTarget {
@@ -45,13 +49,17 @@ impl MQTTTarget {
     }
 
 pub fn check_active(&self) -> Result<()> {
-        let client = self.client.lock().unwrap().clone().unwrap();
+        let client = self.client_or_offline()?;
         if client.is_connection_open() { Ok(()) } else { Err(store::StoreError::NotConnected.into()) }
+    }
+
+    fn client_or_offline(&self) -> Result<Arc<MQTTClient>> {
+        self.client.lock().unwrap().clone().ok_or_else(|| store::StoreError::NotConnected.into())
     }
 
 // send - sends an event to the mqtt.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let client = self.client.lock().unwrap().clone().unwrap();
+        let client = self.client_or_offline()?;
         let qos = match self.args.qo_s {
             0 => rumqttc::QoS::AtMostOnce,
             1 => rumqttc::QoS::AtLeastOnce,
