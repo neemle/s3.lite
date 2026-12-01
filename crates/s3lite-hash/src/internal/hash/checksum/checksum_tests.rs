@@ -137,3 +137,19 @@ fn as_map_gives_the_header_pair_of_a_valid_checksum() {
     let broken = Checksum { type_: CHECKSUM_CRC32, encoded: "AAA=".into(), raw: vec![0; 3], want_parts: 0 };
     assert!(broken.as_map().is_none(), "a digest of the wrong length has no headers");
 }
+
+#[test]
+fn a_multipart_checksum_without_any_part_bytes_stores_the_count_it_promised() {
+    let raw = vec![0xcb, 0xf4, 0x39, 0x26];
+    let mut checksum = Checksum { type_: CHECKSUM_CRC32 | CHECKSUM_MULTIPART, encoded: b64(&raw), raw, want_parts: 3 };
+    let stored = checksum.append_to(Vec::new(), None);
+    assert_eq!(stored, vec![0x48, 0xcb, 0xf4, 0x39, 0x26, 0x03], "no part bytes were given, so the promised count is stored and no digest follows");
+    assert_eq!(checksum_from_bytes(&stored).expect("it reads back").want_parts, 3, "the count survives the round trip");
+}
+
+#[test]
+fn a_trailing_checksum_is_valid_before_its_value_arrives() {
+    let trailing = Checksum { type_: CHECKSUM_CRC32 | CHECKSUM_TRAILING, encoded: b64(&[0xcb, 0xf4, 0x39, 0x26]), raw: Vec::new(), want_parts: 0 };
+    assert!(trailing.valid(), "a trailing checksum carries its value only when the trailer arrives, so an empty digest is fine");
+    assert!(Checksum { type_: CHECKSUM_CRC32, encoded: b64(&[0xcb, 0xf4, 0x39, 0x26]), raw: Vec::new(), want_parts: 0 }.valid() == false, "a non-trailing checksum without a digest is not valid");
+}
