@@ -1,4 +1,4 @@
-use super::read_reply;
+use super::{publish_message, read_reply};
 use std::io::{self, Cursor, Read, Write};
 
 fn frame(frame_type: u32, body: &[u8]) -> Vec<u8> {
@@ -56,6 +56,21 @@ impl Write for Exchange {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+#[test]
+fn nsq_publish_writes_the_topic_and_length_prefixed_notification_before_reading_the_ack() {
+    let notification = br#"{"Records":[{"eventName":"s3:ObjectCreated:Put"}]}"#;
+    let mut exchange = Exchange {
+        incoming: Cursor::new(frame(0, b"OK")),
+        outgoing: Vec::new(),
+    };
+
+    publish_message(&mut exchange, "objects-created", notification).unwrap().unwrap();
+
+    let body_length = u32::try_from(notification.len()).unwrap();
+    let expected = [b"PUB objects-created\n".as_slice(), &body_length.to_be_bytes(), notification].concat();
+    assert_eq!(exchange.outgoing, expected);
 }
 
 #[test]
