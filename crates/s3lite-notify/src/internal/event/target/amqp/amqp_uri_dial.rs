@@ -67,11 +67,10 @@ fn amqp_uri_string(object: &AmqpUriObj) -> String {
 /// which the broker rejects as `vhost  not found`).
 #[cfg(feature = "amqp")]
 fn amqp_dial_uri(url: &str) -> Result<lapin::uri::AMQPUri> {
+    let parsed = url::Url::parse(url).map_err(|error| anyhow!("invalid AMQP endpoint: {error}"))?;
     let mut uri = lapin::uri::AMQPUri::from_str(url).map_err(|error| anyhow!("invalid AMQP endpoint: {error}"))?;
     // The client URI parser uses Url::domain and substitutes localhost for an IPv6 literal.
-    if let Ok(parsed) = url::Url::parse(url)
-        && let Some(url::Host::Ipv6(address)) = parsed.host()
-    {
+    if let Some(url::Host::Ipv6(address)) = parsed.host() {
         uri.authority.host = address.to_string();
     }
     if uri.vhost.is_empty() {
