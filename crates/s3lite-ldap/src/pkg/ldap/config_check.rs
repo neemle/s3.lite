@@ -1,6 +1,6 @@
 use crate::pkg::go_ldap as goldap;
-use crate::pkg::ldap::constants::{ATTR_DELIMITER, CONFIG_OK, CONNECTION_PARAM_MISCONFIGURED, CONNECTIVITY_ERROR, CONNECT_SUGGESTION, DN_DELIMITER, GROUP_SEARCH_PARAMS_MISCONFIGURED, LOOKUP_BIND_ERROR, USER_SEARCH_PARAMS_MISCONFIGURED};
-use crate::pkg::ldap::dn_search::{failure, lookup_bind_failure, parse_base_d_ns, split_and_trim};
+use crate::pkg::ldap::constants::{ATTR_DELIMITER, CONFIG_OK, CONNECTION_PARAM_MISCONFIGURED, CONNECTIVITY_ERROR, CONNECT_SUGGESTION, GROUP_SEARCH_PARAMS_MISCONFIGURED, LOOKUP_BIND_ERROR, USER_SEARCH_PARAMS_MISCONFIGURED};
+use crate::pkg::ldap::dn_search::{failure, lookup_bind_failure, parse_base_d_ns, split_and_trim, split_base_dn_list};
 use crate::pkg::ldap::validate_dn::{check_for_dn_overlaps, compile_filter_expression, validate_attributes};
 use crate::pkg::ldap::Validation;
 use crate::pkg::ldap::Config;
@@ -92,7 +92,7 @@ pub(super) fn check_user_search(&mut self, offline: bool, connection: Option<&mu
     }
 
 pub(super) fn check_user_base_d_ns(&mut self, offline: bool, connection: Option<&mut goldap::Conn>) -> Option<Validation> {
-        let user_base_dn_list = split_and_trim(&self.user_dn_search_base_dist_name, DN_DELIMITER);
+        let user_base_dn_list = split_base_dn_list(&self.user_dn_search_base_dist_name);
         match parse_base_d_ns(offline, connection, &user_base_dn_list) {
             Ok(names) => self.user_dn_search_base_dist_names = names,
             Err(error) => {
@@ -175,7 +175,7 @@ pub(super) fn check_user_filter(&self) -> Option<Validation> {
     }
 
 pub(super) fn check_group_base_d_ns(&mut self, offline: bool, connection: Option<&mut goldap::Conn>) -> Option<Validation> {
-        let group_base_dn_list = split_and_trim(&self.group_search_base_dist_name, DN_DELIMITER);
+        let group_base_dn_list = split_base_dn_list(&self.group_search_base_dist_name);
         match parse_base_d_ns(offline, connection, &group_base_dn_list) {
             Ok(names) => self.group_search_base_dist_names = names,
             Err(error) => {

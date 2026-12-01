@@ -3,7 +3,7 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::time::Duration;
-use crate::pkg::ldap::constants::{LOOKUP_BIND_ERROR, LOOKUP_BIND_SUGGESTION};
+use crate::pkg::ldap::constants::{DN_DELIMITER, LOOKUP_BIND_ERROR, LOOKUP_BIND_SUGGESTION};
 use crate::pkg::ldap::validate_dn::{parse_base_dn_list_offline, validate_and_parse_base_dn_list};
 use crate::pkg::ldap::DNSearchResult;
 use crate::pkg::ldap::BaseDNInfo;
@@ -251,4 +251,17 @@ pub(super) fn parse_base_d_ns(offline: bool, connection: Option<&mut goldap::Con
 // Splits on given delimiter, trims leading/trailing whitespace and removes empty values.
 pub(super) fn split_and_trim(text: &str, sep: &str) -> Vec<String> {
     text.split(sep).map(|part| part.trim_matches(|character: char| character.is_whitespace()).to_string()).filter(|entry| entry.len() > 0).collect()
+}
+
+pub(super) fn split_base_dn_list(text: &str) -> Vec<String> {
+    let mut escaped = false;
+    text.split(|character| {
+        let separator = character == DN_DELIMITER && !escaped;
+        escaped = character == '\\' && !escaped;
+        separator
+    })
+    .map(str::trim)
+    .filter(|part| !part.is_empty())
+    .map(str::to_owned)
+    .collect()
 }

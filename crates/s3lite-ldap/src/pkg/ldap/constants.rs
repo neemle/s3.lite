@@ -5,7 +5,7 @@ use crate::pkg::ldap::ResultKind;
 // DN helpers
 // ---------------------------------------------------------------------------------------------
 
-pub(super) const DN_DELIMITER: &str = ";";
+pub(super) const DN_DELIMITER: char = ';';
 
 pub(super) const ATTR_DELIMITER: &str = ",";
 
