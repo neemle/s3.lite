@@ -55,6 +55,10 @@ pub(crate) struct BatchObjects {
     // The walk also reports that one of its keys could not be listed.
     pub(crate) walk_item_error: Mutex<bool>,
     pub(crate) walks: Mutex<Vec<(String, String)>>,
+    // What a replicated write refuses: the marker of a pull, the upload it starts, its completion.
+    pub(crate) pull_delete_error: Mutex<bool>,
+    pub(crate) upload_error: Mutex<bool>,
+    pub(crate) complete_error: Mutex<bool>,
     // When set, a walk hands every item it found to the filter of its caller and yields only what the filter takes.
     pub(crate) walk_applies_filter: Mutex<bool>,
     pub(crate) deleted: Mutex<Vec<(String, String)>>,
@@ -336,6 +340,9 @@ impl ObjectLayer for BatchObjects {
     ) -> Result<ObjectInfo> {
         self.delete_options.lock().unwrap().push((bucket.into(), object.into(), options.clone()));
         if options.replication_request {
+            if *self.pull_delete_error.lock().unwrap() {
+                return Err(anyhow::anyhow!("the target will not take the replicated marker"));
+            }
             // A pull writing the delete marker of a version: the marker hides whatever the
             // key holds here; this store decides nothing else about it.
             return Ok(ObjectInfo::default());
@@ -407,6 +414,9 @@ impl ObjectLayer for BatchObjects {
         _options: ObjectOptions,
     ) -> Result<NewMultipartUploadResult> {
         self.uploads.lock().unwrap().push((bucket.into(), object.into()));
+        if *self.upload_error.lock().unwrap() {
+            return Err(anyhow::anyhow!("the target will not start an upload"));
+        }
         Ok(NewMultipartUploadResult { upload_id: format!("upload-of-{object}"), ..Default::default() })
     }
 
@@ -463,6 +473,9 @@ impl ObjectLayer for BatchObjects {
         _options: ObjectOptions,
     ) -> Result<ObjectInfo> {
         self.completed.lock().unwrap().push((upload.upload_id.into(), uploaded_parts));
+        if *self.complete_error.lock().unwrap() {
+            return Err(anyhow::anyhow!("the target will not close the upload"));
+        }
         Ok(ObjectInfo::default())
     }
 

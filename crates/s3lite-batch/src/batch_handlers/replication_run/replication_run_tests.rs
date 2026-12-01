@@ -9,7 +9,7 @@ use crate::internal::auth;
 use crate::internal::bucket::replication::VersionPurgeStatusType;
 use crate::pkg::policy;
 use crate::tests::{Asked, Remote, Reply, TestBatchPolicies, TestIam, state_with_policies};
-use crate::{AuthCtx, BatchJobInfo, BatchJobReplicateCredentials, BatchJobReplicateSource, BatchJobReplicateTarget, UserIdentity, new_batch_job_submitter_with};
+use crate::{AuthCtx, BatchJobInfo, BatchJobReplicateCredentials, BatchJobReplicateSource, BatchJobReplicateTarget, UserIdentity, NULL_VERSION_ID, new_batch_job_submitter_with};
 use anyhow::anyhow;
 use s3lite_service_core::cmd::BucketVersioningQueries;
 use s3lite_time::Timestamp;
@@ -318,13 +318,16 @@ fn a_push_logs_each_reason_once_and_a_pull_logs_every_time() {
 // ---------------------------------------------------------------------------
 
 // The object lock system of the target bucket: a pull reads its default retention before it writes a version.
-struct ObjectLock(bool);
+struct ObjectLock { enabled: bool, broken: bool }
 s3lite_service_core::impl_hub_any!(ObjectLock);
 
 #[async_trait::async_trait]
 impl s3lite_service_core::cmd::BucketObjectLockQueries for ObjectLock {
     async fn get_value(&self, _: &str) -> anyhow::Result<crate::internal::bucket::object::lock::Retention> {
-        Ok(crate::internal::bucket::object::lock::Retention { lock_enabled: self.0, ..Default::default() })
+        if self.broken {
+            return Err(anyhow!("the lock configuration of the target bucket cannot be read"));
+        }
+        Ok(crate::internal::bucket::object::lock::Retention { lock_enabled: self.enabled, ..Default::default() })
     }
 }
 
@@ -354,7 +357,7 @@ fn pull_run_with(replication: BatchJobReplicateV1, policies: Arc<TestBatchPolici
     let app = state_with_policies(TestIam::holding("worker-key", UserIdentity { credentials: account(), ..Default::default() }), policies);
     app.repl.set_instance_transport(far.clone());
     app.buckets.bucket_versioning_sys.svc_set(Some(Arc::new(Versioning(crate::internal::bucket::versioning::Versioning::default()))));
-    app.buckets.bucket_object_lock_sys.svc_set(Some(Arc::new(ObjectLock(false))));
+    app.buckets.bucket_object_lock_sys.svc_set(Some(Arc::new(ObjectLock { enabled: false, broken: false })));
 
     let store = Arc::new(BatchObjects::default());
     store.buckets.lock().unwrap().insert("photos".to_string());
@@ -1307,4 +1310,154 @@ async fn the_walk_of_the_source_hands_over_only_the_versions_its_filter_takes() 
     assert_eq!(put.len(), 1, "only the version matching the filter of the job reaches the target: {:?}", h.far.requests());
     assert!(put[0].uri.contains("/archive/kept.txt"), "the version the filter took is the one copied: {}", put[0].uri);
     assert_eq!(h.run.progress.0.get().objects, 1, "the version the filter left out is neither copied nor counted");
+}
+
+// --- what one failed step of a pull costs: a denied write, a refusing target, an unreadable source ---
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_marker_the_submitter_may_not_replicate_refuses_the_pull() {
+    let h = pull_run_with(pull_definition(), Arc::new(TestBatchPolicies::default()));
+    h.far.only("GET", "versions=", versions_listing(&listed_marker("a.txt", "v2")));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a refusal is the outcome of the run, not an error");
+
+    assert!(h.store.delete_options.lock().unwrap().is_empty(), "a marker the submitter may not write is never written here");
+    let info = h.run.progress.0.get();
+    assert!(info.refused(), "a submitter without the write is a decision, not a failure: {}", info.failure_reason);
+    assert!(info.failure_reason.contains("not allowed s3:DeleteObject"), "the refusal names the action that was denied: {}", info.failure_reason);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_target_that_refuses_the_replicated_marker_fails_that_marker() {
+    let h = pull_run(pull_definition());
+    *h.store.pull_delete_error.lock().unwrap() = true;
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+    let mut marker = pulled("a.txt", "v2", "", 0);
+    marker.delete_marker = true;
+
+    h.run.replicate_object(&ctx, &marker, 1, &stop).await;
+
+    let asked = h.store.delete_options.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1, "the marker write was asked of the target once: {:?}", h.store.write_paths.lock().unwrap());
+    assert_eq!((asked[0].0.as_str(), asked[0].1.as_str()), ("photos", "a.txt"), "the marker is removed in the target bucket of the job");
+    assert_eq!(asked[0].2.version_id, "v2", "the target is asked to remove the marker under its own version ID");
+    let info = h.run.progress.0.get();
+    assert_eq!((info.delete_markers, info.delete_markers_failed), (0, 1), "the marker that could not be written is a failure: {:?}", info);
+    assert!(ctx.cause_err().is_none(), "a target that refuses one marker does not stop the whole run");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_target_whose_lock_configuration_cannot_be_read_fails_the_copy_before_any_read() {
+    let h = pull_run(pull_definition());
+    h.app.buckets.bucket_object_lock_sys.svc_set(Some(Arc::new(ObjectLock { enabled: false, broken: true })));
+    h.far.answer("GET", "/far-source/a.txt", object_body("hello"));
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+
+    h.run.replicate_object(&ctx, &pulled("a.txt", "v1", "0123456789abcdef0123456789abcdef", 5), 1, &stop).await;
+
+    assert!(reads_of(&h.far, "a.txt").is_empty(), "the bytes of a version whose lock rules are unknown are never fetched: {:?}", h.far.requests());
+    assert!(puts_of(&h.store, "a.txt").is_empty(), "nothing is written under an unknown lock configuration");
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (0, 1), "the version is counted failed: {:?}", info);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_version_the_submitter_may_not_write_here_is_never_read_from_the_source() {
+    let h = pull_run_with(pull_definition(), Arc::new(TestBatchPolicies::default()));
+    h.far.answer("GET", "versions=", versions_listing(&listed_version("a.txt", "v1", "0123456789abcdef0123456789abcdef", 5)));
+    h.far.answer("GET", "/far-source/a.txt", object_body("hello"));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a refusal ends the run");
+
+    assert!(reads_of(&h.far, "a.txt").is_empty(), "the bytes of a version that is not allowed here are not fetched: {:?}", h.far.requests());
+    assert!(puts_of(&h.store, "a.txt").is_empty(), "a denied write writes nothing");
+    let info = h.run.progress.0.get();
+    assert!(info.refused(), "the submitter without the write refuses the job: {}", info.failure_reason);
+    assert!(info.failure_reason.contains("not allowed s3:PutObject"), "the write that was denied is named: {}", info.failure_reason);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_e_tag_that_is_not_a_part_count_fails_the_version_without_reading_it() {
+    let h = pull_run(pull_definition());
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+
+    h.run.replicate_object(&ctx, &pulled("big.bin", "v3", "0123456789abcdef0123456789abcdef-two", 9), 1, &stop).await;
+
+    assert!(h.store.uploads.lock().unwrap().is_empty(), "a version whose ETag names no part count starts no upload");
+    assert!(reads_of(&h.far, "big.bin").is_empty(), "the source is not read for a version whose ETag cannot be understood: {:?}", h.far.requests());
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (0, 1), "the version with the unreadable ETag failed: {:?}", info);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_that_cannot_answer_the_read_of_a_version_fails_that_version() {
+    let h = pull_run(pull_definition());
+    h.far.answer("GET", "/far-source/a.txt", Reply::error(http::StatusCode::INTERNAL_SERVER_ERROR, "InternalError", "the source cannot read the version"));
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+
+    h.run.replicate_object(&ctx, &pulled("a.txt", "v1", "0123456789abcdef0123456789abcdef", 5), 1, &stop).await;
+
+    assert!(puts_of(&h.store, "a.txt").is_empty(), "a version that could not be read is not written");
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (0, 1), "the unreadable version is counted failed: {:?}", info);
+    assert!(ctx.cause_err().is_none(), "a version that could not be read fails only itself: the run is not stopped");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_target_that_will_not_start_an_upload_writes_no_part() {
+    let h = pull_run(pull_definition());
+    *h.store.upload_error.lock().unwrap() = true;
+    h.far.answer("GET", "partNumber=1", object_body("abc"));
+    h.far.answer("GET", "partNumber=2", object_body("defghi"));
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+
+    h.run.replicate_object(&ctx, &pulled("big.bin", "v3", "0123456789abcdef0123456789abcdef-2", 9), 1, &stop).await;
+
+    assert_eq!(h.store.uploads.lock().unwrap().len(), 1, "the copy asked the target for one upload");
+    assert!(h.store.parts.lock().unwrap().is_empty(), "no part is written for an upload the target refused");
+    assert!(h.store.aborted.lock().unwrap().is_empty(), "an upload that never started is not aborted");
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (0, 1), "the version whose upload was refused failed: {:?}", info);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_target_that_will_not_close_the_upload_leaves_it_aborted() {
+    let h = pull_run(pull_definition());
+    *h.store.complete_error.lock().unwrap() = true;
+    h.far.answer("GET", "partNumber=1", object_body("abc"));
+    h.far.answer("GET", "partNumber=2", object_body("defghi"));
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+
+    h.run.replicate_object(&ctx, &pulled("big.bin", "v3", "0123456789abcdef0123456789abcdef-2", 9), 1, &stop).await;
+
+    assert_eq!(h.store.completed.lock().unwrap().len(), 1, "the copy asked the target to close the upload once");
+    assert_eq!(*h.store.aborted.lock().unwrap(), vec!["upload-of-big.bin".to_string()], "the upload that could not be closed is cleaned up");
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (0, 1), "the version whose completion failed is a failure: {:?}", info);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_marker_the_source_did_not_number_is_authorized_as_the_null_version() {
+    let policies = Arc::new(TestBatchPolicies { mapped: Some(allow_pull_writes()), ..Default::default() });
+    let h = pull_run_with(pull_definition(), policies.clone());
+    h.far.only("GET", "versions=", versions_listing("<DeleteMarker><Key>a.txt</Key><IsLatest>true</IsLatest><LastModified>2023-11-14T22:13:20.000Z</LastModified></DeleteMarker>"));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a marker the source reported without a version ID is still replicated");
+
+    let deletes = h.store.delete_options.lock().unwrap();
+    assert_eq!(deletes.len(), 1, "the marker is written here once");
+    assert_eq!(deletes[0].2.version_id, "", "the write carries the version ID the source reported, which is none");
+    let asked = policies.asked_versions.read().clone();
+    assert!(!asked.is_empty(), "the marker write is authorized before it happens: {:?}", asked);
+    assert!(asked.iter().all(|(_, version)| version.as_deref() == Some(&[NULL_VERSION_ID.to_string()][..])), "a marker with no version ID of its own is authorized as the null version of the key: {asked:?}");
+    assert_eq!(h.run.progress.0.get().delete_markers, 1, "the marker is counted as a marker");
 }
