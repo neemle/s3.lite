@@ -189,10 +189,14 @@ impl Writer {
 
 // Writes `<path>.gz` (synced to disk) with the compressed content of `path`, then removes `path`.
 fn gzip_and_remove(path: &str) -> std::io::Result<()> {
+    gzip_and_remove_with(path, std::fs::File::sync_all)
+}
+
+fn gzip_and_remove_with(path: &str, sync: fn(&std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
     let mut reader = std::fs::File::open(path)?;
     let mut encoder = flate2::write::GzEncoder::new(std::fs::File::create(path.to_string() + ".gz")?, flate2::Compression::default());
     // Persist to disk any caches.
-    std::io::copy(&mut reader, &mut encoder).and_then(|_| encoder.finish()).and_then(|compressed| compressed.sync_all())?;
+    std::io::copy(&mut reader, &mut encoder).and_then(|_| encoder.finish()).and_then(|compressed| sync(&compressed))?;
     // Attempt to remove after all fd's are closed (the reader is closed first).
     drop(reader);
     std::fs::remove_file(path)
