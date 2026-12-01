@@ -104,15 +104,18 @@ async fn user_ids_cannot_leave_the_users_directory_of_the_realm() {
     let (idp, config, arn) = setup("keycloak", "myrealm").await;
     for (user_id, path) in [
         ("plain", "/admin/realms/myrealm/users/plain"),
-        ("a/b", "/admin/realms/myrealm/users/a/b"),
-        ("./x//y", "/admin/realms/myrealm/users/x/y"),
-        ("../other", "/admin/realms/myrealm/other"),
-        ("../../../../../../root", "/root"),
-        ("", "/admin/realms/myrealm/users"),
+        ("a/b", "/admin/realms/myrealm/users/a%2Fb"),
+        ("./x//y", "/admin/realms/myrealm/users/.%2Fx%2F%2Fy"),
+        ("../other", "/admin/realms/myrealm/users/..%2Fother"),
+        ("../../../../../../root", "/admin/realms/myrealm/users/..%2F..%2F..%2F..%2F..%2F..%2Froot"),
     ] {
         config.lookup_user(&arn, user_id).await.unwrap();
         assert_eq!(idp.srv.requests().last().unwrap().path(), path, "user id {user_id:?}");
     }
+    let request_count = idp.srv.requests().len();
+    let error = config.lookup_user(&arn, "").await.unwrap_err();
+    assert_eq!(error.to_string(), "Invalid Keycloak user ID");
+    assert_eq!(idp.srv.requests().len(), request_count);
 }
 
 #[tokio::test]

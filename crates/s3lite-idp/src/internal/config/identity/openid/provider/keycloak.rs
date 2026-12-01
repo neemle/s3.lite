@@ -19,8 +19,7 @@ pub struct KeycloakProvider {
     access_token: parking_lot::Mutex<Token>, // internal value refreshed
     client: reqwest::Client,
     token_endpoint: String,
-    admin_url: url::Url,
-    realm: String,
+    users_url: url::Url,
 }
 
 impl KeycloakProvider {
@@ -30,7 +29,7 @@ impl KeycloakProvider {
             return Err(anyhow!("Admin URL cannot be empty"));
         }
 
-        let admin_url = match url::Url::parse(admin_url) {
+        let mut users_url = match url::Url::parse(admin_url) {
             Ok(parsed) if !parsed.cannot_be_a_base() => parsed,
             Ok(_) => return Err(anyhow!("Unable to parse the adminURL {}: not a hierarchical URL", admin_url)),
             Err(error) => return Err(anyhow!("Unable to parse the adminURL {}: {}", admin_url, error)),
@@ -40,12 +39,20 @@ impl KeycloakProvider {
             return Err(anyhow!("missing OpenID token endpoint"));
         }
 
+        let realm = if realm.is_empty() { "master" } else { realm };
+        if !is_path_identifier(realm) {
+            return Err(anyhow!("Invalid Keycloak realm"));
+        }
+        users_url.path_segments_mut()
+            .expect("the admin URL is hierarchical")
+            .pop_if_empty()
+            .extend(["realms", realm, "users"]);
+
         Ok(KeycloakProvider {
             access_token: parking_lot::Mutex::new(Token::default()),
             client,
             token_endpoint: token_endpoint.to_string(),
-            admin_url,
-            realm: if realm.is_empty() { "master" } else { realm }.to_string(), // default realm
+            users_url,
         })
     }
 
@@ -68,27 +75,25 @@ impl KeycloakProvider {
         Ok(())
     }
 
-    // userURL - the admin URL of a user: `<admin path>/realms/<realm>/users/<user id>`, cleaned like Go's path.Join
-    // (empty and `.` segments vanish, `..` removes the segment before it, never above the root).
-    fn user_url(&self, user_id: &str) -> url::Url {
-        let mut segments: Vec<&str> = Vec::new();
-        for part in [self.admin_url.path(), "realms", self.realm.as_str(), "users", user_id] {
-            for segment in part.split('/') {
-                push_clean_segment(&mut segments, segment);
-            }
+    fn user_url(&self, user_id: &str) -> Result<url::Url> {
+        if !is_path_identifier(user_id) {
+            return Err(anyhow!("Invalid Keycloak user ID"));
         }
-        let mut user_url = self.admin_url.clone();
-        user_url.set_path(&format!("/{}", segments.join("/")));
-        user_url
+        let mut user_url = self.users_url.clone();
+        user_url.path_segments_mut()
+            .expect("the users URL is hierarchical")
+            .push(user_id);
+        Ok(user_url)
     }
 
     /// LookupUser lookup user by their userid.
     pub(crate) async fn lookup_user(&self, user_id: &str) -> Result<User> {
+        let user_url = self.user_url(user_id)?;
         let access_token = self.access_token.lock().access_token.clone();
         if access_token.is_empty() {
             return Err(err_access_token_expired());
         }
-        let response = self.client.get(self.user_url(user_id))
+        let response = self.client.get(user_url)
             .header("Authorization", format!("Bearer {}", access_token))
             .send().await?;
         // defer resp.Body.Close()
@@ -102,13 +107,11 @@ impl KeycloakProvider {
     }
 }
 
-// One segment of an admin path, cleaned like Go's path.Join: empty and `.` vanish, `..` removes the segment before it.
-fn push_clean_segment<'a>(segments: &mut Vec<&'a str>, segment: &'a str) {
-    match segment {
-        "" | "." => {}
-        ".." => {
-            segments.pop();
-        }
-        name => segments.push(name),
-    }
+fn is_path_identifier(identifier: &str) -> bool {
+    // The URL parser can remove dot segments, tabs and newlines during path construction.
+    !matches!(identifier, "" | "." | "..") && !identifier.bytes().any(|byte| byte.is_ascii_control())
 }
+
+#[cfg(test)]
+#[path = "keycloak_tests.rs"]
+mod tests;
