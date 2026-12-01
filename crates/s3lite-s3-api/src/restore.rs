@@ -19,7 +19,7 @@ use s3lite_services::internal::ioutil::IoCloser;
 use s3lite_types::cmd::{RestoreAttempt, ObjectInfo, RestoreError};
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::reloc::api_errors::{
-    ERROR_CODES, ERR_BUSY, ERR_EMPTY_REQUEST_BODY, ERR_INVALID_OBJECT_STATE, ERR_MALFORMED_XML,
+    ERROR_CODES, ERR_BUSY, ERR_EMPTY_REQUEST_BODY, ERR_INTERNAL_ERROR, ERR_INVALID_OBJECT_STATE, ERR_MALFORMED_XML,
     ERR_OBJECT_RESTORE_ALREADY_IN_PROGRESS,
 };
 use s3lite_types::reloc::ilm::{parse_restore_request, RestoreObjectRequest, SelectParameters, SELECT_RESTORE_REQUEST};
@@ -151,10 +151,9 @@ async fn register(context: &Cx, i: &RestoreObjectInput, plan: (&ObjectOptions, &
     let mut status = context.objects.restore_request(&GLOBAL_CONTEXT, target, status_opts, info.clone()).await.map_err(|error| status_error(context, &error))?;
     // Events keep the version ID as this request resolved it.
     status.obj_info.version_id = info.version_id.clone();
-    let Some(attempt) = status.attempt.clone() else { return Ok(None) };
-    // The object layer returns an owner with every newly registered attempt.
-    let owner = crate::sure::sure(status.owner.take().ok_or("new restore attempt without a lock owner"));
-    Ok(Some(Started { info: status.obj_info.clone(), attempt, owner, date: status.date.clone() }))
+    let Some(attempt) = status.attempt else { return Ok(None) };
+    let owner = status.owner.ok_or_else(|| context.deny(ERR_INTERNAL_ERROR))?;
+    Ok(Some(Started { info: status.obj_info, attempt, owner, date: status.date }))
 }
 
 fn status_error(context: &Cx, err: &Error) -> S3Error {

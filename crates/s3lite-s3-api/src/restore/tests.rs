@@ -129,6 +129,32 @@ fn native_request(
 }
 
 #[tokio::test]
+async fn restore_without_a_lock_owner_returns_an_error_before_starting() {
+    let archived = archived_object();
+    let registration = RestoreRequestStatus {
+        attempt: Some(new_restore_attempt(&archived)),
+        obj_info: archived.clone(),
+        ..Default::default()
+    };
+    let (request, objects, notifier) = native_request(
+        "/records/archive?restore",
+        Some(2),
+        ScriptedObjects {
+            object: Some(archived),
+            restore_registration: parking_lot::Mutex::new(Some(Ok(registration))),
+            ..Default::default()
+        },
+    );
+
+    let error = restore_object(request).await.unwrap_err();
+
+    assert_eq!(error.code(), &S3ErrorCode::InternalError);
+    assert_eq!(error.status_code(), Some(StatusCode::INTERNAL_SERVER_ERROR));
+    assert_eq!(objects.asked(), ["get_object_info records archive", "restore_request archive"]);
+    assert!(notifier.calls.lock().is_empty());
+}
+
+#[tokio::test]
 async fn missing_restore_body_and_invalid_version_are_rejected_before_reading_the_object() {
     let (request, objects, _) = native_request("/records/archive?restore", None, ScriptedObjects::default());
     let error = restore_object(request).await.unwrap_err();
