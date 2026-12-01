@@ -10,7 +10,6 @@ use crate::part::{MAX_PART_SIZE, check_part_number};
 use crate::put_enc;
 use crate::put_reply::stamp_request_id;
 use crate::reply::Sink;
-use crate::sure::sure;
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{CopyPartSpec, CopySpec, UploadRef};
@@ -21,8 +20,8 @@ use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, http as xhttp};
 use s3lite_services::pkg::policy;
 use s3lite_services::s3_client::pkg::encrypt;
-use s3lite_types::cmd::{HTTPRangeSpecMethods, MultipartInfo, ObjectInfo, PartInfo};
-use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, ERR_NOT_IMPLEMENTED};
+use s3lite_types::cmd::{MultipartInfo, ObjectInfo, PartInfo};
+use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, ERR_INTERNAL_ERROR, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{CopyPartResult, UploadPartCopyInput, UploadPartCopyOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
@@ -91,8 +90,15 @@ impl Job {
     /// The selected range, checked against the source size and the destination quota.
     async fn span(&self, info: &ObjectInfo) -> S3Result<Span> {
         let actual = info.get_actual_size().map_err(|error| self.w.fail(&error))?;
+        if actual < 0 {
+            return Err(from_code(ERR_INTERNAL_ERROR));
+        }
         self.range.check(actual).map_err(from_api)?;
-        let (offset, length) = sure(self.range.spec.get_offset_length(actual));
+        let (offset, length) = match &self.range.spec {
+            // The parser orders the explicit endpoints, and check bounds the last byte by the source size.
+            Some(range) => (range.start, range.end - range.start + 1),
+            None => (0, actual),
+        };
         self.w.enforce_quota(length).await?;
         if length > MAX_PART_SIZE {
             return Err(from_code(ERR_ENTITY_TOO_LARGE));

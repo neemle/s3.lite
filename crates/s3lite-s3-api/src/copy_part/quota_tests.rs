@@ -13,7 +13,7 @@ use s3s::dto::{CopyObjectInput, CopySource, PutObjectInput, StreamingBlob, Uploa
 use std::collections::HashMap;
 use std::time::Duration;
 
-async fn with_hard_quota(range: &str) -> Job {
+async fn with_hard_quota(range: Option<&str>) -> Job {
     let input = UploadPartCopyInput::builder()
         .bucket("records".into())
         .key("archive".into())
@@ -26,15 +26,16 @@ async fn with_hard_quota(range: &str) -> Job {
         .part_number(1)
         .build()
         .unwrap();
+    let mut request_headers = headers(&[("x-amz-copy-source", "/records/source")]);
+    if let Some(range) = range {
+        request_headers.insert("x-amz-copy-source-range", http::HeaderValue::from_str(range).unwrap());
+    }
     let (request, _, _) = request_with_metadata(
         "UploadPartCopy",
         ("records", "archive"),
         Method::PUT,
         "/records/archive?uploadId=upload-1&partNumber=1",
-        headers(&[
-            ("x-amz-copy-source", "/records/source"),
-            ("x-amz-copy-source-range", range),
-        ]),
+        request_headers,
         input,
         ScriptedObjects::default(),
         ScriptPolicy::default(),
@@ -151,8 +152,8 @@ async fn upload_part_copy_checks_quota_against_the_copied_range() {
         size: 100,
         ..Default::default()
     };
-    let fits = with_hard_quota("bytes=2-6").await;
-    let too_large = with_hard_quota("bytes=2-10").await;
+    let fits = with_hard_quota(Some("bytes=2-6")).await;
+    let too_large = with_hard_quota(Some("bytes=2-10")).await;
 
     let result = fits.span(&source).await.unwrap();
     assert_eq!((result.offset, result.length), (2, 5));
@@ -165,11 +166,22 @@ async fn upload_part_copy_checks_quota_against_the_copied_range() {
 }
 
 #[tokio::test]
+async fn upload_part_copy_rejects_negative_source_size_metadata_without_a_range() {
+    let info = ObjectInfo { size: 12, actual_size: Some(-1), ..Default::default() };
+    let job = with_hard_quota(None).await;
+
+    let error = job.span(&info).await.err().expect("stored size cannot be negative");
+
+    assert_eq!(error.code(), &s3s::S3ErrorCode::InternalError);
+    assert_eq!(error.status_code(), Some(http::StatusCode::INTERNAL_SERVER_ERROR));
+}
+
+#[tokio::test]
 async fn upload_part_copy_accepts_five_gib_and_refuses_a_part_one_byte_larger() {
     const LIMIT: i64 = 5 * (1 << 30);
     let source = ObjectInfo { size: LIMIT + 11, ..Default::default() };
-    let at_limit = with_hard_quota(&format!("bytes=10-{}", LIMIT + 9)).await;
-    let above_limit = with_hard_quota(&format!("bytes=10-{}", LIMIT + 10)).await;
+    let at_limit = with_hard_quota(Some(&format!("bytes=10-{}", LIMIT + 9))).await;
+    let above_limit = with_hard_quota(Some(&format!("bytes=10-{}", LIMIT + 10))).await;
     at_limit.w.state.buckets.bucket_quota_sys.svc_set(None);
     above_limit.w.state.buckets.bucket_quota_sys.svc_set(None);
 
