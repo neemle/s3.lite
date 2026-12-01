@@ -327,3 +327,17 @@ async fn a_job_of_a_server_configured_without_expire_workers_does_not_start() {
 
     assert!(output.status.success() && stdout.contains("1 passed"), "the child should have seen the refused worker count: {stdout}\n{stderr}");
 }
+
+#[tokio::test]
+async fn a_job_whose_retry_plan_counts_negative_attempts_is_refused() {
+    let ctx = Ctx::background();
+    let store = store_with_bucket();
+    let job = BatchJobRequest { id: "job-1".to_string(), expire: Some(definition()), ..Default::default() };
+    let mut expire = definition();
+    expire.retry = BatchJobRetry { attempts: -1, ..Default::default() };
+
+    let error = expire.ensure_valid(&ctx, &job, &*store).await.expect_err("a retry plan with negative attempts cannot be run");
+
+    assert!(error.to_string().contains("Invalid batch expire retry configuration"), "the retry plan is reported as the broken part of the job: {error}");
+    assert!(store.walks.lock().unwrap().is_empty(), "a job with a broken retry plan never walks its bucket");
+}

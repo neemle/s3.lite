@@ -350,3 +350,40 @@ async fn the_server_debug_switch_traces_the_report_a_run_persists() {
         assert_eq!(stderr.contains("persisting info on drive"), expected, "debug {mode}: {stderr}");
     }
 }
+
+#[tokio::test]
+async fn a_request_that_is_no_kind_of_job_has_no_report_to_load() {
+    let ctx = Ctx::background();
+    let store = BatchObjects::default();
+
+    let error = expire_record().load(&ctx, &store, &BatchJobRequest::default()).await.expect_err("the request names the report that belongs to the job");
+
+    assert_eq!(error.to_string(), "unknown job type", "the request of no kind names no report: {error}");
+    assert!(store.reads.lock().unwrap().is_empty(), "the store is not asked for a report the request cannot name");
+}
+
+#[tokio::test]
+async fn a_record_of_a_kind_the_server_does_not_run_is_never_persisted() {
+    let ctx = Ctx::background();
+    let store = BatchObjects::default();
+    let mut info = expire_record();
+    info.job_type = "teleport".to_string();
+
+    let error = info.update_after(&ctx, &store, Duration::ZERO, &expire_request()).await.expect_err("the record names a kind with no report file");
+
+    assert!(error.to_string().contains("unknown job type: teleport"), "the kind of the record is what cannot be written: {error}");
+    assert!(store.documents.lock().unwrap().is_empty(), "nothing reached the store for a record of an unknown kind");
+}
+
+#[tokio::test]
+async fn a_report_whose_record_is_not_a_message_is_refused() {
+    let ctx = Ctx::background();
+    let store = BatchObjects::default();
+    let path = path_join(&[BATCH_JOB_REPORTS_PREFIX, "job-1", BATCH_EXPIRE_NAME]);
+    store.documents.lock().unwrap().insert(path.clone(), vec![1, 0, 1, 0, 0xc1, 0xc1, 0xc1]);
+
+    let error = BatchJobInfo { job_type: admin_types::BATCH_JOB_EXPIRE.to_string(), ..Default::default() }.load_by_path(&ctx, &store, &path).await.expect_err("behind the header there is no record at all");
+
+    assert!(!error.to_string().is_empty(), "the decoder says what it could not read: {error}");
+    assert!(store.reads.lock().unwrap().len() == 1, "the damaged report was read once: {:?}", store.reads.lock().unwrap());
+}

@@ -338,3 +338,13 @@ async fn an_sse_kms_rotation_of_a_deployment_without_a_kms_is_not_refused_here()
     let context = with_context.validate(app_without_kms().host_ports()).await.expect("a deployment without a KMS cannot probe the key, so validation only reads the context");
     assert_eq!(context.0.get("team").map(String::as_str), Some("blue"), "the context of the job is still the context the rotation will use");
 }
+
+#[tokio::test]
+async fn a_rotation_context_that_is_not_a_base64_map_is_refused_before_the_key_is_probed() {
+    let app = app_with_kms();
+
+    let broken = BatchJobKeyRotateEncryption { type_: SSEKMS, key: "batch-key".to_string(), context: "not base64 !!".to_string(), ..Default::default() };
+    let error = broken.validate(app.host_ports()).await.expect_err("the context of a job is stored base64 encoded, so it has to decode");
+
+    assert!(!error.to_string().is_empty(), "the decode error is what the job is told: {error}");
+}

@@ -107,3 +107,13 @@ fn a_job_without_a_prefix_lists_the_whole_source_bucket() {
     let job = pull("https://source.example.com", "on", vec!["2024/".to_string(), "2025/".to_string()]);
     assert_eq!(job.listing_prefixes(), vec!["2024/".to_string(), "2025/".to_string()], "every prefix the job names is listed on its own");
 }
+
+#[tokio::test]
+async fn an_endpoint_that_is_not_a_url_never_gets_a_client() {
+    let app = AppState::new();
+    let job = pull("https://source.example.com\n", "on", Vec::new());
+
+    let error = job.connect(RemoteEndpoint::of_source(&job.source), &app.repl, "job-9").expect_err("an endpoint with a control character is refused before a request is made");
+
+    assert!(error.to_string().contains("invalid control character"), "the parse error says what is wrong with the endpoint: {error}");
+}
