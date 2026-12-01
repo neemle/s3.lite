@@ -66,10 +66,8 @@ pub(super) fn log_once_if(&self, ctx: CancellationToken, err: Error, id: &str) {
 
         // the channel is gone once Cancel ran (an entry that raced it is dropped)
         self.log_ch.read().as_ref().map_or(Ok(()), |(sender, _)| match sender.try_send(entry) {
-            Ok(()) => {
-                self.total_messages.fetch_add(1, Ordering::SeqCst);
-                Ok(())
-            }
+            // The worker counts accepted entries when it takes them from the queue.
+            Ok(()) => Ok(()),
             Err(_) => {
                 if ctx.is_cancelled() {
                     // return error only for context timedout.

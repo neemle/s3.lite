@@ -226,3 +226,7 @@ impl<'a> QueueWorker<'a> {
         self.log_rx.capacity().unwrap_or(0) / 2
     }
 }
+
+#[cfg(test)]
+#[path = "queue_worker_tests.rs"]
+mod tests;
