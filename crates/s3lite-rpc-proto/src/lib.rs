@@ -46,5 +46,3 @@ mod prelude;
 
 pub mod cmd;
 
-#[cfg(test)]
-mod it_tests;

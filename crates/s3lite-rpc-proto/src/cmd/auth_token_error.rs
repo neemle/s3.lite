@@ -29,3 +29,6 @@ impl s3lite_errkit::WireCode for AuthTokenError {
     ];
 }
 
+#[cfg(test)]
+#[path = "auth_token_error_tests.rs"]
+mod auth_token_error_tests;
