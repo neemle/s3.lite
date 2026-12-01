@@ -11,6 +11,9 @@ use super::dns_srv::{self, DnsConf, SRV};
 #[cfg(test)]
 #[path = "offline_config_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "connector_tests.rs"]
+mod connector_tests;
 
 /// Config contains configuration to connect to an LDAP server.
 #[derive(Clone, Debug, Default)]

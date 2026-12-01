@@ -8,6 +8,8 @@
 mod dial_tests;
 #[cfg(test)]
 mod ber_tests;
+#[cfg(test)]
+pub(crate) mod transport_tests;
 
 mod constants_scope;
 mod constants_application;
