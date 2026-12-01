@@ -75,3 +75,7 @@ pub(super) fn crc64_update(state: u64, data: &[u8]) -> u64 {
     }
     !crc
 }
+
+#[cfg(test)]
+#[path = "algorithm_checksum_tests.rs"]
+mod algorithm_checksum_tests;

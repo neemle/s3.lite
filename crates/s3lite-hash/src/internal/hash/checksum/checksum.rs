@@ -119,3 +119,7 @@ impl Checksum {
         ]))
     }
 }
+
+#[cfg(test)]
+#[path = "checksum_tests.rs"]
+mod checksum_tests;

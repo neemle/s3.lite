@@ -242,3 +242,7 @@ pub fn read_part_check_sums(bytes: &[u8]) -> Vec<Option<HashMap<String, String>>
     }
     res
 }
+
+#[cfg(test)]
+#[path = "checksum_read_tests.rs"]
+mod checksum_read_tests;

@@ -180,3 +180,7 @@ pub(crate) static HTML_SAFE_SET: [bool; 128] = {
     allowed[b'\\' as usize] = false;
     allowed
 };
+
+#[cfg(test)]
+#[path = "context_tests.rs"]
+mod context_tests;

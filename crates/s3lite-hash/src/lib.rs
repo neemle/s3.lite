@@ -56,7 +56,4 @@ pub mod internal;
 
 
 #[cfg(test)]
-mod it_tests;
-
-#[cfg(test)]
 mod log_hook_tests;

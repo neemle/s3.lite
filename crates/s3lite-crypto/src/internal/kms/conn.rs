@@ -179,3 +179,7 @@ impl DEK {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "conn_tests.rs"]
+mod conn_tests;

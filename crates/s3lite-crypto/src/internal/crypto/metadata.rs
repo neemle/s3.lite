@@ -150,3 +150,6 @@ pub fn is_encrypted(metadata: &HashMap<String, String>) -> (Option<&'static dyn 
 pub fn is_e_tag_sealed(etag: &[u8]) -> bool {
     etag.len() > 16
 }
+#[cfg(test)]
+#[path = "metadata_tests.rs"]
+mod metadata_tests;

@@ -10,3 +10,6 @@ pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>
             .map_err(serde::de::Error::custom),
     }
 }
+#[cfg(test)]
+#[path = "b64vec_tests.rs"]
+mod b64vec_tests;

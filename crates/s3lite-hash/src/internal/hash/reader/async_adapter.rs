@@ -15,3 +15,7 @@ impl<R: Read + Send + Unpin> tokio::io::AsyncRead for AsyncAdapter<R> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "async_adapter_tests.rs"]
+mod async_adapter_tests;

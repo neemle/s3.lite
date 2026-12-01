@@ -43,3 +43,6 @@ impl Ciphertext {
         Ok(())
     }
 }
+#[cfg(test)]
+#[path = "ciphertext_tests.rs"]
+mod ciphertext_tests;

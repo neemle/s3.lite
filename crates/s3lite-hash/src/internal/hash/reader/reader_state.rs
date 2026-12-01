@@ -153,3 +153,7 @@ pub(super) fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "reader_state_tests.rs"]
+mod reader_state_tests;

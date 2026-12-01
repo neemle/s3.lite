@@ -257,3 +257,7 @@ pub(super) fn check_static_key_complete() -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "key_kes_tests.rs"]
+pub(crate) mod key_kes_tests;

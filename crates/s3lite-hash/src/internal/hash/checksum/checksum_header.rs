@@ -245,3 +245,7 @@ pub fn get_content_checksum(headers: &http::HeaderMap) -> Result<Option<Checksum
         .map(Some)
         .ok_or_else(|| Error::from(ERR_INVALID_CHECKSUM.clone()))
 }
+
+#[cfg(test)]
+#[path = "checksum_header_tests.rs"]
+mod checksum_header_tests;

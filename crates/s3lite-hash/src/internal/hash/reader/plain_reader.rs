@@ -11,3 +11,7 @@ impl Read for PlainReader {
 }
 
 impl AnyReader for PlainReader {}
+
+#[cfg(test)]
+#[path = "plain_reader_tests.rs"]
+mod plain_reader_tests;
