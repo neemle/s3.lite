@@ -49,13 +49,10 @@ impl ElasticsearchTarget {
         self.init().and_then(|()| self.check_active())
     }
 
-pub fn check_active(&self) -> Result<bool> {
+    pub fn check_active(&self) -> Result<bool> {
         let ctx = Duration::from_secs(5);
-
-        self.check_and_init_client(ctx).and_then(|()| {
-            let client = self.client.lock().unwrap().clone().unwrap();
-            client.ping(ctx)
-        })
+        self.check_and_init_client(ctx)?;
+        self.client_or_offline()?.ping(ctx)
     }
 
 // Save - saves the events to the store if queuestore is configured, which will be replayed when the elasticsearch connection is active.
@@ -69,7 +66,7 @@ pub fn check_active(&self) -> Result<bool> {
 // send - sends the event to the target.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
         let ctx = Duration::from_secs(5);
-        let client = self.client.lock().unwrap().clone().ok_or(store::StoreError::NotConnected)?;
+        let client = self.client_or_offline()?;
 
         EventFormat::parse(&self.args.format).and_then(|format| match format {
             EventFormat::Namespace => document_id(&event_data).and_then(|key_hash| {
@@ -89,28 +86,49 @@ pub fn check_active(&self) -> Result<bool> {
             .and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data).map_err(not_connected_if_down)))
     }
 
-// Close - does nothing and available for interface compatibility.
     pub fn close(&self) -> Result<()> {
-        let _ = self.quit_ch.cancel(); // close(target.quitCh)
+        self.quit_ch.cancel();
+        self.client.lock().unwrap().take();
         Ok(())
     }
 
+    fn require_open(&self) -> Result<()> {
+        if self.quit_ch.is_cancelled() {
+            return Err(store::StoreError::NotConnected.into());
+        }
+        Ok(())
+    }
+
+    fn client_or_offline(&self) -> Result<Arc<EsClientV7>> {
+        let slot = self.client.lock().unwrap();
+        self.require_open()?;
+        slot.clone().ok_or_else(|| store::StoreError::NotConnected.into())
+    }
+
 pub(crate) fn check_and_init_client(&self, ctx: Ctx) -> Result<()> {
-        if self.client.lock().unwrap().is_some() {
+        let slot = self.client.lock().unwrap();
+        self.require_open()?;
+        if slot.is_some() {
             return Ok(());
         }
+        drop(slot);
 
         let client = new_client_v7(&self.args);
 
         // Check es version to confirm if it is supported.
-        client.server_version(ctx).and_then(|version| check_server_version(&version)).map(|()| {
+        client.server_version(ctx).and_then(|version| check_server_version(&version)).and_then(|()| {
             let client = Arc::new(client);
-            *self.client.lock().unwrap() = Some(client.clone());
+            let mut slot = self.client.lock().unwrap();
+            self.require_open()?;
+            *slot = Some(client.clone());
+            drop(slot);
             let _ = client.create_index(&self.args);
+            Ok(())
         })
     }
 
-pub fn init(&self) -> Result<()> {
+    pub fn init(&self) -> Result<()> {
+        self.require_open()?;
         self.init_once.execute(|| self.init_elasticsearch())
     }
 

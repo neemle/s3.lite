@@ -28,3 +28,16 @@ fn sending_before_initializing_an_elasticsearch_target_reports_offline() {
 
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
 }
+
+#[test]
+fn closing_elasticsearch_releases_the_notification_client() {
+    let target = target();
+    let client = Arc::new(super::new_client_v7(&target.args));
+    let handle = Arc::downgrade(&client);
+    *target.client.lock().unwrap() = Some(client);
+
+    target.close().unwrap();
+
+    assert!(handle.upgrade().is_none());
+    assert!(target.client.lock().unwrap().is_none());
+}
