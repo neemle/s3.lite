@@ -165,3 +165,18 @@ async fn a_proxy_without_credentials_loopback_targets_and_https_targets_get_no_p
     let request = http::Request::get("https://example.test/obj").body(empty()).unwrap();
     assert!(transport.round_trip_streaming(request).await.is_err());
 }
+
+#[tokio::test]
+async fn a_failed_dial_is_reported_before_the_response_header_deadline() {
+    let kind = std::io::ErrorKind::AddrNotAvailable;
+    let transport = Transport {
+        response_header_timeout: Duration::from_secs(30),
+        dial_context: Some(Arc::new(move |_, _, _| Box::pin(async move { Err(std::io::Error::from(kind).into()) }))),
+        ..Default::default()
+    };
+    let request = http::Request::get("http://node1.example:9000/item").body(empty()).unwrap();
+    let error = transport.round_trip_streaming(request).await.err().unwrap();
+    assert_eq!(error.downcast_ref::<std::io::Error>().map(std::io::Error::kind), Some(kind), "{error}");
+    assert!(error.to_string().contains("node1.example:9000"));
+    assert!(crate::pkg::net::is_network_or_host_down(&error, false));
+}
