@@ -61,3 +61,32 @@ fn mysql_keeps_an_existing_access_table_and_prepares_an_append_statement() {
 
     assert!(target.insert_stmt.lock().unwrap().is_none());
 }
+
+#[test]
+fn mysql_save_reports_a_refused_first_connection_as_offline() {
+    use super::super::mysql_transport::MySqlConnection;
+    use crate::internal::event::{Event, OBJECT_CREATED_PUT};
+    use std::io::{Error, ErrorKind};
+
+    struct RefusedConnection;
+
+    impl MySqlConnection for RefusedConnection {
+        fn ping(&self) -> anyhow::Result<()> {
+            Err(Error::from(ErrorKind::ConnectionRefused).into())
+        }
+
+        fn execute(&self, sql: &str, _: mysql::Params) -> anyhow::Result<()> {
+            panic!("attempted MySQL statement after refusal: {sql}");
+        }
+    }
+
+    let mut target = target("namespace");
+    Arc::get_mut(&mut target).unwrap().dial = Arc::new(|_| Ok(Arc::new(RefusedConnection)));
+    let mut event = Event { event_name: OBJECT_CREATED_PUT, ..Default::default() };
+    event.s3.bucket.name = "photos".into();
+    event.s3.object.key = "cat.jpg".into();
+
+    let error = target.save(event).unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}
