@@ -132,12 +132,14 @@ async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>)
 }
 
 async fn read_remote_value(reply: impl std::future::Future<Output = reqwest::Result<reqwest::Response>>) -> Result<String> {
-    let response = reply.await?;
+    // Webhook query parameters can contain credentials. Reqwest attaches the URL to both errors.
+    let response = reply.await.map_err(reqwest::Error::without_url)?;
     let status = response.status();
     if !status.is_success() {
         return Err(anyhow!("environment endpoint returned HTTP {status}"));
     }
-    Ok(String::from_utf8_lossy(&response.bytes().await?).into_owned())
+    let body = response.bytes().await.map_err(reqwest::Error::without_url)?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 // joinLookup turns a panic of the lookup thread into an error.
