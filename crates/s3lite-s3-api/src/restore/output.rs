@@ -117,9 +117,10 @@ fn destination_headers(context: &Cx, location: &S3Location) -> S3Result<HeaderMa
             headers.append(name, value.clone());
         }
     }
-    // RestoreObjectRequest::validate accepts only AES256 here. The tag encoding is a URL query string.
+    // The caller validates the request through s3lite-ilm's RestoreObjectRequestValidate, which accepts only AES256.
     headers.insert("x-amz-server-side-encryption", HeaderValue::from_static("AES256"));
     if let Some(tags) = &location.tagging {
+        // Tag encoding is a URL query string, which is safe as a header value.
         headers.insert("x-amz-tagging", crate::sure::sure(HeaderValue::from_str(&tags.string())));
     }
     let mut insert = |name: &str, value: &str| -> S3Result<()> {
