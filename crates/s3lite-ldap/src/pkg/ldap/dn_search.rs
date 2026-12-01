@@ -169,7 +169,8 @@ pub(super) fn host_and_address(address: &str) -> Result<(String, String)> {
     match crate::domain::kernel::net::split_host_and_port(address) {
         Ok((host, _)) => Ok((host, address.to_string())),
         Err(error) if error.to_string().contains("missing port in address") => {
-            Ok((address.to_string(), crate::domain::kernel::net::join_host_and_port(address, "636")))
+            let host = address.strip_prefix('[').and_then(|inner| inner.strip_suffix(']')).unwrap_or(address);
+            Ok((host.to_string(), crate::domain::kernel::net::join_host_and_port(host, "636")))
         }
         Err(error) => Err(error),
     }

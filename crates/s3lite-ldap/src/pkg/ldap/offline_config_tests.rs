@@ -229,6 +229,14 @@ fn invalid_host_formats_and_empty_lookup_users_are_reported_without_dialing() {
 }
 
 #[test]
+fn ldap_config_applies_the_default_port_to_a_bracketed_ipv6_address() {
+    let (host, dial_address) = host_and_address("[2001:db8::24]").unwrap();
+
+    assert_eq!(host, "2001:db8::24");
+    assert_eq!(dial_address, "[2001:db8::24]:636");
+}
+
+#[test]
 fn decoded_dn_results_preserve_directory_attributes_and_the_actual_name() {
     let entry = Entry {
         dn: "UID=alice,DC=example,DC=net".into(),
