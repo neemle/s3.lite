@@ -64,10 +64,10 @@ pub async fn drive_speed_test(&self, ctx: &grid::Ctx, options: admin_types::Driv
     }
 
 // Netperf - To initiate netperf on peer
-    pub async fn netperf(&self, _ctx: &grid::Ctx, duration: Duration) -> Result<admin_types::NetperfNodeResult> {
+    pub async fn netperf(&self, ctx: &grid::Ctx, duration: Duration) -> Result<admin_types::NetperfNodeResult> {
         let mut values = url::Values::default();
         values.set(PEER_REST_DURATION, &s3lite_time::duration_string(duration));
-        let mut resp_body = self.call_with_context(&grid::Ctx::default(), PEER_REST_METHOD_NETPERF, PeerRequest::query(values)).await?;
+        let mut resp_body = self.call_with_context(ctx, PEER_REST_METHOD_NETPERF, PeerRequest::query(values)).await?;
         let result = gob::new_decoder(&mut *resp_body).decode_value::<admin_types::NetperfNodeResult>();
         xhttp::drain_body(Some(resp_body));
         result
