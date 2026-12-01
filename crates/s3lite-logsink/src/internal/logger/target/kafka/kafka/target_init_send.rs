@@ -238,10 +238,9 @@ pub fn is_online(&self, _ctx: CancellationToken) -> bool {
             *guard = None;
         }
 
-        self.producer.lock().take();
-
-        // Wait for messages to be sent...
+        // The worker still needs the producer to send entries already in the queue.
         s3lite_rt::close_and_wait(&self.tracker);
+        self.producer.lock().take();
     }
 
 // Type - returns type of the target

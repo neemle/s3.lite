@@ -22,3 +22,7 @@ pub use config::Config;
 pub use target::Target;
 pub use entry_value::new;
 
+#[cfg(test)]
+#[path = "cancel_tests.rs"]
+mod cancel_tests;
+
