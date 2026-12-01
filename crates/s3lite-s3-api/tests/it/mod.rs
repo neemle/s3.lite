@@ -21,7 +21,6 @@ mod copies;
 mod cors_matrix;
 mod depth;
 mod edges;
-mod errors;
 mod encryption;
 mod guard;
 mod listing;

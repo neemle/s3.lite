@@ -90,10 +90,6 @@ mod trace;
 mod track;
 mod write;
 
-// The in-process server suite remains available to ordinary test runs.
-#[cfg(all(test, not(coverage)))]
-mod tests;
-
 use s3lite_http::internal::http::FrontService;
 use s3lite_services::cmd::AppState;
 

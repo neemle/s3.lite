@@ -3,6 +3,7 @@
 use super::{Gateway, Req, Setup};
 use s3lite_http::internal::http as xhttp;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_s3_api::front;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// The gateway serves on a loopback port; the address is `host:port`.
@@ -13,7 +14,7 @@ async fn listen(gateway: &'static Gateway) -> String {
     };
     let address = format!("127.0.0.1:{port}");
     let mut server = xhttp::new_server(vec![address.clone()]);
-    server.use_fallback(xhttp::not_found_fallback()).use_front_service(crate::front(gateway.state)).use_base_context(&GLOBAL_CONTEXT.clone());
+    server.use_fallback(xhttp::not_found_fallback()).use_front_service(front(gateway.state)).use_base_context(&GLOBAL_CONTEXT.clone());
     let server = std::sync::Arc::new(server);
     let serve = server.initialize(&GLOBAL_CONTEXT, |address, error| panic!("cannot listen on {address}: {error}")).await.expect("listener");
     tokio::spawn(serve());

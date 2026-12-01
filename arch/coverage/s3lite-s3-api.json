@@ -3,20 +3,20 @@
  "crate": "s3lite-s3-api",
  "gate": 100,
  "lines": {
-  "covered": 7643,
-  "total": 7643,
+  "covered": 7649,
+  "total": 7649,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 1539,
-  "total": 1539,
+  "covered": 1541,
+  "total": 1541,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 11494,
-  "total": 11494,
+  "covered": 11500,
+  "total": 11500,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -286,9 +286,9 @@
    "branches": [12, 12]
   },
   "crates/s3lite-s3-api/src/front.rs": {
-   "lines": [24, 24],
-   "functions": [4, 4],
-   "regions": [30, 30],
+   "lines": [27, 27],
+   "functions": [5, 5],
+   "regions": [33, 33],
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/get/closing.rs": {
@@ -568,9 +568,9 @@
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/write.rs": {
-   "lines": [90, 90],
-   "functions": [19, 19],
-   "regions": [136, 136],
+   "lines": [93, 93],
+   "functions": [20, 20],
+   "regions": [139, 139],
    "branches": [14, 14]
   }
  },

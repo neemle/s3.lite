@@ -1,5 +1,5 @@
 //! The answers for the failures of the body stream of s3s, as the object layer meets them inside the I/O error of its reader.
-use crate::errors::from_err;
+use super::from_err;
 use s3lite_ctx::Ctx;
 use s3s::stream::aws_chunked_stream::AwsChunkedStreamError;
 use s3s::stream::upload_stream::UploadStreamError;

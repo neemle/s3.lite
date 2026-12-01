@@ -3,11 +3,10 @@
 //! (`gateway()`), on a runtime of its own so that the background tasks of the object layer outlive every test; tests that
 //! change the configuration of the process state build a gateway of their own (`Gateway::start`).
 use super::FaultyObjects;
-use crate::front;
-use crate::stack::{self, Stack};
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::internal::bucket::bandwidth as kernel_bandwidth;
+use s3lite_s3_api::{RequestService, request_service};
 use s3lite_services::cmd::{AppState, AuthCtx, IlmSlots, ObjectLayerDeps, ObjectLayerDepsFromState, init_background_expiry, init_background_replication, init_help, install_request_auth, install_site_replication, metacache_of, new_bucket_metadata_sys, new_bucket_object_lock_sys_over, new_bucket_quota_sys_over, new_bucket_sse_config_sys, new_bucket_target_sys, new_bucket_versioning_sys_over, new_config_sys_with, new_erasure_server_pools, new_event_notifier, new_iam_handle, new_lifecycle_sys_over, new_notification_handle, new_policy_sys_over, new_site_resync_metrics, new_tier_config_mgr, new_transition_state, total_node_count};
 use s3lite_services::internal::{auth, kms};
 use s3lite_types::cmd::{create_server_endpoints, merge_disks_layout_from_args, EndpointCtx};
@@ -71,7 +70,7 @@ impl Setup {
 
 pub(crate) struct Gateway {
     pub state: &'static AppState,
-    pub stack: Stack,
+    pub stack: RequestService,
     /// The wrapper of the object layer, when the setup asked for one.
     pub faulty: Option<Arc<FaultyObjects>>,
 }
@@ -112,7 +111,7 @@ impl Gateway {
         init_background_replication(state, ctx.clone(), objects.clone());
         init_background_expiry(state, ctx.clone(), objects.clone());
         state.ilm.transition_state_now().expect("transition state").initialize(objects);
-        Gateway { state, stack: stack::build(state, front::service(state)), faulty }
+        Gateway { state, stack: request_service(state), faulty }
     }
 
     /// The object layer over `DRIVES` drives of one erasure set, published in the state.
