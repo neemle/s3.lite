@@ -1,20 +1,200 @@
+use super::super::nsq_transport::{NsqClient, Producer};
 use super::super::{NSQArgs, new_nsq_target};
-use crate::internal::{event, store};
+use super::NSQTarget;
+use crate::internal::{event, logger, store};
 use crate::pkg::net::parse_host;
-use std::sync::Arc;
+use crate::prelude::Result;
+use serde_json::Value;
+use std::io;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
-#[test]
-fn sending_to_nsq_before_connecting_reports_not_connected() {
-    let args = NSQArgs {
+fn args() -> NSQArgs {
+    NSQArgs {
         enable: true,
         nsqd_address: parse_host("nsq.example:4150").unwrap(),
         topic: "objects".into(),
         ..Default::default()
-    };
+    }
+}
+
+#[test]
+fn sending_to_nsq_before_connecting_reports_not_connected() {
+    let args = args();
     args.ensure_valid().unwrap();
     let target = new_nsq_target("archive", args, Arc::new(|_, _, _, _| {})).unwrap();
 
     let error = target.send(event::Event::default()).unwrap_err();
 
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}
+
+fn created_event() -> event::Event {
+    let mut entry = event::Event {
+        event_name: event::OBJECT_CREATED_PUT,
+        ..Default::default()
+    };
+    entry.s3.bucket.name = "archive".into();
+    entry.s3.object.key = "daily%20report.csv".into();
+    entry
+}
+
+#[derive(Default)]
+struct MemoryProducer {
+    ping_error: Option<io::ErrorKind>,
+    fail_publish: AtomicBool,
+    deliveries: Mutex<Vec<(String, Value)>>,
+    stops: AtomicUsize,
+}
+
+impl NsqClient for MemoryProducer {
+    fn ping(&self) -> Result<()> {
+        if let Some(kind) = self.ping_error {
+            return Err(io::Error::from(kind).into());
+        }
+        Ok(())
+    }
+
+    fn publish(&self, topic: &str, body: &[u8]) -> Result<()> {
+        if self.fail_publish.load(Ordering::SeqCst) {
+            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "publish interrupted").into());
+        }
+        self.deliveries
+            .lock()
+            .unwrap()
+            .push((topic.into(), serde_json::from_slice(body)?));
+        Ok(())
+    }
+
+    fn stop(&self) {
+        self.stops.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+fn target_with(
+    broker: Arc<MemoryProducer>,
+    queue: Option<Arc<dyn store::Store<event::Event>>>,
+    logger: logger::LogOnce,
+) -> NSQTarget {
+    let mut target = NSQTarget::new("archive", args(), logger, queue);
+    target.make_producer = Arc::new(move |address| {
+        assert_eq!(address, "nsq.example:4150");
+        broker.clone() as Producer
+    });
+    target
+}
+
+#[test]
+fn an_nsq_save_publishes_the_configured_topic_and_decoded_object_key() {
+    let broker = Arc::new(MemoryProducer::default());
+    let target = target_with(broker.clone(), None, Arc::new(|_, _, _, _| {}));
+
+    target.save(created_event()).unwrap();
+
+    assert!(target.is_active().unwrap());
+    assert!(target.store().is_none());
+    assert_eq!(target.id().id, "archive");
+    assert_eq!(target.id().name, "nsq");
+    let deliveries = broker.deliveries.lock().unwrap();
+    assert_eq!(deliveries.len(), 1);
+    assert_eq!(deliveries[0].0, "objects");
+    assert_eq!(deliveries[0].1["EventName"], "s3:ObjectCreated:Put");
+    assert_eq!(deliveries[0].1["Key"], "archive/daily report.csv");
+    assert_eq!(
+        deliveries[0].1["Records"][0]["s3"]["object"]["key"],
+        "daily%20report.csv"
+    );
+    drop(deliveries);
+
+    target.close().unwrap();
+    assert!(target.quit_ch.is_cancelled());
+    assert_eq!(broker.stops.load(Ordering::SeqCst), 1);
+}
+
+#[derive(Default)]
+struct MemoryQueue(Mutex<Option<event::Event>>);
+
+impl store::Store<event::Event> for MemoryQueue {
+    fn put(&self, event: event::Event) -> Result<store::Key> {
+        *self.0.lock().unwrap() = Some(event);
+        Ok(queued_key())
+    }
+
+    fn put_multiple(&self, _events: Vec<event::Event>) -> Result<store::Key> {
+        unreachable!("NSQ saves one event at a time")
+    }
+
+    fn get_value(&self, key: &store::Key) -> Result<event::Event> {
+        assert_eq!(key, &queued_key());
+        self.0
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound).into())
+    }
+
+    fn get_multiple(&self, key: &store::Key) -> Result<Vec<event::Event>> {
+        self.get_value(key).map(|entry| vec![entry])
+    }
+
+    fn get_raw(&self, key: &store::Key) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.get_value(key)?)?)
+    }
+
+    fn length(&self) -> i32 {
+        i32::from(self.0.lock().unwrap().is_some())
+    }
+
+    fn list_all(&self) -> Vec<store::Key> {
+        if self.length() == 0 {
+            Vec::new()
+        } else {
+            vec![queued_key()]
+        }
+    }
+
+    fn delete_key(&self, key: &store::Key) -> Result<()> {
+        assert_eq!(key, &queued_key());
+        self.0.lock().unwrap().take();
+        Ok(())
+    }
+
+    fn open(&self) -> Result<()> {
+        Ok(())
+    }
+}
+
+fn queued_key() -> store::Key {
+    store::Key {
+        name: "notification".into(),
+        item_count: 1,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn nsq_replay_keeps_failed_delivery_and_acknowledges_success_once() {
+    use store::Store;
+
+    let broker = Arc::new(MemoryProducer::default());
+    let queue = Arc::new(MemoryQueue::default());
+    let target = target_with(broker.clone(), Some(queue.clone()), Arc::new(|_, _, _, _| {}));
+
+    target.save(created_event()).unwrap();
+    assert_eq!(queue.length(), 1);
+    assert!(broker.deliveries.lock().unwrap().is_empty());
+
+    broker.fail_publish.store(true, Ordering::SeqCst);
+    let error = target.send_from_store(queued_key()).unwrap_err();
+    assert!(error.to_string().contains("publish interrupted"));
+    assert_eq!(queue.length(), 1);
+
+    broker.fail_publish.store(false, Ordering::SeqCst);
+    target.send_from_store(queued_key()).unwrap();
+    target.send_from_store(queued_key()).unwrap();
+
+    assert!(queue.list_all().is_empty());
+    let deliveries = broker.deliveries.lock().unwrap();
+    assert_eq!(deliveries.len(), 1);
+    assert_eq!(deliveries[0].1["Key"], "archive/daily report.csv");
 }

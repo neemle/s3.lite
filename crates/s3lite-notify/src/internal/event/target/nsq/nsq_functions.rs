@@ -11,6 +11,10 @@ use crate::internal::event::target::nsq::NSQArgs;
 #[cfg(feature = "nsq")]
 use crate::internal::event::target::nsq::NSQTarget;
 
+#[cfg(all(test, feature = "nsq"))]
+#[path = "nsq_reply_tests.rs"]
+mod tests;
+
 // The answer to a PUB: a frame of size(4) frameType(4) data. The outer error is the connection failing, the inner one the
 // error frame of the server.
 #[cfg(feature = "nsq")]
