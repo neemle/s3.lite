@@ -2,6 +2,10 @@ use serde::{Deserialize, Serialize};
 use crate::consts;
 use crate::internal::config::config::constants_default::{KV_DOUBLE_QUOTE, KV_SEPARATOR};
 
+#[cfg(test)]
+#[path = "kv_tests.rs"]
+mod tests;
+
 /// KV - is a shorthand of each key value.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct KV {
