@@ -538,3 +538,18 @@ async fn a_worker_that_takes_a_job_the_pool_does_not_own_starts_nothing() {
     assert!(pool.jmu.lock().job_owners.is_empty(), "a manifest the pool never admitted is not started");
     assert_eq!(pool.worker_size.load(std::sync::atomic::Ordering::SeqCst), 0, "and it adds no worker to the pool");
 }
+
+#[tokio::test]
+async fn a_pool_that_stops_while_it_reads_manifests_admits_no_more() {
+    let (pool, _store) = pool(4);
+    let (results_tx, mut results) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(4);
+    let ctx = pool.ctx.child();
+    ctx.cancel();
+    let mut admitted = HashSet::new();
+
+    let incomplete = pool.admit_manifests(&ctx, &mut results, &mut admitted).await;
+    drop(results_tx);
+
+    assert!(!incomplete, "a pool that stopped is not left with a discovery it would have to try again");
+    assert!(admitted.is_empty() && queued(&pool).is_empty(), "and it queued no job of a manifest it did not read");
+}

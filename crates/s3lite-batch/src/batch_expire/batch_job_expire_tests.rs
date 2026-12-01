@@ -21,6 +21,8 @@ struct Endpoint {
     status: http::StatusCode,
     // A transport that never answers: the notification has to be cut off.
     silent: bool,
+    // A transport that answers with an error instead of a response.
+    fail: bool,
     // Stopped while the endpoint is still answering: what a cancelled job looks like from inside a request.
     stop: Option<Ctx>,
     asked: Mutex<Vec<(String, String, String)>>,
@@ -40,6 +42,9 @@ impl RoundTripper for Endpoint {
             }
             std::future::pending::<()>().await;
         }
+        if self.fail {
+            return Err(anyhow!("the endpoint refused the connection"));
+        }
         Ok(http::Response::builder().status(self.status).body(Bytes::new()).expect("a response"))
     }
 }
@@ -51,7 +56,7 @@ fn notifier(endpoint: &str, token: &str) -> BatchJobExpire {
 
 /// A transport installed as the one for external instances.
 fn transport(app: &AppState, status: http::StatusCode, silent: bool) -> Arc<Endpoint> {
-    let endpoint = Arc::new(Endpoint { status, silent, stop: None, asked: Mutex::new(Vec::new()) });
+    let endpoint = Arc::new(Endpoint { status, silent, fail: false, stop: None, asked: Mutex::new(Vec::new()) });
     app.repl.set_instance_transport(endpoint.clone());
     endpoint
 }
@@ -111,7 +116,7 @@ async fn an_endpoint_that_never_answers_is_cut_off_after_its_ten_seconds() {
 
 /// A transport that is still answering when the job it serves stops.
 fn stopping_transport(app: &AppState, ctx: &Ctx) -> Arc<Endpoint> {
-    let endpoint = Arc::new(Endpoint { status: http::StatusCode::OK, silent: true, stop: Some(ctx.clone()), asked: Mutex::new(Vec::new()) });
+    let endpoint = Arc::new(Endpoint { status: http::StatusCode::OK, silent: true, fail: false, stop: Some(ctx.clone()), asked: Mutex::new(Vec::new()) });
     app.repl.set_instance_transport(endpoint.clone());
     endpoint
 }
@@ -258,4 +263,67 @@ fn listings_allow() -> policy::Policy {
 
 fn account() -> auth::Credentials {
     auth::Credentials { access_key: "worker-key".to_string(), secret_key: "secret".to_string(), parent_user: "worker-key".to_string(), ..Default::default() }
+}
+
+/// A transport that answers the request with an error instead of a response.
+fn broken_transport(app: &AppState) -> Arc<Endpoint> {
+    let endpoint = Arc::new(Endpoint { status: http::StatusCode::OK, silent: false, fail: true, stop: None, asked: Mutex::new(Vec::new()) });
+    app.repl.set_instance_transport(endpoint.clone());
+    endpoint
+}
+
+#[tokio::test]
+async fn an_endpoint_whose_transport_answers_with_an_error_fails_the_notification() {
+    let app = app();
+    let endpoint = broken_transport(app);
+    let ctx = Ctx::background();
+
+    let error = notifier("https://hooks.example.com/batch", "").notify(&app.repl, &ctx, b"{}".to_vec()).await.expect_err("a transport that carries no response is an error");
+
+    assert_eq!(error.to_string(), "the endpoint refused the connection", "what the transport answered is what the job reports");
+    assert_eq!(endpoint.asked.lock().unwrap().len(), 1, "the request went out and failed on the way");
+}
+
+#[tokio::test]
+async fn an_endpoint_that_is_not_a_usable_address_is_reported_and_never_sent() {
+    let app = app();
+    let endpoint = transport(app, http::StatusCode::OK, false);
+    let ctx = Ctx::background();
+
+    let error = notifier("https://hooks.example.com/not a uri", "").notify(&app.repl, &ctx, b"{}".to_vec()).await.expect_err("the endpoint of the job is not a request the transport can carry");
+
+    assert!(endpoint.asked.lock().unwrap().is_empty(), "a malformed endpoint never reaches the transport");
+    assert_ne!(error.to_string(), "remote instance transport is not initialized", "the job does not blame the transport for an endpoint it cannot parse itself");
+}
+
+// The worker count of a run is read from the server environment once per process, so a server configured without one is exercised in a child.
+const START_CHILD: &str = "S3LITE_BATCH_EXPIRE_START_UNIT_CHILD";
+const START_TEST: &str = "batch_expire::batch_job_expire::batch_job_expire_tests::a_job_of_a_server_configured_without_expire_workers_does_not_start";
+
+#[tokio::test]
+async fn a_job_of_a_server_configured_without_expire_workers_does_not_start() {
+    if std::env::var_os(START_CHILD).is_some() {
+        let app = state_with_policies(TestIam::holding("worker-key", UserIdentity { credentials: account(), ..Default::default() }), Arc::new(TestBatchPolicies { mapped: Some(listings_allow()), ..Default::default() }));
+        app.buckets.bucket_versioning_sys.svc_set(Some(Arc::new(Versioning(versioning::Versioning::default()))));
+        let store = store_with_bucket();
+        let mut job = BatchJobRequest { id: "job-1".to_string(), expire: Some(definition()), ..Default::default() };
+        job.submitter = Some(Arc::new(new_batch_job_submitter_with(&AuthCtx::of(app), &account()).expect("a submitted job records the credential that submitted it")));
+        let ctx = Ctx::background();
+
+        let error = definition().start(&ctx, store.clone(), &job, app).await.expect_err("the server cannot build the workers of the run");
+        assert_eq!(error.to_string(), "n must be > 0", "the server says the worker count it was configured with is not usable");
+        assert!(store.walks.lock().unwrap().is_empty(), "a run that could not start walked nothing");
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().expect("the test binary itself"))
+        .args(["--exact", START_TEST, "--nocapture"])
+        .env(START_CHILD, "1")
+        .env("_S3LITE_BATCH_EXPIRATION_WORKERS", "0")
+        .output()
+        .expect("the child could not be run");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(output.status.success() && stdout.contains("1 passed"), "the child should have seen the refused worker count: {stdout}\n{stderr}");
 }

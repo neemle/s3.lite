@@ -17,6 +17,8 @@ use crate::is_err_bucket_not_found;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+use crate::BatchJobNotification;
 
 /// The versioning system of the buckets: the run only asks it what a bucket is.
 struct Versioning(versioning::Versioning);
@@ -64,12 +66,17 @@ struct Run {
 
 /// A run over the given listing, with the cursor an earlier run may have left.
 async fn run_over(rules: Vec<BatchJobExpireFilter>, prefixes: &[&str], listed: Vec<ObjectInfo>, cursor: &str) -> Run {
+    let ctx = Ctx::background();
+    run_under(&ctx, rules, prefixes, listed, cursor).await
+}
+
+/// A run started inside `parent`: the context the server handed to the job, which the run inherits.
+async fn run_under(parent: &Ctx, rules: Vec<BatchJobExpireFilter>, prefixes: &[&str], listed: Vec<ObjectInfo>, cursor: &str) -> Run {
     let job = expire_job(definition(rules, prefixes));
     let store = Arc::new(BatchObjects::default());
     *store.listed.lock().unwrap() = listed;
     let info: &'static mut BatchJobInfo = Box::leak(Box::new(BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), object: cursor.to_string(), ..Default::default() }));
-    let ctx = Ctx::background();
-    let run = Arc::new(ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store.clone(), job: &job, app: app(), info: BatchJobInfoRef(&mut *info) }).await.expect("a run of an expire job"));
+    let run = Arc::new(ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: parent, api: store.clone(), job: &job, app: app(), info: BatchJobInfoRef(&mut *info) }).await.expect("a run of an expire job"));
     Run { run, store, info }
 }
 
@@ -629,4 +636,141 @@ async fn a_batch_that_will_not_fit_is_not_handed_over_and_the_batcher_stops_read
     assert!(sentinel.is_empty(), "the workers were handed nothing but what the test put in the channel first");
     assert!(batches_rx.try_recv().is_err(), "a batch the stopped run cannot take is not forced on a worker");
     assert!(!run.walk_done.load(Ordering::SeqCst), "a walk that stopped with its run does not report that it reached its end");
+}
+
+// --- how a run stops: the context it was started in, its saver, and a save that is too slow ---
+
+#[tokio::test]
+async fn a_run_whose_server_context_went_away_stops_without_a_walk() {
+    let server = Ctx::background();
+    let Run { run, store, info } = run_under(&server, vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &["a/", "b/"], vec![version("a/x.jpg", true, false)], "").await;
+
+    server.cancel();
+    let error = run.clone().execute().await.expect_err("a run cut short by the shutdown of its server hands the reason back");
+
+    assert_eq!(error.to_string(), "context canceled", "the run hands back the end of its context: {error}");
+    assert!(store.walks.lock().unwrap().is_empty(), "the walk of a run whose server went away never starts");
+    assert!(!info.failed && !info.complete, "a run cut short by the shutdown of its server neither finished nor failed: a later run resumes it from the cursor");
+    assert!(info.paused_reason.is_empty(), "a shutdown is neither an outage nor a missing bucket: the job is not put back in the queue");
+    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    assert!(store.documents.lock().unwrap().contains_key(&path), "the state of a run cut short was still saved");
+}
+
+#[tokio::test]
+async fn a_listing_that_fails_after_the_run_stopped_adds_no_second_cause() {
+    let Run { run, store, .. } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &["a/"], Vec::new(), "").await;
+    *store.walk_error.lock().unwrap() = true;
+    let walk_ctx = run.ctx.child();
+    walk_ctx.cancel_with_cause(Some(anyhow!("the run was stopped")));
+    let (results_tx, _results_rx) = mpsc::channel(1);
+
+    assert!(!run.walk_prefix(&walk_ctx, "a/", &results_tx).await, "the walk still says the listing failed");
+
+    assert!(run.ctx.cause_err().is_none(), "the run keeps the cause it already had: it is not rewritten by a later failure");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_saver_of_a_running_run_writes_when_its_timer_fires() {
+    let Run { run, store, info } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[], Vec::new(), "").await;
+    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    let quit = CancellationToken::new();
+
+    let saver = tokio::spawn(run.clone().save_periodically(quit.clone()));
+    tokio::time::sleep(Duration::from_secs(11)).await;
+
+    assert_eq!(store.write_paths.lock().unwrap().iter().filter(|written| *written == &path).count(), 1, "the timer of the saver wrote the state of the job once in ten seconds");
+
+    quit.cancel();
+    saver.await.expect("the saver ends with the run");
+    assert_eq!(store.write_paths.lock().unwrap().iter().filter(|written| *written == &path).count(), 2, "the saver wrote the state once more as it stopped");
+}
+
+#[tokio::test]
+async fn a_state_save_that_overruns_its_limit_is_dropped() {
+    let job = expire_job(definition(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[]));
+    let store = Arc::new(BatchObjects::default());
+    *store.save_delay.lock().unwrap() = Duration::from_millis(200);
+    let mut info = BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() };
+    let ctx = Ctx::background();
+    let mut run = ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store.clone(), job: &job, app: app(), info: BatchJobInfoRef(&mut info) }).await.expect("a run of an expire job");
+    run.persist_limit = Duration::from_millis(20);
+    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+
+    run.persist(Duration::ZERO).await;
+
+    assert!(!store.documents.lock().unwrap().contains_key(&path), "a state that does not fit its limit is not written behind the run");
+    assert!(!run.ctx.is_cancelled(), "a save that was cut off does not end the run");
+}
+
+/// A run whose job reports to `endpoint`; its walk lists nothing.
+async fn run_reporting_to(endpoint: &str) -> Run {
+    let mut expire = definition(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[]);
+    expire.notification_cfg = BatchJobNotification { endpoint: endpoint.to_string(), ..Default::default() };
+    let job = expire_job(expire);
+    let store = Arc::new(BatchObjects::default());
+    let info: &'static mut BatchJobInfo = Box::leak(Box::new(BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() }));
+    let ctx = Ctx::background();
+    let run = Arc::new(ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store.clone(), job: &job, app: app(), info: BatchJobInfoRef(&mut *info) }).await.expect("a run of an expire job"));
+    Run { run, store, info }
+}
+
+#[tokio::test]
+async fn a_run_that_cannot_reach_its_notification_endpoint_still_ends() {
+    let Run { run, store, info } = run_reporting_to("https://hooks.example.com/expire").await;
+    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+
+    run.clone().settle(WalkEnd::default()).await.expect("a job that finished ends even when its endpoint cannot be reached");
+
+    assert!(info.complete && !info.failed, "the walk reached its end, so the job is done");
+    assert!(store.documents.lock().unwrap().contains_key(&path), "the state of the finished job was saved before the report was attempted");
+}
+
+#[tokio::test]
+async fn a_worker_that_does_not_know_who_submitted_the_job_deletes_nothing() {
+    let Run { run, store, .. } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 1)], &[], vec![version("a.jpg", true, false)], "").await;
+    let mut counts = BatchCounts::default();
+
+    let error = run.expire_entries(&[entry("a.jpg", "v-1", false)], &mut counts).await.expect_err("a run cannot delete as a submitter it does not know");
+
+    assert!(is_batch_job_stopped(&error), "an unknown submitter stops the job: {error}");
+    assert!(store.version_deletes.lock().unwrap().is_empty(), "no version was deleted");
+    assert_eq!((counts.objects, counts.objects_failed), (0, 0), "a version that was never attempted is counted nowhere");
+    assert!(!is_batch_job_unavailable(&error), "a submitter the run cannot resolve is a denial, not an outage: its worker refuses the job instead of pausing it");
+}
+
+#[tokio::test]
+async fn a_purge_of_a_run_that_stopped_is_not_started() {
+    let Run { run, store, .. } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[], vec![version("a.jpg", true, false)], "").await;
+    let mut counts = BatchCounts::default();
+    run.ctx.cancel_with_cause(Some(anyhow!("the server is shutting down")));
+
+    let error = run.expire_all_versions(&entry("a.jpg", "v-1", true), &mut counts).await.expect_err("a stopped run does not start purging a key");
+
+    assert_eq!(error.to_string(), "context canceled", "a stopped run ends the attempt at once, before any purge: {error}");
+    assert!(store.deleted.lock().unwrap().is_empty(), "nothing was purged");
+    assert_eq!(counts.keys_refused, 0, "a run that stopped refused no key");
+}
+
+// The worker count of a run is read from the server environment once per process, so a broken value is exercised in a child.
+const WORKERS_CHILD: &str = "S3LITE_BATCH_EXPIRE_WORKERS_UNIT_CHILD";
+const WORKERS_TEST: &str = "batch_expire::expire_run::expire_run_tests::a_run_of_a_server_configured_with_a_broken_worker_count_does_not_start";
+
+#[tokio::test]
+async fn a_run_of_a_server_configured_with_a_broken_worker_count_does_not_start() {
+    if std::env::var_os(WORKERS_CHILD).is_some() {
+        let Run { .. } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[], Vec::new(), "").await;
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().expect("the test binary itself"))
+        .args(["--exact", WORKERS_TEST, "--nocapture"])
+        .env(WORKERS_CHILD, "1")
+        .env("_S3LITE_BATCH_EXPIRATION_WORKERS", "many")
+        .output()
+        .expect("the child could not be run");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(!output.status.success(), "a run cannot be built with \"many\" workers: {stdout}");
+    assert!(stderr.contains("invalid digit found in string"), "the server says the worker count it was given is not a number: {stderr}");
 }

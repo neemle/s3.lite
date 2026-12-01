@@ -45,6 +45,8 @@ pub(crate) struct BatchObjects {
     pub(crate) write_paths: Mutex<Vec<String>>,
     pub(crate) bad_reads: Mutex<HashSet<String>>,
     pub(crate) bad_writes: Mutex<HashSet<String>>,
+    // How long a stored object takes to arrive: a run must cut a save that overruns its limit.
+    pub(crate) save_delay: Mutex<std::time::Duration>,
     // The listing a walk answers with, and the buckets the store knows.
     pub(crate) listed: Mutex<Vec<ObjectInfo>>,
     pub(crate) walk_error: Mutex<bool>,
@@ -301,6 +303,10 @@ impl ObjectLayer for BatchObjects {
         data: PutObjReader,
         options: ObjectOptions,
     ) -> Result<ObjectInfo> {
+        let delay = *self.save_delay.lock().unwrap();
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
         self.write_paths.lock().unwrap().push(object.object.to_owned());
         self.puts.lock().unwrap().push((object.object.to_owned(), options));
         if self.bad_writes.lock().unwrap().contains(object.object) {
