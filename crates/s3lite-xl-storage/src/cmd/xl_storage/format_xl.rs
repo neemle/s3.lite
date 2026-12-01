@@ -80,7 +80,7 @@ pub(crate) async fn make_format_erasure_meta_volumes(disk: &XlStorage) -> Result
 }
 
 // The xlStorage of a drive that is not set up yet (not opened, no format loaded).
-fn new_xl_storage_unset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys_dirs: SysDirs, cancel: Ctx) -> XlStorage {
+pub(super) fn new_xl_storage_unset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys_dirs: SysDirs, cancel: Ctx) -> XlStorage {
     let immediate_purge_queue: usize = if host.is_testing() || host.is_cicd() { 1 } else { 100000 };
     let (purge_tx, purge_rx) = mpsc::channel::<String>(immediate_purge_queue);
     XlStorage {

@@ -82,7 +82,8 @@ fn a_failing_source_is_reported_and_the_error_is_sticky() {
     let mut encrypt_reader = stream.encrypt_reader(Src::failing(&data(100)), &NONCE, None);
     for _ in 0..2 {
         let error = encrypt_reader.read(&mut [0u8; 32]).unwrap_err();
-        assert_eq!((error.kind(), io_root(&error)), (std::io::ErrorKind::InvalidData, SioError("sio: read error")));
+        assert_eq!(error.kind(), std::io::ErrorKind::Other);
+        assert_eq!(error.to_string(), "boom");
     }
 }
 

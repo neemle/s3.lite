@@ -3,20 +3,20 @@
  "crate": "s3lite-sio",
  "gate": 100,
  "lines": {
-  "covered": 583,
-  "total": 583,
+  "covered": 590,
+  "total": 590,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 80,
-  "total": 80,
+  "covered": 82,
+  "total": 82,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 767,
-  "total": 767,
+  "covered": 778,
+  "total": 778,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -40,10 +40,10 @@
    "branches": [18, 18]
   },
   "crates/s3lite-sio/src/adapters/dare_writer.rs": {
-   "lines": [46, 46],
-   "functions": [5, 5],
-   "regions": [49, 49],
-   "branches": [10, 10]
+   "lines": [45, 45],
+   "functions": [6, 6],
+   "regions": [48, 48],
+   "branches": [8, 8]
   },
   "crates/s3lite-sio/src/adapters/dec_core_impls.rs": {
    "lines": [130, 130],
@@ -82,10 +82,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-sio/src/api/stream_reader.rs": {
-   "lines": [71, 71],
-   "functions": [7, 7],
-   "regions": [100, 100],
-   "branches": [26, 26]
+   "lines": [79, 79],
+   "functions": [8, 8],
+   "regions": [112, 112],
+   "branches": [28, 28]
   },
   "crates/s3lite-sio/src/format/aead.rs": {
    "lines": [17, 17],
@@ -135,5 +135,5 @@
  "unwrap_expect": 2,
  "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "measured": "2026-12-01"
 }

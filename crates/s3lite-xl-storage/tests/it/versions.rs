@@ -88,6 +88,34 @@ async fn read_xl_returns_the_bytes_on_disk() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn metadata_only_reads_preserve_versions_and_skip_inline_payload() {
+    let drive = drive("metadata-only").await;
+    let older_id = Uuid::new_v4().to_string();
+    let latest_id = Uuid::new_v4().to_string();
+    write(&drive, "obj", version("obj", &older_id, 1_700_000_100)).await;
+    let mut latest = version("obj", &latest_id, 1_700_000_200);
+    let payload = vec![42; 1000];
+    latest.set_inline_data();
+    latest.data = Some(payload.clone());
+    write(&drive, "obj", latest).await;
+
+    let metadata = read(&drive, "obj", "").await.unwrap();
+    assert_eq!(metadata.version_id, latest_id);
+    assert!(metadata.data.as_deref().is_none_or(<[u8]>::is_empty));
+    assert_eq!(metadata.num_versions, 2);
+    assert_eq!(read(&drive, "obj", &older_id).await.unwrap().version_id, older_id);
+
+    let loc = VersionLoc {
+        origvolume: String::new(),
+        path: StoragePath::new(BUCKET, "obj"),
+        version_id: latest_id,
+    };
+    let options = ReadOptions { read_data: true, ..Default::default() };
+    let data = drive.api().read_version(&ctx(), loc, options).await.unwrap().data;
+    assert_eq!(data, Some(payload));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn several_versions_are_ordered_newest_first_and_individually_readable() {
     let test_drive = drive("multiver").await;
     let (oldest_id, middle_id, newest_id) = (
@@ -117,6 +145,15 @@ async fn several_versions_are_ordered_newest_first_and_individually_readable() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_object_distinguishes_an_unspecified_version_from_a_missing_version() {
+    let test_drive = drive("missing-version").await;
+    let error = read(&test_drive, "absent", "").await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::FileNotFound), "unspecified version on an absent object: {error:#}");
+    let error = read(&test_drive, "absent", &Uuid::new_v4().to_string()).await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::FileVersionNotFound), "explicit version on an absent object: {error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_delete_marker_is_a_version_of_its_own() {
     let test_drive = drive("marker").await;
     let (test_new_v4, second_version_id) = (Uuid::new_v4().to_string(), Uuid::new_v4().to_string());
@@ -132,6 +169,19 @@ async fn a_delete_marker_is_a_version_of_its_own() {
     let latest = read(&test_drive, "obj", "").await.unwrap();
     assert!(latest.deleted, "the delete marker hides the object");
     assert_eq!(latest.version_id, second_version_id);
+    let loc = VersionLoc {
+        origvolume: String::new(),
+        path: StoragePath::new(BUCKET, "obj"),
+        version_id: second_version_id.clone(),
+    };
+    let marker_with_data = test_drive
+        .api()
+        .read_version(&ctx(), loc, ReadOptions { read_data: true, ..Default::default() })
+        .await
+        .unwrap();
+    assert!(marker_with_data.deleted);
+    assert!(marker_with_data.data.as_deref().is_none_or(<[u8]>::is_empty));
+    assert!(!marker_with_data.inline_data(), "a payload-free delete marker has no inline-data metadata");
     assert!(
         !read(&test_drive, "obj", &test_new_v4).await.unwrap().deleted,
         "the older version is still readable by id"
@@ -259,6 +309,38 @@ async fn rename_data_commits_a_staged_object_and_replaces_the_old_data_dir() {
     );
     assert_part_on_disk(&test_drive, &fi2, &bytes2);
     assert_eq!(read(&test_drive, "obj", "").await.unwrap().data_dir, fi2.data_dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn losing_the_staged_metadata_before_commit_preserves_the_committed_version() {
+    use std::sync::Arc;
+    use s3lite_admin_types as admin_types;
+
+    let host = TestEnv::new();
+    let drive = open_drive_on(&host, "missing-staged-meta");
+    drive.api().make_vol(&ctx(), BUCKET.into()).await.unwrap();
+    let id = Uuid::new_v4().to_string();
+    write(&drive, "obj", version("obj", &id, 1_700_000_100)).await;
+    let committed_path = drive.path("bucket-a/obj/xl.meta");
+    let committed = std::fs::read(&committed_path).unwrap();
+    let staged = drive.path(".minio.sys/tmp/stage-lost/xl.meta");
+    let (sender, _receiver) = tokio::sync::mpsc::channel(1);
+    let done = tokio_util::sync::CancellationToken::new().drop_guard();
+    let remove_stage = Arc::new(move |event: &admin_types::TraceInfo| {
+        if event.func_name == "os.OpenFileW" && staged.to_str() == Some(event.path.as_str()) {
+            std::fs::remove_file(&staged).unwrap();
+        }
+        false
+    });
+    host.bus.subscribe(admin_types::TRACE_OS, sender, done.token().clone(), Some(remove_stage)).unwrap();
+    let mut replacement = version("obj", &id, 1_700_000_200);
+    replacement.data_dir.clear();
+    replacement.data = Some(vec![42; 1000]);
+    replacement.set_inline_data();
+    let error = drive.api().rename_data(&ctx(), staged_move("stage-lost"), replacement, RenameOptions::default())
+        .await.unwrap_err();
+    assert!(is_storage_err(&error, &SE::CommitMetaMissing), "{error:#}");
+    assert_eq!(std::fs::read(committed_path).unwrap(), committed);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
