@@ -17,3 +17,7 @@ impl fmt::Display for Userinfo {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "userinfo_tests.rs"]
+mod userinfo_tests;

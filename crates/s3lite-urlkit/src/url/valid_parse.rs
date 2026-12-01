@@ -154,3 +154,7 @@ pub fn parse_text(raw: &str) -> Result<URL> {
 pub fn parse_request_uri(raw: &str) -> Result<URL> {
     parse(raw, true).map_err(|error| anyhow!("parse {:?}: {}", raw, error))
 }
+
+#[cfg(test)]
+#[path = "valid_parse_tests.rs"]
+mod valid_parse_tests;
