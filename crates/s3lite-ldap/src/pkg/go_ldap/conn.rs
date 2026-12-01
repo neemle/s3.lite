@@ -18,6 +18,10 @@ use crate::pkg::go_ldap::request_control::RequestControl;
 use crate::pkg::go_ldap::response_control::ResponseControl;
 use crate::pkg::go_ldap::elem::Elem;
 
+#[cfg(test)]
+#[path = "protocol_tests.rs"]
+mod tests;
+
 /// Conn - an LDAP connection (synchronous; BER over TCP / rustls, see `part_03_dial_url.rs`).
 #[derive(Default)]
 pub struct Conn {
