@@ -7,6 +7,14 @@ use std::path::Path;
 use crate::internal::event::target::nats::nats_servers::nats_block;
 use crate::internal::event::target::nats::NATSArgsJetStream;
 
+#[cfg(all(test, feature = "nats"))]
+#[path = "nats_tls_tests.rs"]
+mod tls_tests;
+
+#[cfg(all(test, feature = "nats"))]
+#[path = "nats_seed_tests.rs"]
+mod seed_tests;
+
 // NATSArgs - NATS target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NATSArgs {
@@ -86,6 +94,14 @@ impl NATSArgs {
 
     #[cfg(feature = "nats")]
     pub(super) fn connect_options(&self) -> Result<async_nats::ConnectOptions> {
+        self.connect_options_with_tls(Self::connect_without_server_verification)
+    }
+
+    #[cfg(feature = "nats")]
+    fn connect_options_with_tls(
+        &self,
+        insecure_tls: impl FnOnce(&Self, async_nats::ConnectOptions) -> Result<async_nats::ConnectOptions>,
+    ) -> Result<async_nats::ConnectOptions> {
         let mut conn_opts = self.base_connect_options();
         if self.username != "" && self.password != "" {
             conn_opts = conn_opts.user_and_password(self.username.clone(), self.password.clone());
@@ -97,19 +113,17 @@ impl NATSArgs {
             conn_opts = conn_opts.token(self.token.clone());
         }
         if self.n_key_seed != "" {
-            conn_opts = conn_opts.nkey(self.n_key_seed.clone());
+            conn_opts = conn_opts.nkey(self.nkey_seed()?);
         }
-        if self.secure || self.tls && self.tls_skip_verify {
-            // nats.Secure(nil)
-            // TODO(port): TLSSkipVerify has no async-nats equivalent
-            conn_opts = conn_opts.require_tls(true);
-        } else if self.tls {
-            // nats.Secure(&tls.Config{RootCAs: n.RootCAs})
-            // TODO(port): RootCAs (in-memory pool) -> add_root_certificates(path)
+        let require_tls = self.secure || self.tls || self.tls_handshake_first;
+        if require_tls {
             conn_opts = conn_opts.require_tls(true);
         }
         if self.tls_handshake_first {
             conn_opts = conn_opts.tls_first();
+        }
+        if require_tls && self.tls_skip_verify {
+            return insecure_tls(self, conn_opts);
         }
         if self.cert_authority != "" {
             conn_opts = conn_opts.add_root_certificates(std::path::PathBuf::from(&self.cert_authority));
@@ -118,6 +132,37 @@ impl NATSArgs {
             conn_opts = conn_opts.add_client_certificate(std::path::PathBuf::from(&self.client_cert), std::path::PathBuf::from(&self.client_key));
         }
         Ok(conn_opts)
+    }
+
+    #[cfg(feature = "nats")]
+    fn nkey_seed(&self) -> Result<String> {
+        use anyhow::Context;
+
+        let inline = self.n_key_seed.trim();
+        if nkeys::KeyPair::from_seed(inline).is_ok() {
+            return Ok(inline.to_string());
+        }
+
+        let contents = std::fs::read_to_string(&self.n_key_seed).context("unable to read NATS NKey seed file")?;
+        let seed = contents.trim();
+        nkeys::KeyPair::from_seed(seed).map_err(|_| anyhow!("invalid NATS NKey seed file"))?;
+        Ok(seed.to_string())
+    }
+
+    #[cfg(feature = "nats")]
+    fn connect_without_server_verification(&self, options: async_nats::ConnectOptions) -> Result<async_nats::ConnectOptions> {
+        use s3lite_http::internal::http::{GetClientCertificateFunc, TlsConfig, new_client_config};
+        use std::sync::Arc;
+
+        let mut settings = TlsConfig { insecure_skip_verify: true, ..Default::default() };
+        if !self.client_cert.is_empty() && !self.client_key.is_empty() {
+            let certificate = Arc::new(crate::internal::config::load_x509_key_pair(&self.client_cert, &self.client_key)?);
+            let identity: GetClientCertificateFunc = Arc::new(move || Ok(certificate.clone()));
+            settings.get_client_certificate = Some(identity);
+        }
+        let mut config = new_client_config(&settings, false)?;
+        config.alpn_protocols.clear();
+        Ok(options.tls_client_config(config))
     }
 
     #[cfg(feature = "nats")]

@@ -143,7 +143,7 @@ pub static HELP_NATS: LazyLock<HelpKVS> = LazyLock::new(|| {
         hkv(target::NATS_TOKEN, "NATS token", true, "string", Secret),
         hkv(target::NATSN_KEY_SEED, "path to NATS NKey seed file", true, "string", Sensitive),
         hkv(target::NATSTLS, "set to 'on' to enable TLS", true, "on|off", Plain),
-        hkv(target::NATSTLS_SKIP_VERIFY, r#"trust server TLS without verification, defaults to "on" (verify)"#, true, "on|off", Plain),
+        hkv(target::NATSTLS_SKIP_VERIFY, "set to 'on' to skip server certificate verification, defaults to 'off'", true, "on|off", Plain),
         hkv(target::NATSTLS_HANDSHAKE_FIRST, "set to 'on' to perform TLS handshake before waiting for server INFO", true, "on|off", Plain),
         hkv(
             target::NATS_PING_INTERVAL,
