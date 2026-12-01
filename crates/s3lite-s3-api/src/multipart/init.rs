@@ -40,7 +40,7 @@ pub(super) async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> 
         w.apply_trust();
         let raw_ssec = is_raw_ssec_replica(&w.head.headers, w.trust.replica);
         if !raw_ssec {
-            w.apply_default_encryption().await?;
+            w.apply_default_encryption().await;
         }
         check_storage_class(&w.head)?;
         Ok(Init { w, raw_ssec, metadata: HashMap::new(), sse: HashMap::new(), opts: ObjectOptions::default() })
