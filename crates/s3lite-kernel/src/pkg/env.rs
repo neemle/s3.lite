@@ -156,16 +156,17 @@ fn get_env_value_with(
     env_key: &str,
     fetch: &dyn Fn(String, String, Option<Vec<Vec<u8>>>) -> Result<String>,
 ) -> Result<(String, String, String)> {
+    let parse_error = |error| anyhow!("parse environment endpoint: {error}");
     let http_url = if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME)) {
         format!("http://{}", rest)
     } else if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
         format!("https://{}", rest)
     } else {
         // url.Parse accepts other schemes, but the scheme switch rejects them.
-        url::Url::parse(url_str).map_err(|error| anyhow!("parse {:?}: {}", url_str, error))?;
+        url::Url::parse(url_str).map_err(parse_error)?;
         return Err(anyhow!("invalid arguments"));
     };
-    let mut url = url::Url::parse(&http_url).map_err(|error| anyhow!("parse {:?}: {}", url_str, error))?;
+    let mut url = url::Url::parse(&http_url).map_err(parse_error)?;
     url.query_pairs_mut().append_pair("key", env_key);
     url.set_fragment(None);
     let (username, password, req_url) = fetch_http_constituent_parts(&url);

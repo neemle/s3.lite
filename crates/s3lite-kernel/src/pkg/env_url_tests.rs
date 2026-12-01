@@ -1,4 +1,4 @@
-use super::{fetch_http_constituent_parts, get_env_value_with};
+use super::{fetch_http_constituent_parts, get_env_value_from_http, get_env_value_with};
 
 #[test]
 fn a_remote_configuration_path_keeps_its_host_port_and_at_sign() {
@@ -18,6 +18,17 @@ fn remote_configuration_credentials_leave_the_request_endpoint_unchanged() {
         fetch_http_constituent_parts(&parsed),
         ("reader".into(), "p%40ss".into(), "https://settings.example:8443/config/@group".into())
     );
+}
+
+#[test]
+fn malformed_remote_configuration_endpoints_keep_credentials_out_of_errors() {
+    let error = get_env_value_from_http(
+        "env+tls://reader:example-password@[invalid/config",
+        "S3LITE_DNS_WEBHOOK_ENDPOINT",
+    )
+    .unwrap_err();
+
+    assert_eq!(error.to_string(), "parse environment endpoint: invalid IPv6 address");
 }
 
 #[test]
