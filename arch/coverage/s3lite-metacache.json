@@ -3,26 +3,26 @@
  "crate": "s3lite-metacache",
  "gate": 100,
  "lines": {
-  "covered": 2387,
-  "total": 2387,
+  "covered": 2404,
+  "total": 2404,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 375,
-  "total": 375,
+  "covered": 377,
+  "total": 377,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 3284,
-  "total": 3284,
+  "covered": 3302,
+  "total": 3302,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 720,
-  "total": 720,
+  "covered": 722,
+  "total": 722,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -58,9 +58,9 @@
    "branches": [18, 18]
   },
   "crates/s3lite-metacache/src/cmd/metacache_entries/meta_cache_entries.rs": {
-   "lines": [58, 58],
-   "functions": [11, 11],
-   "regions": [66, 66],
+   "lines": [59, 59],
+   "functions": [12, 12],
+   "regions": [69, 69],
    "branches": [18, 18]
   },
   "crates/s3lite-metacache/src/cmd/metacache_entries/meta_cache_entries_sorted.rs": {
@@ -82,9 +82,9 @@
    "branches": [10, 10]
   },
   "crates/s3lite-metacache/src/cmd/metacache_entries/resolve_scan.rs": {
-   "lines": [24, 24],
+   "lines": [26, 26],
    "functions": [1, 1],
-   "regions": [29, 29],
+   "regions": [31, 31],
    "branches": [12, 12]
   },
   "crates/s3lite-metacache/src/cmd/metacache_gen.rs": {
@@ -94,10 +94,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-metacache/src/cmd/metacache_manager.rs": {
-   "lines": [151, 151],
-   "functions": [39, 39],
-   "regions": [195, 195],
-   "branches": [28, 28]
+   "lines": [162, 162],
+   "functions": [40, 40],
+   "regions": [206, 206],
+   "branches": [30, 30]
   },
   "crates/s3lite-metacache/src/cmd/metacache_marker.rs": {
    "lines": [44, 44],
@@ -120,8 +120,8 @@
   "crates/s3lite-metacache/src/cmd/metacache_set/metacache_list.rs": {
    "lines": [97, 97],
    "functions": [16, 16],
-   "regions": [144, 144],
-   "branches": [36, 36]
+   "regions": [143, 143],
+   "branches": [34, 34]
   },
   "crates/s3lite-metacache/src/cmd/metacache_set/metacache_reader_impls.rs": {
    "lines": [48, 48],
@@ -184,10 +184,10 @@
    "branches": [44, 44]
   },
   "crates/s3lite-metacache/src/cmd/metacache_stream/metacache_reader_read.rs": {
-   "lines": [88, 88],
+   "lines": [86, 86],
    "functions": [6, 6],
    "regions": [100, 100],
-   "branches": [38, 38]
+   "branches": [40, 40]
   },
   "crates/s3lite-metacache/src/cmd/metacache_stream/metacache_stream_functions.rs": {
    "lines": [82, 82],
@@ -208,9 +208,9 @@
    "branches": [6, 6]
   },
   "crates/s3lite-metacache/src/cmd/metacache_stream/read_filter.rs": {
-   "lines": [11, 11],
+   "lines": [16, 16],
    "functions": [2, 2],
-   "regions": [20, 20],
+   "regions": [23, 23],
    "branches": [20, 20]
   },
   "crates/s3lite-metacache/src/cmd/support.rs": {
@@ -229,7 +229,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 28,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-12-01"
 }

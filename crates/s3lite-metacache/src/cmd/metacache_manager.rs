@@ -25,6 +25,10 @@ use tokio::sync::RwLock;
 #[path = "metacache_saver_shutdown_tests.rs"]
 mod shutdown_tests;
 
+#[cfg(test)]
+#[path = "metacache_manager_tests.rs"]
+mod tests;
+
 // TODO(port): Go keeps buckets/trash as fields guarded by mu; here mu owns them.
 pub(crate) struct MetacacheManagerInner {
     // One slot per bucket; the index of a bucket is created once, by whoever asks first.
@@ -70,13 +74,18 @@ impl MetacacheManager {
 
     // initManager will start async saving the cache.
     pub(crate) fn init_manager(self: &Arc<Self>) {
-        // Add a transient bucket.
-        // Start saver when object layer is ready.
+        self.spawn_saver(&GLOBAL_CONTEXT);
+    }
+
+    fn spawn_saver(self: &Arc<Self>, shutdown: &Ctx) -> tokio::task::JoinHandle<()> {
         let manager = self.clone();
-        spawn_supervised("metacache manager", GLOBAL_CONTEXT.to_token(), move || {
+        let token = shutdown.to_token();
+        let shutdown = shutdown.clone();
+        spawn_supervised("metacache manager", token, move || {
             let manager = manager.clone();
-            async move { manager.run_saver(&GLOBAL_CONTEXT).await }
-        });
+            let shutdown = shutdown.clone();
+            async move { manager.run_saver(&shutdown).await }
+        })
     }
 
     // runSaver cleans up the caches and the trash once a minute, until the global context ends.

@@ -20,6 +20,16 @@ mod fallback_disks;
 mod raw_listing;
 mod raw_round;
 
+#[cfg(test)]
+#[path = "list_options_tests.rs"]
+mod list_options_tests;
+#[cfg(test)]
+#[path = "raw_storage_fixture_tests.rs"]
+mod raw_storage_fixture_tests;
+#[cfg(test)]
+#[path = "raw_listing_tests.rs"]
+mod raw_listing_tests;
+
 pub use list_path_options::ListPathOptions;
 pub(crate) use gather_results_fn::GatherResultsFn;
 pub use metacache_list::{get_metacache_block_info, list_path_raw, metacache_prefix_for_id};

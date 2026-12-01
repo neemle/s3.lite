@@ -22,6 +22,13 @@ mod duplicate_versions;
 mod merger;
 mod merger_merge;
 
+#[cfg(test)]
+#[path = "metadata_entries_tests.rs"]
+mod metadata_entries_tests;
+#[cfg(test)]
+#[path = "listing_merge_tests.rs"]
+mod listing_merge_tests;
+
 pub use listing_set::ListingSet;
 pub use meta_cache_entry::MetaCacheEntry;
 pub use match_side::MatchSide;
