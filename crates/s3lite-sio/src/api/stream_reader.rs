@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::collections::VecDeque;
-use std::io::Read;
+use std::io::{self, Read};
 use crate::format::{
     AEAD, NOT_AUTHENTIC, SioError,
     TAG_SIZE, io_err,
@@ -21,7 +21,24 @@ pub struct StreamReader<R> {
     pub(super) out: VecDeque<u8>,
     pub(super) src_done: bool,
     pub(super) finished: bool,
-    pub(super) err: Option<SioError>,
+    err: Option<StreamError>,
+}
+
+enum StreamError {
+    Source(Arc<io::Error>),
+    Authentication(SioError),
+}
+
+impl StreamError {
+    fn to_io_error(&self) -> io::Error {
+        match self {
+            Self::Authentication(error) => io_err(*error),
+            Self::Source(error) => match error.raw_os_error() {
+                Some(code) => io::Error::from_raw_os_error(code),
+                None => io::Error::new(error.kind(), Arc::clone(error)),
+            },
+        }
+    }
 }
 
 impl<R: Read> StreamReader<R> {
@@ -37,10 +54,10 @@ pub(super) fn chunk_nonce(&self) -> [u8; 12] {
         n
     }
 
-pub(super) fn step(&mut self) {
+    pub(super) fn step(&mut self) {
         let in_chunk = if self.encrypt { DEFAULT_BUF_SIZE } else { DEFAULT_BUF_SIZE + TAG_SIZE };
         if let Err(error) = self.fill(in_chunk) {
-            self.err = Some(error);
+            self.err = Some(StreamError::Source(Arc::new(error)));
             return;
         }
         let (chunk, last): (Vec<u8>, bool) = if self.pending.len() > in_chunk {
@@ -52,7 +69,7 @@ pub(super) fn step(&mut self) {
         let mut ad_frag = self.ad.clone();
         ad_frag[0] = if last { 0x80 } else { 0x00 };
         if let Err(error) = self.transform(&nonce, &ad_frag, &chunk) {
-            self.err = Some(error);
+            self.err = Some(StreamError::Authentication(error));
             return;
         }
         self.counter = self.counter.wrapping_add(1);
@@ -62,14 +79,14 @@ pub(super) fn step(&mut self) {
     }
 
 /// Reads from the source until `pending` holds inChunk+1 bytes (to know the chunk is not the last one) or it ended.
-    fn fill(&mut self, in_chunk: usize) -> std::result::Result<(), SioError> {
+    fn fill(&mut self, in_chunk: usize) -> io::Result<()> {
         while self.pending.len() <= in_chunk && !self.src_done {
             let mut temporary = vec![0u8; in_chunk + 1 - self.pending.len()];
             match self.src.read(&mut temporary) {
                 Ok(0) => self.src_done = true,
                 Ok(n) => self.pending.extend_from_slice(&temporary[..n]),
-                // surface IO errors as authenticity errors would hide them; keep the message.
-                Err(_) => return Err(SioError("sio: read error")),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
             }
         }
         Ok(())
@@ -106,8 +123,8 @@ impl<R: Read> Read for StreamReader<R> {
             if !self.out.is_empty() {
                 return Ok(self.copy_out(destination));
             }
-            if let Some(error) = self.err {
-                return Err(io_err(error));
+            if let Some(error) = &self.err {
+                return Err(error.to_io_error());
             }
             if self.finished {
                 return Ok(0);
@@ -116,3 +133,7 @@ impl<R: Read> Read for StreamReader<R> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "stream_reader_io_tests.rs"]
+mod io_tests;

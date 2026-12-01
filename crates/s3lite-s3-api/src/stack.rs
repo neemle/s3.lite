@@ -21,7 +21,8 @@ use tower::{service_fn, ServiceBuilder};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 
-pub(crate) type Stack = BoxCloneSyncService<Request, Response, Infallible>;
+/// The Tower service that dispatches HTTP requests to S3 handlers.
+pub type Stack = BoxCloneSyncService<Request, Response, Infallible>;
 
 pub(crate) fn build(state: &'static AppState, service: S3Service) -> Stack {
     let endpoint = service_fn(move |req: Request| {

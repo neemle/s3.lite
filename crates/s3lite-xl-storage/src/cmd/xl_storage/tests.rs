@@ -25,13 +25,12 @@ use crate::cmd::xl_storage::DirectWrite;
 use s3lite_ports::ports::storage::{RenameMove, StoragePath};
 use super::super::*;
 use crate::prelude::Error;
+use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::{new_file_info, ObjectPartInfo, RenameDataResp, XlMetaV2};
 use std::sync::Arc;
 use super::*;
-
-mod on_disk;
 
 fn errno(code: i32) -> Error {
     std::io::Error::from_raw_os_error(code).into()
@@ -43,28 +42,11 @@ fn is(err: &Error, want: StorageError) -> bool {
 
 #[test]
 fn reading_the_drive_format_reports_a_permission_error_as_disk_access_denied() {
-    let drive = crate::it_tests::common::open_drive("format-read-denied");
+    let drive = unopened_drive();
 
-    let error = drive.xl.format_file_err(errno(libc::EACCES));
+    let error = drive.format_file_err(errno(libc::EACCES));
 
     assert!(is(&error, StorageError::DiskAccessDenied), "{error:#}");
-}
-
-#[test]
-fn a_directory_in_place_of_format_json_reports_a_corrupted_backend_until_repaired() {
-    use crate::it_tests::common::{format_json, open_drive};
-
-    let drive = open_drive("format-read-directory");
-    let path = drive.path(".minio.sys/format.json");
-    std::fs::create_dir(&path).unwrap();
-    assert!(drive.xl.check_format_json().unwrap().is_dir());
-
-    let error = drive.xl.get_disk_id().unwrap_err();
-
-    assert!(is(&error, StorageError::CorruptedBackend), "{error:#}");
-    std::fs::remove_dir(&path).unwrap();
-    std::fs::write(&path, format_json("disk-a", &[&["disk-a", "disk-b"]], "SIPMOD+PARITY")).unwrap();
-    assert_eq!(drive.xl.get_disk_id().unwrap(), "disk-a");
 }
 
 /// The errno an error carries, for the errors that pass through unchanged.
@@ -559,17 +541,34 @@ impl XlStorageHost for PlainHost {
     }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_direct_io_probe_is_skipped_on_the_file_system_that_is_known_to_support_it() {
-    let directory = std::env::temp_dir().join(format!("s3lite-xl-xfs-{}", std::process::id()));
+fn unopened_drive() -> XlStorage {
     let host = Arc::new(PlainHost { bus: s3lite_kernel::domain::kernel::pubsub::new(8), os: OsMetrics::default() });
-    let endpoint = new_endpoint(directory.to_str().unwrap()).unwrap();
-    let storage = new_xl_storage(endpoint, false, host, SysDirs::new(".minio.sys").unwrap()).unwrap();
-    let writable_checks = || std::fs::read_dir(directory.join(".minio.sys/tmp/.trash")).unwrap().count();
-    let before = writable_checks();
+    let endpoint = new_endpoint("/drive").unwrap();
+    format_xl::new_xl_storage_unset(&endpoint, host, SysDirs::new(".minio.sys").unwrap(), Ctx::background().child())
+}
+
+#[test]
+fn the_direct_io_probe_is_skipped_on_the_file_system_that_is_known_to_support_it() {
+    let storage = unopened_drive();
+
     storage.check_o_direct_disk_support("XFS").unwrap();
-    assert_eq!(writable_checks(), before, "no probe file was written");
-    let _ = std::fs::remove_dir_all(&directory);
+    assert!(storage.host.os_metrics().report().life_time_ops.is_none(), "the probe issued no OS calls");
+}
+
+#[tokio::test]
+async fn trash_cleanup_can_stop_while_the_drive_has_no_pending_purges() {
+    let storage = unopened_drive();
+    let shutdown = storage.immediate_purge_cancel.clone();
+    let cleanup = storage.cleanup_trash_immediate_callers(&shutdown);
+    let cancel = async {
+        tokio::task::yield_now().await;
+        shutdown.cancel();
+    };
+
+    tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        tokio::join!(cleanup, cancel);
+    }).await.unwrap();
+    assert!(storage.immediate_purge.is_closed());
 }
 
 #[test]

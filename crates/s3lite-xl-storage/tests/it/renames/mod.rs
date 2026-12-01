@@ -4,3 +4,4 @@
 mod object_data;
 mod deleting_missing;
 
+mod metadata;
