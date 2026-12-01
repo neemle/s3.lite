@@ -51,7 +51,7 @@ pub(crate) fn get_notify_my_sql(mysql_kvs: &HashMap<String, KVS>) -> Result<Hash
 
 fn mysql_args_from(target_env: &TargetEnv) -> Result<target::MySQLArgs> {
     let queue_limit: u64 = target_env.parse(target::ENV_MY_SQL_QUEUE_LIMIT, target::MY_SQL_QUEUE_LIMIT)?;
-    let max_open_connections: i64 = target_env.parse(target::ENV_MY_SQL_MAX_OPEN_CONNECTIONS, target::MY_SQL_MAX_OPEN_CONNECTIONS)?;
+    let max_open_connections = target_env.parse(target::ENV_MY_SQL_MAX_OPEN_CONNECTIONS, target::MY_SQL_MAX_OPEN_CONNECTIONS)?;
     let mysql_args = target::MySQLArgs {
         enable: true,
         format: target_env.get(target::ENV_MY_SQL_FORMAT, target::MY_SQL_FORMAT),
@@ -59,7 +59,7 @@ fn mysql_args_from(target_env: &TargetEnv) -> Result<target::MySQLArgs> {
         table: target_env.get(target::ENV_MY_SQL_TABLE, target::MY_SQL_TABLE),
         queue_dir: target_env.get(target::ENV_MY_SQL_QUEUE_DIR, target::MY_SQL_QUEUE_DIR),
         queue_limit: queue_limit,
-        max_open_connections: max_open_connections as _,
+        max_open_connections,
         ..Default::default()
     };
     mysql_args.ensure_valid()?;
@@ -155,7 +155,7 @@ fn parse_queue_limit(target_env: &TargetEnv<'_>, env_name: &str, key: &str) -> R
 
 fn psql_args_from(target_env: &TargetEnv) -> Result<target::PostgreSQLArgs> {
     let queue_limit = parse_queue_limit(target_env, target::ENV_POSTGRES_QUEUE_LIMIT, target::POSTGRES_QUEUE_LIMIT)?;
-    let max_open_connections: i64 = target_env.parse(target::ENV_POSTGRES_MAX_OPEN_CONNECTIONS, target::POSTGRES_MAX_OPEN_CONNECTIONS)?;
+    let max_open_connections = target_env.parse(target::ENV_POSTGRES_MAX_OPEN_CONNECTIONS, target::POSTGRES_MAX_OPEN_CONNECTIONS)?;
     let psql_args = target::PostgreSQLArgs {
         enable: true,
         format: target_env.get(target::ENV_POSTGRES_FORMAT, target::POSTGRES_FORMAT),
@@ -163,7 +163,7 @@ fn psql_args_from(target_env: &TargetEnv) -> Result<target::PostgreSQLArgs> {
         table: target_env.get(target::ENV_POSTGRES_TABLE, target::POSTGRES_TABLE),
         queue_dir: target_env.get(target::ENV_POSTGRES_QUEUE_DIR, target::POSTGRES_QUEUE_DIR),
         queue_limit,
-        max_open_connections: max_open_connections as _,
+        max_open_connections,
         ..Default::default()
     };
     psql_args.ensure_valid()?;
