@@ -1,84 +1,37 @@
-//! Unit tests of the network client (the dial URL, the TLS dial and the BER packets of a search).
+//! LDAP dialing, TLS, bind and paging through a loopback connection.
 
-use crate::pkg::go_ldap::constants_scope::APPLICATION_BIND_REQUEST;
-use crate::pkg::go_ldap::constants_scope::APPLICATION_BIND_RESPONSE;
-use crate::pkg::go_ldap::constants_scope::APPLICATION_EXTENDED_REQUEST;
-use crate::pkg::go_ldap::constants_application::APPLICATION_EXTENDED_RESPONSE;
-use crate::pkg::go_ldap::constants_scope::APPLICATION_SEARCH_REQUEST;
-use crate::pkg::go_ldap::constants_scope::APPLICATION_SEARCH_RESULT_DONE;
-use crate::pkg::go_ldap::constants_scope::APPLICATION_SEARCH_RESULT_ENTRY;
-use crate::pkg::go_ldap::constants_scope::START_TLSOID;
-use crate::pkg::go_ldap::constants_application::TAG_ENUMERATED;
-use crate::pkg::go_ldap::constants_application::TAG_INTEGER;
-use crate::pkg::go_ldap::constants_application::TAG_OCTET_STRING;
-use crate::pkg::go_ldap::constants_application::TAG_SEQUENCE;
-use crate::pkg::go_ldap::decode_enc::concat;
-use crate::pkg::go_ldap::decode_enc::decode_elem;
-use crate::pkg::go_ldap::decode_enc::enc_int;
-use crate::pkg::go_ldap::decode_enc::enc_octets;
-use crate::pkg::go_ldap::tls_dial::take_plain;
-use crate::pkg::go_ldap::tls_dial::tls_wrap;
-use crate::pkg::go_ldap::decode_enc::tlv;
-use super::*;
+use crate::ber::{El, cat as concat, int as enc_int, oct as enc_octets, parse, read_frame, tlv};
+use crate::fake::START_TLS_OID;
+use s3lite_ldap::pkg::go_ldap::{
+    CONTROL_TYPE_PAGING, Conn, DialOpt, ERROR_EMPTY_PASSWORD, LDAP_RESULT_CONNECT_ERROR,
+    LDAP_RESULT_INVALID_CREDENTIALS, SCOPE_WHOLE_SUBTREE, SearchRequest, dial_url, get_ldap_error,
+    is_error_with_code,
+};
 use std::sync::Arc;
 use std::time::Duration;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use rustls::pki_types::ServerName;
-use crate::pkg::go_ldap::tls_dial::{connect_any, split_url};
-use s3lite_testkit::ldap_server::tls::{roots as root_store, server_config as server_tls_config};
+use s3lite_testkit::ldap_server::tls::{client_config, roots as root_store, server_config as server_tls_config};
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|x| format!("{:02x}", x)).collect()
-}
-
-#[test]
-fn filter_compile() {
-    // (cn=foo) -> equalityMatch(cn, foo)
-    assert_eq!(hex(&compile_filter("(cn=foo)").unwrap()), "a3090402636e0403666f6f");
-    // (uid=*) -> present
-    assert_eq!(hex(&compile_filter("(uid=*)").unwrap()), "8703756964");
-    // (&(a=b)(!(c=d)))
-    let f = compile_filter("(&(a=b)(!(c=d)))").unwrap();
-    assert_eq!(f[0], 0xa0);
-    // substrings, extensible, escapes
-    assert_eq!(compile_filter("(cn=a*b*c)").unwrap()[0], 0xa4);
-    assert_eq!(compile_filter("(member:1.2.840.113556.1.4.1941:=cn=x)").unwrap()[0], 0xa9);
-    assert_eq!(hex(&compile_filter("(a=\\28x\\29)").unwrap()), "a3080401610403287829");
-    assert!(compile_filter("cn=foo").is_err());
-    assert!(compile_filter("(cn=foo").is_err());
-    assert!(compile_filter("(cn=fo\\zz)").is_err());
-}
-
-#[test]
-fn url_split() {
-    assert_eq!(split_url("ldap://h").unwrap(), ("ldap".to_string(), "h".to_string(), 389));
-    assert_eq!(split_url("ldaps://h:1636").unwrap(), ("ldaps".to_string(), "h".to_string(), 1636));
-    assert_eq!(split_url("ldap://[::1]:3890").unwrap().2, 3890);
-    assert!(split_url("http://h").is_err());
-    assert!(split_url("h:389").is_err());
-}
+const APPLICATION_BIND_REQUEST: u8 = 0x60;
+const APPLICATION_BIND_RESPONSE: u8 = 0x61;
+const APPLICATION_SEARCH_REQUEST: u8 = 0x63;
+const APPLICATION_SEARCH_RESULT_ENTRY: u8 = 0x64;
+const APPLICATION_SEARCH_RESULT_DONE: u8 = 0x65;
+const APPLICATION_EXTENDED_REQUEST: u8 = 0x77;
+const APPLICATION_EXTENDED_RESPONSE: u8 = 0x78;
+const TAG_INTEGER: u8 = 0x02;
+const TAG_OCTET_STRING: u8 = 0x04;
+const TAG_ENUMERATED: u8 = 0x0a;
+const TAG_SEQUENCE: u8 = 0x30;
+const TAG_SET: u8 = 0x31;
 
 // Reads one LDAPMessage from the mock-server socket; returns (id, op tag, op contents).
 fn srv_read<S: Read>(stream: &mut S) -> Option<(i32, u8, Vec<u8>)> {
-    let mut header = [0u8; 2];
-    stream.read_exact(&mut header).ok()?;
-    let mut raw = header.to_vec();
-    let len = if header[1] & 0x80 == 0 {
-        header[1] as usize
-    } else {
-        let n = (header[1] & 0x7f) as usize;
-        let mut body = vec![0u8; n];
-        stream.read_exact(&mut body).ok()?;
-        raw.extend_from_slice(&body);
-        body.iter().fold(0usize, |accumulator, x| (accumulator << 8) | *x as usize)
-    };
-    let hl = raw.len();
-    raw.resize(hl + len, 0);
-    stream.read_exact(&mut raw[hl..]).ok()?;
-    let (top, _) = decode_elem(&raw).ok()?;
-    let k = top.children().ok()?;
-    Some((k[0].int().ok()? as i32, k[1].tag, k[1].content.to_vec()))
+    let raw = read_frame(stream).ok()?;
+    let (top, _) = parse(&raw)?;
+    let k = top.kids();
+    Some((k[0].int() as i32, k[1].tag, k[1].content.clone()))
 }
 
 fn srv_msg(id: i32, op: Vec<u8>, ctl: Vec<u8>) -> Vec<u8> {
@@ -91,16 +44,16 @@ fn ldap_result(tag: u8, code: i64, message: &str) -> Vec<u8> {
 
 // serveBind - bind succeeds for cn=admin/secret only.
 fn serve_bind(stream: &mut TcpStream, id: i32, content: &[u8]) {
-    let k = (Elem { tag: APPLICATION_BIND_REQUEST, content }).children().unwrap();
-    let ok = k[1].string() == "cn=admin" && k[2].content == b"secret";
+    let k = El { tag: APPLICATION_BIND_REQUEST, content: content.to_vec() }.kids();
+    let ok = k[1].text() == "cn=admin" && k[2].content == b"secret";
     let response = if ok { ldap_result(APPLICATION_BIND_RESPONSE, 0, "") } else { ldap_result(APPLICATION_BIND_RESPONSE, 49, "bad creds") };
     stream.write_all(&srv_msg(id, response, vec![])).unwrap();
 }
 
 // serveSearch - one entry and the paging cookie of page `page`.
 fn serve_search(stream: &mut TcpStream, id: i32, content: &[u8], page: usize) {
-    let k = (Elem { tag: APPLICATION_SEARCH_REQUEST, content }).children().unwrap();
-    assert_eq!(k[0].string(), "dc=example,dc=org");
+    let k = El { tag: APPLICATION_SEARCH_REQUEST, content: content.to_vec() }.kids();
+    assert_eq!(k[0].text(), "dc=example,dc=org");
     assert_eq!(k[6].tag, 0x87); // (uid=*) presence filter
     let dn = if page == 0 { "uid=a,dc=example,dc=org" } else { "uid=b,dc=example,dc=org" };
     let attribute = tlv(TAG_SEQUENCE, &concat(&[enc_octets(TAG_OCTET_STRING, b"cn"), tlv(TAG_SET, &enc_octets(TAG_OCTET_STRING, b"Name"))]));
@@ -165,7 +118,7 @@ fn serve_binds<S: Read + Write>(stream: &mut S) {
         if tag != APPLICATION_BIND_REQUEST {
             return;
         }
-        let k = (Elem { tag, content: &content }).children().unwrap();
+        let k = El { tag, content }.kids();
         let response = if k[2].content == b"secret" { ldap_result(APPLICATION_BIND_RESPONSE, 0, "") } else { ldap_result(APPLICATION_BIND_RESPONSE, 49, "bad creds") };
         if stream.write_all(&srv_msg(id, response, vec![])).is_err() {
             return;
@@ -182,8 +135,8 @@ fn tls_server(config: Arc<rustls::ServerConfig>, implicit: bool) -> u16 {
         if !implicit {
             let (id, tag, content) = srv_read(&mut tcp).unwrap();
             assert_eq!(tag, APPLICATION_EXTENDED_REQUEST);
-            let k = (Elem { tag, content: &content }).children().unwrap();
-            assert_eq!(k[0].string(), START_TLSOID);
+            let k = El { tag, content }.kids();
+            assert_eq!(k[0].text(), START_TLS_OID);
             tcp.write_all(&srv_msg(id, ldap_result(APPLICATION_EXTENDED_RESPONSE, 0, ""), vec![])).unwrap();
         }
         let mut tls = rustls::StreamOwned::new(rustls::ServerConnection::new(config).unwrap(), tcp);
@@ -233,68 +186,34 @@ fn start_tls_insecure_skip_verify() {
         .with_root_certificates(rustls::RootCertStore::empty())
         .with_no_client_auth();
     connection.start_tls(Arc::new(unused)).unwrap();
-    assert!(connection.is_tls);
     connection.bind("cn=admin", "secret").unwrap();
-    assert!(connection.start_tls(insecure_tls_config()).is_err()); // already encrypted
+    let error = connection.start_tls(client_config()).unwrap_err();
+    assert!(error.to_string().contains("ldap: already encrypted"), "{error}");
 }
 
 #[test]
 fn connect_any_reports_the_last_failure() {
-    let error = connect_any(&[], None).unwrap_err();
-    assert_eq!(get_ldap_error(&error).unwrap().result_code, LDAP_RESULT_CONNECT_ERROR);
-    assert_eq!(get_ldap_error(&error).unwrap().err.as_deref(), Some("no address resolved"));
     let dead = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap(); // the listener is gone
-    let error = connect_any(&[dead], Some(Duration::from_secs(2))).unwrap_err();
+    let timeout = DialOpt::Timeout(Duration::from_secs(2));
+    let error = dial_url(&format!("ldap://{dead}"), vec![timeout.clone()]).unwrap_err();
     assert!(is_error_with_code(&error, LDAP_RESULT_CONNECT_ERROR), "{}", error);
     let live = TcpListener::bind("127.0.0.1:0").unwrap();
     let ok = live.local_addr().unwrap();
-    assert!(connect_any(&[dead, ok], None).is_ok(), "the next address is tried");
-    assert!(connect_any(&[ok], Some(Duration::from_secs(2))).unwrap().nodelay().unwrap(), "TCP_NODELAY is set");
+    assert!(dial_url(&format!("ldap://localhost:{}", ok.port()), vec![timeout]).is_ok());
 }
 
 #[test]
 fn take_plain_only_accepts_a_plain_stream() {
-    assert_eq!(get_ldap_error(&take_plain(None).unwrap_err()).unwrap().err.as_deref(), Some("ldap: connection closed"));
+    let closed = Conn::default().start_tls(client_config()).unwrap_err();
+    assert_eq!(get_ldap_error(&closed).unwrap().err.as_deref(), Some("ldap: connection closed"));
+    let options = || vec![DialOpt::InsecureSkipVerify(true), DialOpt::Timeout(Duration::from_secs(5))];
     let port = tls_server(server_tls_config(), true);
-    let mut connection = dial_url(&format!("ldaps://127.0.0.1:{}", port), vec![DialOpt::InsecureSkipVerify(true), DialOpt::Timeout(Duration::from_secs(5))]).unwrap();
-    assert_eq!(get_ldap_error(&take_plain(connection.stream.take()).unwrap_err()).unwrap().err.as_deref(), Some("ldap: already encrypted"));
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let tcp = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    assert!(take_plain(Some(ConnStream::Plain(tcp))).is_ok());
-}
+    let mut connection = dial_url(&format!("ldaps://127.0.0.1:{port}"), options()).unwrap();
+    let error = connection.start_tls(client_config()).unwrap_err();
+    assert_eq!(get_ldap_error(&error).unwrap().err.as_deref(), Some("ldap: already encrypted"));
 
-#[test]
-fn tls_wrap_rejects_names_that_are_no_server_names() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let config = Arc::new(
-        rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(root_store())
-            .with_no_client_auth(),
-    );
-    let tcp = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let error = tls_wrap(tcp, "not a name", config).err().unwrap();
-    assert!(error.to_string().contains("ldap: invalid TLS server name \"not a name\""), "{}", error);
-    // rustls takes a root-dotted name as it is; the TLS name check then runs against the dotted spelling
-    assert!(ServerName::try_from("localhost.".to_string()).is_ok());
-    assert!(ServerName::try_from("localhost".to_string()).is_ok());
-}
-
-#[test]
-fn message_ids_wrap_before_they_overflow() {
-    let mut connection = Conn::default();
-    assert_eq!(connection.next_id(), 1);
-    connection.msg_id = i32::MAX - 2;
-    assert_eq!(connection.next_id(), i32::MAX - 1);
-    assert_eq!(connection.next_id(), 1, "back to the start, never zero or negative");
-    assert_eq!(connection.next_id(), 2);
-}
-
-#[test]
-fn ldap_results_display_code_and_message() {
-    let result = LDAPResult { code: 49, matched_dn: "dc=x".into(), message: "bad".into(), referrals: vec![] };
-    assert_eq!(result.to_string(), "LDAP Result Code 49 \"Invalid Credentials\": bad");
-    let result = LDAPResult { code: 999, matched_dn: String::new(), message: String::new(), referrals: vec![] };
-    assert_eq!(result.to_string(), "LDAP Result Code 999 \"\": ");
+    let port = tls_server(server_tls_config(), false);
+    let mut connection = dial_url(&format!("ldap://127.0.0.1:{port}"), options()).unwrap();
+    connection.set_timeout(Duration::from_secs(5));
+    connection.start_tls(client_config()).unwrap();
 }

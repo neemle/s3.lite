@@ -12,9 +12,6 @@ pub(crate) const TAG_ENUMERATED: u8 = 0x0a;
 
 pub(crate) const TAG_SEQUENCE: u8 = 0x30;
 
-#[cfg(test)]
-pub(super) const TAG_SET: u8 = 0x31;
-
 pub(super) const FILTER_AND: u8 = 0;
 
 pub(super) const FILTER_OR: u8 = 1;

@@ -187,8 +187,12 @@ pub(crate) fn tls_wrap(tcp: TcpStream, host: &str, config: Arc<rustls::ClientCon
     tls_wrap_with_timeout(tcp, host, config, None)
 }
 
+pub(super) fn tls_server_name(host: &str) -> Result<ServerName<'static>> {
+    ServerName::try_from(host.to_string()).map_err(|error| new_error(ERROR_NETWORK, format!("ldap: invalid TLS server name {:?}: {}", host, error)))
+}
+
 fn tls_wrap_with_timeout(tcp: TcpStream, host: &str, config: Arc<rustls::ClientConfig>, timeout: Option<Duration>) -> Result<ConnStream> {
-    let name = ServerName::try_from(host.to_string()).map_err(|error| new_error(ERROR_NETWORK, format!("ldap: invalid TLS server name {:?}: {}", host, error)))?;
+    let name = tls_server_name(host)?;
     let connection = rustls::ClientConnection::new(config, name).expect("a client configuration of this crate accepts a valid server name");
     let mut stream = rustls::StreamOwned::new(connection, tcp);
     handshake_with_timeout(

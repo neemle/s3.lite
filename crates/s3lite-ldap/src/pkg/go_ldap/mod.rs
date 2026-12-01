@@ -5,7 +5,7 @@
 #![warn(unused_must_use)]
 
 #[cfg(test)]
-mod dial_url_tests;
+mod dial_tests;
 #[cfg(test)]
 mod ber_tests;
 
@@ -53,8 +53,6 @@ pub use error_fold::{
 pub(super) use error_fold::trim_dn_padding;
 pub use tls_dial::{dial, dial_tls, dial_url, parse_dn};
 pub(crate) use tls_dial::tls_config_with_roots;
-#[cfg(test)]
-pub(crate) use tls_dial::insecure_tls_config;
 pub use decode_enc::compile_filter;
 pub use error::Error;
 pub use attribute_type_and_value::AttributeTypeAndValue;
@@ -69,10 +67,6 @@ pub use search_result::SearchResult;
 pub use dial_opt::DialOpt;
 pub use conn::Conn;
 
-#[cfg(test)]
-use constants_application::{TAG_SET};
-#[cfg(test)]
-use conn_stream::ConnStream;
 #[cfg(test)]
 use ldap_result::LDAPResult;
 use elem::{Elem};
