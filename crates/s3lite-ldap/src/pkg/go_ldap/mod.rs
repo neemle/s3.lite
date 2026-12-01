@@ -69,6 +69,4 @@ pub use search_result::SearchResult;
 pub use dial_opt::DialOpt;
 pub use conn::Conn;
 
-#[cfg(test)]
-use ldap_result::LDAPResult;
 use elem::{Elem};

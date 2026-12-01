@@ -1,5 +1,5 @@
 use super::tls_dial::{connect_any, split_url, tls_server_name};
-use super::{Conn, LDAP_RESULT_CONNECT_ERROR, LDAPResult, compile_filter, get_ldap_error};
+use super::{Conn, Error, LDAP_RESULT_CONNECT_ERROR, compile_filter, get_ldap_error};
 use s3lite_testkit::ldap_server::ber::hex;
 
 #[test]
@@ -65,9 +65,9 @@ fn message_ids_wrap_before_they_overflow() {
 }
 
 #[test]
-fn ldap_results_display_code_and_message() {
-    let result = LDAPResult { code: 49, matched_dn: "dc=x".into(), message: "bad".into(), referrals: vec![] };
-    assert_eq!(result.to_string(), "LDAP Result Code 49 \"Invalid Credentials\": bad");
-    let result = LDAPResult { code: 999, matched_dn: String::new(), message: String::new(), referrals: vec![] };
-    assert_eq!(result.to_string(), "LDAP Result Code 999 \"\": ");
+fn ldap_errors_display_known_and_unassigned_result_codes() {
+    let error = Error { result_code: 49, matched_dn: "dc=x".into(), err: Some("bad".into()) };
+    assert_eq!(error.to_string(), "LDAP Result Code 49 \"Invalid Credentials\": bad");
+    let error = Error { result_code: 999, ..Default::default() };
+    assert_eq!(error.to_string(), "LDAP Result Code 999 \"\"");
 }
