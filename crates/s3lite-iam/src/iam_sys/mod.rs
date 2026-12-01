@@ -86,3 +86,5 @@ mod account_lookup_tests;
 mod service_account_status_tests;
 #[cfg(test)]
 mod store_outage_tests;
+#[cfg(test)]
+mod read_failure_tests;
