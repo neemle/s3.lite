@@ -53,3 +53,6 @@ impl Token {
         format!("{}.{}", encode_segment(header_json.as_bytes()), encode_segment(&claims_bytes))
     }
 }
+#[cfg(test)]
+#[path = "token_tests.rs"]
+mod token_tests;

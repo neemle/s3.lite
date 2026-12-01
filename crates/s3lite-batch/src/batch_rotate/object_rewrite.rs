@@ -217,3 +217,7 @@ pub async fn copy_over(&self, plan: RewritePlan) -> Result<()> {
         pools.copy_in_pool(pool, bucket, &name, plan.object, source_opts, plan.destination).await
     }
 }
+
+#[cfg(test)]
+#[path = "object_rewrite_tests.rs"]
+mod object_rewrite_tests;

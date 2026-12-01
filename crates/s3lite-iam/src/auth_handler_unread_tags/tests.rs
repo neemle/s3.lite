@@ -1,6 +1,7 @@
 use super::*;
 use super::tag_demands::TagDemands;
 use crate::pkg::policy;
+use crate::substitute_condition_variables;
 use std::collections::{HashMap, HashSet};
 
 #[test]
@@ -148,4 +149,56 @@ async fn unread_tag_mappings_answer_a_group_lookup_without_touching_storage() {
 
     assert!(s3lite_errkit::has(&error, &crate::IamError::NoSuchGroup));
     assert!(groups.is_empty());
+}
+
+// An Allow statement whose tag test is written so that the operand list is
+// supplied by the test: the opening of a document and its closing braces.
+const ALLOW_ON_LOCATION: &str = r#"{"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*","Condition":{"StringEquals":{"s3:ExistingObjectTag/location":"#;
+const ALLOW_ON_TWO_TAGS: &str = r#"{"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*","Condition":{"StringEquals":{"s3:ExistingObjectTag/location":"audit","s3:ExistingObjectTag/"#;
+const CLOSE: &str = r#"}}}]}"#;
+// The search guesses tag values from the condition operands, so it is bounded:
+// the authorization step will not try more than MAX_EXISTING_TAG_CANDIDATES of them.
+#[test]
+fn the_search_for_existing_tag_values_stops_at_the_candidate_limit() {
+    let operands: Vec<String> = (0..MAX_EXISTING_TAG_CANDIDATES).map(|index| format!("site-{index}")).collect();
+    let document = String::from(ALLOW_ON_LOCATION) + &serde_json::to_string(&operands).unwrap() + CLOSE;
+    let definition = policy::Policy::unmarshal_json(document.as_bytes()).unwrap();
+
+    let candidates = existing_object_tags_candidates_for(policy::ALLOW, &definition.statements[0].conditions, &HashMap::new());
+
+    assert_eq!(candidates.len(), MAX_EXISTING_TAG_CANDIDATES, "the search stops at the limit instead of trying every operand");
+    let guessed: HashSet<String> = candidates.iter().map(|tags| tags["location"].clone()).collect();
+    assert_eq!(guessed.len(), candidates.len(), "every candidate guesses a different value");
+    assert!(candidates.iter().all(|tags| tags.len() == 1), "one candidate carries exactly one tag");
+}
+
+#[test]
+fn an_allow_on_a_tag_the_store_cannot_hold_asks_for_no_candidates_at_all() {
+    let unrepresentable = "x".repeat(129);
+    let document = String::from(ALLOW_ON_TWO_TAGS) + &unrepresentable + "\":\"audit\"" + CLOSE;
+    let definition = policy::Policy::unmarshal_json(document.as_bytes()).unwrap();
+
+    let candidates = existing_object_tags_candidates_for(policy::ALLOW, &definition.statements[0].conditions, &HashMap::new());
+
+    assert!(candidates.is_empty(), "a key no tag can carry makes the whole statement unsatisfiable, so nothing is guessed");
+}
+
+// A policy variable is resolved only when the request really carries a value:
+// an empty list or an empty first value must leave the text as written.
+#[test]
+fn a_policy_variable_is_resolved_only_from_a_non_empty_first_value() {
+    let key = &policy::condition::COMMON_KEYS[0];
+    let template = format!("prefix-{}", key.var_name());
+
+    let filled = HashMap::from([(key.name().to_string(), vec!["daily".to_string()])]);
+    assert_eq!(substitute_condition_variables(&template, &filled), "prefix-daily");
+
+    let no_values = HashMap::from([(key.name().to_string(), Vec::new())]);
+    assert_eq!(substitute_condition_variables(&template, &no_values), template.as_str(), "a key with no value at all substitutes nothing");
+
+    let empty_value = HashMap::from([(key.name().to_string(), vec![String::new()])]);
+    assert_eq!(substitute_condition_variables(&template, &empty_value), template.as_str(), "an empty first value is not a value to substitute");
+
+    let unrelated = HashMap::from([("s3:ExistingObjectTag/location".to_string(), vec!["daily".to_string()])]);
+    assert_eq!(substitute_condition_variables(&template, &unrelated), template.as_str(), "a value under another key never resolves this one");
 }

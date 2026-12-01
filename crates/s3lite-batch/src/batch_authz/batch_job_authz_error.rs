@@ -22,3 +22,6 @@ pub fn error(&self) -> String {
         self.reason.clone()
     }
 }
+#[cfg(test)]
+#[path = "batch_job_authz_error_tests.rs"]
+mod batch_job_authz_error_tests;

@@ -243,3 +243,24 @@ async fn object_backed_startup_schedules_refreshes_until_the_application_stops()
     tokio::time::sleep(Duration::from_secs(30)).await;
     assert_eq!(IamRefreshStatistics::total_refresh_successes(&*iam), completed);
 }
+
+#[test]
+fn a_directory_backed_deployment_attaches_its_store_in_directory_mode() {
+    let iam = startup_iam();
+    iam.ldap_config.write().ldap.enabled = true;
+
+    iam.init_store(Arc::new(MemoryObjects::default()), None);
+
+    assert_eq!(*iam.users_sys_type.read(), LDAP_USERS_SYS_TYPE, "the store must speak the directory protocol");
+    assert!(iam.initialized());
+}
+
+#[test]
+fn a_builtin_directory_deployment_keeps_its_store_in_builtin_mode() {
+    let iam = startup_iam();
+
+    iam.init_store(Arc::new(MemoryObjects::default()), None);
+
+    assert_eq!(*iam.users_sys_type.read(), SRV_USERS_SYS_TYPE, "no directory means the built-in accounts");
+    assert!(iam.initialized());
+}

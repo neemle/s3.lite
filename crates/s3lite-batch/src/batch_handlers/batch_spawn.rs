@@ -139,3 +139,7 @@ pub fn lookup_style(text: &str) -> s3c::BucketLookupType {
         _ => s3c::BUCKET_LOOKUP_AUTO,
     }
 }
+
+#[cfg(test)]
+#[path = "batch_spawn_tests.rs"]
+mod batch_spawn_tests;

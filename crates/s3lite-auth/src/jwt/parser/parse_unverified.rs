@@ -19,3 +19,6 @@ pub fn parse_unverified_map_claims(
     claims.map_claims = serde_json::from_slice::<jwtgo::MapClaims>(payload).map_err(malformed_token)?;
     find_signer(&alg)
 }
+#[cfg(test)]
+#[path = "parse_unverified_tests.rs"]
+mod parse_unverified_tests;

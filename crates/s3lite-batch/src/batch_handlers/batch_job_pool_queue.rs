@@ -79,3 +79,7 @@ pub fn canceler(&self, job_id: &str, cancel: bool) -> Result<()> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_pool_queue_tests.rs"]
+mod batch_job_pool_queue_tests;

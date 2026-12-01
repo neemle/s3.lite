@@ -27,3 +27,6 @@ impl BatchJobMetric {
         _BATCH_JOB_METRIC_NAME[_BATCH_JOB_METRIC_INDEX[index as usize] as usize.._BATCH_JOB_METRIC_INDEX[index as usize + 1] as usize].to_string()
     }
 }
+#[cfg(test)]
+#[path = "batchjobmetric_string_tests.rs"]
+mod batchjobmetric_string_tests;

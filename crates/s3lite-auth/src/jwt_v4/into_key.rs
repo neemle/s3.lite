@@ -67,3 +67,6 @@ impl IntoKey for Box<dyn Any + Send + Sync> {
         self
     }
 }
+#[cfg(test)]
+#[path = "into_key_tests.rs"]
+mod into_key_tests;

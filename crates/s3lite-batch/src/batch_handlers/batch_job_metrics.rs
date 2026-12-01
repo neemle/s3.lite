@@ -105,3 +105,6 @@ pub fn trace(&self, app: &'static AppState, metric: BatchJobMetric, job: &str, a
         Box::new(move |object: &dyn ObjTraceInfoer, error: Option<&Error>| trace.publish(app, object, error))
     }
 }
+#[cfg(test)]
+#[path = "batch_job_metrics_tests.rs"]
+mod batch_job_metrics_tests;

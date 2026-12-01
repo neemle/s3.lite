@@ -20,7 +20,7 @@ pub struct Parser {
 impl Parser {
 /// ParseWithClaims parses, validates, and verifies like Parse, but supplies a default object
     /// implementing the Claims interface. The claims are decoded into `claims`.
-    pub fn parse_with_claims<C: Claims + ?Sized, K: Any, F: Fn(&Token) -> Result<K>>(
+    pub fn parse_with_claims<C: Claims, K: Any, F: Fn(&Token) -> Result<K>>(
         &self,
         token_string: &str,
         claims: &mut C,
@@ -31,7 +31,7 @@ impl Parser {
         let key = lookup_key(&token, key_func)?;
 
         // Validate Claims
-        let mut v_err_out = validate_claims(claims);
+        let mut v_err_out = validate_claims(&*claims);
 
         // Perform validation
         token.signature = parts[2].clone();
@@ -102,3 +102,9 @@ impl Parser {
         Ok((token, parts))
     }
 }
+#[cfg(test)]
+#[path = "parser_tests.rs"]
+mod parser_tests;
+#[cfg(test)]
+#[path = "shared_tests.rs"]
+pub(crate) mod shared_tests;

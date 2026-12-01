@@ -10,7 +10,7 @@ use crate::pkg::policy;
 // batchJobPrincipal is a submitter resolved against current IAM state.
 #[derive(Clone, Default)]
 pub struct BatchJobPrincipal {
-    pub ctx: Option<Ctx>,
+    pub ctx: Ctx,
     // What the evaluation reads (IAM, configuration); set by the submitter that resolves the principal.
     pub auth: Option<AuthCtx<'static>>,
     pub typ: String,
@@ -41,3 +41,6 @@ pub fn batch_session_policy(principal: &BatchJobPrincipal) -> Result<Option<poli
     };
     Ok(Some(policy::parse_config(&mut std::io::Cursor::new(text.as_bytes()))?))
 }
+#[cfg(test)]
+#[path = "batch_principal_tests.rs"]
+mod batch_principal_tests;

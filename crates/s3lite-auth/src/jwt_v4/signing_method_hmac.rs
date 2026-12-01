@@ -54,3 +54,6 @@ impl SigningMethod for SigningMethodHMAC {
         Arc::new(self.clone())
     }
 }
+#[cfg(test)]
+#[path = "signing_method_hmac_tests.rs"]
+mod signing_method_hmac_tests;

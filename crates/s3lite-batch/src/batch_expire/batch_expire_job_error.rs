@@ -22,3 +22,6 @@ impl std::fmt::Display for BatchExpireJobError {
 }
 
 impl std::error::Error for BatchExpireJobError {}
+#[cfg(test)]
+#[path = "batch_expire_job_error_tests.rs"]
+mod batch_expire_job_error_tests;
