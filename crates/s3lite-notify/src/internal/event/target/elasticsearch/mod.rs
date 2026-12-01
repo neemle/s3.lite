@@ -9,6 +9,10 @@ mod elasticsearch_args;
 mod elasticsearch_target;
 mod es_client_v7;
 
+#[cfg(all(test, feature = "elasticsearch"))]
+#[path = "elasticsearch_delivery_tests.rs"]
+mod delivery_tests;
+
 pub(crate) use ctx::Ctx;
 #[cfg(feature = "elasticsearch")]
 pub use es_document::new_elasticsearch_target;

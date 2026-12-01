@@ -62,6 +62,36 @@ fn an_unconfigured_legacy_amqp_target_has_no_endpoint() {
 }
 
 #[test]
+fn the_legacy_amqp_object_omits_default_guest_credentials_and_port() {
+    let mut legacy = serde_json::to_value(AMQPArgs::default()).unwrap();
+    legacy["enable"] = serde_json::Value::Bool(true);
+    legacy["url"] = serde_json::json!({
+        "Scheme": "amqp",
+        "Host": "queue.example",
+        "Port": 5672,
+        "Username": "guest",
+        "Password": "guest",
+        "Vhost": "/",
+    });
+
+    let configuration = serde_json::from_value::<AMQPArgs>(legacy).unwrap();
+
+    assert_eq!(configuration.url, "amqp://queue.example/");
+    configuration.ensure_valid().unwrap();
+}
+
+#[test]
+fn the_legacy_amqp_string_form_preserves_the_endpoint() {
+    let mut legacy = serde_json::to_value(AMQPArgs::default()).unwrap();
+    legacy["enable"] = serde_json::Value::Bool(true);
+    legacy["url"] = serde_json::json!("amqps://queue.example:5673/events");
+
+    let configuration = serde_json::from_value::<AMQPArgs>(legacy).unwrap();
+    assert_eq!(configuration.url, "amqps://queue.example:5673/events");
+    configuration.ensure_valid().unwrap();
+}
+
+#[test]
 fn an_invalid_amqp_endpoint_never_reaches_the_connector() {
     let attempts = RefCell::new(Vec::new());
     let result = dial_amqp_with("amqp://[2001:db8::9", |address| {

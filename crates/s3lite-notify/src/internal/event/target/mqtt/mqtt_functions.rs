@@ -15,6 +15,10 @@ use super::mqtt_client::MqttSession;
 #[cfg(feature = "mqtt")]
 use tokio_util::sync::CancellationToken;
 
+#[cfg(all(test, feature = "mqtt"))]
+#[path = "mqtt_driver_tests.rs"]
+mod driver_tests;
+
 // The rumqttc options for the broker of the target.
 #[cfg(feature = "mqtt")]
 pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {

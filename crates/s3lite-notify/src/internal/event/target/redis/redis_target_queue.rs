@@ -14,6 +14,10 @@ use crate::internal::event::target::redis::RedisPool;
 #[cfg(feature = "redis")]
 use crate::internal::event::target::redis::RedisTarget;
 
+#[cfg(all(test, feature = "redis"))]
+#[path = "redis_dial_tests.rs"]
+mod tests;
+
 // NewRedisTarget - creates new Redis target.
 #[cfg(feature = "redis")]
 pub fn new_redis_target(id: &str, args: RedisArgs, logger_once: logger::LogOnce) -> Result<Arc<RedisTarget>> {

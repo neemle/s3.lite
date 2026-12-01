@@ -37,6 +37,18 @@ fn nsq_reply_rejects_a_frame_size_smaller_than_the_type_field() {
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
 }
 
+#[test]
+fn nsq_rejects_an_oversized_reply_before_reading_its_frame_type() {
+    let length = u32::try_from(super::MAX_RESPONSE_FRAME + 1).unwrap();
+    let mut reported = Cursor::new(length.to_be_bytes());
+
+    let error = read_reply(&mut reported).unwrap_err();
+
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    assert!(error.to_string().contains("response frame too large"));
+    assert_eq!(reported.position(), 4);
+}
+
 struct Exchange {
     incoming: Cursor<Vec<u8>>,
     outgoing: Vec<u8>,

@@ -24,6 +24,32 @@ fn expect_settings(current: &config::Config, subsystem: &str, settings: &[(&str,
 }
 
 #[test]
+fn migrating_mqtt_serializes_reconnect_intervals_with_go_duration_units() {
+    for (interval, formatted) in [
+        (Duration::ZERO, "0s"),
+        (Duration::from_nanos(125), "125ns"),
+        (Duration::from_nanos(1_024), "1.024\u{00b5}s"),
+        (Duration::from_micros(25_350), "25.35ms"),
+        (Duration::from_millis(1_500), "1.5s"),
+        (Duration::from_secs(125), "2m5s"),
+        (Duration::from_secs(3_605), "1h0m5s"),
+    ] {
+        let mut current = config_for(&[config::NOTIFY_MQTT_SUB_SYS]);
+        let args = target::MQTTArgs {
+            enable: true,
+            broker: parse_url("tcp://mqtt.example:1883").unwrap(),
+            topic: "objects/created".into(),
+            max_reconnect_interval: interval,
+            ..Default::default()
+        };
+
+        set_notify_mqtt(&mut current, NAME, args).unwrap();
+
+        expect_settings(&current, config::NOTIFY_MQTT_SUB_SYS, &[(target::MQTT_RECONNECT_INTERVAL, formatted)]);
+    }
+}
+
+#[test]
 fn migrating_broker_targets_preserves_transport_settings_and_delivery_destinations() {
     let mut current = config_for(&[
         config::NOTIFY_AMQP_SUB_SYS,

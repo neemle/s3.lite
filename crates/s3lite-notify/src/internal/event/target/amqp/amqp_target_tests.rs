@@ -1,5 +1,8 @@
 use super::super::new_amqp_target;
 use super::{AMQPArgs, AMQPTarget, AmqpPublisher, Publication, event, store};
+
+#[path = "amqp_lifecycle_tests.rs"]
+mod lifecycle;
 use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use lapin::options::ExchangeDeclareOptions;
 use lapin::types::{AMQPValue, FieldTable};
@@ -214,10 +217,13 @@ fn amqp_replay_acknowledges_the_disk_queue_only_after_publisher_confirmation() {
 }
 
 #[test]
-fn amqp_rejects_a_relative_path_for_its_disk_queue() {
-    let args = AMQPArgs { queue_dir: "spool/amqp".into(), ..delivery_args(false) };
+fn amqp_requires_an_absolute_path_for_its_disk_queue() {
+    let mut args = AMQPArgs { queue_dir: "spool/amqp".into(), ..delivery_args(false) };
 
     assert_eq!(args.ensure_valid().unwrap_err().to_string(), "queueDir path should be absolute");
+    let directory = QueueDirectory::new();
+    args.queue_dir = directory.path().to_string_lossy().into_owned();
+    args.ensure_valid().unwrap();
 }
 
 #[test]

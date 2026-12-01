@@ -6,6 +6,91 @@ use s3lite_kernel::pkg::{env, envname};
 use std::collections::HashMap;
 use std::time::Duration;
 
+#[tokio::test]
+async fn subsystem_check_validates_saved_settings_only_when_the_destination_is_enabled() {
+    let _guard = env::lock_set_env();
+    let subsystem = config::NOTIFY_KAFKA_SUB_SYS;
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let mut settings = DEFAULT_KAFKA_KVS.clone();
+    settings.set(config::ENABLE, config::ENABLE_OFF);
+    settings.set("brokerss", "kafka.example:9092");
+    let mut cfg = config::Config(HashMap::from([(
+        subsystem.to_string(),
+        HashMap::from([(config::DEFAULT.to_string(), settings)]),
+    )]));
+
+    super::test_sub_sys_notification_targets(&cancel, None, &cfg, subsystem, None).await.unwrap();
+    cfg.get_mut(subsystem).unwrap().insert(
+        config::DEFAULT.to_string(),
+        KVS(vec![super::k_vp("brokerss", "kafka.example:9092")]),
+    );
+    let missing_enable = super::test_sub_sys_notification_targets(&cancel, None, &cfg, subsystem, None).await.unwrap_err();
+    assert!(missing_enable.to_string().contains("ParseBool"));
+    cfg.get_mut(subsystem).unwrap().get_mut(config::DEFAULT).unwrap().set(config::ENABLE, config::ENABLE_ON);
+
+    let error = super::test_sub_sys_notification_targets(&cancel, None, &cfg, subsystem, None).await.unwrap_err();
+    assert!(error.to_string().contains("brokerss"));
+}
+
+#[test]
+fn a_notification_diagnostic_is_recorded_under_its_target_name() {
+    let id = "notification-config-diagnostic-test";
+    let context = s3lite_ctx::Ctx::background();
+    let failure = anyhow::anyhow!("notification destination rejected its settings");
+
+    super::log_once_if(&context, Some(&failure), id, &[]);
+
+    let recorded = crate::internal::logger::LOG_ONCE.id_map.lock().remove(id);
+    assert_eq!(recorded.as_deref(), Some("notification destination rejected its settings"));
+}
+
+#[test]
+fn nats_prefers_the_current_credentials_key_when_a_legacy_key_is_also_present() {
+    let name = "unit-credentials-keys";
+    let _guard = env::lock_set_env();
+    let settings = enabled(&super::super::constants::DEFAULT_NATSKVS, &[
+        (target::NATS_ADDRESS, "queue.example:4222"),
+        (target::NATS_SUBJECT, "events"),
+        (target::NATS_USER_CREDENTIALS, "/etc/nats/current.creds"),
+        (super::LEGACY_NATS_USER_CREDENTIALS_KEY, "/etc/nats/previous.creds"),
+    ]);
+    let entries = HashMap::from([(name.to_string(), settings)]);
+
+    let args = super::get_notify_nats(&entries, None).unwrap();
+
+    assert_eq!(args[name].user_credentials, "/etc/nats/current.creds");
+}
+
+#[test]
+fn amqp_settings_preserve_encoded_vhosts_credentials_and_connection_options() {
+    let _guard = env::lock_set_env();
+    for (endpoint, expected) in [
+        ("amqp://notifier@queue.example", "amqp://notifier@queue.example:5672/"),
+        ("amqp://:example-secret@queue.example", "amqp://:example-secret@queue.example:5672/"),
+        (
+            "amqps://notifier:example%23secret@queue.example/events%2Fwest?heartbeat=15",
+            "amqps://notifier:example%23secret@queue.example:5671/events%2Fwest?heartbeat=15",
+        ),
+    ] {
+        let settings = enabled(&DEFAULT_AMQPKVS, &[(target::AMQP_URL, endpoint)]);
+        let entries = HashMap::from([("unit-amqp-uri".to_string(), settings)]);
+
+        let configured = get_notify_amqp(&entries).unwrap();
+
+        assert_eq!(configured["unit-amqp-uri"].url, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_non_notification_subsystem_has_no_notification_destinations() {
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let cfg = config::Config::default();
+
+    let targets = super::fetch_sub_sys_targets(&cancel, &cfg, config::API_SUB_SYS, None).await.unwrap();
+
+    assert!(targets.is_empty());
+}
+
 #[cfg(all(
     feature = "amqp",
     feature = "elasticsearch",

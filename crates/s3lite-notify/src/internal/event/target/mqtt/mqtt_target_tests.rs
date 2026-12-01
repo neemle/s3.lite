@@ -171,3 +171,24 @@ fn a_timed_out_mqtt_start_releases_its_driver_before_retrying() {
     target.close().unwrap();
     assert!(drivers.lock().unwrap()[1].1.is_cancelled());
 }
+
+#[test]
+fn mqtt_close_wins_over_an_acknowledgement_already_in_the_driver() {
+    let (send_session, started) = std::sync::mpsc::channel();
+    let mut target = target_without_connection();
+    Arc::get_mut(&mut target).unwrap().spawn_driver = Box::new(move |_, session, _| {
+        send_session.send(session).unwrap();
+    });
+    let opening = Arc::clone(&target);
+    let active = std::thread::spawn(move || opening.is_active());
+    let session = started.recv_timeout(std::time::Duration::from_secs(1)).unwrap();
+    target.close().unwrap();
+
+    session.observe(rumqttc::Event::Incoming(rumqttc::Packet::ConnAck(
+        rumqttc::ConnAck::new(rumqttc::ConnectReturnCode::Success, false),
+    )));
+
+    let error = active.join().unwrap().unwrap_err();
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(target.client.lock().unwrap().is_none());
+}

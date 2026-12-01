@@ -3,6 +3,9 @@ use super::super::new_my_sql_target;
 use crate::internal::store;
 use std::sync::Arc;
 
+#[path = "mysql_delivery_tests.rs"]
+mod delivery_tests;
+
 fn target(format: &str) -> Arc<MySQLTarget> {
     let settings = MySQLArgs {
         enable: true,
