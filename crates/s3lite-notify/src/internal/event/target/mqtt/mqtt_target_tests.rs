@@ -1,8 +1,10 @@
 use super::super::{MQTTArgs, new_mqtt_target};
-use super::MQTTTarget;
+use super::{MQTTClient, MQTTTarget, mqtt_options};
 use crate::internal::{event, store};
 use crate::pkg::net::parse_url;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 fn target_without_connection() -> Arc<MQTTTarget> {
     let args = MQTTArgs {
@@ -31,4 +33,51 @@ fn mqtt_connection_check_before_connecting_reports_not_connected() {
     let error = target.check_active().unwrap_err();
 
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}
+
+fn queued_client(capacity: usize) -> (Arc<MQTTTarget>, rumqttc::Connection, Arc<AtomicBool>) {
+    let target = target_without_connection();
+    let (client, connection) = rumqttc::Client::new(mqtt_options(&target.args).unwrap(), capacity);
+    let connected = Arc::new(AtomicBool::new(false));
+    *target.client.lock().unwrap() = Some(Arc::new(MQTTClient {
+        client,
+        connected: connected.clone(),
+    }));
+    (target, connection, connected)
+}
+
+fn created_event() -> event::Event {
+    let mut entry = event::Event {
+        event_name: event::OBJECT_CREATED_PUT,
+        ..Default::default()
+    };
+    entry.s3.bucket.name = "archive".into();
+    entry.s3.object.key = "daily%20report.csv".into();
+    entry
+}
+
+#[test]
+fn mqtt_checks_the_driver_state_and_returns_offline_when_its_request_channel_is_full() {
+    let (target, _connection, connected) = queued_client(1);
+    assert_eq!(
+        target.check_active().unwrap_err().downcast_ref(),
+        Some(&store::StoreError::NotConnected)
+    );
+    connected.store(true, Ordering::SeqCst);
+    target.check_active().unwrap();
+
+    target.send(created_event()).unwrap();
+
+    let error = target.send(created_event()).unwrap_err();
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}
+
+#[test]
+fn mqtt_constructor_supplies_the_session_defaults_and_uses_the_configured_address() {
+    let target = target_without_connection();
+    assert_eq!(target.args.keep_alive, Duration::from_secs(10));
+    assert_eq!(target.args.max_reconnect_interval, Duration::from_mins(10));
+    let options = mqtt_options(&target.args).unwrap();
+    assert_eq!(options.broker_address(), ("mqtt.example".to_string(), 1883));
+    assert_eq!(options.keep_alive(), Duration::from_secs(10));
 }
