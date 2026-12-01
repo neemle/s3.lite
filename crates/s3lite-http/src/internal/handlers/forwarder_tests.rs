@@ -115,27 +115,32 @@ async fn proxy_failures_also_return_bad_gateway_when_no_logger_is_installed() {
 
 #[tokio::test]
 async fn a_buffered_upstream_response_relays_status_headers_and_body() {
+    let expected = b"\0\xffz";
+    let chunks = [Ok::<_, std::io::Error>(Bytes::from_static(&expected[..2])), Ok(Bytes::from_static(&expected[2..]))];
     let upstream = Response::builder()
         .status(StatusCode::PARTIAL_CONTENT)
         .header("Content-Range", "bytes 4-6/7")
-        .body(reqwest::Body::from("xyz"))
+        .header("content-length", expected.len())
+        .body(reqwest::Body::wrap_stream(futures::stream::iter(chunks)))
         .unwrap();
     let forwarder = Forwarder::default();
     let request = forwarded_request();
     let response = forwarder.complete_request(&request, Ok(reqwest::Response::from(upstream))).await;
     assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
     assert_eq!(response.headers()["content-range"], "bytes 4-6/7");
-    assert_eq!(response.body().as_ref(), b"xyz");
+    assert_eq!(response.headers()["content-length"], "3");
+    assert_eq!(response.body().as_ref(), expected);
 }
 
 #[tokio::test]
-async fn a_failed_upstream_body_currently_relays_an_empty_success_pending_owner_review() {
-    let read = std::future::ready(Err::<Bytes, _>(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)));
-    let body = reqwest::Body::wrap_stream(futures::stream::once(read));
+async fn a_failed_upstream_body_returns_the_proxy_error_after_partial_data() {
+    let partial = Bytes::from_static(b"partial xml");
+    let failure = std::io::Error::from(std::io::ErrorKind::UnexpectedEof);
+    let body = reqwest::Body::wrap_stream(futures::stream::iter([Ok(partial), Err(failure)]));
     let upstream = Response::builder().status(StatusCode::OK).header("content-length", 20).body(body).unwrap();
     let request = forwarded_request();
     let response = Forwarder::default().complete_request(&request, Ok(reqwest::Response::from(upstream))).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()["content-length"], "20");
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    assert!(!response.headers().contains_key("content-length"));
     assert!(response.body().is_empty());
 }

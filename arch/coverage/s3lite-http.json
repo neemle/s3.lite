@@ -3,8 +3,8 @@
  "crate": "s3lite-http",
  "gate": 100,
  "lines": {
-  "covered": 2960,
-  "total": 2960,
+  "covered": 2963,
+  "total": 2963,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,8 +15,8 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 3800,
-  "total": 3800,
+  "covered": 3804,
+  "total": 3804,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -28,9 +28,9 @@
  },
  "files": {
   "crates/s3lite-http/src/internal/handlers/forwarder.rs": {
-   "lines": [114, 114],
+   "lines": [117, 117],
    "functions": [21, 21],
-   "regions": [150, 150],
+   "regions": [154, 154],
    "branches": [24, 24]
   },
   "crates/s3lite-http/src/internal/handlers/proxy/constants.rs": {
