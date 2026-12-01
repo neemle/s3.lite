@@ -18,6 +18,10 @@ use crate::internal::config::notify::parse::dyn_target::DynTarget;
 #[path = "broker_config_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "enable_validation_tests.rs"]
+mod enable_validation_tests;
+
 // TODO(port): pkg crate mapping (env / net) assumed at crate::pkg
 
 
@@ -197,10 +201,9 @@ pub fn check_valid_notification_keys_for_sub_sys(sub_sys: &str, tgt: &HashMap<St
             sub_sys_target = sub_sys.to_string() + config::SUB_SYSTEM_SEPARATOR + tname;
         }
         let (value, ok) = kv.lookup(config::ENABLE);
-        if ok
-            && value == config::ENABLE_ON {
-                config::check_valid_keys(&sub_sys_target, kv, valid_kvs, &deprecated_keys)?;
-            }
+        if ok && config::parse_bool(&value).unwrap_or(false) {
+            config::check_valid_keys(&sub_sys_target, kv, valid_kvs, &deprecated_keys)?;
+        }
     }
     Ok(())
 }
