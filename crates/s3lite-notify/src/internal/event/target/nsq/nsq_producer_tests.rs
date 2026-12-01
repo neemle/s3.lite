@@ -1,5 +1,5 @@
 use super::NSQProducer;
-use super::super::nsq_transport::NsqClient;
+use super::super::nsq_transport::{NsqClient, make_producer};
 use std::collections::VecDeque;
 use std::io::{self, Cursor, Read, Write};
 use std::sync::Mutex;
@@ -125,4 +125,13 @@ fn nsq_retries_after_a_refused_connection_or_a_broken_handshake_or_ping() {
 
     producer.ping().unwrap();
     assert_eq!(producer.conn.lock().unwrap().as_ref().unwrap().sent, b"  V2NOP\n");
+}
+
+#[test]
+fn the_nsq_factory_makes_a_producer_that_dials_only_when_the_first_command_is_sent() {
+    let producer = make_producer("127.0.0.1:1");
+
+    let error = producer.publish("events", b"{}").err().unwrap();
+
+    assert!(error.downcast_ref::<io::Error>().is_some(), "expected the deferred dial to fail with a socket error, got {error}");
 }

@@ -1,4 +1,4 @@
-use super::{RedisArgs, dial_redis_with, new_redis_target};
+use super::{RedisArgs, connect_redis, dial_redis_with, new_redis_target};
 use super::super::test_transport::{Exchange, Script};
 use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use crate::pkg::net::parse_host;
@@ -82,4 +82,11 @@ async fn redis_creates_its_queue_and_validates_that_the_directory_can_be_opened(
     let args = RedisArgs { queue_dir: blocker.to_string_lossy().into_owned(), ..args };
     let error = new_redis_target("archive", args, Arc::new(|_, _, _, _| {})).err().unwrap();
     assert!(error.to_string().contains("unable to initialize the queue store of Redis `archive`"));
+}
+
+#[test]
+fn a_refused_redis_dial_reports_the_connection_failure_before_any_authentication() {
+    let error = connect_redis("127.0.0.1:1").err().unwrap();
+
+    assert!(error.is::<::redis::RedisError>(), "expected a redis connection error, got {error}");
 }

@@ -103,3 +103,57 @@ fn an_invalid_amqp_endpoint_never_reaches_the_connector() {
     let error = result.unwrap_err();
     assert!(error.to_string().contains("invalid AMQP endpoint"));
 }
+
+#[test]
+fn a_legacy_amqp_user_with_the_default_password_keeps_the_password_out_of_the_endpoint() {
+    let mut legacy = serde_json::to_value(AMQPArgs::default()).unwrap();
+    legacy["enable"] = serde_json::Value::Bool(true);
+    legacy["url"] = serde_json::json!({
+        "Scheme": "amqp",
+        "Host": "queue.example",
+        "Port": 5672,
+        "Username": "notify",
+        "Password": "guest",
+        "Vhost": "/",
+    });
+
+    let configuration = serde_json::from_value::<AMQPArgs>(legacy).unwrap();
+
+    assert_eq!(configuration.url, "amqp://notify@queue.example/");
+    configuration.ensure_valid().unwrap();
+}
+
+#[test]
+fn a_legacy_amqp_scheme_without_a_known_default_keeps_the_configured_port() {
+    let mut legacy = serde_json::to_value(AMQPArgs::default()).unwrap();
+    legacy["enable"] = serde_json::Value::Bool(true);
+    legacy["url"] = serde_json::json!({
+        "Scheme": "tcp",
+        "Host": "queue.example",
+        "Port": 5672,
+        "Username": "guest",
+        "Password": "guest",
+        "Vhost": "events",
+    });
+
+    let configuration = serde_json::from_value::<AMQPArgs>(legacy).unwrap();
+
+    assert_eq!(configuration.url, "tcp://queue.example:5672/events");
+}
+
+#[test]
+fn a_legacy_amqp_host_the_url_parser_rejects_leaves_the_target_without_an_endpoint() {
+    let mut legacy = serde_json::to_value(AMQPArgs::default()).unwrap();
+    legacy["url"] = serde_json::json!({
+        "Scheme": "amqp",
+        "Host": "queue example",
+        "Port": 5672,
+        "Username": "guest",
+        "Password": "guest",
+        "Vhost": "/",
+    });
+
+    let configuration = serde_json::from_value::<AMQPArgs>(legacy).unwrap();
+
+    assert!(configuration.url.is_empty(), "an unparsable host must not become an endpoint: {}", configuration.url);
+}
