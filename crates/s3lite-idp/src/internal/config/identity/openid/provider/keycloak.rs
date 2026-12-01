@@ -112,3 +112,7 @@ fn push_clean_segment<'a>(segments: &mut Vec<&'a str>, segment: &'a str) {
         name => segments.push(name),
     }
 }
+
+#[cfg(test)]
+#[path = "keycloak_tests.rs"]
+mod tests;

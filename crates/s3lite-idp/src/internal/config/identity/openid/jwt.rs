@@ -14,6 +14,9 @@ use crate::internal::jwt_v4 as jwtgo; // github.com/golang-jwt/jwt/v4
 use crate::internal::pkg::net as xnet; // pkg/net
 use crate::internal::pkg::policy; // pkg/policy
 
+#[cfg(test)]
+mod jwt_tests;
+
 pub struct PublicKeys {
     // *sync.RWMutex + map of kid to public key; shared between clones (Go map semantics)
     pub pk_map: Arc<parking_lot::RwLock<HashMap<String, CryptoPublicKey>>>,

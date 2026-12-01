@@ -12,11 +12,12 @@ const VALID_METHODS: [&str; 12] = [
     "RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "RS3256", "RS3384", "RS3512", "ES3256", "ES3384", "ES3512",
 ];
 
+const TOKEN_FIXTURE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_jwt/tokens.json"));
+
 fn setup() -> Vec<Value> {
     openid::ecdsa_sha3_contrib::init();
     openid::rsa_sha3_contrib::init();
-    let raw = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_jwt/tokens.json")).unwrap();
-    serde_json::from_str(&raw).unwrap()
+    serde_json::from_str(TOKEN_FIXTURE).unwrap()
 }
 
 /// keys of a JWKS document by kid, decoded the way the server does (JWKS.DecodePublicKey, then the jwt key type).

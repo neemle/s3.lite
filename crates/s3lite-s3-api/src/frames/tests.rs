@@ -30,6 +30,22 @@ fn records_split_across_writes() {
 }
 
 #[test]
+fn a_frame_shorter_than_the_prelude_and_trailer_is_not_decoded() {
+    let mut bytes = (15u32).to_be_bytes().to_vec();
+    bytes.extend_from_slice(&[0; 11]);
+    assert_eq!(bytes.len(), 15);
+    assert!(FrameDecoder::default().push(&bytes).is_empty());
+}
+
+#[test]
+fn a_header_length_that_consumes_the_trailer_has_no_payload_slice() {
+    let mut bytes = frame(&[(":message-type", "event"), (":event-type", "End")], b"");
+    let declared_headers_len = u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) + TRAILER as u32;
+    bytes[4..8].copy_from_slice(&declared_headers_len.to_be_bytes());
+    assert!(FrameDecoder::default().push(&bytes).is_empty());
+}
+
+#[test]
 fn stats_and_error() {
     let xml = b"<Stats><BytesScanned>7</BytesScanned><BytesProcessed>8</BytesProcessed><BytesReturned>9</BytesReturned></Stats>";
     let mut bytes = frame(&[(":message-type", "event"), (":event-type", "Stats")], xml);
@@ -39,6 +55,17 @@ fn stats_and_error() {
     let details = stats.details.as_ref().expect("details");
     assert_eq!((details.bytes_scanned, details.bytes_processed, details.bytes_returned), (Some(7), Some(8), Some(9)));
     assert!(matches!(events.get(1), Some(Err(error)) if error.message() == Some("boom")));
+}
+
+#[test]
+fn a_partial_error_frame_waits_for_completion_and_preserves_unknown_codes() {
+    let bytes = frame(&[(":message-type", "error"), (":error-code", "NotAStandardCode")], b"");
+    let mut decoder = FrameDecoder::default();
+    assert!(decoder.push(&bytes[..bytes.len() - 1]).is_empty(), "a frame without its final trailer byte is incomplete");
+    let events = decoder.push(&bytes[bytes.len() - 1..]);
+    let Some(Err(error)) = events.first() else { panic!("the completed error frame should be surfaced") };
+    assert_eq!(*error.code(), S3ErrorCode::from_bytes(b"NotAStandardCode").unwrap());
+    assert_eq!(error.message(), Some(""), "an omitted error message defaults to empty");
 }
 
 #[test]

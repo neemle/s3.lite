@@ -16,3 +16,24 @@ fn no_range_copies_the_whole_source() {
     assert!(range.spec.is_none() && range.failure.is_none());
     assert!(range.check(0).is_ok());
 }
+
+#[test]
+fn malformed_open_and_out_of_source_ranges_keep_their_error_kind() {
+    use s3lite_types::cmd::HTTPRangeSpec;
+
+    let malformed = Range::parse(Some("items=0-2")).failure.unwrap();
+    assert_eq!(malformed.description, "'items=0-2' does not start with 'bytes='");
+    let open_end = Range::parse(Some("bytes=3-")).failure.unwrap();
+    assert!(open_end.description.contains("bytes=first-last"));
+
+    let parsed = Range::parse(Some("bytes=10-11")).spec.unwrap();
+    let outside = Range { spec: Some(parsed), failure: None }.check(10).unwrap_err();
+    assert_eq!(outside.description, "Range specified is not valid for source object");
+    let suffix = Range {
+        spec: Some(HTTPRangeSpec { is_suffix_length: true, start: -2, end: -1 }),
+        failure: None,
+    }
+    .check(10)
+    .unwrap_err();
+    assert_eq!(suffix.description, outside.description);
+}
