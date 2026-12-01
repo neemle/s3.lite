@@ -9,6 +9,10 @@ use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::kafka::kafka_conn::{kafka_block, offline_if_kafka_conn, parse_kafka_version, producer_config};
 use crate::internal::event::target::kafka::KafkaArgs;
 
+#[cfg(test)]
+#[path = "kafka_target_tests.rs"]
+mod tests;
+
 pub struct KafkaTarget {
     pub init_once: once::Init,
 
