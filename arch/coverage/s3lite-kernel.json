@@ -3,9 +3,9 @@
  "crate": "s3lite-kernel",
  "gate": null,
  "lines": {
-  "covered": 4572,
-  "total": 4582,
-  "percent": 99.7818,
+  "covered": 4571,
+  "total": 4581,
+  "percent": 99.7817,
   "uncovered": 10
  },
  "functions": {
@@ -15,9 +15,9 @@
   "uncovered": 5
  },
  "regions": {
-  "covered": 5747,
-  "total": 5764,
-  "percent": 99.7051,
+  "covered": 5745,
+  "total": 5762,
+  "percent": 99.705,
   "uncovered": 17
  },
  "branches": {
@@ -454,9 +454,9 @@
    "branches": [8, 8]
   },
   "crates/s3lite-kernel/src/pkg/env.rs": {
-   "lines": [203, 204],
+   "lines": [202, 203],
    "functions": [42, 42],
-   "regions": [281, 283],
+   "regions": [279, 281],
    "branches": [38, 38]
   },
   "crates/s3lite-kernel/src/pkg/envname.rs": {
