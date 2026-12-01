@@ -307,7 +307,7 @@ fn a_successfully_persisted_single_entry_is_removed_from_the_batch() {
 }
 
 #[test]
-fn strict_unit_batch_can_resubmit_items_after_a_failed_multi_item_write() {
+fn a_failed_multi_item_write_retains_previously_accepted_entries_for_retry() {
     let memory = Arc::new(MemoryStore {
         refuse_next_put_multiple: AtomicBool::new(true),
         ..Default::default()
@@ -323,11 +323,9 @@ fn strict_unit_batch_can_resubmit_items_after_a_failed_multi_item_write() {
 
     let failure = batch.add_entry("refused".into()).unwrap_err();
     assert_eq!(failure.downcast_ref::<store::StoreError>(), Some(&store::StoreError::NotConnected));
-    assert_eq!(batch.length(), 0);
+    assert_eq!(batch.length(), 2);
     assert!(memory.list_all().is_empty());
 
-    batch.add_entry("first".into()).unwrap();
-    batch.add_entry("second".into()).unwrap();
     batch.add_entry("after retry".into()).unwrap();
     assert_eq!(batch.length(), 1);
     assert_eq!(memory.length(), 1);

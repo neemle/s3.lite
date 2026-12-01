@@ -70,8 +70,8 @@ impl<I: Clone + Send + 'static> Batch<I> {
             }
             _ => {}
         }
-        store.put_multiple(std::mem::take(items))?;
-        *items = Vec::with_capacity(self.limit as usize);
+        store.put_multiple(items.clone())?;
+        items.clear();
         Ok(())
     }
 
