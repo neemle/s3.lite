@@ -93,3 +93,22 @@ async fn a_policy_removal_that_arrives_from_a_peer_is_applied_rather_than_refuse
         "a removal the peer already performed is applied here, not refused a second time");
     assert!(iam.info_policy("readonly").is_ok(), "the built-in definition stays readable whatever the peer removed");
 }
+
+#[tokio::test]
+async fn a_group_whose_policy_mapping_refused_to_go_away_is_still_removed_and_reported() {
+    use super::administration_tests::report_policy;
+
+    let (iam, ctx, objects) = loaded_object_iam().await;
+    iam.add_users_to_group(&ctx, "report-team", Vec::new()).await.unwrap();
+    iam.set_policy(&ctx, "reports", report_policy()).await.unwrap();
+    iam.policy_db_set(&ctx, MappedPolicyKey { name: "report-team", user_type: REG_USER, is_group: true }, "reports").await.unwrap();
+    objects.fail_next_write(&get_mapped_policy_path("report-team", REG_USER, true), StorageError::DiskNotFound);
+
+    let (_, outcome) = iam.remove_users_from_group(&ctx, "report-team", Vec::new()).await;
+    let error = outcome.unwrap_err();
+
+    let cleanup = error.downcast_ref::<IamCommittedCleanupError>().expect("the group went away and its mapping cleanup did not");
+    assert!(!cleanup.retained, "the group record itself was committed");
+    assert!(iam.list_groups(&ctx).await.unwrap().iter().all(|group| group != "report-team"),
+        "a cleanup that failed cannot bring the removed group back, so peers are told to reload it");
+}

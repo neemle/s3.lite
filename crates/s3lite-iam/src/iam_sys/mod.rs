@@ -88,3 +88,7 @@ mod service_account_status_tests;
 mod store_outage_tests;
 #[cfg(test)]
 mod read_failure_tests;
+#[cfg(test)]
+mod provider_settings_tests;
+#[cfg(test)]
+mod directory_purge_tests;
