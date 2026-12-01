@@ -13,6 +13,10 @@ use crate::internal::event::target::amqp::AmqpConnection;
 use crate::internal::event::target::amqp::AmqpChannel;
 use crate::internal::event::target::amqp::AMQPArgs;
 
+#[cfg(all(test, feature = "amqp"))]
+#[path = "amqp_target_tests.rs"]
+mod tests;
+
 // AMQPTarget - AMQP target
 #[cfg(feature = "amqp")]
 pub struct AMQPTarget {
