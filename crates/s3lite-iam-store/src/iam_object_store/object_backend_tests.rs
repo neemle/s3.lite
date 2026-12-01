@@ -28,6 +28,18 @@ mod identity_gaps;
 mod notification_gaps;
 mod policy_reload;
 mod expiration_cleanup;
+mod write_gaps;
+mod policy_db_gaps;
+mod parent_notification_gaps;
+mod token_revocation_gaps;
+mod group_reload_gaps;
+mod user_deletion_gaps;
+mod service_account_update_gaps;
+mod kms_refusal;
+mod replicated_revision_check;
+mod revision_order_gaps;
+mod access_key_lookup_gaps;
+mod sts_listing_gaps;
 
 pub(crate) fn local_objects() -> (IAMObjectStore, Arc<fixture::MemoryObjects>) {
     let app = Box::leak(Box::new(AppState::new()));

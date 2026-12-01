@@ -22,7 +22,6 @@ fn assert_storage_failure(error: &anyhow::Error) {
 async fn the_policies_of_a_user_are_not_reported_when_its_mapping_cannot_be_read() {
     let (storage, backend) = local_etcd();
     let store = initialized_store(storage);
-    let ctx = Ctx::background();
 
     let mapping = get_mapped_policy_path("reader", REG_USER, false);
     *backend.read_failure.lock().unwrap() = Some((tenant_key(&mapping), std::io::ErrorKind::ConnectionReset));
@@ -37,8 +36,12 @@ async fn the_policies_of_a_user_are_not_reported_when_its_mapping_cannot_be_read
 async fn the_policies_of_the_groups_of_a_user_are_not_reported_when_a_group_mapping_cannot_be_read() {
     let (storage, backend) = local_etcd();
     let store = initialized_store(storage);
-    let ctx = Ctx::background();
 
+    let ctx = Ctx::background();
+    add_reader(&store, &ctx, "reader").await;
+    // The store must know the group: in the internal IDP mode a group it does not know grants no policy,
+    // so its mapping is never read (policy_db_get_groups).
+    store.add_users_to_group(&ctx, "auditors", vec!["reader".to_owned()]).await.unwrap();
     let mapping = get_mapped_policy_path("auditors", REG_USER, true);
     *backend.read_failure.lock().unwrap() = Some((tenant_key(&mapping), std::io::ErrorKind::ConnectionReset));
     let error = store.policy_db_get("reader", &["auditors".to_owned()]).await.unwrap_err();
@@ -53,7 +56,6 @@ async fn a_shared_policy_lookup_hands_the_storage_failure_to_the_caller() {
     let (storage, backend) = local_etcd();
     let mut store = initialized_store(storage);
     store.policy = Some(Arc::new(Group::new()));
-    let ctx = Ctx::background();
 
     let mapping = get_mapped_policy_path("reader", REG_USER, false);
     *backend.read_failure.lock().unwrap() = Some((tenant_key(&mapping), std::io::ErrorKind::ConnectionReset));
