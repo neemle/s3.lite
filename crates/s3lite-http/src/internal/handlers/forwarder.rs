@@ -53,13 +53,21 @@ impl Forwarder {
             .body(out_req.body().clone())
             .send()
             .await;
+        self.complete_request(&in_req, result).await
+    }
+
+    async fn complete_request(
+        &self,
+        in_req: &http::Request<Bytes>,
+        result: reqwest::Result<reqwest::Response>,
+    ) -> http::Response<Bytes> {
         match result {
             Ok(response) => relayed(response).await,
             Err(error) => {
                 let error = Error::from(error);
                 match &self.error_handler {
-                    Some(handler) => handler(&in_req, error),
-                    None => self.custom_err_handler(&in_req, error),
+                    Some(handler) => handler(in_req, error),
+                    None => self.custom_err_handler(in_req, error),
                 }
             }
         }
@@ -191,3 +199,7 @@ fn forwarded_port_of(request: &SourceReq<'_>) -> String {
 
     "80".to_string()
 }
+
+#[cfg(test)]
+#[path = "forwarder_tests.rs"]
+mod tests;

@@ -4,6 +4,9 @@ use crate::internal::http::dial_linux::DialContext;
 use crate::internal::http::listener::{ControlFn, new_socket, raw_conn_of};
 use anyhow::{anyhow, bail};
 use crate::prelude::{Error, Result};
+use std::future::Future;
+use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use futures::future::BoxFuture;
@@ -55,41 +58,57 @@ pub struct NetDialer {
 
 impl NetDialer {
     pub async fn dial_context(&self, ctx: CancellationToken, network: &str, address: &str) -> Result<Conn> {
-        tokio::select! {
-            result = self.dial_with_timeout(network, address) => result,
-            _ = ctx.cancelled() => Err(anyhow!("operation was canceled")),
-        }
+        let mut dial = std::pin::pin!(self.dial_addresses(network, address));
+        self.wait_for_dial(ctx, address, dial.as_mut()).await
     }
 
-    async fn dial_with_timeout(&self, network: &str, address: &str) -> Result<Conn> {
-        if self.timeout.is_zero() {
-            return self.dial_addresses(network, address).await;
-        }
-        match tokio::time::timeout(self.timeout, self.dial_addresses(network, address)).await {
-            Ok(result) => result,
-            Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", address)),
+    async fn wait_for_dial(
+        &self,
+        ctx: CancellationToken,
+        address: &str,
+        dial: Pin<&mut (dyn Future<Output = Result<Conn>> + Send)>,
+    ) -> Result<Conn> {
+        let connect = async {
+            if self.timeout.is_zero() {
+                return dial.await;
+            }
+            match tokio::time::timeout(self.timeout, dial).await {
+                Ok(result) => result,
+                Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", address)),
+            }
+        };
+        tokio::select! {
+            result = connect => result,
+            _ = ctx.cancelled() => Err(anyhow!("operation was canceled")),
         }
     }
 
     /// Resolves `address` and connects to the first of its addresses that answers.
     async fn dial_addresses(&self, network: &str, address: &str) -> Result<Conn> {
-        let socket_addresses: Vec<std::net::SocketAddr> = tokio::net::lookup_host(address.to_string()).await?.collect();
+        let socket_addresses: Vec<SocketAddr> = tokio::net::lookup_host(address.to_string()).await?.collect();
         let mut last: Error = anyhow!("dial {}: no suitable address found", address);
         for socket_address in socket_addresses {
-            let connected = async {
-                let socket = new_socket(socket_address)?;
-                if let Some(control) = &self.control {
-                    control(network, address, raw_conn_of(&socket))?;
-                }
-                socket.connect(socket_address).await.map_err(Error::from)
-            }
-            .await;
+            let connected = self.dial_socket(new_socket(socket_address), socket_address, network, address).await;
             match connected {
                 Ok(stream) => return Ok(self.keep_alive(stream)),
                 Err(error) => last = error,
             }
         }
         Err(last)
+    }
+
+    async fn dial_socket(
+        &self,
+        socket: std::io::Result<tokio::net::TcpSocket>,
+        socket_address: SocketAddr,
+        network: &str,
+        address: &str,
+    ) -> Result<tokio::net::TcpStream> {
+        let socket = socket?;
+        if let Some(control) = &self.control {
+            control(network, address, raw_conn_of(&socket))?;
+        }
+        socket.connect(socket_address).await.map_err(Error::from)
     }
 
     /// Go dials with TCP_NODELAY on, and net.Dialer.KeepAlive > 0 selects the keep-alive period

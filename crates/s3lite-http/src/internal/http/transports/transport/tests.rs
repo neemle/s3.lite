@@ -180,3 +180,14 @@ async fn a_failed_dial_is_reported_before_the_response_header_deadline() {
     assert!(error.to_string().contains("node1.example:9000"));
     assert!(crate::pkg::net::is_network_or_host_down(&error, false));
 }
+
+#[tokio::test]
+async fn a_non_io_dial_error_preserves_the_remote_address_and_the_reason() {
+    let transport = Transport {
+        dial_context: Some(Arc::new(|_, _, _| Box::pin(async { Err(anyhow::anyhow!("no addresses to dial")) }))),
+        ..Default::default()
+    };
+    let request = http::Request::get("http://node1.example:9000/item").body(empty()).unwrap();
+    let error = transport.round_trip_streaming(request).await.err().unwrap();
+    assert_eq!(error.to_string(), "Get \"http://node1.example:9000/item\": no addresses to dial");
+}
