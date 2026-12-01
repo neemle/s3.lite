@@ -8,6 +8,10 @@ use s3lite_ctx::Ctx;
 use s3lite_types::cmd::{InsufficientReadQuorum, ObjectNotFound, VersionNotFound};
 use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_NONE};
 use std::sync::Arc;
+use crate::iam_sys::new_iam_handle;
+use crate::internal::auth;
+use crate::internal::config::policy::plugin;
+use crate::pkg::net::parse_httpurl;
 
 struct ReportsPolicy(Arc<policy::BucketPolicy>);
 
@@ -303,4 +307,36 @@ async fn a_signed_replication_read_returns_tags_only_while_its_replication_polic
     assert!(can_return_object_tags_header(&auth, &ctx, &head, "", "team=audit").await);
     iam.policy_db_set(&ctx, mapping, "").await.unwrap();
     assert!(!can_return_object_tags_header(&auth, &ctx, &head, "", "team=audit").await);
+}
+const REPORTS_ALLOW_ON_TAG: &[u8] = br#"{"Version":"2012-10-17","Statement":[{
+    "Effect":"Allow","Principal":{"AWS":["*"]},"Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*",
+    "Condition":{"StringEquals":{"s3:ExistingObjectTag/team":"audit"}}
+}]}"#;
+
+fn identity_backed_bucket_policy(document: &[u8]) -> &'static AppState {
+    let app = Box::leak(Box::new(local_bucket_policy(document)));
+    let auth = AuthCtx::of(app);
+    *app.iam.iam_sys.write() = Some(new_iam_handle(auth));
+    app
+}
+
+#[tokio::test]
+async fn an_unloaded_identity_store_and_an_authorization_plugin_guess_no_object_tags() {
+    let app = identity_backed_bucket_policy(REPORTS_ALLOW_ON_TAG);
+    let auth = AuthCtx::of(app);
+    let (ctx, request) = anonymous_report_request();
+    request_info(&ctx).cred.set(auth::create_credentials("report-reader", "unit-reader-key").unwrap());
+    let action = policy::GET_OBJECT_ACTION;
+
+    assert!(policy_existing_object_tags_with(&auth, &ctx, &request, action).await.is_empty(),
+        "an identity store that never loaded has no policy to read tag demands from");
+
+    let endpoint = plugin::new(plugin::Args {
+        url: Some(parse_httpurl("http://authorization.invalid/decide").unwrap()),
+        ..Default::default()
+    }).unwrap();
+    auth.iam.set_authz_plugin(Some(Arc::new(endpoint)));
+
+    assert!(policy_existing_object_tags_with(&auth, &ctx, &request, action).await.is_empty(),
+        "the authorization plugin decides the request, so local policies are never searched for tags");
 }

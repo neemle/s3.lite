@@ -103,3 +103,13 @@ async fn a_policy_may_not_be_attached_to_a_temporary_session() {
     let error = iam.policy_db_update_builtin(&ctx, true, request).await.unwrap_err();
     assert!(s3lite_errkit::has(&error, &IamError::IAMActionNotAllowed), "a temporary session never receives a mapped policy: {error}");
 }
+#[tokio::test]
+async fn a_builtin_policy_check_reports_the_read_the_store_refused() {
+    let (iam, records) = iam_with_an_outage_store().await;
+    let ctx = Ctx::background();
+
+    records.refusing_reads.store(true, Ordering::Relaxed);
+    let error = iam.delete_policy(&ctx, "readonly", true).await.unwrap_err();
+
+    assert_refused_read(error, "delete_policy of a built-in policy");
+}

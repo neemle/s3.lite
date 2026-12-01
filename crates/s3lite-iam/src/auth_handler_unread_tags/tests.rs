@@ -3,6 +3,8 @@ use super::tag_demands::TagDemands;
 use crate::pkg::policy;
 use crate::substitute_condition_variables;
 use std::collections::{HashMap, HashSet};
+use crate::internal::auth;
+use crate::{INHERITED_POLICY_TYPE, SESSION_POLICY_NAME_EXTRACTED, iam_policy_claim_name_sa};
 
 #[test]
 fn existing_tag_candidates_satisfy_all_keys_of_a_matching_allow() {
@@ -201,4 +203,34 @@ fn a_policy_variable_is_resolved_only_from_a_non_empty_first_value() {
 
     let unrelated = HashMap::from([("s3:ExistingObjectTag/location".to_string(), vec!["daily".to_string()])]);
     assert_eq!(substitute_condition_variables(&template, &unrelated), template.as_str(), "a value under another key never resolves this one");
+}
+#[test]
+fn a_tag_combination_no_object_can_carry_is_never_offered_as_a_candidate() {
+    let first: HashMap<String, String> = (0..6).map(|index| (format!("base{index}"), "one".to_owned())).collect();
+    let second: HashMap<String, String> = (6..12).map(|index| (format!("base{index}"), "two".to_owned())).collect();
+
+    let candidates = combine_existing_object_tags(vec![vec![first.clone()], vec![second.clone()]]);
+
+    assert_eq!(candidates.len(), 2, "each set alone is a candidate, their twelve-tag union is not");
+    let expected = [
+        first.iter().map(|(key, value)| format!("{key}={value}")).collect::<HashSet<_>>(),
+        second.iter().map(|(key, value)| format!("{key}={value}")).collect::<HashSet<_>>(),
+    ];
+    let offered: Vec<HashSet<String>> = candidates.iter().map(|candidate| candidate.split('&').map(str::to_owned).collect()).collect();
+    assert_eq!(offered, expected, "a candidate never asks for more tags than one object can hold");
+}
+
+#[test]
+fn a_service_account_that_inherits_the_parent_policy_carries_no_session_policy_of_its_own() {
+    let encoded = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*"}]}"#;
+    let mut inherited = auth::create_credentials("report-service", "unit-service-secret").unwrap();
+    inherited.claims.insert(iam_policy_claim_name_sa(), serde_json::json!(INHERITED_POLICY_TYPE));
+    inherited.claims.insert(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::json!(encoded));
+
+    assert!(session_policy_of(&inherited, true).is_none(), "the grant of an inheriting account is its parent policy");
+
+    let mut own = auth::create_credentials("report-service", "unit-service-secret").unwrap();
+    own.claims.insert(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::json!(encoded));
+    assert_eq!(session_policy_of(&own, true).unwrap().statements.len(), 1, "a derived account keeps the session it was issued with");
+    assert!(session_policy_of(&own, false).is_none(), "a base account has no session policy to add to its own grants");
 }
