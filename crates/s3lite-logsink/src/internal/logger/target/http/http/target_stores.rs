@@ -90,7 +90,7 @@ pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, 
         let _cancel = ctx.clone().drop_guard();
 
         let request = self.build_request(payload)?;
-        let transport = self.config.transport.clone().unwrap_or_else(|| DEFAULT_TRANSPORT.clone());
+        let transport = self.transport();
         let sent = tokio::select! {
             result = tokio::time::timeout(timeout, transport.round_trip(request)) => {
                 result.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
@@ -103,6 +103,10 @@ pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, 
             error.context(message)
         })?;
         self.check_status(response.status())
+    }
+
+    pub(super) fn transport(&self) -> &dyn RoundTripper {
+        self.config.transport.as_deref().unwrap_or_else(|| DEFAULT_TRANSPORT.as_ref())
     }
 
 // buildRequest is the POST of one payload with the headers the log endpoint expects.
