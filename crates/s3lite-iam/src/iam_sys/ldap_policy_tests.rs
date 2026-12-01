@@ -203,3 +203,22 @@ async fn ldap_listings_and_builtin_policy_queries_filter_out_the_other_user_syst
     assert!(internal_readonly.groups.is_empty());
     assert_eq!(internal_readonly.users, ["builtin-reader"]);
 }
+
+#[tokio::test]
+async fn an_entity_query_still_asks_about_a_user_the_directory_no_longer_returns() {
+    let iam = stored_iam().await;
+    let ctx = Ctx::background();
+    configure_directory(&iam);
+    install_directory_mappings(&iam, &ctx).await;
+    let gone = LdapQueryLookups {
+        user: |_, name| { assert_eq!(name, READER); Ok(None) },
+        group: search_group,
+    };
+    let query = admin_types::PolicyEntitiesQuery { users: vec![READER.to_owned()], ..Default::default() };
+
+    let result = iam.query_ldap_policy_entities_with(&ctx, query, &gone).await.unwrap();
+
+    let kept = result.user_mappings.iter().find(|item| item.user == READER).expect("the name is queried exactly as written");
+    assert!(kept.member_of_mappings.is_none(), "the directory resolved no groups for a departed user");
+    assert_eq!(kept.policies.as_ref().unwrap(), &["readonly".to_owned()]);
+}

@@ -73,5 +73,14 @@ mod object_boot_tests;
 #[cfg(test)]
 mod uninitialized_store_tests;
 #[cfg(test)]
+mod ldap_credential_tests;
+#[cfg(test)]
 #[path = "tests/object_layer.rs"]
 mod test_objects;
+#[cfg(test)]
+mod batch_policy_scope_tests;
+#[cfg(test)]
+mod entity_membership_tests;
+#[cfg(test)]
+mod account_lookup_tests;
+mod service_account_status_tests;

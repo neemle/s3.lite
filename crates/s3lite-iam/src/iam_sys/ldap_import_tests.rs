@@ -1,6 +1,7 @@
 use super::*;
-use crate::iam_sys::test_support::{local_iam, stored_iam};
+use crate::iam_sys::test_support::{iam_over_client, local_iam, outage_client, stored_iam};
 use std::io::{ErrorKind, Error as IoError};
+use std::sync::atomic::Ordering;
 
 const BIND_DN: &str = "uid=directory-lookup,ou=services,dc=example";
 const BIND_SECRET: &str = "unit-directory-bind-key";
@@ -221,4 +222,47 @@ async fn directory_search_errors_abort_policy_import_without_modifying_the_input
     assert!(error.to_string().contains(UNREADABLE_USER));
     assert_eq!(mappings[READER_ALIAS].policies, "readonly");
     assert!(!mappings.contains_key(READER));
+}
+
+#[tokio::test]
+async fn a_mapping_already_written_under_the_canonical_dn_survives_the_import() {
+    let iam = stored_iam().await;
+    configure_directory(&iam);
+    let ctx = Ctx::background();
+    for name in [READER, READER_ALIAS] {
+        let key = MappedPolicyKey { name, user_type: STS_USER, is_group: false };
+        iam.policy_db_set(&ctx, key, "readonly").await.unwrap();
+    }
+    let mut mappings = HashMap::from([
+        (READER.to_owned(), new_mapped_policy("readonly")),
+        (READER_ALIAS.to_owned(), new_mapped_policy("readonly")),
+    ]);
+
+    let skipped = iam.normalize_ldap_mapping_import_with(&DIRECTORY, &ctx, false, &mut mappings).await.unwrap();
+
+    assert!(skipped.is_empty());
+    assert_eq!(mappings.keys().map(String::as_str).collect::<Vec<_>>(), [READER], "the alias folds into the canonical key");
+    let stored = iam.store().get_all_sts_user_mappings(None).await.unwrap();
+    assert_eq!(stored.get(READER).map(String::as_str), Some("readonly"), "the canonical mapping is not deleted");
+    assert!(!stored.contains_key(READER_ALIAS));
+}
+
+#[tokio::test]
+async fn a_stored_mapping_the_directory_cannot_rewrite_stays_where_it_is() {
+    let (client, records) = outage_client();
+    let iam = iam_over_client(client, LDAP_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    configure_directory(&iam);
+    let alias = MappedPolicyKey { name: READER_ALIAS, user_type: STS_USER, is_group: false };
+    iam.policy_db_set(&ctx, alias, "readonly").await.unwrap();
+
+    records.refusing.store(true, Ordering::Relaxed);
+    let mut mappings = HashMap::from([(READER_ALIAS.to_owned(), new_mapped_policy("readonly"))]);
+    let skipped = iam.normalize_ldap_mapping_import_with(&DIRECTORY, &ctx, false, &mut mappings).await.unwrap();
+
+    assert!(skipped.is_empty());
+    assert_eq!(mappings.keys().map(String::as_str).collect::<Vec<_>>(), [READER], "the request is normalized in memory");
+    let stored = iam.store().get_all_sts_user_mappings(None).await.unwrap();
+    assert_eq!(stored.get(READER_ALIAS).map(String::as_str), Some("readonly"),
+        "the stale alias mapping survives an outage and is retried by the next import");
 }

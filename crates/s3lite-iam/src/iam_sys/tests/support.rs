@@ -5,7 +5,7 @@ use anyhow::Result;
 use s3lite_ctx::Ctx;
 use s3lite_etcd::{EtcdClient, KvBackend, RawEvent, RawWatch};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
@@ -152,4 +152,69 @@ pub(crate) async fn app_with_memory_iam() -> (&'static AppState, Arc<IAMSys>) {
 pub(super) fn stored_client(iam: &IAMSys) -> Arc<EtcdClient> {
     let store = iam.store();
     store.iam_storage_api.as_any().downcast_ref::<crate::IAMEtcdStore>().unwrap().client.clone()
+}
+
+// The same records, but able to refuse writes: a storage outage in the middle of an IAM write.
+#[derive(Default)]
+pub(super) struct OutageRecords {
+    records: Mutex<Records>,
+    leases: AtomicI64,
+    pub(super) refusing: AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl KvBackend for OutageRecords {
+    fn endpoints(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    async fn range(&self, key: Vec<u8>, prefix: bool, keys_only: bool) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+        let records = self.records.lock().unwrap();
+        Ok(records
+            .iter()
+            .filter(|(stored, _)| if prefix { stored.starts_with(&key) } else { **stored == key })
+            .map(|(stored, value)| (stored.clone(), if keys_only { Vec::new() } else { value.clone() }))
+            .collect())
+    }
+
+    async fn put(&self, key: Vec<u8>, value: Vec<u8>, _: i64) -> Result<()> {
+        if self.refusing.load(Ordering::Relaxed) {
+            return Err(anyhow::anyhow!("etcd write unavailable"));
+        }
+        self.records.lock().unwrap().insert(key, value);
+        Ok(())
+    }
+
+    async fn delete(&self, key: Vec<u8>, prefix: bool) -> Result<()> {
+        assert!(!prefix, "IAM deletes the named record");
+        self.records.lock().unwrap().remove(&key);
+        Ok(())
+    }
+
+    async fn grant(&self, ttl: i64) -> Result<i64> {
+        assert!(ttl > 0);
+        Ok(self.leases.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+
+    async fn revoke(&self, _: i64) -> Result<()> {
+        Ok(())
+    }
+
+    async fn keep_alive(&self, _: i64) -> Result<()> {
+        Ok(())
+    }
+
+    async fn watch(&self, _: Vec<u8>) -> Result<Box<dyn RawWatch>> {
+        std::future::pending().await
+    }
+
+    async fn lock(&self, _: Vec<u8>, lease: i64) -> Result<()> {
+        assert!(lease > 0);
+        Ok(())
+    }
+}
+
+pub(super) fn outage_client() -> (Arc<EtcdClient>, Arc<OutageRecords>) {
+    let records = Arc::new(OutageRecords::default());
+    (Arc::new(EtcdClient::with_backend(records.clone(), "test/")), records)
 }
