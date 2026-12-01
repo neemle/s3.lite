@@ -27,6 +27,16 @@ fn the_first_save_reports_a_refused_nats_connection_as_offline() {
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
 }
 
+#[test]
+fn configured_nats_ping_interval_reaches_the_sdk_options() {
+    // ConnectOptions exposes its timer setting through Debug, without opening a connection.
+    let mut nats_args = args();
+    nats_args.ping_interval = 25_000_000_000;
+    let options = nats_args.connect_options().unwrap();
+
+    assert!(format!("{options:?}").contains(r#""ping_interval": 25s"#));
+}
+
 fn args() -> NATSArgs {
     NATSArgs {
         enable: true,

@@ -10,6 +10,10 @@ use crate::internal::config::notify::parse::amqp_args::amqp_args_from;
 use crate::internal::config::notify::parse::constants::{DEFAULT_AMQPKVS, DEFAULT_ESKVS, DEFAULT_MY_SQLKVS, DEFAULT_NATSKVS, DEFAULT_NSQKVS, DEFAULT_POSTGRES_KVS, DEFAULT_REDIS_KVS, DEFAULT_WEBHOOK_KVS, LEGACY_NATS_USER_CREDENTIALS_KEY};
 use crate::internal::config::notify::parse::target_env::TargetEnv;
 
+#[cfg(test)]
+#[path = "args_notify_tests.rs"]
+mod tests;
+
 pub(super) fn mqtt_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::MQTTArgs> {
     let broker_url = xnet::parse_url(&target_env.get(target::ENV_MQTT_BROKER, target::MQTT_BROKER))?;
     let reconnect_interval = s3lite_time::parse_signed_duration(&target_env.get(target::ENV_MQTT_RECONNECT_INTERVAL, target::MQTT_RECONNECT_INTERVAL))?;
@@ -65,7 +69,8 @@ pub(crate) fn get_notify_nats(nats_kvs: &HashMap<String, KVS>, root_c_as: Option
 
 fn nats_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::NATSArgs> {
     let address = xnet::parse_host(&target_env.get(target::ENV_NATS_ADDRESS, target::NATS_ADDRESS))?;
-    let ping_interval: i64 = target_env.parse(target::ENV_NATS_PING_INTERVAL, target::NATS_PING_INTERVAL)?;
+    let ping_setting = target_env.get(target::ENV_NATS_PING_INTERVAL, target::NATS_PING_INTERVAL);
+    let ping_interval = parse_nats_ping_interval(&ping_setting)?;
     let queue_limit: u64 = target_env.parse(target::ENV_NATS_QUEUE_LIMIT, target::NATS_QUEUE_LIMIT)?;
 
     let mut nats_args = target::NATSArgs {
@@ -92,6 +97,15 @@ fn nats_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<
     nats_args.jet_stream.enable = target_env.is_on(target::ENV_NATS_JET_STREAM, target::NATS_JET_STREAM);
     nats_args.ensure_valid()?;
     Ok(nats_args)
+}
+
+fn parse_nats_ping_interval(setting: &str) -> Result<i64> {
+    use s3lite_kernel::domain::kernel::xtime;
+
+    match setting.parse() {
+        Ok(nanos) => Ok(nanos), // Legacy configuration wrote Go durations as nanoseconds.
+        Err(_) => xtime::parse_duration(setting).map(|duration| duration.std_duration().as_nanos() as i64),
+    }
 }
 
 // The user credentials from the config; falls back to the legacy key written by pre-fix migration

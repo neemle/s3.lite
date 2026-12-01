@@ -86,7 +86,7 @@ impl NATSArgs {
 
     #[cfg(feature = "nats")]
     pub(super) fn connect_options(&self) -> Result<async_nats::ConnectOptions> {
-        let mut conn_opts = async_nats::ConnectOptions::new().name("s3.lite Notification").max_reconnects(None);
+        let mut conn_opts = self.base_connect_options();
         if self.username != "" && self.password != "" {
             conn_opts = conn_opts.user_and_password(self.username.clone(), self.password.clone());
         }
@@ -118,5 +118,15 @@ impl NATSArgs {
             conn_opts = conn_opts.add_client_certificate(std::path::PathBuf::from(&self.client_cert), std::path::PathBuf::from(&self.client_key));
         }
         Ok(conn_opts)
+    }
+
+    #[cfg(feature = "nats")]
+    fn base_connect_options(&self) -> async_nats::ConnectOptions {
+        let options = async_nats::ConnectOptions::new().name("s3.lite Notification").max_reconnects(None);
+        if self.ping_interval > 0 {
+            options.ping_interval(std::time::Duration::from_nanos(self.ping_interval as u64))
+        } else {
+            options
+        }
     }
 }
