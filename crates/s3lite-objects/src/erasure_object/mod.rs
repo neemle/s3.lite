@@ -58,6 +58,12 @@ mod info_version_reads_tests;
 mod metadata_stamp_tests;
 #[cfg(test)]
 mod put_object_staging_tests;
+#[cfg(test)]
+mod put_finalize_tests;
+#[cfg(test)]
+mod version_deletion_tests;
+#[cfg(test)]
+mod disk_renames_tests;
 mod object_deletion_delete;
 mod transition;
 

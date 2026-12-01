@@ -670,3 +670,34 @@ async fn a_walk_drops_metadata_that_vanishes_after_the_drive_lists_it() {
     assert!(walker.send_root_legacy_meta("report.csv", XL_STORAGE_FORMAT_FILE_V1).await.is_none());
     assert!(matches!(receive.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
 }
+
+#[tokio::test]
+async fn a_folder_whose_scan_failed_is_reported_and_the_walk_goes_on() {
+    let (directory, drive) = LocalDirectory::drive();
+    let volume = directory.0.join(BUCKET).into_os_string().into_string().unwrap();
+    let options = WalkDirOptions { bucket: BUCKET.into(), base_dir: "deleted/".into(), report_not_found: true, recursive: true, ..Default::default() };
+    let ctx = Ctx::background();
+    let (send, mut receive) = tokio::sync::mpsc::channel(4);
+    let mut walker = super::WalkDirState::new(&drive, &ctx, &options, send, volume);
+
+    walker.visit_directory_logging_scan_error("deleted/".to_string()).await.unwrap();
+
+    assert_eq!(receive.try_recv().unwrap().name, "deleted/", "the folder itself is still reported to the caller");
+    assert!(receive.try_recv().is_err(), "a folder that cannot be listed contributes no names");
+}
+
+#[tokio::test]
+async fn a_canceled_request_stops_flushing_the_folders_left_on_the_stack() {
+    let (directory, drive) = LocalDirectory::drive();
+    let volume = directory.0.join(BUCKET).into_os_string().into_string().unwrap();
+    let options = WalkDirOptions { bucket: BUCKET.into(), recursive: true, ..Default::default() };
+    let ctx = Ctx::background();
+    let (send, mut receive) = tokio::sync::mpsc::channel(4);
+    let mut walker = super::WalkDirState::new(&drive, &ctx, &options, send, volume);
+    ctx.cancel();
+
+    let error = walker.flush_directories(&mut vec!["year/".to_string()]).await.unwrap_err();
+
+    assert!(s3lite_ctx::is_canceled(&error), "{error:#}");
+    assert!(receive.try_recv().is_err(), "the canceled folder is never sent");
+}

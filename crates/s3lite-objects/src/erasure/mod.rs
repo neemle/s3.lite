@@ -8,6 +8,8 @@ mod erasure_objects;
 #[cfg(test)]
 mod erasure_objects_tests;
 mod disk_info;
+#[cfg(test)]
+mod disk_info_tests;
 mod disk_reporter;
 mod disk_with_info;
 mod disk_tiers;
