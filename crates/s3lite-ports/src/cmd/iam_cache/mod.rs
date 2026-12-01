@@ -22,3 +22,6 @@ pub use iam_group_grants::IamGroupGrants;
 pub use iam_record_boundary::IamRecordBoundary;
 pub use iam_replication_at::IamReplicationAt;
 
+#[cfg(test)]
+mod policy_tests;
+
