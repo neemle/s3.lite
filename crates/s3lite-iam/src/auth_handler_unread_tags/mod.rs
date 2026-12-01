@@ -28,4 +28,6 @@ mod tests;
 mod explicit_deny_tests;
 #[cfg(test)]
 mod bucket_policy_tests;
+#[cfg(test)]
+mod root_grant_tests;
 

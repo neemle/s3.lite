@@ -209,3 +209,51 @@ async fn a_version_disparity_after_the_rename_queues_a_repair_for_the_set() {
     assert_eq!(operation.versions, b"the versions of the set");
     assert_eq!((operation.set_index, operation.pool_index), (0, 0), "the repair names the set that wrote the disparity");
 }
+
+#[tokio::test]
+async fn a_destination_that_reports_a_missing_version_is_taken_as_absent() {
+    let set = empty_set();
+    let version_gone: GetObjectInfoFn = Arc::new(|_, _, _, _| Box::pin(async { Err::<ObjectInfo, _>(anyhow::Error::new(StorageError::FileVersionNotFound)) }));
+    let mut put = put_on(&set, ObjectOptions { replica_object_info: Some(version_gone), check_precond_fn: Some(Arc::new(|_| Box::pin(async { false }))), ..Default::default() });
+
+    put.check_preconditions().await.unwrap();
+
+    assert!(put.precondition_lock.is_some(), "the version was read away under the write lock");
+    put.clean_up().await;
+
+    let object_gone: GetObjectInfoFn = Arc::new(|_, _, _, _| Box::pin(async { Err::<ObjectInfo, _>(anyhow::Error::new(StorageError::FileNotFound)) }));
+    let mut put = put_on(&set, ObjectOptions { replica_object_info: Some(object_gone), check_precond_fn: Some(Arc::new(|_| Box::pin(async { false }))), ..Default::default() });
+    put.check_preconditions().await.unwrap();
+    put.clean_up().await;
+}
+
+#[tokio::test]
+async fn a_request_without_a_condition_function_takes_a_failed_destination_as_absent() {
+    let set = empty_set();
+    let put = put_on(&set, ObjectOptions::default());
+
+    let missing = Err::<ObjectInfo, anyhow::Error>(anyhow::Error::new(StorageError::FileNotFound));
+    assert!(put.evaluate_precondition(missing).await.unwrap().is_none(), "nothing to compare the request against");
+}
+
+#[tokio::test]
+async fn a_condition_that_passes_hands_the_stored_object_back() {
+    let set = empty_set();
+    let put = put_on(&set, ObjectOptions { check_precond_fn: Some(Arc::new(|_| Box::pin(async { false }))), ..Default::default() });
+
+    let stored = ObjectInfo { name: "report.csv".into(), ..Default::default() };
+    let existing = put.evaluate_precondition(Ok(stored)).await.unwrap().unwrap();
+
+    assert_eq!(existing.name, "report.csv", "the write may go on knowing what it overwrites");
+}
+
+#[tokio::test]
+async fn a_write_that_is_not_a_replica_keeps_the_lock_state_it_was_given() {
+    let set = empty_set();
+    let mut put = put_on(&set, ObjectOptions { user_defined: HashMap::from([(legal_hold_key(), "ON".to_string())]), ..Default::default() });
+    let existing = ObjectInfo { user_defined: HashMap::from([(legal_hold_key(), "OFF".to_string())]), ..Default::default() };
+
+    put.reconcile_replica_state(&existing);
+
+    assert_eq!(put.options.user_defined.get(&legal_hold_key()).map(String::as_str), Some("ON"), "only a replica write re-reads the stored state");
+}

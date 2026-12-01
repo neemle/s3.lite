@@ -119,7 +119,7 @@ impl<'a> ProviderInit<'a> {
         if self.authz_ready {
             return;
         }
-        let mut plugin_args = match polplugin::lookup_config(&self.server_config, drain_resp_fn()).await {
+        let plugin_args = match polplugin::lookup_config(&self.server_config, drain_resp_fn()).await {
             Ok(args) => {
                 self.authz_ready = true;
                 args
@@ -129,6 +129,12 @@ impl<'a> ProviderInit<'a> {
                 polplugin::Args::default()
             }
         };
+        self.wire_authz_plugin(plugin_args).await;
+    }
+
+    // Wires the plugin from the arguments it was handed: the legacy OPA settings are consulted
+    // only when the lookup returned no endpoint it had already probed.
+    pub(super) async fn wire_authz_plugin(&mut self, mut plugin_args: polplugin::Args) {
         if plugin_args.url.is_none() && self.adopt_legacy_opa(&mut plugin_args).await {
             self.authz_ready = true;
         }

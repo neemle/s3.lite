@@ -25,7 +25,7 @@ pub struct KeycloakProvider {
 
 impl KeycloakProvider {
     /// KeyCloak initializes a new keycloak provider; an empty realm is the `master` realm.
-    pub(crate) fn new(admin_url: &str, realm: &str, token_endpoint: &str, client: reqwest::Client) -> Result<KeycloakProvider> {
+    pub fn new(admin_url: &str, realm: &str, token_endpoint: &str, client: reqwest::Client) -> Result<KeycloakProvider> {
         if admin_url.is_empty() {
             return Err(anyhow!("Admin URL cannot be empty"));
         }
