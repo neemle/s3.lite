@@ -35,7 +35,6 @@ mod write_spec;
 mod part_check;
 mod rename_state;
 mod bitrot_spec;
-mod send_ptr;
 
 pub use constants::{ALIGNED_BUF, BIG_FILE_THRESHOLD};
 pub(crate) use constants::{ALMOST_FILLED_PERCENT, XL_STORAGE_FORMAT_FILE_BACKUP};
@@ -56,7 +55,6 @@ pub(crate) use direct_write::DirectWrite;
 pub(crate) use write_spec::WriteSpec;
 pub(crate) use part_check::PartCheck;
 pub(crate) use bitrot_spec::BitrotSpec;
-pub(crate) use send_ptr::SendPtr;
 pub use s3lite_types::reloc::xl_consts::ReadOptions;
 pub use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 pub use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
