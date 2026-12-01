@@ -126,3 +126,6 @@ fn yaml_error(&self, msg: &str) -> Error {
         BatchJobYamlErr { line: self.line, col: self.col, msg: msg.to_string() }.into()
     }
 }
+#[cfg(test)]
+#[path = "batch_job_expire_filter_tests.rs"]
+mod batch_job_expire_filter_tests;

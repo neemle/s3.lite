@@ -121,3 +121,6 @@ pub fn map_claims_valid(claims: &MapClaims) -> Result<()> {
     }
     validation_outcome(errs)
 }
+#[cfg(test)]
+#[path = "jwtgo_tests.rs"]
+mod jwtgo_tests;

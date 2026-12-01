@@ -60,3 +60,6 @@ impl Claims for MapClaims {
         serde_json::from_slice(data).map(|claims| *self = claims).map_err(anyhow::Error::from)
     }
 }
+#[cfg(test)]
+#[path = "map_claims_tests.rs"]
+mod map_claims_tests;

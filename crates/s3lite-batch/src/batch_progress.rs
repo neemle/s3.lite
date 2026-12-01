@@ -199,3 +199,6 @@ impl BatchJobInfo {
         }
     }
 }
+#[cfg(test)]
+#[path = "batch_progress_tests.rs"]
+mod batch_progress_tests;

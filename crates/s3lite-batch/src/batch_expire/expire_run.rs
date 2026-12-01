@@ -12,6 +12,7 @@ use std::sync::Arc;
 use anyhow::anyhow;
 use std::time::Duration;
 use s3lite_ctx::Ctx;
+use crate::batch_workers::host_default_worker_count;
 use crate::pkg::{env, workers};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc;
@@ -49,7 +50,7 @@ pub(crate) struct ExpireRun {
 impl ExpireRun {
 pub async fn new(expire: &BatchJobExpire, launch: ExpireLaunch<'_>) -> Result<ExpireRun> {
         let ExpireLaunch { ctx, api, job, app, info } = launch;
-        let worker_count: usize = env::get_value("_S3LITE_BATCH_EXPIRATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<usize>()?;
+        let worker_count: usize = env::get_value("_S3LITE_BATCH_EXPIRATION_WORKERS", &host_default_worker_count().to_string()).parse::<usize>()?;
         let workers = workers::new(worker_count)?;
         let retry = &job.expire.as_ref().unwrap().retry;
         let retry_attempts = if retry.attempts <= 0 { BATCH_EXPIRE_JOB_DEFAULT_RETRIES } else { retry.attempts };
@@ -285,3 +286,7 @@ pub(super) async fn purge_all_versions(&self, entry: &ExpireObjInfo, outcome: Ar
         ObjectLayer::delete_object(&self.api, &self.ctx, &entry.bucket, &encode_dir_object(&entry.name), options).await.map(|_| ())
     }
 }
+
+#[cfg(test)]
+#[path = "expire_run_tests.rs"]
+mod expire_run_tests;

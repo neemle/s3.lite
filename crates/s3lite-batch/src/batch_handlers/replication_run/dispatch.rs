@@ -2,6 +2,7 @@ use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use crate::{ObjectInfo, batch_listing_error};
 use s3lite_ctx::Ctx;
+use crate::batch_workers::host_default_worker_count;
 use crate::pkg::{env, workers};
 use crate::batch_handlers::replication_run::constants::WORKERS_ENV;
 use crate::batch_handlers::replication_run::stop_fn::StopFn;
@@ -20,7 +21,7 @@ pub(crate) struct Dispatch {
 
 impl Dispatch {
 pub(super) fn new(run: &Arc<ReplicationRun>, ctx: &Ctx, attempt: i64) -> Result<Self> {
-        let default_workers = (std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string();
+        let default_workers = host_default_worker_count().to_string();
         let worker_count: i64 = env::get_value(WORKERS_ENV, &default_workers).parse::<i64>()?;
         Ok(Dispatch {
             run: run.clone(),

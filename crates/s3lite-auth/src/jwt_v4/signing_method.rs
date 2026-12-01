@@ -226,7 +226,7 @@ pub(super) fn lookup_key<K: Any, F: Fn(&Token) -> Result<K>>(token: &Token, key_
 }
 
 /// validate_claims - the validation error for the claims' own Valid(); a plain error is flagged as "claims invalid".
-pub(super) fn validate_claims<C: Claims + ?Sized>(claims: &C) -> ValidationError {
+pub(super) fn validate_claims(claims: &dyn Claims) -> ValidationError {
     let Err(error) = claims.valid() else {
         return ValidationError::default();
     };
@@ -241,3 +241,6 @@ pub(super) fn validate_claims<C: Claims + ?Sized>(claims: &C) -> ValidationError
         },
     }
 }
+#[cfg(test)]
+#[path = "signing_method_tests.rs"]
+mod signing_method_tests;

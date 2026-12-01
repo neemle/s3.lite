@@ -84,3 +84,6 @@ impl ObjectFilter {
 fn any_pair_matches<'a>(filters: &[BatchJobKV], pairs: impl Iterator<Item = (&'a String, &'a String)> + Clone) -> bool {
     filters.iter().any(|filter| pairs.clone().any(|(key, value)| filter.match_(&BatchJobKV { key: key.clone(), value: value.clone(), ..Default::default() })))
 }
+#[cfg(test)]
+#[path = "replication_filter_tests.rs"]
+mod replication_filter_tests;

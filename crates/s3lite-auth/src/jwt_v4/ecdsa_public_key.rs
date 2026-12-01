@@ -77,3 +77,6 @@ fn field_size(&self) -> usize {
         }
     }
 }
+#[cfg(test)]
+#[path = "ecdsa_public_key_tests.rs"]
+mod ecdsa_public_key_tests;

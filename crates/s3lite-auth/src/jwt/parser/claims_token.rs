@@ -260,3 +260,6 @@ pub fn base64_decode_bytes(bytes: &[u8], buffer: &mut [u8]) -> Result<usize> {
     buffer[..dec.len()].copy_from_slice(&dec);
     Ok(dec.len())
 }
+#[cfg(test)]
+#[path = "claims_token_tests.rs"]
+mod claims_token_tests;

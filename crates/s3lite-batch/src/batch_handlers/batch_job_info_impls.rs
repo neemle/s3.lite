@@ -259,3 +259,6 @@ pub fn metric(&self) -> admin_types::JobMetric {
         metric
     }
 }
+#[cfg(test)]
+#[path = "batch_job_info_impls_tests.rs"]
+mod batch_job_info_impls_tests;

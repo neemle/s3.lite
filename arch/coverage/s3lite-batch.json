@@ -1,169 +1,169 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-batch",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 109,
-  "total": 4742,
-  "percent": 2.2986,
-  "uncovered": 4633
+  "covered": 4750,
+  "total": 4750,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 27,
-  "total": 895,
-  "percent": 3.0168,
-  "uncovered": 868
+  "covered": 899,
+  "total": 899,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 133,
-  "total": 7267,
-  "percent": 1.8302,
-  "uncovered": 7134
+  "covered": 7274,
+  "total": 7274,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 34,
-  "total": 398,
-  "percent": 8.5427,
-  "uncovered": 364
+  "covered": 1150,
+  "total": 1150,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-batch/src/batch_authz/batch_authz_request.rs": {
-   "lines": [0, 16],
-   "functions": [0, 1],
-   "regions": [0, 21],
-   "branches": [0, 6]
+   "lines": [16, 16],
+   "functions": [1, 1],
+   "regions": [21, 21],
+   "branches": [6, 6]
   },
   "crates/s3lite-batch/src/batch_authz/batch_job.rs": {
-   "lines": [4, 179],
-   "functions": [2, 21],
-   "regions": [4, 238],
-   "branches": [0, 82]
+   "lines": [179, 179],
+   "functions": [21, 21],
+   "regions": [238, 238],
+   "branches": [82, 82]
   },
   "crates/s3lite-batch/src/batch_authz/batch_job_authz_error.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 8],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [8, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_authz/batch_job_info_impls.rs": {
-   "lines": [0, 46],
-   "functions": [0, 10],
-   "regions": [0, 77],
-   "branches": [0, 10]
+   "lines": [46, 46],
+   "functions": [10, 10],
+   "regions": [77, 77],
+   "branches": [10, 10]
   },
   "crates/s3lite-batch/src/batch_authz/batch_job_principal_impls.rs": {
-   "lines": [0, 151],
-   "functions": [0, 27],
-   "regions": [0, 225],
-   "branches": [0, 68]
+   "lines": [155, 155],
+   "functions": [29, 29],
+   "regions": [233, 233],
+   "branches": [68, 68]
   },
   "crates/s3lite-batch/src/batch_authz/batch_job_request_impls.rs": {
-   "lines": [0, 29],
-   "functions": [0, 4],
-   "regions": [0, 44],
-   "branches": [0, 10]
+   "lines": [29, 29],
+   "functions": [4, 4],
+   "regions": [44, 44],
+   "branches": [10, 10]
   },
   "crates/s3lite-batch/src/batch_authz/batch_job_submitter.rs": {
-   "lines": [0, 11],
-   "functions": [0, 4],
-   "regions": [0, 20],
+   "lines": [11, 11],
+   "functions": [4, 4],
+   "regions": [20, 20],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_authz/batch_job_submitter_ptr.rs": {
-   "lines": [0, 39],
-   "functions": [0, 12],
-   "regions": [0, 60],
-   "branches": [0, 2]
+   "lines": [39, 39],
+   "functions": [12, 12],
+   "regions": [60, 60],
+   "branches": [2, 2]
   },
   "crates/s3lite-batch/src/batch_authz/batch_variables.rs": {
-   "lines": [0, 39],
-   "functions": [0, 11],
-   "regions": [0, 55],
-   "branches": [0, 20]
+   "lines": [39, 39],
+   "functions": [11, 11],
+   "regions": [55, 55],
+   "branches": [20, 20]
   },
   "crates/s3lite-batch/src/batch_authz/constants.rs": {
-   "lines": [0, 27],
-   "functions": [0, 6],
-   "regions": [0, 46],
+   "lines": [27, 27],
+   "functions": [6, 6],
+   "regions": [46, 46],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_authz/submitter_resolution.rs": {
-   "lines": [0, 96],
-   "functions": [0, 12],
-   "regions": [0, 128],
-   "branches": [0, 40]
+   "lines": [96, 96],
+   "functions": [12, 12],
+   "regions": [128, 128],
+   "branches": [40, 40]
   },
   "crates/s3lite-batch/src/batch_authz_gen.rs": {
-   "lines": [0, 45],
-   "functions": [0, 10],
-   "regions": [0, 98],
+   "lines": [45, 45],
+   "functions": [10, 10],
+   "regions": [98, 98],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_expire/batch_counts.rs": {
-   "lines": [0, 14],
-   "functions": [0, 2],
-   "regions": [0, 16],
-   "branches": [0, 0]
+   "lines": [14, 14],
+   "functions": [2, 2],
+   "regions": [16, 16],
+   "branches": [4, 4]
   },
   "crates/s3lite-batch/src/batch_expire/batch_expire_job_error.rs": {
-   "lines": [0, 9],
-   "functions": [0, 3],
-   "regions": [0, 11],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [11, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_expire/batch_job_expire.rs": {
-   "lines": [0, 88],
-   "functions": [0, 16],
-   "regions": [0, 135],
-   "branches": [0, 0]
+   "lines": [88, 88],
+   "functions": [16, 16],
+   "regions": [135, 135],
+   "branches": [24, 24]
   },
   "crates/s3lite-batch/src/batch_expire/batch_job_expire_filter.rs": {
-   "lines": [0, 64],
-   "functions": [0, 11],
-   "regions": [0, 88],
-   "branches": [0, 0]
+   "lines": [64, 64],
+   "functions": [11, 11],
+   "regions": [88, 88],
+   "branches": [34, 34]
   },
   "crates/s3lite-batch/src/batch_expire/batch_job_expire_purge.rs": {
-   "lines": [0, 10],
-   "functions": [0, 1],
-   "regions": [0, 7],
-   "branches": [0, 0]
+   "lines": [10, 10],
+   "functions": [1, 1],
+   "regions": [7, 7],
+   "branches": [2, 2]
   },
   "crates/s3lite-batch/src/batch_expire/expire_authorizer.rs": {
-   "lines": [6, 48],
-   "functions": [1, 15],
-   "regions": [9, 73],
-   "branches": [6, 6]
+   "lines": [48, 48],
+   "functions": [15, 15],
+   "regions": [73, 73],
+   "branches": [8, 8]
   },
   "crates/s3lite-batch/src/batch_expire/expire_batcher.rs": {
-   "lines": [0, 116],
-   "functions": [0, 21],
-   "regions": [0, 141],
-   "branches": [0, 0]
+   "lines": [116, 116],
+   "functions": [21, 21],
+   "regions": [141, 141],
+   "branches": [32, 32]
   },
   "crates/s3lite-batch/src/batch_expire/expire_obj_info.rs": {
-   "lines": [0, 12],
-   "functions": [0, 4],
-   "regions": [0, 12],
+   "lines": [12, 12],
+   "functions": [4, 4],
+   "regions": [12, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_expire/expire_run.rs": {
-   "lines": [0, 191],
-   "functions": [0, 28],
-   "regions": [0, 284],
-   "branches": [0, 0]
+   "lines": [191, 191],
+   "functions": [28, 28],
+   "regions": [282, 282],
+   "branches": [44, 44]
   },
   "crates/s3lite-batch/src/batch_expire/expire_run_walk_execute.rs": {
-   "lines": [0, 103],
-   "functions": [0, 15],
-   "regions": [0, 162],
-   "branches": [0, 0]
+   "lines": [103, 103],
+   "functions": [15, 15],
+   "regions": [162, 162],
+   "branches": [28, 28]
   },
   "crates/s3lite-batch/src/batch_expire/parse_tag.rs": {
-   "lines": [9, 35],
-   "functions": [4, 11],
-   "regions": [10, 47],
-   "branches": [0, 6]
+   "lines": [35, 35],
+   "functions": [11, 11],
+   "regions": [47, 47],
+   "branches": [8, 8]
   },
   "crates/s3lite-batch/src/batch_expire/purge_step.rs": {
    "lines": [13, 13],
@@ -172,292 +172,298 @@
    "branches": [10, 10]
   },
   "crates/s3lite-batch/src/batch_expire_gen.rs": {
-   "lines": [0, 114],
-   "functions": [0, 33],
-   "regions": [0, 236],
+   "lines": [114, 114],
+   "functions": [33, 33],
+   "regions": [236, 236],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_info_impls.rs": {
-   "lines": [0, 202],
-   "functions": [0, 19],
-   "regions": [0, 236],
-   "branches": [0, 36]
+   "lines": [202, 202],
+   "functions": [19, 19],
+   "regions": [236, 236],
+   "branches": [48, 48]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_metrics.rs": {
-   "lines": [0, 75],
-   "functions": [0, 19],
-   "regions": [0, 112],
-   "branches": [0, 4]
+   "lines": [75, 75],
+   "functions": [19, 19],
+   "regions": [112, 112],
+   "branches": [18, 18]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_pool.rs": {
-   "lines": [0, 153],
-   "functions": [0, 25],
-   "regions": [0, 240],
-   "branches": [0, 0]
+   "lines": [153, 153],
+   "functions": [25, 25],
+   "regions": [240, 240],
+   "branches": [50, 50]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_pool_queue.rs": {
-   "lines": [0, 56],
-   "functions": [0, 4],
-   "regions": [0, 64],
-   "branches": [0, 0]
+   "lines": [56, 56],
+   "functions": [4, 4],
+   "regions": [64, 64],
+   "branches": [22, 22]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_prefix.rs": {
-   "lines": [0, 8],
-   "functions": [0, 2],
-   "regions": [0, 9],
+   "lines": [8, 8],
+   "functions": [2, 2],
+   "regions": [9, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_replicate_v1_impls.rs": {
-   "lines": [0, 97],
-   "functions": [0, 14],
-   "regions": [0, 193],
-   "branches": [0, 0]
+   "lines": [97, 97],
+   "functions": [14, 14],
+   "regions": [193, 193],
+   "branches": [74, 74]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_request.rs": {
-   "lines": [0, 101],
-   "functions": [0, 13],
-   "regions": [0, 138],
-   "branches": [0, 12]
+   "lines": [99, 99],
+   "functions": [13, 13],
+   "regions": [134, 134],
+   "branches": [42, 42]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_job_trace.rs": {
-   "lines": [0, 33],
-   "functions": [0, 3],
-   "regions": [0, 39],
-   "branches": [0, 0]
+   "lines": [33, 33],
+   "functions": [3, 3],
+   "regions": [39, 39],
+   "branches": [4, 4]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_object.rs": {
-   "lines": [0, 203],
-   "functions": [0, 38],
-   "regions": [0, 266],
-   "branches": [0, 28]
+   "lines": [203, 203],
+   "functions": [38, 38],
+   "regions": [266, 266],
+   "branches": [40, 40]
   },
   "crates/s3lite-batch/src/batch_handlers/batch_spawn.rs": {
-   "lines": [0, 101],
-   "functions": [0, 20],
-   "regions": [0, 142],
-   "branches": [0, 6]
+   "lines": [101, 101],
+   "functions": [20, 20],
+   "regions": [142, 142],
+   "branches": [12, 12]
   },
   "crates/s3lite-batch/src/batch_handlers/obj_trace_infoer.rs": {
-   "lines": [0, 12],
-   "functions": [0, 4],
-   "regions": [0, 12],
+   "lines": [12, 12],
+   "functions": [4, 4],
+   "regions": [12, 12],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_handlers/pull_copy.rs": {
-   "lines": [0, 147],
-   "functions": [0, 27],
-   "regions": [0, 240],
-   "branches": [0, 0]
+   "lines": [147, 147],
+   "functions": [27, 27],
+   "regions": [240, 240],
+   "branches": [12, 12]
   },
   "crates/s3lite-batch/src/batch_handlers/push_copy.rs": {
-   "lines": [0, 94],
-   "functions": [0, 19],
-   "regions": [0, 162],
-   "branches": [0, 0]
+   "lines": [94, 94],
+   "functions": [19, 19],
+   "regions": [162, 162],
+   "branches": [16, 16]
   },
   "crates/s3lite-batch/src/batch_handlers/replication_filter.rs": {
-   "lines": [0, 56],
-   "functions": [0, 15],
-   "regions": [0, 75],
-   "branches": [0, 0]
+   "lines": [56, 56],
+   "functions": [15, 15],
+   "regions": [75, 75],
+   "branches": [30, 30]
   },
   "crates/s3lite-batch/src/batch_handlers/replication_run/batch_job_replicate_v1_impls.rs": {
-   "lines": [0, 24],
-   "functions": [0, 3],
-   "regions": [0, 31],
-   "branches": [0, 0]
+   "lines": [24, 24],
+   "functions": [3, 3],
+   "regions": [31, 31],
+   "branches": [4, 4]
   },
   "crates/s3lite-batch/src/batch_handlers/replication_run/direction.rs": {
-   "lines": [16, 21],
-   "functions": [1, 2],
-   "regions": [19, 24],
+   "lines": [21, 21],
+   "functions": [2, 2],
+   "regions": [24, 24],
    "branches": [12, 12]
   },
   "crates/s3lite-batch/src/batch_handlers/replication_run/dispatch.rs": {
-   "lines": [0, 38],
-   "functions": [0, 8],
-   "regions": [0, 55],
-   "branches": [0, 0]
+   "lines": [38, 38],
+   "functions": [8, 8],
+   "regions": [54, 54],
+   "branches": [6, 6]
   },
   "crates/s3lite-batch/src/batch_handlers/replication_run/owned_progress.rs": {
-   "lines": [0, 27],
-   "functions": [0, 4],
-   "regions": [0, 40],
-   "branches": [0, 0]
+   "lines": [27, 27],
+   "functions": [4, 4],
+   "regions": [40, 40],
+   "branches": [8, 8]
   },
   "crates/s3lite-batch/src/batch_handlers/replication_run/remote_endpoint.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 8],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [8, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_handlers/replication_run/replication_run.rs": {
-   "lines": [0, 141],
-   "functions": [0, 22],
-   "regions": [0, 237],
-   "branches": [0, 0]
+   "lines": [141, 141],
+   "functions": [22, 22],
+   "regions": [237, 237],
+   "branches": [26, 26]
   },
   "crates/s3lite-batch/src/batch_handlers/source_listing.rs": {
-   "lines": [0, 76],
-   "functions": [0, 14],
-   "regions": [0, 122],
-   "branches": [0, 0]
+   "lines": [76, 76],
+   "functions": [14, 14],
+   "regions": [122, 122],
+   "branches": [26, 26]
   },
   "crates/s3lite-batch/src/batch_handlers/source_walk.rs": {
-   "lines": [0, 36],
-   "functions": [0, 7],
-   "regions": [0, 55],
-   "branches": [0, 0]
+   "lines": [36, 36],
+   "functions": [7, 7],
+   "regions": [55, 55],
+   "branches": [10, 10]
   },
   "crates/s3lite-batch/src/batch_handlers_gen.rs": {
-   "lines": [0, 188],
-   "functions": [0, 49],
-   "regions": [0, 419],
+   "lines": [188, 188],
+   "functions": [49, 49],
+   "regions": [419, 419],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_job_info.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 3],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_policy_port.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 7],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [7, 7],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_ports.rs": {
-   "lines": [0, 28],
-   "functions": [0, 8],
-   "regions": [0, 29],
-   "branches": [0, 2]
+   "lines": [28, 28],
+   "functions": [8, 8],
+   "regions": [29, 29],
+   "branches": [2, 2]
   },
   "crates/s3lite-batch/src/batch_principal.rs": {
-   "lines": [0, 7],
-   "functions": [0, 1],
-   "regions": [0, 9],
-   "branches": [0, 0]
+   "lines": [7, 7],
+   "functions": [1, 1],
+   "regions": [9, 9],
+   "branches": [4, 4]
   },
   "crates/s3lite-batch/src/batch_progress.rs": {
-   "lines": [0, 101],
-   "functions": [0, 11],
-   "regions": [0, 100],
-   "branches": [0, 6]
+   "lines": [101, 101],
+   "functions": [11, 11],
+   "regions": [100, 100],
+   "branches": [14, 14]
   },
   "crates/s3lite-batch/src/batch_replicate.rs": {
-   "lines": [0, 28],
-   "functions": [0, 7],
-   "regions": [0, 36],
-   "branches": [0, 4]
+   "lines": [28, 28],
+   "functions": [7, 7],
+   "regions": [36, 36],
+   "branches": [18, 18]
   },
   "crates/s3lite-batch/src/batch_replicate_gen/batch_job_replicate_credentials_gen.rs": {
-   "lines": [10, 175],
-   "functions": [3, 41],
-   "regions": [14, 319],
+   "lines": [175, 175],
+   "functions": [41, 41],
+   "regions": [319, 319],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_replicate_gen/batch_replicate_filter_gen.rs": {
-   "lines": [0, 46],
-   "functions": [0, 15],
-   "regions": [0, 107],
+   "lines": [46, 46],
+   "functions": [15, 15],
+   "regions": [107, 107],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_retry.rs": {
-   "lines": [15, 165],
-   "functions": [4, 30],
-   "regions": [16, 221],
-   "branches": [2, 18]
+   "lines": [165, 165],
+   "functions": [30, 30],
+   "regions": [221, 221],
+   "branches": [50, 50]
   },
   "crates/s3lite-batch/src/batch_rotate/batch_job_key_rotate_encryption.rs": {
-   "lines": [0, 25],
-   "functions": [0, 4],
-   "regions": [0, 36],
-   "branches": [0, 0]
+   "lines": [25, 25],
+   "functions": [4, 4],
+   "regions": [36, 36],
+   "branches": [14, 14]
   },
   "crates/s3lite-batch/src/batch_rotate/batch_job_key_rotate_v1.rs": {
-   "lines": [0, 94],
-   "functions": [0, 12],
-   "regions": [0, 154],
-   "branches": [0, 0]
+   "lines": [94, 94],
+   "functions": [12, 12],
+   "regions": [154, 154],
+   "branches": [36, 36]
   },
   "crates/s3lite-batch/src/batch_rotate/batch_key_rotate_filter.rs": {
-   "lines": [0, 36],
-   "functions": [0, 9],
-   "regions": [0, 50],
-   "branches": [0, 0]
+   "lines": [36, 36],
+   "functions": [9, 9],
+   "regions": [50, 50],
+   "branches": [24, 24]
   },
   "crates/s3lite-batch/src/batch_rotate/batch_key_rotation_job_error.rs": {
-   "lines": [0, 9],
-   "functions": [0, 3],
-   "regions": [0, 11],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [11, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_rotate/batch_rotate.rs": {
-   "lines": [20, 67],
-   "functions": [6, 15],
-   "regions": [23, 97],
-   "branches": [4, 10]
+   "lines": [67, 67],
+   "functions": [15, 15],
+   "regions": [97, 97],
+   "branches": [18, 18]
   },
   "crates/s3lite-batch/src/batch_rotate/batch_rotate_shared_hash.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 3],
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_rotate/batch_rotate_src_reader.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 8],
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [8, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_rotate/batch_rotate_tagged.rs": {
-   "lines": [6, 9],
-   "functions": [2, 3],
-   "regions": [6, 9],
+   "lines": [9, 9],
+   "functions": [3, 3],
+   "regions": [9, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batch_rotate/new_encryption.rs": {
-   "lines": [0, 3],
-   "functions": [0, 1],
-   "regions": [0, 5],
-   "branches": [0, 0]
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [5, 5],
+   "branches": [2, 2]
   },
   "crates/s3lite-batch/src/batch_rotate/object_rewrite.rs": {
-   "lines": [0, 165],
-   "functions": [0, 38],
-   "regions": [0, 287],
-   "branches": [0, 0]
+   "lines": [165, 165],
+   "functions": [38, 38],
+   "regions": [287, 287],
+   "branches": [24, 24]
   },
   "crates/s3lite-batch/src/batch_rotate/rotate_run.rs": {
-   "lines": [0, 191],
-   "functions": [0, 32],
-   "regions": [0, 277],
-   "branches": [0, 0]
+   "lines": [191, 191],
+   "functions": [32, 32],
+   "regions": [275, 275],
+   "branches": [50, 50]
   },
   "crates/s3lite-batch/src/batch_rotate_gen.rs": {
-   "lines": [10, 164],
-   "functions": [3, 42],
-   "regions": [14, 313],
+   "lines": [164, 164],
+   "functions": [42, 42],
+   "regions": [313, 313],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-batch/src/batch_workers.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [8, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batchjobmetric_string.rs": {
-   "lines": [0, 8],
-   "functions": [0, 1],
-   "regions": [0, 12],
-   "branches": [0, 0]
+   "lines": [8, 8],
+   "functions": [1, 1],
+   "regions": [12, 12],
+   "branches": [2, 2]
   },
   "crates/s3lite-batch/src/chain.rs": {
-   "lines": [0, 7],
-   "functions": [0, 2],
-   "regions": [0, 5],
+   "lines": [7, 7],
+   "functions": [2, 2],
+   "regions": [5, 5],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 21,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-12-01"
 }

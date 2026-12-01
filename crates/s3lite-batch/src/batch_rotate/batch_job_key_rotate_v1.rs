@@ -157,3 +157,7 @@ impl BatchJobKeyRotateV1 {
         self.flags.retry.ensure_valid()
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_key_rotate_v1_tests.rs"]
+mod batch_job_key_rotate_v1_tests;

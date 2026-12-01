@@ -12,3 +12,6 @@ where
 {
     futures::future::ready(first).and_then(next).await
 }
+#[cfg(test)]
+#[path = "chain_tests.rs"]
+mod chain_tests;
