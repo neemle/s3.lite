@@ -212,3 +212,22 @@ fn account_lookup_reports_bind_failure_ambiguity_and_group_search_failure() {
     assert!(validation.detail.contains("for group search does not exist"));
     assert!(validation.detail.contains(GROUPS));
 }
+
+#[test]
+fn group_filter_treats_placeholder_text_in_the_username_as_literal() {
+    let mut config = configured_directory();
+    config.group_search_base_dist_names = vec![base_dn(GROUPS)];
+    config.group_search_filter = "(&(memberUid=%s)(member=%d)(description=100% complete))".into();
+    let (mut connection, requests) = scripted_connection([search_result(1, 0, "")]);
+    let username = "inventory%d";
+
+    let groups = config
+        .search_for_user_groups(&mut connection, username, ACCOUNT)
+        .unwrap();
+
+    assert!(groups.is_empty());
+    let requests = requests.lock().unwrap();
+    assert!(contains_request_value(&requests, username));
+    assert!(contains_request_value(&requests, ACCOUNT));
+    assert!(contains_request_value(&requests, "100% complete"));
+}

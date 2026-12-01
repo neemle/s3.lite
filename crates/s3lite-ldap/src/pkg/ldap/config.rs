@@ -192,9 +192,8 @@ pub(super) fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn
         // User groups lookup.
         let mut groups: Vec<String> = Vec::new();
         if self.group_search_filter != "" {
+            let filter = expand_group_filter(&self.group_search_filter, username, bind_dn);
             for group_search_base in self.group_search_base_dist_names.iter() {
-                let mut filter = self.group_search_filter.replace("%s", &goldap::escape_filter(username));
-                filter = filter.replace("%d", &goldap::escape_filter(bind_dn));
                 let search_request = whole_subtree_search(&group_search_base.server_dn, &filter, no_attrs_spec());
 
                 match get_groups(connection, &search_request) {
@@ -205,4 +204,23 @@ pub(super) fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn
         }
         Ok(groups)
     }
+}
+
+fn expand_group_filter(template: &str, username: &str, bind_dn: &str) -> String {
+    let username = goldap::escape_filter(username);
+    let bind_dn = goldap::escape_filter(bind_dn);
+    let mut filter = String::with_capacity(template.len());
+    let mut remaining = template;
+    while let Some((literal, placeholder)) = remaining.split_once('%') {
+        filter.push_str(literal);
+        let (replacement, rest) = match placeholder.as_bytes().first() {
+            Some(b's') => (username.as_str(), &placeholder[1..]),
+            Some(b'd') => (bind_dn.as_str(), &placeholder[1..]),
+            _ => ("%", placeholder),
+        };
+        filter.push_str(replacement);
+        remaining = rest;
+    }
+    filter.push_str(remaining);
+    filter
 }
