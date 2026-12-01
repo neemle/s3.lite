@@ -4,11 +4,14 @@ use crate::info::collectors_kauditd_running::ETHTOOL_GRINGPARAM;
 use crate::info::collectors_kauditd_running::Ethtool;
 use crate::info::collectors_kauditd_running::EthtoolChannels;
 use crate::info::collectors_kauditd_running::EthtoolDrvinfo;
+use crate::info::collectors_kauditd_running::EthtoolIoctl;
 use crate::info::collectors_kauditd_running::EthtoolRing;
 use crate::info::collectors_kauditd_running::IoctlSocket;
 use crate::info::collectors_kauditd_running::cstr;
-use crate::info::collectors_kauditd_running::ethtool_ioctl;
+use crate::info::collectors_kauditd_running::raw_ethtool_ioctl;
+use crate::info::collectors_kauditd_running::syscall_result;
 use std::io;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
 use crate::info::collectors::{go_errno_text, Res};
 use crate::info::sys_config_procinfo::{NetInfo, NetSettings};
@@ -25,38 +28,48 @@ impl Ethtool for IoctlSocket {
     fn drvinfo(&self, iface: &str) -> Res<EthtoolDrvinfo> {
         let mut di: EthtoolDrvinfo = unsafe { std::mem::zeroed() };
         di.cmd = ETHTOOL_GDRVINFO;
-        ethtool_ioctl(self.0, iface, &mut di)?;
+        self.ethtool_ioctl(iface, &mut di)?;
         Ok(di)
     }
 
     fn ring(&self, iface: &str) -> Res<EthtoolRing> {
         let mut ring = EthtoolRing { cmd: ETHTOOL_GRINGPARAM, ..Default::default() };
-        ethtool_ioctl(self.0, iface, &mut ring).and(Ok(ring))
+        self.ethtool_ioctl(iface, &mut ring).and(Ok(ring))
     }
 
     fn channels(&self, iface: &str) -> Res<EthtoolChannels> {
         let mut ch = EthtoolChannels { cmd: ETHTOOL_GCHANNELS, ..Default::default() };
-        ethtool_ioctl(self.0, iface, &mut ch).and(Ok(ch))
+        self.ethtool_ioctl(iface, &mut ch).and(Ok(ch))
     }
 }
 
 /// GetNetInfo returns information of the given network interface
 pub fn get_net_info(address: &str, iface: &str) -> NetInfo {
-    net_info(address, iface, &mut || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) })
+    net_info_on_socket(address, iface, open_ethtool_socket(), raw_ethtool_ioctl)
 }
 
-/// GetNetInfo with the socket opener of the ioctls injected (a negative descriptor is a failure).
-fn net_info(address: &str, iface: &str, open_socket: &mut dyn FnMut() -> i32) -> NetInfo {
+fn open_ethtool_socket() -> io::Result<OwnedFd> {
+    let fd = syscall_result(unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) }, io::Error::last_os_error)?;
+    // A successful socket call transfers ownership of a new descriptor.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+fn net_info_on_socket(address: &str, iface: &str, socket: io::Result<OwnedFd>, invoke: EthtoolIoctl) -> NetInfo {
+    match socket {
+        Ok(socket) => net_info(address, iface, Ok(&IoctlSocket::new(socket.as_raw_fd(), invoke))),
+        Err(error) => net_info(address, iface, Err(error)),
+    }
+}
+
+/// Fill the report from an ethtool socket or its opening error.
+fn net_info(address: &str, iface: &str, ethtool: io::Result<&dyn Ethtool>) -> NetInfo {
     let mut ni = NetInfo::default();
     ni.node_common.addr = address.to_string();
     ni.interface = iface.to_string();
-    let fd = open_socket();
-    if fd < 0 {
-        ni.node_common.error = go_errno_text(&io::Error::last_os_error());
-        return ni;
+    match ethtool {
+        Ok(ethtool) => fill_net_info(ethtool, iface, &mut ni),
+        Err(error) => ni.node_common.error = go_errno_text(&error),
     }
-    fill_net_info(&IoctlSocket(fd), iface, &mut ni);
-    unsafe { libc::close(fd) };
     ni
 }
 

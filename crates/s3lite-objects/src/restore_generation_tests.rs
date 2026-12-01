@@ -7,7 +7,7 @@ use std::{collections::HashMap, sync::Arc};
 mod bulk_deletes;
 pub(crate) mod drive;
 mod drive_reports;
-mod lifecycle_policy;
+pub(crate) mod lifecycle_policy;
 mod metadata_copy;
 mod metacache_listing;
 mod namespace_scan;
@@ -383,10 +383,37 @@ async fn a_restore_status_update_returns_a_delete_marker_without_invoking_the_ed
     let (status, error) = set.update_restore_status(&ctx, version, &mut |_, _, _| {
         panic!("a restore status editor requires a stored object version")
     }).await;
-    assert!(is_err_method_not_allowed(&error.unwrap()));
+    let error = error.unwrap();
+    assert!(is_err_method_not_allowed(&error));
+    assert!(version_is_gone(&error), "a reset of a delete marker is skipped, not retried");
     assert!(status.delete_marker);
     assert_eq!(status.version_id, marker.version_id);
     let again = set.read_restore_generation(&ctx, version).await.unwrap();
     assert!(again.fi.deleted);
     assert_eq!(again.fi.mod_time, marker.mod_time);
+}
+
+#[test]
+fn a_drive_that_holds_no_record_of_a_version_is_absent_rather_than_gone() {
+    let no_version: anyhow::Error = anyhow::Error::new(StorageError::FileVersionNotFound);
+    let no_file: anyhow::Error = anyhow::Error::new(StorageError::FileNotFound);
+    assert!(version_is_absent(&no_version), "the drive never recorded this version");
+    assert!(version_is_absent(&no_file), "the drive holds no object directory at all");
+
+    let no_bucket: anyhow::Error = anyhow::Error::new(StorageError::VolumeNotFound);
+    assert!(!version_is_absent(&no_bucket), "a missing bucket is not a drive without the record");
+    let unreadable = anyhow::Error::new(InsufficientReadQuorum::default());
+    assert!(!version_is_absent(&unreadable), "a drive that could not be read may still hold the version");
+}
+
+#[test]
+fn a_version_that_is_gone_leaves_no_restore_marker_to_clear() {
+    assert!(version_is_gone(&anyhow::Error::new(StorageError::FileNotFound)), "the object is gone");
+    assert!(version_is_gone(&anyhow::Error::new(StorageError::FileVersionNotFound)), "the version is gone");
+    assert!(version_is_gone(&anyhow::Error::new(StorageError::VolumeNotFound)), "the bucket is gone");
+    let addressed = to_object_err(RequestError::MethodNotAllowed.into(), &["bucket", "object"]);
+    assert!(version_is_gone(&addressed), "the version of a delete marker cannot be addressed");
+
+    let unreadable = anyhow::Error::new(InsufficientReadQuorum::default());
+    assert!(!version_is_gone(&unreadable), "an unreadable drive is not a gone version: its marker must stay");
 }

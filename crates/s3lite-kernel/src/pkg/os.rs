@@ -25,3 +25,7 @@ pub fn is_timeout(err: &Error) -> bool {
     io_kind(err) == Some(std::io::ErrorKind::TimedOut)
 }
 
+#[cfg(test)]
+#[path = "os_tests.rs"]
+mod tests;
+

@@ -5,11 +5,11 @@ use crate::prelude::{Error, Result};
 use crate::s3_client::pkg::tags;
 use s3lite_time::Timestamp;
 
-pub(super) fn install(set: &ErasureObjects, lifecycle: Option<lifecycle::Lifecycle>) {
+pub(crate) fn install(set: &ErasureObjects, lifecycle: Option<lifecycle::Lifecycle>) {
     install_with_lock(set, lifecycle, false);
 }
 
-pub(super) fn install_with_lock(set: &ErasureObjects, lifecycle: Option<lifecycle::Lifecycle>, lock_enabled: bool) {
+pub(crate) fn install_with_lock(set: &ErasureObjects, lifecycle: Option<lifecycle::Lifecycle>, lock_enabled: bool) {
     let buckets = set.deps.buckets;
     buckets
         .bucket_metadata_sys

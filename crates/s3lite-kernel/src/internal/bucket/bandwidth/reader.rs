@@ -181,3 +181,7 @@ pub fn new_monitored_reader(ctx: CancellationToken, monitor: Arc<Monitor>, inner
 #[cfg(test)]
 #[path = "reader_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "reader_cancellation_regression_tests.rs"]
+mod cancellation_regression_tests;

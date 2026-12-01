@@ -1,6 +1,48 @@
 use super::*;
 
 #[test]
+fn process_writes_use_the_primary_spelling_and_skip_unchanged_values() {
+    const PRIMARY: &str = "S3LITE_NOTIFY_WEBHOOK_ENABLE_coverage_reload";
+    const LEGACY: &str = "MINIO_NOTIFY_WEBHOOK_ENABLE_coverage_reload";
+    let mut writes = Vec::new();
+    let mut write = |name: &str, value: &OsStr| writes.push((name.to_owned(), value.to_os_string()));
+
+    set_var_with(LEGACY, OsStr::new("on"), &|name| {
+        assert_eq!(name, PRIMARY);
+        Some(OsString::from("off"))
+    }, &mut write);
+    set_var_with(PRIMARY, OsStr::new("on"), &|name| {
+        assert_eq!(name, PRIMARY);
+        Some(OsString::from("on"))
+    }, &mut write);
+
+    assert_eq!(writes, [(PRIMARY.to_owned(), OsString::from("on"))]);
+}
+
+#[test]
+fn removing_a_configuration_family_only_writes_for_present_process_names() {
+    const PRIMARY: &str = "S3LITE_NOTIFY_WEBHOOK_ENABLE_coverage_removal";
+    const MINIO: &str = "MINIO_NOTIFY_WEBHOOK_ENABLE_coverage_removal";
+    const SILO: &str = "SILO_NOTIFY_WEBHOOK_ENABLE_coverage_removal";
+    struct DropOverride;
+    impl Drop for DropOverride {
+        fn drop(&mut self) {
+            drop_override(MINIO);
+        }
+    }
+
+    let _override = DropOverride;
+    override_var(MINIO, Some("on"));
+    let mut removals = Vec::new();
+    remove_var_with(MINIO, &|name| [PRIMARY, SILO].contains(&name), &mut |name| {
+        removals.push(name.to_owned());
+    });
+
+    assert_eq!(removals, [PRIMARY, SILO]);
+    assert_eq!(read_os(MINIO), None);
+}
+
+#[test]
 fn legacy_spellings_map_to_the_primary_one() {
     for (legacy, primary) in [
         ("MINIO_ROOT_USER", "S3LITE_ROOT_USER"),
@@ -60,4 +102,114 @@ fn the_deprecation_notice_names_what_is_used_and_what_is_shadowed() {
     assert!(!shadowed.contains("rename to"), "{shadowed}");
     let both = legacy_warning_text(&LegacyUse { used: vec!["MINIO_A".into()], shadowed: vec!["MINIO_B".into()] }).unwrap();
     assert!(both.contains("rename to S3LITE_A") && both.contains("MINIO_B"), "{both}");
+}
+
+#[test]
+fn configuration_aliases_prefer_nonblank_variables_and_publish_names_only() {
+    struct ScopedOverrides(Vec<String>);
+    impl Drop for ScopedOverrides {
+        fn drop(&mut self) {
+            for name in &self.0 {
+                drop_override(name);
+            }
+        }
+    }
+
+    let names = ScopedOverrides(spellings("S3LITE_NOTIFY_WEBHOOK_ENABLE_coverage_target"));
+    let [primary, minio, silo] = names.0.as_slice() else {
+        panic!("expected three spellings for a webhook target")
+    };
+    for name in &names.0 {
+        override_var(name, None);
+    }
+    assert_eq!(resolve(primary), None);
+
+    override_var(primary, Some("  "));
+    assert_eq!(resolve(minio), Some((primary.clone(), "  ".into())));
+    override_var(silo, Some("silo-setting"));
+    assert_eq!(resolve(primary), Some((silo.clone(), "silo-setting".into())));
+    override_var(minio, Some("minio-setting"));
+    assert_eq!(var(silo).as_deref(), Some("minio-setting"));
+    let aliases = legacy_use(&[]);
+    assert!(aliases.used.contains(minio));
+    assert!(aliases.used.contains(silo));
+
+    override_var(primary, Some("primary-setting"));
+    assert_eq!(var_os(minio), Some("primary-setting".into()));
+    let aliases = legacy_use(std::slice::from_ref(minio));
+    assert!(aliases.used.contains(minio));
+    assert!(aliases.shadowed.contains(silo));
+    let warning = legacy_warning(std::slice::from_ref(minio)).unwrap();
+    assert!(warning.contains(minio));
+    assert!(warning.contains(silo));
+    assert!(!warning.contains("-setting"));
+
+    override_var(silo, None);
+    assert!(all_vars_os().into_iter().all(|(name, _)| name != silo.as_str()));
+}
+
+#[test]
+fn recording_an_unchanged_process_value_refreshes_its_in_memory_override() {
+    const KEY: &str = "PATH";
+    struct RemoveOverride;
+    impl Drop for RemoveOverride {
+        fn drop(&mut self) {
+            drop_override(KEY);
+        }
+    }
+    let actual = std::env::var_os(KEY).unwrap();
+    let _remove = RemoveOverride;
+    override_var(KEY, None);
+    assert_eq!(var_os(KEY), None);
+    set_var(KEY, &actual);
+    assert_eq!(var_os(KEY), Some(actual));
+}
+
+#[test]
+fn clearing_an_absent_process_variable_hides_each_of_its_overridden_spellings() {
+    const KEY: &str = "S3LITE_KERNEL_TEST_ENVNAME_REMOVE";
+    let names = spellings(KEY);
+    struct RemoveOverrides(Vec<String>);
+    impl Drop for RemoveOverrides {
+        fn drop(&mut self) {
+            for name in &self.0 {
+                drop_override(name);
+            }
+        }
+    }
+    let overrides = RemoveOverrides(names);
+    for name in &overrides.0 {
+        assert!(std::env::var_os(name).is_none(), "the test must avoid editing the process environment");
+        override_var(name, Some("override"));
+    }
+    assert_eq!(var(KEY).as_deref(), Some("override"));
+    remove_var(KEY);
+    for name in &overrides.0 {
+        assert_eq!(var_os(name), None);
+    }
+}
+
+#[test]
+fn clearing_all_overrides_restores_inherited_environment_values() {
+    const CHILD: &str = "S3LITE_KERNEL_TEST_CLEAR_OVERRIDES_CHILD";
+    const VALUE: &str = "S3LITE_KERNEL_TEST_CLEAR_OVERRIDES_VALUE";
+    const TEST: &str = "pkg::envname::tests::clearing_all_overrides_restores_inherited_environment_values";
+
+    if std::env::var_os(CHILD).is_some() {
+        override_var(VALUE, Some("temporary"));
+        assert_eq!(var(VALUE).as_deref(), Some("temporary"));
+        clear_overrides();
+        assert_eq!(var(VALUE).as_deref(), Some("inherited"));
+        return;
+    }
+
+    // Keep the other unit tests' overrides in their own process.
+    let result = std::process::Command::new(std::env::current_exe().unwrap())
+        .env(CHILD, "1")
+        .env(VALUE, "inherited")
+        .args(["--exact", TEST, "--test-threads=1"])
+        .output()
+        .unwrap();
+    let output = String::from_utf8_lossy(&result.stdout);
+    assert!(result.status.success() && output.contains("1 passed"), "{output}");
 }

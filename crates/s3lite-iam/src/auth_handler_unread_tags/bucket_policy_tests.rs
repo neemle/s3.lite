@@ -8,6 +8,12 @@ use s3lite_ctx::Ctx;
 use s3lite_types::cmd::{InsufficientReadQuorum, ObjectNotFound, VersionNotFound};
 use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_NONE};
 use std::sync::Arc;
+use reqwest::dns::{Name, Resolve, Resolving};
+use std::future::ready;
+use crate::iam_sys::new_iam_handle;
+use crate::internal::auth;
+use crate::internal::config::policy::plugin;
+use crate::pkg::net::parse_httpurl;
 
 struct ReportsPolicy(Arc<policy::BucketPolicy>);
 
@@ -303,4 +309,109 @@ async fn a_signed_replication_read_returns_tags_only_while_its_replication_polic
     assert!(can_return_object_tags_header(&auth, &ctx, &head, "", "team=audit").await);
     iam.policy_db_set(&ctx, mapping, "").await.unwrap();
     assert!(!can_return_object_tags_header(&auth, &ctx, &head, "", "team=audit").await);
+}
+const REPORTS_ALLOW_ON_TAG: &[u8] = br#"{"Version":"2012-10-17","Statement":[{
+    "Effect":"Allow","Principal":{"AWS":["*"]},"Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*",
+    "Condition":{"StringEquals":{"s3:ExistingObjectTag/team":"audit"}}
+}]}"#;
+
+fn identity_backed_bucket_policy(document: &[u8]) -> &'static AppState {
+    let app = Box::leak(Box::new(local_bucket_policy(document)));
+    let auth = AuthCtx::of(app);
+    *app.iam.iam_sys.write() = Some(new_iam_handle(auth));
+    app
+}
+
+#[tokio::test]
+async fn an_unloaded_identity_store_and_an_authorization_plugin_guess_no_object_tags() {
+    let app = identity_backed_bucket_policy(REPORTS_ALLOW_ON_TAG);
+    let auth = AuthCtx::of(app);
+    let (ctx, request) = anonymous_report_request();
+    request_info(&ctx).cred.set(auth::create_credentials("report-reader", "unit-reader-key").unwrap());
+    let action = policy::GET_OBJECT_ACTION;
+
+    assert!(policy_existing_object_tags_with(&auth, &ctx, &request, action).await.is_empty(),
+        "an identity store that never loaded has no policy to read tag demands from");
+
+    let endpoint = plugin::new(plugin::Args {
+        url: Some(parse_httpurl("http://authorization.invalid/decide").unwrap()),
+        ..Default::default()
+    }).unwrap();
+    auth.iam.set_authz_plugin(Some(Arc::new(endpoint)));
+
+    assert!(policy_existing_object_tags_with(&auth, &ctx, &request, action).await.is_empty(),
+        "the authorization plugin decides the request, so local policies are never searched for tags");
+}
+
+struct UnreachableAuthorizationEndpoint;
+
+impl Resolve for UnreachableAuthorizationEndpoint {
+    fn resolve(&self, name: Name) -> Resolving {
+        assert_eq!(name.as_str(), "authorization.invalid");
+        Box::pin(ready(Err(std::io::Error::other("authorization endpoint unavailable").into())))
+    }
+}
+
+const REPORTS_DENY_READ: &[u8] = br#"{"Version":"2012-10-17","Statement":[{
+    "Effect":"Deny","Principal":{"AWS":["*"]},"Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*"
+}]}"#;
+
+#[tokio::test]
+async fn the_owner_of_an_object_is_never_told_that_a_policy_denies_the_action() {
+    let app = local_bucket_policy(br#"{"Version":"2012-10-17","Statement":[{
+        "Effect":"Deny","Principal":{"AWS":["*"]},"Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*",
+        "Condition":{"StringEquals":{"s3:ExistingObjectTag/team":"audit"}}
+    }]}"#);
+    let auth = AuthCtx::of(&app);
+    let (ctx, request) = anonymous_report_request();
+    let action = policy::GET_OBJECT_ACTION;
+    let tags = TagCtx { existing: "team=audit", request: None };
+    assert!(is_action_explicitly_denied_with(&auth, &ctx, &request, action, tags).await,
+        "a caller that does not own the object is told about the deny");
+
+    request_info(&ctx).set_owner(true);
+    assert!(!is_action_explicitly_denied_with(&auth, &ctx, &request, action, tags).await,
+        "the owner of the object is never reported an explicit deny");
+}
+
+#[tokio::test]
+async fn a_tag_candidate_that_leaves_the_rest_of_the_statement_unsatisfied_grants_nothing() {
+    let app = local_bucket_policy(br#"{"Version":"2012-10-17","Statement":[{
+        "Effect":"Allow","Principal":{"AWS":["*"]},"Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*",
+        "Condition":{"StringEquals":{"s3:ExistingObjectTag/team":"audit","aws:username":"auditor"}}
+    }]}"#);
+    let auth = AuthCtx::of(&app);
+    let (ctx, request) = anonymous_report_request();
+    let action = policy::GET_OBJECT_ACTION;
+    assert_eq!(policy_existing_object_tags_with(&auth, &ctx, &request, action).await, ["team=audit"],
+        "the tag test of the statement still names a candidate");
+
+    let failure = anyhow::Error::new(InsufficientReadQuorum::default());
+    assert_eq!(authorize_request_with_unread_tags(&auth, &ctx, &request, action, &failure).await, ERR_ACCESS_DENIED,
+        "a candidate that fails the other test of the same statement never turns a storage error into access");
+}
+
+#[tokio::test]
+async fn a_grant_that_is_not_stored_locally_is_assumed_to_exist() {
+    let app = identity_backed_bucket_policy(REPORTS_DENY_READ);
+    let auth = AuthCtx::of(app);
+    let (ctx, request) = anonymous_report_request();
+    request_info(&ctx).cred.set(auth::create_credentials("report-reader", "unit-reader-key").unwrap());
+    let target = ObjRef { bucket: "reports", object: "daily.csv" };
+    let action = policy::GET_OBJECT_ACTION;
+
+    assert!(can_potentially_allow_action_with(&auth, &ctx, &request, action, target).await,
+        "an identity store that never loaded cannot claim the caller holds no grant");
+
+    let transport = reqwest::Client::builder().no_proxy()
+        .dns_resolver(Arc::new(UnreachableAuthorizationEndpoint)).build().unwrap();
+    let endpoint = plugin::new(plugin::Args {
+        url: Some(parse_httpurl("http://authorization.invalid/decide").unwrap()),
+        transport: Some(transport),
+        ..Default::default()
+    }).unwrap();
+    auth.iam.set_authz_plugin(Some(Arc::new(endpoint)));
+
+    assert!(can_potentially_allow_action_with(&auth, &ctx, &request, action, target).await,
+        "the authorization plugin holds the grants, so no local policy set is searched for them");
 }

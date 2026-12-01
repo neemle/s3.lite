@@ -88,4 +88,18 @@ pub use trace::*;
 pub use users::*;
 
 #[cfg(test)]
-mod it_tests;
+mod admin_payload_unit_tests;
+#[cfg(test)]
+mod admin_values_unit_tests;
+#[cfg(test)]
+mod cluster_metrics_unit_tests;
+#[cfg(test)]
+mod info_contract_unit_tests;
+#[cfg(test)]
+mod observation_unit_tests;
+#[cfg(test)]
+mod replication_metrics_unit_tests;
+#[cfg(test)]
+mod target_and_heal_unit_tests;
+#[cfg(test)]
+mod tier_contract_tests;

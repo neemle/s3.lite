@@ -43,16 +43,14 @@ impl BucketMeasurement {
     pub fn update_exponential_moving_average(&self, end_time: Instant) {
         // Calculate aggregate avg bandwidth and exp window avg
         let mut guard = self.lock.lock();
-        // defer: m.startTime = endTime; m.lock.Unlock()
-        let start_time = guard.start_time;
-        guard.start_time = Some(end_time);
-
-        // m.startTime.IsZero()
-        let Some(start_time) = start_time else { return };
-
-        if end_time < start_time {
+        let Some(start_time) = guard.start_time else {
+            guard.start_time = Some(end_time);
+            return;
+        };
+        if end_time <= start_time {
             return;
         }
+        guard.start_time = Some(end_time);
 
         let duration = end_time.duration_since(start_time);
 
@@ -79,3 +77,7 @@ impl BucketMeasurement {
 pub fn exponential_moving_average(beta: f64, previous_avg: f64, increment_avg: f64) -> f64 {
     (1.0 - beta) * increment_avg + beta * previous_avg
 }
+
+#[cfg(test)]
+#[path = "measurement_regression_tests.rs"]
+mod regression_tests;

@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-admin-types",
- "gate": 100,
+ "gate": null,
  "lines": {
-  "covered": 2752,
-  "total": 2752,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 2761,
+  "total": 2771,
+  "percent": 99.6391,
+  "uncovered": 10
  },
  "functions": {
-  "covered": 543,
-  "total": 543,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 545,
+  "total": 548,
+  "percent": 99.4526,
+  "uncovered": 3
  },
  "regions": {
-  "covered": 3643,
-  "total": 3643,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 3651,
+  "total": 3671,
+  "percent": 99.4552,
+  "uncovered": 20
  },
  "branches": {
   "covered": 306,
@@ -58,9 +58,9 @@
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/bucket_targets/bucket_target.rs": {
-   "lines": [23, 23],
+   "lines": [26, 26],
    "functions": [5, 5],
-   "regions": [23, 23],
+   "regions": [26, 26],
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/bucket_targets/bucket_targets.rs": {
@@ -154,9 +154,9 @@
    "branches": [28, 28]
   },
   "crates/s3lite-admin-types/src/info/collectors_kauditd_running.rs": {
-   "lines": [157, 157],
-   "functions": [32, 32],
-   "regions": [199, 199],
+   "lines": [164, 167],
+   "functions": [35, 36],
+   "regions": [206, 212],
    "branches": [30, 30]
   },
   "crates/s3lite-admin-types/src/info/impl_timed_action.rs": {
@@ -172,10 +172,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/info/ioctl_socket_net_info.rs": {
-   "lines": [58, 58],
-   "functions": [8, 8],
-   "regions": [78, 78],
-   "branches": [2, 2]
+   "lines": [55, 62],
+   "functions": [7, 9],
+   "regions": [73, 87],
+   "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/info/kubernetes_info.rs": {
    "lines": [6, 6],
@@ -202,9 +202,9 @@
    "branches": [6, 6]
   },
   "crates/s3lite-admin-types/src/info/process_stats.rs": {
-   "lines": [180, 180],
-   "functions": [43, 43],
-   "regions": [274, 274],
+   "lines": [181, 181],
+   "functions": [44, 44],
+   "regions": [276, 276],
    "branches": [8, 8]
   },
   "crates/s3lite-admin-types/src/info/sys_config.rs": {
@@ -232,9 +232,9 @@
    "branches": [2, 2]
   },
   "crates/s3lite-admin-types/src/kernel.rs": {
-   "lines": [19, 19],
-   "functions": [6, 6],
-   "regions": [23, 23],
+   "lines": [17, 17],
+   "functions": [5, 5],
+   "regions": [21, 21],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/logger/audit.rs": {
@@ -442,10 +442,10 @@
    "branches": [4, 4]
   },
   "crates/s3lite-admin-types/src/tier/tier_config.rs": {
-   "lines": [80, 80],
+   "lines": [83, 83],
    "functions": [22, 22],
-   "regions": [89, 89],
-   "branches": [12, 12]
+   "regions": [92, 92],
+   "branches": [14, 14]
   },
   "crates/s3lite-admin-types/src/tier/tier_gcs.rs": {
    "lines": [3, 3],
@@ -579,5 +579,5 @@
  "unwrap_expect": 8,
  "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
  "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "measured": "2026-12-01"
 }

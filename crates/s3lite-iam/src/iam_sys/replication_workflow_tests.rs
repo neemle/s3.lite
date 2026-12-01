@@ -1,8 +1,9 @@
 use super::administration_tests::add_reader;
-use super::test_support::{app_with_memory_iam, stored_client, stored_iam_for};
+use super::test_support::{app_with_memory_iam, iam_over_client, outage_client, stored_client, stored_iam_for};
 use crate::*;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 fn group_change(group: &str, remove: bool) -> admin_types::SRIAMItem {
@@ -350,4 +351,84 @@ async fn an_inbound_batch_reports_an_unreadable_revision_and_applies_the_next_on
     let revision = store.revision_index().get(&get_user_identity_path("retired-session", STS_USER));
     assert!(revision.deleted);
     assert_eq!(revision.updated_at, deleted_at);
+}
+
+#[tokio::test]
+async fn a_group_payload_under_another_item_kind_gets_no_revision_annotation() {
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    iam.add_users_to_group(&ctx, "readers", Vec::new()).await.unwrap();
+    let item = admin_types::SRIAMItem {
+        type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_owned(),
+        updated_at: Timestamp::from_secs_nanos(1_700_000_010, 0),
+        group_info: Some(admin_types::SRGroupInfo {
+            update_req: admin_types::GroupAddRemove { group: "readers".into(), is_remove: true, ..Default::default() },
+        }),
+        ..Default::default()
+    };
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &item).build().await;
+    result.unwrap();
+    assert_eq!(built.type_, admin_types::SRIAM_ITEM_POLICY_MAPPING);
+    assert!(!built.group_snapshot);
+    assert!(built.group_revocation.is_none());
+    assert!(built.group_info.is_some());
+}
+
+#[tokio::test]
+async fn removing_a_live_group_without_members_stays_a_group_removal() {
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    iam.add_users_to_group(&ctx, "readers", Vec::new()).await.unwrap();
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &group_change("readers", true)).build().await;
+    result.unwrap();
+    assert_eq!(built.type_, admin_types::SRIAM_ITEM_GROUP_INFO);
+    assert!(built.group_info.as_ref().unwrap().update_req.is_remove);
+    assert!(built.group_revocation.is_none());
+    assert!(built.revoked_before.is_zero());
+}
+
+#[tokio::test]
+async fn deleting_a_live_user_stays_a_user_deletion() {
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    add_reader(&iam, &ctx).await;
+    let item = iam_user_change("report-reader", true, Timestamp::now());
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &item).build().await;
+    result.unwrap();
+    assert_eq!(built.type_, admin_types::SRIAM_ITEM_IAM_USER);
+    assert!(built.iam_user.as_ref().unwrap().is_delete_req);
+    assert!(built.user_revocation.is_none());
+    assert!(built.revoked_before.is_zero());
+}
+
+#[tokio::test]
+async fn a_service_account_that_was_never_stored_is_not_replicated() {
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    let item = service_account_edit("never-created", Timestamp::from_secs_nanos(1_700_000_010, 0));
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &item).build().await;
+    assert!(s3lite_errkit::has(&result.unwrap_err(), &IamRevisionError::StaleUpdate));
+    assert!(built.svc_acc_change.as_ref().unwrap().create.is_none());
+    assert!(built.svc_acc_change.as_ref().unwrap().update.as_ref().unwrap().access_key == "never-created");
+}
+
+#[tokio::test]
+async fn an_expired_service_account_that_reclamation_could_not_reach_is_not_replicated() {
+    let (client, outage) = outage_client();
+    let iam = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    add_reader(&iam, &ctx).await;
+    let key = "report-service";
+    let options = NewServiceAccountOpts { access_key: key.into(), secret_key: "unit-report-service-key".into(), ..Default::default() };
+    let (_, at) = iam.new_service_account(&ctx, "report-reader", Vec::new(), options).await.unwrap();
+    let path = get_user_identity_path(key, SVC_USER);
+    let mut record: UserIdentity = serde_json::from_slice(&client.get(&path).await.unwrap().unwrap()).unwrap();
+    record.credentials.expiration = Timestamp::now() - Duration::from_secs(60);
+    client.put(&path, &serde_json::to_vec(&record).unwrap(), None).await.unwrap();
+    outage.refusing.store(true, Ordering::Relaxed);
+
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &service_account_edit(key, at)).build().await;
+    assert!(s3lite_errkit::has(&result.unwrap_err(), &IamRevisionError::StaleUpdate));
+    assert!(built.svc_acc_change.as_ref().unwrap().create.is_none());
+    assert_eq!(built.updated_at, at);
 }

@@ -226,3 +226,19 @@ async fn the_periodic_iam_refresh_loads_the_store_and_stops_when_canceled() {
     assert!(stats.total_refresh_successes() >= 3);
     assert_eq!(stats.total_refresh_failures(), 0);
 }
+#[test]
+fn provider_readiness_waits_for_every_identity_provider_in_turn() {
+    let iam = super::test_support::local_iam();
+    let ctx = Ctx::background();
+    let mut providers = ProviderInit::new(&iam, &ctx);
+
+    assert!(!providers.all_ready(), "nothing has been initialized");
+    providers.openid_ready = true;
+    assert!(!providers.all_ready(), "the directory has not answered");
+    providers.ldap_ready = true;
+    assert!(!providers.all_ready(), "the authentication plugin has not answered");
+    providers.authn_ready = true;
+    assert!(!providers.all_ready(), "the authorization plugin has not answered");
+    providers.authz_ready = true;
+    assert!(providers.all_ready(), "every provider has answered");
+}

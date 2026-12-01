@@ -1,4 +1,4 @@
-use super::io_pipe;
+use super::{IoPipeReader, io_pipe};
 use std::io::ErrorKind;
 use std::time::Duration;
 
@@ -25,5 +25,45 @@ fn a_second_writer_sees_reader_close_before_the_first_writer_has_cleared_its_byt
         let error = outcome.expect("a closed reader must release the writer").unwrap_err();
         assert_eq!(error.kind(), ErrorKind::BrokenPipe);
         assert_eq!(error.to_string(), "archive closed");
+    });
+}
+
+#[test]
+fn writer_close_releases_the_queued_write_and_leaves_the_published_bytes_readable() {
+    use std::time::Instant;
+
+    struct EndRead<'a>(&'a IoPipeReader);
+    impl Drop for EndRead<'_> {
+        fn drop(&mut self) {
+            let _ = self.0.close();
+        }
+    }
+
+    let (reader, writer) = io_pipe();
+    std::thread::scope(|scope| {
+        let _end_read = EndRead(&reader);
+        let first = scope.spawn(|| writer.write_from(b"first"));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !writer.pipe.0.lock().has_data {
+            assert!(Instant::now() < deadline, "the first writer did not publish its bytes");
+            std::thread::yield_now();
+        }
+
+        let (result, queued) = std::sync::mpsc::channel();
+        let queued_writer = &writer;
+        scope.spawn(move || result.send(queued_writer.write_from(b"second")).unwrap());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while writer.pipe.1.notify_all() < 2 {
+            assert!(Instant::now() < deadline, "both writers did not reach the pipe wait");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+
+        writer.close().unwrap();
+        assert_eq!(queued.recv_timeout(Duration::from_secs(5)).unwrap().unwrap_err().kind(), ErrorKind::BrokenPipe);
+        let mut bytes = [0; 5];
+        assert_eq!(reader.read_into(&mut bytes).unwrap(), bytes.len());
+        assert_eq!(&bytes, b"first");
+        assert_eq!(reader.read_into(&mut bytes).unwrap(), 0);
+        assert_eq!(first.join().unwrap().unwrap(), bytes.len());
     });
 }

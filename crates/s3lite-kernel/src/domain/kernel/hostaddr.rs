@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use anyhow::Result;
 use parking_lot::RwLock;
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,11 +16,20 @@ use std::time::Duration;
 pub struct DnsCache {
     timeout: Duration,
     hosts: RwLock<HashMap<String, Vec<String>>>,
+    lookup: Arc<NameLookup>,
 }
 
 impl DnsCache {
     pub fn new(timeout: Duration) -> DnsCache {
-        DnsCache { timeout, hosts: RwLock::new(HashMap::new()) }
+        Self::with_lookup(timeout, Arc::new(SYSTEM_LOOKUP))
+    }
+
+    fn with_lookup(timeout: Duration, lookup: Arc<NameLookup>) -> Self {
+        Self {
+            timeout,
+            hosts: RwLock::new(HashMap::new()),
+            lookup,
+        }
     }
 
     /// The (distinct) addresses of `host`, cached; a lookup takes at most the cache timeout.
@@ -33,7 +42,7 @@ impl DnsCache {
         if let Some(addrs) = self.hosts.read().get(host) {
             return Ok(addrs.clone());
         }
-        let addrs = resolve(host, timeout).await?;
+        let addrs = resolve(host, timeout, &self.lookup).await?;
         self.hosts.write().insert(host.to_string(), addrs.clone());
         Ok(addrs)
     }
@@ -42,41 +51,40 @@ impl DnsCache {
     pub async fn refresh(&self) {
         let names: Vec<String> = self.hosts.read().keys().cloned().collect();
         for name in names {
-            if let Ok(addrs) = resolve(&name, self.timeout).await {
+            if let Ok(addrs) = resolve(&name, self.timeout, &self.lookup).await {
                 self.hosts.write().insert(name, addrs);
             }
         }
     }
 }
 
-/// The system resolver (`getaddrinfo`) is a blocking call. Inside a tokio runtime it runs on the blocking pool (bounded
-/// by `timeout`); with no runtime at all (a library caller, a plain `#[test]`, `s3lite_rt::block_on` on a park executor)
-/// it runs on the calling thread, because there is no reactor to starve. `tokio::net::lookup_host` and
-/// `tokio::time::timeout` panic in that case ("no reactor running").
-async fn lookup_blocking(host: &str, timeout: Duration) -> Result<Vec<std::net::SocketAddr>> {
-    use std::net::ToSocketAddrs;
-    let owned = host.to_string();
-    run_lookup(timeout, Box::new(move || (owned.as_str(), 0u16).to_socket_addrs().map(std::iter::Iterator::collect::<Vec<_>>))).await
+const SYSTEM_LOOKUP: fn(&str) -> std::io::Result<Vec<SocketAddr>> =
+    |host| (host, 0u16).to_socket_addrs().map(Iterator::collect);
+
+fn blocking_lookup(host: &str, find_addresses: Arc<NameLookup>) -> Lookup {
+    let host = host.to_owned();
+    Box::new(move || find_addresses(&host))
 }
 
 /// A blocking name lookup.
-type Lookup = Box<dyn FnOnce() -> std::io::Result<Vec<std::net::SocketAddr>> + Send>;
+type Lookup = Box<dyn FnOnce() -> std::io::Result<Vec<SocketAddr>> + Send>;
+type NameLookup = dyn Fn(&str) -> std::io::Result<Vec<SocketAddr>> + Send + Sync;
 
-/// Runs a blocking lookup as described at `lookup_blocking`; a lookup that is still running after `timeout` fails with
-/// the elapsed deadline (which `is_timeout_err` recognises).
-async fn run_lookup(timeout: Duration, lookup: Lookup) -> Result<Vec<std::net::SocketAddr>> {
+/// Inside Tokio the blocking resolver runs on the blocking pool with a deadline. Library callers
+/// without a Tokio reactor run it on the calling thread.
+async fn run_lookup(timeout: Duration, lookup: Lookup) -> Result<Vec<SocketAddr>> {
     match tokio::runtime::Handle::try_current() {
         Ok(runtime) => Ok(tokio::time::timeout(timeout, runtime.spawn_blocking(lookup)).await???),
         Err(_) => Ok(lookup()?),
     }
 }
 
-async fn resolve(host: &str, timeout: Duration) -> Result<Vec<String>> {
+async fn resolve(host: &str, timeout: Duration, lookup: &Arc<NameLookup>) -> Result<Vec<String>> {
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Ok(vec![ip.to_string()]);
     }
     let mut seen = std::collections::HashSet::new();
-    let addresses = lookup_blocking(host, timeout).await?;
+    let addresses = run_lookup(timeout, blocking_lookup(host, Arc::clone(lookup))).await?;
     Ok(addresses.into_iter().map(|address| address.ip().to_string()).filter(|ip| seen.insert(ip.clone())).collect())
 }
 
@@ -181,95 +189,5 @@ pub fn is_domain_name(text: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const LOOPBACK: [&str; 2] = ["127.0.0.1", "::1"];
-
-    #[tokio::test]
-    async fn a_lookup_that_is_not_finished_in_time_is_a_timeout() {
-        let slow = || {
-            std::thread::sleep(Duration::from_millis(300));
-            Ok(Vec::new())
-        };
-        let error = run_lookup(Duration::from_millis(20), Box::new(slow)).await.unwrap_err();
-        assert!(error.downcast_ref::<tokio::time::error::Elapsed>().is_some(), "{error}");
-    }
-
-    #[tokio::test]
-    async fn a_lookup_that_panics_or_fails_is_an_error_and_a_good_one_answers() {
-        let address = std::net::SocketAddr::from(([10, 1, 2, 3], 0));
-        assert_eq!(run_lookup(Duration::from_secs(5), Box::new(move || Ok(vec![address]))).await.unwrap(), vec![address]);
-        let failing = || Err(std::io::Error::other("no resolver"));
-        assert_eq!(run_lookup(Duration::from_secs(5), Box::new(failing)).await.unwrap_err().to_string(), "no resolver");
-        let panicking = || -> std::io::Result<Vec<std::net::SocketAddr>> { panic!("resolver crashed") };
-        assert!(run_lookup(Duration::from_secs(5), Box::new(panicking)).await.is_err());
-    }
-
-    #[test]
-    fn without_a_runtime_the_lookup_runs_on_the_calling_thread() {
-        let address = std::net::SocketAddr::from(([10, 1, 2, 3], 0));
-        let answer = futures::executor::block_on(run_lookup(Duration::from_secs(5), Box::new(move || Ok(vec![address]))));
-        assert_eq!(answer.unwrap(), vec![address]);
-        let failed = futures::executor::block_on(run_lookup(Duration::from_secs(5), Box::new(|| Err(std::io::Error::other("no resolver")))));
-        assert_eq!(failed.unwrap_err().to_string(), "no resolver");
-    }
-
-    #[tokio::test]
-    async fn the_dns_cache_resolves_literals_and_names_and_serves_repeats_from_memory() {
-        let cache = DnsCache::new(Duration::from_secs(5));
-        assert_eq!(cache.lookup_host("10.1.2.3").await.unwrap(), vec!["10.1.2.3"]);
-        let first = cache.lookup_host("localhost").await.unwrap();
-        assert!(first.iter().any(|address| LOOPBACK.contains(&address.as_str())), "{:?}", first);
-        assert_eq!(cache.lookup_host("localhost").await.unwrap(), first);
-        cache.refresh().await;
-        assert_eq!(cache.lookup_host("localhost").await.unwrap().len(), first.len());
-        assert!(cache.lookup_host("no-such-host.invalid").await.is_err());
-    }
-
-    #[tokio::test]
-    async fn a_name_that_no_longer_resolves_keeps_its_previous_addresses() {
-        let cache = DnsCache::new(Duration::from_secs(5));
-        cache.hosts.write().insert("no-such-host.invalid".to_string(), vec!["10.9.8.7".to_string()]);
-        cache.refresh().await;
-        assert_eq!(cache.lookup_host("no-such-host.invalid").await.unwrap(), vec!["10.9.8.7"]);
-    }
-
-    #[test]
-    fn the_dns_cache_resolves_without_any_tokio_runtime() {
-        let cache = DnsCache::new(Duration::from_secs(5));
-        let ips = futures::executor::block_on(cache.lookup_host("localhost")).expect("localhost resolves");
-        assert!(ips.iter().any(|address| LOOPBACK.contains(&address.as_str())), "{:?}", ips);
-        assert_eq!(futures::executor::block_on(cache.lookup_host("localhost")).unwrap(), ips);
-        assert!(futures::executor::block_on(cache.lookup_host("no-such-host.invalid")).is_err());
-    }
-
-    #[test]
-    fn is_host_ip_accepts_literals_with_port_and_zone() {
-        assert!(is_host_ip("127.0.0.1"));
-        assert!(is_host_ip("127.0.0.1:9000"));
-        assert!(is_host_ip("::1"));
-        assert!(is_host_ip("[fe80::1%eth0]:9000"));
-        assert!(!is_host_ip("localhost"));
-        assert!(!is_host_ip("example.com:9000"));
-    }
-
-    #[test]
-    fn sort_ips_prefers_higher_last_octet_and_puts_loopback_last() {
-        let got = sort_i_ps(vec!["127.0.0.1".into(), "192.168.1.5".into(), "10.0.0.20".into()]);
-        assert_eq!(got, vec!["10.0.0.20", "192.168.1.5", "127.0.0.1"]);
-        assert_eq!(sort_i_ps(vec!["only".into()]), vec!["only"]);
-    }
-
-    #[test]
-    fn sort_ips_keeps_non_ip_entries_first() {
-        let got = sort_i_ps(vec!["10.0.0.1".into(), "node-a".into(), "10.0.0.9".into()]);
-        assert_eq!(got, vec!["node-a", "10.0.0.9", "10.0.0.1"]);
-    }
-
-    #[test]
-    fn sort_ips_orders_native_ipv6_addresses_by_last_byte_instead_of_panicking() {
-        let got = sort_i_ps(vec!["2001:db8::1".into(), "2001:db8::2".into(), "::1".into()]);
-        assert_eq!(got, vec!["2001:db8::2", "2001:db8::1", "::1"]);
-    }
-}
+#[path = "hostaddr_tests.rs"]
+mod tests;
