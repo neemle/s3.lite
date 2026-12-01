@@ -96,19 +96,7 @@ pub fn new_my_sql_target(id: &str, args: MySQLArgs, logger_once: logger::LogOnce
         args.dsn = mysql_dsn_from_fields(&args);
     }
 
-    let quit_ch = tokio_util::sync::CancellationToken::new();
-    let target = Arc::new(MySQLTarget {
-        init_once: Default::default(),
-        id: event::TargetID { id: id.to_string(), name: "mysql".to_string() },
-        args,
-        update_stmt: std::sync::Mutex::new(None),
-        delete_stmt: std::sync::Mutex::new(None),
-        insert_stmt: std::sync::Mutex::new(None),
-        db: std::sync::Mutex::new(None),
-        store: queue_store,
-        logger_once,
-        quit_ch,
-    });
+    let target = Arc::new(MySQLTarget::new(id, args, logger_once, queue_store));
 
     if target.store.is_some() {
         store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());

@@ -7,6 +7,8 @@ mod constants;
 mod mysql_dsn;
 mod my_sql_args;
 mod my_sql_target;
+#[cfg(feature = "mysql")]
+mod mysql_transport;
 
 pub(crate) use sql_stmt::SqlStmt;
 pub(crate) use constants::{
