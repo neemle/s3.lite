@@ -84,3 +84,5 @@ mod entity_membership_tests;
 #[cfg(test)]
 mod account_lookup_tests;
 mod service_account_status_tests;
+#[cfg(test)]
+mod store_outage_tests;

@@ -161,6 +161,7 @@ pub(super) struct OutageRecords {
     leases: AtomicI64,
     pub(super) refusing: AtomicBool,
     pub(super) refusing_reads: AtomicBool,
+    pub(super) refusing_deletes: AtomicBool,
 }
 
 #[async_trait::async_trait]
@@ -191,6 +192,9 @@ impl KvBackend for OutageRecords {
 
     async fn delete(&self, key: Vec<u8>, prefix: bool) -> Result<()> {
         assert!(!prefix, "IAM deletes the named record");
+        if self.refusing_deletes.load(Ordering::Relaxed) {
+            return Err(anyhow::anyhow!("etcd write unavailable"));
+        }
         self.records.lock().unwrap().remove(&key);
         Ok(())
     }
