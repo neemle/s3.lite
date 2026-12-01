@@ -1,5 +1,5 @@
 use super::*;
-use crate::it_tests::common::{KEY, SECRET};
+use crate::backend_fixture_tests::{KEY, SECRET};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 

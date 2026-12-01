@@ -1,6 +1,6 @@
 use crate::{MAX_SKEW, skew_ok, token, verify};
 use crate::KEY_HEADER;
-use crate::it_tests::common::SECRET;
+use crate::backend_fixture_tests::SECRET;
 use std::convert::Infallible;
 use tower::Service as _;
 

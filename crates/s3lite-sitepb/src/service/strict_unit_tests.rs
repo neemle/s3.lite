@@ -1,5 +1,5 @@
 use super::*;
-use crate::it_tests::common::{Fake, KEY, SECRET, signed_request};
+use crate::backend_fixture_tests::{Fake, KEY, SECRET, signed_request};
 use crate::pb::site_server::Site;
 use tonic::codec::Codec as _;
 
