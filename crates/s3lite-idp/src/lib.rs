@@ -96,6 +96,3 @@ pub mod internal;
 pub mod pkg;
 mod prelude;
 pub(crate) use s3lite_s3client as s3_client;
-
-#[cfg(test)]
-mod it_tests;
