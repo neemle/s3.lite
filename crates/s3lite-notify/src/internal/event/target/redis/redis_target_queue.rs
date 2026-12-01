@@ -24,7 +24,7 @@ pub fn new_redis_target(id: &str, args: RedisArgs, logger_once: logger::LogOnce)
         3,
         Duration::from_mins(2),
         Box::new(move || dial_redis(&args2)),
-        Box::new(|connection: &mut RedisConn, _t: SystemTime| ping_redis(connection)),
+        Box::new(|connection: &mut RedisConn, _t: SystemTime| ping_redis(connection.as_mut())),
     );
 
     let quit_ch = tokio_util::sync::CancellationToken::new();
@@ -62,17 +62,26 @@ fn open_redis_queue_store(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn s
 // A new authenticated connection to the server.
 #[cfg(feature = "redis")]
 fn dial_redis(args: &RedisArgs) -> Result<RedisConn> {
-    // TODO(port): redis.Dial("tcp", addr)
-    ::redis::Client::open(format!("redis://{}", args.addr.string())).and_then(|client| client.get_connection()).map_err(Error::from).and_then(|mut connection| {
-        redis_auth(args, &mut connection)
-            // Must be done after AUTH
-            .and_then(|()| ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(&mut connection).map_err(Error::from))
-            .map(|()| connection)
-    })
+    dial_redis_with(args, connect_redis)
 }
 
 #[cfg(feature = "redis")]
-fn redis_auth(args: &RedisArgs, connection: &mut RedisConn) -> Result<()> {
+fn connect_redis(address: &str) -> Result<RedisConn> {
+    let client = ::redis::Client::open(format!("redis://{address}"))?;
+    Ok(Box::new(client.get_connection()?))
+}
+
+#[cfg(feature = "redis")]
+fn dial_redis_with(args: &RedisArgs, connect: impl FnOnce(&str) -> Result<RedisConn>) -> Result<RedisConn> {
+    let mut connection = connect(&args.addr.string())?;
+    redis_auth(args, connection.as_mut())?;
+    // Set the client name only after authentication.
+    ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(connection.as_mut())?;
+    Ok(connection)
+}
+
+#[cfg(feature = "redis")]
+fn redis_auth(args: &RedisArgs, connection: &mut dyn ::redis::ConnectionLike) -> Result<()> {
     if args.password.is_empty() {
         return Ok(());
     }
@@ -84,6 +93,6 @@ fn redis_auth(args: &RedisArgs, connection: &mut RedisConn) -> Result<()> {
 }
 
 #[cfg(feature = "redis")]
-pub(super) fn ping_redis(connection: &mut RedisConn) -> Result<()> {
+pub(super) fn ping_redis(connection: &mut dyn ::redis::ConnectionLike) -> Result<()> {
     ::redis::cmd("PING").query::<()>(connection).map_err(Error::from)
 }

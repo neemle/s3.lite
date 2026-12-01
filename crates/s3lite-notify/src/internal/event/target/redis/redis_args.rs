@@ -3,8 +3,6 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-#[cfg(feature = "redis")]
-use crate::internal::event::target::redis::RedisConn;
 
 // RedisArgs - Redis target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -50,7 +48,7 @@ impl RedisArgs {
 
 #[cfg(feature = "redis")]
 
-    pub(crate) fn validate_format(&self, connection: &mut RedisConn) -> Result<()> {
+    pub(crate) fn validate_format(&self, connection: &mut dyn ::redis::ConnectionLike) -> Result<()> {
         ::redis::cmd("TYPE").arg(&self.key).query::<String>(connection).map_err(Error::from).and_then(|type_available| {
             if type_available == "none" {
                 return Ok(());
