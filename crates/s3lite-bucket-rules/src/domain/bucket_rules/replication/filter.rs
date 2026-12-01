@@ -79,9 +79,7 @@ impl Filter {
             return false;
         }
 
-        // Both filter and object have tags, find a match,
-        // skip this object otherwise
-        cached_tags.iter().any(|(k, cv)| tags_map.get(k) == Some(cv))
+        cached_tags.iter().all(|(key, value)| tags_map.get(key) == Some(value))
     }
 }
 
@@ -129,3 +127,7 @@ pub(crate) enum ReplicationFilterError {
     #[error("Filter must have exactly one of Prefix, Tag, or And specified")]
     InvalidFilter,
 }
+
+#[cfg(test)]
+#[path = "replication_tag_match_tests.rs"]
+mod replication_tag_match_tests;

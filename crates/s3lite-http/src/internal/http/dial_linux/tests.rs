@@ -36,3 +36,11 @@ async fn the_internode_dialer_wraps_the_connection_in_a_deadline_only_when_the_d
     let limited = new_internode_dial_context(Duration::from_secs(5), TCPOptions { drive_op_timeout: Some(Arc::new(|| Duration::from_secs(30))), ..Default::default() });
     limited(CancellationToken::new(), "tcp".to_string(), address).await.unwrap();
 }
+
+#[tokio::test]
+async fn an_invalid_peer_address_fails_without_attempting_a_connection() {
+    let dial = new_internode_dial_context(Duration::ZERO, TCPOptions::default());
+    let result = dial(CancellationToken::new(), "tcp".into(), "127.0.0.1:not-a-port".into()).await;
+    let error = result.err().unwrap();
+    assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::InvalidInput);
+}

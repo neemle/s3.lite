@@ -25,7 +25,7 @@ fn request() -> http::Request<Bytes> {
 #[tokio::test]
 async fn every_kind_of_round_trip_carries_the_configured_user_agent() {
     let recorder = Arc::new(Recorder::default());
-    let transport = UaTransport { ua: "s3lite/test".to_string(), rt: recorder.clone() };
+    let transport = super::super::with_user_agent(recorder.clone(), || "s3lite/test".to_string());
     transport.round_trip(request()).await.unwrap();
     let (parts, body) = request().into_parts();
     let streamed = http::Request::from_parts(parts.clone(), Empty::<Bytes>::new().map_err(|never| match never {}).boxed_unsync());

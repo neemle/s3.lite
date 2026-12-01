@@ -18,9 +18,8 @@ pub fn new_random_reader(size: usize) -> Box<dyn Read + Send> {
 
 /// The client that drives a speed test: the server's own, or a signed one when root access is not permitted.
 pub fn speed_test_client(cfg: HostPorts<'_>, repl: &ReplState, rt: HostPorts<'_>, opts: &SpeedTestOpts) -> Result<Arc<s3c::Client>> {
-    let client = rt.options.srv_client().unwrap();
     if cfg.api.snapshot().permit_root_access() {
-        return Ok(client);
+        return rt.options.srv_client().ok_or_else(|| PeerError::ServerNotInitialized.into());
     }
     let mut region = cfg.site.snapshot().region();
     if region.is_empty() {
@@ -44,9 +43,12 @@ pub async fn self_speed_test(app: &AppState, ctx: &Ctx, opts: SpeedTestOpts) -> 
     if app.infra.object_layer().is_none() {
         return Err(PeerError::ServerNotInitialized.into());
     }
-    let client = speed_test_client(app.host_ports(), &app.repl, app.host_ports(), &opts)?;
-    let duration = opts.duration;
     let run = Arc::new(SpeedTestRun::new(opts));
+    if run.objects_per_worker.is_empty() {
+        return Ok(run.result());
+    }
+    let client = speed_test_client(app.host_ports(), &app.repl, app.host_ports(), &run.opts)?;
+    let duration = run.opts.duration;
 
     let uploads_ctx = ctx.with_timeout(duration);
     run.run_uploads(&uploads_ctx, &client).await;
@@ -62,3 +64,11 @@ pub async fn self_speed_test(app: &AppState, ctx: &Ctx, opts: SpeedTestOpts) -> 
     downloads_ctx.cancel();
     Ok(run.result())
 }
+
+#[cfg(test)]
+#[path = "random_speed_tests.rs"]
+mod random_speed_tests;
+
+#[cfg(test)]
+#[path = "self_speed_test_tests.rs"]
+mod self_speed_test_tests;

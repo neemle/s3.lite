@@ -109,8 +109,10 @@ impl HealingTracker {
         self.bytes_failed = 0;
         self.resume_items_healed = 0;
         self.resume_items_failed = 0;
+        self.resume_items_skipped = 0;
         self.resume_bytes_done = 0;
         self.resume_bytes_failed = 0;
+        self.resume_bytes_skipped = 0;
         self.items_skipped = 0;
         self.bytes_skipped = 0;
 

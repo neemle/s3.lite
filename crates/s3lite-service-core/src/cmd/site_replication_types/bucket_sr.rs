@@ -115,6 +115,10 @@ pub fn get_sr_bucket_delete_op(is_site_replicated: bool) -> SRBucketDeleteOp {
 }
 
 pub fn new_sr_stats() -> SRStats {
+    new_sr_stats_with_context(&GLOBAL_CONTEXT).0
+}
+
+pub(super) fn new_sr_stats_with_context(ctx: &Ctx) -> (SRStats, tokio::task::JoinHandle<()>) {
     let stats = SRStats {
         replica_size: Arc::new(AtomicI64::new(0)),
         replica_count: Arc::new(AtomicI64::new(0)),
@@ -123,11 +127,13 @@ pub fn new_sr_stats() -> SRStats {
         lock: Arc::new(PLRwLock::new(())),
     };
     let tracked = stats.clone();
-    spawn_supervised("site replication stats EWMA", GLOBAL_CONTEXT.to_token(), move || {
+    let ctx = ctx.clone();
+    let worker = spawn_supervised("site replication stats EWMA", ctx.to_token(), move || {
         let tracked = tracked.clone();
-        async move { tracked.track_ewma().await }
+        let ctx = ctx.clone();
+        async move { tracked.track_ewma_until(&ctx).await }
     });
-    stats
+    (stats, worker)
 }
 
 pub fn err_sr_invalid_request(err: impl Into<anyhow::Error>) -> anyhow::Error {
@@ -167,13 +173,10 @@ pub async fn load_site_resync_metadata(obj_api: &Arc<dyn ObjectLayer>, deploymen
     Ok(status)
 }
 
-/// Saves the status to the object layer when it is up.
-pub(super) async fn save_status_to_disk(infra: &'static InfraState, status: SiteResyncStatus) {
-    // (Nothing is saved while the object layer is not up.)
-    futures::future::OptionFuture::from(infra.object_layer().map(|obj_api| async move {
-        let _ = save_site_resync_metadata(&status, &obj_api).await;
-    }))
-    .await;
+/// Saves the status to the object layer, leaving it eligible for retry while storage is unavailable.
+pub(super) async fn save_status_to_disk(infra: &'static InfraState, status: SiteResyncStatus) -> Result<()> {
+    let obj_api = infra.object_layer().ok_or(PeerError::ServerNotInitialized)?;
+    save_site_resync_metadata(&status, &obj_api).await
 }
 
 /// Marks the buckets of a canceled resync that did not finish as canceled.

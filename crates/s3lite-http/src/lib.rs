@@ -95,10 +95,9 @@ pub mod pkg;
 mod prelude;
 
 #[cfg(test)]
-mod hooks_tests;
-
+mod headers_tests;
 #[cfg(test)]
-mod it_tests;
+mod hooks_tests;
 
 #[cfg(test)]
 mod rpc_stats_tests;

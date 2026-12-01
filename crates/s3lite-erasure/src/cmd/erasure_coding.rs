@@ -52,7 +52,7 @@ pub fn new_erasure(_ctx: &Ctx, data_blocks: usize, parity_blocks: usize, block_s
         return Err(RequestError::InvalidArgument.into());
     }
 
-    if data_blocks + parity_blocks > 256 {
+    if data_blocks.saturating_add(parity_blocks) > 256 {
         return Err(anyhow::Error::new(ShardError::MaxShardNum));
     }
 

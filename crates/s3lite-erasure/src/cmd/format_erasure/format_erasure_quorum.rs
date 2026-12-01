@@ -100,13 +100,23 @@ pub async fn init_storage_disks_with_errors(endpoints: &Endpoints, options: Stor
 
 // initFormatErasure - save Erasure format configuration on all disks.
 pub async fn init_format_erasure(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], layout: &FormatLayout<'_>, sys_dirs: &SysDirs) -> Result<FormatErasureV3> {
+    init_format_with_parity(ctx, storage_disks, layout, sys_dirs, ec_drives_no_config).await
+}
+
+pub(super) async fn init_format_with_parity(
+    ctx: &Ctx,
+    storage_disks: &[Option<Arc<dyn StorageAPI>>],
+    layout: &FormatLayout<'_>,
+    sys_dirs: &SysDirs,
+    parity: fn(usize) -> Result<usize>,
+) -> Result<FormatErasureV3> {
     let FormatLayout { set_count, set_drive_count, deployment_id } = *layout;
     let disks = storage_disks.iter().map(|disk| disk.as_ref().ok_or_else(|| anyhow::Error::from(StorageError::DiskNotFound))).collect::<Result<Vec<_>>>()?;
     if set_drive_count == 0 || disks.len() != set_count * set_drive_count {
         return Err(RequestError::InvalidArgument.into());
     }
     let format = new_format_erasure_v3(set_count, set_drive_count);
-    let want_at_most = ec_drives_no_config(set_drive_count)?;
+    let want_at_most = parity(set_drive_count)?;
 
     let mut formats: Vec<FormatErasureV3> = Vec::with_capacity(disks.len());
     for (set_index, set_disks) in disks.chunks(set_drive_count).enumerate() {
@@ -154,8 +164,8 @@ pub(super) fn host_warnings(set_index: usize, want_at_most: usize, drives: &[(St
 // ecDrivesNoConfig returns the erasure coded drives in a set if no config has been set.
 // It will attempt to read it from env variable and fall back to drives/2.
 pub fn ec_drives_no_config(set_drive_count: usize) -> Result<usize> {
-    let sc = storageclass::lookup_config(&config::KVS::default(), set_drive_count as i32)?;
-    Ok(sc.get_parity_for_sc(storageclass::STANDARD) as usize)
+    storageclass::lookup_config(&config::KVS::default(), set_drive_count as i32)
+        .map(|sc| sc.get_parity_for_sc(storageclass::STANDARD) as usize)
 }
 
 // Initialize replacement formats from load_format_erasure_all, which returns either a format or an error per drive.

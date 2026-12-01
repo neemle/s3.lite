@@ -146,3 +146,7 @@ impl PutLockCheck<'_> {
 fn retention_holds(retention: &objectlock::ObjectRetention, now: Option<s3lite_time::Timestamp>) -> bool {
     now.is_none_or(|now| retention_active_at(retention, now))
 }
+
+#[cfg(test)]
+#[path = "put_lock_check_tests.rs"]
+mod put_lock_check_tests;

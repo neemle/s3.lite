@@ -127,7 +127,9 @@ pub fn parse_bitrot_config(text: &str) -> Result<i64> {
         return Err(anyhow!("minimum bitrot cycle is {} month(s)", MINIMUM_BITROT_CYCLE_IN_MONTHS));
     }
 
-    Ok(months * 30 * 24 * 3600 * 1_000_000_000)
+    const NANOS_PER_MONTH: i64 = 30 * 24 * 3600 * 1_000_000_000;
+    months.checked_mul(NANOS_PER_MONTH)
+        .ok_or_else(|| anyhow!("bitrot cycle exceeds the maximum representable duration"))
 }
 
 // LookupConfig - lookup config and override with valid environment settings if any.
@@ -168,3 +170,7 @@ pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
 
     Ok(cfg)
 }
+
+#[cfg(test)]
+#[path = "heal_tests.rs"]
+mod tests;

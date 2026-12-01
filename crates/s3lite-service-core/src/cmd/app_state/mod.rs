@@ -23,6 +23,9 @@ pub(crate) mod infra;
 pub(crate) mod tele;
 pub(crate) mod life;
 
+#[cfg(test)]
+mod runtime_ports_tests;
+
 pub use rt::*;
 pub use cfg::*;
 pub use host_cells::*;

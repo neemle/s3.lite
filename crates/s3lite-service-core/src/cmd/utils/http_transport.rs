@@ -16,9 +16,13 @@ use crate::cmd::utils::err_resp::conn_settings_of;
 use crate::cmd::utils::constants::DEFAULT_DIAL_TIMEOUT;
 use crate::cmd::utils::audit_log_options::AuditLogOptions;
 
+pub(crate) fn transport_or_default(transport: Option<Arc<dyn xhttp::RoundTripper>>) -> Arc<dyn xhttp::RoundTripper> {
+    transport.unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone())
+}
+
 // NewHTTPTransportWithClientCerts returns a new http configuration
 // used while communicating with the cloud backends.
-pub async fn new_http_transport_with_client_certs(runtime: HostPorts<'_>, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
+pub async fn new_http_transport_with_client_certs(runtime: HostPorts<'_>, client_cert: &str, client_key: &str) -> Arc<xhttp::Transport> {
     let settings = xhttp::ConnSettings {
         dial_timeout: DEFAULT_DIAL_TIMEOUT,
         cipher_suites: crypto::tls_ciphers_backward_compatible(),
@@ -26,15 +30,12 @@ pub async fn new_http_transport_with_client_certs(runtime: HostPorts<'_>, client
         ..conn_settings_of(runtime)
     };
 
-    if !client_cert.is_empty() && !client_key.is_empty() {
-        if let Some(transport) = load_client_cert_transport(&settings, client_cert, client_key).await {
-            return Arc::new(transport);
-        }
-        // Client certs are not readable return default transport.
-        return Arc::new(settings.new_http_transport_with_timeout(Duration::from_secs(60)));
+    if !client_cert.is_empty() && !client_key.is_empty()
+        && let Some(transport) = load_client_cert_transport(&settings, client_cert, client_key).await {
+        return Arc::new(transport);
     }
 
-    // TODO(port): Go returns globalRemoteTargetTransport (reqwest::Client here is not an xhttp::RoundTripper); use an equivalent default transport.
+    // Use the same timeout when the client does not have a usable certificate pair.
     Arc::new(settings.new_http_transport_with_timeout(Duration::from_secs(60)))
 }
 
@@ -155,32 +156,20 @@ pub fn lcp(strs: &[String], pre: bool) -> String {
     if others.is_empty() {
         return first.clone();
     }
-    let mut common = first.as_bytes();
-    // compare first to rest
+    let mut common = first.as_str();
     for other in others {
-        let other = other.as_bytes();
-        // short-circuit empty strings
         if common.is_empty() || other.is_empty() {
             return String::new();
         }
-        // maximum possible length
-        let max_len = std::cmp::min(common.len(), other.len());
-        // compare letters
         common = if pre {
-            // prefix, iterate left to right
-            match (0..max_len).find(|&i| common[i] != other[i]) {
-                Some(mismatch) => &common[..mismatch],
-                None => common,
-            }
+            let length: usize = common.chars().zip(other.chars()).take_while(|(left, right)| left == right).map(|(ch, _)| ch.len_utf8()).sum();
+            &common[..length]
         } else {
-            // suffix, iterate right to left
-            match (0..max_len).find(|&i| common[common.len() - i - 1] != other[other.len() - i - 1]) {
-                Some(mismatch) => &common[common.len() - mismatch..],
-                None => common,
-            }
+            let length: usize = common.chars().rev().zip(other.chars().rev()).take_while(|(left, right)| left == right).map(|(ch, _)| ch.len_utf8()).sum();
+            &common[common.len() - length..]
         };
     }
-    String::from_utf8_lossy(common).to_string()
+    common.to_owned()
 }
 
 // Returns the mode in which s3.lite is running
@@ -226,14 +215,14 @@ pub fn audit_log_internal(runtime: HostPorts<'_>, ctx: &Ctx, mut options: AuditL
     entry.api.bucket = options.bucket.clone();
     entry.api.objects = vec![xaudit::ObjectVersion { object_name: options.object.clone(), version_id: options.version_id.clone() }];
     entry.api.status = options.status.clone();
+
+    // Merge request context tags before building the audit entry's tags.
+    logger::request_info(ctx).populate_tags_map(Some(&mut options.tags));
     entry.tags = HashMap::with_capacity(options.tags.len());
     for (k, value) in options.tags.iter() {
         entry.tags.insert(k.clone(), serde_json::Value::String(value.clone()));
     }
 
-    // Merge tag information if found - this is currently needed for tags
-    // set during decommissioning.
-    logger::request_info(ctx).populate_tags_map(Some(&mut options.tags));
     let ctx = logger::set_audit_entry(ctx, Arc::new(entry));
     logger::audit_log(&ctx);
 }
@@ -261,3 +250,7 @@ pub fn new_tls_config(get_cert: Option<certs::GetCertificateFunc>) -> Option<Ser
     }
     Some(tls_config)
 }
+
+#[cfg(test)]
+#[path = "http_transport_tls_tests.rs"]
+mod http_transport_tls_tests;

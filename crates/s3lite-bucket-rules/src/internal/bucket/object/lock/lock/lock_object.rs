@@ -70,6 +70,13 @@ pub(crate) fn is_empty_mode(mode: &RetMode) -> bool {
 /// ParseObjectRetention constructs ObjectRetention struct from xml input
 /// Go returns (&ret, err) even on error; here the Err side carries only the error.
 pub fn parse_object_retention(reader: &mut dyn std::io::Read) -> Result<ObjectRetention> {
+    parse_object_retention_with_clock(reader, &utc_now_ntp)
+}
+
+pub(super) fn parse_object_retention_with_clock(
+    reader: &mut dyn Read,
+    clock: &dyn Fn() -> Result<Timestamp>,
+) -> Result<ObjectRetention> {
     let mut buffer = String::new();
     reader.take(MAX_OBJECT_RETENTION_SIZE).read_to_string(&mut buffer)?;
     let ret: ObjectRetention = quick_xml::de::from_str(&buffer)?;
@@ -85,7 +92,7 @@ pub fn parse_object_retention(reader: &mut dyn std::io::Read) -> Result<ObjectRe
         return Err(err_of(&ObjectLockError::MalformedXML));
     }
 
-    let now = match utc_now_ntp() {
+    let now = match clock() {
         Ok(now) => now,
         Err(error) => {
             lock_log_if(error);
@@ -133,6 +140,14 @@ pub fn is_object_lock_requested(headers: &http::HeaderMap) -> bool {
 /// ParseObjectLockRetentionHeaders parses http headers to extract retention mode and retention date
 /// Go returns (rmode, r, err); Rust returns Result<(rmode, r)>.
 pub fn parse_object_lock_retention_headers(headers: &http::HeaderMap, allow_past_retain_date: bool) -> Result<(RetMode, RetentionDate)> {
+    parse_object_lock_retention_headers_with_clock(headers, allow_past_retain_date, &utc_now_ntp)
+}
+
+pub(super) fn parse_object_lock_retention_headers_with_clock(
+    headers: &http::HeaderMap,
+    allow_past_retain_date: bool,
+    clock: &dyn Fn() -> Result<Timestamp>,
+) -> Result<(RetMode, RetentionDate)> {
     let ret_mode = hget(headers, AMZ_OBJECT_LOCK_MODE);
     let date_str = hget(headers, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
     if ret_mode.len() == 0 || date_str.len() == 0 {
@@ -150,7 +165,7 @@ pub fn parse_object_lock_retention_headers(headers: &http::HeaderMap, allow_past
     let Ok(ret_date) = amztime::iso8601_parse(&date_str) else {
         return Err(err_of(&ObjectLockError::InvalidRetentionDate));
     };
-    let now = match utc_now_ntp() {
+    let now = match clock() {
         Ok(now) => now,
         Err(error) => {
             lock_log_if(error);

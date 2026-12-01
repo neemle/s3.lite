@@ -19,3 +19,6 @@ impl std::fmt::Display for RestError {
 }
 
 impl std::error::Error for RestError {}
+
+#[cfg(test)]
+mod tests;

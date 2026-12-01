@@ -8,4 +8,7 @@ mod encrypted_object;
 mod request_object;
 mod sse_faults;
 mod gaps;
+mod ranged_sse_read_tests;
+mod compression_index_tests;
+mod encrypted_compressed_range_tests;
 

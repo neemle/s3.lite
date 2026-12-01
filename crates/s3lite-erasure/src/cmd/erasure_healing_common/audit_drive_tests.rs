@@ -13,7 +13,7 @@ use crate::cmd::{
     PartsAudit, TIME_SENTINEL, check_object_with_all_parts, filter_online_disks_inplace, list_online_disks,
 };
 use crate::drive_tests::{Drive, drive_slots, numbered_drives};
-use crate::it_tests::common::version_of;
+use crate::drive_tests::version_of;
 
 fn six_copies() -> Vec<FileInfo> {
     (1..=6)

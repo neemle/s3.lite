@@ -214,7 +214,9 @@ impl Rule {
         if rule.destination.bucket == bucket && same_target {
             return Err(err_clone(&ReplicationRuleError::DestinationSourceIdentical));
         }
-        if !rule.filter.tag.is_blank() && (rule.delete_marker_replication.status == ENABLED) {
+        if rule.delete_marker_replication.status == ENABLED
+            && (!rule.filter.tag.is_blank() || !rule.filter.and.tags.is_empty())
+        {
             return Err(err_clone(&ReplicationRuleError::TagsDeleteMarkerReplicationDisallowed));
         }
         rule.existing_object_replication.ensure_valid()
@@ -257,3 +259,7 @@ pub(crate) enum ReplicationRuleError {
     #[error("Delete marker replication is not supported if any Tag filter is specified")]
     TagsDeleteMarkerReplicationDisallowed,
 }
+
+#[cfg(test)]
+#[path = "replication_marker_filter_tests.rs"]
+mod replication_marker_filter_tests;

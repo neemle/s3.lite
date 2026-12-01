@@ -24,6 +24,15 @@ fn listener_with_channel() -> (HttpListener, mpsc::Sender<AcceptResult>) {
     (listener, sender)
 }
 
+#[test]
+fn a_listener_with_several_addresses_uses_a_wildcard_and_preserves_its_address_list() {
+    let (mut listener, _) = listener_with_channel();
+    let extra = "[::1]:1".parse().unwrap();
+    listener.addrs.push(extra);
+    assert_eq!(listener.addrs(), ["127.0.0.1:1".parse().unwrap(), extra]);
+    assert_eq!(listener.addr(), "0.0.0.0:1".parse().unwrap());
+}
+
 #[tokio::test]
 async fn an_accept_error_of_a_listener_is_what_accept_conn_returns() {
     let (listener, sender) = listener_with_channel();

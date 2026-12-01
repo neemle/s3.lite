@@ -65,3 +65,7 @@ impl RpcClientHost for RootRpcClientHost {
 pub fn rpc_host_of(app: &'static AppState) -> Arc<dyn RpcClientHost> {
     Arc::new(RootRpcClientHost::new(app))
 }
+
+#[cfg(test)]
+#[path = "rpc_host_paths_tests.rs"]
+mod rpc_host_paths_tests;

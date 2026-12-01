@@ -17,3 +17,7 @@ pub use crypto::*;
 pub fn install_hooks() {
     storageclass::set_log_once_hook(|error, id| crate::internal::logger::log_once_if(&Ctx::background(), "config", error, id, &[]));
 }
+
+#[cfg(test)]
+#[path = "storageclass_hooks_tests.rs"]
+mod storageclass_hooks_tests;

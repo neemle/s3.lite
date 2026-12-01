@@ -170,3 +170,7 @@ mod strict_unit_tests;
 #[cfg(test)]
 #[path = "clock_failure_tests.rs"]
 mod clock_failure_tests;
+
+#[cfg(test)]
+#[path = "ntp_clock_tests.rs"]
+mod ntp_clock_tests;

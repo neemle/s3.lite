@@ -14,3 +14,26 @@ fn fixed_facts_answer_through_the_narrow_ports_and_the_aggregate() {
     assert_eq!(transport.srv_addr(), ":9000");
     assert!(all.endpoints().0.is_empty() && all.domain_names().is_empty() && all.proxy_endpoints().is_empty());
 }
+
+#[test]
+fn fixed_node_facts_supply_custom_volumes_and_local_defaults() {
+    let standard = FixedNodeFacts::default();
+    assert_eq!(standard.sys_dirs(), SysDirs::standard());
+    let volumes = SysDirs::new(".volume.sys").unwrap();
+    let facts = FixedNodeFacts {
+        is_erasure: true,
+        is_tls: true,
+        srv_port: "9443".into(),
+        domain_names: vec!["objects.example".into()],
+        sys_dirs: Some(volumes.clone()),
+        ..Default::default()
+    };
+    assert_eq!(facts.sys_dirs(), volumes);
+    assert_eq!(facts.meta_prefix(), MetaPrefix::default());
+    assert!(facts.is_erasure() && facts.is_tls());
+    assert!(!facts.is_erasure_sd() && !facts.is_cicd());
+    assert_eq!(facts.srv_port(), "9443");
+    assert_eq!((facts.srv_host().as_str(), facts.srv_endpoint().as_str()), ("", ""));
+    assert_eq!(facts.domain_names(), ["objects.example"]);
+    assert!(!facts.is_node_name_hex("6e31"));
+}

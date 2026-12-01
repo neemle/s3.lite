@@ -1,27 +1,25 @@
 //! PORT OF go-src/cmd/erasure-utils.go (118 lines)
 #![warn(unused_must_use)]
-use crate::cmd::shard_coder::ShardError;
+use crate::cmd::ShardError;
 use crate::prelude::Result;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
-// Writes all the data blocks from encoded blocks until requested
-// outSize length. Provides a way to skip bytes until the offset. `offset` and `length` are not negative and
-// `en_blocks` holds the data blocks (the caller validated both).
-pub(crate) async fn write_data_blocks(destination: &mut (dyn AsyncWrite + Unpin + Send), en_blocks: &[Vec<u8>], data_blocks: usize, mut offset: i64, length: i64) -> Result<i64> {
-    // Do we have enough data?
-    let available: usize = en_blocks[..data_blocks].iter().map(Vec::len).sum();
-    if (available as i64) < length {
-        return Err(anyhow::Error::new(ShardError::ShortData));
+#[cfg(test)]
+mod tests;
+
+// Writes the requested byte span from the data shards of one block.
+// The caller passes a range within the block and data shards filled to its shard size.
+pub(crate) async fn write_data_blocks(destination: &mut (dyn AsyncWrite + Unpin + Send), en_blocks: &[Vec<u8>], data_blocks: usize, mut offset: i64, length: i64) -> Result<()> {
+    let data = &en_blocks[..data_blocks];
+    let available: usize = data.iter().map(Vec::len).sum();
+    if (available as i64) < offset.saturating_add(length) {
+        return Err(ShardError::ShortData.into());
     }
 
-    // Counter to decrement total left to write.
     let mut write = length;
 
-    // Counter to increment total written.
-    let mut total_written: i64 = 0;
-
     // Write all data blocks to dst.
-    for block in &en_blocks[..data_blocks] {
+    for block in data {
         // Skip blocks until we have reached our offset.
         if offset >= block.len() as i64 {
             // Decrement offset.
@@ -41,12 +39,10 @@ pub(crate) async fn write_data_blocks(destination: &mut (dyn AsyncWrite + Unpin 
         let n = std::cmp::min(write, block.len() as i64);
         destination.write_all(&block[..n as usize]).await?;
         write -= n;
-        total_written += n;
         if write == 0 {
             break;
         }
     }
 
-    // Success.
-    Ok(total_written)
+    Ok(())
 }

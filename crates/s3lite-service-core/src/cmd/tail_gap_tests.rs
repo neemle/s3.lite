@@ -86,15 +86,26 @@ async fn the_resync_metrics_of_a_site_save_and_load_until_their_context_ends() {
     let state = app();
     let ctx = Ctx::background().child();
     let metrics = new_site_resync_metrics(&state.repl, &state.infra, &ctx);
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(std::sync::Arc::strong_count(&metrics), 3, "the saver and loader each own the metrics");
     ctx.cancel();
-    drop(metrics);
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while std::sync::Arc::strong_count(&metrics) > 1 {
+            tokio::task::yield_now().await;
+        }
+    }).await.expect("both resync tasks release their metrics on shutdown");
 }
 
 #[tokio::test]
-async fn an_audit_of_a_lifecycle_event_that_is_none_of_the_three_has_no_api_name() {
+async fn an_unclassified_lifecycle_event_still_reaches_the_trace_subscription() {
     let state = app();
-    audit_log_lifecycle(state.host_ports(), &Ctx::background(), ObjectInfo::default(), ("ilm:other", std::collections::HashMap::new()), std::sync::Arc::new(|_, _, _| {}));
+    let traced = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let capture = traced.clone();
+    audit_log_lifecycle(state.host_ports(), &Ctx::background(), ObjectInfo::default(), ("ilm:other", std::collections::HashMap::new()), std::sync::Arc::new(move |event, tags, error| {
+        assert!(error.is_none());
+        assert!(tags.unwrap().is_empty());
+        capture.lock().push(event.to_owned());
+    }));
+    assert_eq!(*traced.lock(), ["ilm:other"]);
 }
 
 #[test]
@@ -115,10 +126,41 @@ async fn a_subscriber_of_the_bootstrap_trace_is_told_of_the_events_of_the_start(
 
     bootstrap_trace_msg(state, "one event");
     assert_eq!(bootstrap_trace(state, "an event of a step", async { 7 }).await, 7);
+    bootstrap_trace_msg(&AuthCtx::of(state), "authorization initialized");
 
     assert!(receiver.recv().await.unwrap().message.ends_with(" one event"));
     assert!(receiver.recv().await.unwrap().message.contains(" an event of a step (duration: "));
+    assert!(receiver.recv().await.unwrap().message.ends_with(" authorization initialized"));
     stop.cancel();
+}
+
+#[test]
+fn an_api_error_constructed_without_a_cause_uses_the_registered_response() {
+    let error = s3lite_types::reloc::api_errors::ERROR_CODES.to_api_err(ERR_NO_SUCH_BUCKET);
+    assert_eq!((error.code.as_str(), error.http_status_code), ("NoSuchBucket", 404));
+}
+
+#[test]
+fn transport_and_storage_failures_keep_their_distinct_s3_error_codes() {
+    let ctx = Ctx::background();
+    let timeout = std::io::Error::from(std::io::ErrorKind::TimedOut);
+    assert_eq!(to_api_error_code(&ctx, anyhow::Error::new(timeout)), ERR_REQUEST_TIMEDOUT);
+    assert_eq!(
+        to_api_error_code(&ctx, anyhow::Error::new(s3lite_ctx::CtxError::DeadlineExceeded)),
+        ERR_REQUEST_TIMEDOUT,
+    );
+    assert_eq!(
+        to_api_error_code(&ctx, anyhow::Error::new(s3lite_etcd::internal::config::dns::DnsError::NoEntriesFound)),
+        ERR_NO_SUCH_BUCKET,
+    );
+    assert_eq!(
+        to_api_error_code(&ctx, anyhow::Error::new(RequestError::InvalidDecompressedSize)),
+        ERR_INVALID_DECOMPRESSED_SIZE,
+    );
+
+    let disconnected = ctx.child();
+    disconnected.cancel();
+    assert_eq!(to_api_error_code(&disconnected, anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::ConnectionReset))), ERR_CLIENT_DISCONNECTED);
 }
 
 #[tokio::test]

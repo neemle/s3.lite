@@ -12,7 +12,7 @@ use s3lite_ports::ports::storage::{
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::{
     CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, Endpoint, FileInfo, FileInfoVersions, ObjectPartInfo,
-    RawFileInfo, RenameDataResp, RenameOptions, StatInfo, StorageError, UpdateMetadataOpts, VolInfo,
+    RawFileInfo, RenameDataResp, RenameOptions, StatInfo, StorageError, UpdateMetadataOpts, VolInfo, new_file_info,
 };
 use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::DataUsageCache;
@@ -59,3 +59,22 @@ pub(crate) fn drive_slots(drives: &[Arc<Drive>]) -> Vec<Option<Arc<dyn StorageAP
 }
 
 mod storage_api;
+
+mod memory_drive_tests;
+pub(crate) use memory_drive_tests::MemoryDrive;
+
+/// A valid version of `object` in a 4+2 set (the identity distribution, so drive `i` holds shard `i + 1`) with one part
+/// of `size` bytes, written at `secs` seconds after the epoch.
+pub(crate) fn version_of(object: &str, size: i64, secs: i64) -> FileInfo {
+    let mut file_info = new_file_info(object, 4, 2);
+    file_info.volume = "bucket".to_string();
+    file_info.name = object.to_string();
+    file_info.size = size;
+    file_info.mod_time = Timestamp::from_unix(secs, 0).unwrap();
+    file_info.data_dir = "00000000-0000-0000-0000-000000000001".to_string();
+    file_info.erasure.distribution = (1..=6).collect();
+    file_info.erasure.index = 1;
+    file_info.parts = vec![ObjectPartInfo { number: 1, size, actual_size: size, ..Default::default() }];
+    file_info.metadata.insert("etag".to_string(), "etag-1".to_string());
+    file_info
+}

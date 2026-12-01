@@ -18,6 +18,18 @@ mod refresh_result;
 mod lock_owner;
 mod lock_request;
 mod release_target;
+#[cfg(test)]
+mod acquire_tests;
+#[cfg(test)]
+mod helpers_tests;
+#[cfg(test)]
+mod locker_tests;
+#[cfg(test)]
+mod refresher_tests;
+#[cfg(test)]
+mod release_flow_tests;
+#[cfg(test)]
+mod release_tests;
 
 pub use cancel_func::CancelFunc;
 pub use log_lock::{

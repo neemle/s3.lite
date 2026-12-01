@@ -22,6 +22,7 @@ use crate::cmd::replication_types::constants::STANDARD_HEADERS;
 use crate::cmd::replication_types::case_insensitive_map::CaseInsensitiveMap;
 use crate::cmd::replication_types::replica_put_options::ReplicaPutOptions;
 use crate::cmd::replication_types::validate_replication_destination_options::ValidateReplicationDestinationOptions;
+use s3lite_bucket_types::BucketReplicationSources;
 
 pub async fn put_replication_opts(config: HostPorts<'static>, _ctx: &Ctx, storage_class: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     ReplicaPutOptions::new(obj_info)?.build(config, storage_class).await
@@ -34,17 +35,20 @@ pub fn is_standard_header(match_header_key: &str) -> bool {
 
 /// gets replication config associated to a given bucket name.
 pub async fn get_replication_config(buckets: &BucketsState, ctx: &Ctx, bucket_name: &str) -> Result<Option<replication::Config>> {
-    let (r_cfg, _) = match buckets.bucket_metadata_sys.get_replication_config(ctx, bucket_name).await {
-        Ok(config) => config,
-        Err(error) => {
-            if !s3lite_errkit::has(&error, &BucketReplicationConfigNotFound { bucket: bucket_name.to_string(), ..Default::default() }) {
-                return Err(error);
-            }
-            return Ok(None);
-        }
-    };
-    Ok(Some(r_cfg.as_ref().clone()))
+    read_replication_config(&*buckets.bucket_metadata_sys, ctx, bucket_name).await
 }
+
+async fn read_replication_config(source: &dyn BucketReplicationSources, ctx: &Ctx, bucket_name: &str) -> Result<Option<replication::Config>> {
+    match source.get_replication_config(ctx, bucket_name).await {
+        Ok((config, _)) => Ok(Some(config.as_ref().clone())),
+        Err(error) if s3lite_errkit::has(&error, &BucketReplicationConfigNotFound { bucket: bucket_name.to_owned(), ..Default::default() }) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+#[path = "replication_config_lookup_tests.rs"]
+mod replication_config_lookup_tests;
 
 /// The replication statistics of the process, through their narrow ports; panics when `initBackgroundReplication` has not run yet.
 pub fn current_replication_stats(replication: &ReplState) -> Arc<dyn ReplicationStatsHandle> {

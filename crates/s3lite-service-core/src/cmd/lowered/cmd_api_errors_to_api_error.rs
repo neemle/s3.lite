@@ -194,3 +194,7 @@ pub fn to_api_error(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError
 
     api_err
 }
+
+#[cfg(test)]
+#[path = "cmd_api_errors_to_api_error_tests.rs"]
+mod cmd_api_errors_to_api_error_tests;

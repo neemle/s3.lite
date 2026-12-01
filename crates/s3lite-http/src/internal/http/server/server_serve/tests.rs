@@ -47,7 +47,9 @@ impl AsyncWrite for Failing {
 
 #[tokio::test]
 async fn a_plain_connection_is_sniffed_for_the_http2_preface_and_what_was_read_is_put_back() {
-    let connection: Conn = Box::new(Failing);
+    let idle = IdleConn::new(Box::new(Failing), Duration::from_secs(1), Duration::ZERO);
+    idle.set_read_deadline_strict(true);
+    let connection: Conn = Box::new(idle);
     assert_eq!(sniff_h2c(connection).await.err().unwrap().to_string(), "read failed");
     let preface = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
     let (ours, mut peer) = tokio::io::duplex(1024);

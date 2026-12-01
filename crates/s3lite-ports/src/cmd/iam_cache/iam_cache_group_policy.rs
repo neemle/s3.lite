@@ -16,7 +16,8 @@ use crate::cmd::iam_cache::IamMappingLoader;
 
 impl IamCache {
 pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_policy_present: bool, groups: &[String]) -> Result<Vec<String>> {
-        let policies = self.cached_group_policies(store, groups);
+        let internal_idp = store.get_users_sys_type() == SRV_USERS_SYS_TYPE;
+        let policies = self.cached_group_policies(internal_idp, groups);
         if !policies.is_empty() {
             return Ok(policies);
         }
@@ -27,11 +28,14 @@ pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_poli
             return Ok(Vec::new());
         }
 
-        // no mappings found, fallback for all groups.
+        // Load missing mappings only for groups that can grant a policy.
         // load like 10 groups at a time.
         use futures::StreamExt;
         let this = self;
-        let results: Vec<Result<Vec<String>>> = futures::stream::iter(0..groups.len())
+        let eligible_groups: Vec<usize> = groups.iter().enumerate().filter_map(|(index, group)| {
+            self.group_can_grant_policy(internal_idp, group).then_some(index)
+        }).collect();
+        let results: Vec<Result<Vec<String>>> = futures::stream::iter(eligible_groups)
             .map(move |index| async move { this.loaded_group_policy(store, &groups[index]).await })
             .buffered(10)
             .collect()
@@ -41,11 +45,10 @@ pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_poli
 
 // cachedGroupPolicies - the policies of the groups the cache holds a mapping of. In the internal IDP mode a
     // group the cache does not know, or a disabled group, contributes no policy - this ensures the request is denied.
-    pub(super) fn cached_group_policies(&self, store: &dyn IamMappingLoader, groups: &[String]) -> Vec<String> {
-        let internal_idp = store.get_users_sys_type() == SRV_USERS_SYS_TYPE;
+    fn cached_group_policies(&self, internal_idp: bool, groups: &[String]) -> Vec<String> {
         let mut policies: Vec<String> = Vec::new();
         for group in groups {
-            if internal_idp && self.iam_groups_map.get(group).is_none_or(|group_info| group_info.status == STATUS_DISABLED) {
+            if !self.group_can_grant_policy(internal_idp, group) {
                 continue;
             }
 
@@ -55,6 +58,10 @@ pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_poli
             }
         }
         policies
+    }
+
+    fn group_can_grant_policy(&self, internal_idp: bool, group: &str) -> bool {
+        !internal_idp || self.iam_groups_map.get(group).is_some_and(|group_info| group_info.status != STATUS_DISABLED)
     }
 
 // loadedGroupPolicy - loads the mapping of a group from the store and returns the policies of it; a group

@@ -5,3 +5,6 @@ mod cmd_metrics_v3_system_cpu;
 pub use cmd_metrics_v3_system_cpu::*;
 mod cmd_metrics_v3_system_memory;
 pub use cmd_metrics_v3_system_memory::*;
+
+#[cfg(test)]
+mod system_metrics_loader_tests;

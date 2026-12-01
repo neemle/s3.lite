@@ -40,6 +40,13 @@ pub fn bg_context(parent: &Ctx) -> Ctx {
     parent.without_cancel()
 }
 
+fn print_bootstrap_debug(output: &mut dyn std::io::Write, debug: bool, msg: &str) {
+    if debug {
+        let time = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+        writeln!(output, "{time}  bootstrap:  {msg}").expect("failed to print the bootstrap trace");
+    }
+}
+
 pub fn bootstrap_trace_msg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
     let app = bt.into();
     let info = admin_types::TraceInfo {
@@ -52,9 +59,7 @@ pub fn bootstrap_trace_msg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
     };
     app.tele.bootstrap_tracer.record(info.clone());
 
-    if *SERVER_DEBUG_LOG {
-        println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
-    }
+    print_bootstrap_debug(&mut std::io::stdout(), *SERVER_DEBUG_LOG, msg);
 
     let no_subs = app.tele.trace.num_subscribers(admin_types::TRACE_BOOTSTRAP) == 0;
     if no_subs {
@@ -66,9 +71,7 @@ pub fn bootstrap_trace_msg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
 
 pub async fn bootstrap_trace<'a, T>(bt: impl Into<BootTrace<'a>>, msg: &str, worker: impl std::future::Future<Output = T>) -> T {
     let app = bt.into();
-    if *SERVER_DEBUG_LOG {
-        println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
-    }
+    print_bootstrap_debug(&mut std::io::stdout(), *SERVER_DEBUG_LOG, msg);
 
     let now = std::time::Instant::now();
     let ret = worker.await;
@@ -244,9 +247,9 @@ pub fn parse_request_token(token: &str) -> (String, i32) {
     let Some(i) = token.find(&sep) else {
         return (token.to_string(), -1);
     };
-    let Ok(node_index) = token[(i + sep.len())..].parse::<isize>() else { return (token.to_string(), -1) };
+    let Ok(node_index) = token[(i + sep.len())..].parse::<i32>() else { return (token.to_string(), -1) };
     let sub_token = token[..i].to_string();
-    (sub_token, node_index as i32)
+    (sub_token, node_index)
 }
 
 // IsDocker - returns if the environment s3.lite is running in docker or
@@ -260,3 +263,7 @@ pub fn parse_request_token(token: &str) -> (String, i32) {
 pub fn is_docker() -> bool {
     container_marker_present(&["/.dockerenv", "/run/.containerenv"])
 }
+
+#[cfg(test)]
+#[path = "context_bootstrap_tests.rs"]
+mod context_bootstrap_tests;

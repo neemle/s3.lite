@@ -1,3 +1,4 @@
+use crate::cmd::bitrot::ReadAt;
 use crate::cmd::erasure_encode::WrappedErr;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::erasure_errors::ErasureError;
@@ -102,8 +103,8 @@ impl ParallelReader {
             // (the first read on a disk allocates it, later reads reuse it).
             buffer.resize(shard_size, 0);
             let mut guard = reader.lock().await;
-            let outcome = match guard.read_at(&mut buffer, offset).await {
-                Ok(read) => ReadOutcome::Read(read),
+            let outcome = match read_shard(guard.as_mut(), &mut buffer, offset).await {
+                Ok(()) => ReadOutcome::Read,
                 Err(error) => {
                     guard.close().await;
                     ReadOutcome::Failed(error)
@@ -127,9 +128,8 @@ impl ParallelReader {
                 // Since ReadAt returned error, trigger another read.
                 true
             }
-            ReadOutcome::Read(read) => {
-                round.new_buf[buf_idx] = self.buf[buf_idx][..read].to_vec();
-                // Since ReadAt returned success, there is no need to trigger another read.
+            ReadOutcome::Read => {
+                round.new_buf[buf_idx] = self.buf[buf_idx].clone();
                 false
             }
         }
@@ -152,4 +152,17 @@ impl ParallelReader {
         };
         Ok((new_buf, damage.map(anyhow::Error::from)))
     }
+}
+
+// A successful partial read must not count towards quorum until the full shard is available.
+async fn read_shard(reader: &mut dyn ReadAt, buffer: &mut [u8], offset: i64) -> Result<()> {
+    let mut filled = 0;
+    while filled < buffer.len() {
+        let read = reader.read_at(&mut buffer[filled..], offset + filled as i64).await?;
+        if read == 0 {
+            return Err(StorageError::FileCorrupt.into());
+        }
+        filled += read;
+    }
+    Ok(())
 }

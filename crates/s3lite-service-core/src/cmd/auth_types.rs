@@ -120,3 +120,7 @@ pub fn get_session_token(request_head: &ReqHead) -> String {
     }
     request_head.form().get_value(xhttp::AMZ_SECURITY_TOKEN)
 }
+
+#[cfg(test)]
+#[path = "auth_types_tests.rs"]
+mod auth_types_tests;

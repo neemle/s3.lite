@@ -15,6 +15,7 @@ use crate::cmd::read_config;
 use s3lite_types::cmd::to_object_err;
 use s3lite_ctx::Ctx;
 use tokio_util::sync::CancellationToken;
+use s3lite_bucket_types::ObjectIO;
 
 pub const DATA_USAGE_OBJ_NAME: &str = ".usage.json";
 
@@ -34,14 +35,20 @@ pub async fn load_data_usage_from_backend(ctx: &CancellationToken, obj_api: Arc<
 }
 
 /// The stored data usage; its backup when the file is not readable; none when neither exists.
-pub async fn read_data_usage_buffer(ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>) -> Result<Option<Vec<u8>>> {
-    if let Ok(buffer) = read_config(ctx, obj_api, DATA_USAGE_OBJ_NAME_PATH).await {
-        return Ok(Some(buffer));
-    }
-    match read_config(ctx, obj_api, &format!("{DATA_USAGE_OBJ_NAME_PATH}.bkp")).await {
-        Ok(buffer) => Ok(Some(buffer)),
-        Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Ok(None),
-        Err(error) => Err(to_object_err(error, &[obj_api.sys_dirs().meta(), DATA_USAGE_OBJ_NAME_PATH])),
+pub async fn read_data_usage_buffer(ctx: &Ctx, obj_api: &dyn ObjectIO) -> Result<Option<Vec<u8>>> {
+    let primary_error = match read_config(ctx, obj_api, DATA_USAGE_OBJ_NAME_PATH).await {
+        Ok(buffer) => return Ok(Some(buffer)),
+        Err(error) => error,
+    };
+    let error = match read_config(ctx, obj_api, &format!("{DATA_USAGE_OBJ_NAME_PATH}.bkp")).await {
+        Ok(buffer) => return Ok(Some(buffer)),
+        Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => primary_error,
+        Err(error) => error,
+    };
+    if s3lite_errkit::has(&error, &ConfigError::NotFound) {
+        Ok(None)
+    } else {
+        Err(to_object_err(error, &[obj_api.store_sys_dirs().meta(), DATA_USAGE_OBJ_NAME_PATH]))
     }
 }
 
@@ -88,3 +95,11 @@ pub async fn stored_role_arn(obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Op
     }
     s3lite_bucket_rules::internal::bucket::replication::parse_config(&mut std::io::Cursor::new(&stored.replication_config_xml)).ok().map(|config| config.role_arn).filter(|role_arn| !role_arn.is_empty())
 }
+
+#[cfg(test)]
+#[path = "cmd_data_usage_tests.rs"]
+mod cmd_data_usage_tests;
+
+#[cfg(test)]
+#[path = "cmd_data_usage_report_tests.rs"]
+mod cmd_data_usage_report_tests;

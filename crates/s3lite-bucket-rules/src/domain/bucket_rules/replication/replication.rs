@@ -251,18 +251,11 @@ fn rule_is_active(rule: &Rule, prefix: &str, recursive: bool) -> bool {
     if rule.status == DISABLED {
         return false;
     }
-    if prefix.len() > 0 && rule.filter.prefix.len() > 0 {
-        // incoming prefix must be in rule prefix
-        if !recursive && !prefix.starts_with(&rule.filter.prefix) {
-            return false;
-        }
-        // If recursive, we can skip this rule if it doesn't match the tested prefix or level below prefix
-        // does not match
-        if recursive && !rule.prefix().starts_with(prefix) && !prefix.starts_with(&rule.prefix()) {
-            return false;
-        }
+    if prefix.is_empty() {
+        return true;
     }
-    true
+    let rule_prefix = rule.prefix();
+    prefix.starts_with(&rule_prefix) || (recursive && rule_prefix.starts_with(prefix))
 }
 
 /// sort_rules_by_priority - sort.Slice(rules, less): the Go comparator is not a strict weak order, so use
@@ -294,3 +287,7 @@ pub(crate) enum ReplicationConfigError {
     #[error("`Role` should be empty in ReplicationConfiguration for multiple targets")]
     RoleArnPresentForMultipleTargets,
 }
+
+#[cfg(test)]
+#[path = "replication_active_prefix_tests.rs"]
+mod replication_active_prefix_tests;

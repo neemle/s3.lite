@@ -63,3 +63,6 @@ pub use kv_src::KVSrc;
 pub use env_pair::EnvPair;
 pub use subsys_info::SubsysInfo;
 
+#[cfg(test)]
+mod store_tests;
+

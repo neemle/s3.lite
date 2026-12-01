@@ -53,13 +53,25 @@ impl Forwarder {
             .body(out_req.body().clone())
             .send()
             .await;
-        match result {
+        self.complete_request(&in_req, result).await
+    }
+
+    async fn complete_request(
+        &self,
+        in_req: &http::Request<Bytes>,
+        result: reqwest::Result<reqwest::Response>,
+    ) -> http::Response<Bytes> {
+        let response = match result {
             Ok(response) => relayed(response).await,
+            Err(error) => Err(error),
+        };
+        match response {
+            Ok(response) => response,
             Err(error) => {
                 let error = Error::from(error);
                 match &self.error_handler {
-                    Some(handler) => handler(&in_req, error),
-                    None => self.custom_err_handler(&in_req, error),
+                    Some(handler) => handler(in_req, error),
+                    None => self.custom_err_handler(in_req, error),
                 }
             }
         }
@@ -111,13 +123,13 @@ impl Forwarder {
 }
 
 // The upstream answer as the response of the forwarder (buffered).
-async fn relayed(response: reqwest::Response) -> http::Response<Bytes> {
+async fn relayed(response: reqwest::Response) -> reqwest::Result<http::Response<Bytes>> {
     let mut builder = http::Response::builder().status(response.status());
     for (name, header_value) in response.headers().iter() {
         builder = builder.header(name, header_value);
     }
-    let body = response.bytes().await.unwrap_or_default();
-    builder.body(body).unwrap()
+    let body = response.bytes().await?;
+    Ok(builder.body(body).unwrap())
 }
 
 // headerRewriter is responsible for removing hop-by-hop headers and setting forwarding headers
@@ -191,3 +203,7 @@ fn forwarded_port_of(request: &SourceReq<'_>) -> String {
 
     "80".to_string()
 }
+
+#[cfg(test)]
+#[path = "forwarder_tests.rs"]
+mod tests;

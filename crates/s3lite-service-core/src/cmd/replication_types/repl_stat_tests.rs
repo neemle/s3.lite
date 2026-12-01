@@ -2,6 +2,21 @@ use super::*;
 use anyhow::anyhow;
 use std::sync::Arc;
 
+#[test]
+fn resync_status_labels_match_the_values_reported_to_administrators() {
+    for (status, label) in [
+        (NO_RESYNC, ""),
+        (RESYNC_PENDING, "Pending"),
+        (RESYNC_STARTED, "Ongoing"),
+        (RESYNC_COMPLETED, "Completed"),
+        (RESYNC_FAILED, "Failed"),
+        (RESYNC_CANCELED, "Canceled"),
+    ] {
+        assert_eq!(status.to_string(), label);
+        assert_eq!(status.is_valid(), !label.is_empty());
+    }
+}
+
 fn target(op_type: replication::Type, secure: bool) -> ReplicatedTargetInfo {
     ReplicatedTargetInfo { arn: "arn:target".into(), size: 7, duration: Duration::from_secs(3), op_type, endpoint: "host:9000".into(), secure, err: Some(Arc::new(anyhow!("it failed"))), ..Default::default() }
 }
@@ -41,4 +56,27 @@ fn a_change_of_status_counts_for_the_kinds_of_replication_it_means_something_for
 fn the_endpoint_of_a_target_has_the_scheme_it_is_reached_with() {
     assert_eq!(ReplStat { endpoint: "host:9000".into(), secure: true, ..Default::default() }.endpoint(), "https://host:9000");
     assert_eq!(ReplStat { endpoint: "host:9000".into(), ..Default::default() }.endpoint(), "http://host:9000");
+}
+
+#[test]
+fn copying_replication_stats_preserves_the_transfer_and_failure_diagnostic() {
+    let target = target(replication::OBJECT_REPLICATION_TYPE, true);
+    let failed = ReplStat::of_change(&target, replication::FAILED.clone(), replication::PENDING.clone());
+    let snapshot = failed.clone();
+    assert!(snapshot.failed && !snapshot.pending && !snapshot.completed);
+    assert_eq!(snapshot.arn, target.arn);
+    assert_eq!(snapshot.transfer_size, target.size);
+    assert_eq!(snapshot.transfer_duration, target.duration);
+    assert_eq!(snapshot.endpoint(), "https://host:9000");
+    assert_eq!(snapshot.err.unwrap().to_string(), "it failed");
+
+    let complete = ReplStat::of_change(&target, replication::COMPLETED.clone(), replication::PENDING.clone());
+    assert!(complete.clone().err.is_none());
+}
+
+#[test]
+fn no_target_stats_exist_until_the_replication_destination_is_known() {
+    assert!(ReplicatedTargetInfo::default().empty());
+    let target = target(replication::OBJECT_REPLICATION_TYPE, true);
+    assert!(!target.empty());
 }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::cmd::{PartsAudit, TIME_SENTINEL, check_object_with_all_parts, common_e_tag, common_time, count_part_not_success, list_online_disks};
-use crate::it_tests::common::version_of;
+use crate::drive_tests::version_of;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::{

@@ -131,3 +131,7 @@ impl SrState {
         repl_log_if(&GLOBAL_CONTEXT, self.annotated(dst_peer, annotation, &failure), &[]);
     }
 }
+
+#[cfg(test)]
+#[path = "sr_state_tests.rs"]
+mod sr_state_tests;

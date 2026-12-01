@@ -170,33 +170,16 @@ pub fn common_parity(parities: &[i64]) -> i64 {
         *occ_map.entry(*parity).or_insert(0) += 1;
     }
 
-    let mut max_occ: i64 = 0;
-    let mut cparity: i64 = 0;
-    for (parity, occ) in occ_map.iter() {
-        let (parity, occ) = (*parity, *occ);
-        if parity == -1 {
-            // Ignore non defined parity
-            continue;
-        }
-
-        // parity == 0 implies that this object version is a delete marker
-        let read_quorum = if parity == 0 { modulus / 2 + 1 } else { modulus - parity };
-        if occ < read_quorum {
-            // Ignore this parity since we don't have enough shards for read quorum
-            continue;
-        }
-
-        if occ > max_occ {
-            max_occ = occ;
-            cparity = parity;
-        }
-    }
-
-    if max_occ == 0 {
-        // Did not found anything useful
-        return -1;
-    }
-    cparity
+    occ_map
+        .into_iter()
+        .filter(|&(parity, _)| parity != -1)
+        .filter(|&(parity, occ)| {
+            // Parity zero is a delete marker and needs a majority.
+            let read_quorum = if parity == 0 { modulus / 2 + 1 } else { modulus - parity };
+            occ >= read_quorum
+        })
+        .max_by_key(|&(parity, occ)| (occ, std::cmp::Reverse(parity)))
+        .map_or(-1, |(parity, _)| parity)
 }
 
 pub fn list_object_parities(parts_metadata: &[FileInfo], errs: &[Option<Error>]) -> Vec<i64> {

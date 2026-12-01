@@ -127,3 +127,7 @@ impl BucketMetadataLoad<'_> {
         Box::pin(load_bucket_metadata_parse(self.app, &ctx, self.object_api, self.bucket, self.parse)).await
     }
 }
+
+#[cfg(test)]
+#[path = "bucket_metadata_loading_tests.rs"]
+mod bucket_metadata_loading_tests;

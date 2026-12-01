@@ -64,3 +64,115 @@ async fn the_speed_test_of_the_drives_of_a_node_names_its_endpoint_by_the_scheme
     app.cells.rt.is_tls.store(true, std::sync::atomic::Ordering::SeqCst);
     assert!(drive_speed_test(&app, &Ctx::background(), admin_types::DriveSpeedTestOpts::default()).await.endpoint.starts_with("https://"));
 }
+
+#[tokio::test]
+async fn drive_benchmark_measures_a_formatted_drive_and_identifies_a_drive_without_format_metadata() {
+    use s3lite_types::cmd::endpoint::{Endpoint, EndpointServerPools, Endpoints, PoolEndpoints};
+
+    let app = AppState::new();
+    let scratch = std::env::temp_dir().join(format!("s3lite-speedtest-{}", uuid::Uuid::new_v4()));
+    let formatted = scratch.join("formatted");
+    let unformatted = scratch.join("unformatted");
+    let sys = app.host_ports().node.sys_dirs();
+    let meta = formatted.join(sys.meta());
+    let tmp = formatted.join(sys.tmp());
+    std::fs::create_dir_all(&meta).unwrap();
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::fs::create_dir(&unformatted).unwrap();
+    let marker = meta.join(FORMAT_CONFIG_FILE);
+    std::fs::File::create(&marker).unwrap();
+    let endpoints = [&formatted, &unformatted].map(|path| Endpoint {
+        is_local: true,
+        url: s3lite_urlkit::URL { path: path.to_str().unwrap().into(), ..Default::default() },
+        ..Default::default()
+    });
+    *app.cells.rt.endpoints.write() = EndpointServerPools(vec![PoolEndpoints { endpoints: Endpoints(Vec::from(endpoints)), ..Default::default() }]);
+
+    let result = drive_speed_test(&app, &Ctx::background(), admin_types::DriveSpeedTestOpts {
+        block_size: 1024,
+        file_size: 4096,
+        ..Default::default()
+    }).await;
+
+    std::fs::remove_file(marker).unwrap();
+    std::fs::remove_dir(tmp).unwrap();
+    std::fs::remove_dir(meta).unwrap();
+    std::fs::remove_dir(formatted).unwrap();
+    std::fs::remove_dir(unformatted).unwrap();
+    std::fs::remove_dir(scratch).unwrap();
+    assert!(result.error.is_empty());
+    let [measured, ignored] = result.drive_perf.as_slice() else { panic!("expected two drive results") };
+    assert!(measured.path.ends_with("/formatted"));
+    assert!(measured.error.is_empty() && measured.write_throughput > 0 && measured.read_throughput > 0);
+    assert!(ignored.path.ends_with("/unformatted"));
+    assert_eq!(ignored.error, StorageError::FaultyDisk.to_string());
+}
+
+#[tokio::test]
+async fn a_cancelled_drive_worker_is_reported_by_the_collector() {
+    let worker = tokio::spawn(std::future::pending::<admin_types::DrivePerf>());
+    worker.abort();
+    let mut results = Vec::new();
+    let err = collect_drive_perf(vec![worker], &mut results).await.unwrap();
+    assert!(err.contains("was cancelled"));
+    assert!(results.is_empty());
+}
+
+#[tokio::test]
+async fn a_drive_worker_cancelled_before_starting_returns_a_run_error_in_each_mode() {
+    let drive = ("/volumes/archive".into(), "/volumes/archive/.s3lite.sys/tmp".into());
+    let ctx = CancellationToken::new();
+    for serial in [true, false] {
+        let options = admin_types::DriveSpeedTestOpts { serial, block_size: 1024, file_size: 4096 };
+        let (results, error) = drive_perf_run_with(&ctx, vec![drive.clone()], &options, |_, _, _, _| {
+            let worker = tokio::spawn(std::future::pending::<admin_types::DrivePerf>());
+            worker.abort();
+            worker
+        }).await;
+        assert!(results.is_empty());
+        assert!(error.contains("was cancelled"), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn a_drive_benchmark_rejects_unrepresentable_block_sizes_before_starting() {
+    let options = admin_types::DriveSpeedTestOpts { block_size: u64::MAX, file_size: 10, ..Default::default() };
+    let (results, error) = drive_perf_run(&CancellationToken::new(), Vec::new(), &options).await;
+    assert!(results.is_empty());
+    assert_eq!(error, "drive benchmark block size exceeds the supported maximum");
+}
+
+#[test]
+fn a_block_larger_than_the_benchmark_file_writes_only_the_requested_bytes() {
+    let directory = scratch("short-last-block");
+    let file = directory.join("perf");
+    assert!(drive_perf_write(&file, 4096, 256).unwrap() > 0);
+    assert_eq!(std::fs::read(&file).unwrap(), vec![0xa5; 256]);
+    assert!(drive_perf_read(&file, 4096, 256).unwrap() > 0);
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(directory).unwrap();
+}
+
+#[cfg(target_pointer_width = "64")]
+#[tokio::test]
+async fn a_drive_benchmark_reports_when_a_supported_block_size_cannot_fit_in_memory() {
+    let directory = scratch("unallocatable-block");
+    // The request accepts the maximum signed block size, which exceeds the host address space.
+    let block_size = isize::MAX as u64;
+    let opts = admin_types::DriveSpeedTestOpts { block_size, file_size: block_size, ..Default::default() };
+    let drives = vec![("drive-1".into(), directory.to_str().unwrap().into())];
+    let (results, error) = drive_perf_run(&CancellationToken::new(), drives, &opts).await;
+    assert!(error.is_empty());
+    assert_eq!(results[0].path, "drive-1");
+    let allocation_error = Vec::<u8>::new().try_reserve_exact(block_size as usize).unwrap_err().to_string();
+    assert_eq!(results[0].error, allocation_error);
+
+    let file = directory.join("ready");
+    std::fs::write(&file, b"ready").unwrap();
+    let error = drive_perf_read(&file, block_size as usize, block_size).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::Other);
+    assert_eq!(error.to_string(), allocation_error);
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(directory).unwrap();
+}

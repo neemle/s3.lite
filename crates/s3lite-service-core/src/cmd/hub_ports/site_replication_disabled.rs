@@ -186,3 +186,7 @@ impl SiteReplicationStartup for DisabledSiteReplication {
         Err(anyhow::anyhow!("site replication is not configured"))
     }
 }
+
+#[cfg(test)]
+#[path = "disabled_site_storage_tests.rs"]
+mod disabled_site_storage_tests;

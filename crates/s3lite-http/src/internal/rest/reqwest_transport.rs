@@ -32,3 +32,6 @@ fn read_all(body: &mut dyn std::io::Read) -> Result<Vec<u8>> {
     body.read_to_end(&mut buffer)?;
     Ok(buffer)
 }
+
+#[cfg(test)]
+mod tests;

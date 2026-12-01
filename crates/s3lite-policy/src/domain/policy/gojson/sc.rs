@@ -193,6 +193,7 @@ pub(super) fn key(&mut self, ctx: &str) -> SR<String> {
         let start = self.i;
         let byte = self.next()?;
         let k = match byte {
+            b'{' | b'[' if stack.len() >= MAX_DEPTH => return Err(ScanErr::Syntax("exceeded max depth".to_string())),
             b'{' => return self.open_object(stack, start),
             b'[' => return self.open_array(stack, start),
             b'"' => K::Str(self.string()?),
@@ -282,9 +283,6 @@ fn open_array(&mut self, stack: &mut Vec<Frame>, start: usize) -> SR<Option<Node
 pub(super) fn value(&mut self) -> SR<Node> {
         let mut stack: Vec<Frame> = Vec::new();
         loop {
-            if stack.len() > MAX_DEPTH {
-                return Err(ScanErr::Syntax("exceeded max depth".to_string()));
-            }
             if let Some(done) = self.step(&mut stack)? {
                 return Ok(done);
             }

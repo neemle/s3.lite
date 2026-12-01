@@ -38,3 +38,6 @@ pub use s3lite_kernel::domain::kernel::roundtrip::HttpRequest;
 pub use s3lite_kernel::domain::kernel::roundtrip::HttpResponse;
 pub use s3lite_kernel::domain::kernel::roundtrip::RoundTripper;
 
+#[cfg(test)]
+mod tests;
+

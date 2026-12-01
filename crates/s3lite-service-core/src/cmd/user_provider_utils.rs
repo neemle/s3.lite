@@ -41,7 +41,7 @@ fn ldap_user_with_provider(auth: &AuthCtx<'_>, user: &str, validate: bool) -> Re
         return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
     }
     let ldap_config = auth.iam.iam_sys.ldap_config().read();
-    let found = ldap_config.get_validated_dn_for_username(user).ok().flatten().map(|result| result.norm_dn);
+    let found = (auth.iam.lookup_ldap_user_dn)(&ldap_config, user).ok().flatten().map(|result| result.norm_dn);
     accepted_ldap_user(found, user, validate, ldap_config.parses_as_dn(user))
 }
 

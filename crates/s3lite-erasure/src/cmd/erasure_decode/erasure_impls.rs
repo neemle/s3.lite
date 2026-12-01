@@ -1,6 +1,5 @@
 use crate::cmd::erasure_coding::Erasure;
 use crate::cmd::erasure_encode::MultiWriter;
-use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::{Error, Result};
 use crate::cmd::bitrot_streaming::ShardWriter;
 use crate::cmd::erasure_utils::write_data_blocks;
@@ -21,7 +20,7 @@ impl Erasure {
     // rebuilt (`FileNotFound` / `FileCorrupt`, the caller queues a heal) or the failure that stopped the read.
     pub async fn decode_value(&self, _ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), readers: Vec<Option<ReaderAtShared>>, request: &DecodeRequest<'_>) -> (i64, Option<Error>) {
         let DecodeRequest { range: DecodeRange { offset, length }, plan: ReadPlan { total_length, prefer } } = *request;
-        if offset < 0 || length < 0 || offset + length > total_length {
+        if offset < 0 || length < 0 || offset.checked_add(length).is_none_or(|end| end > total_length) {
             return (-1, Some(RequestError::InvalidArgument.into()));
         }
 
@@ -32,16 +31,14 @@ impl Erasure {
         let mut reader = new_parallel_reader(readers, self, offset, total_length, prefer);
         match self.decode_inner(writer, &mut reader, DecodeRange { offset, length }).await {
             Err(error) => (-1, Some(error)),
-            Ok((bytes_written, _)) if bytes_written != length => (bytes_written, Some(StorageError::LessData.into())),
-            Ok((bytes_written, healable)) => (bytes_written, healable),
+            Ok(healable) => (length, healable),
         }
     }
 
-// body of Decode between newParallelReader and the final length check: the bytes written and the first error that
-    // the reconstruction made good (a missing or corrupt shard, to heal)
-    async fn decode_inner(&self, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), reader: &mut ParallelReader, range: DecodeRange) -> Result<(i64, Option<Error>)> {
+    // Write each requested block span and retain the first missing or corrupt shard
+    // that reconstruction recovered so the caller can queue healing.
+    async fn decode_inner(&self, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), reader: &mut ParallelReader, range: DecodeRange) -> Result<Option<Error>> {
         let mut healable: Option<Error> = None;
-        let mut bytes_written: i64 = 0;
         let mut bufs: Vec<Vec<u8>> = Vec::new();
         for block in range.blocks(self.block_size) {
             let (block_offset, block_length) = range.block_span(self.block_size, block);
@@ -53,9 +50,9 @@ impl Erasure {
             bufs = buffers;
             healable = healable.or(damage);
             self.decode_data_blocks(&mut bufs)?;
-            bytes_written += write_data_blocks(writer, &bufs, self.data_blocks, block_offset, block_length).await?;
+            write_data_blocks(writer, &bufs, self.data_blocks, block_offset, block_length).await?;
         }
-        Ok((bytes_written, healable))
+        Ok(healable)
     }
 
 // Heal reads from readers, reconstruct shards and writes the data to the writers (the slots of the shards that are

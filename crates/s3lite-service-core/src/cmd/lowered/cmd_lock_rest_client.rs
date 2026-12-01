@@ -25,3 +25,7 @@ pub fn new_local_locker(app: &'static AppState) -> LocalLocker {
     let name = move || crate::envs::types_env::with_endpoint_ctx(&app.life, &app.cells.rt, |server| app.host_ports().node.endpoints().localhost(server));
     LocalLocker::new(app.host_ports(), Box::new(name))
 }
+
+#[cfg(test)]
+#[path = "cmd_lock_rest_client_tests.rs"]
+mod cmd_lock_rest_client_tests;

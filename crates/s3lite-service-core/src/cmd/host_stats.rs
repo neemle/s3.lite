@@ -64,22 +64,32 @@ pub fn cpu_times() -> Result<TimesStat> {
 
 pub fn cpu_model() -> Option<CpuModel> {
     use procfs::Current as _;
-    procfs::CpuInfo::current().ok().and_then(|info| {
-        info.cpus.first().map(|first| {
-            let field = |k: &str| first.get(k).cloned().unwrap_or_default();
-            let distinct = |k: &str| {
-                let values = info.cpus.iter().map(|c| c.get(k).cloned().unwrap_or_default());
-                values.collect::<std::collections::HashSet<_>>().len()
-            };
-            CpuModel {
-                total_cpus: distinct("physical id"),
-                total_cores: distinct("core id"),
-                vendor: field("vendor_id"),
-                family: field("cpu family"),
-                model: field("model"),
-                stepping: field("stepping"),
-                model_name: field("model name"),
-            }
-        })
+    cpu_model_at(std::path::Path::new(procfs::CpuInfo::PATH))
+}
+
+pub(super) fn cpu_model_at(path: &std::path::Path) -> Option<CpuModel> {
+    use procfs::FromRead as _;
+    cpu_model_of(&procfs::CpuInfo::from_file(path).ok()?)
+}
+
+/// The model of the machine from a parsed cpuinfo: the two counts go over every processor, the five descriptive
+/// fields come from the first processor. The reader moves a field that every processor names with the same value out of
+/// the entry of the processor and keeps it with the shared fields, so a field is looked up in both places.
+pub(crate) fn cpu_model_of(info: &procfs::CpuInfo) -> Option<CpuModel> {
+    info.cpus.first().map(|_| {
+        let field = |k: &str| info.get_field(0, k).unwrap_or_default().to_string();
+        let distinct = |k: &str| {
+            let values = info.cpus.iter().map(|c| c.get(k).cloned().unwrap_or_default());
+            values.collect::<std::collections::HashSet<_>>().len()
+        };
+        CpuModel {
+            total_cpus: distinct("physical id"),
+            total_cores: distinct("core id"),
+            vendor: field("vendor_id"),
+            family: field("cpu family"),
+            model: field("model"),
+            stepping: field("stepping"),
+            model_name: field("model name"),
+        }
     })
 }

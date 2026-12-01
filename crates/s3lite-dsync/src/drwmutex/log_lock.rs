@@ -58,14 +58,9 @@ pub fn is_locked(uid: &str) -> bool {
 // NewDRWMutex - initializes a new dsync RW mutex.
 pub fn new_drw_mutex(clnt: Arc<Dsync>, names: Vec<String>) -> DRWMutex {
     let mut names = names;
-    let (rest_clnts, _) = (clnt.get_lockers)();
     names.sort();
     DRWMutex {
-        state: PMutex::new(DRWMutexState {
-            write_locks: vec![String::new(); rest_clnts.len()],
-            read_locks: vec![String::new(); rest_clnts.len()],
-            cancel_refresh: None,
-        }),
+        state: PMutex::new(DRWMutexState::default()),
         names: names,
         clnt,
         refresh_interval: DRW_MUTEX_REFRESH_INTERVAL,
@@ -73,9 +68,8 @@ pub fn new_drw_mutex(clnt: Arc<Dsync>, names: Vec<String>) -> DRWMutex {
     }
 }
 
-// Tolerance is not set, defaults to half of the locker clients. Quorum is effectively = total clients subtracted with
-// tolerance limit; returns (tolerance, quorum).
-pub(super) fn lock_quorum(clients: usize, is_read_lock: bool) -> (isize, isize) {
+// A read quorum is half the locker clients rounded up.
+pub(super) fn lock_quorum(clients: usize, is_read_lock: bool) -> isize {
     let tolerance: isize = (clients / 2) as isize;
     let mut quorum: isize = clients as isize - tolerance;
     // In situations for write locks, as a special case
@@ -85,7 +79,7 @@ pub(super) fn lock_quorum(clients: usize, is_read_lock: bool) -> (isize, isize) 
     if !is_read_lock && quorum == tolerance {
         quorum += 1;
     }
-    (tolerance, quorum)
+    quorum
 }
 
 pub async fn force_unlock(ctx: &CancellationToken, ds: &Dsync, id: &str) {

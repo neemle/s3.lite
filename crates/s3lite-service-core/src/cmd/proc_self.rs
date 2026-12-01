@@ -93,3 +93,7 @@ pub fn limits() -> Result<ProcLimits> {
 pub fn stat() -> Result<ProcStat> {
     imp::stat()
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "proc_self_tests.rs"]
+mod proc_self_tests;

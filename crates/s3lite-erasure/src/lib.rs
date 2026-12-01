@@ -72,6 +72,8 @@ pub mod prelude;
 pub mod env;
 pub mod cmd;
 pub(crate) mod support;
+#[cfg(test)]
+mod drive_tests;
 
 // Go-io adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
 
@@ -100,15 +102,3 @@ pub(crate) mod pkg {
     
 }
 pub(crate) use s3lite_kernel::domain;
-
-#[cfg(test)]
-mod drive_tests;
-
-#[cfg(test)]
-mod engine_host_tests;
-
-#[cfg(test)]
-mod env_defaults_tests;
-
-#[cfg(test)]
-mod it_tests;

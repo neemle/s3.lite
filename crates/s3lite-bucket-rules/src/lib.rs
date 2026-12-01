@@ -94,6 +94,3 @@ mod prelude;
 
 pub mod domain;
 pub mod internal;
-
-#[cfg(test)]
-mod it_tests;

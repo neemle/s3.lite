@@ -116,3 +116,7 @@ pub fn get_complete_multipart_md5(parts: &[CompletePart]) -> String {
     let s3_md5 = format!("{}-{}", get_md5_hash(&final_md5_bytes), parts.len());
     s3_md5
 }
+
+#[cfg(test)]
+#[path = "cmd_object_api_utils_sys_meta_bucket_tests.rs"]
+mod cmd_object_api_utils_sys_meta_bucket_tests;

@@ -57,6 +57,8 @@ pub use replication_types::*;
 pub mod scanner_types;
 pub use scanner_types::*;
 pub mod heal_types;
+#[cfg(test)]
+mod heal_types_tests;
 pub use heal_types::*;
 pub mod request_auth_types;
 pub use request_auth_types::*;
@@ -70,6 +72,8 @@ pub mod bucket_metadata_loading;
 pub use bucket_metadata_loading::*;
 pub mod restore_capability_types;
 pub mod batch_types;
+#[cfg(test)]
+mod batch_types_tests;
 pub use batch_types::*;
 pub mod auth_types;
 pub use auth_types::*;
@@ -123,6 +127,8 @@ pub mod api_errors;
 pub use api_errors::*;
 pub(crate) mod api_headers;
 pub use api_headers::*;
+#[cfg(test)]
+mod api_headers_tests;
 pub(crate) mod handler_utils;
 pub use handler_utils::*;
 pub(crate) mod shared_with_handlers;
@@ -163,3 +169,17 @@ pub mod storage_rest_client;
 pub use storage_rest_client::*;
 pub mod xl_storage_disk_id_check;
 pub use xl_storage_disk_id_check::*;
+
+#[cfg(test)]
+mod host_stats_tests;
+#[cfg(test)]
+mod site_rpc_backend_tests;
+
+#[cfg(test)]
+mod api_utils_tests;
+
+#[cfg(test)]
+mod memory_objects_tests;
+
+#[cfg(test)]
+mod iam_directory_tests;

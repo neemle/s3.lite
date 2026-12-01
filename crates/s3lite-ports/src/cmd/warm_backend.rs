@@ -37,7 +37,9 @@ pub const PROBE_OBJECT: &str = "probeobject";
 /// The probe object is removed again whenever the put succeeded, also when the get fails (upstream leaves it behind
 /// on the tier in that case). The removal after a failed get is best effort: the error of the get is the one reported.
 pub async fn check_warm_backend(w: &dyn WarmBackend) -> Result<()> {
-    let remote_version_i_dv = match w.put(PROBE_OBJECT, Box::new(std::io::Cursor::new(b"s3.lite!".to_vec())), 5).await {
+    let body = b"s3.lite!";
+    let reader = Box::new(std::io::Cursor::new(body.as_slice()));
+    let remote_version_i_dv = match w.put(PROBE_OBJECT, reader, body.len() as i64).await {
         Ok(version_id) => version_id,
         Err(error) => return Err(probe_error(error, TIER_PUT)),
     };
@@ -141,3 +143,7 @@ impl std::fmt::Display for RemoteVersionID {
         write!(f, "{}", self.0)
     }
 }
+
+#[cfg(test)]
+#[path = "warm_backend_tests.rs"]
+mod tests;

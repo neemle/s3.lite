@@ -10,6 +10,8 @@ mod peer_rest_client_monitor_drive;
 mod peer_reach_error;
 mod peer_request;
 mod binary_release;
+#[cfg(test)]
+mod netperf_tests;
 
 pub use constants::{
     ADMIN_TYPES_BG_HEAL_STATE, ADMIN_TYPES_CP_US, ADMIN_TYPES_HEAL_RESULT_ITEM,
