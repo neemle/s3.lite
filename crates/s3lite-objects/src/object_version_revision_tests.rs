@@ -201,3 +201,23 @@ fn metadata_that_cannot_be_decoded_leaves_the_version_without_a_read_quorum() {
     empty.meta.clear();
     assert_eq!(quorum.read_quorum(&empty, XL_META_VERSION), 5);
 }
+
+#[test]
+fn a_drive_that_answered_nothing_or_a_delete_marker_contributes_no_restore_fields() {
+    let mut latest = object_info();
+    latest.metadata.insert("content-type".into(), "text/csv".into());
+    let mut restoring = latest.clone();
+    restoring
+        .metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    let mut marker = latest.clone();
+    marker.deleted = true;
+    let mut other_time = latest.clone();
+    other_time.mod_time = Timestamp::from_secs_nanos(1_700_000_001, 0);
+
+    let (healed, error) = restore_heal_meta(&[FileInfo::default(), marker, other_time, restoring.clone(), restoring], latest.clone(), 2);
+
+    assert!(error.is_none(), "a drive that answered nothing is not counted against the quorum: {error:?}");
+    assert_eq!(healed.metadata[xhttp::AMZ_RESTORE], "ongoing-request=\"true\"");
+    assert_eq!(healed.mod_time, latest.mod_time, "the fields are copied onto the latest version itself");
+}

@@ -53,3 +53,13 @@ fn an_approved_retention_is_taken_when_it_is_newer_and_does_not_weaken_a_complia
     let compliance = object(&[(xhttp::AMZ_OBJECT_LOCK_MODE, "COMPLIANCE"), (xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, until), (&stamp, OLD)]);
     assert!(refused(&compliance, &approved("GOVERNANCE", NEW)), "a compliance retention is not weakened by a newer governance one");
 }
+
+#[test]
+fn a_lock_revision_without_a_time_never_supersedes_the_state_the_set_reads() {
+    const STORED: &str = "2026-01-15T00:00:00Z";
+
+    assert!(!lock_revision_newer("", STORED), "an approval with no revision cannot replace the stored one");
+    assert!(!lock_revision_newer(STORED, ""), "a stored state with no revision is not compared away");
+    assert!(!lock_revision_newer("not a timestamp", STORED), "an unreadable revision orders nothing");
+    assert!(lock_revision_newer("2026-01-16T00:00:00Z", STORED));
+}
