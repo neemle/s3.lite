@@ -3,6 +3,10 @@ use crate::pkg::go_ldap::constants_scope::{ERROR_UNEXPECTED_RESPONSE, LDAP_RESUL
 use crate::pkg::go_ldap::error_fold::{ldap_result_code_map, new_error};
 use crate::pkg::go_ldap::elem::Elem;
 
+#[cfg(test)]
+#[path = "ldap_result_tests.rs"]
+mod tests;
+
 // ------------------------------------------------------------------------------------------------
 // LDAP result decoding
 // ------------------------------------------------------------------------------------------------
@@ -19,8 +23,10 @@ impl LDAPResult {
         if k.len() < 3 {
             return Err(new_error(ERROR_UNEXPECTED_RESPONSE, "ldap: malformed LDAPResult"));
         }
+        let code = u16::try_from(k[0].int()?)
+            .map_err(|_| new_error(ERROR_UNEXPECTED_RESPONSE, "ldap: malformed LDAPResult"))?;
         Ok(LDAPResult {
-            code: k[0].int()? as u16,
+            code,
             matched_dn: k[1].string(),
             message: k[2].string(),
         })
