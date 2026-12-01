@@ -210,7 +210,7 @@ fn run_remote_lookup(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>) 
 
 /// LookupEnv retrieves the value of the environment variable named by `key`.
 ///
-/// If the value of the variable starts with "env://" or "env+tls://" it is
+/// If the trimmed value starts with "env://" or "env+tls://" it is
 /// fetched from the referenced remote server. The fetched value is cached in a
 /// separate environment variable prefixed with an underscore for subsequent
 /// lookups should the remote server be unreachable. When fetching from a remote
@@ -238,10 +238,11 @@ fn lookup_env_with(
         None => return Ok((String::new(), String::new(), String::new())),
         Some((name, raw_value)) => (name, raw_value.to_string_lossy().into_owned()),
     };
-    if split_webhook_url(&resolved_value).is_some() {
+    let trimmed_value = go_trim_space(&resolved_value);
+    if split_webhook_url(trimmed_value).is_some() {
         // If env value starts with `env*://` continue to parse and fetch from remote
         let cache_key = format!("_{key}");
-        let result = match fetch(go_trim_space(&resolved_value), &key) {
+        let result = match fetch(trimmed_value, &key) {
             Ok((value, _, _)) if value.contains('\0') => Err(anyhow!("environment value contains a NUL byte")),
             other => other,
         };

@@ -95,6 +95,32 @@ fn mixed_case_webhook_schemes_resolve_over_the_matching_http_transport() {
 }
 
 #[test]
+fn padded_server_volume_values_still_resolve_the_webhook() {
+    const KEY: &str = "S3LITE_VOLUMES";
+    struct RestoreOverride;
+    impl Drop for RestoreOverride {
+        fn drop(&mut self) {
+            envname::drop_override(KEY);
+        }
+    }
+
+    let _restore = RestoreOverride;
+    envname::override_var(KEY, Some(" \tenv+tls://settings.example/volumes \n"));
+    let volumes = lookup_env_with(
+        KEY,
+        &|endpoint, key| {
+            assert_eq!((endpoint, key), ("env+tls://settings.example/volumes", KEY));
+            Ok(("/mnt/disk1 /mnt/disk2".into(), String::new(), String::new()))
+        },
+        &|_| panic!("a successful webhook lookup does not read the fallback"),
+        &mut |name, value| assert_eq!((name, value), ("_S3LITE_VOLUMES", "/mnt/disk1 /mnt/disk2")),
+    )
+    .unwrap();
+
+    assert_eq!(volumes.0, "/mnt/disk1 /mnt/disk2");
+}
+
+#[test]
 fn escaped_webhook_credentials_sign_the_token_with_the_original_password() {
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     use hmac::{Hmac, KeyInit, Mac};
