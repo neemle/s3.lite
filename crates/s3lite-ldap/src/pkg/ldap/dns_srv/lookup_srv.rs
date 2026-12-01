@@ -142,27 +142,33 @@ pub(crate) fn wildcard_for(address: &SocketAddr) -> SocketAddr {
 
 impl DnsTransport for SocketTransport {
     fn udp(&self, address: &SocketAddr, timeout: Duration, query: &[u8]) -> std::io::Result<Vec<u8>> {
-        UdpSocket::bind(wildcard_for(address))
-            .and_then(|sock| sock.set_read_timeout(Some(timeout)).map(|()| sock))
-            .and_then(|sock| sock.connect(address).map(|()| sock))
-            .and_then(|sock| sock.send(query).map(|_| sock))
-            .and_then(|sock| {
-                let mut buffer = vec![0u8; 65535];
-                sock.recv(&mut buffer).map(|received| {
-                    buffer.truncate(received);
-                    buffer
-                })
-            })
+        let socket = UdpSocket::bind(wildcard_for(address))?;
+        socket.set_read_timeout(Some(timeout))?;
+        socket.connect(address)?;
+        socket.send(query)?;
+        receive_udp_reply(|buffer| socket.recv(buffer))
     }
 
     fn tcp(&self, address: &SocketAddr, timeout: Duration, query: &[u8]) -> std::io::Result<Vec<u8>> {
         let mut stream = TcpStream::connect_timeout(address, timeout)?;
         // connect_timeout refused a zero timeout already, so the read timeout of the same value is accepted
         let _ = stream.set_read_timeout(Some(timeout));
-        let mut message = (query.len() as u16).to_be_bytes().to_vec();
-        message.extend_from_slice(query);
-        stream.write_all(&message).and_then(|()| read_length_prefixed(&mut stream))
+        exchange_tcp_query(&mut stream, query)
     }
+}
+
+fn receive_udp_reply(receive: impl FnOnce(&mut [u8]) -> std::io::Result<usize>) -> std::io::Result<Vec<u8>> {
+    let mut buffer = vec![0u8; 65535];
+    let received = receive(&mut buffer)?;
+    buffer.truncate(received);
+    Ok(buffer)
+}
+
+fn exchange_tcp_query(stream: &mut (impl Read + Write), query: &[u8]) -> std::io::Result<Vec<u8>> {
+    let mut message = (query.len() as u16).to_be_bytes().to_vec();
+    message.extend_from_slice(query);
+    stream.write_all(&message)?;
+    read_length_prefixed(stream)
 }
 
 // One DNS message of a TCP stream: two bytes of length, then the message.
