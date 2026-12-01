@@ -1,9 +1,8 @@
-use s3lite_kernel::domain::kernel::net as xnet;
 use crate::common::{clean, ev, wait_for};
-use s3lite_bucket_rules::internal::event::{Event, STORE_EXTENSION, TargetID};
+use s3lite_bucket_rules::internal::event::{Event, STORE_EXTENSION};
 use s3lite_logger::internal::store;
 use s3lite_logger::internal::store::Store;
-use s3lite_notify::internal::event::target::WebhookTarget;
+use s3lite_notify::internal::event::target::{WebhookTarget, new_webhook_target};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use crate::webhook_target::target_an::{args, quiet, target_for};
@@ -12,19 +11,9 @@ use crate::webhook_target::constants::{CERTIFICATE_AUTHORITY, CLIENT_CERTIFICATE
 pub(super) fn target_with_store_and_limit(url: &str, queue_dir: &str, limit: u64) -> Arc<WebhookTarget> {
     let store = store::new_queue_store::<Event>(queue_dir, limit, STORE_EXTENSION);
     store.open().unwrap();
-    let cancel = CancellationToken::new();
-    Arc::new(WebhookTarget {
-        init_once: Default::default(),
-        id: TargetID { id: "1".to_string(), name: "webhook".to_string() },
-        args: args(url),
-        transport: None,
-        http_client: Default::default(),
-        store: Some(Arc::new(store)),
-        logger_once: quiet(),
-        cancel: cancel.clone(),
-        cancel_ch: cancel,
-        addr: xnet::parse_httpurl(url).unwrap().host,
-    })
+    let mut target = new_webhook_target(CancellationToken::new(), "1", args(url), quiet(), None).unwrap();
+    Arc::get_mut(&mut target).unwrap().store = Some(Arc::new(store));
+    target
 }
 
 /// An HTTPS server that asks for a client certificate and records the one it is given; it trusts the authority that issued the

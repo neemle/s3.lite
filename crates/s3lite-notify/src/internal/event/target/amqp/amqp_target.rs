@@ -1,12 +1,11 @@
-use s3lite_ctx::Ctx;
 use crate::internal::event::target::format::log_message;
-use crate::internal::event::target::outcome::{deliver_stored, is_offline_error, not_connected_if_refused};
+use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_refused};
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
 #[cfg(feature = "amqp")]
-use crate::internal::event::target::amqp::amqp_uri_dial::{amqp_block, dial_amqp, is_amqp_closed_err};
+use crate::internal::event::target::amqp::amqp_uri_dial::{amqp_block, is_amqp_closed_err};
 #[cfg(feature = "amqp")]
 use crate::internal::event::target::amqp::AmqpConnection;
 #[cfg(feature = "amqp")]
@@ -21,15 +20,20 @@ mod tests;
 #[path = "amqp_session_tests.rs"]
 mod session_tests;
 
+#[cfg(all(test, feature = "amqp"))]
+#[path = "amqp_bootstrap_tests.rs"]
+mod bootstrap_tests;
+
 // AMQPTarget - AMQP target
 #[cfg(feature = "amqp")]
-pub struct AMQPTarget {
+pub struct AMQPTarget<Session = AmqpConnection> {
     pub init_once: once::Init,
 
     pub id: event::TargetID,
     pub args: AMQPArgs,
     // conn + connMutex sync.Mutex
-    pub conn: std::sync::Mutex<Option<AmqpConnection>>,
+    pub conn: std::sync::Mutex<Option<Session>>,
+    pub(super) dial: Box<dyn Fn(&str) -> Result<Session> + Send + Sync>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub logger_once: logger::LogOnce,
 
@@ -37,7 +41,10 @@ pub struct AMQPTarget {
 }
 
 #[cfg(feature = "amqp")]
-impl AMQPTarget {
+impl<Session: AmqpSession> AMQPTarget<Session>
+where
+    Session::Channel: AmqpPublisher,
+{
 // ID - returns TargetID.
     pub fn id(&self) -> event::TargetID {
         self.id.clone()
@@ -67,9 +74,10 @@ pub fn check_active(&self) -> Result<()> {
 
 // TODO(port): Go returns `chan amqp091.Confirmation` as the second value; lapin returns confirmations
     // from basic_publish, so a bool ("confirms enabled") is returned instead.
-    pub(crate) fn channel(&self) -> Result<(AmqpChannel, bool)> {
+    pub(crate) fn channel(&self) -> Result<(Session::Channel, bool)> {
         let mut conn_guard = self.conn.lock().unwrap(); // connMutex.Lock(); defer Unlock()
-        self.channel_with(&mut conn_guard, &|| dial_amqp(&self.args.url))
+        self.require_open()?;
+        self.channel_with(&mut conn_guard, &|| (self.dial)(&self.args.url))
     }
 
     fn channel_with<C: AmqpSession>(
@@ -105,7 +113,8 @@ pub fn check_active(&self) -> Result<()> {
     }
 
 // send - sends an event to the AMQP091.
-    pub fn send(&self, event_data: event::Event, ch: &AmqpChannel, _confirms: bool) -> Result<()> {
+    pub fn send(&self, event_data: event::Event, ch: &Session::Channel, _confirms: bool) -> Result<()> {
+        self.require_open()?;
         self.send_with(event_data, ch)
     }
 
@@ -154,6 +163,8 @@ fn publish_properties(&self, event_data: &event::Event) -> lapin::BasicPropertie
 // Save - saves the events to the store which will be replayed when the amqp connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(state) = &self.store {
+            let _connection = self.conn.lock().unwrap();
+            self.require_open()?;
             return state.put(event_data).map(|_key| ());
         }
         self.init().and_then(|()| self.channel()).and_then(|(ch, confirms)| {
@@ -178,32 +189,42 @@ fn publish_properties(&self, event_data: &event::Event) -> lapin::BasicPropertie
         deliver_stored(self.store.as_deref().unwrap(), key, &|event_data| self.send_with(event_data, publisher))
     }
 
-// Close - does nothing and available for interface compatibility.
+// Stops accepting notifications and releases the connection.
     pub fn close(&self) -> Result<()> {
-        let _ = self.quit_ch.cancel(); // close(target.quitCh)
-        if let Some(connection) = self.conn.lock().unwrap().as_ref() {
+        self.quit_ch.cancel();
+        let connection = self.conn.lock().unwrap().take();
+        if let Some(connection) = connection {
             return connection.close_connection();
         }
         Ok(())
     }
 
 pub fn init(&self) -> Result<()> {
+        self.require_open()?;
         self.init_once.execute(|| self.init_amqp())
     }
 
+    fn require_open(&self) -> Result<()> {
+        if self.quit_ch.is_cancelled() {
+            return Err(store::StoreError::NotConnected.into());
+        }
+        Ok(())
+    }
+
 pub(crate) fn init_amqp(&self) -> Result<()> {
-        dial_amqp(&self.args.url)
-            .inspect_err(|error| {
-                if is_offline_error(error) {
-                    (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[]);
-                }
-            })
-            .map(|connection| *self.conn.lock().unwrap() = Some(connection))
+        let started = {
+            let mut slot = self.conn.lock().unwrap();
+            self.require_open()?;
+            (self.dial)(&self.args.url).map(|connection| *slot = Some(connection))
+        };
+        started
+            .inspect_err(|error| log_unless_offline(&self.logger_once, &self.id, error))
+            .map_err(not_connected_if_refused)
     }
 }
 
 #[cfg(feature = "amqp")]
-trait AmqpSession {
+pub trait AmqpSession {
     type Channel: AmqpSessionChannel;
 
     fn open_event_channel(&self) -> Result<Self::Channel>;
@@ -211,7 +232,7 @@ trait AmqpSession {
 }
 
 #[cfg(feature = "amqp")]
-trait AmqpSessionChannel {
+pub trait AmqpSessionChannel {
     fn enable_event_confirms(&self) -> Result<()>;
     fn close_event_channel(&self) -> Result<()>;
 }
@@ -241,7 +262,7 @@ impl AmqpSessionChannel for AmqpChannel {
 }
 
 #[cfg(feature = "amqp")]
-struct Publication<'a> {
+pub struct Publication<'a> {
     exchange: &'a str,
     routing_key: &'a str,
     options: lapin::options::BasicPublishOptions,
@@ -250,7 +271,7 @@ struct Publication<'a> {
 }
 
 #[cfg(feature = "amqp")]
-trait AmqpPublisher {
+pub trait AmqpPublisher {
     type Confirmation;
 
     fn declare_event_exchange(
@@ -294,7 +315,10 @@ impl AmqpPublisher for AmqpChannel {
 }
 
 #[cfg(feature = "amqp")]
-impl store::Target for AMQPTarget {
+impl<Session: AmqpSession + Send> store::Target for AMQPTarget<Session>
+where
+    Session::Channel: AmqpPublisher,
+{
     fn name(&self) -> String {
         AMQPTarget::name(self)
     }

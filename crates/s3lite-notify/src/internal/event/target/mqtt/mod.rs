@@ -6,6 +6,10 @@ mod constants;
 mod mqtt_args;
 mod mqtt_client;
 mod mqtt_target;
+
+#[cfg(all(test, feature = "mqtt"))]
+#[path = "mqtt_lifecycle_tests.rs"]
+mod lifecycle_tests;
 mod mqtt_functions;
 
 pub(crate) use constants::{

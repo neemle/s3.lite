@@ -138,3 +138,54 @@ fn kafka_reports_an_unopenable_queue_before_starting_its_replayer() {
     );
     assert_eq!(std::fs::read(obstacle).unwrap(), b"existing file");
 }
+
+#[test]
+fn kafka_save_reports_initial_broker_unavailability_as_offline() {
+    use super::super::producer::ConnectFailure;
+    use std::io::{Error, ErrorKind};
+
+    let reports = Arc::new(Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&reports);
+    let mut target = new_kafka_target("archive", settings(), Arc::new(move |_, error, _, _| {
+        recorded.lock().push(error.unwrap().to_string());
+    })).unwrap();
+    Arc::get_mut(&mut target).unwrap().connect = Box::new(|_| Err(ConnectFailure {
+        error: Error::from(ErrorKind::ConnectionRefused).into(),
+        offline: true,
+    }));
+    let mut entry = event::Event {
+        event_name: event::OBJECT_CREATED_PUT,
+        ..Default::default()
+    };
+    entry.s3.bucket.name = "archive".into();
+    entry.s3.object.key = "notification.jpg".into();
+
+    let error = target.save(entry).unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(reports.lock().is_empty());
+}
+
+#[test]
+fn kafka_save_reports_an_unavailable_publish_leader_as_offline() {
+    use super::super::producer::NotificationProducer;
+
+    struct LeaderUnavailable;
+
+    impl NotificationProducer for LeaderUnavailable {
+        fn deliver(&self, topic: &str, _key: &[u8], _data: Vec<u8>) -> crate::prelude::Result<()> {
+            assert_eq!(topic, "archive");
+            Err(anyhow::anyhow!("LeaderNotAvailable"))
+        }
+    }
+
+    let mut target = new_kafka_target("archive", settings(), Arc::new(|_, _, _, _| {})).unwrap();
+    Arc::get_mut(&mut target).unwrap().connect = Box::new(|_| Ok(Arc::new(LeaderUnavailable)));
+    let mut entry = event::Event { event_name: event::OBJECT_CREATED_PUT, ..Default::default() };
+    entry.s3.bucket.name = "archive".into();
+    entry.s3.object.key = "notification.jpg".into();
+
+    let error = target.save(entry).unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}

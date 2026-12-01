@@ -3,12 +3,50 @@ use s3lite_ctx::Ctx;
 use crate::internal::event::target::mqtt::STORE_PREFIX;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 use crate::internal::{event, logger, store};
 use std::path::Path;
 use crate::internal::event::target::webhook::WebhookArgs;
 use crate::internal::event::target::webhook::WebhookTarget;
+
+type Resolve = dyn Fn(&str) -> Result<Vec<SocketAddr>> + Send + Sync;
+type Connect = dyn Fn(SocketAddr) -> Result<()> + Send + Sync;
+type Post = dyn Fn(reqwest::RequestBuilder) -> Result<reqwest::StatusCode> + Send + Sync;
+
+pub(super) struct WebhookIo {
+    pub(super) resolve: Box<Resolve>,
+    pub(super) connect: Box<Connect>,
+    pub(super) post: Box<Post>,
+}
+
+impl Default for WebhookIo {
+    fn default() -> Self {
+        Self { resolve: Box::new(resolve), connect: Box::new(connect), post: Box::new(post) }
+    }
+}
+
+impl WebhookIo {
+    pub(super) fn probe(&self, address: &str) -> Result<()> {
+        connect_to_first((self.resolve)(address)?, self.connect.as_ref())
+    }
+}
+
+fn resolve(address: &str) -> Result<Vec<SocketAddr>> {
+    Ok(address.to_socket_addrs()?.collect())
+}
+
+fn connect(address: SocketAddr) -> Result<()> {
+    std::net::TcpStream::connect_timeout(&address, Duration::from_secs(5)).map(drop).map_err(Error::from)
+}
+
+fn post(request: reqwest::RequestBuilder) -> Result<reqwest::StatusCode> {
+    let response = s3lite_rt::block_on(request.send())?;
+    let status = response.status();
+    let _ = s3lite_rt::block_on(response.bytes());
+    Ok(status)
+}
 
 // A client that offers the client certificate of the target to the endpoint. A reqwest::Client cannot be re-configured
 // once built, so a client with the same client-certificate resolver (re-read on every handshake, hence picking up reloads)
@@ -27,11 +65,11 @@ pub(super) fn client_with_certificate(args: &WebhookArgs) -> Result<reqwest::Cli
 
 // NewWebhookTarget - creates new Webhook target.
 pub fn new_webhook_target(ctx: tokio_util::sync::CancellationToken, id: &str, args: WebhookArgs, logger_once: logger::LogOnce, transport: Option<Arc<reqwest::Client>>) -> Result<Arc<WebhookTarget>> {
+    let address = webhook_addr(&args)?;
     let ctx = ctx.child_token();
     let cancel = ctx.clone();
 
     let queue_store = open_webhook_queue_store(id, &args).inspect_err(|_| cancel.cancel())?;
-    let address = webhook_addr(&args)?;
 
     let target = Arc::new(WebhookTarget {
         init_once: Default::default(),
@@ -40,6 +78,7 @@ pub fn new_webhook_target(ctx: tokio_util::sync::CancellationToken, id: &str, ar
         logger_once,
         transport,
         http_client: parking_lot::RwLock::new(None),
+        io: WebhookIo::default(),
         store: queue_store,
         cancel,
         cancel_ch: ctx,
@@ -67,29 +106,34 @@ fn open_webhook_queue_store(id: &str, args: &WebhookArgs) -> Result<Option<Arc<d
 
 // The webhook addr with the port number format: the endpoint host, plus the default port of the scheme when it has none.
 fn webhook_addr(args: &WebhookArgs) -> Result<String> {
+    let default_port = match args.endpoint.scheme.to_lowercase().as_str() {
+        "http" => ":80",
+        "https" => ":443",
+        _ => return Err(anyhow!("unsupported scheme")),
+    };
     let mut address = args.endpoint.host.clone();
     // net.SplitHostPort(args.Endpoint.Host) -> "missing port in address"
     let missing_port = crate::pkg::net::split_host_and_port(&args.endpoint.host)
         .err()
         .is_some_and(|error| error.to_string().contains("missing port in address"));
     if missing_port {
-        match args.endpoint.scheme.to_lowercase().as_str() {
-            "http" => address += ":80",
-            "https" => address += ":443",
-            _ => return Err(anyhow!("unsupported scheme")),
-        }
+        address += default_port;
     }
     Ok(address)
 }
 
 // The first of the addresses a host name resolved to that accepts a connection; the error of the last failed one otherwise.
-pub(super) fn connect_to_first(addresses: impl Iterator<Item = std::net::SocketAddr>) -> Result<std::net::TcpStream> {
+fn connect_to_first(addresses: impl IntoIterator<Item = SocketAddr>, connect: &Connect) -> Result<()> {
     let mut outcome = Err(anyhow!("no address"));
     for address in addresses {
-        outcome = std::net::TcpStream::connect_timeout(&address, Duration::from_secs(5)).map_err(Error::from);
+        outcome = connect(address);
         if outcome.is_ok() {
             break;
         }
     }
     outcome
 }
+
+#[cfg(all(test))]
+#[path = "webhook_post_tests.rs"]
+mod post_tests;

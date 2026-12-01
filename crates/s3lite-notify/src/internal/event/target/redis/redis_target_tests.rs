@@ -1,7 +1,10 @@
 use super::super::new_redis_target;
+use super::super::test_transport::{Exchange, Script};
 use super::{RedisArgs, RedisTarget};
+use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use crate::internal::{event, store};
 use crate::pkg::net::parse_host;
+use s3lite_logger::internal::store::Store;
 use std::io;
 use std::sync::Arc;
 
@@ -79,4 +82,114 @@ fn redis_access_appends_events_with_their_recorded_time() {
     let payload: serde_json::Value = serde_json::from_str(log[2]).unwrap();
     assert_eq!(payload[0]["EventTime"], "2026-06-01T00:00:00Z");
     assert_eq!(payload[0]["Event"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn redis_can_initialize_an_unused_key_and_deliver_a_namespace_event() {
+    let record = record();
+    let payload = serde_json::json!({"Records": [&record]});
+    let script = Script::expect([
+        Exchange::ping(),
+        Exchange::responds(&["TYPE", "objects"], ::redis::Value::SimpleString("none".into())),
+        Exchange::ping(),
+        Exchange::ping(),
+        Exchange::ping(),
+        Exchange::ping(),
+        Exchange::responds(&["HSET", "objects", "archive/reports/daily summary.json"], ::redis::Value::Int(1))
+            .with_json(payload),
+        Exchange::ping(),
+        Exchange::ping(),
+    ]);
+    let mut target = target("namespace");
+    let pool = &mut Arc::get_mut(&mut target).unwrap().pool;
+    let broker = script.clone();
+    let scripted = broker.clone();
+    Arc::get_mut(pool).unwrap().dial = Box::new(move || Ok(scripted.connect()));
+
+    target.save(record).unwrap();
+    assert!(target.is_active().unwrap());
+    target.close().unwrap();
+    assert_eq!(target.check_active().unwrap_err().to_string(), "redigo: get on closed pool");
+    script.assert_finished();
+}
+
+#[test]
+fn redis_replay_keeps_the_file_after_a_failed_append_until_the_next_successful_send() {
+    let directory = QueueDirectory::new();
+    let queue = store::new_queue_store::<event::Event>(&directory.path().to_string_lossy(), 8, event::STORE_EXTENSION);
+    queue.open().unwrap();
+    let record = record();
+    let payload = serde_json::json!([{"EventTime": &record.event_time, "Event": [&record]}]);
+    let script = Script::expect([
+        Exchange::ping(),
+        Exchange::responds(&["TYPE", "objects"], ::redis::Value::SimpleString("list".into())),
+        Exchange::ping(),
+        Exchange::ping(),
+        Exchange::ping(),
+        Exchange::ping(),
+        Exchange::rejects(&["RPUSH", "objects"], io::Error::from(io::ErrorKind::ConnectionReset).into())
+            .with_json(payload.clone()),
+        Exchange::ping(),
+        Exchange::ping(),
+        Exchange::responds(&["RPUSH", "objects"], ::redis::Value::Int(1)).with_json(payload),
+        Exchange::ping(),
+        Exchange::ping(),
+    ]);
+    let mut target = target("access");
+    let target_mut = Arc::get_mut(&mut target).unwrap();
+    target_mut.store = Some(Arc::new(queue));
+    let broker = script.clone();
+    Arc::get_mut(&mut target_mut.pool).unwrap().dial = Box::new(move || Ok(broker.connect()));
+
+    let replay = target.as_ref() as &dyn store::Target;
+    assert_eq!(replay.name(), "archive:redis");
+    target.save(record).unwrap();
+    let queue = target.store().unwrap();
+    let [key]: [_; 1] = queue.list_all().try_into().unwrap();
+    let error = replay.send_from_store(key.clone()).unwrap_err();
+    assert!(error.is::<::redis::RedisError>());
+    assert_eq!(queue.length(), 1);
+
+    replay.send_from_store(key.clone()).unwrap();
+    assert_eq!(queue.length(), 0);
+    replay.send_from_store(key).unwrap();
+    script.assert_finished();
+}
+
+#[test]
+fn redis_logs_a_conflicting_existing_key_and_returns_it_as_an_initialization_error() {
+    let script = Script::expect([
+        Exchange::ping(),
+        Exchange::responds(&["TYPE", "objects"], ::redis::Value::SimpleString("list".into())),
+    ]);
+    let mut target = target("namespace");
+    let target_mut = Arc::get_mut(&mut target).unwrap();
+    let broker = script.clone();
+    Arc::get_mut(&mut target_mut.pool).unwrap().dial = Box::new(move || Ok(broker.connect()));
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = Arc::clone(&log);
+    target_mut.logger_once = Arc::new(move |_, error, id, _| {
+        seen.lock().unwrap().push((id.to_string(), error.unwrap().to_string()));
+    });
+
+    let message = "expected type hash does not match with available type list";
+    assert_eq!(target.is_active().unwrap_err().to_string(), message);
+    assert_eq!(*log.lock().unwrap(), [("archive:redis".into(), message.into())]);
+    script.assert_finished();
+}
+
+
+#[test]
+fn a_redis_server_that_refuses_the_first_ping_keeps_the_target_offline() {
+    let mut target = target("");
+    let refused = ::redis::RedisError::from(io::Error::from(io::ErrorKind::ConnectionRefused));
+    let broker = Script::expect([Exchange::rejects(&["PING"], refused)]);
+    let pool = &mut Arc::get_mut(&mut target).unwrap().pool;
+    let scripted = broker.clone();
+    Arc::get_mut(pool).unwrap().dial = Box::new(move || Ok(scripted.connect()));
+
+    let failure = target.init().unwrap_err();
+
+    assert_eq!(failure.downcast_ref(), Some(&store::StoreError::NotConnected));
+    broker.assert_finished();
 }

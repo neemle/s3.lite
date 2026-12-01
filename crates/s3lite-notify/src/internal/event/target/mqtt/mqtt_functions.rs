@@ -15,6 +15,10 @@ use super::mqtt_client::MqttSession;
 #[cfg(feature = "mqtt")]
 use tokio_util::sync::CancellationToken;
 
+#[cfg(all(test, feature = "mqtt"))]
+#[path = "mqtt_driver_tests.rs"]
+mod driver_tests;
+
 // The rumqttc options for the broker of the target.
 #[cfg(feature = "mqtt")]
 pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
@@ -43,28 +47,58 @@ pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
 
 // The connection driver (paho runs this internally): keeps `connected` in step with the broker.
 #[cfg(feature = "mqtt")]
+pub(super) type SpawnDriver = Box<dyn Fn(rumqttc::Connection, Arc<MqttSession>, CancellationToken) + Send + Sync>;
+
+#[cfg(feature = "mqtt")]
+trait DriverConnection {
+    fn next_event(&mut self) -> Option<std::result::Result<rumqttc::Event, rumqttc::ConnectionError>>;
+    fn discard_pending_requests(&mut self);
+}
+
+#[cfg(feature = "mqtt")]
+impl DriverConnection for rumqttc::Connection {
+    fn next_event(&mut self) -> Option<std::result::Result<rumqttc::Event, rumqttc::ConnectionError>> {
+        self.recv().ok()
+    }
+
+    fn discard_pending_requests(&mut self) {
+        self.eventloop.clean();
+        self.eventloop.pending.clear();
+        self.eventloop.state.events.clear();
+    }
+}
+
+#[cfg(feature = "mqtt")]
 pub(super) fn spawn_connection_driver(mut connection: rumqttc::Connection, session: Arc<MqttSession>, quit: CancellationToken) {
     std::thread::spawn(move || {
-        drive_connection(&quit, || {
-            let Ok(notification) = connection.recv() else { return false };
-            match notification {
-                Ok(event) => session.observe(event),
-                Err(_) => {
-                    session.disconnect(|| {
-                        if session.durable {
-                            // Replay starts again from disk. Discard anything queued during the failed session.
-                            connection.eventloop.clean();
-                            connection.eventloop.pending.clear();
-                            connection.eventloop.state.events.clear();
-                        }
-                    });
-                    std::thread::sleep(Duration::from_secs(1));
-                }
-            }
-            true
-        });
-        session.disconnect(|| {});
+        drive_session(&quit, &session, &mut connection, || std::thread::sleep(Duration::from_secs(1)));
     });
+}
+
+#[cfg(feature = "mqtt")]
+fn drive_session(
+    quit: &CancellationToken,
+    session: &MqttSession,
+    connection: &mut impl DriverConnection,
+    mut reconnect_backoff: impl FnMut(),
+) {
+    drive_connection(quit, || {
+        let Some(notification) = connection.next_event() else { return false };
+        match notification {
+            Ok(event) => session.observe(event),
+            Err(_) => {
+                session.disconnect(|| {
+                    if session.durable {
+                        // Replay starts from disk after a failed session.
+                        connection.discard_pending_requests();
+                    }
+                });
+                reconnect_backoff();
+            }
+        }
+        true
+    });
+    session.disconnect(|| {});
 }
 
 #[cfg(feature = "mqtt")]
@@ -115,6 +149,7 @@ pub fn new_mqtt_target(id: &str, args: MQTTArgs, logger_once: logger::LogOnce) -
         id: event::TargetID { id: id.to_string(), name: "mqtt".to_string() },
         args,
         client: std::sync::Mutex::new(None),
+        spawn_driver: Box::new(spawn_connection_driver),
         store: queue_store,
         quit_ch,
         logger_once,

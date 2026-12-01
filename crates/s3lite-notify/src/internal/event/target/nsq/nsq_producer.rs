@@ -1,39 +1,62 @@
-use crate::prelude::{Error, Result};
+use crate::internal::store::StoreError;
+use crate::prelude::Result;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use std::io::Write;
 #[cfg(feature = "nsq")]
 use crate::internal::event::target::nsq::nsq_functions::publish_message;
+
+#[cfg(all(test, feature = "nsq"))]
+#[path = "nsq_producer_tests.rs"]
+mod tests;
 
 // nsq.Producer
 // github.com/nsqio/go-nsq has no Rust client: a minimal TCP (V2 protocol) producer is implemented here (PUB / NOP).
 // There is no TLS upgrade (IDENTIFY tls_v1), so `NSQArgs::ensure_valid` refuses `tls`.
 #[cfg(feature = "nsq")]
-pub struct NSQProducer {
+pub struct NSQProducer<S = TcpStream> {
     pub addr: String,
-    pub conn: std::sync::Mutex<Option<std::net::TcpStream>>,
+    pub conn: Mutex<Option<S>>,
+    dial: Box<dyn Fn(&str) -> Result<S> + Send + Sync>,
+    // Checked and set only while holding conn, to serialize stop with the connection exchange.
+    stopped: AtomicBool,
 }
 
 #[cfg(feature = "nsq")]
 impl NSQProducer {
 // nsq.NewProducer(addr, config): the connection is made with the first command
     pub fn new(address: &str) -> NSQProducer {
-        NSQProducer { addr: address.to_string(), conn: std::sync::Mutex::new(None) }
+        Self::with_dial(address, dial)
+    }
+}
+
+#[cfg(feature = "nsq")]
+fn dial(address: &str) -> Result<TcpStream> {
+    let stream = TcpStream::connect(address)?;
+    stream.set_read_timeout(Some(Duration::from_mins(1)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(1)))?;
+    Ok(stream)
+}
+
+#[cfg(feature = "nsq")]
+impl<S: Read + Write> NSQProducer<S> {
+    fn with_dial(address: &str, dial: impl Fn(&str) -> Result<S> + Send + Sync + 'static) -> Self {
+        Self { addr: address.to_string(), conn: Mutex::new(None), dial: Box::new(dial), stopped: AtomicBool::new(false) }
     }
 
-fn connect(&self, slot: &mut Option<std::net::TcpStream>) -> Result<()> {
+    fn connect(&self, slot: &mut Option<S>) -> Result<()> {
+        if self.stopped.load(Ordering::Relaxed) {
+            return Err(StoreError::NotConnected.into());
+        }
         if slot.is_some() {
             return Ok(());
         }
-        std::net::TcpStream::connect(&self.addr)
-            .and_then(|stream| {
-                stream
-                    .set_read_timeout(Some(Duration::from_mins(1)))
-                    .and_then(|()| stream.set_write_timeout(Some(Duration::from_secs(1))))
-                    .and_then(|()| (&stream).write_all(b"  V2"))
-                    .map(|()| stream)
-            })
-            .map(|stream| *slot = Some(stream))
-            .map_err(Error::from)
+        let mut stream = (self.dial)(&self.addr)?;
+        stream.write_all(b"  V2")?;
+        *slot = Some(stream);
+        Ok(())
     }
 
 // Ping causes the Producer to connect to it's configured nsqd (if not already
@@ -66,6 +89,12 @@ fn connect(&self, slot: &mut Option<std::net::TcpStream>) -> Result<()> {
 
 // Stop initiates a graceful stop of the Producer (permanent)
     pub fn stop(&self) {
-        *self.conn.lock().unwrap() = None;
+        let mut slot = self.conn.lock().unwrap();
+        self.stopped.store(true, Ordering::Relaxed);
+        *slot = None;
     }
 }
+
+#[cfg(all(test, feature = "nsq"))]
+#[path = "nsq_socket_tests.rs"]
+mod socket_tests;

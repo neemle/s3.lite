@@ -1,5 +1,6 @@
 use super::NSQProducer;
 use crate::prelude::Result;
+use std::io::{Read, Write};
 use std::sync::Arc;
 
 pub(super) trait NsqClient: Send + Sync {
@@ -15,7 +16,7 @@ pub(super) fn make_producer(address: &str) -> Producer {
     Arc::new(NSQProducer::new(address))
 }
 
-impl NsqClient for NSQProducer {
+impl<S: Read + Write + Send> NsqClient for NSQProducer<S> {
     fn ping(&self) -> Result<()> {
         NSQProducer::ping(self)
     }

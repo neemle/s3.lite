@@ -81,3 +81,20 @@ fn a_closed_webhook_target_refuses_to_build_new_deliveries() {
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
     assert!(target.http_client.read().is_none());
 }
+
+#[test]
+fn webhook_construction_rejects_an_unsupported_scheme_even_with_an_explicit_port() {
+    let args = WebhookArgs {
+        enable: true,
+        endpoint: crate::pkg::net::parse_url("ftp://events.example:21/notification").unwrap(),
+        ..Default::default()
+    };
+    let error = new_webhook_target(
+        CancellationToken::new(),
+        "archive",
+        args,
+        Arc::new(|_, _, _, _| {}),
+        None,
+    ).err().expect("a webhook endpoint must use HTTP or HTTPS");
+    assert_eq!(error.to_string(), "unsupported scheme");
+}

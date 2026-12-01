@@ -1,5 +1,8 @@
 use super::super::new_amqp_target;
 use super::{AMQPArgs, AMQPTarget, AmqpPublisher, Publication, event, store};
+
+#[path = "amqp_lifecycle_tests.rs"]
+mod lifecycle;
 use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use lapin::options::ExchangeDeclareOptions;
 use lapin::types::{AMQPValue, FieldTable};
@@ -185,16 +188,15 @@ fn amqp_stops_at_the_first_failed_delivery_step() {
     assert!(broker.calls.borrow().is_empty());
 }
 
-#[tokio::test]
-async fn amqp_replay_acknowledges_the_disk_queue_only_after_publisher_confirmation() {
+#[test]
+fn amqp_replay_acknowledges_the_disk_queue_only_after_publisher_confirmation() {
+    use store::Store;
+
     let directory = QueueDirectory::new();
-    let target = new_amqp_target("archive", AMQPArgs {
-        queue_dir: directory.path().to_string_lossy().into_owned(),
-        queue_limit: 4,
-        ..delivery_args(true)
-    }, Arc::new(|_, _, _, _| {})).unwrap();
-    // Keep the store's background replayer idle and drive delivery through the in-memory publisher.
-    target.quit_ch.cancel();
+    let queue = store::new_queue_store::<event::Event>(&directory.path().to_string_lossy(), 4, event::STORE_EXTENSION);
+    queue.open().unwrap();
+    let mut target = new_amqp_target("archive", delivery_args(true), Arc::new(|_, _, _, _| {})).unwrap();
+    Arc::get_mut(&mut target).unwrap().store = Some(Arc::new(queue));
     let target_name: &dyn store::Target = target.as_ref();
     assert_eq!(target_name.name(), "archive:amqp");
     target.save(event_for("archive%2Fnew")).unwrap();
@@ -215,10 +217,13 @@ async fn amqp_replay_acknowledges_the_disk_queue_only_after_publisher_confirmati
 }
 
 #[test]
-fn amqp_rejects_a_relative_path_for_its_disk_queue() {
-    let args = AMQPArgs { queue_dir: "spool/amqp".into(), ..delivery_args(false) };
+fn amqp_requires_an_absolute_path_for_its_disk_queue() {
+    let mut args = AMQPArgs { queue_dir: "spool/amqp".into(), ..delivery_args(false) };
 
     assert_eq!(args.ensure_valid().unwrap_err().to_string(), "queueDir path should be absolute");
+    let directory = QueueDirectory::new();
+    args.queue_dir = directory.path().to_string_lossy().into_owned();
+    args.ensure_valid().unwrap();
 }
 
 #[test]

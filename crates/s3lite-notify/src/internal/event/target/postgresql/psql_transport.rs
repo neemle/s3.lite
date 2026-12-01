@@ -36,3 +36,7 @@ impl PostgresConnection for Client {
         block_on(Client::execute(self, sql, params)).map(|_| ()).map_err(Error::from)
     }
 }
+
+#[cfg(all(test, feature = "postgres"))]
+#[path = "psql_dial_tests.rs"]
+mod dial_tests;

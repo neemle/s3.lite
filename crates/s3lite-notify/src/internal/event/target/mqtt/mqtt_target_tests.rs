@@ -143,3 +143,52 @@ fn closing_an_mqtt_target_stops_the_driver_before_another_connection_attempt() {
 
     assert_eq!(attempts, 1);
 }
+
+#[test]
+fn a_timed_out_mqtt_start_releases_its_driver_before_retrying() {
+    let drivers = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let started = Arc::clone(&drivers);
+    let mut target = target_without_connection();
+    Arc::get_mut(&mut target).unwrap().spawn_driver = Box::new(move |connection, session, cancellation| {
+        let mut drivers = started.lock().unwrap();
+        if !drivers.is_empty() {
+            session.observe(rumqttc::Event::Incoming(rumqttc::Packet::ConnAck(
+                rumqttc::ConnAck::new(rumqttc::ConnectReturnCode::Success, false),
+            )));
+        }
+        drivers.push((connection, cancellation));
+    });
+
+    let timeout = target.init().unwrap_err();
+    assert_eq!(timeout.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(drivers.lock().unwrap()[0].1.is_cancelled());
+    assert!(target.client.lock().unwrap().is_none());
+    assert!(!target.quit_ch.is_cancelled());
+
+    assert!(target.is_active().unwrap());
+    assert_eq!(drivers.lock().unwrap().len(), 2);
+    assert!(!drivers.lock().unwrap()[1].1.is_cancelled());
+    target.close().unwrap();
+    assert!(drivers.lock().unwrap()[1].1.is_cancelled());
+}
+
+#[test]
+fn mqtt_close_wins_over_an_acknowledgement_already_in_the_driver() {
+    let (send_session, started) = std::sync::mpsc::channel();
+    let mut target = target_without_connection();
+    Arc::get_mut(&mut target).unwrap().spawn_driver = Box::new(move |_, session, _| {
+        send_session.send(session).unwrap();
+    });
+    let opening = Arc::clone(&target);
+    let active = std::thread::spawn(move || opening.is_active());
+    let session = started.recv_timeout(std::time::Duration::from_secs(1)).unwrap();
+    target.close().unwrap();
+
+    session.observe(rumqttc::Event::Incoming(rumqttc::Packet::ConnAck(
+        rumqttc::ConnAck::new(rumqttc::ConnectReturnCode::Success, false),
+    )));
+
+    let error = active.join().unwrap().unwrap_err();
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(target.client.lock().unwrap().is_none());
+}

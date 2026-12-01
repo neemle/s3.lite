@@ -67,11 +67,10 @@ fn amqp_uri_string(object: &AmqpUriObj) -> String {
 /// which the broker rejects as `vhost  not found`).
 #[cfg(feature = "amqp")]
 fn amqp_dial_uri(url: &str) -> Result<lapin::uri::AMQPUri> {
+    let parsed = url::Url::parse(url).map_err(|error| anyhow!("invalid AMQP endpoint: {error}"))?;
     let mut uri = lapin::uri::AMQPUri::from_str(url).map_err(|error| anyhow!("invalid AMQP endpoint: {error}"))?;
     // The client URI parser uses Url::domain and substitutes localhost for an IPv6 literal.
-    if let Ok(parsed) = url::Url::parse(url)
-        && let Some(url::Host::Ipv6(address)) = parsed.host()
-    {
+    if let Some(url::Host::Ipv6(address)) = parsed.host() {
         uri.authority.host = address.to_string();
     }
     if uri.vhost.is_empty() {
@@ -125,6 +124,7 @@ pub fn new_amqp_target(id: &str, args: AMQPArgs, logger_once: logger::LogOnce) -
         id: event::TargetID { id: id.to_string(), name: "amqp".to_string() },
         args,
         conn: std::sync::Mutex::new(None),
+        dial: Box::new(dial_amqp),
         logger_once,
         store: queue_store,
         quit_ch,
@@ -150,3 +150,7 @@ pub(super) fn validate_amqp_url_without_client(raw: &str) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(all(test, feature = "amqp"))]
+#[path = "amqp_endpoint_tests.rs"]
+mod endpoint_tests;

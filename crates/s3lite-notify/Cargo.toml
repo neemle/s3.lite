@@ -13,7 +13,7 @@ publish = false
 default = ["amqp", "mqtt", "nats", "mysql", "postgres", "redis", "kafka", "elasticsearch", "nsq"]
 amqp = ["dep:lapin"]
 mqtt = ["dep:rumqttc"]
-nats = ["dep:async-nats"]
+nats = ["dep:async-nats", "dep:nkeys"]
 mysql = ["dep:mysql"]
 postgres = ["dep:tokio-postgres"]
 redis = ["dep:redis"]
@@ -51,13 +51,13 @@ url = { workspace = true }
 lapin = { workspace = true, optional = true }
 rumqttc = { workspace = true, optional = true }
 async-nats = { workspace = true, optional = true }
+nkeys = { version = "0.4.5", optional = true }
 mysql = { workspace = true, optional = true }
 tokio-postgres = { workspace = true, optional = true, features = ["with-chrono-0_4", "with-serde_json-1"] }
 redis = { workspace = true, optional = true, features = ["tokio-comp"] }
 
 [dev-dependencies]
 async-trait = { workspace = true }
-nkeys = "0.4.5"
 rustls = { workspace = true }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-testkit = { path = "../s3lite-testkit", features = ["kafka-broker"] }

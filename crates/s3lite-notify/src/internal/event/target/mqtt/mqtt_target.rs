@@ -7,7 +7,7 @@ use crate::internal::event::target::mqtt::MQTTArgs;
 #[cfg(feature = "mqtt")]
 use crate::internal::event::target::mqtt::MQTTClient;
 #[cfg(feature = "mqtt")]
-use crate::internal::event::target::mqtt::mqtt_functions::{mqtt_options, spawn_connection_driver, wait_connected};
+use crate::internal::event::target::mqtt::mqtt_functions::{SpawnDriver, mqtt_options, wait_connected};
 
 #[cfg(all(test, feature = "mqtt"))]
 #[path = "mqtt_target_tests.rs"]
@@ -24,6 +24,7 @@ pub struct MQTTTarget {
     pub id: event::TargetID,
     pub args: MQTTArgs,
     pub client: std::sync::Mutex<Option<Arc<MQTTClient>>>,
+    pub(super) spawn_driver: SpawnDriver,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub quit_ch: tokio_util::sync::CancellationToken,
     pub logger_once: logger::LogOnce,
@@ -121,12 +122,20 @@ pub fn check_active(&self) -> Result<()> {
                 let (client, connection) = rumqttc::Client::new(options, 10);
                 let connected = Arc::new(AtomicBool::new(false));
                 let client = Arc::new(MQTTClient::new(client, connected.clone(), self.store.is_some()));
-                spawn_connection_driver(connection, client.session.clone(), self.quit_ch.clone());
+                let driver_quit = self.quit_ch.child_token();
+                (self.spawn_driver)(connection, client.session.clone(), driver_quit.clone());
                 *slot = Some(client);
                 drop(slot);
                 wait_connected(&connected)
+                    .and_then(|()| self.check_active())
+                    .inspect_err(|_| {
+                        driver_quit.cancel();
+                        let retired = self.client.lock().unwrap().take();
+                        if let Some(client) = retired {
+                            client.disconnect(100);
+                        }
+                    })
             })
-            .and_then(|()| self.check_active())
     }
 }
 

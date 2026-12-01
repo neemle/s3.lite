@@ -180,9 +180,9 @@ fn the_dsn_is_made_of_the_fields_in_every_shape() {
 }
 
 #[test]
-fn a_dsn_with_brackets_in_the_wrong_order_has_the_default_address() {
-    let options = target::mysql_parse_dsn(")tcp(/events").unwrap();
-    assert_eq!((options.get_ip_or_hostname().to_string(), options.get_tcp_port()), ("127.0.0.1".to_string(), 3306));
+fn a_dsn_with_brackets_in_the_wrong_order_is_rejected() {
+    let error = target::mysql_parse_dsn(")tcp(/events").err().unwrap();
+    assert_eq!(error.to_string(), "invalid DSN: malformed MySQL network address");
 }
 
 #[test]

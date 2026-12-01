@@ -1,18 +1,18 @@
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::EventFormat;
 use s3lite_ctx::Ctx;
 use crate::internal::event::target::format::{json_bytes};
 use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_conn_err};
-#[cfg(feature = "mysql")]
-use mysql::prelude::Queryable;
 use crate::internal::event::target::mysql::SqlStmt;
 use crate::internal::event::target::mysql::constants::{MYSQL_CREATE_ACCESS_TABLE, MYSQL_CREATE_NAMESPACE_TABLE, MYSQL_DELETE_ROW, MYSQL_INSERT_ROW, MYSQL_TABLE_EXISTS, MYSQL_UPDATE_ROW};
 use crate::internal::event::target::mysql::mysql_dsn::{mysql_fmt, prepared};
 #[cfg(feature = "mysql")]
 use crate::internal::event::target::mysql::mysql_parse_dsn;
+#[cfg(feature = "mysql")]
+use super::mysql_transport::{Connection, Dial, connect};
 use crate::internal::event::target::mysql::MySQLArgs;
 
 #[cfg(all(test, feature = "mysql"))]
@@ -29,7 +29,8 @@ pub struct MySQLTarget {
     pub update_stmt: std::sync::Mutex<Option<SqlStmt>>,
     pub delete_stmt: std::sync::Mutex<Option<SqlStmt>>,
     pub insert_stmt: std::sync::Mutex<Option<SqlStmt>>,
-    pub db: std::sync::Mutex<Option<::mysql::Pool>>,
+    dial: Dial,
+    db: Mutex<Option<Connection>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub logger_once: logger::LogOnce,
 
@@ -38,6 +39,27 @@ pub struct MySQLTarget {
 
 #[cfg(feature = "mysql")]
 impl MySQLTarget {
+    pub(super) fn new(
+        id: &str,
+        args: MySQLArgs,
+        logger_once: logger::LogOnce,
+        store: Option<Arc<dyn store::Store<event::Event>>>,
+    ) -> Self {
+        Self {
+            init_once: Default::default(),
+            id: event::TargetID { id: id.to_string(), name: "mysql".to_string() },
+            args,
+            update_stmt: Mutex::new(None),
+            delete_stmt: Mutex::new(None),
+            insert_stmt: Mutex::new(None),
+            dial: Arc::new(connect),
+            db: Mutex::new(None),
+            store,
+            logger_once,
+            quit_ch: tokio_util::sync::CancellationToken::new(),
+        }
+    }
+
 // ID - returns target ID.
     pub fn id(&self) -> event::TargetID {
         self.id.clone()
@@ -54,18 +76,18 @@ impl MySQLTarget {
     }
 
 // The connection pool; a closed database has none.
-    fn pool(&self) -> Result<::mysql::Pool> {
+    fn pool(&self) -> Result<Connection> {
         self.db.lock().unwrap().clone().ok_or_else(|| anyhow!("sql: database is closed"))
     }
 
 // db.Ping()
     pub(super) fn db_ping(&self) -> Result<()> {
-        self.pool().and_then(|pool| pool.get_conn().map_err(Error::from)).and_then(|mut connection| connection.as_mut().ping().map_err(Error::from))
+        self.pool()?.ping()
     }
 
 // db.Exec(query, params...)
     pub(super) fn db_exec<P: Into<::mysql::params::Params>>(&self, query: &str, parameters: P) -> Result<()> {
-        self.pool().and_then(|pool| pool.get_conn().map_err(Error::from)).and_then(|mut connection| connection.exec_drop(query, parameters).map_err(Error::from))
+        self.pool()?.execute(query, parameters.into())
     }
 
 // IsActive - Return true if target is up and active
@@ -164,7 +186,7 @@ pub fn check_active(&self) -> Result<()> {
     }
 
 pub fn init(&self) -> Result<()> {
-        self.init_once.execute(|| self.init_my_sql())
+        self.init_once.execute(|| self.init_my_sql()).map_err(not_connected_if_conn_err)
     }
 
 pub(crate) fn init_my_sql(&self) -> Result<()> {
@@ -179,11 +201,15 @@ pub(crate) fn init_my_sql(&self) -> Result<()> {
     }
 
 // sql.Open("mysql", args.DSN); failures are logged.
-    fn open_pool(&self) -> Result<::mysql::Pool> {
+    fn open_pool(&self) -> Result<Connection> {
         let args = &self.args;
         let constraints = ::mysql::PoolConstraints::new(0, if args.max_open_connections > 0 { args.max_open_connections as usize } else { 100 }).unwrap_or_default();
         mysql_parse_dsn(&args.dsn)
-            .and_then(|options| ::mysql::Pool::new(::mysql::OptsBuilder::from_opts(options).pool_opts(::mysql::PoolOpts::default().with_constraints(constraints))).map_err(Error::from))
+            .and_then(|options| {
+                let pool_options = ::mysql::PoolOpts::default().with_constraints(constraints);
+                let options = ::mysql::OptsBuilder::from_opts(options).pool_opts(pool_options);
+                (self.dial)(options.into())
+            })
             .inspect_err(|err| self.log_failure(err))
     }
 
@@ -209,3 +235,7 @@ impl store::Target for MySQLTarget {
         MySQLTarget::send_from_store(self, key)
     }
 }
+
+#[cfg(all(test, feature = "mysql"))]
+#[path = "mysql_pool_tests.rs"]
+mod pool_tests;

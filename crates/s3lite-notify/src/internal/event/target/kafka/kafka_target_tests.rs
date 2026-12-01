@@ -2,6 +2,7 @@ use super::{KafkaArgs, publish_batch, replay_queue};
 use super::super::kafka_conn::{new_kafka_target, producer_config};
 use super::super::{KafkaArgsProducer, KafkaArgsSASL, KafkaArgsTLS};
 use crate::internal::{event, store};
+use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use crate::pkg::net::parse_host;
 use crate::prelude::Result;
 use std::io;
@@ -9,6 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use store::Store;
+
+#[path = "kafka_delivery_tests.rs"]
+mod delivery_tests;
 
 fn args() -> KafkaArgs {
     KafkaArgs {
@@ -64,6 +68,21 @@ fn kafka_target_passes_only_enabled_security_options_to_the_producer() {
     assert_eq!(tls.client_cert_file, "notify-client.pem");
     assert_eq!(tls.client_key_file, "notify-client.key");
     assert_eq!(secured.compression, s3lite_kafka::Compression::Gzip);
+}
+
+#[test]
+fn kafka_requires_brokers_and_a_batch_before_accepting_a_batch_timeout() {
+    let mut settings = KafkaArgs::default();
+    settings.ensure_valid().unwrap();
+    settings.enable = true;
+    assert_eq!(settings.ensure_valid().unwrap_err().to_string(), "no broker address found");
+
+    let directory = QueueDirectory::new();
+    settings = args();
+    settings.queue_dir = directory.path().to_string_lossy().into_owned();
+    settings.batch_size = 1;
+    settings.batch_commit_timeout = Duration::from_secs(30);
+    assert!(settings.ensure_valid().unwrap_err().to_string().contains("batch size > 1"));
 }
 
 #[test]
@@ -170,6 +189,22 @@ impl Store<event::Event> for ReplayQueue {
     fn open(&self) -> Result<()> {
         Ok(())
     }
+}
+
+#[test]
+fn kafka_discards_a_replay_entry_with_an_invalid_batch_count_without_publishing_it() {
+    let key = store::parse_key("unknown:pending.event");
+    let queue = ReplayQueue { entry: Mutex::new(Some((key.clone(), Vec::new()))), ..Default::default() };
+
+    replay_queue(
+        &queue,
+        &key,
+        |_| panic!("invalid batch metadata must never be read as one event"),
+        |_| panic!("invalid batch metadata must never be read as a batch"),
+    ).unwrap();
+
+    assert!(queue.list_all().is_empty());
+    assert_eq!(queue.deletes.load(Ordering::SeqCst), 1);
 }
 
 #[test]

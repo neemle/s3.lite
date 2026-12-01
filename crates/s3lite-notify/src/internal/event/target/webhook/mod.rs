@@ -7,6 +7,10 @@ mod webhook_args;
 mod webhook_target;
 mod client_webhook;
 
+#[cfg(test)]
+#[path = "webhook_io_tests.rs"]
+mod io_tests;
+
 pub(crate) use constants::{
     ENV_WEBHOOK_CLIENT_CERT, ENV_WEBHOOK_CLIENT_KEY, ENV_WEBHOOK_QUEUE_DIR,
     ENV_WEBHOOK_QUEUE_LIMIT, WEBHOOK_AUTH_TOKEN, WEBHOOK_CLIENT_CERT, WEBHOOK_CLIENT_KEY,

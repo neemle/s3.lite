@@ -146,6 +146,64 @@ async fn send_worker_drains_a_queued_notification_and_stops_on_cancellation() {
     assert_eq!(stats.target_stats[&destination.id].current_send_calls, 0);
 }
 
+#[tokio::test]
+async fn initialize_starts_default_workers_for_previously_queued_notifications() {
+    let cancel = CancellationToken::new();
+    let list = new_target_list(&Ctx::from(&cancel));
+    let destination = RecordingTarget::new("archive", false);
+    list.add_entry(vec![destination.clone()]).unwrap();
+    list.deliver_entry(created_event("daily.json"), event::new_target_id_set(&[destination.id()]), false);
+
+    let started = list.initialize(0);
+    assert!(Arc::ptr_eq(&list, &started));
+    assert!(list.start_once.is_completed());
+    tokio::time::timeout(Duration::from_secs(5), destination.saved.notified()).await.unwrap();
+    cancel.cancel();
+
+    assert_eq!(*destination.received.lock().unwrap(), ["daily.json"]);
+}
+
+#[tokio::test]
+async fn asynchronous_queue_preserves_the_oldest_notification_when_the_queue_is_full() {
+    let cancel = CancellationToken::new();
+    let list = new_target_list(&Ctx::from(&cancel));
+    let destination = RecordingTarget::new("archive", false);
+    list.add_entry(vec![destination.clone()]).unwrap();
+    let targets = event::new_target_id_set(&[destination.id()]);
+    let capacity = super::MAX_CONCURRENT_ASYNC_SEND;
+    list.deliver_entry(created_event("oldest.json"), targets.duplicate(), false);
+    for _ in 1..capacity {
+        list.deliver_entry(created_event("backlog.json"), targets.duplicate(), false);
+    }
+
+    list.deliver_entry(created_event("overflow.json"), targets.duplicate(), false);
+
+    assert_eq!(list.stats().events_skipped, 1);
+    assert_eq!(list.stats().current_queued_calls, capacity as i64);
+    let oldest = list.queue_rx.lock().await.try_recv().unwrap();
+    assert_eq!(oldest.ev.s3.object.key, "oldest.json");
+
+    cancel.cancel();
+    list.deliver_entry(created_event("after-shutdown.json"), targets, false);
+
+    assert_eq!(list.stats().current_queued_calls, (capacity - 1) as i64);
+}
+
+#[test]
+fn a_transient_target_status_error_is_visible_for_a_required_destination() {
+    use crate::internal::config::notify::check_targets_state;
+
+    let mut required = RecordingTarget::new("archive", false);
+    Arc::get_mut(&mut required).unwrap().active = None;
+    let targets: [Arc<dyn Target>; 1] = [required.clone()];
+    let requirements = HashMap::from([("archive".into(), true)]);
+
+    let error = check_targets_state(&targets, &requirements).unwrap_err();
+
+    assert_eq!(error.to_string(), "error (archive:webhook): broker refused the status check");
+    assert_eq!(required.closes.load(Ordering::SeqCst), 1);
+}
+
 #[test]
 fn configuration_checks_allow_optional_failures_and_close_all_targets_on_a_required_failure() {
     use crate::internal::config::notify::check_targets_state;

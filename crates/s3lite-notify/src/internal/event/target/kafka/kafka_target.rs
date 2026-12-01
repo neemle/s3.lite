@@ -1,13 +1,13 @@
-use s3lite_kafka as sk;
 use anyhow::anyhow;
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use s3lite_ctx::Ctx;
 use crate::internal::event::target::format::log_message;
 use crate::internal::event::target::outcome::existing_only;
 use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
-use crate::internal::event::target::kafka::kafka_conn::{kafka_block, offline_if_kafka_conn, parse_kafka_version, producer_config};
+use crate::internal::event::target::kafka::kafka_conn::{offline_if_kafka_conn, parse_kafka_version, producer_config};
 use crate::internal::event::target::kafka::KafkaArgs;
+use super::producer::{ConnectProducer, Connection};
 
 #[cfg(test)]
 #[path = "kafka_target_tests.rs"]
@@ -18,7 +18,8 @@ pub struct KafkaTarget {
 
     pub id: event::TargetID,
     pub args: KafkaArgs,
-    pub producer: std::sync::Mutex<Option<Arc<sk::Producer>>>,
+    pub(super) producer: std::sync::Mutex<Option<Connection>>,
+    pub(super) connect: Box<ConnectProducer>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub batch: Option<Arc<store::Batch<event::Event>>>,
     pub logger_once: logger::LogOnce,
@@ -55,10 +56,10 @@ pub fn check_active(&self) -> Result<()> {
             }
             return state.put(event_data).map(|_key| ());
         }
-        self.init().and_then(|()| self.send(event_data))
+        self.init().and_then(|()| self.send(event_data).map_err(offline_if_kafka_conn))
     }
 
-fn producer_or_offline(&self) -> Result<Arc<sk::Producer>> {
+fn producer_or_offline(&self) -> Result<Connection> {
         match self.producer.lock().unwrap().clone() {
             Some(value) => Ok(value),
             None => Err(store::StoreError::NotConnected.into()),
@@ -67,15 +68,15 @@ fn producer_or_offline(&self) -> Result<Arc<sk::Producer>> {
 
 // send - sends an event to the kafka.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        self.producer_or_offline().and_then(|producer| log_message(event_data).and_then(|(key, data)| kafka_block(producer.send(&self.args.topic, key.as_bytes(), data)).map(|_sent| ()).map_err(Error::from)))
+        self.producer_or_offline().and_then(|producer| log_message(event_data).and_then(|(key, data)| {
+            producer.deliver(&self.args.topic, key.as_bytes(), data)
+        }))
     }
 
 // sendMultiple sends multiple messages to the kafka.
     pub(crate) fn send_multiple(&self, events: Vec<event::Event>) -> Result<()> {
         let producer = self.producer_or_offline()?;
-        publish_batch(events, |key, data| {
-            kafka_block(producer.send(&self.args.topic, key, data)).map(|_sent| ()).map_err(Error::from)
-        })
+        publish_batch(events, |key, data| producer.deliver(&self.args.topic, key, data))
     }
 
 // SendFromStore - reads an event from store and sends it to Kafka.
@@ -110,17 +111,18 @@ pub(crate) fn init_kafka(&self) -> Result<()> {
         version
             .inspect_err(|error| (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[]))
             .and_then(|()| {
-                kafka_block(sk::Producer::connect(&producer_config(args))).map_err(|error| {
+                (self.connect)(&producer_config(args)).map_err(|failure| {
                     // a broker that cannot be reached is the normal "target offline" case and not logged
-                    if !error.is_connection() {
-                        let error = anyhow!("{error}");
-                        (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
+                    if failure.offline {
+                        return store::StoreError::NotConnected.into();
                     }
-                    Error::from(error)
+                    let error = anyhow!("{}", failure.error);
+                    (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
+                    failure.error
                 })
             })
             .and_then(|producer| {
-                *self.producer.lock().unwrap() = Some(Arc::new(producer));
+                *self.producer.lock().unwrap() = Some(producer);
                 self.check_active()
             })
     }

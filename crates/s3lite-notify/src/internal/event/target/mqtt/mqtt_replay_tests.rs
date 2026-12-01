@@ -84,7 +84,7 @@ fn replay_target(qos: u8) -> (Arc<MQTTTarget>, Arc<ReplayQueue>, rumqttc::Connec
 fn mqtt_replay_keeps_an_event_when_the_broker_never_acknowledges_it() {
     let (target, queue, _connection) = replay_target(1);
 
-    let error = target.send_from_store(queued_key()).unwrap_err();
+    let error = (target.as_ref() as &dyn store::Target).send_from_store(queued_key()).unwrap_err();
 
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
     assert_eq!(queue.get_value(&queued_key()).unwrap().s3.object.key, "daily.csv");
@@ -101,13 +101,35 @@ fn mqtt_replay_releases_qos_one_and_two_only_on_broker_completion() {
     assert_eq!(receipt.try_recv(), Err(mpsc::TryRecvError::Empty));
     session.observe(Event::Incoming(Packet::PubAck(PubAck::new(1))));
     assert_eq!(receipt.try_recv(), Ok(()));
+    session.observe(Event::Incoming(Packet::PubAck(PubAck::new(1))));
 
     let receipt = session.submit(QoS::ExactlyOnce, || Ok(())).unwrap();
     session.observe(Event::Outgoing(Outgoing::Publish(2)));
+    session.observe(Event::Incoming(Packet::PubAck(PubAck::new(1))));
     session.observe(Event::Incoming(Packet::PubRec(PubRec::new(2))));
     assert_eq!(receipt.try_recv(), Err(mpsc::TryRecvError::Empty));
     session.observe(Event::Incoming(Packet::PubComp(PubComp::new(2))));
     assert_eq!(receipt.try_recv(), Ok(()));
+}
+
+#[test]
+fn mqtt_replay_waits_for_the_in_flight_event_before_accepting_the_next() {
+    let (target, _queue, _connection) = replay_target(1);
+    let client = target.client.lock().unwrap().clone().unwrap();
+    let session = &client.session;
+    let receipt = session.submit(QoS::AtLeastOnce, || Ok(())).unwrap();
+    session.observe(Event::Outgoing(Outgoing::Publish(4)));
+
+    let refused = session.submit(QoS::AtLeastOnce, || unreachable!("a durable publish is in flight")).unwrap_err();
+    assert_eq!(refused.downcast_ref(), Some(&store::StoreError::NotConnected));
+    session.observe(Event::Incoming(Packet::PubAck(PubAck::new(4))));
+
+    assert_eq!(receipt.try_recv(), Ok(()));
+    let next = session.submit(QoS::AtLeastOnce, || Ok(())).unwrap();
+    target.close().unwrap();
+    assert_eq!(next.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+    let offline = session.submit(QoS::AtLeastOnce, || unreachable!("the durable driver has stopped")).unwrap_err();
+    assert_eq!(offline.downcast_ref(), Some(&store::StoreError::NotConnected));
 }
 
 #[test]

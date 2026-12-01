@@ -46,3 +46,12 @@ fn notification_help_marks_tokens_and_passwords_as_secrets() {
     let (endpoint, found) = HELP_WEBHOOK.lookup(target::WEBHOOK_ENDPOINT);
     assert!(found && endpoint.sensitive && !endpoint.secret);
 }
+
+#[test]
+fn nats_help_documents_the_skip_verify_default_the_target_actually_uses() {
+    let (entry, found) = HELP_NATS.lookup(target::NATSTLS_SKIP_VERIFY);
+    assert!(found, "tls_skip_verify must be documented");
+    assert_eq!(entry.type_, "on|off");
+    assert!(!target::NATSArgs::default().tls_skip_verify, "the NATS target verifies the server certificate by default");
+    assert!(entry.description.contains("defaults to 'off'"), "the help promises a different default: {}", entry.description);
+}

@@ -7,7 +7,7 @@ use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::redis::RedisArgs;
 use crate::internal::event::target::redis::RedisAccessEvent;
 #[cfg(feature = "redis")]
-use crate::internal::event::target::redis::RedisPool;
+use crate::internal::event::target::redis::{RedisConn, RedisPool};
 #[cfg(feature = "redis")]
 use crate::internal::event::target::redis::redis_target_queue::ping_redis;
 #[cfg(feature = "redis")]
@@ -24,7 +24,7 @@ pub struct RedisTarget {
 
     pub id: event::TargetID,
     pub args: RedisArgs,
-    pub pool: Arc<RedisPool>,
+    pub pool: Arc<RedisPool<RedisConn>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub logger_once: logger::LogOnce,
     pub quit_ch: tokio_util::sync::CancellationToken,
@@ -55,7 +55,7 @@ impl RedisTarget {
     pub fn check_active(&self) -> Result<()> {
         // defer conn.Close() -> Drop
         self.pool.get_value().and_then(|mut connection| {
-            ping_redis(&mut connection)?;
+            ping_redis(connection.as_mut())?;
             self.pool.put(connection);
             Ok(())
         }).map_err(not_connected_if_refused)
@@ -72,7 +72,7 @@ impl RedisTarget {
 // send - sends an event to the redis.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
         self.pool.get_value().and_then(|mut connection| {
-            self.event_command(event_data)?.query::<()>(&mut connection)?;
+            self.event_command(event_data)?.query::<()>(connection.as_mut())?;
             self.pool.put(connection);
             Ok(())
         }).map_err(not_connected_if_refused)
@@ -128,9 +128,9 @@ pub(crate) fn init_redis(&self) -> Result<()> {
         self.pool
             .get_value()
             .and_then(|mut connection| {
-                ping_redis(&mut connection)
+                ping_redis(connection.as_mut())
                     .inspect_err(|ping_err| log_unless_offline(&self.logger_once, &self.id, ping_err))
-                    .and_then(|()| self.args.validate_format(&mut connection).inspect_err(|error| (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[])))
+                    .and_then(|()| self.args.validate_format(connection.as_mut()).inspect_err(|error| (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[])))
             })
             .and_then(|()| self.check_active())
             .map_err(not_connected_if_refused)
