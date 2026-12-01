@@ -16,6 +16,10 @@ use crate::internal::config::identity::plugin::config::AuthNPlugin;
 use crate::internal::config::identity::plugin::config::plugin_settings::PluginSettings;
 use crate::internal::config::identity::plugin::config::AuthNSuccessResponse;
 
+#[cfg(test)]
+#[path = "id_plugin_tests.rs"]
+mod tests;
+
 // Allows only Base64 URL encoding characters.
 fn is_valid_role_id(role_id: &str) -> bool {
     role_id.chars().all(|character| character.is_ascii_alphanumeric() || character == '_' || character == '-')

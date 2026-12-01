@@ -42,7 +42,11 @@ pub(super) fn open(config: &xldap::Config) -> Result<Box<dyn Session>> {
         return session;
     }
 
-    Ok(Box::new(config.open_connection()?))
+    config.open_connection().map(live_session)
+}
+
+fn live_session(connection: ldap::Conn) -> Box<dyn Session> {
+    Box::new(connection)
 }
 
 #[cfg(test)]

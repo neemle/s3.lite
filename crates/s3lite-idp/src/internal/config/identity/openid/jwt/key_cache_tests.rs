@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 #[tokio::test]
 async fn each_provider_keeps_its_key_when_two_publish_the_same_key_id() {
     const KID: &str = "active-key";
+    let _environment = super::tests::DurationEnvironment::without_override();
     let mut config = Config::default();
     let roles = [
         arn::new_iam_role_arn("reporting", "eu-west-1").unwrap(),

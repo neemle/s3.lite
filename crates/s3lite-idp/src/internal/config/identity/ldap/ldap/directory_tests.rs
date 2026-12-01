@@ -44,3 +44,46 @@ fn a_connection_error_keeps_its_type_through_the_bind_entry_point() {
 
     assert_eq!(error.downcast_ref::<Error>().unwrap().kind(), ErrorKind::ConnectionRefused);
 }
+
+#[test]
+fn a_disabled_directory_never_opens_a_live_session() {
+    let config = xldap::Config::default();
+    let error = super::open(&config).err().unwrap();
+    assert_eq!(error.to_string(), "ldap is not configured");
+}
+
+#[test]
+fn the_live_session_reports_a_closed_connection_for_each_directory_operation() {
+    use super::ldap;
+
+    let mut config = xldap::Config {
+        enabled: true,
+        server_addr: "directory.example.org:636".into(),
+        lookup_bind_dn: "cn=service,dc=example,dc=org".into(),
+        lookup_bind_password: "lookup-password".into(),
+        user_dn_search_base_dist_name: "ou=People,dc=example,dc=org".into(),
+        user_dn_search_filter: "(uid=%s)".into(),
+        group_search_base_dist_name: "ou=Groups,dc=example,dc=org".into(),
+        group_search_filter: "(member=%d)".into(),
+        ..Default::default()
+    };
+    assert!(config.validate_offline().is_ok());
+    let mut session = super::live_session(ldap::Conn::default());
+    let dn = "uid=backup,ou=People,dc=example,dc=org";
+    let base_search = ldap::SearchRequest {
+        base_dn: dn.into(),
+        scope: ldap::SCOPE_BASE_OBJECT,
+        filter: "(objectClass=*)".into(),
+        ..Default::default()
+    };
+    for error in [
+        session.lookup_bind(&config).unwrap_err(),
+        session.bind(dn, "login-password").unwrap_err(),
+        session.lookup_username(&config, "backup").unwrap_err(),
+        session.lookup_dn(dn, &[]).unwrap_err(),
+        session.groups(&config, "backup", dn).unwrap_err(),
+        session.search_entries(&base_search).unwrap_err(),
+    ] {
+        assert!(error.to_string().contains("connection closed"), "{error:#}");
+    }
+}

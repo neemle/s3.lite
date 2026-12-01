@@ -15,6 +15,10 @@ use crate::internal::config::identity::plugin::config::AuthNResponse;
 use crate::internal::config::identity::plugin::config::Metrics;
 use crate::internal::config::endpoint::send_request;
 
+#[cfg(test)]
+#[path = "auth_n_plugin_tests.rs"]
+mod tests;
+
 // AuthNPlugin - implements pluggable authentication via webhook.
 pub struct AuthNPlugin {
     pub(crate) url: xnet::URL,

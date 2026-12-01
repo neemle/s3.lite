@@ -30,11 +30,8 @@ impl KeycloakProvider {
             return Err(anyhow!("Admin URL cannot be empty"));
         }
 
-        let mut users_url = match url::Url::parse(admin_url) {
-            Ok(parsed) if !parsed.cannot_be_a_base() => parsed,
-            Ok(_) => return Err(anyhow!("Unable to parse the adminURL {}: not a hierarchical URL", admin_url)),
-            Err(error) => return Err(anyhow!("Unable to parse the adminURL {}: {}", admin_url, error)),
-        };
+        let admin = url::Url::parse(admin_url)
+            .map_err(|error| anyhow!("Unable to parse the adminURL {}: {}", admin_url, error))?;
 
         if token_endpoint.is_empty() {
             return Err(anyhow!("missing OpenID token endpoint"));
@@ -44,10 +41,7 @@ impl KeycloakProvider {
         if !is_path_identifier(realm) {
             return Err(anyhow!("Invalid Keycloak realm"));
         }
-        users_url.path_segments_mut()
-            .expect("the admin URL is hierarchical")
-            .pop_if_empty()
-            .extend(["realms", realm, "users"]);
+        let users_url = append_path(admin, &["realms", realm, "users"])?;
 
         Ok(KeycloakProvider {
             access_token: parking_lot::Mutex::new(Token::default()),
@@ -80,11 +74,7 @@ impl KeycloakProvider {
         if !is_path_identifier(user_id) {
             return Err(anyhow!("Invalid Keycloak user ID"));
         }
-        let mut user_url = self.users_url.clone();
-        user_url.path_segments_mut()
-            .expect("the users URL is hierarchical")
-            .push(user_id);
-        Ok(user_url)
+        append_path(self.users_url.clone(), &[user_id])
     }
 
     /// LookupUser lookup user by their userid.
@@ -105,6 +95,14 @@ impl KeycloakProvider {
             _ => Err(anyhow!("Unable to lookup - keycloak user lookup returned {}", status)),
         }
     }
+}
+
+fn append_path(mut base: url::Url, segments: &[&str]) -> Result<url::Url> {
+    base.path_segments_mut()
+        .map_err(|()| anyhow!("Keycloak URL is not a hierarchical URL"))?
+        .pop_if_empty()
+        .extend(segments);
+    Ok(base)
 }
 
 fn is_path_identifier(identifier: &str) -> bool {

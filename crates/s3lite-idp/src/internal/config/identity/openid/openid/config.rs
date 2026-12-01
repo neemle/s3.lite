@@ -9,6 +9,10 @@ use crate::internal::config::identity::openid::provider;
 use crate::internal::config::identity::openid::openid::DUMMY_ROLE_ARN;
 use crate::internal::config::identity::openid::openid::err_provider::{err_provider_config_not_found, err_single_provider, provider_settings, role_arn_of};
 
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;
+
 /// Config - OpenID Config
 #[derive(Default)]
 pub struct Config {

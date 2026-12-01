@@ -13,7 +13,7 @@ pub(crate) async fn send_request(request: reqwest::RequestBuilder) -> Result<req
         return dispatch(request.build()?).await;
     }
 
-    Ok(request.send().await?)
+    request.send().await.map_err(Into::into)
 }
 
 #[cfg(test)]

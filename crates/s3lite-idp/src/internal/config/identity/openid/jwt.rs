@@ -17,6 +17,10 @@ use crate::internal::pkg::policy; // pkg/policy
 #[cfg(test)]
 mod key_cache_tests;
 
+#[cfg(test)]
+#[path = "jwt_tests.rs"]
+mod tests;
+
 pub struct PublicKeys {
     // Key IDs identify keys within one provider's JWKS. Clones share the same per-provider caches.
     pk_map: Arc<parking_lot::RwLock<HashMap<arn::ARN, HashMap<String, CryptoPublicKey>>>>,

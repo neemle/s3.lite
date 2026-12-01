@@ -11,6 +11,10 @@ use crate::internal::config::endpoint::{EndpointProbe, send_request};
 use crate::pkg::net as xnet;
 use crate::pkg::policy;
 
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;
+
 // How long one authorization decision may take.
 const AUTHORIZATION_TIMEOUT: Duration = Duration::from_secs(60);
 
