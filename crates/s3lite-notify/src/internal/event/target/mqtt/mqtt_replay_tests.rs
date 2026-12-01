@@ -122,3 +122,16 @@ fn mqtt_replay_releases_the_waiter_as_an_error_when_the_target_closes() {
     assert_eq!(receipt.try_recv(), Err(mpsc::TryRecvError::Disconnected));
     assert_eq!(queue.length(), 1);
 }
+
+#[test]
+fn a_closed_mqtt_target_does_not_write_new_events_to_its_disk_queue() {
+    let (target, queue, _connection) = replay_target(1);
+    let mut new_event = queue.get_value(&queued_key()).unwrap();
+    new_event.s3.object.key = "after-reload.csv".into();
+    target.close().unwrap();
+
+    let error = target.save(new_event).unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert_eq!(queue.get_value(&queued_key()).unwrap().s3.object.key, "daily.csv");
+}

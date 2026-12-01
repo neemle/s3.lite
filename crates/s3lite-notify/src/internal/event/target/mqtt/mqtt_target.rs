@@ -83,6 +83,9 @@ pub fn check_active(&self) -> Result<()> {
     // be replayed when the mqtt connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(state) = &self.store {
+            // Serialize queue acceptance with close, even when the broker is offline.
+            let _client = self.client.lock().unwrap();
+            self.require_open()?;
             return state.put(event_data).map(|_key| ());
         }
         // Do not send if the connection is not active.
