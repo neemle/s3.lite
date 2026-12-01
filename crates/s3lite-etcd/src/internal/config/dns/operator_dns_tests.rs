@@ -66,6 +66,23 @@ fn operator_requests_keep_query_options_and_attach_auth_only_for_complete_creden
     );
 }
 
+#[test]
+fn webhook_tokens_currently_keep_the_legacy_expiry_pending_dos_186() {
+    let mut dns = operator("https://dns.example/buckets");
+    let secret = "fixture-webhook-secret";
+    authentication("dns-unit-user".into(), secret.into())(&mut dns);
+    let request = dns.request("catalog", false).unwrap();
+    let bearer = request.headers()["Authorization"]
+        .to_str()
+        .unwrap()
+        .strip_prefix("Bearer ")
+        .unwrap();
+    let key = jsonwebtoken::DecodingKey::from_secret(secret.as_bytes());
+    let validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS512);
+    let token = jsonwebtoken::decode::<serde_json::Value>(bearer, &key, &validation).unwrap();
+    assert_eq!(token.claims["exp"], 15i64 * 60 * 1_000_000_000);
+}
+
 #[tokio::test]
 async fn operator_replies_distinguish_success_bucket_conflict_and_invalid_names() {
     let dns = operator("https://dns.example/buckets");
