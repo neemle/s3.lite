@@ -2,8 +2,10 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use crossbeam_channel::Receiver;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::task_tracker::TaskTrackerToken;
 use crate::internal::store;
 use crate::internal::logger::target::stored::existing_only;
 use crate::internal::logger::target::http::http::queue_worker::QueueWorker;
@@ -14,15 +16,34 @@ use crate::internal::logger::target::http::http::block_batch::{batch_count, bloc
 use crate::internal::logger::target::http::http::Target;
 
 impl Target {
-// Blocking worker (Go goroutine); run it via spawn_blocking.
+    pub(super) fn spawn_queue_processor(self: &Arc<Self>, ctx: CancellationToken, main_worker: bool) {
+        // Track before scheduling so cancellation waits for workers queued in the blocking pool.
+        let worker = self.track_queue_processor();
+        let target = self.clone();
+        tokio::task::spawn_blocking(move || target.run_queue_processor(ctx, main_worker, worker));
+    }
+
+    // Run a queue worker on the current blocking thread.
     pub fn start_queue_processor(self: &Arc<Self>, ctx: CancellationToken, main_worker: bool) {
-        // h.logChMu.RLock() ... h.logCh == nil
-        let Some(log_rx) = self.log_ch.read().as_ref().map(|(_, receiver)| receiver.clone()) else { return };
+        self.run_queue_processor(ctx, main_worker, self.track_queue_processor());
+    }
 
+    fn track_queue_processor(&self) -> Option<(Receiver<Value>, TaskTrackerToken)> {
+        let log_ch = self.log_ch.read();
+        if self.status.load(Ordering::SeqCst) == STATUS_CLOSED {
+            return None;
+        }
+        log_ch.as_ref().map(|(_, receiver)| (receiver.clone(), self.tracker.token()))
+    }
+
+    fn run_queue_processor(
+        self: &Arc<Self>,
+        ctx: CancellationToken,
+        main_worker: bool,
+        worker: Option<(Receiver<Value>, TaskTrackerToken)>,
+    ) {
+        let Some((log_rx, _tracked)) = worker else { return };
         self.workers.fetch_add(1, Ordering::SeqCst);
-
-        let _tracked = self.tracker.token();
-
         let mut worker = QueueWorker::new(self, ctx, main_worker, log_rx);
         worker.run();
         // defer func() { ... }()

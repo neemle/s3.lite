@@ -31,7 +31,7 @@ pub struct Target {
     // workerStartMu sync.Mutex
     pub(super) last_started: parking_lot::Mutex<Instant>,
 
-    pub(super) tracker: TaskTracker, // one token per running worker; Cancel waits for all of them
+    pub(super) tracker: TaskTracker, // one token per scheduled worker; Cancel waits for all of them
 
     // Channel of log entries.
     // Reading logCh must hold read lock on logChMu (to avoid read race)

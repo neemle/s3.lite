@@ -36,11 +36,7 @@ impl Target {
         *self.store.write() = Some(queue_store.clone());
         // The writer may immediately consume entries migrated from an old target.
         *self.last_started.lock() = Instant::now();
-        {
-            let me = self.clone();
-            let queue_context = ctx.clone();
-            tokio::task::spawn_blocking(move || me.start_queue_processor(queue_context, true));
-        }
+        self.spawn_queue_processor(ctx.clone(), true);
         store::stream_items(queue_store as Arc<dyn store::Store<Value>>, self.clone(), ctx, self.store_log_once());
 
         Ok(())
@@ -60,11 +56,7 @@ impl Target {
         let ctx = ctx.child_token();
         *self.store_ctx_cancel.lock() = Some(ctx.clone());
         *self.last_started.lock() = Instant::now();
-        {
-            let me = self.clone();
-            let queue_context = ctx;
-            tokio::task::spawn_blocking(move || me.start_queue_processor(queue_context, true));
-        }
+        self.spawn_queue_processor(ctx, true);
         Ok(())
     }
 

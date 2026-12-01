@@ -233,8 +233,7 @@ impl<'a> QueueWorker<'a> {
         let room_for_one_more = (target.workers.load(Ordering::SeqCst) < target.max_workers) & (target.last_started.lock().elapsed().as_millis() > 10);
         if queue_is_busy & room_for_one_more {
             *target.last_started.lock() = Instant::now();
-            let (me, context) = (target.clone(), self.ctx.clone());
-            tokio::task::spawn_blocking(move || me.start_queue_processor(context, false));
+            target.spawn_queue_processor(self.ctx.clone(), false);
         }
     }
 

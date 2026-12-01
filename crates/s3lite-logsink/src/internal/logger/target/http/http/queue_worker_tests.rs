@@ -114,6 +114,45 @@ async fn shutting_down_a_memory_webhook_flushes_its_interrupted_and_queued_entri
     assert_eq!(target.stats().queue_length, 0);
 }
 
+#[test]
+fn shutting_down_a_webhook_accounts_for_a_worker_waiting_in_the_blocking_pool() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .max_blocking_threads(1)
+        .enable_all()
+        .build().unwrap();
+    let (release_slot, held_slot) = std::sync::mpsc::channel();
+    let (slot_started, slot_ready) = std::sync::mpsc::channel();
+    let blocker = runtime.spawn_blocking(move || {
+        slot_started.send(()).unwrap();
+        let _ = held_slot.recv();
+    });
+    slot_ready.recv_timeout(Duration::from_secs(5)).unwrap();
+    let (delivered, mut deliveries) = mpsc::unbounded_channel();
+    let target = new(Config {
+        enabled: true,
+        name: "shutdown-scheduled-webhook".into(),
+        endpoint: Some(parse_httpurl("https://logs.example/archive").unwrap()),
+        queue_size: 2,
+        transport: Some(Arc::new(DeliverySignal(delivered))),
+        http_timeout: Duration::from_secs(5),
+        ..Default::default()
+    }).unwrap();
+    let ctx = Ctx::background();
+    runtime.block_on(target.initialize(&ctx)).unwrap();
+    target.deliver_entry(ctx.to_token(), json!({"message": "accepted before startup"})).unwrap();
+    let registered = !target.tracker.is_empty();
+    let queue_context = target.store_ctx_cancel.lock().clone().unwrap();
+    let cancel = std::thread::spawn(move || target.cancel());
+    runtime.block_on(async { tokio::time::timeout(Duration::from_secs(5), queue_context.cancelled()).await.unwrap() });
+    release_slot.send(()).unwrap();
+    runtime.block_on(blocker).unwrap();
+    cancel.join().unwrap();
+
+    assert!(registered, "shutdown must account for a scheduled worker");
+    assert!(deliveries.try_recv().is_ok(), "shutdown must deliver the accepted entry");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn replacing_a_memory_webhook_hands_the_interrupted_batch_to_its_replacement() {
     let stalled = Arc::new(StalledDelivery::default());
