@@ -12,6 +12,8 @@ use std::time::Duration;
 
 #[path = "config_tests/kafka_tests.rs"]
 mod kafka_tests;
+#[path = "config_tests/legacy_tests.rs"]
+mod legacy_tests;
 
 fn insert_settings(scfg: &mut config::Config, subsystem: &str, target: &str, settings: &[(&str, &str)]) {
     let defaults = match subsystem {

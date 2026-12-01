@@ -17,6 +17,7 @@ use crate::internal::logger::config::config_sub::parse_http_timeout;
 use crate::internal::logger::config::Config;
 use crate::internal::logger::config::webhook_env::WebhookEnv;
 use crate::internal::logger::config::webhook_spec::WebhookSpec;
+use super::constants::{DEFAULT_WEBHOOK_HTTP_TIMEOUT, DEFAULT_WEBHOOK_QUEUE_SIZE};
 
 pub(crate) fn err_invalid_queue_size() -> Error {
     anyhow!("invalid queue_size value")
@@ -92,7 +93,13 @@ fn load_legacy_http_targets(ctx: &Ctx, env_name: &str, log_id_prefix: &str, targ
         }
         match xnet::parse_httpurl(&endpoint) {
             Ok(url) => {
-                targets.insert(target, http::Config { enabled: true, endpoint: Some(url), ..Default::default() });
+                targets.insert(target, http::Config {
+                    enabled: true,
+                    endpoint: Some(url),
+                    queue_size: DEFAULT_WEBHOOK_QUEUE_SIZE,
+                    http_timeout: DEFAULT_WEBHOOK_HTTP_TIMEOUT,
+                    ..Default::default()
+                });
             }
             Err(error) => log_once_if(ctx, "logging", Some(&error), &(log_id_prefix.to_string() + &endpoint), &[]),
         }
