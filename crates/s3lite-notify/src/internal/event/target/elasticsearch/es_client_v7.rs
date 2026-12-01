@@ -8,6 +8,7 @@ use crate::internal::event::target::elasticsearch::Ctx;
 #[cfg(feature = "elasticsearch")]
 use crate::internal::event::target::elasticsearch::es_document::es_block;
 use crate::internal::event::target::elasticsearch::ElasticsearchArgs;
+use reqwest::{Method, StatusCode};
 
 // ES Client definitions and methods
 
@@ -70,18 +71,9 @@ pub(crate) fn ping(&self, ctx: Ctx) -> Result<bool> {
         self.call(reqwest::Method::HEAD, "/", ctx).map(|response| response.status().as_u16() < 400).map_err(|_| store::StoreError::NotConnected.into())
     }
 
-fn entry_exists(&self, ctx: Ctx, index: &str, key: &str) -> Result<bool> {
-        self.call(reqwest::Method::HEAD, &format!("/{index}/_doc/{key}"), ctx).map(|res| res.status().as_u16() < 400)
-    }
-
-pub(crate) fn remove_entry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()> {
-        self.entry_exists(ctx, index, key).and_then(|exists| {
-            if !exists {
-                return Ok(());
-            }
-            self.call(reqwest::Method::DELETE, &format!("/{index}/_doc/{key}"), ctx).and_then(|res| {
-                if res.status().as_u16() >= 400 { Err(anyhow!("Delete err: {}", res.status())) } else { Ok(()) }
-            })
+    pub(crate) fn remove_entry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()> {
+        remove_document(&format!("/{index}/_doc/{key}"), |method, path| {
+            self.call(method, path, ctx).map(|response| response.status())
         })
     }
 
@@ -101,4 +93,15 @@ pub(crate) fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) 
             .map_err(Error::from)
             .and_then(|res| if res.status().as_u16() >= 400 { Err(anyhow!("{what} err: {}", res.status())) } else { Ok(()) })
     }
+}
+
+fn remove_document(path: &str, mut status: impl FnMut(Method, &str) -> Result<StatusCode>) -> Result<()> {
+    if status(Method::HEAD, path)?.as_u16() >= 400 {
+        return Ok(());
+    }
+    let response = status(Method::DELETE, path)?;
+    if response.as_u16() >= 400 {
+        return Err(anyhow!("Delete err: {response}"));
+    }
+    Ok(())
 }
