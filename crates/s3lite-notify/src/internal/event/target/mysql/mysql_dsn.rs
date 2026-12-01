@@ -37,7 +37,7 @@ pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
         Some(i) => (&userinfo[..i], &userinfo[i + 1..]),
         None => (userinfo, ""),
     };
-    let (host, port) = mysql_host_port(mysql_net_addr(netaddr));
+    let (host, port) = mysql_host_port(mysql_net_addr(netaddr))?;
     let builder = ::mysql::OptsBuilder::new()
         .user(Some(user))
         .pass(Some(pass))
@@ -57,13 +57,17 @@ fn mysql_net_addr(netaddr: &str) -> &str {
 }
 
 #[cfg(feature = "mysql")]
-fn mysql_host_port(address: &str) -> (&str, u16) {
+fn mysql_host_port(address: &str) -> Result<(&str, u16)> {
+    const DEFAULT_PORT: u16 = 3306;
     if address.starts_with('[') && address.ends_with(']') {
-        return (address, 3306);
+        return Ok((address, DEFAULT_PORT));
     }
-    match address.rfind(':') {
-        Some(i) => (&address[..i], address[i + 1..].parse::<u16>().unwrap_or(3306)),
-        None => (address, 3306),
+    match address.rsplit_once(':') {
+        Some((host, "")) => Ok((host, DEFAULT_PORT)),
+        Some((host, port)) => port.parse::<u16>()
+            .map(|port| (host, port))
+            .map_err(|_| anyhow!("invalid MySQL TCP port")),
+        None => Ok((address, DEFAULT_PORT)),
     }
 }
 
