@@ -9,6 +9,8 @@ mod constants;
 mod nats_args_jet_stream;
 mod nats_args;
 mod nats_target;
+#[cfg(feature = "nats")]
+mod nats_transport;
 
 #[cfg(all(test, feature = "nats"))]
 mod nats_target_tests;
