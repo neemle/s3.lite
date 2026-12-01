@@ -254,3 +254,7 @@ pub fn parse(text: &str, strict: bool) -> Result<ETag> {
     etag.extend_from_slice(suffix.as_bytes());
     Ok(ETag(etag))
 }
+
+#[cfg(test)]
+#[path = "content_dare_tests.rs"]
+mod content_dare_tests;
