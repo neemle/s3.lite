@@ -11,7 +11,7 @@ use crate::pkg::go_ldap::DN;
 use crate::pkg::go_ldap::dn_parser::DnParser;
 use crate::pkg::go_ldap::DialOpt;
 use crate::pkg::go_ldap::Conn;
-use crate::pkg::go_ldap::conn_stream::ConnStream;
+use crate::pkg::go_ldap::conn_stream::{ConnStream, Socket};
 use crate::pkg::go_ldap::no_verify::NoVerify;
 
 // pushUnescapedChar - a character that is not an escape character goes to the builder as is (a few must be escaped).
@@ -158,14 +158,31 @@ fn tcp_connect(host: &str, port: u16, timeout: Option<Duration>) -> Result<TcpSt
     connect_any(&addrs, timeout)
 }
 
+fn dial_socket(host: &str, port: u16, timeout: Option<Duration>) -> Result<Socket> {
+    tcp_connect(host, port, timeout).map(Socket::Tcp)
+}
+
 // connectAny - the first address that accepts the connection; the last failure otherwise.
-pub(crate) fn connect_any(addrs: &[SocketAddr], timeout: Option<Duration>) -> Result<TcpStream> {
+pub(super) fn connect_any(addrs: &[SocketAddr], timeout: Option<Duration>) -> Result<TcpStream> {
+    connect_any_with(
+        addrs,
+        timeout,
+        |address, timeout| timeout.map_or_else(|| TcpStream::connect(address), |duration| TcpStream::connect_timeout(address, duration)),
+        TcpStream::set_nodelay,
+    )
+}
+
+pub(super) fn connect_any_with<S>(
+    addrs: &[SocketAddr],
+    timeout: Option<Duration>,
+    mut connect: impl FnMut(&SocketAddr, Option<Duration>) -> std::io::Result<S>,
+    set_nodelay: impl Fn(&S, bool) -> std::io::Result<()>,
+) -> Result<S> {
     let mut last = "no address resolved".to_string();
     for address in addrs {
-        let result = timeout.map_or_else(|| TcpStream::connect(address), |duration| TcpStream::connect_timeout(address, duration));
-        match result {
+        match connect(address, timeout) {
             Ok(stream) => {
-                let _ = stream.set_nodelay(true);
+                let _ = set_nodelay(&stream, true);
                 return Ok(stream);
             }
             Err(error) => last = error.to_string(),
@@ -175,7 +192,7 @@ pub(crate) fn connect_any(addrs: &[SocketAddr], timeout: Option<Duration>) -> Re
 }
 
 // takePlain - the TCP socket of a connection that is not encrypted yet.
-pub(crate) fn take_plain(stream: Option<ConnStream>) -> Result<TcpStream> {
+pub(super) fn take_plain(stream: Option<ConnStream>) -> Result<Socket> {
     match stream {
         Some(ConnStream::Plain(stream)) => Ok(stream),
         Some(_) => Err(new_error(ERROR_NETWORK, "ldap: already encrypted")),
@@ -183,7 +200,7 @@ pub(crate) fn take_plain(stream: Option<ConnStream>) -> Result<TcpStream> {
     }
 }
 
-pub(crate) fn tls_wrap(tcp: TcpStream, host: &str, config: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
+pub(super) fn tls_wrap(tcp: Socket, host: &str, config: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
     tls_wrap_with_timeout(tcp, host, config, None)
 }
 
@@ -191,7 +208,7 @@ pub(super) fn tls_server_name(host: &str) -> Result<ServerName<'static>> {
     ServerName::try_from(host.to_string()).map_err(|error| new_error(ERROR_NETWORK, format!("ldap: invalid TLS server name {:?}: {}", host, error)))
 }
 
-fn tls_wrap_with_timeout(tcp: TcpStream, host: &str, config: Arc<rustls::ClientConfig>, timeout: Option<Duration>) -> Result<ConnStream> {
+fn tls_wrap_with_timeout(tcp: Socket, host: &str, config: Arc<rustls::ClientConfig>, timeout: Option<Duration>) -> Result<ConnStream> {
     let name = tls_server_name(host)?;
     let connection = rustls::ClientConnection::new(config, name).expect("a client configuration of this crate accepts a valid server name");
     let mut stream = rustls::StreamOwned::new(connection, tcp);
@@ -199,8 +216,11 @@ fn tls_wrap_with_timeout(tcp: TcpStream, host: &str, config: Arc<rustls::ClientC
         &mut stream,
         timeout,
         |stream, timeout| {
-            stream.sock.set_read_timeout(timeout)?;
-            stream.sock.set_write_timeout(timeout)
+            if let Some(tcp) = stream.sock.tcp() {
+                tcp.set_read_timeout(timeout)?;
+                tcp.set_write_timeout(timeout)?;
+            }
+            Ok(())
         },
         |stream| {
             // Complete the handshake eagerly so certificate errors surface from Dial / StartTLS.
@@ -229,7 +249,12 @@ pub(super) fn handshake_with_timeout<S>(
     set_timeout(stream, None).map_err(connect_error)
 }
 
-fn dial_opts(address: &str, options: &[DialOpt]) -> Result<Conn> {
+pub(super) fn dial_opts_with(
+    address: &str,
+    options: &[DialOpt],
+    connect: impl FnOnce(&str, u16, Option<Duration>) -> Result<Socket>,
+    load_default_tls: impl FnOnce() -> Arc<rustls::ClientConfig>,
+) -> Result<Conn> {
     let (scheme, host, port) = split_url(address)?;
     let mut timeout: Option<Duration> = None;
     let mut insecure = false;
@@ -241,9 +266,9 @@ fn dial_opts(address: &str, options: &[DialOpt]) -> Result<Conn> {
             DialOpt::Timeout(duration) => timeout = Some(*duration),
         }
     }
-    let tcp = tcp_connect(&host, port, timeout)?;
+    let tcp = connect(&host, port, timeout)?;
     let (stream, is_tls) = if scheme == "ldaps" {
-        let config = if insecure { insecure_tls_config() } else { tls_cfg.unwrap_or_else(default_tls_config) };
+        let config = if insecure { insecure_tls_config() } else { tls_cfg.unwrap_or_else(load_default_tls) };
         (tls_wrap_with_timeout(tcp, &host, config, timeout)?, true)
     } else {
         (ConnStream::Plain(tcp), false)
@@ -253,7 +278,7 @@ fn dial_opts(address: &str, options: &[DialOpt]) -> Result<Conn> {
 
 /// DialURL connects to the given ldap URL ("ldap://host:389", "ldaps://host:636").
 pub fn dial_url(address: &str, options: Vec<DialOpt>) -> Result<Conn> {
-    dial_opts(address, &options)
+    dial_opts_with(address, &options, dial_socket, default_tls_config)
 }
 
 /// Dial connects to the given address on the given network (plain TCP).
@@ -265,7 +290,7 @@ pub fn dial(network: &str, address: &str) -> Result<Conn> {
         Some((host, port_text)) => (host.trim_matches(|character| character == '[' || character == ']').to_string(), port_text.parse::<u16>().map_err(|error| new_error(ERROR_NETWORK, error))?),
         None => (address.to_string(), 389),
     };
-    let tcp = tcp_connect(&host, port, None)?;
+    let tcp = dial_socket(&host, port, None)?;
     Ok(Conn { stream: Some(ConnStream::Plain(tcp)), msg_id: 0, host, insecure_skip_verify: false, is_tls: false, timeout: Duration::ZERO })
 }
 
@@ -278,7 +303,7 @@ pub fn dial_tls(network: &str, address: &str, config: Arc<rustls::ClientConfig>)
         Some((host, port_text)) => (host.trim_matches(|character| character == '[' || character == ']').to_string(), port_text.parse::<u16>().map_err(|error| new_error(ERROR_NETWORK, error))?),
         None => (address.to_string(), 636),
     };
-    let tcp = tcp_connect(&host, port, None)?;
+    let tcp = dial_socket(&host, port, None)?;
     let stream = tls_wrap(tcp, &host, config)?;
     Ok(Conn { stream: Some(stream), msg_id: 0, host, insecure_skip_verify: false, is_tls: true, timeout: Duration::ZERO })
 }

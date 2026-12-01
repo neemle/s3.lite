@@ -42,7 +42,8 @@ impl std::fmt::Debug for Conn {
 impl Conn {
     #[cfg(test)]
     pub(crate) fn with_test_stream(stream: impl std::io::Read + Write + Send + Sync + 'static) -> Self {
-        Self { stream: Some(ConnStream::Test(Box::new(stream))), ..Default::default() }
+        let socket = super::conn_stream::Socket::InMemory(Box::new(stream));
+        Self { stream: Some(ConnStream::Plain(socket)), ..Default::default() }
     }
 
 pub(super) fn stream(&mut self) -> Result<&mut ConnStream> {
