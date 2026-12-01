@@ -728,6 +728,75 @@ async fn a_named_version_gets_its_replication_decision_during_the_storage_delete
 }
 
 #[tokio::test]
+async fn batch_tier_inspection_keeps_the_named_version_in_a_suspended_bucket() {
+    let stored = ObjectInfo { bucket: "bucket".into(), name: "report".into(), version_id: VERSION.into(), ..Default::default() };
+    let (request, objects, _) = request_configured(
+        &[("report", Some(VERSION))], false,
+        ScriptedObjects { object: Some(stored), ..Default::default() },
+        ScriptPolicy::default(),
+        ScriptMetadata {
+            versioning: Some(Versioning { status: "Suspended".into(), ..Default::default() }),
+            ..bucket_metadata()
+        },
+    );
+    let state = Prepared::of(&request.extensions).state;
+    let _queue = archive_cleanup_queue(state, objects.clone());
+    let mut checked = target("report", VERSION);
+    let batch = Batch::open(Cx::of(&request), "bucket", vec![checked.clone()], false).await.unwrap();
+
+    batch.inspect(0, &mut checked).await;
+
+    assert_eq!(*objects.object_info_versions.lock(), [VERSION]);
+    let sweepers = batch.sweepers.lock().unwrap();
+    assert_eq!(sweepers[0].as_ref().unwrap().get_opts().version_id, VERSION);
+}
+
+#[tokio::test]
+async fn batch_replication_preflight_marks_a_named_version_as_a_purge() {
+    use s3lite_services::internal::bucket::replication;
+
+    let stored = ObjectInfo { bucket: "bucket".into(), name: "report".into(), version_id: VERSION.into(), ..Default::default() };
+    let (request, objects, _) = request_configured(
+        &[("report", Some(VERSION))], false,
+        ScriptedObjects { object: Some(stored), ..Default::default() },
+        ScriptPolicy::default(), deletion_rules("Disabled", "Enabled"),
+    );
+    install_delete_target(Prepared::of(&request.extensions).state);
+    let mut checked = target("report", VERSION);
+    let batch = Batch::open(Cx::of(&request), "bucket", vec![checked.clone()], false).await.unwrap();
+
+    batch.inspect(0, &mut checked).await;
+
+    assert_eq!(*objects.object_info_versions.lock(), [VERSION]);
+    assert_eq!(checked.version_purge_status, *replication::VERSION_PURGE_PENDING);
+    assert!(checked.version_purge_statuses.contains(DELETE_TARGET));
+    assert!(checked.delete_marker_replication_status.is_empty());
+}
+
+#[tokio::test]
+async fn a_suspended_batch_sweeper_normalizes_only_an_unnamed_version() {
+    let (request, objects, _) = request_configured(
+        &[("named", Some(VERSION)), ("latest", None)], false,
+        ScriptedObjects::default(), ScriptPolicy::default(),
+        ScriptMetadata {
+            versioning: Some(Versioning { status: "Suspended".into(), ..Default::default() }),
+            object_lock_retention: Some(Retention { lock_enabled: true, ..Default::default() }),
+            ..Default::default()
+        },
+    );
+    let state = Prepared::of(&request.extensions).state;
+    let _queue = archive_cleanup_queue(state, objects);
+    let mut batch = Batch::open(Cx::of(&request), "bucket", requested(&request.input.delete), false).await.unwrap();
+    batch.plan().await;
+
+    batch.execute().await.unwrap();
+
+    let sweepers = batch.sweepers.lock().unwrap();
+    assert_eq!(sweepers[0].as_ref().unwrap().version_id, VERSION);
+    assert_eq!(sweepers[1].as_ref().unwrap().version_id, NULL_VERSION_ID);
+}
+
+#[tokio::test]
 async fn an_unprotected_null_version_in_an_excluded_prefix_is_deleted_without_replication() {
     use s3lite_services::internal::bucket::versioning::ExcludedPrefix;
 
@@ -743,7 +812,9 @@ async fn an_unprotected_null_version_in_an_excluded_prefix_is_deleted_without_re
         ScriptedObjects { object: Some(stored.clone()), written: stored, ..Default::default() },
         ScriptPolicy::default(), metadata,
     );
-    install_delete_target(Prepared::of(&request.extensions).state);
+    let state = Prepared::of(&request.extensions).state;
+    install_delete_target(state);
+    let mut cleanup = archive_cleanup_queue(state, objects.clone());
 
     let output = Adapter.delete_objects(request).await.unwrap().output;
 
@@ -756,6 +827,7 @@ async fn an_unprotected_null_version_in_an_excluded_prefix_is_deleted_without_re
     let decisions = objects.delete_replication.lock();
     let [decision] = decisions.as_slice() else { panic!("expected one decision for deleting the null version") };
     assert!(!decision.replicate_any());
+    assert!(cleanup.try_recv().is_err());
     assert_eq!(*notifier.calls.lock(), [format!("deliver_entry {}", event::OBJECT_REMOVED_DELETE)]);
 }
 

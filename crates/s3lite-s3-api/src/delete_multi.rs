@@ -13,6 +13,7 @@ use s3lite_services::cmd::{
     authorize_request_with, check_bucket_delete_metadata, delete_object_action, ErrorCodeMapExt, go_uuid_parse_err, has_replication_rules, new_obj_sweeper,
     trim_leading_slash, update_req_context, AuthCtx, DeletedObject, ObjectToDelete, ObjectV,
 };
+use s3lite_services::internal::bucket::replication;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::{
     ERROR_CODES, APIError, ERR_ENTITY_TOO_LARGE, ERR_MALFORMED_XML, ERR_NO_SUCH_VERSION, ERR_NONE,
@@ -168,7 +169,7 @@ impl Batch {
             return;
         }
         let mut opts = self.rules.options(object);
-        if self.rules.tiered && opts.version_suspended {
+        if self.rules.tiered && object.version_id.is_empty() && opts.version_suspended {
             opts.version_id = NULL_VERSION_ID.to_string();
         }
         let (context, name) = (&self.cx, &object.object_name);
@@ -204,7 +205,12 @@ impl Batch {
         if !dsc.replicate_any() {
             return;
         }
-        object.delete_marker_replication_status = dsc.pending_status();
+        if object.version_id.is_empty() {
+            object.delete_marker_replication_status = dsc.pending_status();
+        } else {
+            object.version_purge_status = replication::VERSION_PURGE_PENDING.clone();
+            object.version_purge_statuses = dsc.pending_status();
+        }
         object.replicate_decision_str = dsc.string();
     }
 
