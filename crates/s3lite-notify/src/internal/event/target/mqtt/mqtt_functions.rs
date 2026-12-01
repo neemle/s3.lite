@@ -14,6 +14,7 @@ use crate::internal::event::target::mqtt::MQTTTarget;
 // The rumqttc options for the broker of the target.
 #[cfg(feature = "mqtt")]
 pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
+    args.validate_keep_alive()?;
     // Using hex here, to make sure we avoid 23
     // character limit on client_id according to
     // MQTT spec.

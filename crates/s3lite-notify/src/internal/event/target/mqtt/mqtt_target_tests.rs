@@ -99,3 +99,13 @@ fn a_closed_mqtt_target_does_not_accept_further_notifications() {
         assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
     }
 }
+
+#[test]
+fn mqtt_options_report_a_subsecond_keep_alive_as_invalid() {
+    let mut args = target_without_connection().args.clone();
+    args.keep_alive = Duration::from_millis(500);
+
+    let error = mqtt_options(&args).err().expect("the client requires at least one second");
+
+    assert!(error.to_string().contains("keepAliveInterval"));
+}

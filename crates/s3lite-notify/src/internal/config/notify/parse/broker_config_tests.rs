@@ -166,6 +166,28 @@ fn mqtt_settings_keep_delivery_preferences_and_reject_unsupported_protocols() {
 }
 
 #[test]
+fn mqtt_config_rejects_a_keep_alive_that_would_overflow_the_broker_field() {
+    let _guard = env::lock_set_env();
+    let id = "mqtt-unit-keepalive";
+    let mut config = enabled(
+        &DEFAULT_MQTTKVS,
+        &[
+            (target::MQTT_BROKER, "tcp://mqtt.example:1883"),
+            (target::MQTT_TOPIC, "objects"),
+            (target::MQTT_KEEP_ALIVE_INTERVAL, "65535s"),
+        ],
+    );
+    let args = get_notify_mqtt(&HashMap::from([(id.into(), config.clone())]), None).unwrap();
+    assert_eq!(args[id].keep_alive, Duration::from_secs(65535));
+
+    config.set(target::MQTT_KEEP_ALIVE_INTERVAL, "65536s");
+    let error = get_notify_mqtt(&HashMap::from([(id.into(), config)]), None)
+        .err()
+        .expect("the MQTT keep-alive is encoded as a 16-bit number of seconds");
+    assert!(error.to_string().contains("keepAliveInterval"));
+}
+
+#[test]
 fn nsq_supports_plain_tcp_settings_and_reports_unavailable_tls() {
     let _guard = env::lock_set_env();
     let id = "nsq-unit-events";
