@@ -77,3 +77,119 @@ async fn a_replica_of_an_encrypted_object_is_asked_to_be_encrypted_and_a_compres
     let options = options_of(&with_checksum, "").await.unwrap();
     assert!(options.user_metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER), "an encrypted checksum goes along as it is");
 }
+
+#[tokio::test]
+async fn replica_tagging_preserves_recorded_removals_and_legacy_tag_updates() {
+    let modified = Timestamp::from_unix(1_700_000_000, 0).unwrap();
+    let stamped = Timestamp::from_unix(1_700_000_005, 3).unwrap();
+    let tag_stamp_key = recorded(TAGGING_TIMESTAMP);
+    let tag_stamp = stamped.to_rfc3339_nano();
+    let removed = ObjectInfo {
+        mod_time: modified,
+        ..object(&[(tag_stamp_key.as_str(), &tag_stamp)])
+    };
+    let removed = options_of(&removed, "").await.unwrap();
+    assert!(removed.user_tags.is_empty());
+    assert_eq!(removed.internal.tagging_timestamp, stamped);
+
+    let legacy = ObjectInfo {
+        mod_time: modified,
+        user_tags: "project=photos".to_owned(),
+        ..object(&[])
+    };
+    let options = options_of(&legacy, "").await.unwrap();
+    assert_eq!(options.internal.tagging_timestamp, modified);
+    assert_eq!(options.user_tags.get("project").map(String::as_str), Some("photos"));
+
+    let absent = ObjectInfo {
+        user_tags: String::new(),
+        ..legacy
+    };
+    assert!(
+        options_of(&absent, "")
+            .await
+            .unwrap()
+            .internal
+            .tagging_timestamp
+            .is_zero()
+    );
+    let invalid = object(&[(tag_stamp_key.as_str(), "unscheduled")]);
+    assert!(options_of(&invalid, "").await.is_err());
+}
+
+#[tokio::test]
+async fn replica_checksum_options_keep_the_full_object_mode_and_distinguish_composite_transfers() {
+    use crate::internal::{hash, http as xhttp};
+
+    let ctx = Ctx::background();
+    let config = app().host_ports();
+    let mut source = ObjectInfo {
+        e_tag: "0123456789abcdef0123456789abcdef".to_owned(),
+        ..object(&[])
+    };
+    let checksum = hash::Checksum {
+        type_: hash::CHECKSUM_CRC32 | hash::CHECKSUM_MULTIPART,
+        raw: vec![1, 2, 3, 4],
+        want_parts: 2,
+        ..Default::default()
+    };
+
+    let mut full = checksum.clone();
+    full.type_ |= hash::CHECKSUM_FULL_OBJECT;
+    source.checksum = full.append_to(Vec::new(), None);
+    let (options, multipart) = put_replication_opts(config, &ctx, "", &source).await.unwrap();
+    assert!(!multipart);
+    assert_eq!(options.user_metadata[xhttp::AMZ_CHECKSUM_CRC32], "AQIDBA==");
+    assert_eq!(options.user_metadata[xhttp::AMZ_CHECKSUM_ALGO], "CRC32");
+    assert_eq!(options.user_metadata[xhttp::AMZ_CHECKSUM_TYPE], "FULL_OBJECT");
+
+    source.checksum = checksum.clone().append_to(Vec::new(), None);
+    let (options, multipart) = put_replication_opts(config, &ctx, "", &source).await.unwrap();
+    assert!(multipart);
+    assert_eq!(options.user_metadata[xhttp::AMZ_CHECKSUM_CRC32], "AQIDBA==-2");
+    assert_eq!(options.user_metadata[xhttp::AMZ_CHECKSUM_ALGO], "CRC32");
+    assert!(!options.user_metadata.contains_key(xhttp::AMZ_CHECKSUM_TYPE));
+}
+
+#[tokio::test]
+async fn replica_content_and_revision_fields_survive_a_value_less_retention_update() {
+    let modified = Timestamp::from_unix(1_700_000_000, 0).unwrap();
+    let expires = Timestamp::from_unix(1_700_000_600, 0).unwrap();
+    let removed = Timestamp::from_unix(1_700_000_020, 0).unwrap();
+    let source = ObjectInfo {
+        mod_time: modified,
+        expires,
+        e_tag: "source-etag".to_owned(),
+        storage_class: "REDUCED_REDUNDANCY".to_owned(),
+        content_encoding: "gzip".to_owned(),
+        content_type: "application/json".to_owned(),
+        ..object(&[
+            ("content-language", "fr"),
+            ("x-amz-meta-color", "blue"),
+            (
+                recorded(OBJECT_LOCK_RETENTION_TIMESTAMP).as_str(),
+                &removed.to_rfc3339_nano(),
+            ),
+        ])
+    };
+
+    let options = options_of(&source, "").await.unwrap();
+
+    assert_eq!(options.internal.source_version_id, "v1");
+    assert_eq!(options.internal.source_m_time, modified);
+    assert_eq!(options.internal.source_e_tag, "source-etag");
+    assert!(options.internal.replication_request);
+    assert_eq!(options.internal.replication_status, s3c::REPLICATION_STATUS_REPLICA);
+    assert_eq!(options.internal.retention_timestamp, removed);
+    assert!(options.retain_until_date.is_zero());
+    assert!(options.mode.0.is_empty());
+    assert_eq!(options.expires, expires);
+    assert_eq!(options.storage_class, "REDUCED_REDUNDANCY");
+    assert_eq!(options.content_type, "application/json");
+    assert_eq!(options.content_encoding, "gzip");
+    assert_eq!(options.content_language, "fr");
+    assert_eq!(
+        options.user_metadata,
+        std::collections::HashMap::from([("x-amz-meta-color".to_owned(), "blue".to_owned())])
+    );
+}
