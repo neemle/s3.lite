@@ -82,7 +82,7 @@
 //! `Validate` accepts the 12 RS/ES/SHA3 algorithms only (an EdDSA token verifies in the `jwt_v4` library but is not a
 //! valid ID token); the OPA connector does not look at the HTTP status; Keycloak `LoginWithClientID` stores whatever
 //! token the response decodes to (an error document yields an empty token, so the next lookup reports the expired
-//! token); an unsupported vendor reports the text `Unsupported vendor keycloak`; the STS TLS settings are off unless the
+//! token); an unsupported vendor error identifies the configured vendor; the STS TLS settings are off unless the
 //! environment enables them.
 //!
 //! # Bugs found by the tests

@@ -13,6 +13,10 @@ use crate::internal::config;
 use crate::internal::config::identity::openid::provider;
 use crate::internal::pkg::net as xnet; // pkg/net
 
+#[cfg(test)]
+#[path = "providercfg_tests.rs"]
+mod tests;
+
 #[derive(Default)]
 pub struct ProviderCfg {
     // where the provider publishes its signing keys
@@ -65,7 +69,7 @@ impl ProviderCfg {
                 )?));
                 Ok(())
             }
-            _ => Err(anyhow!("Unsupported vendor {}", KEY_CLOAK_VENDOR)),
+            _ => Err(anyhow!("Unsupported vendor {}", vendor)),
         }
     }
 
