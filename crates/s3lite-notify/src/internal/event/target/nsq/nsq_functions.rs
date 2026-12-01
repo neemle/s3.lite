@@ -19,16 +19,20 @@ mod tests;
 // error frame of the server.
 #[cfg(feature = "nsq")]
 pub(super) fn read_reply(stream: &mut dyn Read) -> std::io::Result<Result<()>> {
-    let mut header = [0u8; 8];
-    stream.read_exact(&mut header).and_then(|()| {
-        let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
-        let frame_type = u32::from_be_bytes([header[4], header[5], header[6], header[7]]);
-        // the frame size is the server's claim: bounded, and the buffer grows only as bytes arrive
-        if size > MAX_RESPONSE_FRAME {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "nsq: response frame too large"));
-        }
-        s3lite_rt::bounded::read_exact_vec(stream, size.saturating_sub(4)).map(|data| if frame_type == 1 { Err(anyhow!("E_{}", String::from_utf8_lossy(&data))) } else { Ok(()) })
-    })
+    let mut field = [0u8; 4];
+    stream.read_exact(&mut field)?;
+    let size = u32::from_be_bytes(field) as usize;
+    if size < field.len() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "nsq: response frame too small"));
+    }
+    // The frame size is the server's claim. Allocate space only as bytes arrive.
+    if size > MAX_RESPONSE_FRAME {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "nsq: response frame too large"));
+    }
+    stream.read_exact(&mut field)?;
+    let frame_type = u32::from_be_bytes(field);
+    let data = s3lite_rt::bounded::read_exact_vec(stream, size - field.len())?;
+    Ok(if frame_type == 1 { Err(anyhow!("E_{}", String::from_utf8_lossy(&data))) } else { Ok(()) })
 }
 
 // NewNSQTarget - creates new NSQ target.

@@ -29,3 +29,10 @@ fn an_nsq_connection_eof_is_an_io_error() {
     let error = read_reply(&mut Cursor::new(missing_payload)).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
 }
+
+#[test]
+fn nsq_reply_rejects_a_frame_size_smaller_than_the_type_field() {
+    let mut input = Cursor::new(3u32.to_be_bytes().to_vec());
+    let error = read_reply(&mut input).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+}
