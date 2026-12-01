@@ -15,6 +15,10 @@ use crate::internal::event::target::redis::redis_target_queue::ping_redis;
 #[cfg(feature = "redis")]
 use crate::internal::event::target::redis::redis_records::RedisRecords;
 
+#[cfg(all(test, feature = "redis"))]
+#[path = "redis_target_tests.rs"]
+mod tests;
+
 // RedisTarget - Redis target.
 #[cfg(feature = "redis")]
 pub struct RedisTarget {
@@ -50,9 +54,13 @@ impl RedisTarget {
         self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
-pub fn check_active(&self) -> Result<()> {
+    pub fn check_active(&self) -> Result<()> {
         // defer conn.Close() -> Drop
-        self.pool.get_value().and_then(|mut connection| ping_redis(&mut connection).map_err(not_connected_if_refused).map(|()| self.pool.put(connection)))
+        self.pool.get_value().and_then(|mut connection| {
+            ping_redis(&mut connection)?;
+            self.pool.put(connection);
+            Ok(())
+        }).map_err(not_connected_if_refused)
     }
 
 // Save - saves the events to the store if questore is configured, which will be replayed when the redis connection is active.
@@ -75,7 +83,7 @@ pub fn check_active(&self) -> Result<()> {
                     .map_err(Error::from),
             })
             .map(|()| self.pool.put(connection))
-        })
+        }).map_err(not_connected_if_refused)
     }
 
 // The namespace format: a hash of the objects, the removal of an object deletes its field.
@@ -94,7 +102,7 @@ pub fn check_active(&self) -> Result<()> {
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         self.init()
             .and_then(|()| self.check_active())
-            .and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data).map_err(not_connected_if_refused)))
+            .and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data)))
     }
 
 // Close - releases the resources used by the pool.
@@ -116,6 +124,7 @@ pub(crate) fn init_redis(&self) -> Result<()> {
                     .and_then(|()| self.args.validate_format(&mut connection).inspect_err(|error| (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[])))
             })
             .and_then(|()| self.check_active())
+            .map_err(not_connected_if_refused)
     }
 }
 
