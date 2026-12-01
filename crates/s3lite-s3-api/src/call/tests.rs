@@ -1,6 +1,7 @@
 use super::*;
 use axum::body::Body;
 use s3lite_http::internal::http::ConnMeta;
+use s3lite_services::internal::logger;
 
 fn begin(connection: Option<ConnMeta>) -> Call {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
@@ -29,6 +30,30 @@ fn the_peer_address_of_the_connection_reaches_the_request() {
     let mut connection = ConnMeta::detached();
     connection.remote = "10.1.2.3:5000".to_string();
     assert_eq!(begin(Some(connection)).head.remote_addr, "10.1.2.3:5000");
+}
+
+#[test]
+fn a_call_keeps_an_audit_context_before_and_after_identification() {
+    let call = begin(None);
+    let rejected = logger::request_info(&call.context());
+    assert_eq!(rejected.request_id, call.id);
+    assert_eq!(rejected.api, "Unknown");
+    assert_eq!(rejected.bucket_name.get(), "photos");
+    assert_eq!(rejected.object_name.get(), "cat.png");
+
+    let prepared = Prepared {
+        ctx: new_ctx(call.host, call.host, "GetObject", ("photos", "cat.png"), &call.head, Some(call.id.clone())),
+        head: call.head.clone(),
+        state: call.state,
+        host: call.host,
+    };
+    call.identify(&prepared, "GetObject", "photos");
+    call.identify(&prepared, "GetObject", "photos");
+
+    let accepted = logger::request_info(&call.context());
+    assert!(Arc::ptr_eq(&accepted, &logger::request_info(&prepared.ctx)));
+    assert_eq!(call.api(), "GetObject");
+    assert_eq!(call.state.tele.http_stats.current_s3_requests.get_value("GetObject"), 1);
 }
 
 #[test]

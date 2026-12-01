@@ -3,26 +3,26 @@
  "crate": "s3lite-s3-api",
  "gate": 100,
  "lines": {
-  "covered": 7628,
-  "total": 7628,
+  "covered": 7643,
+  "total": 7643,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 1536,
-  "total": 1536,
+  "covered": 1539,
+  "total": 1539,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 11466,
-  "total": 11466,
+  "covered": 11494,
+  "total": 11494,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 1468,
-  "total": 1468,
+  "covered": 1486,
+  "total": 1486,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -172,10 +172,10 @@
    "branches": [18, 18]
   },
   "crates/s3lite-s3-api/src/copy_part.rs": {
-   "lines": [127, 127],
+   "lines": [132, 132],
    "functions": [22, 22],
-   "regions": [216, 216],
-   "branches": [16, 16]
+   "regions": [221, 221],
+   "branches": [18, 18]
   },
   "crates/s3lite-s3-api/src/copy_part_pipe.rs": {
    "lines": [55, 55],
@@ -202,10 +202,10 @@
    "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/copy_src.rs": {
-   "lines": [152, 152],
-   "functions": [35, 35],
-   "regions": [234, 234],
-   "branches": [38, 38]
+   "lines": [154, 154],
+   "functions": [36, 36],
+   "regions": [241, 241],
+   "branches": [40, 40]
   },
   "crates/s3lite-s3-api/src/copy_state.rs": {
    "lines": [150, 150],
@@ -232,10 +232,10 @@
    "branches": [64, 64]
   },
   "crates/s3lite-s3-api/src/delete_multi.rs": {
-   "lines": [147, 147],
+   "lines": [150, 150],
    "functions": [25, 25],
-   "regions": [219, 219],
-   "branches": [34, 34]
+   "regions": [223, 223],
+   "branches": [38, 38]
   },
   "crates/s3lite-s3-api/src/delete_multi_reply.rs": {
    "lines": [96, 96],
@@ -244,10 +244,10 @@
    "branches": [26, 26]
   },
   "crates/s3lite-s3-api/src/delete_multi_run.rs": {
-   "lines": [113, 113],
+   "lines": [114, 114],
    "functions": [19, 19],
-   "regions": [157, 157],
-   "branches": [32, 32]
+   "regions": [161, 161],
+   "branches": [36, 36]
   },
   "crates/s3lite-s3-api/src/delete_scope.rs": {
    "lines": [103, 103],
@@ -282,8 +282,8 @@
   "crates/s3lite-s3-api/src/frames.rs": {
    "lines": [66, 66],
    "functions": [11, 11],
-   "regions": [109, 109],
-   "branches": [10, 10]
+   "regions": [111, 111],
+   "branches": [12, 12]
   },
   "crates/s3lite-s3-api/src/front.rs": {
    "lines": [24, 24],
@@ -304,10 +304,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3-api/src/get/open_proxy.rs": {
-   "lines": [183, 183],
+   "lines": [185, 185],
    "functions": [32, 32],
-   "regions": [318, 318],
-   "branches": [48, 48]
+   "regions": [320, 320],
+   "branches": [52, 52]
   },
   "crates/s3lite-s3-api/src/get/pipe_stream.rs": {
    "lines": [3, 3],
@@ -394,9 +394,9 @@
    "branches": [12, 12]
   },
   "crates/s3lite-s3-api/src/part.rs": {
-   "lines": [191, 191],
-   "functions": [39, 39],
-   "regions": [344, 344],
+   "lines": [192, 192],
+   "functions": [40, 40],
+   "regions": [346, 346],
    "branches": [34, 34]
   },
   "crates/s3lite-s3-api/src/post.rs": {
@@ -484,9 +484,9 @@
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/restore.rs": {
-   "lines": [189, 189],
-   "functions": [31, 31],
-   "regions": [284, 284],
+   "lines": [190, 190],
+   "functions": [32, 32],
+   "regions": [286, 286],
    "branches": [26, 26]
   },
   "crates/s3lite-s3-api/src/restore/output.rs": {
@@ -577,7 +577,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 15,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
  "measured": "2026-12-01"
 }
