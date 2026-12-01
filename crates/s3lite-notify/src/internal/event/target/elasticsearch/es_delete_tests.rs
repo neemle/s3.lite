@@ -16,3 +16,21 @@ fn elasticsearch_does_not_acknowledge_a_delete_when_the_existence_check_fails() 
         assert_eq!(requests, [Method::HEAD]);
     }
 }
+
+#[test]
+fn elasticsearch_delete_accepts_a_document_that_disappeared_after_the_probe() {
+    let document = "/archived-objects/_doc/key";
+    let mut expected = [
+        (Method::HEAD, StatusCode::OK),
+        (Method::DELETE, StatusCode::NOT_FOUND),
+    ].into_iter();
+
+    remove_document(document, |method, path| {
+        let (next_method, response) = expected.next().unwrap();
+        assert_eq!(method, next_method);
+        assert_eq!(path, document);
+        Ok(response)
+    }).unwrap();
+
+    assert!(expected.next().is_none());
+}

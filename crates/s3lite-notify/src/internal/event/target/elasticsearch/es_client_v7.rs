@@ -108,7 +108,7 @@ fn remove_document(path: &str, mut status: impl FnMut(Method, &str) -> Result<St
         return Err(anyhow!("Unable to check Elasticsearch document before deletion ({check})"));
     }
     let response = status(Method::DELETE, path)?;
-    if response.as_u16() >= 400 {
+    if response != StatusCode::NOT_FOUND && response.as_u16() >= 400 {
         return Err(anyhow!("Delete err: {response}"));
     }
     Ok(())
