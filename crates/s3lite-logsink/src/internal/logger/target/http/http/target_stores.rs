@@ -107,7 +107,8 @@ pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, 
         };
         // The response is buffered by the transport: nothing is left to drain.
         let response = sent.map_err(|error| {
-            anyhow!("{} returned '{}', please check your endpoint configuration", self.endpoint(), error)
+            let message = format!("{} returned '{}', please check your endpoint configuration", self.endpoint(), error);
+            error.context(message)
         })?;
         self.check_status(response.status())
     }
@@ -143,3 +144,7 @@ pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, 
         Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.endpoint(), status))
     }
 }
+
+#[cfg(test)]
+#[path = "target_stores_tests.rs"]
+mod tests;
