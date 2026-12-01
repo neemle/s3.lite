@@ -1,5 +1,9 @@
 use crate::cmd::metacache_entries::MetaCacheEntry;
 
+#[cfg(test)]
+#[path = "free_version_filter_tests.rs"]
+pub(super) mod free_version_tests;
+
 // ReadFilter selects the entries `metacacheReader::readN` returns.
 #[derive(Clone, Copy)]
 pub struct ReadFilter<'a> {
@@ -12,7 +16,11 @@ pub struct ReadFilter<'a> {
 impl ReadFilter<'_> {
 // keepsCurrent reports whether the entry that was peeked is returned (it is known to have the prefix).
     pub(super) fn keeps_current(&self, current: &mut MetaCacheEntry) -> bool {
-        let deleted_ok = self.incl_deleted || !current.is_latest_deletemarker();
+        let deleted_ok = if self.incl_deleted {
+            !current.is_all_free_versions()
+        } else {
+            !current.is_latest_deletemarker()
+        };
         deleted_ok && (self.incl_dirs || current.is_object())
     }
 
@@ -22,6 +30,9 @@ impl ReadFilter<'_> {
         if !self.incl_dirs && hidden_dir {
             return false;
         }
-        self.incl_deleted || !(metadata.is_latest_deletemarker() && !metadata.is_object_dir())
+        if self.incl_deleted {
+            return !metadata.is_all_free_versions();
+        }
+        !(metadata.is_latest_deletemarker() && !metadata.is_object_dir())
     }
 }
