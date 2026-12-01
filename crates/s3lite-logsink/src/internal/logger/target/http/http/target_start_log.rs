@@ -42,12 +42,16 @@ pub(super) fn log_once_if(&self, ctx: CancellationToken, err: Error, id: &str) {
         let state = self.store.read().clone().unwrap();
         existing_only(state.get_raw(&key)).and_then(|stored| {
             stored.map_or(Ok(()), |event_data| {
-                batch_count(&key.name).and_then(|count| {
-                    let payload = Payload { bytes: &event_data, count, content_type: &self.payload_type };
-                    block_on(self.send(CancellationToken::new(), &payload, self.http_timeout))
-                        // Delete the event from store.
-                        .and_then(|()| state.delete_key(&key))
-                })
+                // The queue store parses the batch size out of the filename into item_count.
+                let count = if key.item_count > 1 {
+                    key.item_count as isize
+                } else {
+                    batch_count(&key.name)?
+                };
+                let payload = Payload { bytes: &event_data, count, content_type: &self.payload_type };
+                block_on(self.send(CancellationToken::new(), &payload, self.http_timeout))
+                    // Delete the event from store.
+                    .and_then(|()| state.delete_key(&key))
             })
         })
     }
@@ -116,3 +120,7 @@ pub(super) fn log_once_if(&self, ctx: CancellationToken, err: Error, id: &str) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "target_start_log_tests.rs"]
+mod tests;
