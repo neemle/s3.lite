@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+#[path = "float64_histogram_regression_tests.rs"]
+mod regression_tests;
+
 // Float64Histogram is the local copy of runtime/metrics.Float64Histogram (localF64H).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Float64Histogram {
@@ -14,7 +18,7 @@ impl Float64Histogram {
     pub(super) fn merge(&mut self, other: &Float64Histogram) {
         if self.buckets.is_empty() {
             *self = other.clone();
-        } else if self.buckets.len() == other.buckets.len() {
+        } else if self.buckets == other.buckets {
             for (own, count) in self.counts.iter_mut().zip(&other.counts) {
                 *own += *count;
             }
