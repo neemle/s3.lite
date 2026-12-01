@@ -113,11 +113,10 @@ pub(super) fn check_user_base_d_ns(&mut self, offline: bool, connection: Option<
         }
 
         // Validate that BaseDNs represent non-overlapping subtrees.
-        let (ancestor, descendant) = check_for_dn_overlaps(&self.user_dn_search_base_dist_names);
-        if ancestor != "" {
+        if let Some(overlap) = check_for_dn_overlaps(&self.user_dn_search_base_dist_names) {
             return Some(Validation::of(
                 USER_SEARCH_PARAMS_MISCONFIGURED,
-                format!("User Search Base DN `{}` is an ancestor of `{}`", ancestor, descendant),
+                format!("User Search Base DN {overlap}"),
                 "No two base DNs may overlap - please remove one of them",
             ));
         }
@@ -197,11 +196,10 @@ pub(super) fn check_group_base_d_ns(&mut self, offline: bool, connection: Option
         }
 
         // Validate that BaseDNs represent non-overlapping subtrees.
-        let (ancestor, descendant) = check_for_dn_overlaps(&self.group_search_base_dist_names);
-        if ancestor != "" {
+        if let Some(overlap) = check_for_dn_overlaps(&self.group_search_base_dist_names) {
             return Some(Validation::of(
                 GROUP_SEARCH_PARAMS_MISCONFIGURED,
-                format!("Group Search Base DN `{}` is an ancestor of `{}`", ancestor, descendant),
+                format!("Group Search Base DN {overlap}"),
                 "No two base DNs may overlap - please remove one of them",
             ));
         }

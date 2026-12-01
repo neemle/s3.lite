@@ -39,3 +39,6 @@ pub use tls_config::TlsConfig;
 pub use config::Config;
 pub use crate::pkg::go_ldap::*;
 
+#[cfg(test)]
+mod base_dn_tests;
+
