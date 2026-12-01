@@ -7,7 +7,7 @@ use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use std::time::Duration;
 use futures::future::BoxFuture;
-use futures::{FutureExt, TryFutureExt};
+use futures::FutureExt;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
@@ -76,18 +76,17 @@ impl NetDialer {
         let socket_addresses: Vec<std::net::SocketAddr> = tokio::net::lookup_host(address.to_string()).await?.collect();
         let mut last: Error = anyhow!("dial {}: no suitable address found", address);
         for socket_address in socket_addresses {
-            let connected = futures::future::ready(new_socket(socket_address))
-                .map_ok(|socket| {
-                    if let Some(control) = &self.control {
-                        let _ = control(network, address, raw_conn_of(&socket));
-                    }
-                    socket
-                })
-                .and_then(|socket| socket.connect(socket_address))
-                .await;
+            let connected = async {
+                let socket = new_socket(socket_address)?;
+                if let Some(control) = &self.control {
+                    control(network, address, raw_conn_of(&socket))?;
+                }
+                socket.connect(socket_address).await.map_err(Error::from)
+            }
+            .await;
             match connected {
                 Ok(stream) => return Ok(self.keep_alive(stream)),
-                Err(error) => last = error.into(),
+                Err(error) => last = error,
             }
         }
         Err(last)
@@ -174,3 +173,6 @@ impl LookupDialer {
         Err(last_error.unwrap_or_else(|| anyhow!("no addresses to dial")))
     }
 }
+
+#[cfg(test)]
+mod control_tests;
