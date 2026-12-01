@@ -2,6 +2,10 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use std::time::{Duration, SystemTime};
 
+#[cfg(all(test, feature = "redis"))]
+#[path = "redis_pool_return_tests.rs"]
+mod return_tests;
+
 // redigo redis.Pool: a small idle-connection pool (MaxIdle / IdleTimeout / Dial / TestOnBorrow).
 #[cfg(feature = "redis")]
 pub struct RedisPool<C = ::redis::Connection> {
@@ -44,10 +48,18 @@ pub fn new(
 
 // Put - returns a healthy connection to the pool (redigo conn.Close() on a pooled connection).
     pub fn put(&self, connection: C) {
+        self.put_with(connection, || self.idle.lock().unwrap());
+    }
+
+    fn put_with<'pool>(
+        &'pool self,
+        connection: C,
+        lock_idle: impl FnOnce() -> std::sync::MutexGuard<'pool, Vec<(C, SystemTime)>>,
+    ) {
+        let mut idle = lock_idle();
         if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
             return;
         }
-        let mut idle = self.idle.lock().unwrap();
         if (idle.len() as i32) < self.max_idle {
             idle.push((connection, SystemTime::now()));
         }
