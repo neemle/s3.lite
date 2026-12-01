@@ -77,3 +77,7 @@ pub struct NsScannerResp {
     #[serde(rename = "f")]
     pub final_: Option<Box<DataUsageCache>>,
 }
+
+#[cfg(test)]
+#[path = "storage_rest_common_tests.rs"]
+mod storage_rest_common_tests;

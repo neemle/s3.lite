@@ -21,3 +21,6 @@ impl s3lite_errkit::WireCode for LockError {
     ];
 }
 
+#[cfg(test)]
+#[path = "lock_rest_server_common_tests.rs"]
+mod lock_rest_server_common_tests;
