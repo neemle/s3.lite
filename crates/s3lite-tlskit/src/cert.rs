@@ -31,3 +31,7 @@ pub(crate) fn root_store_from_der<'a>(ders: impl IntoIterator<Item = &'a Vec<u8>
     store.add_parsable_certificates(ders.into_iter().map(|der| CertificateDer::from(der.clone())));
     store
 }
+
+#[cfg(test)]
+#[path = "cert_tests.rs"]
+mod cert_tests;
