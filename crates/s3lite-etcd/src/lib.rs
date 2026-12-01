@@ -64,3 +64,11 @@ pub mod internal;
 mod pkg;
 mod prelude;
 pub use client::{EtcdClient, EtcdConfig, EtcdLock, EtcdTls, EtcdWatch, KeyValue, KvBackend, RawEvent, RawWatch, WatchEvent};
+
+#[cfg(test)]
+#[path = "backend_tests.rs"]
+mod test_backend;
+#[cfg(test)]
+mod client_tests;
+#[cfg(test)]
+mod key_tests;

@@ -217,7 +217,14 @@ pub fn core_dns_path(prefix: impl Into<String>) -> EtcdOption {
 // NewCoreDNS - initialize a new coreDNS set/unset values.
 pub async fn new_core_dns(config: EtcdConfig, setters: Vec<EtcdOption>) -> Result<Arc<dyn Store>> {
     // the DNS records live below the CoreDNS path, outside of the path prefix of the other keys
-    new_core_dns_with(EtcdClient::connect(&config, "").await?, setters)
+    new_core_dns_after_dial(EtcdClient::connect(&config, ""), setters).await
+}
+
+pub(super) async fn new_core_dns_after_dial(
+    dial: impl std::future::Future<Output = Result<EtcdClient>>,
+    setters: Vec<EtcdOption>,
+) -> Result<Arc<dyn Store>> {
+    new_core_dns_with(dial.await?, setters)
 }
 
 // NewCoreDNSWith - the same over a client the caller connected.

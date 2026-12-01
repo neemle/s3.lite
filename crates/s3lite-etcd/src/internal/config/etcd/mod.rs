@@ -8,3 +8,5 @@ pub use help::*;
 
 #[cfg(test)]
 mod endpoint_tests;
+#[cfg(test)]
+mod subsystem_tests;
