@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use std::path::Path;
 
+#[cfg(test)]
+#[path = "mqtt_args_tests.rs"]
+mod tests;
+
 // MQTTArgs - MQTT target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct MQTTArgs {
@@ -44,6 +48,9 @@ impl MQTTArgs {
             _ => {
                 return Err(anyhow!("unknown protocol in broker address"));
             }
+        }
+        if self.qo_s > 2 {
+            return Err(anyhow!("qos must be 0, 1, or 2"));
         }
         if self.queue_dir != "" {
             if !Path::new(&self.queue_dir).is_absolute() {
