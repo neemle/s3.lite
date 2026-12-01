@@ -135,12 +135,12 @@ impl<'a> QueueWorker<'a> {
     // accept adds one entry to the batch (the JSON text of a value always encodes).
     fn accept(&mut self, entry: Value) {
         self.target.total_messages.fetch_add(1, Ordering::SeqCst);
-        if self.is_dir_queue {
-            self.entries.push(entry);
-        } else {
+        if !self.is_dir_queue {
             self.buf.extend_from_slice(entry.to_string().as_bytes());
             self.buf.push(b'\n');
         }
+        // A replacement needs the original values if cancellation interrupts this batch.
+        self.entries.push(entry);
         self.count += 1;
     }
 
