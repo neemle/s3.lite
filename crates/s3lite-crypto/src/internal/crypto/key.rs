@@ -229,3 +229,6 @@ impl ObjectKey {
         sio::decrypt_buffer(Vec::with_capacity(etag.len()), etag, sio::Config { key: mac.finalize().into_bytes().to_vec(), ..Default::default() })
     }
 }
+#[cfg(test)]
+#[path = "key_tests.rs"]
+mod key_tests;

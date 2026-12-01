@@ -12,3 +12,7 @@ pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> 
     let by_name: HashMap<String, u64> = serde::Deserialize::deserialize(deserializer)?;
     by_name.into_iter().map(|(nanoseconds, count)| nanoseconds.parse::<u64>().map(|nanoseconds| (Duration::from_nanos(nanoseconds), count)).map_err(serde::de::Error::custom)).collect()
 }
+
+#[cfg(test)]
+#[path = "latency_by_nanoseconds_tests.rs"]
+mod latency_by_nanoseconds_tests;

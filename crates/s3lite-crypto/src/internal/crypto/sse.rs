@@ -184,3 +184,7 @@ macro_rules! impl_type_eq {
     )*};
 }
 impl_type_eq!(Sses3, Ssekms, Ssec);
+
+#[cfg(test)]
+#[path = "sse_tests.rs"]
+mod sse_tests;

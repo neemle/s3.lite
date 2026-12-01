@@ -90,3 +90,7 @@ impl Ssec {
         decode_sealed_key(b64_iv, algorithm, b64_sealed_key, "SSE-C", &[SEAL_ALGORITHM, INSECURE_SEAL_ALGORITHM])
     }
 }
+
+#[cfg(test)]
+#[path = "sse_c_tests.rs"]
+mod sse_c_tests;

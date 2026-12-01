@@ -110,3 +110,6 @@ pub(crate) fn parse_ciphertext(bytes: &[u8]) -> (Vec<u8>, SecretKeyType) {
     }
     (bytes.to_vec(), SecretKeyType::Aes256)
 }
+#[cfg(test)]
+#[path = "parse_decrypt_tests.rs"]
+mod parse_decrypt_tests;

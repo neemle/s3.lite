@@ -96,3 +96,6 @@ impl SsecCopy {
         COPY_SOURCE_KEY_HEADERS.parse(headers)
     }
 }
+#[cfg(test)]
+#[path = "header_tests.rs"]
+mod header_tests;
