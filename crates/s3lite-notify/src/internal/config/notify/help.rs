@@ -7,6 +7,10 @@ use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS};
 use crate::internal::event::target;
 
+#[cfg(test)]
+#[path = "help_tests.rs"]
+mod tests;
+
 pub(crate) const FORMAT_COMMENT: &str = r#"'namespace' reflects current bucket/object list and 'access' reflects a journal of object operations, defaults to 'namespace'"#;
 pub(crate) const QUEUE_DIR_COMMENT: &str = r#"staging dir for undelivered messages e.g. '/home/events'"#;
 pub(crate) const QUEUE_LIMIT_COMMENT: &str = r#"maximum limit for undelivered messages, defaults to '100000'"#;
