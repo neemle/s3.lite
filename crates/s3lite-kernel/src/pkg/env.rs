@@ -153,22 +153,29 @@ pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, 
     get_env_value_with(url_str, env_key, &run_remote_lookup)
 }
 
+fn split_webhook_url(value: &str) -> Option<(&'static str, &str)> {
+    let (scheme, address) = value.split_once("://")?;
+    if scheme.eq_ignore_ascii_case(WEB_ENV_SCHEME) {
+        Some(("http", address))
+    } else if scheme.eq_ignore_ascii_case(WEB_ENV_SCHEME_SECURE) {
+        Some(("https", address))
+    } else {
+        None
+    }
+}
+
 fn get_env_value_with(
     url_str: &str,
     env_key: &str,
     fetch: &dyn Fn(String, String, Option<Vec<Vec<u8>>>) -> Result<String>,
 ) -> Result<(String, String, String)> {
     let parse_error = |error| anyhow!("parse environment endpoint: {error}");
-    let http_url = if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME)) {
-        format!("http://{}", rest)
-    } else if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
-        format!("https://{}", rest)
-    } else {
+    let Some((scheme, address)) = split_webhook_url(url_str) else {
         // url.Parse accepts other schemes, but the scheme switch rejects them.
         url::Url::parse(url_str).map_err(parse_error)?;
         return Err(anyhow!("invalid arguments"));
     };
-    let mut url = url::Url::parse(&http_url).map_err(parse_error)?;
+    let mut url = url::Url::parse(&format!("{scheme}://{address}")).map_err(parse_error)?;
     if let Some(query) = url.query() {
         // The lookup key is reserved. Keep the encoding and order of the endpoint's other parameters.
         let retained_query = query
@@ -231,7 +238,7 @@ fn lookup_env_with(
         None => return Ok((String::new(), String::new(), String::new())),
         Some((name, raw_value)) => (name, raw_value.to_string_lossy().into_owned()),
     };
-    if resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME)) || resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
+    if split_webhook_url(&resolved_value).is_some() {
         // If env value starts with `env*://` continue to parse and fetch from remote
         let cache_key = format!("_{key}");
         let result = match fetch(go_trim_space(&resolved_value), &key) {

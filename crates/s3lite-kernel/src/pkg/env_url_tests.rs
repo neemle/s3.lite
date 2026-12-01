@@ -1,4 +1,4 @@
-use super::{fetch_http_constituent_parts, get_env_value_from_http, get_env_value_with};
+use super::{envname, fetch_http_constituent_parts, get_env_value_from_http, get_env_value_with, lookup_env_with};
 
 #[test]
 fn a_remote_configuration_path_keeps_its_host_port_and_at_sign() {
@@ -59,6 +59,39 @@ fn the_remote_configuration_lookup_replaces_keys_in_the_configured_url() {
     .unwrap();
 
     assert_eq!(value, "eu-west-1");
+}
+
+#[test]
+fn mixed_case_webhook_schemes_resolve_over_the_matching_http_transport() {
+    const KEY: &str = "S3LITE_SITE_REGION";
+    struct RestoreOverride;
+    impl Drop for RestoreOverride {
+        fn drop(&mut self) {
+            envname::drop_override(KEY);
+        }
+    }
+
+    let _restore = RestoreOverride;
+    for (configured, expected) in [
+        ("ENV://settings.example/vars/Region", "http://settings.example/vars/Region?key=S3LITE_SITE_REGION"),
+        ("Env+TLS://settings.example/vars/Region", "https://settings.example/vars/Region?key=S3LITE_SITE_REGION"),
+    ] {
+        envname::override_var(KEY, Some(configured));
+        let (value, _, _) = lookup_env_with(
+            KEY,
+            &|endpoint, key| {
+                get_env_value_with(endpoint, key, &|request_url, _, _| {
+                    assert_eq!(request_url, expected);
+                    Ok("eu-west-1".into())
+                })
+            },
+            &|_| panic!("a successful webhook lookup does not read the fallback"),
+            &mut |name, value| assert_eq!((name, value), ("_S3LITE_SITE_REGION", "eu-west-1")),
+        )
+        .unwrap();
+
+        assert_eq!(value, "eu-west-1");
+    }
 }
 
 #[test]
