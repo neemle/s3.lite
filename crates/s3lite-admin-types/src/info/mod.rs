@@ -12,7 +12,7 @@ mod kubernetes_info;
 mod collectors;
 mod proc_info;
 mod fs_types;
-mod sysroot;
+pub(crate) mod sysroot;
 mod collectors_kauditd_running;
 mod ioctl_socket_net_info;
 mod sys_config_procinfo;

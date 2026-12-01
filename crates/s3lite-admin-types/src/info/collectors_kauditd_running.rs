@@ -298,3 +298,7 @@ impl IoctlSocket {
         (self.invoke)(self.fd, &mut ifr).map_err(|error| go_errno_text(&error))
     }
 }
+
+#[cfg(test)]
+#[path = "ethtool_ioctl_tests.rs"]
+mod ethtool_ioctl_tests;

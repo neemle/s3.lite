@@ -18,11 +18,7 @@ pub fn version_from_release(release: &str) -> u32 {
 
 // CurrentKernelVersion returns the running kernel version (see VersionFromRelease), 0 if unknown.
 pub fn current_kernel_version() -> u32 {
-    kernel_version_at("/proc/sys/kernel/osrelease")
-}
-
-// kernelVersionAt reads the kernel release from `path`; unreadable means unknown (0).
-fn kernel_version_at(path: &str) -> u32 {
+    let path = crate::info::sysroot::sys_path("/proc/sys/kernel/osrelease");
     std::fs::read_to_string(path).map_or(0, |text| version_from_release(text.trim()))
 }
 
