@@ -47,9 +47,7 @@ fn header_layer(name: &'static str, value: &'static str) -> SetResponseHeaderLay
     SetResponseHeaderLayer::overriding(HeaderName::from_static(name), HeaderValue::from_static(value))
 }
 
-/// The request goes to s3s; a browser form upload goes through `post_fields` first (the text fields of the form are
-/// parked in the request for the operation), a lifecycle or CORS document through `raw_body` (its bytes are parked for the
-/// digest check).
+/// Browser uploads capture their form fields before s3s. XML operations requiring a digest capture their original body bytes.
 async fn call_s3(service: S3Service, req: Request) -> Response {
     let reply = if let Some(boundary) = post_fields::boundary_of(&req) {
         let form = post_fields::capture(req, &boundary).await;
@@ -62,13 +60,20 @@ async fn call_s3(service: S3Service, req: Request) -> Response {
     } else {
         serve_s3(service, req).await
     };
-    match reply {
-        Ok(resp) => response_of(resp),
-        Err(error) => failed(&error),
-    }
+    finish_reply(reply)
 }
 
 type Reply = Result<s3s::HttpResponse, s3s::HttpError>;
+
+fn finish_reply(reply: Reply) -> Response {
+    match reply {
+        Ok(resp) => response_of(resp),
+        Err(error) => {
+            logger::info(&format!("s3s failed: {error}"), &[]);
+            errdoc::of_code(ERR_INTERNAL_ERROR)
+        }
+    }
+}
 
 async fn serve_s3<B>(mut service: S3Service, req: http::Request<B>) -> Reply
 where
@@ -91,12 +96,6 @@ fn response_of(resp: s3s::HttpResponse) -> Response {
         }
         None => Response::from_parts(parts, Body::new(body)),
     }
-}
-
-/// s3s failed in a way that has no S3 error (a broken connection while it read the body).
-fn failed(error: &s3s::HttpError) -> Response {
-    logger::info(&format!("s3s failed: {error}"), &[]);
-    errdoc::of_code(ERR_INTERNAL_ERROR)
 }
 
 /// A panic of a handler: logged with its backtrace, answered as an S3 `InternalError` (a service that is not installed

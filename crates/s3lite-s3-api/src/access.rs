@@ -167,3 +167,6 @@ fn check_region(cfg: HostPorts<'_>, head: &ReqHead, op: &str) -> S3Result<()> {
         _ => Ok(()),
     }
 }
+
+#[cfg(test)]
+mod tests;

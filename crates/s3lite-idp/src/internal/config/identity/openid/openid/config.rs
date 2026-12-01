@@ -9,6 +9,10 @@ use crate::internal::config::identity::openid::provider;
 use crate::internal::config::identity::openid::openid::DUMMY_ROLE_ARN;
 use crate::internal::config::identity::openid::openid::err_provider::{err_provider_config_not_found, err_single_provider, provider_settings, role_arn_of};
 
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;
+
 /// Config - OpenID Config
 #[derive(Default)]
 pub struct Config {
@@ -54,9 +58,7 @@ impl Config {
             enabled: false,
             arn_provider_cfgs_map: HashMap::new(),
             provider_cfgs: HashMap::new(),
-            pub_keys: PublicKeys {
-                pk_map: Arc::new(parking_lot::RwLock::new(HashMap::new())),
-            },
+            pub_keys: PublicKeys::default(),
             role_arn_policy_map: HashMap::new(),
             transport,
             close_resp_fn,

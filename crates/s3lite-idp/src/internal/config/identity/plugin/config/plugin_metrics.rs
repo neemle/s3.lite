@@ -3,6 +3,10 @@ use chrono::DurationRound;
 use crate::internal::config::identity::plugin::config::ServiceRTTMinuteStats;
 use crate::internal::config::identity::plugin::config::MetricsInner;
 
+#[cfg(test)]
+#[path = "plugin_metrics_tests.rs"]
+mod tests;
+
 // sync.Mutex embedded in Go struct -> Mutex wrapping the guarded fields
 pub struct PluginMetrics {
     pub(crate) mutex: parking_lot::Mutex<MetricsInner>,

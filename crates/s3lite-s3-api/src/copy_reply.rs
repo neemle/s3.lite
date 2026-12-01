@@ -5,14 +5,14 @@ use s3lite_services::cmd::IlmSlots;
 use http::HeaderMap;
 use crate::convert::{etag, non_empty, ts};
 use crate::copy::Job;
-use crate::put_enc::kms_headers;
 use crate::put_reply::{announce, replicate, stamp_request_id};
+use crate::read::sse_headers;
 use crate::reply::Sink;
 use s3lite_services::cmd::{
     enqueue_transition_immediate, get_decrypted_e_tag, LC_EVENT_SRC_S3_COPY_OBJECT, ObjSweeper, ObjectInfoMetaCrypt, ObjectInfoMustReplicate,
 };
 use s3lite_services::internal::bucket::replication;
-use s3lite_services::internal::{crypto, event, hash, http as xhttp};
+use s3lite_services::internal::{event, hash, http as xhttp};
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3s::dto::{ChecksumType, CopyObjectOutput, CopyObjectResult};
@@ -30,7 +30,7 @@ impl Job {
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, w);
         put_headers(&mut sink, &oi, &checksums, &self).await;
-        sse_headers(&self, &oi, &mut sink);
+        sse_headers(&mut sink.headers, &w.head.headers, &oi);
         announce(w, event::OBJECT_CREATED_COPY, "CopyObject", &oi, &mut sink).await;
         self.after_write(&oi, stored_etag, sweeper);
         let mut response = S3Response::new(output(&oi, &checksums, &self.src_opts.version_id));
@@ -70,30 +70,10 @@ async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, checksums: &HashMap<Strin
     if !oi.version_id.is_empty() && oi.version_id != NULL_VERSION_ID {
         xhttp::hdr::set(out, xhttp::AMZ_VERSION_ID, &oi.version_id);
     }
-    if !oi.bucket.is_empty()
-        && !oi.name.is_empty()
-        && let Ok(lc) = job.w.state.ilm.lifecycle_sys().get_value(&oi.bucket).await
-    {
+    if let Ok(lc) = job.w.state.ilm.lifecycle_sys().get_value(&oi.bucket).await {
         { let headers = &mut *out; lc.set_prediction_headers(headers, &oi.to_lifecycle_opts()); }
     }
     { let headers = &mut *out; hash::add_checksum_header(headers, checksums); }
-}
-
-/// The SSE parameters of the destination as response headers.
-fn sse_headers(job: &Job, oi: &ObjectInfo, sink: &mut Sink) {
-    let (kind, encrypted) = crypto::is_encrypted(&oi.user_defined);
-    if !encrypted {
-        return;
-    }
-    let (out, headers) = (&mut sink.headers, &job.w.head.headers);
-    if kind == crypto::S3 {
-        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_AES);
-    } else if kind == crypto::S3KMS {
-        kms_headers(oi, out);
-    } else if kind == crypto::SSEC {
-        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, &xhttp::hdr::get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM));
-        xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, &xhttp::hdr::get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
-    }
 }
 
 /// The CopyObjectResult document and the version of the source that was read.
@@ -112,3 +92,6 @@ fn output(oi: &ObjectInfo, cs: &HashMap<String, String>, source_version: &str) -
     };
     CopyObjectOutput { copy_object_result: Some(result), copy_source_version_id: non_empty(source_version), ..Default::default() }
 }
+
+#[cfg(test)]
+mod tests;

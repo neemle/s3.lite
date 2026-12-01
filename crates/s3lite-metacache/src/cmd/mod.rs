@@ -18,6 +18,16 @@ pub mod metacache_set;
 pub(crate) mod metacache_set_gen;
 pub(crate) mod metacache_stream;
 
+#[cfg(test)]
+#[path = "cache_protocol_tests.rs"]
+mod cache_protocol_tests;
+#[cfg(test)]
+#[path = "cache_lifecycle_tests.rs"]
+mod cache_lifecycle_tests;
+#[cfg(test)]
+#[path = "listing_fixtures_tests.rs"]
+mod listing_fixtures_tests;
+
 pub use metacache::*;
 pub use metacache_bucket::*;
 pub use metacache_entries::*;

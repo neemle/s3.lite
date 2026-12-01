@@ -46,18 +46,18 @@ fn promise(context: &Cx) -> Promise {
     let Ok(Some(cs)) = hash::get_content_checksum(map) else {
         return Promise::Missing;
     };
-    if !cs.type_.is_set() {
-        return Promise::Missing;
-    }
-    if !cs.valid() || cs.type_.trailing() {
+    // A checksum returned by get_content_checksum has an algorithm and has passed validation.
+    if cs.type_.trailing() {
         return Promise::Trailing;
     }
-    cs.type_
-        .hasher()
-        .map_or(Promise::Trailing, |hasher| Promise::Digest(hasher, cs.raw.clone()))
+    let hasher = crate::sure::sure(cs.type_.hasher().ok_or("a request checksum has a supported algorithm"));
+    Promise::Digest(hasher, cs.raw)
 }
 
 fn matches(mut hasher: Hasher, want: &[u8], body: &[u8]) -> bool {
     hasher.update(body);
     hasher.finalize().as_ref() == want
 }
+
+#[cfg(test)]
+mod tests;

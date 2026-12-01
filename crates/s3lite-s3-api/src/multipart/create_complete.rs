@@ -3,6 +3,7 @@ use s3lite_services::internal::etag as etagpkg;
 use s3lite_services::internal::http as xhttp;
 use crate::convert::non_empty;
 use crate::errors::from_code;
+use crate::read::sse_headers;
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::UploadRef;
@@ -10,7 +11,7 @@ use s3lite_services::cmd::{
     ObjSweeper, new_obj_sweeper,
 };
 use s3lite_services::internal::hash;
-use s3lite_types::cmd::CompletePart;
+use s3lite_types::cmd::{CompletePart, ObjectInfo};
 use s3lite_types::reloc::api_errors::{
     ERR_INVALID_PART_ORDER, ERR_INVALID_REQUEST,
     ERR_MISSING_PART,
@@ -45,15 +46,23 @@ pub(crate) async fn create(request: S3Request<CreateMultipartUploadInput>) -> S3
         checksum_type: non_empty(&res.checksum_type).map(ChecksumType::from),
         ..Default::default()
     };
-    Ok(S3Response::new(out))
+    let mut response = S3Response::new(out);
+    if !init.raw_ssec {
+        let stored = ObjectInfo { user_defined: init.metadata, ..Default::default() };
+        sse_headers(&mut response.headers, &init.w.head.headers, &stored);
+    }
+    Ok(response)
 }
 
 pub(crate) async fn complete(request: S3Request<CompleteMultipartUploadInput>) -> S3Result<S3Response<CompleteMultipartUploadOutput>> {
     let job = Complete::prepare(&request).await?;
-    let mut task = tokio::spawn(job.execute());
+    completion_response(tokio::spawn(job.execute())).await
+}
+
+async fn completion_response(mut task: tokio::task::JoinHandle<Finished>) -> S3Result<S3Response<CompleteMultipartUploadOutput>> {
     match tokio::time::timeout(*FAST_COMPLETION, &mut task).await {
         Ok(joined) => {
-            let (out, sink) = joined.map_err(s3s::S3Error::internal_error)??;
+            let (out, sink) = finish_task(joined)?;
             let mut response = S3Response::new(out);
             sink.apply(&mut response);
             Ok(response)
@@ -64,7 +73,11 @@ pub(crate) async fn complete(request: S3Request<CompleteMultipartUploadInput>) -
 
 /// The completion still running: the reply streams keep-alive whitespace until it resolves.
 fn keep_alive(task: tokio::task::JoinHandle<Finished>) -> futures::future::BoxFuture<'static, S3Result<CompleteMultipartUploadOutput>> {
-    Box::pin(async move { task.await.map_err(s3s::S3Error::internal_error)?.map(|(out, _headers)| out) })
+    Box::pin(async move { finish_task(task.await).map(|(out, _headers)| out) })
+}
+
+fn finish_task(joined: Result<Finished, tokio::task::JoinError>) -> Finished {
+    joined.map_err(s3s::S3Error::internal_error)?
 }
 
 /// The parts the client lists: at least one, strictly increasing by part number (gaps are fine, repeats are not).
@@ -148,3 +161,6 @@ pub(crate) async fn abort(request: S3Request<AbortMultipartUploadInput>) -> S3Re
     }
     Ok(S3Response::with_status(AbortMultipartUploadOutput::default(), http::StatusCode::NO_CONTENT))
 }
+
+#[cfg(test)]
+mod tests;

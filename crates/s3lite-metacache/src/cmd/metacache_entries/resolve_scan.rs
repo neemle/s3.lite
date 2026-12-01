@@ -7,6 +7,8 @@ use crate::cmd::metacache_entries::MetadataResolutionParams;
 pub(super) struct ResolveScan {
     // selected is the index of the directory or the object the others are compared with; None if there is none.
     pub(super) selected: Option<usize>,
+    // A directory vote can update selected without changing the agreeing object replicas.
+    pub(super) agreed_object: Option<usize>,
     pub(super) dir_exists: i32,
     pub(super) objs_agree: i32,
     pub(super) objs_valid: i32,
@@ -39,6 +41,7 @@ impl ResolveScan {
         // This is to quickly identify if all agree.
         let Some(selected) = self.selected else {
             self.selected = Some(index);
+            self.agreed_object = self.selected;
             self.objs_agree = 1;
             return;
         };
@@ -47,6 +50,7 @@ impl ResolveScan {
         let (side, ok) = rest[0].matches(&mut earlier[selected], params.strict);
         if ok {
             self.selected = Some(if side == MatchSide::This { index } else { selected });
+            self.agreed_object = self.selected;
             self.objs_agree += 1;
         }
     }

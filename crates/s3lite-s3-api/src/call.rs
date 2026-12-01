@@ -28,8 +28,7 @@ pub(crate) struct Call {
     /// The ports of the node facts and the configuration snapshots (DOS-106).
     pub host: HostPorts<'static>,
     pub head: Arc<ReqHead>,
-    prepared: OnceLock<Prepared>,
-    tracked: OnceLock<Tracked>,
+    identified: OnceLock<(Prepared, Tracked)>,
 }
 
 impl Call {
@@ -43,30 +42,28 @@ impl Call {
             state,
             host: state.host_ports(),
             head,
-            prepared: OnceLock::new(),
-            tracked: OnceLock::new(),
+            identified: OnceLock::new(),
         }
     }
 
     /// The access hook (or an operation that authenticates itself) names the operation and brings the context with the
     /// caller in its request info; the API statistics start counting it.
     pub(crate) fn identify(&self, prepared: &Prepared, api: &str, bucket: &str) {
-        if self.prepared.set(prepared.clone()).is_err() {
-            return;
-        }
-        let stat_bucket = if counts_for_bucket(&self.state.buckets, bucket) { bucket.to_string() } else { String::new() };
-        crate::stats::begin(self.state, api, &stat_bucket);
-        let _ = self.tracked.set(Tracked { api: api.to_string(), stat_bucket });
+        self.identified.get_or_init(|| {
+            let stat_bucket = if counts_for_bucket(&self.state.buckets, bucket) { bucket.to_string() } else { String::new() };
+            crate::stats::begin(self.state, api, &stat_bucket);
+            (prepared.clone(), Tracked { api: api.to_string(), stat_bucket })
+        });
     }
 
     pub(crate) fn tracked(&self) -> Option<&Tracked> {
-        self.tracked.get()
+        self.identified.get().map(|(_, tracked)| tracked)
     }
 
     /// The context of the request: the one of the access hook, or, for a request that was refused before it (a bad
     /// signature, a request the guard rejected), one built from the request alone.
     pub(crate) fn context(&self) -> Ctx {
-        if let Some(prepared) = self.prepared.get() {
+        if let Some((prepared, _)) = self.identified.get() {
             return prepared.ctx.clone();
         }
         let path = self.head.url.path.trim_start_matches('/');
@@ -76,7 +73,7 @@ impl Call {
 
     /// The operation name for the records of a request.
     pub(crate) fn api(&self) -> &str {
-        self.tracked.get().map_or("Unknown", |tracked| tracked.api.as_str())
+        self.tracked().map_or("Unknown", |tracked| tracked.api.as_str())
     }
 
     /// The bucket and the object the request names (path style, or virtual-host style under one of the configured domains).

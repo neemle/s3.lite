@@ -2,17 +2,16 @@
 //! the tags (`x-amz-tagging-directive`) and the replica / replication markers.
 use http::HeaderMap;
 use crate::errors::from_code;
-use crate::write::Write;
+use crate::write::{Write, check_storage_class};
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_services::cmd::{
     extract_metadata_from_req, extract_replication_metadata_from_mime, get_request_header_or_query_value, is_directive_replace,
     is_directive_valid, monotonic_metadata_timestamp, reconcile_stored_object_tags,
 };
-use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::{bucket::replication, crypto, http as xhttp};
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_types::cmd::{META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, ObjectInfo};
-use s3lite_types::reloc::api_errors::{ERR_INVALID_METADATA_DIRECTIVE, ERR_INVALID_STORAGE_CLASS, ERR_INVALID_TAG_DIRECTIVE};
+use s3lite_types::reloc::api_errors::{ERR_INVALID_METADATA_DIRECTIVE, ERR_INVALID_TAG_DIRECTIVE};
 use s3lite_types::reloc::replication::{REPLICA_STATUS, REPLICA_TIMESTAMP, TAGGING_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3s::S3Result;
@@ -27,11 +26,7 @@ pub(crate) fn validate_request(writer: &Write) -> S3Result<()> {
     if !is_directive_valid(&xhttp::hdr::get(headers, xhttp::AMZ_TAG_DIRECTIVE)) {
         return Err(from_code(ERR_INVALID_TAG_DIRECTIVE));
     }
-    let class = xhttp::hdr::get(headers, xhttp::AMZ_STORAGE_CLASS);
-    if !class.is_empty() && !storageclass::is_valid(&class) {
-        return Err(from_code(ERR_INVALID_STORAGE_CLASS));
-    }
-    Ok(())
+    check_storage_class(&writer.head)
 }
 
 /// The storage class the request asks for (header or query), empty for none.
@@ -49,21 +44,22 @@ pub(crate) fn meta_replace(headers: &HeaderMap) -> bool {
 
 /// The destination metadata: with REPLACE the request's (plus the replica markers of a trusted replica), otherwise the
 /// source's minus its tiering state and SSE headers; the requested storage class wins either way.
-pub(crate) fn destination_metadata(writer: &Write, source: &HashMap<String, String>) -> S3Result<HashMap<String, String>> {
+pub(crate) fn destination_metadata(writer: &Write, source: &HashMap<String, String>) -> HashMap<String, String> {
     let (class, _) = get_request_header_or_query_value(&writer.head, xhttp::AMZ_STORAGE_CLASS);
-    let mut metadata = if meta_replace(&writer.head.headers) { requested(writer)? } else { inherited(source) };
+    let mut metadata = if meta_replace(&writer.head.headers) { requested(writer) } else { inherited(source) };
     if !class.is_empty() {
         metadata.insert(xhttp::AMZ_STORAGE_CLASS.to_string(), class);
     }
-    Ok(metadata)
+    metadata
 }
 
-fn requested(writer: &Write) -> S3Result<HashMap<String, String>> {
-    let mut metadata = extract_metadata_from_req(&writer.cx.ctx, &writer.head).map_err(|error| writer.fail(&error))?;
+fn requested(writer: &Write) -> HashMap<String, String> {
+    let mut metadata = crate::sure::sure(extract_metadata_from_req(&writer.cx.ctx, &writer.head));
     if writer.trust.replica {
-        extract_replication_metadata_from_mime(&writer.cx.ctx, Some(&xhttp::hdr::go_map(&writer.head.headers)), &mut metadata).map_err(|error| writer.fail(&error))?;
+        let headers = xhttp::hdr::go_map(&writer.head.headers);
+        crate::sure::sure(extract_replication_metadata_from_mime(&writer.cx.ctx, Some(&headers), &mut metadata));
     }
-    Ok(metadata)
+    metadata
 }
 
 fn inherited(source: &HashMap<String, String>) -> HashMap<String, String> {
@@ -126,3 +122,9 @@ pub(crate) fn replica_markers(metadata: &mut HashMap<String, String>) {
 pub(crate) fn stored_stamp(info: &ObjectInfo) -> String {
     info.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default()
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod storage_class_tests;

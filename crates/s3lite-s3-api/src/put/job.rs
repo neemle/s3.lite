@@ -55,7 +55,7 @@ pub(super) async fn prepare(request: &S3Request<PutObjectInput>, origin: Origin)
         let mut metadata = metadata_of(&mut w)?;
         w.allowed(policy::PUT_OBJECT_ACTION, metadata.get(xhttp::AMZ_OBJECT_TAGGING).map(String::as_str)).await?;
         w.admit(size).await?;
-        w.replica_metadata(&mut metadata)?;
+        w.replica_metadata(&mut metadata);
         let raw_ssec = is_raw_ssec_replica(&w.head.headers, w.trust.replica);
         if !raw_ssec {
             w.apply_default_encryption().await;
@@ -154,7 +154,8 @@ pub(super) async fn finish(self, oi: ObjectInfo, key: crypto::ObjectKey, sweeper
 /// Replica statistics and the tiering follow-ups: transition the new version when eligible, drop the replaced copy.
     fn after_write(&self, oi: &ObjectInfo, sweeper: ObjSweeper) {
         if self.w.trust.replica {
-            s3lite_services::cmd::current_replication_stats(&self.w.state.repl).update_replica_stat(&self.w.bucket, self.size);
+            let size = if self.raw_ssec { oi.get_actual_size().unwrap_or(self.size) } else { self.size };
+            s3lite_services::cmd::current_replication_stats(&self.w.state.repl).update_replica_stat(&self.w.bucket, size);
         }
         if !self.w.state.tiers.tier_config_mgr.empty() {
             let (state, oi) = (self.w.state, oi.clone());

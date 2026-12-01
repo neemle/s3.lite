@@ -168,3 +168,6 @@ fn insecure_ssec(call: &Call) -> Result<(), Reject> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

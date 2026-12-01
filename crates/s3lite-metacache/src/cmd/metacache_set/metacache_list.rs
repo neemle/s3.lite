@@ -59,7 +59,7 @@ pub(super) fn lists_entry(options: &ListPathOptions, entry: &mut MetaCacheEntry)
     if !options.incl_deleted && entry.is_object() && entry.is_latest_deletemarker() && !entry.is_object_dir() {
         return false;
     }
-    options.incl_deleted || !entry.is_all_free_versions()
+    !entry.is_all_free_versions()
 }
 
 // (streamState, the closure state of streamMetadataParts, moved to the root with the erasureObjects half of this file.)

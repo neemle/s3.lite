@@ -12,6 +12,10 @@ use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Duration;
 
+#[cfg(test)]
+#[path = "panics_regression_tests.rs"]
+mod regression_tests;
+
 /// A captured panic: the payload text (`&str` and `String` payloads; anything else is named).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskPanic {
@@ -82,7 +86,9 @@ where
             Err(TaskError::Panicked(panic)) => seen.push(panic),
             Err(TaskError::Cancelled) => break,
         }
-        tokio::time::sleep(backoff).await;
+        if attempt < max_restarts {
+            tokio::time::sleep(backoff).await;
+        }
     }
     seen
 }

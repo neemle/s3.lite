@@ -82,3 +82,6 @@ pub(crate) async fn delete_bucket_tagging(
     replicate(&context, bucket, None, updated_at).await;
     Ok(S3Response::new(DeleteBucketTaggingOutput::default()))
 }
+
+#[cfg(test)]
+mod tests;

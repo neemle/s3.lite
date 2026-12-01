@@ -1,7 +1,7 @@
 use super::*;
 
 /// A frame as the engine writes it (CRCs are not read by the decoder).
-fn frame(headers: &[(&str, &str)], payload: &[u8]) -> Vec<u8> {
+pub(crate) fn frame(headers: &[(&str, &str)], payload: &[u8]) -> Vec<u8> {
     let mut block = Vec::new();
     for (name, value) in headers {
         block.push(name.len() as u8);
@@ -27,6 +27,18 @@ fn records_split_across_writes() {
     assert!(decoder.push(&bytes[..10]).is_empty());
     let events = decoder.push(&bytes[10..]);
     assert!(matches!(events.as_slice(), [Ok(SelectObjectContentEvent::Records(records))] if records.payload.as_deref() == Some(&b"a,b\n"[..])));
+}
+
+#[test]
+fn a_declared_frame_shorter_than_its_prelude_and_trailer_is_not_consumed() {
+    for total in [0u32, 4, 15] {
+        let mut bytes = [0; PRELUDE + TRAILER];
+        bytes[..4].copy_from_slice(&total.to_be_bytes());
+        let mut decoder = FrameDecoder::default();
+
+        assert!(decoder.push(&bytes).is_empty(), "declared length {total}");
+        assert_eq!(decoder.pending, bytes);
+    }
 }
 
 #[test]

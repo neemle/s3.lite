@@ -1,4 +1,0 @@
-use crate::cmd::*;
-use futures::future::BoxFuture;
-
-pub(super) type Answer = Box<dyn FnMut(Vec<MetaCacheEntry>) -> BoxFuture<'static, anyhow::Result<Option<MetaCacheEntry>>> + Send>;

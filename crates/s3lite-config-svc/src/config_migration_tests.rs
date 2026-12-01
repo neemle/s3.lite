@@ -7,6 +7,7 @@ use crate::{
 };
 use s3lite_auth::auth::Credentials;
 use s3lite_ctx::Ctx;
+use s3lite_idp::internal::config::identity::ldap as xldap;
 use s3lite_types::cmd::StorageError;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -129,6 +130,95 @@ async fn backend_legacy_config_normalizes_null_fields_before_migrating() {
     let migrated = read_config_without_migrate_with(&state, &ctx, &store).await.unwrap();
     let site = config::lookup_site(migrated.kv(config::SITE_SUB_SYS, config::DEFAULT), migrated.kv(config::REGION_SUB_SYS, config::DEFAULT)).unwrap();
     assert_eq!(site.region(), "eu-test-4");
+}
+
+#[tokio::test]
+async fn v33_ldap_migration_keeps_the_service_account_and_validates_offline() {
+    use crate::config_environment_tests::{CHILD_CASE, isolated_test};
+
+    const BIND_PASSWORD: &str = "fixture-ldap-migration-password";
+    if std::env::var_os(CHILD_CASE).is_none() {
+        let name = "config_migration_tests::v33_ldap_migration_keeps_the_service_account_and_validates_offline";
+        let output = isolated_test(name, "v33-ldap-migration").output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stdout.contains(BIND_PASSWORD) && !stderr.contains(BIND_PASSWORD), "migration logged the bind password");
+        assert!(output.status.success(), "{stdout}\n{stderr}");
+        assert!(stdout.contains("1 passed"));
+        return;
+    }
+
+    let legacy = serde_json::json!({
+        "version": "33",
+        "ldapserverconfig": {
+            "enabled": true,
+            "serverAddr": "directory.example.org:636",
+            "lookupBindDN": "cn=bind,dc=example,dc=org",
+            "lookupBindPassword": BIND_PASSWORD,
+            "userDNSearchBaseDN": "ou=people,dc=example,dc=org",
+            "userDNSearchFilter": "(uid=%s)",
+            "groupSearchBaseDN": "ou=groups,dc=example,dc=org",
+            "groupSearchFilter": "(member=%d)"
+        }
+    });
+    let state = AppState::new();
+    let _directory = ConfigDirectory::new(&state);
+    let store = ConfigObjects::default();
+    store.insert(&config_key(), serde_json::to_vec(&legacy).unwrap(), UNIX_EPOCH);
+    let current = read_config_without_migrate_with(&state, &Ctx::background(), &store).await.unwrap();
+    let saved = current.kv(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT);
+    let mut ldap = xldap::Config::default().ldap;
+    ldap.enabled = xldap::enabled(saved);
+    ldap.server_addr = saved.get_value("server_addr");
+    ldap.lookup_bind_dn = saved.get_value("lookup_bind_dn");
+    ldap.lookup_bind_password = saved.get_value("lookup_bind_password");
+    ldap.user_dn_search_base_dist_name = saved.get_value("user_dn_search_base_dn");
+    ldap.user_dn_search_filter = saved.get_value("user_dn_search_filter");
+    ldap.group_search_base_dist_name = saved.get_value("group_search_base_dn");
+    ldap.group_search_filter = saved.get_value("group_search_filter");
+
+    assert!(ldap.enabled);
+    assert_eq!(ldap.lookup_bind_dn, "cn=bind,dc=example,dc=org");
+    assert!(ldap.lookup_bind_password == BIND_PASSWORD, "the LDAP bind password was not preserved");
+    assert_eq!(ldap.user_dn_search_base_dist_name, "ou=people,dc=example,dc=org");
+    assert_eq!(ldap.user_dn_search_filter, "(uid=%s)");
+    assert!(!format!("{current:#?}").contains(BIND_PASSWORD), "config Debug exposed the bind password");
+    assert!(!format!("{saved:?}").contains(BIND_PASSWORD), "LDAP settings Debug exposed the bind password");
+
+    let validation = ldap.validate_offline();
+    assert!(!format!("{validation:?} {validation}").contains(BIND_PASSWORD));
+    assert!(validation.is_ok(), "expected the migrated settings to validate");
+    ldap.user_dn_search_filter = "(uid=literal)".into();
+    let error = ldap.validate_offline();
+    assert!(!error.is_ok());
+    assert!(!format!("{error:?} {error}").contains(BIND_PASSWORD));
+}
+
+#[test]
+fn v33_ldap_without_a_service_account_or_user_search_keeps_its_previous_settings() {
+    let directory = serde_json::json!({
+        "enabled": true,
+        "serverAddr": "directory.example.org:636",
+        "groupSearchBaseDN": "ou=groups,dc=example,dc=org",
+        "groupSearchFilter": "(member=%d)"
+    });
+    let mut old: ServerConfigV33 = serde_json::from_value(serde_json::json!({
+        "version": "33",
+        "ldapserverconfig": directory,
+    })).unwrap();
+    let current = crate::migrate_to_current_config(&old).unwrap();
+    let fields: Vec<_> = current.kv(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT).iter()
+        .map(|pair| (pair.key.as_str(), pair.value.as_str()))
+        .collect();
+    assert_eq!(fields, [
+        ("server_addr", "directory.example.org:636"),
+        ("group_search_filter", "(member=%d)"),
+        ("group_search_base_dn", "ou=groups,dc=example,dc=org"),
+    ]);
+
+    old.ldap_server_config.enabled = false;
+    let disabled = crate::migrate_to_current_config(&old).unwrap();
+    assert!(!xldap::enabled(disabled.kv(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT)));
 }
 
 #[test]

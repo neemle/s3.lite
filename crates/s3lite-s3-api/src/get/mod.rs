@@ -5,6 +5,9 @@
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod proxy_tests;
+
 mod gate;
 mod open_proxy;
 mod closing;

@@ -24,12 +24,14 @@ use s3lite_services::internal::hash::sha256;
 use s3lite_services::internal::{crypto, etag as etagpkg, hash, http as xhttp};
 use s3lite_services::sio;
 use s3lite_types::cmd::{MultipartInfo, ObjectInfo, PartInfo};
-use s3lite_types::reloc::api_errors::{ERR_INVALID_DIGEST, ERR_INVALID_MAX_PARTS, ERR_INVALID_PART, ERR_SSE_MULTIPART_ENCRYPTED};
+use s3lite_types::reloc::api_errors::{ERR_ENTITY_TOO_LARGE, ERR_INVALID_DIGEST, ERR_INVALID_MAX_PARTS, ERR_INVALID_PART, ERR_SSE_MULTIPART_ENCRYPTED};
 use s3lite_types::reloc::readers::new_put_obj_reader;
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use s3s::dto::{UploadPartInput, UploadPartOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
+
+pub(crate) const MAX_PART_SIZE: i64 = 5 * (1 << 30);
 
 pub(crate) async fn upload_part(mut request: S3Request<UploadPartInput>) -> S3Result<S3Response<UploadPartOutput>> {
     let mut job = PartJob::prepare(&request).await?;
@@ -63,6 +65,10 @@ impl PartJob {
         w.enforce_quota(size).await?;
         let (options, info) = multipart_info(&w, &i.upload_id).await?;
         w.evaluate_trust().await?;
+        // Peers can send framed ciphertext, so the public plaintext limit does not bound their request body.
+        if size > MAX_PART_SIZE && !w.trust.trusted {
+            return Err(from_code(ERR_ENTITY_TOO_LARGE));
+        }
         w.trust.replica = w.trust.trusted && stored_replica(&info);
         w.apply_trust();
         let trailers = trailer_slot();
@@ -92,7 +98,14 @@ impl PartJob {
 
     fn compress(&mut self, input: Input) -> S3Result<(Input, Compression)> {
         let w = &self.w;
-        let plain = crate::chain::hash_reader(&w.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() });
+        let options = hash::Options {
+            size: input.size,
+            md5_hex: input.md5,
+            sha256_hex: input.sha256,
+            actual_size: input.actual,
+            ..Default::default()
+        };
+        let plain = hash::new_reader(&w.cx.ctx, input.reader, options).map_err(|error| w.fail(&error))?;
         plain.add_checksum(&w.head.headers, Some(self.trailers.clone()), false).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
         self.prepare_checksum(&plain)?;
         let plain = Arc::new(plain);
@@ -109,17 +122,17 @@ impl PartJob {
     async fn encrypt(&mut self, pipe: &mut Pipeline) -> S3Result<crypto::ObjectKey> {
         let mut key = crypto::ObjectKey::default();
         let metadata = self.info.user_defined.clone();
+        let customer_encrypted = crypto::SSEC.is_encrypted(&metadata);
+        let raw_replica = self.w.trust.replica && customer_encrypted;
+        check_customer_key(&self.w, customer_encrypted, raw_replica)?;
         if !crypto::is_encrypted(&metadata).1 {
             return Ok(key);
         }
-        if !crypto::SSEC.is_requested(&self.w.head.headers) && crypto::SSEC.is_encrypted(&metadata) && !self.w.trust.replica {
-            return Err(from_code(ERR_SSE_MULTIPART_ENCRYPTED));
-        }
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
         self.opts = put_opts_from_req(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(metadata.clone())).await.map_err(|error| self.w.fail(&error))?;
-        if !self.w.trust.replica || !crypto::SSEC.is_encrypted(&metadata) {
+        if !raw_replica {
             key = self.object_key(&metadata).await?;
-            self.wrap_encryptor(pipe, &key)?;
+            self.wrap_encryptor(pipe, &key);
             seal_index(self, &key);
         }
         Ok(key)
@@ -129,7 +142,7 @@ impl PartJob {
         object_key(&self.w, metadata).await
     }
 
-    fn wrap_encryptor(&mut self, pipe: &mut Pipeline, key: &crypto::ObjectKey) -> S3Result<()> {
+    fn wrap_encryptor(&mut self, pipe: &mut Pipeline, key: &crypto::ObjectKey) {
         let part_key = key.derive_part_key(self.part_id as u32);
         let plain: Box<dyn std::io::Read + Send> = if pipe.size > ENCRYPT_BUFFER_THRESHOLD {
             Box::new(std::io::BufReader::with_capacity(ENCRYPT_BUFFER_SIZE as usize, ArcHashRead(pipe.hash.clone())))
@@ -142,11 +155,11 @@ impl PartJob {
         let sealed = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
         let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
         let encrypted = crate::chain::hash_reader(&self.w.cx.ctx, stream, hash::Options { size: sealed, actual_size: pipe.actual, ..Default::default() });
-        encrypted.add_checksum(&self.w.head.headers, Some(self.trailers.clone()), true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
+        // The plaintext reader has already validated the same checksum headers.
+        sure(encrypted.add_checksum(&self.w.head.headers, Some(self.trailers.clone()), true));
         pipe.hash = Arc::new(encrypted);
         sure(pipe.preader.with_encryption(pipe.hash.clone(), key));
         self.opts.encrypt_fn = Some(metadata_encrypter(key.clone()));
-        Ok(())
     }
 
     async fn store(&mut self, pipe: Pipeline) -> S3Result<PartInfo> {
@@ -174,6 +187,15 @@ impl PartJob {
         put_enc::echo(&self.w, &mut oi, key, out);
         oi.e_tag
     }
+}
+
+/// Parts use the encryption mode selected when the multipart upload began.
+pub(crate) fn check_customer_key(writer: &Write, customer_encrypted: bool, raw_replica: bool) -> S3Result<()> {
+    let supplied = crypto::SSEC.is_requested(&writer.head.headers);
+    if supplied != customer_encrypted && !raw_replica {
+        return Err(from_code(ERR_SSE_MULTIPART_ENCRYPTED));
+    }
+    Ok(())
 }
 
 /// Content-MD5 is validated before the body is read; returns the declared MD5 (hex).
@@ -234,3 +256,12 @@ pub(crate) async fn object_key(writer: &Write, metadata: &std::collections::Hash
     key.0[..n].copy_from_slice(&raw[..n]);
     Ok(key)
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod customer_key_tests;
+
+#[cfg(test)]
+mod size_tests;

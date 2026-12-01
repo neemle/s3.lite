@@ -14,6 +14,9 @@ use s3s::dto::{DeleteObjectsOutput, DeletedObject as Entry};
 use s3s::S3Response;
 use std::sync::PoisonError;
 
+#[cfg(test)]
+mod marker_tests;
+
 /// The reply, then the follow-ups of the deletes that went through.
 pub(crate) async fn answer(batch: &Batch) -> S3Response<DeleteObjectsOutput> {
     let (deleted, errors, events) = entries(batch);
@@ -35,12 +38,12 @@ fn entries(batch: &Batch) -> (Vec<Entry>, Vec<s3s::dto::Error>, Vec<DeletedObjec
         let directory = is_dir_object(&asked.object_name);
         match slot {
             Slot::Failed(err) => errors.push(restored(err.clone(), directory, &asked.version_id)),
-            Slot::Done(done) => {
+            Slot::Done { deleted: done, removed_marker_version } => {
                 let mut done = done.clone();
                 if directory {
                     done.version_id = asked.version_id.clone();
                 }
-                deleted.push(entry(&done));
+                deleted.push(entry(&done, removed_marker_version.as_deref()));
                 if !batch.duplicates.contains_key(&index) {
                     events.push(done);
                 }
@@ -57,10 +60,10 @@ fn restored(mut err: s3s::dto::Error, directory: bool, version: &str) -> s3s::dt
     err
 }
 
-fn entry(done: &DeletedObject) -> Entry {
+fn entry(done: &DeletedObject, removed_marker_version: Option<&str>) -> Entry {
     Entry {
-        delete_marker: done.delete_marker.then_some(true),
-        delete_marker_version_id: non_empty(&done.delete_marker_version_id),
+        delete_marker: (done.delete_marker || removed_marker_version.is_some()).then_some(true),
+        delete_marker_version_id: removed_marker_version.map(str::to_owned).or_else(|| non_empty(&done.delete_marker_version_id)),
         key: non_empty(&done.object_name),
         version_id: non_empty(&done.version_id),
     }
@@ -79,22 +82,27 @@ async fn follow_up(batch: &Batch, events: &[DeletedObject]) {
 
 /// A delete (marker) or version purge that the replication rules selected is queued for the targets.
 fn schedule(batch: &Batch, done: &DeletedObject) {
+    if let Some(info) = replication_delete(&batch.bucket, done) {
+        schedule_replication_delete(&batch.cx.state.repl, &batch.cx.ctx, info, batch.cx.objects.clone());
+    }
+}
+
+fn replication_delete(bucket: &str, done: &DeletedObject) -> Option<DeletedObjectReplicationInfo> {
     let pending = done.delete_marker_replication_status() == *replication::PENDING
         || done.version_purge_status() == *replication::VERSION_PURGE_PENDING;
     if !pending {
-        return;
+        return None;
     }
     let mut done = done.clone();
     if is_dir_object(&done.object_name) && done.version_id.is_empty() {
         done.version_id = NULL_VERSION_ID.to_string(); // re-add the null id
     }
-    let info = DeletedObjectReplicationInfo {
+    Some(DeletedObjectReplicationInfo {
         deleted_object: done,
-        bucket: batch.bucket.clone(),
+        bucket: bucket.to_string(),
         event_type: REPLICATE_INCOMING_DELETE.to_string(),
         ..Default::default()
-    };
-    schedule_replication_delete(&batch.cx.state.repl, &batch.cx.ctx, info, batch.cx.objects.clone());
+    })
 }
 
 /// ObjectRemoved:Delete, or ObjectRemoved:DeleteMarkerCreated (with the version of the marker).

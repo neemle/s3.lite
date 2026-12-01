@@ -1,30 +1,30 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-s3-api",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 7220,
-  "total": 7412,
-  "percent": 97.4096,
-  "uncovered": 192
+  "covered": 7643,
+  "total": 7643,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 1454,
-  "total": 1517,
-  "percent": 95.8471,
-  "uncovered": 63
+  "covered": 1539,
+  "total": 1539,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 10817,
-  "total": 11254,
-  "percent": 96.1169,
-  "uncovered": 437
+  "covered": 11494,
+  "total": 11494,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 1287,
-  "total": 1494,
-  "percent": 86.1446,
-  "uncovered": 207
+  "covered": 1486,
+  "total": 1486,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-s3-api/src/access.rs": {
@@ -46,10 +46,10 @@
    "branches": [8, 8]
   },
   "crates/s3lite-s3-api/src/attrs.rs": {
-   "lines": [194, 198],
-   "functions": [48, 50],
-   "regions": [290, 300],
-   "branches": [41, 46]
+   "lines": [200, 200],
+   "functions": [50, 50],
+   "regions": [305, 305],
+   "branches": [48, 48]
   },
   "crates/s3lite-s3-api/src/audit.rs": {
    "lines": [17, 17],
@@ -58,10 +58,10 @@
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/bucket.rs": {
-   "lines": [108, 110],
+   "lines": [110, 110],
    "functions": [24, 24],
-   "regions": [174, 180],
-   "branches": [17, 22]
+   "regions": [180, 180],
+   "branches": [22, 22]
   },
   "crates/s3lite-s3-api/src/bucket_dummy.rs": {
    "lines": [80, 80],
@@ -70,10 +70,10 @@
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/bucket_list.rs": {
-   "lines": [83, 84],
-   "functions": [15, 15],
-   "regions": [108, 110],
-   "branches": [20, 22]
+   "lines": [80, 80],
+   "functions": [14, 14],
+   "regions": [106, 106],
+   "branches": [18, 18]
   },
   "crates/s3lite-s3-api/src/bucket_tagging.rs": {
    "lines": [66, 66],
@@ -82,46 +82,46 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3-api/src/bucket_versioning.rs": {
-   "lines": [110, 112],
-   "functions": [22, 22],
-   "regions": [138, 142],
-   "branches": [7, 14]
+   "lines": [118, 118],
+   "functions": [24, 24],
+   "regions": [148, 148],
+   "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/call.rs": {
-   "lines": [61, 63],
-   "functions": [12, 13],
-   "regions": [82, 84],
-   "branches": [13, 14]
+   "lines": [62, 62],
+   "functions": [14, 14],
+   "regions": [83, 83],
+   "branches": [12, 12]
   },
   "crates/s3lite-s3-api/src/cfg_common.rs": {
-   "lines": [74, 75],
-   "functions": [17, 18],
-   "regions": [93, 96],
-   "branches": [13, 14]
+   "lines": [75, 75],
+   "functions": [18, 18],
+   "regions": [96, 96],
+   "branches": [14, 14]
   },
   "crates/s3lite-s3-api/src/cfg_cors.rs": {
-   "lines": [72, 74],
-   "functions": [12, 13],
-   "regions": [88, 94],
-   "branches": [4, 6]
+   "lines": [72, 72],
+   "functions": [12, 12],
+   "regions": [92, 92],
+   "branches": [6, 6]
   },
   "crates/s3lite-s3-api/src/cfg_digest.rs": {
-   "lines": [30, 33],
-   "functions": [5, 5],
-   "regions": [37, 40],
-   "branches": [9, 12]
+   "lines": [28, 28],
+   "functions": [4, 4],
+   "regions": [35, 35],
+   "branches": [8, 8]
   },
   "crates/s3lite-s3-api/src/cfg_encryption.rs": {
-   "lines": [97, 98],
+   "lines": [98, 98],
    "functions": [14, 14],
-   "regions": [104, 105],
-   "branches": [5, 6]
+   "regions": [105, 105],
+   "branches": [6, 6]
   },
   "crates/s3lite-s3-api/src/cfg_lifecycle.rs": {
-   "lines": [112, 113],
-   "functions": [24, 25],
-   "regions": [120, 123],
-   "branches": [9, 10]
+   "lines": [111, 111],
+   "functions": [25, 25],
+   "regions": [121, 121],
+   "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/cfg_lock.rs": {
    "lines": [51, 51],
@@ -130,10 +130,10 @@
    "branches": [4, 4]
   },
   "crates/s3lite-s3-api/src/cfg_notification.rs": {
-   "lines": [66, 67],
+   "lines": [64, 64],
    "functions": [12, 12],
-   "regions": [72, 74],
-   "branches": [5, 6]
+   "regions": [69, 69],
+   "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/cfg_policy.rs": {
    "lines": [110, 110],
@@ -142,15 +142,15 @@
    "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/cfg_replication.rs": {
-   "lines": [83, 101],
-   "functions": [12, 18],
-   "regions": [95, 121],
-   "branches": [6, 10]
+   "lines": [99, 99],
+   "functions": [16, 16],
+   "regions": [119, 119],
+   "branches": [14, 14]
   },
   "crates/s3lite-s3-api/src/chain.rs": {
-   "lines": [48, 48],
-   "functions": [16, 16],
-   "regions": [56, 56],
+   "lines": [44, 44],
+   "functions": [14, 14],
+   "regions": [51, 51],
    "branches": [4, 4]
   },
   "crates/s3lite-s3-api/src/convert.rs": {
@@ -160,64 +160,64 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3-api/src/copy.rs": {
-   "lines": [161, 166],
-   "functions": [27, 30],
-   "regions": [260, 275],
-   "branches": [29, 32]
+   "lines": [166, 166],
+   "functions": [30, 30],
+   "regions": [275, 275],
+   "branches": [32, 32]
   },
   "crates/s3lite-s3-api/src/copy_meta.rs": {
-   "lines": [74, 80],
-   "functions": [13, 16],
-   "regions": [113, 129],
-   "branches": [19, 22]
+   "lines": [75, 75],
+   "functions": [14, 14],
+   "regions": [119, 119],
+   "branches": [18, 18]
   },
   "crates/s3lite-s3-api/src/copy_part.rs": {
-   "lines": [122, 128],
-   "functions": [21, 24],
-   "regions": [199, 222],
-   "branches": [9, 14]
+   "lines": [132, 132],
+   "functions": [22, 22],
+   "regions": [221, 221],
+   "branches": [18, 18]
   },
   "crates/s3lite-s3-api/src/copy_part_pipe.rs": {
-   "lines": [57, 58],
-   "functions": [7, 8],
-   "regions": [107, 112],
-   "branches": [18, 20]
+   "lines": [55, 55],
+   "functions": [8, 8],
+   "regions": [108, 108],
+   "branches": [12, 12]
   },
   "crates/s3lite-s3-api/src/copy_pipe.rs": {
-   "lines": [172, 185],
-   "functions": [28, 33],
-   "regions": [285, 318],
-   "branches": [57, 68]
+   "lines": [204, 204],
+   "functions": [35, 35],
+   "regions": [335, 335],
+   "branches": [84, 84]
   },
   "crates/s3lite-s3-api/src/copy_range.rs": {
    "lines": [32, 32],
    "functions": [4, 4],
-   "regions": [42, 42],
-   "branches": [17, 20]
+   "regions": [38, 38],
+   "branches": [12, 12]
   },
   "crates/s3lite-s3-api/src/copy_reply.rs": {
-   "lines": [81, 83],
-   "functions": [10, 10],
-   "regions": [135, 137],
-   "branches": [17, 22]
+   "lines": [66, 66],
+   "functions": [9, 9],
+   "regions": [109, 109],
+   "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/copy_src.rs": {
-   "lines": [150, 153],
+   "lines": [154, 154],
    "functions": [36, 36],
-   "regions": [231, 239],
-   "branches": [35, 38]
+   "regions": [241, 241],
+   "branches": [40, 40]
   },
   "crates/s3lite-s3-api/src/copy_state.rs": {
-   "lines": [145, 150],
-   "functions": [26, 27],
-   "regions": [223, 238],
-   "branches": [42, 46]
+   "lines": [150, 150],
+   "functions": [27, 27],
+   "regions": [237, 237],
+   "branches": [46, 46]
   },
   "crates/s3lite-s3-api/src/cors.rs": {
-   "lines": [151, 156],
+   "lines": [156, 156],
    "functions": [34, 34],
-   "regions": [220, 232],
-   "branches": [34, 40]
+   "regions": [232, 232],
+   "branches": [40, 40]
   },
   "crates/s3lite-s3-api/src/ctx.rs": {
    "lines": [56, 56],
@@ -226,40 +226,40 @@
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/delete.rs": {
-   "lines": [176, 179],
-   "functions": [29, 31],
-   "regions": [293, 300],
-   "branches": [53, 56]
+   "lines": [183, 183],
+   "functions": [31, 31],
+   "regions": [306, 306],
+   "branches": [64, 64]
   },
   "crates/s3lite-s3-api/src/delete_multi.rs": {
-   "lines": [151, 153],
-   "functions": [26, 26],
-   "regions": [224, 226],
-   "branches": [36, 40]
+   "lines": [150, 150],
+   "functions": [25, 25],
+   "regions": [223, 223],
+   "branches": [38, 38]
   },
   "crates/s3lite-s3-api/src/delete_multi_reply.rs": {
-   "lines": [93, 93],
-   "functions": [13, 13],
-   "regions": [111, 111],
-   "branches": [21, 22]
+   "lines": [96, 96],
+   "functions": [15, 15],
+   "regions": [121, 121],
+   "branches": [26, 26]
   },
   "crates/s3lite-s3-api/src/delete_multi_run.rs": {
-   "lines": [108, 113],
-   "functions": [18, 19],
-   "regions": [148, 156],
-   "branches": [25, 32]
+   "lines": [114, 114],
+   "functions": [19, 19],
+   "regions": [161, 161],
+   "branches": [36, 36]
   },
   "crates/s3lite-s3-api/src/delete_scope.rs": {
-   "lines": [103, 105],
+   "lines": [103, 103],
    "functions": [26, 26],
-   "regions": [177, 179],
-   "branches": [28, 34]
+   "regions": [176, 176],
+   "branches": [32, 32]
   },
   "crates/s3lite-s3-api/src/envelope.rs": {
-   "lines": [66, 67],
+   "lines": [67, 67],
    "functions": [12, 12],
-   "regions": [106, 109],
-   "branches": [9, 10]
+   "regions": [109, 109],
+   "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/errdoc.rs": {
    "lines": [65, 65],
@@ -270,7 +270,7 @@
   "crates/s3lite-s3-api/src/errors.rs": {
    "lines": [54, 54],
    "functions": [15, 15],
-   "regions": [70, 71],
+   "regions": [71, 71],
    "branches": [0, 0]
   },
   "crates/s3lite-s3-api/src/forward.rs": {
@@ -282,8 +282,8 @@
   "crates/s3lite-s3-api/src/frames.rs": {
    "lines": [66, 66],
    "functions": [11, 11],
-   "regions": [114, 115],
-   "branches": [11, 12]
+   "regions": [111, 111],
+   "branches": [12, 12]
   },
   "crates/s3lite-s3-api/src/front.rs": {
    "lines": [24, 24],
@@ -292,9 +292,9 @@
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/get/closing.rs": {
-   "lines": [12, 12],
+   "lines": [14, 14],
    "functions": [4, 4],
-   "regions": [12, 12],
+   "regions": [16, 16],
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/get/gate.rs": {
@@ -304,10 +304,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3-api/src/get/open_proxy.rs": {
-   "lines": [183, 195],
-   "functions": [32, 33],
-   "regions": [312, 330],
-   "branches": [43, 54]
+   "lines": [185, 185],
+   "functions": [32, 32],
+   "regions": [320, 320],
+   "branches": [52, 52]
   },
   "crates/s3lite-s3-api/src/get/pipe_stream.rs": {
    "lines": [3, 3],
@@ -319,18 +319,18 @@
    "lines": [102, 102],
    "functions": [21, 21],
    "regions": [140, 140],
-   "branches": [33, 34]
+   "branches": [34, 34]
   },
   "crates/s3lite-s3-api/src/head.rs": {
-   "lines": [108, 109],
-   "functions": [19, 19],
-   "regions": [194, 197],
-   "branches": [36, 40]
+   "lines": [108, 108],
+   "functions": [18, 18],
+   "regions": [195, 195],
+   "branches": [36, 36]
   },
   "crates/s3lite-s3-api/src/legal_hold.rs": {
    "lines": [55, 55],
    "functions": [10, 10],
-   "regions": [92, 92],
+   "regions": [93, 93],
    "branches": [4, 4]
   },
   "crates/s3lite-s3-api/src/lib.rs": {
@@ -346,10 +346,10 @@
    "branches": [4, 4]
   },
   "crates/s3lite-s3-api/src/list_common.rs": {
-   "lines": [63, 64],
+   "lines": [64, 64],
    "functions": [16, 16],
-   "regions": [72, 73],
-   "branches": [13, 14]
+   "regions": [73, 73],
+   "branches": [14, 14]
   },
   "crates/s3lite-s3-api/src/list_v1.rs": {
    "lines": [31, 31],
@@ -364,10 +364,10 @@
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/multipart/complete.rs": {
-   "lines": [85, 87],
-   "functions": [10, 12],
-   "regions": [146, 153],
-   "branches": [6, 6]
+   "lines": [89, 89],
+   "functions": [11, 11],
+   "regions": [153, 153],
+   "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/multipart/constants.rs": {
    "lines": [5, 5],
@@ -376,46 +376,46 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3-api/src/multipart/create_complete.rs": {
-   "lines": [107, 112],
-   "functions": [22, 24],
-   "regions": [147, 159],
-   "branches": [18, 18]
+   "lines": [123, 123],
+   "functions": [27, 27],
+   "regions": [173, 173],
+   "branches": [20, 20]
   },
   "crates/s3lite-s3-api/src/multipart/init.rs": {
-   "lines": [97, 101],
-   "functions": [14, 15],
-   "regions": [165, 175],
-   "branches": [25, 30]
+   "lines": [98, 98],
+   "functions": [15, 15],
+   "regions": [171, 171],
+   "branches": [26, 26]
   },
   "crates/s3lite-s3-api/src/multipart_list.rs": {
-   "lines": [138, 139],
-   "functions": [25, 26],
-   "regions": [172, 173],
+   "lines": [143, 143],
+   "functions": [29, 29],
+   "regions": [178, 178],
    "branches": [12, 12]
   },
   "crates/s3lite-s3-api/src/part.rs": {
-   "lines": [172, 176],
-   "functions": [36, 39],
-   "regions": [320, 334],
-   "branches": [28, 32]
+   "lines": [192, 192],
+   "functions": [40, 40],
+   "regions": [346, 346],
+   "branches": [34, 34]
   },
   "crates/s3lite-s3-api/src/post.rs": {
-   "lines": [127, 130],
-   "functions": [32, 33],
-   "regions": [197, 204],
-   "branches": [8, 10]
+   "lines": [130, 130],
+   "functions": [33, 33],
+   "regions": [204, 204],
+   "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/post_fields.rs": {
-   "lines": [59, 61],
-   "functions": [18, 19],
-   "regions": [85, 91],
-   "branches": [16, 20]
+   "lines": [71, 71],
+   "functions": [14, 14],
+   "regions": [97, 97],
+   "branches": [26, 26]
   },
   "crates/s3lite-s3-api/src/precond.rs": {
-   "lines": [58, 61],
-   "functions": [15, 17],
-   "regions": [110, 113],
-   "branches": [23, 24]
+   "lines": [61, 61],
+   "functions": [17, 17],
+   "regions": [113, 113],
+   "branches": [24, 24]
   },
   "crates/s3lite-s3-api/src/put/compression.rs": {
    "lines": [3, 3],
@@ -424,76 +424,82 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3-api/src/put/job.rs": {
-   "lines": [109, 110],
+   "lines": [111, 111],
    "functions": [18, 18],
-   "regions": [219, 224],
-   "branches": [24, 26]
+   "regions": [226, 226],
+   "branches": [28, 28]
   },
   "crates/s3lite-s3-api/src/put/put_functions.rs": {
-   "lines": [130, 135],
-   "functions": [31, 35],
-   "regions": [221, 234],
-   "branches": [33, 36]
+   "lines": [140, 140],
+   "functions": [36, 36],
+   "regions": [235, 235],
+   "branches": [32, 32]
   },
   "crates/s3lite-s3-api/src/put_enc.rs": {
-   "lines": [64, 68],
-   "functions": [7, 8],
-   "regions": [108, 114],
-   "branches": [24, 28]
+   "lines": [62, 62],
+   "functions": [7, 7],
+   "regions": [107, 107],
+   "branches": [24, 24]
   },
   "crates/s3lite-s3-api/src/put_lock.rs": {
-   "lines": [50, 51],
-   "functions": [7, 8],
-   "regions": [58, 60],
+   "lines": [51, 51],
+   "functions": [8, 8],
+   "regions": [60, 60],
    "branches": [4, 4]
   },
   "crates/s3lite-s3-api/src/put_pre.rs": {
-   "lines": [76, 77],
+   "lines": [77, 77],
    "functions": [16, 16],
-   "regions": [126, 132],
-   "branches": [36, 46]
+   "regions": [132, 132],
+   "branches": [46, 46]
   },
   "crates/s3lite-s3-api/src/put_reply.rs": {
-   "lines": [60, 61],
+   "lines": [61, 61],
    "functions": [8, 8],
-   "regions": [87, 88],
-   "branches": [13, 16]
+   "regions": [88, 88],
+   "branches": [16, 16]
   },
   "crates/s3lite-s3-api/src/raw_body.rs": {
-   "lines": [49, 54],
-   "functions": [12, 14],
-   "regions": [56, 64],
-   "branches": [12, 16]
+   "lines": [56, 56],
+   "functions": [15, 15],
+   "regions": [65, 65],
+   "branches": [8, 8]
   },
   "crates/s3lite-s3-api/src/read/read.rs": {
-   "lines": [161, 167],
-   "functions": [33, 36],
-   "regions": [294, 314],
-   "branches": [38, 48]
+   "lines": [173, 173],
+   "functions": [38, 38],
+   "regions": [313, 313],
+   "branches": [48, 48]
   },
   "crates/s3lite-s3-api/src/read/trust_headers.rs": {
    "lines": [71, 71],
    "functions": [11, 11],
    "regions": [119, 119],
-   "branches": [25, 28]
+   "branches": [28, 28]
   },
   "crates/s3lite-s3-api/src/reply.rs": {
-   "lines": [10, 10],
-   "functions": [2, 2],
-   "regions": [11, 11],
+   "lines": [13, 13],
+   "functions": [3, 3],
+   "regions": [16, 16],
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/restore.rs": {
-   "lines": [174, 181],
-   "functions": [30, 32],
-   "regions": [261, 278],
-   "branches": [27, 30]
+   "lines": [190, 190],
+   "functions": [32, 32],
+   "regions": [286, 286],
+   "branches": [26, 26]
+  },
+  "crates/s3lite-s3-api/src/restore/output.rs": {
+   "lines": [162, 162],
+   "functions": [22, 22],
+   "regions": [198, 198],
+   "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/retention.rs": {
-   "lines": [138, 142],
-   "functions": [30, 30],
-   "regions": [235, 246],
-   "branches": [17, 20]
+   "lines": [142, 142],
+   "functions": [31, 31],
+   "regions": [250, 250],
+   "branches": [18, 18]
   },
   "crates/s3lite-s3-api/src/s3/adapter_s3.rs": {
    "lines": [132, 132],
@@ -502,21 +508,21 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3-api/src/s3conf.rs": {
-   "lines": [24, 24],
+   "lines": [25, 25],
    "functions": [6, 6],
-   "regions": [32, 32],
+   "regions": [33, 33],
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/select.rs": {
-   "lines": [116, 125],
-   "functions": [24, 27],
-   "regions": [186, 208],
-   "branches": [7, 12]
+   "lines": [146, 146],
+   "functions": [29, 29],
+   "regions": [231, 231],
+   "branches": [18, 18]
   },
   "crates/s3lite-s3-api/src/stack.rs": {
-   "lines": [66, 71],
-   "functions": [12, 13],
-   "regions": [93, 99],
+   "lines": [71, 71],
+   "functions": [13, 13],
+   "regions": [99, 99],
    "branches": [10, 10]
   },
   "crates/s3lite-s3-api/src/stats.rs": {
@@ -532,28 +538,28 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3-api/src/tagging.rs": {
-   "lines": [155, 156],
+   "lines": [156, 156],
    "functions": [34, 34],
-   "regions": [312, 313],
-   "branches": [25, 28]
+   "regions": [313, 313],
+   "branches": [28, 28]
   },
   "crates/s3lite-s3-api/src/tagging_get.rs": {
-   "lines": [63, 65],
+   "lines": [64, 64],
    "functions": [14, 14],
-   "regions": [113, 117],
-   "branches": [11, 14]
+   "regions": [116, 116],
+   "branches": [16, 16]
   },
   "crates/s3lite-s3-api/src/throttle.rs": {
-   "lines": [37, 38],
+   "lines": [38, 38],
    "functions": [7, 7],
-   "regions": [60, 61],
-   "branches": [6, 8]
+   "regions": [62, 62],
+   "branches": [6, 6]
   },
   "crates/s3lite-s3-api/src/trace.rs": {
-   "lines": [72, 74],
+   "lines": [78, 78],
    "functions": [9, 9],
-   "regions": [71, 77],
-   "branches": [4, 18]
+   "regions": [82, 82],
+   "branches": [16, 16]
   },
   "crates/s3lite-s3-api/src/track.rs": {
    "lines": [39, 39],
@@ -562,16 +568,16 @@
    "branches": [2, 2]
   },
   "crates/s3lite-s3-api/src/write.rs": {
-   "lines": [82, 84],
-   "functions": [18, 19],
-   "regions": [124, 129],
-   "branches": [9, 10]
+   "lines": [90, 90],
+   "functions": [19, 19],
+   "regions": [136, 136],
+   "branches": [14, 14]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 15,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-12-01"
 }

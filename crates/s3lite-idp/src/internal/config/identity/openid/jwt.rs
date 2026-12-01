@@ -14,9 +14,16 @@ use crate::internal::jwt_v4 as jwtgo; // github.com/golang-jwt/jwt/v4
 use crate::internal::pkg::net as xnet; // pkg/net
 use crate::internal::pkg::policy; // pkg/policy
 
+#[cfg(test)]
+mod key_cache_tests;
+
+#[cfg(test)]
+#[path = "jwt_tests.rs"]
+mod tests;
+
 pub struct PublicKeys {
-    // *sync.RWMutex + map of kid to public key; shared between clones (Go map semantics)
-    pub pk_map: Arc<parking_lot::RwLock<HashMap<String, CryptoPublicKey>>>,
+    // Key IDs identify keys within one provider's JWKS. Clones share the same per-provider caches.
+    pk_map: Arc<parking_lot::RwLock<HashMap<arn::ARN, HashMap<String, CryptoPublicKey>>>>,
 }
 
 impl Clone for PublicKeys {
@@ -32,26 +39,32 @@ impl Default for PublicKeys {
 }
 
 impl PublicKeys {
-    pub(crate) fn parse_and_add(&self, document: &[u8]) -> Result<()> {
+    pub(crate) fn parse_and_add(&self, role: &arn::ARN, document: &[u8]) -> Result<()> {
         let jwk: JWKS = serde_json::from_slice(document)?;
 
         for key in &jwk.keys {
             let pkey = key.decode_public_key()?;
-            self.add(&key.kid, pkey);
+            self.add(role, &key.kid, pkey);
         }
 
         Ok(())
     }
 
-    pub fn add(&self, key_id: &str, key: CryptoPublicKey) {
+    fn add(&self, role: &arn::ARN, key_id: &str, key: CryptoPublicKey) {
         let mut keys = self.pk_map.write();
-
-        keys.insert(key_id.to_string(), key);
+        keys.entry(role.clone()).or_default().insert(key_id.to_string(), key);
     }
 
+    /// Look up an unambiguous key ID across providers for callers that inspect the cache.
     pub fn get(&self, kid: &str) -> Option<CryptoPublicKey> {
         let keys = self.pk_map.read();
-        keys.get(kid).cloned()
+        let mut matching = keys.values().filter_map(|provider| provider.get(kid));
+        let key = matching.next()?;
+        matching.next().is_none().then(|| key.clone())
+    }
+
+    fn get_for_role(&self, role: &arn::ARN, kid: &str) -> Option<CryptoPublicKey> {
+        self.pk_map.read().get(role).and_then(|keys| keys.get(kid)).cloned()
     }
 }
 
@@ -63,14 +76,14 @@ impl Config {
             Some(provider) => provider.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
         };
-        let response = self.transport.get(p_cfg.jwks_url.string()).send().await?;
+        let response = crate::internal::config::endpoint::send_request(self.transport.get(p_cfg.jwks_url.string())).await?;
         // defer r.closeRespFn(resp.Body)
         if response.status() != reqwest::StatusCode::OK {
             return Err(anyhow!("{}", response.status()));
         }
 
         let body = response.bytes().await?;
-        let res = self.pub_keys.parse_and_add(&body);
+        let res = self.pub_keys.parse_and_add(&arn, &body);
         if let Some(f) = &self.close_resp_fn {
             f();
         }
@@ -169,7 +182,7 @@ impl Config {
     // publicKeyOf - the JWKS key (converted to jwtgo::PublicKey) the token header names with its kid.
     // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
     // behind `any`).
-    fn public_key_of(&self, jwt_token: &jwtgo::Token) -> Result<jwtgo::PublicKey> {
+    fn public_key_of(&self, role: &arn::ARN, jwt_token: &jwtgo::Token) -> Result<jwtgo::PublicKey> {
         let kid = match jwt_token.header.get("kid").and_then(|value| value.as_str()) {
             Some(k) => k.to_string(),
             None => {
@@ -177,7 +190,7 @@ impl Config {
                     jwt_token.header.get("kid").map(std::string::ToString::to_string).unwrap_or_else(|| "<nil>".to_string())));
             }
         };
-        let pubkey = self.pub_keys.get(&kid);
+        let pubkey = self.pub_keys.get_for_role(role, &kid);
         pubkey
             .map(|k| k.to_jwt_key())
             .ok_or_else(|| anyhow!("No public key found for kid {}", kid))
@@ -186,7 +199,7 @@ impl Config {
     /// Validate - validates the id_token.
     pub async fn ensure_valid(&self, arn: arn::ARN, tokens: LoginTokens<'_>, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
         let jwt_parser = new_jwt_parser();
-        let key_func_callback = |jwt_token: &jwtgo::Token| self.public_key_of(jwt_token);
+        let key_func_callback = |jwt_token: &jwtgo::Token| self.public_key_of(&arn, jwt_token);
 
         let p_cfg = match self.arn_provider_cfgs_map.get(&arn) {
             Some(provider) => provider.clone(),
@@ -243,7 +256,7 @@ pub struct DiscoveryDoc {
 pub type CloseRespFn = Arc<dyn Fn() + Send + Sync>;
 
 pub(crate) async fn parse_discovery_doc(url: &xnet::URL, transport: &reqwest::Client, close_resp_fn: Option<&CloseRespFn>) -> Result<DiscoveryDoc> {
-    let response = transport.get(url.string()).send().await?;
+    let response = crate::internal::config::endpoint::send_request(transport.get(url.string())).await?;
     // defer closeRespFn(resp.Body)
     if response.status() != reqwest::StatusCode::OK {
         let status = response.status();

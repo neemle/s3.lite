@@ -15,12 +15,12 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::internal::crypto::Type;
 use s3lite_services::internal::{auth, crypto, event, hash};
 use s3lite_services::pkg::policy;
-use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo, parse_request_range_spec};
+use s3lite_types::cmd::{HTTPRangeSpec, InvalidRange, ObjectInfo, parse_request_range_spec};
 use s3lite_types::reloc::api_errors::{
     APIErrorCode, ERR_BAD_REQUEST, ERR_INVALID_RANGE, ERR_INVALID_RANGE_PART_NUMBER, ERR_NONE,
     ERR_NO_SUCH_KEY,
 };
-use s3s::{S3Error, S3Request, S3Result};
+use s3s::{S3Error, S3Result};
 use crate::read::trust_headers::{access_event, marker_headers, response_overrides, trust_replication_of};
 
 /// One read request after the checks both operations make first: the context of the call, the target, the object-layer
@@ -37,25 +37,23 @@ pub(crate) struct Read {
 impl Read {
 /// The steps of the old handlers up to the object-layer call: SSE-S3/KMS request headers are refused, the options
     /// are built, the caller is authorized for the action, replication trust is applied, the range is parsed.
-    pub(crate) async fn begin<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Read> {
-        let mut reader = Read::open(request, (bucket, key), false).await?;
+    pub(crate) async fn begin(context: Cx, target: (&str, &str), anonymous: bool) -> S3Result<Read> {
+        let mut reader = Read::open(context, target, anonymous).await?;
         reader.trust_replication().await?;
         reader.rs = reader.range()?;
         Ok(reader)
     }
 
-/// The first steps of `begin`: the SSE-S3/KMS refusal, the options and the authorization (with `potential` also for
-    /// every tag set the policies could depend on, as SelectObjectContent does before it has read the object).
-    pub(crate) async fn open<T>(request: &S3Request<T>, target: (&str, &str), potential: bool) -> S3Result<Read> {
+    /// The first steps of `begin`: the SSE-S3/KMS refusal, the options and authorization before the tags are read.
+    pub(crate) async fn open(context: Cx, target: (&str, &str), anonymous: bool) -> S3Result<Read> {
         let (bucket, key) = target;
-        let context = Cx::of(request);
         if crypto::S3.is_requested(&context.head.headers) || crypto::S3KMS.is_requested(&context.head.headers) {
             return Err(context.deny(ERR_BAD_REQUEST));
         }
         let options = get_opts(&context.state.buckets, &context.ctx, &context.head, bucket, key).await.map_err(|error| context.fail(&error))?;
         let (bucket, key) = (bucket.to_string(), key.to_string());
-        let reader = Read { cx: context, bucket, key, opts: options, rs: None, anonymous: request.credentials.is_none() };
-        reader.authenticate(potential).await?;
+        let reader = Read { cx: context, bucket, key, opts: options, rs: None, anonymous };
+        reader.authenticate().await?;
         Ok(reader)
     }
 
@@ -63,12 +61,11 @@ pub(crate) fn auth(&self) -> AuthCtx<'static> {
         AuthCtx::of(self.cx.state)
     }
 
-async fn authenticate(&self, potential: bool) -> S3Result<()> {
+    async fn authenticate(&self) -> S3Result<()> {
         let context = &self.cx;
-        let mut code = authorize_request_with(&self.auth(), &context.ctx, &context.head, policy::GET_OBJECT_ACTION).await;
-        if code == ERR_NONE && potential {
-            code = authorize_versioned_request_with_potential_tags(&context.auth(), &context.ctx, &context.head, (policy::GET_OBJECT_ACTION, &self.opts.version_id)).await;
-        }
+        let code = authorize_versioned_request_with_potential_tags(
+            &context.auth(), &context.ctx, &context.head, (policy::GET_OBJECT_ACTION, &self.opts.version_id),
+        ).await;
         if code == ERR_NONE {
             return Ok(());
         }
@@ -149,6 +146,16 @@ async fn trust_replication(&mut self) -> S3Result<()> {
             ERR_NONE => Ok(()),
             code => Err(context.deny(code)),
         }
+    }
+
+    /// A replica's HEAD response has no error document. Translate the status text
+    /// synthesized by the S3 client into the S3 error code for an invalid range.
+    pub(crate) fn proxy_error(&self, error: &Error) -> S3Error {
+        let response = s3lite_errkit::find::<_, s3lite_services::s3_client::ErrorResponse>(error);
+        if response.is_some_and(|response| response.status_code == 416 && response.code == "416 Range Not Satisfiable") {
+            return self.cx.fail(&InvalidRange::default().into());
+        }
+        self.cx.fail(error)
     }
 
 /// Applies the expiry rule of the bucket lifecycle to an object that is read: an expired object is removed and

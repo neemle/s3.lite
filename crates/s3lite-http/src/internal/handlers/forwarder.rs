@@ -11,6 +11,13 @@ use std::sync::Arc;
 // http.ResponseWriter-ish error handler: (w, r, err) -> response
 pub type ForwarderErrorHandler = Arc<dyn Fn(&http::Request<Bytes>, Error) -> http::Response<Bytes> + Send + Sync>;
 
+/// The buffered HTTP transaction made by a forwarder.
+#[doc(hidden)]
+#[async_trait::async_trait]
+pub trait ForwardTransport: Send + Sync {
+    async fn forward(&self, request: http::Request<Bytes>) -> Result<http::Response<Bytes>, Error>;
+}
+
 // Forwarder forwards all incoming HTTP requests to configured transport.
 pub struct Forwarder {
     // http.RoundTripper -> reqwest::Client (None == nil)
@@ -34,7 +41,7 @@ impl Default for Forwarder {
 
 // NewForwarder creates an instance of Forwarder based on the provided list of configuration options
 pub fn new_forwarder(mut forwarder: Forwarder) -> Forwarder {
-    forwarder.rewriter = Some(HeaderRewriter { trust: forwarder.source_trust.clone() });
+    forwarder.rewriter = Some(HeaderRewriter { trust: forwarder.source_trust.clone(), transport: None });
     if forwarder.round_tripper.is_none() {
         forwarder.round_tripper = Some(reqwest::Client::new()); // http.DefaultTransport
     }
@@ -43,14 +50,24 @@ pub fn new_forwarder(mut forwarder: Forwarder) -> Forwarder {
 }
 
 impl Forwarder {
+    /// Configures the forwarder with a caller-provided buffered transport.
+    #[doc(hidden)]
+    pub fn with_transport(mut self, transport: Arc<dyn ForwardTransport>) -> Self {
+        self.rewriter = Some(HeaderRewriter { trust: self.source_trust.clone(), transport: Some(transport) });
+        self
+    }
+
     // ServeHTTP forwards HTTP traffic using the configured transport
     pub async fn serve_http(&self, in_req: http::Request<Bytes>) -> http::Response<Bytes> {
         let out_req = self.outgoing_request(&in_req);
-        let transport = self.round_tripper.as_ref().unwrap();
-        let result = transport
-            .request(out_req.method().clone(), out_req.uri().to_string())
-            .headers(out_req.headers().clone())
-            .body(out_req.body().clone())
+        if let Some(transport) = self.rewriter.as_ref().and_then(|rewriter| rewriter.transport.as_ref()) {
+            return self.finish_request(&in_req, transport.forward(out_req).await);
+        }
+        let (head, body) = out_req.into_parts();
+        let result = self.round_tripper.as_ref().unwrap()
+            .request(head.method, head.uri.to_string())
+            .headers(head.headers)
+            .body(body)
             .send()
             .await;
         self.complete_request(&in_req, result).await
@@ -65,15 +82,20 @@ impl Forwarder {
             Ok(response) => relayed(response).await,
             Err(error) => Err(error),
         };
+        self.finish_request(in_req, response.map_err(Error::from))
+    }
+
+    fn finish_request(
+        &self,
+        in_req: &http::Request<Bytes>,
+        response: Result<http::Response<Bytes>, Error>,
+    ) -> http::Response<Bytes> {
         match response {
             Ok(response) => response,
-            Err(error) => {
-                let error = Error::from(error);
-                match &self.error_handler {
-                    Some(handler) => handler(in_req, error),
-                    None => self.custom_err_handler(in_req, error),
-                }
-            }
+            Err(error) => match &self.error_handler {
+                Some(handler) => handler(in_req, error),
+                None => self.custom_err_handler(in_req, error),
+            },
         }
     }
 
@@ -136,6 +158,7 @@ async fn relayed(response: reqwest::Response) -> reqwest::Result<http::Response<
 #[derive(Clone)]
 pub struct HeaderRewriter {
     trust: Arc<SourceTrust>,
+    transport: Option<Arc<dyn ForwardTransport>>,
 }
 
 // Clean up IP in case if it is ipv6 address and it has {zone} information in it, like
@@ -205,5 +228,8 @@ fn forwarded_port_of(request: &SourceReq<'_>) -> String {
 }
 
 #[cfg(test)]
-#[path = "forwarder_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "forwarder_tests.rs"]
+mod proxy_tests;

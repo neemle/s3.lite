@@ -4,6 +4,10 @@ use crate::cmd::metacache_stream::metacache_stream_functions::mcs_eof;
 use crate::cmd::metacache_stream::MetacacheReader;
 use crate::cmd::metacache_stream::ReadFilter;
 
+#[cfg(test)]
+#[path = "metacache_reader_limit_tests.rs"]
+mod limit_tests;
+
 impl MetacacheReader {
 // readN will return all the requested number of entries in order
     // or all if n < 0.
@@ -78,10 +82,8 @@ impl MetacacheReader {
         if let Some(error) = self.stored_error() {
             return Err(error);
         }
-        if self.current.name != "" {
-            f(self.current.clone());
-            self.current.name = String::new();
-            self.current.metadata = Vec::new();
+        if !self.current.name.is_empty() && !f(std::mem::take(&mut self.current)) {
+            return Ok(());
         }
         loop {
             self.expect_more(false)?;

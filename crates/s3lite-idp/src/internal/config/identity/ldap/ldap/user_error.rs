@@ -1,6 +1,7 @@
 use crate::internal::pkg::go_ldap as ldap;
 use crate::prelude::{Error, Result};
 use crate::internal::config::identity::ldap::ldap::auth_error::AuthError;
+use super::directory::Session;
 
 // The text of the "user not found" failure of the LDAP client (matched case-insensitively).
 pub(crate) fn is_user_dn_not_found_error(err: &Error) -> bool {
@@ -17,7 +18,7 @@ pub fn is_auth_error(err: &Error) -> bool {
 }
 
 // isUserDNMissing - whether the directory has no entry `dn` that matches the filter.
-pub(super) fn is_user_dn_missing(connection: &mut ldap::Conn, dn: &str, filter: &str) -> Result<bool> {
+pub(super) fn is_user_dn_missing(connection: &mut dyn Session, dn: &str, filter: &str) -> Result<bool> {
     // only the DN is needed, so no attributes are requested
     let search_request = ldap::SearchRequest {
         base_dn: dn.to_string(),

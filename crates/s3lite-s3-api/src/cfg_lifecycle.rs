@@ -16,13 +16,8 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 use std::collections::HashMap;
 
-/// The elements of the stored document that are ours (s3s' lifecycle documents do not know them).
-const OURS: [&str; 4] = [
-    "ExpiryUpdatedAt",
-    "DelMarkerExpiration",
-    "ExpiredObjectAllVersions",
-    "AllVersionsExpiration",
-];
+/// Stored lifecycle elements that s3s cannot represent in a response.
+const STORED_ONLY: &[&str] = &["ExpiryUpdatedAt", "AllVersionsExpiration"];
 
 pub(crate) async fn put_bucket_lifecycle_configuration(
     request: S3Request<PutBucketLifecycleConfigurationInput>,
@@ -103,10 +98,8 @@ pub(crate) async fn get_bucket_lifecycle_configuration(
         .get_lifecycle_config(&bucket)
         .await
         .map_err(|error| context.fail(&error))?;
-    let mut config = (*config).clone();
-    config.expiry_updated_at = None; // internal bookkeeping, never part of the answer
     let xml = sure(config.marshal_xml_bytes());
-    from_stored_xml(&xml, &OURS).map(|dto: BucketLifecycleConfiguration| S3Response::new(GetBucketLifecycleConfigurationOutput {
+    from_stored_xml(&xml, STORED_ONLY).map(|dto: BucketLifecycleConfiguration| S3Response::new(GetBucketLifecycleConfigurationOutput {
         rules: Some(dto.rules),
         ..Default::default()
     }))
@@ -126,3 +119,6 @@ pub(crate) async fn delete_bucket_lifecycle(
         .map_err(|error| context.fail(&error))?;
     Ok(S3Response::new(DeleteBucketLifecycleOutput::default()))
 }
+
+#[cfg(test)]
+mod tests;
