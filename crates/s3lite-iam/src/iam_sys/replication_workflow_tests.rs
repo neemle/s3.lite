@@ -432,3 +432,96 @@ async fn an_expired_service_account_that_reclamation_could_not_reach_is_not_repl
     assert!(built.svc_acc_change.as_ref().unwrap().create.is_none());
     assert_eq!(built.updated_at, at);
 }
+
+
+// The directory answers a read with its own failure, which the IAM store reports as an endpoint problem.
+fn assert_outage(error: anyhow::Error) {
+    let text = error.to_string();
+    assert!(text.contains("etcd read unavailable"), "the read outage is what stopped the builder: {text}");
+}
+
+#[tokio::test]
+async fn a_token_revocation_whose_record_the_directory_cannot_read_is_not_replicated() {
+    let (client, outage) = outage_client();
+    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    let key = "departed-session";
+    iam.store().revoke_temp_user(&ctx, key, Timestamp::now() + Duration::from_secs(600)).await.unwrap();
+    outage.refusing_reads.store(true, Ordering::Relaxed);
+
+    let item = admin_types::SRIAMItem { type_: IAM_STS_DELETE_TYPE.into(), name: key.into(), ..Default::default() };
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &item).build().await;
+    assert_outage(result.unwrap_err());
+    assert_eq!(&built.name, key);
+    assert!(built.sts_expires_at.is_zero(), "no retention is claimed for a token whose record could not be read");
+}
+
+#[tokio::test]
+async fn a_group_whose_record_the_directory_cannot_read_is_neither_snapshotted_nor_revoked() {
+    let (client, outage) = outage_client();
+    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    iam.add_users_to_group(&ctx, "readers", Vec::new()).await.unwrap();
+    outage.refusing_reads.store(true, Ordering::Relaxed);
+
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &group_change("readers", false)).build().await;
+    assert_outage(result.unwrap_err());
+    assert!(built.group_snapshot, "the item was already marked a snapshot before its record was read");
+    assert!(built.group_info.is_some());
+    assert!(built.group_grants.is_empty());
+
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &group_change("readers", true)).build().await;
+    assert_outage(result.unwrap_err());
+    assert_eq!(built.type_, admin_types::SRIAM_ITEM_GROUP_INFO, "a removal is not turned into a boundary without the stored revision");
+    assert!(built.group_revocation.is_none());
+}
+
+#[tokio::test]
+async fn a_user_change_whose_revision_the_directory_cannot_read_is_not_replicated() {
+    let (client, outage) = outage_client();
+    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    add_reader(&iam, &ctx).await;
+    outage.refusing_reads.store(true, Ordering::Relaxed);
+
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &iam_user_change("report-reader", false, Timestamp::now())).build().await;
+    assert_outage(result.unwrap_err());
+    assert!(built.iam_user.is_some());
+    assert!(built.revoked_before.is_zero(), "no revocation boundary is claimed without the stored revision");
+}
+
+#[tokio::test]
+async fn a_service_account_whose_embedded_policy_is_no_policy_is_not_replicated() {
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    add_reader(&iam, &ctx).await;
+    let key = "report-service";
+    // A snapshot imported from a peer carries the encoded session policy of the
+    // other site as a claim, so a stored account can hold a policy this site
+    // cannot read: the token is readable, the policy inside it is not.
+    let claims = serde_json::Map::from_iter([(crate::pkg::policy::SESSION_POLICY_NAME.to_string(), serde_json::json!("bm90IGEgcG9saWN5"))]);
+    let options = NewServiceAccountOpts {
+        access_key: key.into(),
+        secret_key: "unit-report-service-key".into(),
+        preserve_empty_embedded_policy: true,
+        claims,
+        ..Default::default()
+    };
+    let (_, at) = iam.new_service_account(&ctx, "report-reader", Vec::new(), options).await.unwrap();
+
+    let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &service_account_edit(key, at)).build().await;
+    let error = result.unwrap_err();
+    let unreadable = crate::pkg::policy::parse_config(&mut std::io::Cursor::new(b"not a policy".to_vec())).err().unwrap();
+    assert_eq!(error.to_string(), unreadable.to_string(), "the builder stopped on the unreadable embedded policy of the stored token");
+    assert!(built.svc_acc_change.as_ref().unwrap().create.is_none(), "no snapshot is claimed for an account whose policy cannot be read");
+    assert_eq!(built.updated_at, at);
+}
+
+#[tokio::test]
+async fn a_peer_batch_that_is_no_json_is_refused_before_any_item_is_applied() {
+    let (app, _iam) = app_with_memory_iam().await;
+    let ctx = Ctx::background();
+    let error = peer_iam_revisions_of(app, &ctx, b"not json").await.unwrap_err();
+    let site_error = error.downcast_ref::<SRError>().expect("a site replication error names the peer as the caller");
+    assert_eq!(site_error.code, ERR_SITE_REPLICATION_INVALID_REQUEST);
+}

@@ -44,3 +44,47 @@ async fn a_directory_that_cannot_be_reached_leaves_every_credential_and_group_al
     assert_eq!(identity.credentials.parent_user, PARENT);
     assert_eq!(iam.list_service_accounts(&ctx, PARENT).await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn a_vendor_provider_that_cannot_confirm_a_user_leaves_the_single_sign_on_key_alone() {
+    use super::test_support::stored_iam_for;
+    use crate::internal::config::identity::openid;
+    use crate::internal::{arn, auth};
+    use s3lite_time::Timestamp;
+    use std::sync::Arc;
+
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    let role = arn::new_iam_role_arn("reports", "us-east-1").unwrap();
+    let vendor = openid::provider::KeycloakProvider::new(
+        "http://directory.example:8080/admin",
+        "master",
+        "http://directory.example:8080/realms/master/protocol/openid-connect/token",
+        Default::default(),
+    ).unwrap();
+    {
+        let mut settings = iam.open_id_config.write();
+        settings.enabled = true;
+        settings.arn_provider_cfgs_map.insert(role.clone(), Arc::new(openid::ProviderCfg {
+            role_arn: role.clone(),
+            provider: Some(Arc::new(vendor)),
+            ..Default::default()
+        }));
+    }
+    assert!(iam.open_id_config.read().provider_enabled(), "a configuration with a vendor provider is purged against it");
+
+    let secret = iam.auth.active_cred().read().secret_key.clone();
+    let mut claims = serde_json::Map::from_iter([
+        ("exp".into(), json!(Timestamp::now().unix() + 900)),
+        (PARENT_CLAIM.into(), json!("sso-auditor")),
+        (SUB_CLAIM.into(), json!("")),
+        (ROLE_ARN_CLAIM.into(), json!(role.string())),
+    ]);
+    let mut credentials = auth::create_new_credentials_with_metadata("sso-key", "unit-sso-session-secret", &mut claims, &secret).unwrap();
+    credentials.parent_user = "sso-auditor".into();
+    iam.set_temp_user(&ctx, "sso-key", credentials, "").await.unwrap();
+
+    iam.purge_departed_identities(&ctx).await;
+
+    assert!(iam.store().get_user("sso-key").1, "a vendor lookup that fails revokes nothing, the next purge retries");
+}
