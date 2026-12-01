@@ -1,11 +1,11 @@
 use crate::internal::event::target::format::log_message;
 use crate::internal::event::target::outcome::{deliver_stored, not_connected_if_down};
 use anyhow::anyhow;
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::webhook::WebhookArgs;
-use crate::internal::event::target::webhook::client_webhook::{client_with_certificate, connect_to_first};
+use crate::internal::event::target::webhook::client_webhook::{WebhookIo, client_with_certificate};
 
 #[cfg(test)]
 #[path = "webhook_target_tests.rs"]
@@ -19,6 +19,7 @@ pub struct WebhookTarget {
     pub args: WebhookArgs,
     pub transport: Option<Arc<reqwest::Client>>,
     pub http_client: parking_lot::RwLock<Option<reqwest::Client>>,
+    pub(super) io: WebhookIo,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub logger_once: logger::LogOnce,
     pub cancel: tokio_util::sync::CancellationToken, // context.CancelFunc
@@ -49,10 +50,8 @@ impl WebhookTarget {
     }
 
     pub fn check_active(&self) -> Result<()> {
-        use std::net::ToSocketAddrs;
         self.require_open()?;
-        // defer conn.Close() -> Drop
-        self.addr.to_socket_addrs().map_err(Error::from).and_then(connect_to_first).map(|_connection| ()).map_err(not_connected_if_down)
+        self.io.probe(&self.addr).map_err(not_connected_if_down)
     }
 
 // Save - saves the events to the store if queuestore is configured,
@@ -67,11 +66,7 @@ impl WebhookTarget {
 // send - sends an event to the webhook.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
         let request = self.build_request(event_data)?;
-        s3lite_rt::block_on(request.send()).map_err(Error::from).and_then(|response| {
-            let status = response.status();
-            let _ = s3lite_rt::block_on(response.bytes());
-            self.check_status(status)
-        })
+        (self.io.post)(request).and_then(|status| self.check_status(status))
     }
 
     fn build_request(&self, event_data: event::Event) -> Result<reqwest::RequestBuilder> {
