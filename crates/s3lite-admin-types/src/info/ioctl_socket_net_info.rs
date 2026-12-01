@@ -41,21 +41,24 @@ impl Ethtool for IoctlSocket {
 
 /// GetNetInfo returns information of the given network interface
 pub fn get_net_info(address: &str, iface: &str) -> NetInfo {
-    net_info(address, iface, &mut || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) })
+    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
+    if fd < 0 {
+        return net_info(address, iface, Err(io::Error::last_os_error()));
+    }
+    let ni = net_info(address, iface, Ok(&IoctlSocket::new(fd)));
+    unsafe { libc::close(fd) };
+    ni
 }
 
-/// GetNetInfo with the socket opener of the ioctls injected (a negative descriptor is a failure).
-fn net_info(address: &str, iface: &str, open_socket: &mut dyn FnMut() -> i32) -> NetInfo {
+/// Fill the report from an ethtool socket or its opening error.
+fn net_info(address: &str, iface: &str, ethtool: io::Result<&dyn Ethtool>) -> NetInfo {
     let mut ni = NetInfo::default();
     ni.node_common.addr = address.to_string();
     ni.interface = iface.to_string();
-    let fd = open_socket();
-    if fd < 0 {
-        ni.node_common.error = go_errno_text(&io::Error::last_os_error());
-        return ni;
+    match ethtool {
+        Ok(ethtool) => fill_net_info(ethtool, iface, &mut ni),
+        Err(error) => ni.node_common.error = go_errno_text(&error),
     }
-    fill_net_info(&IoctlSocket::new(fd), iface, &mut ni);
-    unsafe { libc::close(fd) };
     ni
 }
 
