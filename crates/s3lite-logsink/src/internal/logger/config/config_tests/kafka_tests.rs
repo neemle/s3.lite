@@ -22,7 +22,7 @@ fn kafka_lookup_preserves_brokers_authentication_and_queue_settings() {
             ("sasl", "on"),
             ("sasl_username", "archiver"),
             ("sasl_password", "fixture"),
-            ("sasl_mechanism", "scram-sha-256"),
+            ("sasl_mechanism", "sha256"),
             ("tls", "on"),
             ("tls_skip_verify", "on"),
             ("tls_client_auth", "3"),
@@ -51,7 +51,7 @@ fn kafka_lookup_preserves_brokers_authentication_and_queue_settings() {
     assert!(target.sasl.enable);
     assert_eq!(target.sasl.user, "archiver");
     assert_eq!(target.sasl.password, "fixture");
-    assert_eq!(target.sasl.mechanism, "scram-sha-256");
+    assert_eq!(target.sasl.mechanism, "sha256");
     assert_eq!(target.queue_dir, "/srv/logs/kafka-queue");
     assert_eq!(target.queue_size, 16);
 }

@@ -249,3 +249,7 @@ pub fn is_online(&self, _ctx: CancellationToken) -> bool {
         types::TARGET_KAFKA
     }
 }
+
+#[cfg(test)]
+#[path = "target_init_send_tests.rs"]
+mod tests;
