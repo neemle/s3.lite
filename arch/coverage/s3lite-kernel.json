@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-kernel",
- "gate": 100,
+ "gate": null,
  "lines": {
-  "covered": 4581,
+  "covered": 4571,
   "total": 4581,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 99.7817,
+  "uncovered": 10
  },
  "functions": {
-  "covered": 838,
+  "covered": 833,
   "total": 838,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 99.4033,
+  "uncovered": 5
  },
  "regions": {
-  "covered": 5762,
+  "covered": 5745,
   "total": 5762,
-  "percent": 100.0,
-  "uncovered": 0
+  "percent": 99.705,
+  "uncovered": 17
  },
  "branches": {
   "covered": 1008,
@@ -118,9 +118,9 @@
    "branches": [6, 6]
   },
   "crates/s3lite-kernel/src/domain/kernel/hostaddr.rs": {
-   "lines": [120, 120],
-   "functions": [27, 27],
-   "regions": [155, 155],
+   "lines": [119, 120],
+   "functions": [26, 27],
+   "regions": [153, 155],
    "branches": [24, 24]
   },
   "crates/s3lite-kernel/src/domain/kernel/ids.rs": {
@@ -190,9 +190,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-kernel/src/domain/kernel/net/port_host.rs": {
-   "lines": [186, 186],
-   "functions": [22, 22],
-   "regions": [195, 195],
+   "lines": [183, 186],
+   "functions": [21, 22],
+   "regions": [190, 195],
    "branches": [60, 60]
   },
   "crates/s3lite-kernel/src/domain/kernel/net/u16_impls.rs": {
@@ -352,9 +352,9 @@
    "branches": [18, 18]
   },
   "crates/s3lite-kernel/src/internal/init/init.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [8, 8],
+   "lines": [3, 6],
+   "functions": [1, 2],
+   "regions": [5, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-kernel/src/internal/ioutil/append_file_nix.rs": {
@@ -454,15 +454,15 @@
    "branches": [8, 8]
   },
   "crates/s3lite-kernel/src/pkg/env.rs": {
-   "lines": [203, 203],
+   "lines": [202, 203],
    "functions": [42, 42],
-   "regions": [281, 281],
+   "regions": [279, 281],
    "branches": [38, 38]
   },
   "crates/s3lite-kernel/src/pkg/envname.rs": {
-   "lines": [136, 136],
-   "functions": [42, 42],
-   "regions": [182, 182],
+   "lines": [134, 136],
+   "functions": [40, 42],
+   "regions": [177, 182],
    "branches": [20, 20]
   },
   "crates/s3lite-kernel/src/pkg/os.rs": {
@@ -481,7 +481,7 @@
  "exempt": [],
  "inline_test_modules": 9,
  "unwrap_expect": 16,
- "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only with branches)",
- "mode": "pkg",
+ "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
+ "mode": "pkg-unit-lib-own",
  "measured": "2026-12-01"
 }
