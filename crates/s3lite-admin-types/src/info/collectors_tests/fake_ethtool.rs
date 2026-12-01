@@ -70,7 +70,7 @@ fn a_working_socket_is_closed_after_the_ioctls() {
 fn the_real_ioctls_fail_cleanly_where_a_driver_lacks_them() {
     let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
     assert!(fd >= 0);
-    let sock = IoctlSocket(fd);
+    let sock = IoctlSocket::new(fd);
     assert!(sock.drvinfo("no-such-if0").is_err());
     assert!(sock.ring("no-such-if0").is_err());
     assert!(sock.channels("no-such-if0").is_err());

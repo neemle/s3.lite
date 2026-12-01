@@ -253,14 +253,9 @@ struct Ifreq {
     pad: [u8; 16],
 }
 
-pub(crate) fn ethtool_ioctl<T>(fd: i32, iface: &str, request: &mut T) -> Res<()> {
-    let mut ifr = Ifreq { name: [0; 16], data: request as *mut T as *mut libc::c_void, pad: [0; 16] };
-    if iface.len() >= 16 {
-        return Err("name too long".to_string());
-    }
-    ifr.name[..iface.len()].copy_from_slice(iface.as_bytes());
-    if unsafe { libc::ioctl(fd, SIOCETHTOOL, &mut ifr as *mut Ifreq) } < 0 {
-        return Err(go_errno_text(&io::Error::last_os_error()));
+fn raw_ethtool_ioctl(fd: i32, request: &mut Ifreq) -> io::Result<()> {
+    if unsafe { libc::ioctl(fd, SIOCETHTOOL, request as *mut Ifreq) } < 0 {
+        return Err(io::Error::last_os_error());
     }
     Ok(())
 }
@@ -278,4 +273,22 @@ pub(crate) trait Ethtool {
 }
 
 /// An AF_INET datagram socket the ethtool ioctls are issued on.
-pub(crate) struct IoctlSocket(pub(crate) i32);
+pub(crate) struct IoctlSocket {
+    fd: i32,
+    invoke: fn(i32, &mut Ifreq) -> io::Result<()>,
+}
+
+impl IoctlSocket {
+    pub(super) fn new(fd: i32) -> Self {
+        Self { fd, invoke: raw_ethtool_ioctl }
+    }
+
+    pub(super) fn ethtool_ioctl<T>(&self, iface: &str, request: &mut T) -> Res<()> {
+        let mut ifr = Ifreq { name: [0; 16], data: std::ptr::from_mut(request).cast(), pad: [0; 16] };
+        if iface.len() >= ifr.name.len() {
+            return Err("name too long".to_string());
+        }
+        ifr.name[..iface.len()].copy_from_slice(iface.as_bytes());
+        (self.invoke)(self.fd, &mut ifr).map_err(|error| go_errno_text(&error))
+    }
+}

@@ -7,7 +7,6 @@ use crate::info::collectors_kauditd_running::EthtoolDrvinfo;
 use crate::info::collectors_kauditd_running::EthtoolRing;
 use crate::info::collectors_kauditd_running::IoctlSocket;
 use crate::info::collectors_kauditd_running::cstr;
-use crate::info::collectors_kauditd_running::ethtool_ioctl;
 use std::io;
 
 use crate::info::collectors::{go_errno_text, Res};
@@ -25,18 +24,18 @@ impl Ethtool for IoctlSocket {
     fn drvinfo(&self, iface: &str) -> Res<EthtoolDrvinfo> {
         let mut di: EthtoolDrvinfo = unsafe { std::mem::zeroed() };
         di.cmd = ETHTOOL_GDRVINFO;
-        ethtool_ioctl(self.0, iface, &mut di)?;
+        self.ethtool_ioctl(iface, &mut di)?;
         Ok(di)
     }
 
     fn ring(&self, iface: &str) -> Res<EthtoolRing> {
         let mut ring = EthtoolRing { cmd: ETHTOOL_GRINGPARAM, ..Default::default() };
-        ethtool_ioctl(self.0, iface, &mut ring).and(Ok(ring))
+        self.ethtool_ioctl(iface, &mut ring).and(Ok(ring))
     }
 
     fn channels(&self, iface: &str) -> Res<EthtoolChannels> {
         let mut ch = EthtoolChannels { cmd: ETHTOOL_GCHANNELS, ..Default::default() };
-        ethtool_ioctl(self.0, iface, &mut ch).and(Ok(ch))
+        self.ethtool_ioctl(iface, &mut ch).and(Ok(ch))
     }
 }
 
@@ -55,7 +54,7 @@ fn net_info(address: &str, iface: &str, open_socket: &mut dyn FnMut() -> i32) ->
         ni.node_common.error = go_errno_text(&io::Error::last_os_error());
         return ni;
     }
-    fill_net_info(&IoctlSocket(fd), iface, &mut ni);
+    fill_net_info(&IoctlSocket::new(fd), iface, &mut ni);
     unsafe { libc::close(fd) };
     ni
 }
