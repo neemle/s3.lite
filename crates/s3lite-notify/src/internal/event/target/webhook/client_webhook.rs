@@ -27,11 +27,11 @@ pub(super) fn client_with_certificate(args: &WebhookArgs) -> Result<reqwest::Cli
 
 // NewWebhookTarget - creates new Webhook target.
 pub fn new_webhook_target(ctx: tokio_util::sync::CancellationToken, id: &str, args: WebhookArgs, logger_once: logger::LogOnce, transport: Option<Arc<reqwest::Client>>) -> Result<Arc<WebhookTarget>> {
+    let address = webhook_addr(&args)?;
     let ctx = ctx.child_token();
     let cancel = ctx.clone();
 
     let queue_store = open_webhook_queue_store(id, &args).inspect_err(|_| cancel.cancel())?;
-    let address = webhook_addr(&args)?;
 
     let target = Arc::new(WebhookTarget {
         init_once: Default::default(),
@@ -67,17 +67,18 @@ fn open_webhook_queue_store(id: &str, args: &WebhookArgs) -> Result<Option<Arc<d
 
 // The webhook addr with the port number format: the endpoint host, plus the default port of the scheme when it has none.
 fn webhook_addr(args: &WebhookArgs) -> Result<String> {
+    let default_port = match args.endpoint.scheme.to_lowercase().as_str() {
+        "http" => ":80",
+        "https" => ":443",
+        _ => return Err(anyhow!("unsupported scheme")),
+    };
     let mut address = args.endpoint.host.clone();
     // net.SplitHostPort(args.Endpoint.Host) -> "missing port in address"
     let missing_port = crate::pkg::net::split_host_and_port(&args.endpoint.host)
         .err()
         .is_some_and(|error| error.to_string().contains("missing port in address"));
     if missing_port {
-        match args.endpoint.scheme.to_lowercase().as_str() {
-            "http" => address += ":80",
-            "https" => address += ":443",
-            _ => return Err(anyhow!("unsupported scheme")),
-        }
+        address += default_port;
     }
     Ok(address)
 }
