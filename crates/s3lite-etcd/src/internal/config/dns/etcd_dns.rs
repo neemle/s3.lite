@@ -10,6 +10,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use crate::client::{EtcdClient, EtcdConfig};
 
+#[cfg(test)]
+#[path = "domain_host_tests.rs"]
+mod domain_host_tests;
+
 pub const ETCD_PATH_SEPARATOR: &str = "/";
 
 // create a new coredns service record for the bucket.
@@ -235,25 +239,24 @@ pub fn new_core_dns_with(etcd_client: EtcdClient, setters: Vec<EtcdOption>) -> R
         return Err(anyhow!("invalid argument"));
     }
 
-    // strip ports off of domainIPs
-    // set.StringSet.ApplyFunc
-    let domain_i_ps_without_ports: HashSet<String> = args.domain_i_ps.iter().map(|ip| {
-        // net.SplitHostPort(ip)
-        let host: String = match crate::pkg::net::split_host_and_port(ip) {
-            Ok((host, _port)) => host,
-            Err(error) => {
-                let mut host = String::new();
-                if error.to_string().contains("missing port in address") {
-                    host = ip.clone();
-                }
-                host
-            }
-        };
-        host
-    }).collect();
-    args.domain_i_ps = domain_i_ps_without_ports;
+    args.domain_i_ps = args.domain_i_ps.iter().map(|address| domain_host(address)).collect::<Result<_>>()?;
 
     Ok(Arc::new(args))
+}
+
+fn domain_host(address: &str) -> Result<String> {
+    if address.parse::<std::net::IpAddr>().is_ok() {
+        return Ok(address.to_owned());
+    }
+    let host = match crate::pkg::net::split_host_and_port(address) {
+        Ok((host, _)) => host,
+        Err(error) if error.to_string().contains("missing port in address") => address.to_owned(),
+        Err(error) => return Err(error),
+    };
+    if host.is_empty() {
+        return Err(anyhow!("empty CoreDNS host in {address:?}"));
+    }
+    Ok(host)
 }
 
 // Failures of the DNS (bucket federation) stores.
