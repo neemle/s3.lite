@@ -68,3 +68,16 @@ fn webhook_reports_authentication_refusals_and_other_endpoint_errors() {
     let unavailable = target.check_status(reqwest::StatusCode::SERVICE_UNAVAILABLE).unwrap_err().to_string();
     assert!(unavailable.contains("503 Service Unavailable") && unavailable.contains("endpoint configuration"));
 }
+
+#[test]
+fn a_closed_webhook_target_refuses_to_build_new_deliveries() {
+    let target = target("fixture-token");
+    *target.http_client.write() = Some(reqwest::Client::builder().no_proxy().build().unwrap());
+    target.build_request(created_event()).unwrap().build().unwrap();
+
+    target.close().unwrap();
+
+    let error = target.build_request(created_event()).err().expect("a closed target cannot deliver");
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(target.http_client.read().is_none());
+}
