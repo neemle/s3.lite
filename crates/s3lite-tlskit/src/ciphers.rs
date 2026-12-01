@@ -38,3 +38,7 @@ pub fn tls_ciphers_backward_compatible() -> Vec<u16> {
     ]));
     list
 }
+
+#[cfg(test)]
+#[path = "ciphers_tests.rs"]
+mod ciphers_tests;

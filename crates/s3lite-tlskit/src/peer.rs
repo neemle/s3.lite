@@ -110,3 +110,7 @@ pub fn verify_client_chain(roots: &[Vec<u8>], end_entity: &[u8], intermediates: 
         .map(|_| ())
         .map_err(|error| anyhow!("x509: {error}"))
 }
+
+#[cfg(test)]
+#[path = "peer_tests.rs"]
+mod peer_tests;

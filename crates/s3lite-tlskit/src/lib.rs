@@ -33,9 +33,6 @@ pub fn install_default_crypto_provider() {
 }
 
 #[cfg(test)]
-mod it_tests;
-
-#[cfg(test)]
 mod provider_tests {
     #[test]
     fn the_default_provider_is_installed_once_and_a_second_call_leaves_it() {

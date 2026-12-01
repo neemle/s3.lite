@@ -82,3 +82,7 @@ impl std::fmt::Debug for TlsConfig {
         f.debug_struct("TlsConfig").field("InsecureSkipVerify", &self.insecure_skip_verify).finish_non_exhaustive()
     }
 }
+
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod config_tests;
