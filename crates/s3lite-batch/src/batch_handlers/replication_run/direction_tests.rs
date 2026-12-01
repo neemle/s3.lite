@@ -1,4 +1,5 @@
 use super::*;
+use crate::{BatchJobReplicateSource, BatchJobReplicateTarget};
 use s3lite_types::cmd::StorageError;
 
 fn failure(source: StorageError) -> Error {
@@ -23,4 +24,12 @@ fn a_failed_copy_is_judged_by_the_direction_and_by_what_ended_the_attempt() {
     assert!(matches!(Direction::Push.judge(&live, &failure(StorageError::FileVersionNotFound)), Verdict::Ignore));
     assert!(matches!(Direction::Pull.judge(&live, &failure(StorageError::FaultyDisk)), Verdict::Fail));
     assert!(matches!(Direction::Push.judge(&ended, &failure(StorageError::FaultyDisk)), Verdict::Ignore), "an attempt that is over blames nobody");
+}
+
+#[test]
+fn the_progress_of_a_pull_records_the_target_bucket_and_of_a_push_the_source() {
+    let job = BatchJobReplicateV1 { source: BatchJobReplicateSource { bucket: "from-bucket".to_string(), ..Default::default() }, target: BatchJobReplicateTarget { bucket: "into-bucket".to_string(), ..Default::default() }, ..Default::default() };
+
+    assert_eq!(Direction::Pull.tracked_bucket(&job), "into-bucket", "a pull lands in the target bucket, so that is the one its last key names");
+    assert_eq!(Direction::Push.tracked_bucket(&job), "from-bucket", "a push reads the source bucket, so that is the one its last key names");
 }

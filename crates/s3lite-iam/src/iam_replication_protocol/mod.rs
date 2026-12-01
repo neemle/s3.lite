@@ -13,6 +13,8 @@ mod replication_item_builder;
 
 #[cfg(test)]
 mod revision_unit_tests;
+#[cfg(test)]
+mod revision_status_tests;
 
 pub use constants::IAM_REVISION_INSTANCE;
 pub use iam_revision_status::IamRevisionStatus;

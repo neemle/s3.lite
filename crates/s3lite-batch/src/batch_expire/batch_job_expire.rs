@@ -152,3 +152,7 @@ async fn ensure_bucket_exists(&self, ctx: &Ctx, object_layer: &dyn ObjectLayer) 
         Err(error)
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_expire_tests.rs"]
+mod batch_job_expire_tests;

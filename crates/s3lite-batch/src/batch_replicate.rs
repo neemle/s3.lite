@@ -206,3 +206,7 @@ impl BatchJobReplicateV1 {
         !self.source.creds.empty()
     }
 }
+
+#[cfg(test)]
+#[path = "batch_replicate_tests.rs"]
+mod batch_replicate_tests;

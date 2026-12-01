@@ -2,6 +2,60 @@ use super::rate::new_limiter;
 use super::{new_monitor, select_buckets, BucketOptions, Monitor};
 use tokio_util::sync::CancellationToken;
 
+#[tokio::test(start_paused = true)]
+async fn a_restarted_bandwidth_tracker_takes_a_sample_and_stops_on_shutdown() {
+    use super::new_bucket_measurement;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let bucket = photos();
+    let ctx = CancellationToken::new();
+    let measurement = Arc::new(new_bucket_measurement(Instant::now() - Duration::from_secs(2)));
+    measurement.increment_bytes(4096);
+    let monitor = Monitor {
+        buckets_throttle: Default::default(),
+        buckets_measurement: parking_lot::RwLock::new([(bucket, measurement.clone())].into()),
+        bucket_moving_avg_ticker: parking_lot::Mutex::new(None),
+        ctx: ctx.clone(),
+        node_count: 1,
+    };
+    let tracker = tokio::spawn(async move { monitor.track_ewma().await });
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while measurement.get_exp_moving_avg_bytes_per_second() == 0.0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let rate = measurement.get_exp_moving_avg_bytes_per_second();
+    assert!(rate.is_finite() && rate > 0.0);
+
+    ctx.cancel();
+    tokio::time::timeout(Duration::from_secs(1), tracker)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn shutdown_releases_the_monitor_owned_by_the_bandwidth_tracker() {
+    use std::{sync::Arc, time::Duration};
+
+    let ctx = CancellationToken::new();
+    let monitor = new_monitor(ctx.clone(), 1);
+    assert!(Arc::strong_count(&monitor) > 1);
+
+    ctx.cancel();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while Arc::strong_count(&monitor) > 1 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(Arc::strong_count(&monitor), 1);
+}
+
 #[tokio::test]
 async fn a_request_above_the_burst_is_refused() {
     let limiter = new_limiter(100.0, 10);
@@ -47,6 +101,40 @@ fn photos() -> BucketOptions {
 
 fn reported(monitor: &Monitor) -> bool {
     monitor.get_report(&select_buckets(Vec::new())).bucket_stats.contains_key(&photos())
+}
+
+#[test]
+fn bucket_measurements_use_each_finished_window_and_ignore_stale_samples() {
+    use super::BucketMeasurement;
+    use std::time::{Duration, Instant};
+
+    let zero = Instant::now();
+    let bucket = BucketMeasurement::default();
+    bucket.increment_bytes(200);
+    bucket.update_exponential_moving_average(zero);
+    assert_eq!(bucket.get_exp_moving_avg_bytes_per_second(), 0.0);
+    bucket.update_exponential_moving_average(zero + Duration::from_secs(2));
+    assert_eq!(bucket.get_exp_moving_avg_bytes_per_second(), 100.0);
+    bucket.increment_bytes(400);
+    bucket.update_exponential_moving_average(zero + Duration::from_secs(4));
+    assert_eq!(bucket.get_exp_moving_avg_bytes_per_second(), 190.0);
+    bucket.update_exponential_moving_average(zero + Duration::from_secs(3));
+    assert_eq!(bucket.get_exp_moving_avg_bytes_per_second(), 190.0);
+}
+
+#[tokio::test]
+async fn a_requested_bucket_is_the_only_bandwidth_report_entry() {
+    let ctx = CancellationToken::new();
+    let monitor = new_monitor(ctx.clone(), 2);
+    let archives = BucketOptions { name: "archives".into(), replication_arn: "arn".into() };
+    for bucket in [&photos(), &archives] {
+        monitor.init(bucket);
+        monitor.set_bandwidth_limit(&bucket.name, &bucket.replication_arn, 200);
+    }
+    let report = monitor.get_report(&select_buckets(vec!["archives".into()]));
+    assert_eq!(report.bucket_stats.len(), 1);
+    assert_eq!(report.bucket_stats[&archives].limit_in_bytes_per_second, 200);
+    ctx.cancel();
 }
 
 #[tokio::test]

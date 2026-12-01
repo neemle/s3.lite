@@ -148,3 +148,7 @@ impl BatchJobReplicateV1 {
         self.flags.retry.ensure_valid()
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_replicate_v1_impls_tests.rs"]
+mod batch_job_replicate_v1_impls_tests;

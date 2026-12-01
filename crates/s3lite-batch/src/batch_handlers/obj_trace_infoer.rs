@@ -28,3 +28,6 @@ impl ObjTraceInfoer for ObjectInfo {
         self.version_id.clone()
     }
 }
+#[cfg(test)]
+#[path = "obj_trace_infoer_tests.rs"]
+mod obj_trace_infoer_tests;

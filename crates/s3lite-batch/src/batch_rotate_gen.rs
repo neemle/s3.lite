@@ -265,3 +265,7 @@ impl BatchKeyRotationType {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_string_bytes), &["BatchKeyRotationType"])
     }
 }
+
+#[cfg(test)]
+#[path = "batch_rotate_gen_tests.rs"]
+mod batch_rotate_gen_tests;

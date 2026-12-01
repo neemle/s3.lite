@@ -5,6 +5,10 @@ use crate::domain::kernel::net::port_host::{escape_bytes, escape_fragment, escap
 use crate::domain::kernel::net::parse_url::{parse_query, parse_url};
 use crate::domain::kernel::net::Userinfo;
 
+#[cfg(test)]
+#[path = "url_ipv6_tests.rs"]
+mod ipv6_tests;
+
 /// URL - a parsed URL with the field layout of Go's net/url.URL.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct URL {
@@ -181,7 +185,10 @@ impl URL {
         if !is_default_port {
             return None;
         }
-        // Like pkg, the bare name is used (an IPv6 literal loses its brackets).
+        // Removing the port still leaves an IPv6 literal in a URL authority.
+        if host.name.contains(':') {
+            return Some(format!("[{}]", host.name));
+        }
         Some(host.name)
     }
 }

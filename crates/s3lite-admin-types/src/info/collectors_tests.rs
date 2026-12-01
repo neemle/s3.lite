@@ -23,6 +23,34 @@ use super::super::sysroot::{block_on, Fixture};
 use super::*;
 use std::collections::HashMap;
 
+#[test]
+fn interface_reports_keep_the_socket_open_error_and_skip_the_ioctl() {
+    let open_error = syscall_result(-1, || io::Error::from_raw_os_error(libc::EMFILE)).unwrap_err();
+    let report = net_info_on_socket("node:9000", "eth0", Err(open_error), |_, _| {
+        panic!("a failed socket open must not call the driver")
+    });
+
+    assert_eq!(report.node_common.addr, "node:9000");
+    assert_eq!(report.interface, "eth0");
+    assert_eq!(report.node_common.error, "too many open files");
+    assert!(report.settings.is_none());
+}
+
+#[test]
+fn an_interface_that_disappears_after_socket_open_reports_the_driver_failure() {
+    let fixture = Fixture::new("ethtool-descriptor");
+    fixture.write("/descriptor", "");
+    let descriptor = std::fs::File::open(fixture.root.join("descriptor")).unwrap();
+    let report = net_info_on_socket("node:9000", "eth0", Ok(descriptor.into()), |_, _| {
+        syscall_result(-1, || io::Error::from_raw_os_error(libc::ENODEV)).map(|_| ())
+    });
+
+    assert_eq!(report.interface, "eth0");
+    assert_eq!(report.node_common.error, "Error getting driver info for eth0: no such device");
+    assert!(report.settings.is_none());
+    assert_eq!(syscall_result(0, || panic!("success does not read errno")).unwrap(), 0);
+}
+
 const CPUINFO: &str = "processor\t: 0\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 85\nmodel name\t: Fixture CPU\nstepping\t: 7\nmicrocode\t: 0x1\ncpu MHz\t\t: 2400.5\ncache size\t: 1024 KB\nphysical id\t: 0\nflags\t\t: fpu vme\n\nprocessor\t: 1\nphysical id\t: 0\n\nprocessor\t: 2\nvendor_id\t: AuthenticAMD\nphysical id\t: 1\ncache size\t: junk\n\nbogus block\n";
 
 fn cpufreq(fx: &Fixture, cpu: &str, with: &[(&str, &str)]) {

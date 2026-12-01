@@ -51,3 +51,6 @@ pub fn batch_statement_may_apply(statement: &policy::Statement, args: &policy::A
             && (statement.not_resources.is_empty() || !statement.not_resources.match_(target, &args.condition_values))
     })
 }
+#[cfg(test)]
+#[path = "batch_variables_tests.rs"]
+mod batch_variables_tests;

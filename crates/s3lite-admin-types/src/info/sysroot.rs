@@ -6,7 +6,7 @@ thread_local! {
 }
 
 /// Maps an absolute path into the fixture root of this thread (none outside the tests); paths that already live there stay as they are.
-pub(super) fn sys_path(path: &str) -> String {
+pub(crate) fn sys_path(path: &str) -> String {
     ROOT.with(|stored_root| match stored_root.borrow().as_deref() {
         Some(root) if !path.starts_with(root) => format!("{root}{path}"),
         _ => path.to_string(),
@@ -32,7 +32,7 @@ impl Drop for RootGuard {
 
 /// A fixture tree below the system temp dir that the collectors of this thread read instead of the real system.
 #[cfg(test)]
-pub(super) struct Fixture {
+pub(crate) struct Fixture {
     pub root: std::path::PathBuf,
     _guard: RootGuard,
 }

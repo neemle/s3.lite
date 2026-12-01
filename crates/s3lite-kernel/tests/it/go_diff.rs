@@ -3,9 +3,10 @@
 //!
 //! The fixtures under tests/fixtures/go_pkgdiff/ are produced by small Go programs that import the REAL module
 //! (pkg/ v3.16.1, the version pinned by go-src/go.mod) and print the results for a fixed
-//! (seeded) set of inputs; the Rust shims must give the same answers.
+//! (seeded) set of inputs. The assertions use those answers and the recorded URL rendering differences.
 use s3lite_kernel::domain::kernel::{ellipses, net, wildcard};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 fn fixture(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
@@ -65,32 +66,51 @@ fn url_row(parsed: &Result<net::URL, anyhow::Error>) -> Value {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct UrlRenderingDifference {
+    go: String,
+    rust: String,
+    reason: String,
+}
+
 #[test]
 fn net_parse_host_and_url_match_go() {
     let rows = fixture(include_str!("../fixtures/go_pkgdiff/net.json"));
+    let mut differences: BTreeMap<String, UrlRenderingDifference> =
+        serde_json::from_str(include_str!("../fixtures/net_url_divergences.json")).unwrap();
     let (mut bad_host, mut bad_url, mut bad_http) = (Vec::new(), Vec::new(), Vec::new());
     for row in rows.as_array().unwrap() {
         let input = row["in"].as_str().unwrap();
+        let mut want_url = row["url"].clone();
+        let mut want_http = row["http"].clone();
+        if let Some(difference) = differences.remove(input) {
+            let go = Value::String(difference.go);
+            assert_eq!(want_url[9], go, "Go ParseURL changed for {input}: {}", difference.reason);
+            assert_eq!(want_http[1], go, "Go ParseHTTPURL changed for {input}: {}", difference.reason);
+            want_url[9] = Value::String(difference.rust.clone());
+            want_http[1] = Value::String(difference.rust);
+        }
         let got = host_row(&net::parse_host(input));
         if got != row["host"] {
             bad_host.push(format!("ParseHost({:?}): rust {} go {}", input, got, row["host"]));
         }
-        if row["url"][0] != "panic" {
+        if want_url[0] != "panic" {
             let got = url_row(&net::parse_url(input));
-            if got != row["url"] {
-                bad_url.push(format!("ParseURL({:?}): rust {} go {}", input, got, row["url"]));
+            if got != want_url {
+                bad_url.push(format!("ParseURL({input:?}): rust {got} expected {want_url}"));
             }
         }
-        if row["http"][0] != "panic" {
+        if want_http[0] != "panic" {
             let got = match net::parse_httpurl(input) {
                 Err(error) => serde_json::json!(["err", error.to_string()]),
                 Ok(url) => serde_json::json!(["ok", url.string()]),
             };
-            if got != row["http"] {
-                bad_http.push(format!("ParseHTTPURL({:?}): rust {} go {}", input, got, row["http"]));
+            if got != want_http {
+                bad_http.push(format!("ParseHTTPURL({input:?}): rust {got} expected {want_http}"));
             }
         }
     }
+    assert!(differences.is_empty(), "Missing Go fixture inputs: {:?}", differences.keys().collect::<Vec<_>>());
     report("net.ParseHost", bad_host);
     report("net.ParseURL", bad_url);
     report("net.ParseHTTPURL", bad_http);

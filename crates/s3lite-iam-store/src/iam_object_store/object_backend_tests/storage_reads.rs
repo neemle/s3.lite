@@ -7,6 +7,9 @@ async fn a_batch_snapshot_propagates_user_and_group_mapping_read_errors() {
     let group = "auditors";
     let key = get_mapped_policy_path(group, REG_USER, true);
     storage.save_iam_config(&ctx, &new_mapped_policy("audit"), &key, Vec::new()).await.unwrap();
+    // The store must know the group: in the internal IDP mode a group it does not know grants no policy,
+    // so its mapping is never read (policy_db_get_groups).
+    storage.iam_cache.write().iam_groups_map.insert(group.to_owned(), new_group_info(Vec::new()));
     let store = Arc::new(object_store_sys(storage));
     let snapshot = store.batch_snapshot(&ctx).await;
 

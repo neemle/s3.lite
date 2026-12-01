@@ -51,3 +51,6 @@ impl SigningMethod for SigningMethodEd25519 {
         Arc::new(self.clone())
     }
 }
+#[cfg(test)]
+#[path = "signing_method_ed25519_tests.rs"]
+mod signing_method_ed25519_tests;

@@ -52,3 +52,6 @@ pub(crate) static BATCH_REQUEST_CONDITION_KEYS: LazyLock<HashMap<String, conditi
 });
 
 pub static ERR_BATCH_JOB_SECTIONS: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "a batch job must define exactly one job type".to_string() });
+#[cfg(test)]
+#[path = "constants_tests.rs"]
+mod constants_tests;

@@ -7,6 +7,9 @@
 mod host_port;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "network_unit_tests.rs"]
+mod network_unit_tests;
 
 mod port;
 mod u16_impls;

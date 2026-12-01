@@ -75,7 +75,7 @@ pub(super) async fn resolve(self) -> Result<BatchJobPrincipal> {
 // The principal of a verified credential: its claims (for a derived credential) and whether it acts as the owner.
     fn principal_of(&self, typ: &str, cred: &auth::Credentials, identity: &UserIdentity) -> Result<BatchJobPrincipal> {
         let mut principal = BatchJobPrincipal {
-            ctx: Some(self.ctx.clone()),
+            ctx: self.ctx.clone(),
             auth: Some(self.auth),
             typ: typ.to_string(),
             access_key: cred.access_key.clone(),
@@ -108,7 +108,7 @@ pub(super) async fn resolve(self) -> Result<BatchJobPrincipal> {
         if !self.auth.host.api.snapshot().permit_root_access() {
             return Err(Self::invalid());
         }
-        Ok(BatchJobPrincipal { ctx: Some(self.ctx), auth: Some(self.auth), typ: BATCH_SUBMITTER_ROOT.to_string(), access_key: self.root.access_key.clone(), owner: true, ..Default::default() })
+        Ok(BatchJobPrincipal { ctx: self.ctx, auth: Some(self.auth), typ: BATCH_SUBMITTER_ROOT.to_string(), access_key: self.root.access_key.clone(), owner: true, ..Default::default() })
     }
 
 // The binding covers the secret, the session token and the parent, so a
@@ -141,3 +141,7 @@ pub(super) async fn resolve(self) -> Result<BatchJobPrincipal> {
         Ok(claims)
     }
 }
+
+#[cfg(test)]
+#[path = "submitter_resolution_tests.rs"]
+mod submitter_resolution_tests;

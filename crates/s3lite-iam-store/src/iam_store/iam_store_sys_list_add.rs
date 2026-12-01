@@ -207,3 +207,8 @@ impl IAMStoreSys {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "stored_identity_edit_tests.rs"]
+mod stored_identity_edit_tests;
+

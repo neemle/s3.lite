@@ -10,6 +10,9 @@ use std::sync::Arc;
 use parking_lot::{Condvar, Mutex};
 use std::collections::VecDeque;
 
+#[cfg(test)]
+mod tests;
+
 /// Why a read or a write ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RbErr {

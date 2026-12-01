@@ -259,3 +259,7 @@ pub(super) fn batch_condition_value_needs_variables(operator: &str, value: &cond
     }
     condition::COMMON_KEYS.iter().any(|key| text.contains(&key.var_name()) && !batch_key_supplied(supplied, &key.to_string()))
 }
+
+#[cfg(test)]
+#[path = "batch_job_tests.rs"]
+mod batch_job_tests;

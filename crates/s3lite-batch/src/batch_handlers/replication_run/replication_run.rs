@@ -202,3 +202,7 @@ async fn pause_before_retry(&self) {
         tokio::time::sleep(Duration::from_nanos((delay + jitter * delay) as u64)).await;
     }
 }
+
+#[cfg(test)]
+#[path = "replication_run_tests.rs"]
+mod replication_run_tests;

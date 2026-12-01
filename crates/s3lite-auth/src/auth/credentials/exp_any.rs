@@ -25,3 +25,6 @@ impl From<&serde_json::Value> for ExpAny {
         }
     }
 }
+#[cfg(test)]
+#[path = "exp_any_tests.rs"]
+mod exp_any_tests;

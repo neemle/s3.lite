@@ -22,6 +22,9 @@ mod load_failures;
 mod membership_lookup_failures;
 mod stored_identity_records;
 mod sts_mapping_failures;
+mod record_write_failures;
+mod revision_lock_failures;
+mod kms_refusal;
 
 type KeyValues = BTreeMap<Vec<u8>, Vec<u8>>;
 
@@ -31,12 +34,14 @@ struct MemoryKv {
     writes: AtomicUsize,
     write_failure: Mutex<Option<(Vec<u8>, std::io::ErrorKind)>>,
     read_failure: Mutex<Option<(Vec<u8>, std::io::ErrorKind)>>,
+    delete_failure: Mutex<Option<(Vec<u8>, std::io::ErrorKind)>>,
     next_lease: AtomicI64,
     leases: Mutex<HashSet<i64>>,
     watches: Mutex<VecDeque<anyhow::Result<Box<dyn RawWatch>>>>,
     watch_prefixes: Mutex<Vec<Vec<u8>>>,
     range_pause: Mutex<Option<PausedRange>>,
     lock_pause: Mutex<Option<Arc<RangePause>>>,
+    lock_failure: Mutex<Option<std::io::ErrorKind>>,
 }
 
 struct PausedRange {
@@ -100,6 +105,12 @@ impl KvBackend for MemoryKv {
 
     async fn delete(&self, key: Vec<u8>, prefix: bool) -> anyhow::Result<()> {
         assert!(!prefix, "IAM deletes the indicated record");
+        {
+            let mut failure = self.delete_failure.lock().unwrap();
+            if failure.as_ref().is_some_and(|(target, _)| *target == key) {
+                return Err(std::io::Error::from(failure.take().unwrap().1).into());
+            }
+        }
         self.records.lock().unwrap().remove(&key);
         Ok(())
     }
@@ -132,6 +143,9 @@ impl KvBackend for MemoryKv {
 
     async fn lock(&self, _: Vec<u8>, lease: i64) -> anyhow::Result<()> {
         anyhow::ensure!(self.leases.lock().unwrap().contains(&lease), "lock needs an active lease");
+        if let Some(kind) = self.lock_failure.lock().unwrap().take() {
+            return Err(std::io::Error::from(kind).into());
+        }
         let pause = self.lock_pause.lock().unwrap().take();
         if let Some(pause) = pause {
             pause.captured.notify_one();

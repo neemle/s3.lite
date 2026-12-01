@@ -8,6 +8,10 @@ use crate::tier::TierSrv;
 use crate::tier::TierS3;
 use crate::tier::TierConfigError;
 
+#[cfg(test)]
+#[path = "tier_config_regression_tests.rs"]
+mod regression_tests;
+
 // ---------------------------------------------------------------------------
 // TierConfig
 // ---------------------------------------------------------------------------
@@ -51,6 +55,9 @@ impl TierConfig {
             AZURE => {
                 az = self.azure.clone().unwrap_or_default();
                 az.account_key = "REDACTED".to_string();
+                if !az.sp_auth.client_secret.is_empty() {
+                    az.sp_auth.client_secret = "REDACTED".to_string();
+                }
             }
             GCS => {
                 gcs = self.gcs.clone().unwrap_or_default();

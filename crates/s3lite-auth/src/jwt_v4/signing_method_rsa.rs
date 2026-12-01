@@ -60,3 +60,6 @@ impl SigningMethod for SigningMethodRSA {
         Arc::new(self.clone())
     }
 }
+#[cfg(test)]
+#[path = "signing_method_rsa_tests.rs"]
+mod signing_method_rsa_tests;

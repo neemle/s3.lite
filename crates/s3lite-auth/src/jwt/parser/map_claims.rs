@@ -80,3 +80,6 @@ impl MapClaims {
         Ok(serde_json::to_vec(&self.map_claims).unwrap_or_default())
     }
 }
+#[cfg(test)]
+#[path = "map_claims_tests.rs"]
+mod map_claims_tests;

@@ -50,3 +50,7 @@ impl BatchSlots for BatchState {
 pub fn install_batch(batch: &BatchState) {
     let _ = batch.job_metrics();
 }
+
+#[cfg(test)]
+#[path = "batch_ports_tests.rs"]
+mod batch_ports_tests;

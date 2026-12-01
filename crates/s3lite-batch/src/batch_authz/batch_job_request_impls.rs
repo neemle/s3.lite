@@ -40,3 +40,7 @@ impl BatchJobRequest {
         [self.replicate.is_some(), self.key_rotate.is_some(), self.expire.is_some()].into_iter().filter(|defined| *defined).count() as i64
     }
 }
+
+#[cfg(test)]
+#[path = "batch_job_request_impls_tests.rs"]
+mod batch_job_request_impls_tests;

@@ -162,7 +162,8 @@ impl Process {
     fn fill_counters(&self, info: &mut ProcInfo) -> Res<()> {
         let state = self.status()?;
         let stat = self.stat()?;
-        info.nice = stat_u64(&stat, 18) as i32;
+        // Field 19 of /proc/<pid>/stat is the signed nice value.
+        info.nice = stat.get(19 - 3).and_then(|value| value.parse().ok()).unwrap_or(0);
         info.num_ctx_switches = NumCtxSwitchesStat {
             voluntary: state.get("voluntary_ctxt_switches").and_then(|value| value.parse().ok()).unwrap_or(0),
             involuntary: state.get("nonvoluntary_ctxt_switches").and_then(|value| value.parse().ok()).unwrap_or(0),

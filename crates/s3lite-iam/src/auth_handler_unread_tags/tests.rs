@@ -1,7 +1,10 @@
 use super::*;
 use super::tag_demands::TagDemands;
 use crate::pkg::policy;
+use crate::substitute_condition_variables;
 use std::collections::{HashMap, HashSet};
+use crate::internal::auth;
+use crate::{INHERITED_POLICY_TYPE, SESSION_POLICY_NAME_EXTRACTED, iam_policy_claim_name_sa};
 
 #[test]
 fn existing_tag_candidates_satisfy_all_keys_of_a_matching_allow() {
@@ -148,4 +151,86 @@ async fn unread_tag_mappings_answer_a_group_lookup_without_touching_storage() {
 
     assert!(s3lite_errkit::has(&error, &crate::IamError::NoSuchGroup));
     assert!(groups.is_empty());
+}
+
+// An Allow statement whose tag test is written so that the operand list is
+// supplied by the test: the opening of a document and its closing braces.
+const ALLOW_ON_LOCATION: &str = r#"{"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*","Condition":{"StringEquals":{"s3:ExistingObjectTag/location":"#;
+const ALLOW_ON_TWO_TAGS: &str = r#"{"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*","Condition":{"StringEquals":{"s3:ExistingObjectTag/location":"audit","s3:ExistingObjectTag/"#;
+const CLOSE: &str = r#"}}}]}"#;
+// The search guesses tag values from the condition operands, so it is bounded:
+// the authorization step will not try more than MAX_EXISTING_TAG_CANDIDATES of them.
+#[test]
+fn the_search_for_existing_tag_values_stops_at_the_candidate_limit() {
+    let operands: Vec<String> = (0..MAX_EXISTING_TAG_CANDIDATES).map(|index| format!("site-{index}")).collect();
+    let document = String::from(ALLOW_ON_LOCATION) + &serde_json::to_string(&operands).unwrap() + CLOSE;
+    let definition = policy::Policy::unmarshal_json(document.as_bytes()).unwrap();
+
+    let candidates = existing_object_tags_candidates_for(policy::ALLOW, &definition.statements[0].conditions, &HashMap::new());
+
+    assert_eq!(candidates.len(), MAX_EXISTING_TAG_CANDIDATES, "the search stops at the limit instead of trying every operand");
+    let guessed: HashSet<String> = candidates.iter().map(|tags| tags["location"].clone()).collect();
+    assert_eq!(guessed.len(), candidates.len(), "every candidate guesses a different value");
+    assert!(candidates.iter().all(|tags| tags.len() == 1), "one candidate carries exactly one tag");
+}
+
+#[test]
+fn an_allow_on_a_tag_the_store_cannot_hold_asks_for_no_candidates_at_all() {
+    let unrepresentable = "x".repeat(129);
+    let document = String::from(ALLOW_ON_TWO_TAGS) + &unrepresentable + "\":\"audit\"" + CLOSE;
+    let definition = policy::Policy::unmarshal_json(document.as_bytes()).unwrap();
+
+    let candidates = existing_object_tags_candidates_for(policy::ALLOW, &definition.statements[0].conditions, &HashMap::new());
+
+    assert!(candidates.is_empty(), "a key no tag can carry makes the whole statement unsatisfiable, so nothing is guessed");
+}
+
+// A policy variable is resolved only when the request really carries a value:
+// an empty list or an empty first value must leave the text as written.
+#[test]
+fn a_policy_variable_is_resolved_only_from_a_non_empty_first_value() {
+    let key = &policy::condition::COMMON_KEYS[0];
+    let template = format!("prefix-{}", key.var_name());
+
+    let filled = HashMap::from([(key.name().to_string(), vec!["daily".to_string()])]);
+    assert_eq!(substitute_condition_variables(&template, &filled), "prefix-daily");
+
+    let no_values = HashMap::from([(key.name().to_string(), Vec::new())]);
+    assert_eq!(substitute_condition_variables(&template, &no_values), template.as_str(), "a key with no value at all substitutes nothing");
+
+    let empty_value = HashMap::from([(key.name().to_string(), vec![String::new()])]);
+    assert_eq!(substitute_condition_variables(&template, &empty_value), template.as_str(), "an empty first value is not a value to substitute");
+
+    let unrelated = HashMap::from([("s3:ExistingObjectTag/location".to_string(), vec!["daily".to_string()])]);
+    assert_eq!(substitute_condition_variables(&template, &unrelated), template.as_str(), "a value under another key never resolves this one");
+}
+#[test]
+fn a_tag_combination_no_object_can_carry_is_never_offered_as_a_candidate() {
+    let first: HashMap<String, String> = (0..6).map(|index| (format!("base{index}"), "one".to_owned())).collect();
+    let second: HashMap<String, String> = (6..12).map(|index| (format!("base{index}"), "two".to_owned())).collect();
+
+    let candidates = combine_existing_object_tags(vec![vec![first.clone()], vec![second.clone()]]);
+
+    assert_eq!(candidates.len(), 2, "each set alone is a candidate, their twelve-tag union is not");
+    let expected = [
+        first.iter().map(|(key, value)| format!("{key}={value}")).collect::<HashSet<_>>(),
+        second.iter().map(|(key, value)| format!("{key}={value}")).collect::<HashSet<_>>(),
+    ];
+    let offered: Vec<HashSet<String>> = candidates.iter().map(|candidate| candidate.split('&').map(str::to_owned).collect()).collect();
+    assert_eq!(offered, expected, "a candidate never asks for more tags than one object can hold");
+}
+
+#[test]
+fn a_service_account_that_inherits_the_parent_policy_carries_no_session_policy_of_its_own() {
+    let encoded = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/*"}]}"#;
+    let mut inherited = auth::create_credentials("report-service", "unit-service-secret").unwrap();
+    inherited.claims.insert(iam_policy_claim_name_sa(), serde_json::json!(INHERITED_POLICY_TYPE));
+    inherited.claims.insert(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::json!(encoded));
+
+    assert!(session_policy_of(&inherited, true).is_none(), "the grant of an inheriting account is its parent policy");
+
+    let mut own = auth::create_credentials("report-service", "unit-service-secret").unwrap();
+    own.claims.insert(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::json!(encoded));
+    assert_eq!(session_policy_of(&own, true).unwrap().statements.len(), 1, "a derived account keeps the session it was issued with");
+    assert!(session_policy_of(&own, false).is_none(), "a base account has no session policy to add to its own grants");
 }

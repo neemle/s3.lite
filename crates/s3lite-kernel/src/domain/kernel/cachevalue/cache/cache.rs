@@ -177,18 +177,21 @@ async fn update_async(&self) -> Result<()> {
             }
             FastRead::Miss => {}
         }
+        cache.get_after_miss(ttl_ms)
+    }
 
+    pub(super) fn get_after_miss(&self, ttl_ms: i64) -> Result<T> {
         // Get lock. Either we get it or we wait for it.
-        let _guard = cache.updating.lock();
+        let _guard = self.updating.lock();
 
         // There may be a new value, release lock and return it.
-        if let Some(value) = cache.value_within(ttl_ms) {
+        if let Some(value) = self.value_within(ttl_ms) {
             return Ok(value);
         }
 
-        cache.update()?;
+        self.update()?;
 
-        Ok((*cache.val.load_full().unwrap()).clone())
+        Ok((*self.val.load_full().unwrap()).clone())
     }
 
 /// Get will return a cached value or fetch a new one.

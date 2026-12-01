@@ -99,10 +99,7 @@ impl BatchJobRequest {
     }
 
 pub async fn delete(&self, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {
-        match delete_config(ctx, &api, &get_job_path(self)).await {
-            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Ok(()),
-            deleted => deleted,
-        }
+        delete_config(ctx, &api, &get_job_path(self)).await
     }
 
 pub fn get_job_report_path(&self) -> Result<String> {
@@ -163,3 +160,6 @@ pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, name: &str) -> Re
         Ok(())
     }
 }
+#[cfg(test)]
+#[path = "batch_job_request_tests.rs"]
+mod batch_job_request_tests;
