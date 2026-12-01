@@ -1,7 +1,9 @@
+use crate::internal::store::StoreError;
 use crate::prelude::Result;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 #[cfg(feature = "nsq")]
 use crate::internal::event::target::nsq::nsq_functions::publish_message;
@@ -18,6 +20,8 @@ pub struct NSQProducer<S = TcpStream> {
     pub addr: String,
     pub conn: Mutex<Option<S>>,
     dial: Box<dyn Fn(&str) -> Result<S> + Send + Sync>,
+    // Checked and set only while holding conn, to serialize stop with the connection exchange.
+    stopped: AtomicBool,
 }
 
 #[cfg(feature = "nsq")]
@@ -39,10 +43,13 @@ fn dial(address: &str) -> Result<TcpStream> {
 #[cfg(feature = "nsq")]
 impl<S: Read + Write> NSQProducer<S> {
     fn with_dial(address: &str, dial: impl Fn(&str) -> Result<S> + Send + Sync + 'static) -> Self {
-        Self { addr: address.to_string(), conn: Mutex::new(None), dial: Box::new(dial) }
+        Self { addr: address.to_string(), conn: Mutex::new(None), dial: Box::new(dial), stopped: AtomicBool::new(false) }
     }
 
     fn connect(&self, slot: &mut Option<S>) -> Result<()> {
+        if self.stopped.load(Ordering::Relaxed) {
+            return Err(StoreError::NotConnected.into());
+        }
         if slot.is_some() {
             return Ok(());
         }
@@ -82,6 +89,8 @@ impl<S: Read + Write> NSQProducer<S> {
 
 // Stop initiates a graceful stop of the Producer (permanent)
     pub fn stop(&self) {
-        *self.conn.lock().unwrap() = None;
+        let mut slot = self.conn.lock().unwrap();
+        self.stopped.store(true, Ordering::Relaxed);
+        *slot = None;
     }
 }

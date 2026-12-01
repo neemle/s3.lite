@@ -70,6 +70,27 @@ fn a_native_nsq_producer_is_disconnected_until_the_first_command() {
 }
 
 #[test]
+fn a_stopped_nsq_producer_never_reopens_the_connection() {
+    let producer = producer([
+        Ok(Connection::default()),
+        Ok(Connection {
+            replies: Cursor::new(b"\0\0\0\x06\0\0\0\0OK".to_vec()),
+            ..Default::default()
+        }),
+    ]);
+    let client: &dyn NsqClient = &producer;
+    client.ping().unwrap();
+    client.stop();
+    assert!(producer.conn.lock().unwrap().is_none());
+
+    let failure = client.publish("objects", b"object").unwrap_err();
+    assert_eq!(failure.downcast_ref(), Some(&crate::internal::store::StoreError::NotConnected));
+    let failure = client.ping().unwrap_err();
+    assert_eq!(failure.downcast_ref(), Some(&crate::internal::store::StoreError::NotConnected));
+    assert!(producer.conn.lock().unwrap().is_none());
+}
+
+#[test]
 fn nsq_drops_a_disconnected_publisher_and_reconnects_on_the_next_send() {
     let producer = producer([
         Ok(Connection::default()),
