@@ -184,14 +184,45 @@ pub(crate) fn take_plain(stream: Option<ConnStream>) -> Result<TcpStream> {
 }
 
 pub(crate) fn tls_wrap(tcp: TcpStream, host: &str, config: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
+    tls_wrap_with_timeout(tcp, host, config, None)
+}
+
+fn tls_wrap_with_timeout(tcp: TcpStream, host: &str, config: Arc<rustls::ClientConfig>, timeout: Option<Duration>) -> Result<ConnStream> {
     let name = ServerName::try_from(host.to_string()).map_err(|error| new_error(ERROR_NETWORK, format!("ldap: invalid TLS server name {:?}: {}", host, error)))?;
     let connection = rustls::ClientConnection::new(config, name).expect("a client configuration of this crate accepts a valid server name");
     let mut stream = rustls::StreamOwned::new(connection, tcp);
-    // complete the handshake eagerly so certificate errors surface from Dial / StartTLS
-    while stream.conn.is_handshaking() {
-        stream.conn.complete_io(&mut stream.sock).map_err(|error| new_error(ERROR_NETWORK, format!("ldap: TLS handshake failed: {}", error)))?;
-    }
+    handshake_with_timeout(
+        &mut stream,
+        timeout,
+        |stream, timeout| {
+            stream.sock.set_read_timeout(timeout)?;
+            stream.sock.set_write_timeout(timeout)
+        },
+        |stream| {
+            // Complete the handshake eagerly so certificate errors surface from Dial / StartTLS.
+            while stream.conn.is_handshaking() {
+                stream.conn.complete_io(&mut stream.sock).map_err(|error| new_error(ERROR_NETWORK, format!("ldap: TLS handshake failed: {}", error)))?;
+            }
+            Ok(())
+        },
+    )?;
     Ok(ConnStream::Tls(Box::new(stream)))
+}
+
+pub(super) fn handshake_with_timeout<S>(
+    stream: &mut S,
+    timeout: Option<Duration>,
+    set_timeout: impl Fn(&S, Option<Duration>) -> std::io::Result<()>,
+    handshake: impl FnOnce(&mut S) -> Result<()>,
+) -> Result<()> {
+    if timeout.is_none() {
+        return handshake(stream);
+    }
+    let connect_error = |error| new_error(LDAP_RESULT_CONNECT_ERROR, error);
+    set_timeout(stream, timeout).map_err(connect_error)?;
+    handshake(stream)?;
+    // Request timeouts are configured separately after the connection is established.
+    set_timeout(stream, None).map_err(connect_error)
 }
 
 fn dial_opts(address: &str, options: &[DialOpt]) -> Result<Conn> {
@@ -209,7 +240,7 @@ fn dial_opts(address: &str, options: &[DialOpt]) -> Result<Conn> {
     let tcp = tcp_connect(&host, port, timeout)?;
     let (stream, is_tls) = if scheme == "ldaps" {
         let config = if insecure { insecure_tls_config() } else { tls_cfg.unwrap_or_else(default_tls_config) };
-        (tls_wrap(tcp, &host, config)?, true)
+        (tls_wrap_with_timeout(tcp, &host, config, timeout)?, true)
     } else {
         (ConnStream::Plain(tcp), false)
     };

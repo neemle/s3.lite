@@ -1,9 +1,11 @@
 use super::super::decode_enc::decode_elem;
-use super::super::tls_dial::{split_url, tls_config_with_roots};
+use super::super::tls_dial::{handshake_with_timeout, split_url, tls_config_with_roots};
 use super::super::{
     Conn, ERROR_FILTER_COMPILE, ERROR_NETWORK, LDAP_RESULT_TIMEOUT, compile_filter, dial, dial_tls, is_error_with_code,
 };
+use std::cell::Cell;
 use std::io::{self, Read, Write};
+use std::time::Duration;
 
 #[test]
 fn ldap_filters_encode_negation_and_extensible_assertions() {
@@ -123,4 +125,26 @@ fn ldap_urls_only_use_the_default_ipv6_port_when_it_is_omitted() {
     let error = split_url("ldaps://[2001:db8::24]1636").unwrap_err();
     assert!(is_error_with_code(&error, ERROR_NETWORK));
     assert!(error.to_string().contains("invalid URL"));
+}
+
+#[test]
+fn ldaps_applies_the_connect_timeout_during_the_handshake() {
+    let timeout = Duration::from_secs(30);
+    let mut socket_timeout = Cell::new(None);
+
+    handshake_with_timeout(
+        &mut socket_timeout,
+        Some(timeout),
+        |socket, value| {
+            socket.set(value);
+            Ok(())
+        },
+        |socket| {
+            assert_eq!(socket.get(), Some(timeout));
+            Ok(())
+        },
+    )
+    .unwrap();
+
+    assert_eq!(socket_timeout.get(), None);
 }
