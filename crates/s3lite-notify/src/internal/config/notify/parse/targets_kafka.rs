@@ -14,6 +14,10 @@ use crate::internal::config::notify::parse::constants::{DEFAULT_KAFKA_KVS, DEFAU
 use crate::internal::config::notify::parse::target_env::TargetEnv;
 use crate::internal::config::notify::parse::dyn_target::DynTarget;
 
+#[cfg(test)]
+#[path = "broker_config_tests.rs"]
+mod tests;
+
 // TODO(port): pkg crate mapping (env / net) assumed at crate::pkg
 
 

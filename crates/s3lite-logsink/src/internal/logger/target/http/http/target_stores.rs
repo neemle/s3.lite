@@ -36,11 +36,7 @@ impl Target {
         *self.store.write() = Some(queue_store.clone());
         // The writer may immediately consume entries migrated from an old target.
         *self.last_started.lock() = Instant::now();
-        {
-            let me = self.clone();
-            let queue_context = ctx.clone();
-            tokio::task::spawn_blocking(move || me.start_queue_processor(queue_context, true));
-        }
+        self.spawn_queue_processor(ctx.clone(), true);
         store::stream_items(queue_store as Arc<dyn store::Store<Value>>, self.clone(), ctx, self.store_log_once());
 
         Ok(())
@@ -60,11 +56,7 @@ impl Target {
         let ctx = ctx.child_token();
         *self.store_ctx_cancel.lock() = Some(ctx.clone());
         *self.last_started.lock() = Instant::now();
-        {
-            let me = self.clone();
-            let queue_context = ctx;
-            tokio::task::spawn_blocking(move || me.start_queue_processor(queue_context, true));
-        }
+        self.spawn_queue_processor(ctx, true);
         Ok(())
     }
 
@@ -98,7 +90,7 @@ pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, 
         let _cancel = ctx.clone().drop_guard();
 
         let request = self.build_request(payload)?;
-        let transport = self.config.transport.clone().unwrap_or_else(|| DEFAULT_TRANSPORT.clone());
+        let transport = self.transport();
         let sent = tokio::select! {
             result = tokio::time::timeout(timeout, transport.round_trip(request)) => {
                 result.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
@@ -107,9 +99,14 @@ pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, 
         };
         // The response is buffered by the transport: nothing is left to drain.
         let response = sent.map_err(|error| {
-            anyhow!("{} returned '{}', please check your endpoint configuration", self.endpoint(), error)
+            let message = format!("{} returned '{}', please check your endpoint configuration", self.endpoint(), error);
+            error.context(message)
         })?;
         self.check_status(response.status())
+    }
+
+    pub(super) fn transport(&self) -> &dyn RoundTripper {
+        self.config.transport.as_deref().unwrap_or_else(|| DEFAULT_TRANSPORT.as_ref())
     }
 
 // buildRequest is the POST of one payload with the headers the log endpoint expects.
@@ -143,3 +140,7 @@ pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, 
         Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.endpoint(), status))
     }
 }
+
+#[cfg(test)]
+#[path = "target_stores_tests.rs"]
+mod tests;

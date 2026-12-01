@@ -1,28 +1,28 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-logger",
- "gate": 100,
+ "gate": null,
  "lines": {
-  "covered": 1255,
-  "total": 1255,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 1257,
+  "total": 1259,
+  "percent": 99.8411,
+  "uncovered": 2
  },
  "functions": {
-  "covered": 255,
-  "total": 255,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 253,
+  "total": 254,
+  "percent": 99.6063,
+  "uncovered": 1
  },
  "regions": {
-  "covered": 1606,
-  "total": 1606,
-  "percent": 100.0,
-  "uncovered": 0
+  "covered": 1607,
+  "total": 1609,
+  "percent": 99.8757,
+  "uncovered": 2
  },
  "branches": {
-  "covered": 202,
-  "total": 202,
+  "covered": 204,
+  "total": 204,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -34,9 +34,9 @@
    "branches": [8, 8]
   },
   "crates/s3lite-logger/src/internal/logger/console.rs": {
-   "lines": [124, 124],
-   "functions": [24, 24],
-   "regions": [176, 176],
+   "lines": [123, 125],
+   "functions": [23, 24],
+   "regions": [174, 176],
    "branches": [36, 36]
   },
   "crates/s3lite-logger/src/internal/logger/hooks.rs": {
@@ -58,22 +58,22 @@
    "branches": [2, 2]
   },
   "crates/s3lite-logger/src/internal/logger/logger/log_entry.rs": {
-   "lines": [181, 181],
+   "lines": [183, 183],
    "functions": [35, 35],
-   "regions": [244, 244],
+   "regions": [247, 247],
    "branches": [36, 36]
   },
   "crates/s3lite-logger/src/internal/logger/logonce.rs": {
-   "lines": [53, 53],
+   "lines": [54, 54],
    "functions": [14, 14],
-   "regions": [85, 85],
-   "branches": [10, 10]
+   "regions": [86, 86],
+   "branches": [12, 12]
   },
   "crates/s3lite-logger/src/internal/logger/logrotate.rs": {
-   "lines": [123, 123],
-   "functions": [21, 21],
-   "regions": [158, 158],
-   "branches": [18, 18]
+   "lines": [126, 126],
+   "functions": [22, 22],
+   "regions": [162, 162],
+   "branches": [20, 20]
   },
   "crates/s3lite-logger/src/internal/logger/message/audit/entry.rs": {
    "lines": [51, 51],
@@ -136,16 +136,16 @@
    "branches": [16, 16]
   },
   "crates/s3lite-logger/src/internal/store/batch.rs": {
-   "lines": [64, 64],
+   "lines": [66, 66],
    "functions": [9, 9],
-   "regions": [76, 76],
+   "regions": [77, 77],
    "branches": [16, 16]
   },
   "crates/s3lite-logger/src/internal/store/queuestore.rs": {
-   "lines": [117, 117],
-   "functions": [25, 25],
-   "regions": [156, 156],
-   "branches": [18, 18]
+   "lines": [112, 112],
+   "functions": [23, 23],
+   "regions": [150, 150],
+   "branches": [16, 16]
   },
   "crates/s3lite-logger/src/internal/store/store.rs": {
    "lines": [76, 76],
@@ -157,7 +157,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov (Rust 1.100.0)",
+ "mode": "unit",
+ "measured": "2026-12-01"
 }

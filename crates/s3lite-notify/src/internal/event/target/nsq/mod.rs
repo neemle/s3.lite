@@ -8,6 +8,8 @@ mod nsq_args;
 mod nsq_producer;
 mod nsq_functions;
 mod nsq_target;
+#[cfg(feature = "nsq")]
+mod nsq_transport;
 
 pub use constants::MAX_RESPONSE_FRAME;
 pub(crate) use constants::{

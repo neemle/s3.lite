@@ -79,8 +79,17 @@ pub struct EtcdClient {
 impl EtcdClient {
     /// Connects to the cluster; every key the client touches lives below `path_prefix`.
     pub async fn connect(config: &EtcdConfig, path_prefix: &str) -> Result<EtcdClient> {
-        let client = EtcdClient::with_backend(Arc::new(crate::grpc::GrpcBackend::connect(config).await?), path_prefix);
-        Ok(EtcdClient { call_timeout: if config.call_timeout.is_zero() { DEFAULT_CALL_TIMEOUT } else { config.call_timeout }, ..client })
+        Self::after_dial(config, path_prefix, crate::grpc::GrpcBackend::connect(config)).await
+    }
+
+    pub(super) async fn after_dial(
+        config: &EtcdConfig,
+        path_prefix: &str,
+        dial: impl std::future::Future<Output = Result<crate::grpc::GrpcBackend>>,
+    ) -> Result<Self> {
+        let client = Self::with_backend(Arc::new(dial.await?), path_prefix);
+        let call_timeout = if config.call_timeout.is_zero() { DEFAULT_CALL_TIMEOUT } else { config.call_timeout };
+        Ok(Self { call_timeout, ..client })
     }
 
     /// A client over any backend (tests use an in-memory one).

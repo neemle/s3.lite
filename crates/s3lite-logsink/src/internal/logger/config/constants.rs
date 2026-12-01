@@ -1,4 +1,5 @@
 use std::sync::LazyLock;
+use std::time::Duration;
 use crate::internal::config;
 use crate::internal::config::KVS;
 use crate::internal::logger::config::config_webhook::kv;
@@ -136,6 +137,9 @@ pub(crate) const LOGGER_TARGET_NAME_PREFIX: &str = "logger-";
 
 pub(crate) const AUDIT_TARGET_NAME_PREFIX: &str = "audit-";
 
+pub(super) const DEFAULT_WEBHOOK_QUEUE_SIZE: isize = 100_000;
+pub(super) const DEFAULT_WEBHOOK_HTTP_TIMEOUT: Duration = Duration::from_secs(5);
+
 // Default KVS for loggerHTTP and loggerAuditHTTP
 pub static DEFAULT_LOGGER_WEBHOOK_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
@@ -146,11 +150,11 @@ pub static DEFAULT_LOGGER_WEBHOOK_KVS: LazyLock<KVS> = LazyLock::new(|| {
         kv(CLIENT_KEY, ""),
         kv(PROXY, ""),
         kv(BATCH_SIZE, "1"),
-        kv(QUEUE_SIZE, "100000"),
+        kv(QUEUE_SIZE, &DEFAULT_WEBHOOK_QUEUE_SIZE.to_string()),
         kv(QUEUE_DIR, ""),
         kv(MAX_RETRY, "0"),
         kv(RETRY_INTERVAL, "3s"),
-        kv(HTTP_TIMEOUT, "5s"),
+        kv(HTTP_TIMEOUT, &format!("{}s", DEFAULT_WEBHOOK_HTTP_TIMEOUT.as_secs())),
     ])
 });
 
@@ -162,11 +166,11 @@ pub static DEFAULT_AUDIT_WEBHOOK_KVS: LazyLock<KVS> = LazyLock::new(|| {
         kv(CLIENT_CERT, ""),
         kv(CLIENT_KEY, ""),
         kv(BATCH_SIZE, "1"),
-        kv(QUEUE_SIZE, "100000"),
+        kv(QUEUE_SIZE, &DEFAULT_WEBHOOK_QUEUE_SIZE.to_string()),
         kv(QUEUE_DIR, ""),
         kv(MAX_RETRY, "0"),
         kv(RETRY_INTERVAL, "3s"),
-        kv(HTTP_TIMEOUT, "5s"),
+        kv(HTTP_TIMEOUT, &format!("{}s", DEFAULT_WEBHOOK_HTTP_TIMEOUT.as_secs())),
     ])
 });
 

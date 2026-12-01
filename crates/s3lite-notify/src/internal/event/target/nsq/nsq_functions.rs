@@ -4,27 +4,54 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
 use crate::internal::{event, logger, store};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 use crate::internal::event::target::nsq::MAX_RESPONSE_FRAME;
 use crate::internal::event::target::nsq::NSQArgs;
 #[cfg(feature = "nsq")]
 use crate::internal::event::target::nsq::NSQTarget;
 
+#[cfg(all(test, feature = "nsq"))]
+#[path = "nsq_reply_tests.rs"]
+mod tests;
+
+#[cfg(feature = "nsq")]
+pub(super) fn publish_message(stream: &mut (impl Read + Write), topic: &str, body: &[u8]) -> std::io::Result<Result<()>> {
+    let mut buffer = format!("PUB {topic}\n").into_bytes();
+    buffer.extend_from_slice(&(body.len() as u32).to_be_bytes());
+    buffer.extend_from_slice(body);
+    stream.write_all(&buffer)?;
+    read_reply(stream)
+}
+
 // The answer to a PUB: a frame of size(4) frameType(4) data. The outer error is the connection failing, the inner one the
 // error frame of the server.
 #[cfg(feature = "nsq")]
-pub(super) fn read_reply(stream: &mut std::net::TcpStream) -> std::io::Result<Result<()>> {
-    let mut header = [0u8; 8];
-    stream.read_exact(&mut header).and_then(|()| {
-        let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
-        let frame_type = u32::from_be_bytes([header[4], header[5], header[6], header[7]]);
-        // the frame size is the server's claim: bounded, and the buffer grows only as bytes arrive
+pub(super) fn read_reply(stream: &mut (impl Read + Write)) -> std::io::Result<Result<()>> {
+    loop {
+        let mut field = [0u8; 4];
+        stream.read_exact(&mut field)?;
+        let size = u32::from_be_bytes(field) as usize;
+        if size < field.len() {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "nsq: response frame too small"));
+        }
+        // The frame size is the server's claim. Allocate space only as bytes arrive.
         if size > MAX_RESPONSE_FRAME {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "nsq: response frame too large"));
         }
-        s3lite_rt::bounded::read_exact_vec(stream, size.saturating_sub(4)).map(|data| if frame_type == 1 { Err(anyhow!("E_{}", String::from_utf8_lossy(&data))) } else { Ok(()) })
-    })
+        stream.read_exact(&mut field)?;
+        let frame_type = u32::from_be_bytes(field);
+        let data = s3lite_rt::bounded::read_exact_vec(stream, size - field.len())?;
+        if frame_type == 0 && data == b"_heartbeat_" {
+            stream.write_all(b"NOP\n")?;
+            continue;
+        }
+        return Ok(if frame_type == 1 {
+            Err(anyhow!("{}", String::from_utf8_lossy(&data)))
+        } else {
+            Ok(())
+        });
+    }
 }
 
 // NewNSQTarget - creates new NSQ target.
@@ -40,16 +67,7 @@ pub fn new_nsq_target(id: &str, args: NSQArgs, logger_once: logger::LogOnce) -> 
         queue_store = Some(Arc::new(qs));
     }
 
-    let quit_ch = tokio_util::sync::CancellationToken::new();
-    let target = Arc::new(NSQTarget {
-        init_once: Default::default(),
-        id: event::TargetID { id: id.to_string(), name: "nsq".to_string() },
-        args,
-        producer: std::sync::Mutex::new(None),
-        logger_once,
-        store: queue_store,
-        quit_ch,
-    });
+    let target = Arc::new(NSQTarget::new(id, args, logger_once, queue_store));
 
     if target.store.is_some() {
         store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());

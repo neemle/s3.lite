@@ -137,3 +137,7 @@ fn status_text(code: u16) -> &'static str {
         _ => http::StatusCode::from_u16(code).ok().and_then(|status| status.canonical_reason()).unwrap_or(""),
     }
 }
+
+#[cfg(test)]
+#[path = "audit_tests.rs"]
+mod tests;

@@ -164,6 +164,9 @@ fn caller_identity(request: &ReqInfo, anonymous: bool) -> (log::Args, String) {
         args.bucket = hash_string(&args.bucket);
         args.object = hash_string(&args.object);
         remote_host = hash_string(&remote_host);
+        for object in &mut args.objects {
+            object.object_name = hash_string(&object.object_name);
+        }
     }
     (args, remote_host)
 }
@@ -264,3 +267,7 @@ fn critical_if_option(ctx: &Ctx, error: Option<&Error>, err_kind: &[&str]) {
 pub fn fatal_if(error: impl AsLogErr, message: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
     fatal_if_option(error.as_log_err(), message.as_ref(), data);
 }
+
+#[cfg(test)]
+#[path = "log_entry_tests.rs"]
+mod tests;

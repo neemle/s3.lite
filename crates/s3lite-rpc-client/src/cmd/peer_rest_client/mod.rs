@@ -12,6 +12,12 @@ mod peer_request;
 mod binary_release;
 #[cfg(test)]
 mod netperf_tests;
+#[cfg(test)]
+mod grid_tests;
+#[cfg(test)]
+mod rest_tests;
+#[cfg(test)]
+mod stream_tests;
 
 pub use constants::{
     ADMIN_TYPES_BG_HEAL_STATE, ADMIN_TYPES_CP_US, ADMIN_TYPES_HEAL_RESULT_ITEM,

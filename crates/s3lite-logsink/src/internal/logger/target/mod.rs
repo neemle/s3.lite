@@ -6,3 +6,7 @@ pub mod console;
 pub mod http;
 pub mod kafka;
 pub(crate) mod stored;
+
+#[cfg(test)]
+#[path = "queue_directory_tests.rs"]
+mod queue_directory;

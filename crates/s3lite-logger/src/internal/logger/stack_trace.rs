@@ -90,3 +90,7 @@ impl StackTrace {
 pub fn get_source(level: usize) -> String {
     StackTrace::capture().source(level)
 }
+
+#[cfg(test)]
+#[path = "stack_trace_tests.rs"]
+mod tests;

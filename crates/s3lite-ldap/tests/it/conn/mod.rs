@@ -4,6 +4,7 @@
 mod constants;
 mod controls_are;
 mod connection_dial;
+mod dial_url_tests;
 mod tls_start;
 mod opaque;
 

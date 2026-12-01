@@ -9,10 +9,15 @@ use anyhow::anyhow;
 use crate::internal::logger::target::kafka::kafka::STATUS_OFFLINE;
 use crate::internal::logger::target::kafka::kafka::Config;
 use crate::internal::logger::target::kafka::kafka::Target;
+use super::producer::{ConnectProducer, connect_producer};
 
 // New initializes a new logger target which
 // sends log over http to the specified endpoint
 pub fn new(config: Config) -> Arc<Target> {
+    new_with_connector(config, Box::new(connect_producer))
+}
+
+pub(super) fn new_with_connector(config: Config, connect_producer: Box<ConnectProducer>) -> Arc<Target> {
     let target = Arc::new_cyclic(|self_ref| Target {
         status: AtomicI32::new(STATUS_OFFLINE),
         total_messages: AtomicI64::new(0),
@@ -24,6 +29,7 @@ pub fn new(config: Config) -> Arc<Target> {
         init_kafka_once: once::Init::default(),
         init_queue_store_once: once::Init::default(),
         producer: parking_lot::Mutex::new(None),
+        connect_producer,
         kconfig: config,
         self_ref: self_ref.clone(),
     });

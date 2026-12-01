@@ -55,3 +55,7 @@ pub fn server_version() -> String {
     let f = HOOKS.read().server_version.clone();
     f()
 }
+
+#[cfg(test)]
+#[path = "hooks_tests.rs"]
+mod tests;

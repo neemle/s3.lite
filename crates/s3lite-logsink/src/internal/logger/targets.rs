@@ -13,11 +13,19 @@ use crate::internal::logger::target::kafka;
 use crate::internal::logger::target::loggertypes as types;
 
 pub(crate) async fn init_kafka_targets(ctx: &Ctx, cfg_map: &HashMap<String, kafka::Config>) -> (Vec<Arc<dyn Target>>, Vec<Error>) {
+    init_kafka_targets_with(ctx, cfg_map, |config| kafka::new(config)).await
+}
+
+async fn init_kafka_targets_with(
+    ctx: &Ctx,
+    cfg_map: &HashMap<String, kafka::Config>,
+    new_target: fn(kafka::Config) -> Arc<dyn Target>,
+) -> (Vec<Arc<dyn Target>>, Vec<Error>) {
     let mut tgts: Vec<Arc<dyn Target>> = Vec::new();
     let mut errs: Vec<Error> = Vec::new();
     for (_, config) in cfg_map.iter() {
         if config.enabled {
-            let target = kafka::new(config.clone());
+            let target = new_target(config.clone());
             tgts.push(target.clone());
 
             let outcome = target.initialize(ctx).await;
@@ -61,6 +69,10 @@ pub(crate) async fn update_http_targets(ctx: &Ctx, cfgs: &HashMap<String, http::
 
     errs
 }
+
+#[cfg(test)]
+#[path = "targets_tests.rs"]
+mod tests;
 
 // newHTTPTargets creates the enabled http targets of cfgs; a target that cannot be created is reported instead.
 fn new_http_targets(cfgs: &HashMap<String, http::Config>) -> (Vec<Arc<http::Target>>, Vec<Error>) {

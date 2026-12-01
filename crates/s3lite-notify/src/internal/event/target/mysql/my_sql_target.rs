@@ -15,6 +15,10 @@ use crate::internal::event::target::mysql::mysql_dsn::{mysql_fmt, prepared};
 use crate::internal::event::target::mysql::mysql_parse_dsn;
 use crate::internal::event::target::mysql::MySQLArgs;
 
+#[cfg(all(test, feature = "mysql"))]
+#[path = "my_sql_target_tests.rs"]
+mod tests;
+
 // MySQLTarget - MySQL target.
 #[cfg(feature = "mysql")]
 pub struct MySQLTarget {
@@ -133,30 +137,30 @@ pub fn check_active(&self) -> Result<()> {
 
 // Executes the table creation statements.
     pub(crate) fn execute_stmts(&self) -> Result<()> {
-        let exists = self.db_exec(&mysql_fmt(MYSQL_TABLE_EXISTS, &self.args.table), ());
-        EventFormat::parse(&self.args.format).and_then(|format| {
-            let created = if exists.is_err() {
-                let create_stmt = match format {
-                    EventFormat::Namespace => MYSQL_CREATE_NAMESPACE_TABLE,
-                    EventFormat::Access => MYSQL_CREATE_ACCESS_TABLE,
-                };
-                self.db_exec(&mysql_fmt(create_stmt, &self.args.table), ())
-            } else {
-                Ok(())
+        self.execute_stmts_with(|sql| self.db_exec(sql, ()))
+    }
+
+    fn execute_stmts_with(&self, mut execute: impl FnMut(&str) -> Result<()>) -> Result<()> {
+        let table = &self.args.table;
+        let exists = execute(&mysql_fmt(MYSQL_TABLE_EXISTS, table)).is_ok();
+        let format = EventFormat::parse(&self.args.format)?;
+        if !exists {
+            let create = match format {
+                EventFormat::Namespace => MYSQL_CREATE_NAMESPACE_TABLE,
+                EventFormat::Access => MYSQL_CREATE_ACCESS_TABLE,
             };
-            created.map(|()| match format {
-                EventFormat::Namespace => {
-                    // insert or update statement
-                    *self.update_stmt.lock().unwrap() = Some(mysql_fmt(MYSQL_UPDATE_ROW, &self.args.table)); // db.Prepare
-                    // delete statement
-                    *self.delete_stmt.lock().unwrap() = Some(mysql_fmt(MYSQL_DELETE_ROW, &self.args.table)); // db.Prepare
-                }
-                EventFormat::Access => {
-                    // insert statement
-                    *self.insert_stmt.lock().unwrap() = Some(mysql_fmt(MYSQL_INSERT_ROW, &self.args.table)); // db.Prepare
-                }
-            })
-        })
+            execute(&mysql_fmt(create, table))?;
+        }
+        match format {
+            EventFormat::Namespace => {
+                *self.update_stmt.lock().unwrap() = Some(mysql_fmt(MYSQL_UPDATE_ROW, table));
+                *self.delete_stmt.lock().unwrap() = Some(mysql_fmt(MYSQL_DELETE_ROW, table));
+            }
+            EventFormat::Access => {
+                *self.insert_stmt.lock().unwrap() = Some(mysql_fmt(MYSQL_INSERT_ROW, table));
+            }
+        }
+        Ok(())
     }
 
 pub fn init(&self) -> Result<()> {

@@ -3,13 +3,14 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::time::Duration;
-use crate::pkg::ldap::constants::{LOOKUP_BIND_ERROR, LOOKUP_BIND_SUGGESTION};
+use crate::pkg::ldap::constants::{DN_DELIMITER, LOOKUP_BIND_ERROR, LOOKUP_BIND_SUGGESTION};
 use crate::pkg::ldap::validate_dn::{parse_base_dn_list_offline, validate_and_parse_base_dn_list};
 use crate::pkg::ldap::DNSearchResult;
 use crate::pkg::ldap::BaseDNInfo;
 use crate::pkg::ldap::ResultKind;
 use crate::pkg::ldap::Validation;
 use crate::pkg::ldap::TlsConfig;
+use super::config::DirectoryIo;
 
 /// noAttrsSpec should be used in an LDAP search when no attributes are requested to be fetched. Ref:
 /// https://www.rfc-editor.org/rfc/rfc4511#section-4.5.1.8
@@ -23,16 +24,6 @@ pub fn normalize_dn(dn: &str) -> Result<String> {
         Ok(parsed_dn) => Ok(parsed_dn.string()),
         Err(error) => Err(anyhow!("DN ({}) parse failure: {}", dn, error)),
     }
-}
-
-// stripLeadingAndTrailingSpaces: strings.Trim(inVal, " ") that keeps an escaped trailing space.
-fn strip_leading_and_trailing_spaces(in_val: &str) -> String {
-    let mut no_spaces = in_val.trim_matches(' ').to_string();
-    // Re-add the trailing space if it was an escaped space
-    if no_spaces.ends_with('\\') && in_val.ends_with(' ') {
-        no_spaces.push(' ');
-    }
-    no_spaces
 }
 
 /// pushRune - the UTF-8 bytes of `c` go to the builder.
@@ -88,7 +79,7 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
 /// DecodeDN - remove leading and trailing spaces from the attribute type and value and unescape any escaped
 /// characters in these fields (pulled from the go-ldap library by pkg).
 pub fn decode_dn(str_: &str) -> Result<String> {
-    let characters: Vec<char> = strip_leading_and_trailing_spaces(str_).chars().collect();
+    let characters: Vec<char> = goldap::trim_dn_padding(str_, |character| character == ' ').chars().collect();
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
     while i < characters.len() {
@@ -162,8 +153,8 @@ pub(super) fn dn_search_result_of(entry: &goldap::Entry) -> Result<DNSearchResul
 }
 
 // dialStartTLS - dials plain, then upgrades the connection with StartTLS.
-pub(super) fn dial_start_tls(ldap_addr: &str, options: Vec<goldap::DialOpt>, tls_config: &TlsConfig) -> Result<goldap::Conn> {
-    let mut connection = goldap::dial_url(&format!("ldap://{}", ldap_addr), options)?;
+pub(super) fn dial_start_tls(ldap_addr: &str, options: Vec<goldap::DialOpt>, tls_config: &TlsConfig, io: &dyn DirectoryIo) -> Result<goldap::Conn> {
+    let mut connection = io.dial_url(&format!("ldap://{}", ldap_addr), options)?;
     // The timeout has to be armed before StartTLS, not after (see pkg).
     connection.set_timeout(Duration::from_secs(30));
     if let Err(error) = connection.start_tls(tls_config.to_rustls()) {
@@ -179,7 +170,8 @@ pub(super) fn host_and_address(address: &str) -> Result<(String, String)> {
     match crate::domain::kernel::net::split_host_and_port(address) {
         Ok((host, _)) => Ok((host, address.to_string())),
         Err(error) if error.to_string().contains("missing port in address") => {
-            Ok((address.to_string(), crate::domain::kernel::net::join_host_and_port(address, "636")))
+            let host = address.strip_prefix('[').and_then(|inner| inner.strip_suffix(']')).unwrap_or(address);
+            Ok((host.to_string(), crate::domain::kernel::net::join_host_and_port(host, "636")))
         }
         Err(error) => Err(error),
     }
@@ -251,4 +243,17 @@ pub(super) fn parse_base_d_ns(offline: bool, connection: Option<&mut goldap::Con
 // Splits on given delimiter, trims leading/trailing whitespace and removes empty values.
 pub(super) fn split_and_trim(text: &str, sep: &str) -> Vec<String> {
     text.split(sep).map(|part| part.trim_matches(|character: char| character.is_whitespace()).to_string()).filter(|entry| entry.len() > 0).collect()
+}
+
+pub(super) fn split_base_dn_list(text: &str) -> Vec<String> {
+    let mut escaped = false;
+    text.split(|character| {
+        let separator = character == DN_DELIMITER && !escaped;
+        escaped = character == '\\' && !escaped;
+        separator
+    })
+    .map(|part| goldap::trim_dn_padding(part, char::is_whitespace))
+    .filter(|part| !part.is_empty())
+    .map(str::to_owned)
+    .collect()
 }

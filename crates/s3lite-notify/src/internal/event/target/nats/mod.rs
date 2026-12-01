@@ -9,6 +9,8 @@ mod constants;
 mod nats_args_jet_stream;
 mod nats_args;
 mod nats_target;
+#[cfg(feature = "nats")]
+mod nats_transport;
 
 #[cfg(feature = "nats")]
 pub use nats_servers::new_nats_target;

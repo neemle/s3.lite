@@ -1,6 +1,9 @@
 use anyhow::{Result, anyhow};
 use std::io::Read;
-use crate::pkg::go_ldap::constants_scope::{APPLICATION_SEARCH_RESULT_DONE, APPLICATION_SEARCH_RESULT_ENTRY, APPLICATION_SEARCH_RESULT_REFERENCE, CONTROL_TYPE_PAGING, ERROR_FILTER_COMPILE, ERROR_NETWORK, ERROR_UNEXPECTED_RESPONSE, LDAP_RESULT_REFERRAL, LDAP_RESULT_TIMEOUT};
+use crate::pkg::go_ldap::constants_scope::{
+    APPLICATION_SEARCH_RESULT_DONE, APPLICATION_SEARCH_RESULT_ENTRY, APPLICATION_SEARCH_RESULT_REFERENCE,
+    CONTROL_TYPE_PAGING, ERROR_FILTER_COMPILE, ERROR_NETWORK, ERROR_UNEXPECTED_RESPONSE, LDAP_RESULT_TIMEOUT,
+};
 use crate::pkg::go_ldap::constants_application::{TAG_BOOLEAN, TAG_OCTET_STRING, TAG_SEQUENCE};
 use crate::pkg::go_ldap::new_error;
 use crate::pkg::go_ldap::compile_filter::compile_filter_expression;
@@ -84,9 +87,10 @@ pub(super) fn request_controls(request: &SearchRequest, extra: &[RequestControl]
     controls
 }
 
-// finishSearch - the SearchResultDone message: response controls and referrals go to the result, then the code is checked.
+// A successful SearchResultDone contributes its response controls. Referrals arrive as search references.
 fn finish_search(result: &mut SearchResult, message: Message) -> Result<Vec<ResponseControl>> {
     let res = LDAPResult::parse(&Elem { tag: message.op_tag, content: &message.op_content })?;
+    res.check()?;
     for (oid, crit, value) in &message.controls {
         result.controls.push(Box::new(ControlString {
             control_type: oid.clone(),
@@ -94,10 +98,6 @@ fn finish_search(result: &mut SearchResult, message: Message) -> Result<Vec<Resp
             control_value: String::from_utf8_lossy(value).into_owned(),
         }));
     }
-    if res.code == LDAP_RESULT_REFERRAL {
-        result.referrals.extend(res.referrals.iter().cloned());
-    }
-    res.check()?;
     Ok(message.controls)
 }
 

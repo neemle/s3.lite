@@ -25,3 +25,9 @@ mod targets;
 pub use targets::*;
 mod utils;
 pub use utils::*;
+
+#[cfg(test)]
+static TEST_LOGGER_GLOBALS: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+#[cfg(test)]
+mod outputs_tests;

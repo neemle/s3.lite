@@ -111,3 +111,7 @@ fn format_verb(verb: char, arg: Option<&&dyn std::fmt::Display>) -> String {
 pub fn fmt_sprint(args: &[&dyn std::fmt::Display]) -> String {
     args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("")
 }
+
+#[cfg(test)]
+#[path = "utils_tests.rs"]
+mod tests;

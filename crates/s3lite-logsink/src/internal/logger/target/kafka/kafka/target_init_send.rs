@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use crossbeam_channel::Receiver;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::task_tracker::TaskTrackerToken;
 use crate::internal::store;
 use s3lite_logger::internal::store::Store;
 use s3lite_ctx::Ctx;
@@ -71,8 +72,10 @@ pub fn validate(&self) -> Result<()> {
         }
         // (through the once: a send that runs after Cancel must find the producer gone, not dial a new one)
         self.init_kafka_once.execute(|| self.init())?;
+        // Keep the receiver and track the worker before scheduling it so cancel can wait for it.
+        let worker = self.track_logger_worker();
         let me = self.clone();
-        tokio::task::spawn_blocking(move || me.start_kafka_logger());
+        tokio::task::spawn_blocking(move || me.drain_logger(worker));
         Ok(())
     }
 
@@ -102,22 +105,21 @@ pub(crate) async fn init_queue_store(self: &Arc<Self>, ctx: CancellationToken) -
 
 // Blocking worker (Go goroutine); run it via spawn_blocking.
     pub fn start_kafka_logger(self: &Arc<Self>) {
-        let (log_ch, _tracked) = {
-            let guard = self.log_ch.read();
-            let log_ch: Option<Receiver<Value>> = guard.as_ref().map(|(_, receiver)| receiver.clone());
-            // We are not allowed to track when logCh is nil
-            let tracked = log_ch.is_some().then(|| self.tracker.token());
-            (log_ch, tracked)
-        };
+        self.drain_logger(self.track_logger_worker());
+    }
 
-        let Some(log_ch) = log_ch else { return };
+    fn track_logger_worker(&self) -> Option<(Receiver<Value>, TaskTrackerToken)> {
+        let channel = self.log_ch.read();
+        channel.as_ref().map(|(_, receiver)| (receiver.clone(), self.tracker.token()))
+    }
 
+    fn drain_logger(&self, worker: Option<(Receiver<Value>, TaskTrackerToken)>) {
+        let Some((log_ch, _tracked)) = worker else { return };
         // Create a routine which sends json logs received
         // from an internal channel.
         for entry in log_ch.iter() {
             self.log_entry(entry);
         }
-
     }
 
 pub fn log_entry(&self, entry: Value) {
@@ -167,24 +169,25 @@ pub fn init(&self) -> Result<()> {
         if self.kconfig.version != "" {
             s3lite_kafka::validate_version(&self.kconfig.version)?;
         }
-        let producer = s3lite_rt::block_on(s3lite_kafka::Producer::connect(&self.producer_config()))?;
-        *self.producer.lock() = Some(Arc::new(producer));
+        let producer = (self.connect_producer)(&self.producer_config())?;
+        *self.producer.lock() = Some(producer);
         self.status.store(STATUS_ONLINE, Ordering::SeqCst);
         Ok(())
     }
 
 pub fn is_online(&self, _ctx: CancellationToken) -> bool {
-        self.status.load(Ordering::SeqCst) == STATUS_ONLINE
+        self.status.load(Ordering::SeqCst) == STATUS_ONLINE && self.log_ch.read().is_some()
     }
 
 // Send log message 'e' to kafka target.
     pub fn deliver_entry(&self, ctx: CancellationToken, entry: Value) -> Result<()> {
+        // Hold the queue read lock through acceptance so cancellation stops writes to either queue.
+        let guard = self.log_ch.read();
+        let Some((sender, _)) = &*guard else { return Ok(()) };
         if let Some(state) = self.store.read().clone() {
             // save the entry to the queue store which will be replayed to the target.
             return state.put(entry).map(|_key| ());
         }
-        let guard = self.log_ch.read();
-        let Some((sender, _)) = &*guard else { return Ok(()) };
 
         match sender.try_send(entry) {
             Ok(()) => {}
@@ -238,10 +241,9 @@ pub fn is_online(&self, _ctx: CancellationToken) -> bool {
             *guard = None;
         }
 
-        self.producer.lock().take();
-
-        // Wait for messages to be sent...
+        // The worker still needs the producer to send entries already in the queue.
         s3lite_rt::close_and_wait(&self.tracker);
+        self.producer.lock().take();
     }
 
 // Type - returns type of the target
@@ -249,3 +251,7 @@ pub fn is_online(&self, _ctx: CancellationToken) -> bool {
         types::TARGET_KAFKA
     }
 }
+
+#[cfg(test)]
+#[path = "target_init_send_tests.rs"]
+mod tests;

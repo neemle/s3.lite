@@ -1,13 +1,23 @@
 use s3lite_ctx::Ctx;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::{EventFormat, deliver_stored, log_unless_offline, not_connected_if_conn_err};
 use crate::internal::event::target::postgresql::PsqlStmt;
-use crate::internal::event::target::postgresql::psql_conn::{prepared, psql_block, psql_fmt};
+use crate::internal::event::target::postgresql::psql_conn::{prepared, psql_fmt};
+#[cfg(feature = "postgres")]
+use super::psql_transport::{Connection, Dial, connect};
 use crate::internal::event::target::postgresql::constants::{PSQL_CREATE_ACCESS_TABLE, PSQL_CREATE_NAMESPACE_TABLE, PSQL_DELETE_ROW, PSQL_INSERT_ROW, PSQL_TABLE_EXISTS, PSQL_UPDATE_ROW};
 use crate::internal::event::target::postgresql::PostgreSQLArgs;
+
+#[cfg(all(test, feature = "postgres"))]
+#[path = "postgre_sql_target_tests.rs"]
+mod tests;
+
+#[cfg(all(test, feature = "postgres"))]
+#[path = "postgres_delivery_tests.rs"]
+mod delivery_tests;
 
 // PostgreSQLTarget - PostgreSQL target.
 #[cfg(feature = "postgres")]
@@ -19,7 +29,8 @@ pub struct PostgreSQLTarget {
     pub update_stmt: std::sync::Mutex<Option<PsqlStmt>>,
     pub delete_stmt: std::sync::Mutex<Option<PsqlStmt>>,
     pub insert_stmt: std::sync::Mutex<Option<PsqlStmt>>,
-    pub db: std::sync::Mutex<Option<Arc<tokio_postgres::Client>>>,
+    dial: Dial,
+    db: Mutex<Option<Connection>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub conn_string: String,
     pub logger_once: logger::LogOnce,
@@ -28,6 +39,29 @@ pub struct PostgreSQLTarget {
 
 #[cfg(feature = "postgres")]
 impl PostgreSQLTarget {
+    pub(super) fn new(
+        id: &str,
+        args: PostgreSQLArgs,
+        conn_string: String,
+        logger_once: logger::LogOnce,
+        store: Option<Arc<dyn store::Store<event::Event>>>,
+    ) -> Self {
+        Self {
+            init_once: Default::default(),
+            id: event::TargetID { id: id.to_string(), name: "postgresql".to_string() },
+            args,
+            update_stmt: Mutex::new(None),
+            delete_stmt: Mutex::new(None),
+            insert_stmt: Mutex::new(None),
+            dial: Arc::new(connect),
+            db: Mutex::new(None),
+            store,
+            conn_string,
+            logger_once,
+            quit_ch: tokio_util::sync::CancellationToken::new(),
+        }
+    }
+
 // ID - returns target ID.
     pub fn id(&self) -> event::TargetID {
         self.id.clone()
@@ -43,7 +77,7 @@ impl PostgreSQLTarget {
         self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
-pub(super) fn db_client(&self) -> Result<Arc<tokio_postgres::Client>> {
+fn db_client(&self) -> Result<Connection> {
         self.db.lock().unwrap().clone().ok_or_else(|| anyhow!("sql: database is closed"))
     }
 
@@ -53,7 +87,7 @@ pub(super) fn db_client(&self) -> Result<Arc<tokio_postgres::Client>> {
             if client.is_closed() {
                 return Err(anyhow!("invalid connection"));
             }
-            psql_block(client.simple_query("SELECT 1")).map(|_rows| ()).map_err(Error::from)
+            client.ping()
         })
     }
 
@@ -93,9 +127,9 @@ pub fn check_active(&self) -> Result<()> {
             prepared(if delete { &self.delete_stmt } else { &self.update_stmt }).and_then(|stmt| {
                 self.db_client().and_then(|client| {
                     if delete {
-                        return psql_block(client.execute(stmt.as_str(), &[&key])).map(|_rows| ()).map_err(Error::from);
+                        return client.execute(&stmt, &[&key]);
                     }
-                    psql_block(client.execute(stmt.as_str(), &[&key, &data])).map(|_rows| ()).map_err(Error::from)
+                    client.execute(&stmt, &[&key, &data])
                 })
             })
         })
@@ -110,7 +144,7 @@ pub fn check_active(&self) -> Result<()> {
             let data = serde_json::json!({ "Records": vec![event_data] });
 
             prepared(&self.insert_stmt).and_then(|stmt| {
-                self.db_client().and_then(|client| psql_block(client.execute(stmt.as_str(), &[&event_time, &data])).map(|_rows| ()).map_err(Error::from))
+                self.db_client().and_then(|client| client.execute(&stmt, &[&event_time, &data]))
             })
         })
     }
@@ -135,62 +169,46 @@ pub fn check_active(&self) -> Result<()> {
 
 // Executes the table creation statements.
     pub(crate) fn execute_stmts(&self) -> Result<()> {
-        self.db_client().and_then(|client| {
-            let exists = psql_block(client.execute(psql_fmt(PSQL_TABLE_EXISTS, &self.args.table).as_str(), &[]));
-            EventFormat::parse(&self.args.format).and_then(|format| {
-                let created = if exists.is_err() {
-                    let create_stmt = match format {
-                        EventFormat::Namespace => PSQL_CREATE_NAMESPACE_TABLE,
-                        EventFormat::Access => PSQL_CREATE_ACCESS_TABLE,
-                    };
-                    psql_block(client.execute(psql_fmt(create_stmt, &self.args.table).as_str(), &[])).map(|_rows| ()).map_err(Error::from)
-                } else {
-                    Ok(())
-                };
-                created.map(|()| match format {
-                    EventFormat::Namespace => {
-                        // insert or update statement
-                        *self.update_stmt.lock().unwrap() = Some(psql_fmt(PSQL_UPDATE_ROW, &self.args.table)); // db.Prepare
-                        // delete statement
-                        *self.delete_stmt.lock().unwrap() = Some(psql_fmt(PSQL_DELETE_ROW, &self.args.table)); // db.Prepare
-                    }
-                    EventFormat::Access => {
-                        // insert statement
-                        *self.insert_stmt.lock().unwrap() = Some(psql_fmt(PSQL_INSERT_ROW, &self.args.table)); // db.Prepare
-                    }
-                })
-            })
-        })
+        let client = self.db_client()?;
+        self.execute_stmts_with(|sql| client.execute(sql, &[]))
+    }
+
+    fn execute_stmts_with(&self, mut execute: impl FnMut(&str) -> Result<()>) -> Result<()> {
+        let table = &self.args.table;
+        let exists = execute(&psql_fmt(PSQL_TABLE_EXISTS, table)).is_ok();
+        let format = EventFormat::parse(&self.args.format)?;
+        if !exists {
+            let create = match format {
+                EventFormat::Namespace => PSQL_CREATE_NAMESPACE_TABLE,
+                EventFormat::Access => PSQL_CREATE_ACCESS_TABLE,
+            };
+            execute(&psql_fmt(create, table))?;
+        }
+        match format {
+            EventFormat::Namespace => {
+                *self.update_stmt.lock().unwrap() = Some(psql_fmt(PSQL_UPDATE_ROW, table));
+                *self.delete_stmt.lock().unwrap() = Some(psql_fmt(PSQL_DELETE_ROW, table));
+            }
+            EventFormat::Access => {
+                *self.insert_stmt.lock().unwrap() = Some(psql_fmt(PSQL_INSERT_ROW, table));
+            }
+        }
+        Ok(())
     }
 
 pub fn init(&self) -> Result<()> {
-        self.init_once.execute(|| self.init_postgre_sql())
+        self.init_once.execute(|| self.init_postgre_sql()).map_err(not_connected_if_conn_err)
     }
 
 pub(crate) fn init_postgre_sql(&self) -> Result<()> {
         // TODO(port): SetMaxOpenConns - a single connection is used
-        self.connect()
+        (self.dial)(&self.conn_string)
             .and_then(|client| {
-                *self.db.lock().unwrap() = Some(Arc::new(client));
+                *self.db.lock().unwrap() = Some(client);
                 // target.db.Close() when the first ping or the table creation fails
                 self.ping_and_prepare().inspect_err(|_| *self.db.lock().unwrap() = None)
             })
             .and_then(|()| self.check_active())
-    }
-
-// sql.Open("postgres", target.connString)
-    // TODO(port): lib/pq sslmode handling; NoTls is used here
-    // the connection task must be spawned from inside the runtime context (init runs on a plain thread)
-    fn connect(&self) -> Result<tokio_postgres::Client> {
-        let conn_string = self.conn_string.clone();
-        psql_block(async move {
-            let (client, connection) = tokio_postgres::connect(&conn_string, tokio_postgres::NoTls).await?;
-            tokio::spawn(async move {
-                let _ = connection.await;
-            });
-            Ok::<_, tokio_postgres::Error>(client)
-        })
-        .map_err(Error::from)
     }
 
 // Pings the server, then creates the tables and statements; the error of the first step that fails.

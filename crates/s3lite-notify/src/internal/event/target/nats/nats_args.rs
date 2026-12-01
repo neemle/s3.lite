@@ -5,8 +5,6 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 #[cfg(feature = "nats")]
 use crate::internal::event::target::nats::nats_servers::nats_block;
-#[cfg(feature = "nats")]
-use crate::internal::event::target::nats::NatsConn;
 use crate::internal::event::target::nats::NATSArgsJetStream;
 
 // NATSArgs - NATS target arguments.
@@ -86,10 +84,9 @@ impl NATSArgs {
         Ok(())
     }
 
-// To obtain a nats connection from args.
-#[cfg(feature = "nats")]
-    pub(crate) fn connect_nats(&self) -> Result<NatsConn> {
-        let mut conn_opts = async_nats::ConnectOptions::new().name("s3.lite Notification").max_reconnects(None);
+    #[cfg(feature = "nats")]
+    pub(super) fn connect_options(&self) -> Result<async_nats::ConnectOptions> {
+        let mut conn_opts = self.base_connect_options();
         if self.username != "" && self.password != "" {
             conn_opts = conn_opts.user_and_password(self.username.clone(), self.password.clone());
         }
@@ -120,6 +117,16 @@ impl NATSArgs {
         if self.client_cert != "" && self.client_key != "" {
             conn_opts = conn_opts.add_client_certificate(std::path::PathBuf::from(&self.client_cert), std::path::PathBuf::from(&self.client_key));
         }
-        Ok(nats_block(conn_opts.connect(self.address.string()))?)
+        Ok(conn_opts)
+    }
+
+    #[cfg(feature = "nats")]
+    fn base_connect_options(&self) -> async_nats::ConnectOptions {
+        let options = async_nats::ConnectOptions::new().name("s3.lite Notification").max_reconnects(None);
+        if self.ping_interval > 0 {
+            options.ping_interval(std::time::Duration::from_nanos(self.ping_interval as u64))
+        } else {
+            options
+        }
     }
 }

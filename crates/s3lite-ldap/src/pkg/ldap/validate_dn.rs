@@ -43,19 +43,24 @@ pub(super) fn validate_attributes(attributes: &[String]) -> Result<()> {
     Ok(())
 }
 
-// checks if given DNs overlap - returns the first pair of DNs having an overlap or empty strings.
-pub(super) fn check_for_dn_overlaps(infos: &[BaseDNInfo]) -> (String, String) {
-    let n = infos.len();
-    for i in 0..n {
-        for j in (i + 1)..n {
-            if infos[i].parsed.ancestor_of(&infos[j].parsed) {
-                return (infos[i].original.clone(), infos[j].original.clone());
-            } else if infos[j].parsed.ancestor_of(&infos[i].parsed) {
-                return (infos[j].original.clone(), infos[i].original.clone());
+// Describe the first pair of search bases that share a subtree.
+pub(super) fn check_for_dn_overlaps(infos: &[BaseDNInfo]) -> Option<String> {
+    for (index, first) in infos.iter().enumerate() {
+        for second in &infos[index + 1..] {
+            if first.parsed.equal(&second.parsed) {
+                return Some(format!("`{}` duplicates `{}`", first.original, second.original));
             }
+            let (ancestor, descendant) = if first.parsed.ancestor_of(&second.parsed) {
+                (first, second)
+            } else if second.parsed.ancestor_of(&first.parsed) {
+                (second, first)
+            } else {
+                continue;
+            };
+            return Some(format!("`{}` is an ancestor of `{}`", ancestor.original, descendant.original));
         }
     }
-    (String::new(), String::new())
+    None
 }
 
 pub(super) fn compile_filter_expression(text: &str) -> Result<()> {

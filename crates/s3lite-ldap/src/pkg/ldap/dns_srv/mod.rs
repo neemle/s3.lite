@@ -11,6 +11,9 @@
 #[path = "dns_srv_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+mod dns_config_tests;
+
 mod srv;
 mod dns_error;
 mod dns_conf;
