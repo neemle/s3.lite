@@ -1,6 +1,7 @@
 use super::Config;
 use super::entry_value::new_with_connector;
 use super::producer::AuditProducer;
+use crate::internal::store::{Key, Store};
 use crate::pkg::net::parse_host;
 use parking_lot::Mutex;
 use s3lite_ctx::Ctx;
@@ -116,4 +117,71 @@ fn kafka_cancel_drains_an_entry_accepted_before_the_worker_starts() {
 
     assert_eq!(*producer.delivered.lock(), [entry]);
     assert_eq!(target.stats().failed_messages, 0);
+}
+
+#[derive(Default)]
+struct PendingStore(Mutex<Vec<Value>>);
+
+impl Store<Value> for PendingStore {
+    fn put(&self, value: Value) -> anyhow::Result<Key> {
+        let mut entries = self.0.lock();
+        entries.push(value);
+        Ok(Key { name: entries.len().to_string(), item_count: 1, ..Default::default() })
+    }
+
+    fn put_multiple(&self, _: Vec<Value>) -> anyhow::Result<Key> {
+        unreachable!("Kafka stores one audit entry at a time")
+    }
+
+    fn get_value(&self, _: &Key) -> anyhow::Result<Value> {
+        unreachable!("this test only writes to the queue")
+    }
+
+    fn get_multiple(&self, _: &Key) -> anyhow::Result<Vec<Value>> {
+        unreachable!("this test only writes to the queue")
+    }
+
+    fn get_raw(&self, _: &Key) -> anyhow::Result<Vec<u8>> {
+        unreachable!("this test only writes to the queue")
+    }
+
+    fn length(&self) -> i32 {
+        self.0.lock().len() as i32
+    }
+
+    fn list_all(&self) -> Vec<Key> {
+        unreachable!("this test only writes to the queue")
+    }
+
+    fn delete_key(&self, _: &Key) -> anyhow::Result<()> {
+        unreachable!("this test only writes to the queue")
+    }
+
+    fn open(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn kafka_cancel_stops_accepting_new_entries_for_its_disk_queue() {
+    let producer = Arc::new(PendingAudit::default());
+    let target = new_with_connector(
+        Config {
+            enabled: true,
+            queue_dir: "/var/spool/audit".into(),
+            queue_size: 2,
+            ..Default::default()
+        },
+        Box::new(move |_| Ok(producer.clone())),
+    );
+    let store = Arc::new(PendingStore::default());
+    *target.store.write() = Some(store.clone());
+    let ctx = CancellationToken::new();
+    let before_close = json!({"event": "PutObject"});
+    target.deliver_entry(ctx.clone(), before_close.clone()).unwrap();
+
+    target.cancel();
+    target.deliver_entry(ctx, json!({"event": "ListObjects"})).unwrap();
+
+    assert_eq!(*store.0.lock(), [before_close]);
 }

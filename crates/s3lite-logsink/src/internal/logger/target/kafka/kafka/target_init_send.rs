@@ -181,12 +181,13 @@ pub fn is_online(&self, _ctx: CancellationToken) -> bool {
 
 // Send log message 'e' to kafka target.
     pub fn deliver_entry(&self, ctx: CancellationToken, entry: Value) -> Result<()> {
+        // Hold the queue read lock through acceptance so cancellation stops writes to either queue.
+        let guard = self.log_ch.read();
+        let Some((sender, _)) = &*guard else { return Ok(()) };
         if let Some(state) = self.store.read().clone() {
             // save the entry to the queue store which will be replayed to the target.
             return state.put(entry).map(|_key| ());
         }
-        let guard = self.log_ch.read();
-        let Some((sender, _)) = &*guard else { return Ok(()) };
 
         match sender.try_send(entry) {
             Ok(()) => {}
