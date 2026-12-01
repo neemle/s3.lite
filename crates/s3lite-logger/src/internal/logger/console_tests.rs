@@ -1,4 +1,5 @@
 use super::super::TEST_LOGGER_GLOBALS;
+use super::super::{enable_json, enable_quiet, fatal_if, is_json, register_error};
 use super::*;
 use parking_lot::{Mutex, MutexGuard};
 use std::io::{self, Write};
@@ -152,5 +153,42 @@ fn the_pretty_fatal_banner_can_replace_its_exit_callback() {
     assert!(text.contains("FATAL"));
     assert!(text.contains("msg: open queue"));
     assert!(text.contains("permission denied"));
+    assert_eq!(*console.exits.lock(), [1]);
+}
+
+#[test]
+fn enabling_quiet_and_json_updates_console_output_at_runtime() {
+    let console = TestConsole::capture();
+    assert!(!is_json());
+    info("ready", &[]);
+    startup("", &[]);
+    enable_quiet();
+    info("hidden progress", &[]);
+    assert_eq!(console.text(), "INFO: ready\n\n");
+
+    enable_json();
+    warning("an incomplete ANSI sequence: \x1b[", &[]);
+
+    assert!(is_json());
+    assert!(QUIET_FLAG.load(Ordering::SeqCst));
+    assert!(!color::is_terminal());
+    let output = console.text();
+    let last: log::Entry = serde_json::from_str(output.lines().last().unwrap()).unwrap();
+    assert_eq!(last.message, "an incomplete ANSI sequence: \x1b[");
+}
+
+#[test]
+fn fatal_if_only_exits_for_an_error_and_uses_the_registered_renderer() {
+    let console = TestConsole::capture();
+    JSON_FLAG.store(true, Ordering::SeqCst);
+    let old_renderer = ERROR_FMT_FUNC.read().clone();
+    register_error(Arc::new(|message, error, json| format!("{json}: {message}: {error}")));
+    fatal_if(None::<&Error>, "ignored", &[]);
+    fatal_if(Some(&anyhow::anyhow!("disk failure")), "opening %s", &[&"log"]);
+    register_error(old_renderer);
+
+    let entries = console.entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].message, "true: opening log: disk failure");
     assert_eq!(*console.exits.lock(), [1]);
 }

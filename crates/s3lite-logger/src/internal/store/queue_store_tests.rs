@@ -1,4 +1,5 @@
 use super::{DEFAULT_EXT, ERR_LIMIT_EXCEEDED, Key, QueueStore, Store, new_queue_store, parse_key};
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -113,6 +114,59 @@ fn invalid_compression_removes_the_unreadable_queue_record() {
     assert!(queue.get_multiple(&key).is_err());
     assert!(!path.exists());
     assert!(queue.list_all().is_empty());
+}
+
+#[test]
+fn queue_reports_empty_malformed_and_missing_payloads_at_the_read_boundary() {
+    let directory = QueueDirectory::new();
+    let queue = directory.store(1, ".log");
+    let key = queue.put("pending event".to_owned()).unwrap();
+    let path = directory.path().join(key.string());
+    std::fs::write(&path, b" \n\t").unwrap();
+    let missing_value = queue.get_value(&key).unwrap_err();
+    assert!(missing_value.to_string().contains("no item in store entry"));
+
+    std::fs::write(&path, b"{malformed JSON").unwrap();
+    assert!(queue.get_multiple(&key).unwrap_err().downcast_ref::<serde_json::Error>().is_some());
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(queue.get_value(&key).unwrap_err().downcast_ref::<io::Error>().unwrap().kind(), io::ErrorKind::NotFound);
+    assert!(queue.list_all().is_empty());
+}
+
+#[test]
+fn queue_writes_report_invalid_json_values_full_capacity_and_an_inaccessible_spool() {
+    // JSON object keys must serialize as strings. Empty maps of this type are still valid records.
+    type Map = BTreeMap<Vec<u8>, String>;
+    let directory = QueueDirectory::new();
+    let spool = directory.path().join("spool");
+    let queue = new_queue_store::<Map>(&spool.to_string_lossy(), 2, ".log");
+    queue.open().unwrap();
+    let invalid = Map::from([(vec![0xff], "metadata with a byte key".into())]);
+    assert!(queue.put(invalid.clone()).unwrap_err().downcast_ref::<serde_json::Error>().is_some());
+    assert!(queue.put_multiple(vec![invalid]).unwrap_err().downcast_ref::<serde_json::Error>().is_some());
+    assert!(queue.list_all().is_empty());
+
+    let first = queue.put(Map::new()).unwrap();
+    let second = queue.put_multiple(vec![Map::new(), Map::new()]).unwrap();
+    assert_eq!(queue.put(Map::new()).unwrap_err().to_string(), ERR_LIMIT_EXCEEDED);
+    assert_eq!(queue.put_multiple(vec![Map::new()]).unwrap_err().to_string(), ERR_LIMIT_EXCEEDED);
+    queue.delete_key(&first).unwrap();
+    queue.delete_key(&second).unwrap();
+    std::fs::remove_dir(&spool).unwrap();
+    std::fs::write(&spool, b"queue directory was replaced").unwrap();
+
+    assert!(queue.put(Map::new()).unwrap_err().downcast_ref::<io::Error>().is_some());
+    assert!(queue.put_multiple(vec![Map::new()]).unwrap_err().downcast_ref::<io::Error>().is_some());
+    assert!(queue.list_all().is_empty());
+}
+
+#[test]
+fn an_older_queue_file_with_dots_retains_its_complete_name() {
+    let key = parse_key("archived.events.log");
+
+    assert_eq!(key.name, "archived.events.log");
+    assert!(key.extension.is_empty());
+    assert_eq!(key.string(), "archived.events.log");
 }
 
 fn set_modified(directory: &QueueDirectory, key: &Key, seconds_after_epoch: u64) {

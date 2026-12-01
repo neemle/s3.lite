@@ -7,6 +7,7 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 struct RecordingSink {
     name: &'static str,
@@ -14,6 +15,7 @@ struct RecordingSink {
     initializing_fails: AtomicBool,
     delivery_fails: bool,
     initializations: AtomicUsize,
+    cancelled: Option<std::sync::mpsc::Sender<&'static str>>,
     logs: Mutex<Vec<log::Entry>>,
     audits: Mutex<Vec<audit_types::Entry>>,
 }
@@ -26,6 +28,7 @@ impl RecordingSink {
             initializing_fails: AtomicBool::new(false),
             delivery_fails: false,
             initializations: AtomicUsize::new(0),
+            cancelled: None,
             logs: Mutex::new(Vec::new()),
             audits: Mutex::new(Vec::new()),
         }
@@ -61,7 +64,11 @@ impl Target for RecordingSink {
         !self.initializing_fails.load(Ordering::Relaxed)
     }
 
-    fn cancel(&self) {}
+    fn cancel(&self) {
+        if let Some(cancelled) = &self.cancelled {
+            cancelled.send(self.name).unwrap();
+        }
+    }
 
     fn deliver_entry(&self, _ctx: &Ctx, entry: &dyn Any) -> Result<()> {
         if self.delivery_fails {
@@ -203,6 +210,7 @@ fn sink_failures_are_reported_to_the_console_and_other_sinks_still_receive_the_e
     let healthy = Arc::new(RecordingSink::new("healthy", TARGET_HTTP));
     let console = Arc::new(RecordingSink::new("console", TARGET_CONSOLE));
     SYSTEM_TARGETS.set(vec![Arc::new(failed), healthy.clone()]);
+    event(&context, "", "background check before the console is registered", &[]);
     *CONSOLE_TGT.write() = Some(console.clone());
 
     event(&context, "", "background check", &[]);
@@ -214,7 +222,84 @@ fn sink_failures_are_reported_to_the_console_and_other_sinks_still_receive_the_e
     assert!(message_of(fallback).contains("failed"));
     assert_eq!(fallback.level, EVENT_KIND);
     assert_eq!(healthy.logs.lock()[0].api.as_ref().unwrap().name, "SYSTEM");
-    assert_eq!(current_stats()["sys_http_1"].total_messages, 1);
+    assert_eq!(current_stats()["sys_http_1"].total_messages, 2);
+}
+
+#[test]
+fn direct_registry_insertion_preserves_identity_and_cancel_reaches_every_sink() {
+    let registry = new_targets_list();
+    let (cancelled, notifications) = std::sync::mpsc::channel();
+    let first: Arc<dyn Target> = Arc::new(RecordingSink {
+        cancelled: Some(cancelled.clone()),
+        ..RecordingSink::new("first", TARGET_HTTP)
+    });
+    let second: Arc<dyn Target> = Arc::new(RecordingSink {
+        cancelled: Some(cancelled),
+        ..RecordingSink::new("second", TARGET_HTTP)
+    });
+    assert!(registry.add_if_absent(first.clone()));
+    assert!(!registry.add_if_absent(first));
+    assert!(registry.add_if_absent(second));
+
+    cancel_targets(&registry.get());
+
+    let mut stopped = [
+        notifications.recv_timeout(Duration::from_secs(5)).unwrap(),
+        notifications.recv_timeout(Duration::from_secs(5)).unwrap(),
+    ];
+    stopped.sort_unstable();
+    assert_eq!(stopped, ["first", "second"]);
+    assert_eq!(TargetType(99).string(), "TargetType(99)");
+}
+
+#[test]
+fn console_and_subsystem_log_once_filter_and_deduplicate_independently() {
+    let _targets = TestTargets::empty();
+    let context = Ctx::background();
+    let journal = Arc::new(RecordingSink::new("journal", TARGET_HTTP));
+    let console = Arc::new(RecordingSink::new("console", TARGET_CONSOLE));
+    SYSTEM_TARGETS.set(vec![journal.clone()]);
+    let error = anyhow!("endpoint unavailable");
+    log_once_console_if(&context, "storage", &error, "before-console", &[]);
+    *CONSOLE_TGT.write() = Some(console.clone());
+
+    log_once_if(&context, "storage", None::<&crate::prelude::Error>, "none", &[]);
+    log_once_console_if(&context, "storage", None::<&crate::prelude::Error>, "none", &[]);
+    for _ in 0..2 {
+        subsys_log_once_if(&context, Subsys::ETCD, &error, "etcd", &[]);
+        log_once_console_if(&context, "storage", &error, "console-only", &[]);
+    }
+    DISABLE_LOG.store(true, Ordering::SeqCst);
+    log_once_console_if(&context, "storage", &error, "disabled", &[]);
+
+    let system_logs = journal.logs.lock();
+    assert_eq!(system_logs.len(), 1);
+    assert_eq!(system_logs[0].api.as_ref().unwrap().name, "SYSTEM.etcd");
+    let console_logs = console.logs.lock();
+    assert_eq!(console_logs.len(), 1);
+    assert_eq!(console_logs[0].api.as_ref().unwrap().name, "SYSTEM.storage");
+}
+
+#[test]
+fn critical_errors_are_logged_before_the_critical_panic() {
+    let _targets = TestTargets::empty();
+    let context = Ctx::background();
+    let journal = Arc::new(RecordingSink::new("journal", TARGET_HTTP));
+    SYSTEM_TARGETS.set(vec![journal.clone()]);
+    critical_if(&context, None::<&crate::prelude::Error>, &[]);
+    log_if_not(&context, "storage", None, &[]);
+    let ignored = &s3lite_errkit::ErrText("resource busy");
+    log_if_not(&context, "storage", Some(&anyhow!("disk unavailable")), &[ignored]);
+
+    let critical = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        critical_if(&context, anyhow!("error reading metadata"), &[]);
+    })).unwrap_err();
+
+    assert!(critical.is::<ErrCriticalT>());
+    let logs = journal.logs.lock();
+    assert_eq!(logs.len(), 2);
+    assert!(message_of(&logs[0]).contains("disk unavailable"));
+    assert!(message_of(&logs[1]).contains("error reading metadata"));
 }
 
 #[test]
@@ -281,6 +366,35 @@ fn audit_delivery_reports_a_repeated_sink_failure_once() {
     assert!(message_of(error).contains("offline-audit"));
     drop(logs);
     assert_eq!(current_stats()["audit_http_1"].total_messages, 2);
+}
+
+#[test]
+fn an_incoming_request_is_delivered_as_an_audit_record() {
+    let _targets = TestTargets::empty();
+    let audit_sink = Arc::new(RecordingSink::new("archive", TARGET_HTTP));
+    AUDIT_TARGETS.set(vec![audit_sink.clone()]);
+    let context = Ctx::background();
+    let headers = http::HeaderMap::new();
+    let mut response_headers = http::HeaderMap::new();
+    response_headers.insert("x-amz-request-id", "head-42".parse().unwrap());
+    let audit_call = AuditCall {
+        host: "bucket.example",
+        path: "/bucket/key",
+        raw_query: "",
+        remote_host: "192.0.2.20",
+        content_length: 0,
+        request_headers: &headers,
+        response_headers: &response_headers,
+    };
+
+    audit_log_with(&context, Some(&audit_call), (HashMap::new(), &[]), None);
+
+    let audits = audit_sink.audits.lock();
+    assert_eq!(audits.len(), 1);
+    assert_eq!(audits[0].trigger, "incoming");
+    assert_eq!(audits[0].request_id, "head-42");
+    assert!(!audits[0].resp_header.contains_key("ETag"));
+    assert_eq!(audits[0].api.output_bytes, -1);
 }
 
 fn message_of(entry: &log::Entry) -> &str {

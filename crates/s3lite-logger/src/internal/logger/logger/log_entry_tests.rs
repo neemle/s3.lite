@@ -1,5 +1,6 @@
-use super::{caller_identity, hash_string};
-use crate::internal::logger::{ObjectVersion, RequestOrigin, new_req_info};
+use super::{build_log_entry, caller_identity, hash_string};
+use crate::internal::logger::{ObjectVersion, RequestOrigin, StackTrace, TEST_LOGGER_GLOBALS, new_req_info, set_req_info};
+use s3lite_ctx::Ctx;
 
 #[test]
 fn anonymous_logging_hashes_all_object_names_in_a_multi_object_request() {
@@ -31,4 +32,20 @@ fn anonymous_logging_hashes_all_object_names_in_a_multi_object_request() {
     assert_eq!(arguments.objects[0].object_name, hash_string("daily/first.csv"));
     assert_eq!(arguments.objects[0].version_id, "version-1");
     assert_eq!(arguments.objects[1].object_name, hash_string("daily/second.csv"));
+}
+
+#[test]
+fn known_source_locations_and_request_tags_are_attached_to_the_trace() {
+    let _serial = TEST_LOGGER_GLOBALS.lock();
+    let request = new_req_info(&RequestOrigin::default(), "archive", "daily.log");
+    request.append_tags("part", "header");
+    let context = set_req_info(&Ctx::background(), request);
+    let stack = StackTrace::parse("0: write_block\n at write.rs:42:3");
+
+    let entry = build_log_entry(&context, "storage", "failed to write", Some(stack.trace(0)), &[]);
+
+    let trace = entry.trace.unwrap();
+    assert_eq!(trace.source, ["write.rs:42:write_block()"]);
+    assert_eq!(trace.message, "failed to write");
+    assert_eq!(trace.variables["part"], "header");
 }
