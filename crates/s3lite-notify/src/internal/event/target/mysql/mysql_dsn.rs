@@ -37,14 +37,15 @@ pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
         Some(i) => (&userinfo[..i], &userinfo[i + 1..]),
         None => (userinfo, ""),
     };
-    let (host, port) = mysql_host_port(mysql_net_addr(netaddr))?;
     let builder = ::mysql::OptsBuilder::new()
         .user(Some(user))
         .pass(Some(pass))
-        .ip_or_hostname(Some(host))
-        .tcp_port(port)
         .db_name(if dbname == "" { None } else { Some(dbname) });
-    Ok(builder.into())
+    if let Some(socket) = netaddr.strip_prefix("unix(").and_then(|addr| addr.strip_suffix(')')) {
+        return Ok(builder.socket(Some(socket)).into());
+    }
+    let (host, port) = mysql_host_port(mysql_net_addr(netaddr))?;
+    Ok(builder.ip_or_hostname(Some(host)).tcp_port(port).into())
 }
 
 // net(addr) -> addr

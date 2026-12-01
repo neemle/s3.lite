@@ -17,3 +17,11 @@ fn mysql_rejects_an_explicit_port_outside_the_tcp_range() {
 
     assert!(error.to_string().contains("invalid MySQL TCP port"));
 }
+
+#[test]
+fn mysql_selects_the_socket_named_by_a_unix_dsn() {
+    let options = mysql_parse_dsn("notify@unix(/var/run/mysqld/mysqld.sock)/objects").unwrap();
+
+    assert_eq!(options.get_socket(), Some("/var/run/mysqld/mysqld.sock"));
+    assert_eq!(options.get_db_name(), Some("objects"));
+}
