@@ -4,6 +4,7 @@ use crate::pkg::ldap::dn_search::{failure, lookup_bind_failure, parse_base_d_ns,
 use crate::pkg::ldap::validate_dn::{check_for_dn_overlaps, compile_filter_expression, validate_attributes};
 use crate::pkg::ldap::Validation;
 use crate::pkg::ldap::Config;
+use super::config::{DirectoryIo, SystemDirectoryIo};
 
 impl Config {
 /// Validate validates the LDAP configuration. It can be called with any subset of configuration parameters
@@ -12,13 +13,13 @@ impl Config {
     /// This function updates the UserDNSearchBaseDistNames and GroupSearchBaseDistNames fields of the Config -
     /// however this an idempotent operation.
     pub fn ensure_valid(&mut self) -> Validation {
-        self.validate(false)
+        self.validate(false, &SystemDirectoryIo)
     }
 
 /// ValidateOffline validates the LDAP configuration without connecting to the LDAP server. It is used to
     /// validate the configuration when the server is not reachable.
     pub fn validate_offline(&mut self) -> Validation {
-        self.validate(true)
+        self.validate(true, &SystemDirectoryIo)
     }
 
 // checkConnectionParams - the address and the SRV record name must be usable.
@@ -37,7 +38,7 @@ impl Config {
         None
     }
 
-pub(super) fn validate(&mut self, offline: bool) -> Validation {
+pub(super) fn validate(&mut self, offline: bool, io: &dyn DirectoryIo) -> Validation {
         if !self.enabled {
             return Validation { result: CONFIG_OK, detail: "Config is not enabled".to_string(), ..Default::default() };
         }
@@ -47,7 +48,7 @@ pub(super) fn validate(&mut self, offline: bool) -> Validation {
 
         let mut connection: Option<goldap::Conn> = None;
         if !offline {
-            match self.open_connection() {
+            match self.open_connection_with(io) {
                 Ok(established) => connection = Some(established),
                 Err(error) => {
                     let detail = format!("Could not connect to LDAP server: {}", error);

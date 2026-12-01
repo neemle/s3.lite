@@ -55,7 +55,7 @@ pub(super) trait DirectoryIo {
     fn dial_url(&self, url: &str, options: Vec<goldap::DialOpt>) -> Result<goldap::Conn>;
 }
 
-struct SystemDirectoryIo;
+pub(super) struct SystemDirectoryIo;
 
 impl DirectoryIo for SystemDirectoryIo {
     fn lookup_srv(&self, resolver: Option<&DnsConf>, service: &str, transport: &str, name: &str) -> Result<(String, Vec<SRV>)> {

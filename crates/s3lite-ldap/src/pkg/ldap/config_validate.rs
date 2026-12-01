@@ -4,6 +4,7 @@ use crate::pkg::ldap::dn_search::{failure, lookup_bind_failure};
 use crate::pkg::ldap::Validation;
 use crate::pkg::ldap::UserLookupResult;
 use crate::pkg::ldap::Config;
+use super::config::{DirectoryIo, SystemDirectoryIo};
 
 #[cfg(test)]
 #[path = "online_config_tests.rs"]
@@ -14,16 +15,20 @@ impl Config {
     /// result. It is to validate the LDAP configuration. The lookup is performed without requiring the password for
     /// the test user - and so can be used to test any LDAP user intending to use s3.lite.
     pub fn validate_lookup(&mut self, test_username: &str) -> (Option<UserLookupResult>, Validation) {
+        self.validate_lookup_with(test_username, &SystemDirectoryIo)
+    }
+
+    fn validate_lookup_with(&mut self, test_username: &str, io: &dyn DirectoryIo) -> (Option<UserLookupResult>, Validation) {
         if test_username == "" {
             return (None, Validation::of(USER_DN_LOOKUP_ERROR, "Provided username is empty", ""));
         }
 
-        let result = self.ensure_valid();
+        let result = self.validate(false, io);
         if !result.is_ok() {
             return (None, result);
         }
 
-        let mut connection = match self.open_connection() {
+        let mut connection = match self.open_connection_with(io) {
             Ok(value) => value,
             Err(error) => {
                 let detail = format!("Could not connect to LDAP server: {}", error);
