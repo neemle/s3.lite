@@ -1,7 +1,7 @@
 use super::conn_stream::Socket;
 use super::tls_dial::{connect_any_with, dial_opts_with, tls_config_with_roots};
 use super::{
-    CONTROL_TYPE_PAGING, DialOpt, ERROR_EMPTY_PASSWORD, ERROR_NETWORK, LDAP_RESULT_CONNECT_ERROR,
+    CONTROL_TYPE_PAGING, Conn, DialOpt, ERROR_EMPTY_PASSWORD, ERROR_NETWORK, LDAP_RESULT_CONNECT_ERROR,
     LDAP_RESULT_INVALID_CREDENTIALS, SCOPE_WHOLE_SUBTREE, SearchRequest, get_ldap_error,
     is_error_with_code,
 };
@@ -155,6 +155,26 @@ fn ldap_bind_paging_and_unbind_work_through_the_in_memory_connection() {
     assert!(wire.is_empty());
     assert_eq!(operations, [(1, 0x60), (2, 0x60), (3, 0x63), (4, 0x63), (5, 0x42)]);
     assert_eq!(cookies, [Vec::new(), b"next".to_vec()]);
+}
+
+#[test]
+fn paged_search_preserves_the_response_control_from_every_page() {
+    let replies = [
+        search_page(1, "uid=a,dc=example,dc=org", b"next"),
+        search_page(2, "uid=b,dc=example,dc=org", b""),
+    ].concat();
+    let mut connection = Conn::with_test_stream(CapturedStream::new(replies, Arc::new(Mutex::new(Vec::new()))));
+    let request = SearchRequest {
+        base_dn: "dc=example,dc=org".into(),
+        scope: SCOPE_WHOLE_SUBTREE,
+        filter: "(uid=*)".into(),
+        ..Default::default()
+    };
+
+    let result = connection.search_with_paging(&request, 1).unwrap();
+
+    let controls = result.controls.iter().map(|control| control.get_control_type()).collect::<Vec<_>>();
+    assert_eq!(controls, [CONTROL_TYPE_PAGING, CONTROL_TYPE_PAGING]);
 }
 
 struct TlsPeer {

@@ -236,7 +236,7 @@ pub(super) fn decode_entry(content: &[u8]) -> Result<Entry> {
         self.search(search_request, &[]).map(|response| response.0)
     }
 
-/// SearchWithPaging accumulates the entries for all pages.
+/// SearchWithPaging accumulates entries, referrals and response controls from all pages.
     pub fn search_with_paging(&mut self, search_request: &SearchRequest, paging_size: u32) -> Result<SearchResult> {
         let mut all = SearchResult::default();
         let mut cookie: Vec<u8> = Vec::new();
@@ -245,6 +245,7 @@ pub(super) fn decode_entry(content: &[u8]) -> Result<Entry> {
             let (page, ctls) = self.search(search_request, &[(CONTROL_TYPE_PAGING.to_string(), false, Some(value))])?;
             all.entries.extend(page.entries);
             all.referrals.extend(page.referrals);
+            all.controls.extend(page.controls);
             match paging_cookie(&ctls)? {
                 Some(value) if !value.is_empty() => cookie = value,
                 _ => return Ok(all),
