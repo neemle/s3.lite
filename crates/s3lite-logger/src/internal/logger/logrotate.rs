@@ -173,12 +173,10 @@ impl Writer {
     }
 
     fn rotate(&self) -> Result<()> {
-        self.close_current_file()?;
-
-        // This function is a no-op if opts.Compress is false
-        // writes an error in JSON form to stderr, if we cannot
-        // compress.
-        if let Err(error) = self.compress() {
+        // A failed rotation can leave no open file. Still try to open the next one.
+        if self.close_current_file().is_ok()
+            && let Err(error) = self.compress()
+        {
             report_error(format!("unable to compress log file {}: {error}, ignoring and moving on", self.current_name()));
         }
 
@@ -245,3 +243,7 @@ fn new_file(path: &str) -> Result<std::fs::File> {
     }
     Ok(oo.open(path)?)
 }
+
+#[cfg(test)]
+#[path = "logrotate_tests.rs"]
+mod tests;
