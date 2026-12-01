@@ -78,7 +78,7 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
 /// DecodeDN - remove leading and trailing spaces from the attribute type and value and unescape any escaped
 /// characters in these fields (pulled from the go-ldap library by pkg).
 pub fn decode_dn(str_: &str) -> Result<String> {
-    let characters: Vec<char> = goldap::strip_leading_and_trailing_spaces(str_).chars().collect();
+    let characters: Vec<char> = goldap::trim_dn_padding(str_, |character| character == ' ').chars().collect();
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
     while i < characters.len() {
@@ -250,7 +250,7 @@ pub(super) fn split_base_dn_list(text: &str) -> Vec<String> {
         escaped = character == '\\' && !escaped;
         separator
     })
-    .map(str::trim)
+    .map(|part| goldap::trim_dn_padding(part, char::is_whitespace))
     .filter(|part| !part.is_empty())
     .map(str::to_owned)
     .collect()

@@ -4,7 +4,7 @@ use std::time::Duration;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use rustls::pki_types::ServerName;
 use crate::pkg::go_ldap::constants_scope::{ERROR_NETWORK, LDAP_RESULT_CONNECT_ERROR};
-use crate::pkg::go_ldap::error_fold::{decode_ber_value, hex_byte, new_error, strip_leading_and_trailing_spaces};
+use crate::pkg::go_ldap::error_fold::{decode_ber_value, hex_byte, new_error, trim_dn_padding};
 use crate::pkg::go_ldap::AttributeTypeAndValue;
 use crate::pkg::go_ldap::RelativeDN;
 use crate::pkg::go_ldap::DN;
@@ -54,7 +54,7 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
 
 // decodeString: remove leading and trailing spaces and unescape (go-ldap v3.4.15).
 pub(super) fn decode_string(str_: &str) -> Result<String> {
-    let characters: Vec<char> = strip_leading_and_trailing_spaces(str_).chars().collect();
+    let characters: Vec<char> = trim_dn_padding(str_, |character| character == ' ').chars().collect();
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
     while i < characters.len() {

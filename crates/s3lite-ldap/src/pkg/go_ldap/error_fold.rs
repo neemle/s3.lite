@@ -230,15 +230,11 @@ pub(super) fn decode_ber_value(data: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&raw[i..i + len]).into_owned())
 }
 
-// stripLeadingAndTrailingSpaces: strings.Trim(inVal, " ") that keeps an escaped trailing space.
-pub(in crate::pkg) fn strip_leading_and_trailing_spaces(in_val: &str) -> String {
-    let no_spaces = in_val.trim_matches(' ');
-    let mut out = no_spaces.to_string();
-    if !no_spaces.is_empty() && in_val.ends_with(' ') {
-        let backslashes = no_spaces.bytes().rev().take_while(|byte| *byte == b'\\').count();
-        if backslashes % 2 == 1 {
-            out.push(' ');
-        }
-    }
-    out
+// Trim padding around a DN or attribute value while keeping an escaped final space.
+pub(in crate::pkg) fn trim_dn_padding(text: &str, is_padding: fn(char) -> bool) -> &str {
+    let text = text.trim_start_matches(is_padding);
+    let end = text.trim_end_matches(is_padding).len();
+    let escaped_space = text[end..].starts_with(' ')
+        && text[..end].bytes().rev().take_while(|byte| *byte == b'\\').count() % 2 == 1;
+    &text[..end + usize::from(escaped_space)]
 }

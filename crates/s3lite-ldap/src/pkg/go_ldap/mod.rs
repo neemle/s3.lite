@@ -50,7 +50,7 @@ pub use error_fold::{
     escape_dn, escape_filter, get_ldap_error, is_error_any_of, is_error_with_code,
     ldap_result_code_map, new_error,
 };
-pub(super) use error_fold::strip_leading_and_trailing_spaces;
+pub(super) use error_fold::trim_dn_padding;
 pub use tls_dial::{dial, dial_tls, dial_url, parse_dn};
 pub(crate) use tls_dial::tls_config_with_roots;
 #[cfg(test)]
