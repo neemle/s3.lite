@@ -3,6 +3,7 @@ use crate::prelude::{Error, Result};
 use std::time::Duration;
 use crate::internal::{event, store};
 use std::collections::HashMap;
+use std::sync::Arc;
 use crate::internal::event::target::json_bytes;
 use crate::internal::event::target::elasticsearch::Ctx;
 #[cfg(feature = "elasticsearch")]
@@ -17,14 +18,41 @@ mod delete_tests;
 // ES Client definitions and methods
 
 #[cfg(feature = "elasticsearch")]
+pub(super) trait HttpResponse {
+    fn status(&self) -> StatusCode;
+    fn json(self: Box<Self>) -> Result<HashMap<String, serde_json::Value>>;
+}
+
+#[cfg(feature = "elasticsearch")]
+pub(super) type SendRequest = Arc<dyn Fn(reqwest::RequestBuilder) -> Result<Box<dyn HttpResponse>> + Send + Sync>;
+
+#[cfg(feature = "elasticsearch")]
+pub(super) fn send_request(request: reqwest::RequestBuilder) -> Result<Box<dyn HttpResponse>> {
+    Ok(Box::new(es_block(request.send())?))
+}
+
+#[cfg(feature = "elasticsearch")]
+impl HttpResponse for reqwest::Response {
+    fn status(&self) -> StatusCode {
+        reqwest::Response::status(self)
+    }
+
+    fn json(self: Box<Self>) -> Result<HashMap<String, serde_json::Value>> {
+        es_block((*self).json()).map_err(Error::from)
+    }
+}
+
+#[cfg(feature = "elasticsearch")]
 pub struct EsClientV7 {
     // *elasticsearch7.Client
     pub http: reqwest::Client,
     pub base: String,
     pub username: String,
     pub password: String,
+    pub(super) sender: SendRequest,
 }
 
+#[cfg(feature = "elasticsearch")]
 impl EsClientV7 {
 pub(super) fn req(&self, method: reqwest::Method, path: &str, ctx: Ctx) -> reqwest::RequestBuilder {
         let mut request = self.http.request(method, format!("{}{}", self.base, path)).timeout(ctx);
@@ -35,17 +63,17 @@ pub(super) fn req(&self, method: reqwest::Method, path: &str, ctx: Ctx) -> reqwe
     }
 
 // One request without a body; the answer whatever its status.
-    fn call(&self, method: reqwest::Method, path: &str, ctx: Ctx) -> Result<reqwest::Response> {
-        es_block(async { self.req(method, path, ctx).send().await }).map_err(Error::from)
+    fn call(&self, method: reqwest::Method, path: &str, ctx: Ctx) -> Result<Box<dyn HttpResponse>> {
+        (self.sender)(self.req(method, path, ctx))
     }
 
 /// The version number the server reports in its info document.
     pub(crate) fn server_version(&self, ctx: Ctx) -> Result<String> {
-        let Ok(response) = es_block(async { self.req(reqwest::Method::GET, "/", ctx).send().await }) else {
+        let Ok(response) = self.call(reqwest::Method::GET, "/", ctx) else {
             return Err(store::StoreError::NotConnected.into());
         };
 
-        let body: HashMap<String, serde_json::Value> = match es_block(response.json()) {
+        let body = match response.json() {
             Ok(parsed) => parsed,
             Err(error) => return Err(anyhow!("unable to get ES Server version - json parse error: {error}")),
         };
@@ -57,7 +85,7 @@ pub(super) fn req(&self, method: reqwest::Method, path: &str, ctx: Ctx) -> reqwe
 // createIndex - creates the index if it does not exist.
     pub(crate) fn create_index(&self, args: &ElasticsearchArgs) -> Result<()> {
         self.call(reqwest::Method::GET, &format!("/_resolve/index/{}", args.index), Duration::from_secs(5))
-            .and_then(|res| es_block(res.json::<HashMap<String, serde_json::Value>>()).map_err(|error| anyhow!("Error parsing response body: {error}")))
+            .and_then(|res| res.json().map_err(|error| anyhow!("Error parsing response body: {error}")))
             .and_then(|body| {
                 let found = body.get("indices").and_then(|value| value.as_array()).is_some_and(|indices| {
                     indices.iter().any(|index| index.as_object().and_then(|name| name.get("name")).and_then(|n| n.as_str()) == Some(args.index.as_str()))
@@ -91,8 +119,7 @@ pub(crate) fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) 
 
 // Sends the event as a document; `what` names the operation in the error of a refusal.
     fn store_document(&self, method: reqwest::Method, path: &str, ctx: Ctx, event_data: event::Event, what: &str) -> Result<()> {
-        es_block(async { self.document_request(method, path, ctx, event_data).send().await })
-            .map_err(Error::from)
+        (self.sender)(self.document_request(method, path, ctx, event_data))
             .and_then(|res| if res.status().as_u16() >= 400 { Err(anyhow!("{what} err: {}", res.status())) } else { Ok(()) })
     }
 

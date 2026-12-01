@@ -9,6 +9,8 @@ use crate::internal::event::target::elasticsearch::es_document::{check_server_ve
 use crate::internal::event::target::elasticsearch::ElasticsearchArgs;
 #[cfg(feature = "elasticsearch")]
 use crate::internal::event::target::elasticsearch::EsClientV7;
+#[cfg(feature = "elasticsearch")]
+use super::es_client_v7::SendRequest;
 
 #[cfg(all(test, feature = "elasticsearch"))]
 #[path = "elasticsearch_target_tests.rs"]
@@ -22,6 +24,7 @@ pub struct ElasticsearchTarget {
     pub id: event::TargetID,
     pub args: ElasticsearchArgs,
     pub client: std::sync::Mutex<Option<Arc<EsClientV7>>>,
+    pub(super) sender: SendRequest,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub logger_once: logger::LogOnce,
     pub quit_ch: tokio_util::sync::CancellationToken,
@@ -113,7 +116,8 @@ pub(crate) fn check_and_init_client(&self, ctx: Ctx) -> Result<()> {
         }
         drop(slot);
 
-        let client = new_client_v7(&self.args);
+        let mut client = new_client_v7(&self.args);
+        client.sender = self.sender.clone();
 
         // Check es version to confirm if it is supported.
         client.server_version(ctx).and_then(|version| check_server_version(&version)).and_then(|()| {

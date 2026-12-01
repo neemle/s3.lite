@@ -13,6 +13,8 @@ use crate::internal::event::target::elasticsearch::ElasticsearchArgs;
 use crate::internal::event::target::elasticsearch::ElasticsearchTarget;
 #[cfg(feature = "elasticsearch")]
 use crate::internal::event::target::elasticsearch::EsClientV7;
+#[cfg(feature = "elasticsearch")]
+use super::es_client_v7::send_request;
 
 // Go blocking calls -> async reqwest; bridge with block_on.
 #[cfg(feature = "elasticsearch")]
@@ -48,6 +50,7 @@ pub fn new_elasticsearch_target(id: &str, args: ElasticsearchArgs, logger_once: 
         id: event::TargetID { id: id.to_string(), name: "elasticsearch".to_string() },
         args,
         client: std::sync::Mutex::new(None),
+        sender: Arc::new(send_request),
         store: queue_store,
         logger_once,
         quit_ch,
@@ -96,6 +99,7 @@ pub(crate) fn new_client_v7(args: &ElasticsearchArgs) -> EsClientV7 {
         base: args.url.string().trim_end_matches('/').to_string(),
         username: String::new(),
         password: String::new(),
+        sender: Arc::new(send_request),
     };
     // Set basic auth
     if args.username != "" && args.password != "" {
