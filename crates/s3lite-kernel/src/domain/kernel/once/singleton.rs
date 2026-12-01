@@ -2,6 +2,9 @@
 #![warn(unused_must_use)]
 use std::sync::Arc;
 
+#[cfg(test)]
+mod tests;
+
 // Singleton contains a single value that will be set at some point.
 // The value can be retrieved with Get.
 // (`set` channel close == tokio watch flag; `v` is *T == Option<Arc<T>>)
@@ -41,11 +44,12 @@ impl<T: ?Sized> Singleton<T> {
     // Set the value and unblock all Get requests.
     // This may only be called once, a second call will panic.
     pub fn set(&self, value: Option<Arc<T>>) {
-        *self.value.lock() = value;
+        let mut current = self.value.lock();
         // close(s.set) panics when closed twice
         if *self.set.borrow() {
             panic!("close of closed channel");
         }
+        *current = value;
         self.set.send_replace(true);
     }
 }
