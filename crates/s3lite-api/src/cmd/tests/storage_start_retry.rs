@@ -29,6 +29,10 @@ async fn a_drive_that_cannot_be_opened_joins_the_node_when_it_comes_up() {
     count_exits();
 
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    // The drives of this node live under the temporary directory, which sits on the root device: a server refuses such
+    // a drive ("drive is part of root drive, will not be used"), and only the CI/CD mode of the node lets it be used.
+    // Same as test_server.rs, which builds a node out of temporary drives too.
+    app.cells.rt.is_cicd.store(true, std::sync::atomic::Ordering::SeqCst);
     let pools = pools_with_drives(&directories);
     *app.cells.rt.endpoints.write() = pools.clone();
     let grid = grid::setup_test_grid(1).await.expect("a grid");
