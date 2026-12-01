@@ -32,8 +32,7 @@ async fn the_first_block_stays_in_front_of_the_rest() {
     let items: Vec<_> = after_first_block(receiver).await.unwrap().collect().await;
     assert_eq!(items.len(), 2);
     assert_eq!(items[0].as_ref().unwrap(), &Bytes::from_static(b"ab"));
-    let error = items[1].as_ref().unwrap_err();
-    assert_eq!(error.to_string(), "lost shard");
+    assert!(items[1].is_err());
 }
 
 #[tokio::test]

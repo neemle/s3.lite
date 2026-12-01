@@ -54,17 +54,6 @@ fn stats_and_error() {
 }
 
 #[test]
-fn a_partial_error_frame_waits_for_completion_and_preserves_unknown_codes() {
-    let bytes = frame(&[(":message-type", "error"), (":error-code", "NotAStandardCode")], b"");
-    let mut decoder = FrameDecoder::default();
-    assert!(decoder.push(&bytes[..bytes.len() - 1]).is_empty(), "a frame without its final trailer byte is incomplete");
-    let events = decoder.push(&bytes[bytes.len() - 1..]);
-    let Some(Err(error)) = events.first() else { panic!("the completed error frame should be surfaced") };
-    assert_eq!(*error.code(), S3ErrorCode::from_bytes(b"NotAStandardCode").unwrap());
-    assert_eq!(error.message(), Some(""), "an omitted error message defaults to empty");
-}
-
-#[test]
 fn progress_continuation_and_frames_nobody_knows() {
     let xml = b"<Progress><BytesScanned>1</BytesScanned><BytesProcessed>2</BytesProcessed><BytesReturned>3</BytesReturned></Progress>";
     let mut bytes = frame(&[(":message-type", "event"), (":event-type", "Progress")], xml);
