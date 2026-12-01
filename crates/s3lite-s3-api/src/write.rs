@@ -13,11 +13,13 @@ use s3lite_services::cmd::{
 use s3lite_services::internal::auth;
 
 use s3lite_services::internal::bucket::encryption as sse;
+use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::pkg::policy;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_services::internal::bucket::replication;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_ACCESS_DENIED, ERR_NONE, ERR_REPLICATION_PERMISSION_CHECK_ERROR};
+use s3lite_types::reloc::api_errors::ERR_INVALID_STORAGE_CLASS;
 use s3lite_types::reloc::replication::{REPLICA_STATUS, REPLICA_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use std::collections::HashMap;
@@ -119,17 +121,17 @@ impl Write {
     }
 
     /// The replica markers of a trusted replica write; any other request cannot claim REPLICA status.
-    pub(crate) fn replica_metadata(&self, metadata: &mut HashMap<String, String>) -> S3Result<()> {
+    pub(crate) fn replica_metadata(&self, metadata: &mut HashMap<String, String>) {
         if !self.trust.replica {
             metadata.remove(xhttp::AMZ_BUCKET_REPLICATION_STATUS);
-            return Ok(());
+            return;
         }
-        extract_replication_metadata_from_mime(&self.cx.ctx, Some(&xhttp::hdr::go_map(&self.head.headers)), metadata).map_err(|error| self.fail(&error))?;
+        let headers = xhttp::hdr::go_map(&self.head.headers);
+        crate::sure::sure(extract_replication_metadata_from_mime(&self.cx.ctx, Some(&headers), metadata));
         let (prefix, replica) = (RESERVED_METADATA_PREFIX_LOWER, replication::REPLICA.to_string());
         metadata.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS.to_string(), replica.clone());
         metadata.insert(format!("{prefix}{REPLICA_STATUS}"), replica);
         metadata.insert(format!("{prefix}{REPLICA_TIMESTAMP}"), utc_now().to_rfc3339_nano());
-        Ok(())
     }
 
     pub(crate) async fn enforce_quota(&self, size: i64) -> S3Result<()> {
@@ -143,6 +145,15 @@ impl Write {
         let options = sse::ApplyOptions { auto_encrypt: state.host_ports().etcd.auto_encryption(), ..Default::default() };
         sse::BucketSSEConfig::apply(config.as_ref(), &mut self.head.headers, options);
     }
+}
+
+/// Validates the same header or query value that object metadata will store.
+pub(crate) fn check_storage_class(head: &ReqHead) -> S3Result<()> {
+    let (class, _) = s3lite_services::cmd::get_request_header_or_query_value(head, xhttp::AMZ_STORAGE_CLASS);
+    if !class.is_empty() && !storageclass::is_valid(&class) {
+        return Err(from_code(ERR_INVALID_STORAGE_CLASS));
+    }
+    Ok(())
 }
 
 fn bucket_encryption_for_write(result: anyhow::Result<Option<sse::BucketSSEConfig>>) -> Option<sse::BucketSSEConfig> {

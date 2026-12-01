@@ -72,16 +72,12 @@ impl Target {
         if code != ERR_NONE {
             return Err(context.deny(code));
         }
-        match (tags, result.err) {
-            (Some(tags), None) => Ok(tags), // overlay of the tags of the peer site
-            (_, failure) => {
-                stats.inc_proxy(&self.bucket, GET_OBJECT_TAGGING_API, true);
-                Err(match failure {
-                    Some(error) => context.fail(error.as_ref()),
-                    None => context.fail(&Error::msg("tags of the peer site unavailable")),
-                })
-            }
+        if let Some(error) = result.err {
+            stats.inc_proxy(&self.bucket, GET_OBJECT_TAGGING_API, true);
+            return Err(context.fail(error.as_ref()));
         }
+        // Target discovery excludes already proxied requests. On success the proxy returns the tags of a present replica.
+        Ok(crate::sure::sure(tags.ok_or("a successful tagging proxy read has tags")))
     }
 
     async fn authorize_tags(&self, tags: &Tags) -> S3Result<()> {

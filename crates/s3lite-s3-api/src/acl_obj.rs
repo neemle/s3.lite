@@ -61,3 +61,6 @@ fn check_policy(context: &Cx, input: &PutObjectAclInput) -> S3Result<()> {
     let full = first.and_then(|grant| grant.permission.as_ref()).is_some_and(|permission| permission.as_str() == Permission::FULL_CONTROL);
     if full { Ok(()) } else { Err(context.deny(ERR_NOT_IMPLEMENTED)) }
 }
+
+#[cfg(test)]
+mod tests;

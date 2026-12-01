@@ -1,8 +1,15 @@
 //! PORT OF go-src/internal/config/identity/ldap/legacy.go (67 lines)
 #![warn(unused_must_use)]
-use crate::internal::config::identity::ldap::config::{GROUP_SEARCH_BASE_DN, GROUP_SEARCH_FILTER, SERVER_ADDR};
+use crate::internal::config::identity::ldap::config::{
+    GROUP_SEARCH_BASE_DN, GROUP_SEARCH_FILTER, LOOKUP_BIND_DN, LOOKUP_BIND_PASSWORD,
+    SERVER_ADDR, USER_DN_SEARCH_BASE_DN, USER_DN_SEARCH_FILTER,
+};
 use serde::{Deserialize, Serialize};
 use crate::internal::config;
+
+#[cfg(test)]
+#[path = "legacy_tests.rs"]
+mod tests;
 
 /// LegacyConfig contains AD/LDAP server connectivity information from old config
 /// V33.
@@ -45,21 +52,22 @@ pub fn set_identity_ldap(server_config: &mut config::Config, ldap_args: LegacyCo
         // ldap not enabled no need to preserve it in new settings.
         return;
     }
-    server_config.entry(config::IDENTITY_LDAP_SUB_SYS.to_string()).or_default().insert(config::DEFAULT.to_string(), config::KVS(vec![
-        config::KV {
-            key: SERVER_ADDR.to_string(),
-            value: ldap_args.server_addr,
-            ..Default::default()
-        },
-        config::KV {
-            key: GROUP_SEARCH_FILTER.to_string(),
-            value: ldap_args.group_search_filter,
-            ..Default::default()
-        },
-        config::KV {
-            key: GROUP_SEARCH_BASE_DN.to_string(),
-            value: ldap_args.group_search_base_dist_name,
-            ..Default::default()
-        },
-    ]));
+    let mut settings = [
+        (SERVER_ADDR, ldap_args.server_addr),
+        (GROUP_SEARCH_FILTER, ldap_args.group_search_filter),
+        (GROUP_SEARCH_BASE_DN, ldap_args.group_search_base_dist_name),
+    ].into_iter().map(|(key, value)| config::KV { key: key.into(), value, ..Default::default() })
+        .collect::<Vec<_>>();
+    for (key, value) in [
+        (LOOKUP_BIND_DN, ldap_args.lookup_bind_dn),
+        (LOOKUP_BIND_PASSWORD, ldap_args.lookup_bind_password),
+        (USER_DN_SEARCH_BASE_DN, ldap_args.user_dn_search_base_dist_name),
+        (USER_DN_SEARCH_FILTER, ldap_args.user_dn_search_filter),
+    ] {
+        if !value.is_empty() {
+            settings.push(config::KV { key: key.into(), value, ..Default::default() });
+        }
+    }
+    server_config.entry(config::IDENTITY_LDAP_SUB_SYS.into()).or_default()
+        .insert(config::DEFAULT.into(), config::KVS(settings));
 }

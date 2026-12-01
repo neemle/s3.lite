@@ -10,6 +10,10 @@ use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::internal::config::endpoint::EndpointProbe;
 
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;
+
 // Env IAM OPA URL
 pub const URL: &str = "url";
 pub(crate) const AUTH_TOKEN: &str = "auth_token";

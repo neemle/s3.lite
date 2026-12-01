@@ -104,3 +104,6 @@ pub(crate) fn object_of(context: &Cx, view: &View, object: &ObjectInfo, owner: O
 pub(crate) fn named(objects: &[ObjectInfo]) -> impl Iterator<Item = &ObjectInfo> {
     objects.iter().filter(|object| !object.name.is_empty())
 }
+
+#[cfg(test)]
+mod tests;

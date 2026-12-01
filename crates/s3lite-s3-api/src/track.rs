@@ -89,3 +89,6 @@ impl Drop for CountBody {
 pub(crate) fn count(inner: Body, tally: Arc<Tally>, since: Instant, done: Option<Done>) -> Body {
     Body::new(CountBody { inner, tally, since, done })
 }
+
+#[cfg(test)]
+mod tests;

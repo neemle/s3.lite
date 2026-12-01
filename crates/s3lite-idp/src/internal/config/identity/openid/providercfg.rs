@@ -10,8 +10,13 @@ use crate::prelude::Result;
 use std::sync::Arc;
 use crate::internal::arn;
 use crate::internal::config;
+use crate::internal::config::endpoint::send_request;
 use crate::internal::config::identity::openid::provider;
 use crate::internal::pkg::net as xnet; // pkg/net
+
+#[cfg(test)]
+#[path = "providercfg_tests.rs"]
+mod tests;
 
 #[derive(Default)]
 pub struct ProviderCfg {
@@ -65,7 +70,7 @@ impl ProviderCfg {
                 )?));
                 Ok(())
             }
-            _ => Err(anyhow!("Unsupported vendor {}", KEY_CLOAK_VENDOR)),
+            _ => Err(anyhow!("Unsupported vendor {}", vendor)),
         }
     }
 
@@ -84,12 +89,11 @@ impl ProviderCfg {
     /// on service providers making calls to IDP to fetch additional
     /// claims available from the UserInfo endpoint
     pub(crate) async fn user_info(&self, access_token: &str, transport: &reqwest::Client) -> Result<serde_json::Map<String, serde_json::Value>> {
-        let response = transport
+        let request = transport
             .post(&self.discovery_doc.user_info_endpoint)
             .header("Content-Type", "application/x-www-form-urlencoded")
-            .header("Authorization", format!("Bearer {}", access_token))
-            .send()
-            .await?;
+            .header("Authorization", format!("Bearer {}", access_token));
+        let response = send_request(request).await?;
 
         // defer xhttp.DrainBody(resp.Body)
         if response.status() != reqwest::StatusCode::OK {

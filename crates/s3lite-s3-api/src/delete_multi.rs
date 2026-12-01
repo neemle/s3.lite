@@ -3,6 +3,7 @@
 //! objects go to the object layer (the ones that need their own lock one by one, the rest in bulk) and the answer lists
 //! what was deleted and what failed, one entry per object of the request. This module plans; `delete_multi_run`
 //! executes and `delete_multi_reply` answers.
+use crate::cfg_digest;
 use crate::convert::non_empty;
 use crate::ctx::Cx;
 use crate::delete::target;
@@ -10,12 +11,12 @@ use crate::delete_multi_reply::answer;
 use crate::delete_multi_run::{Rules, Sweepers};
 use s3lite_services::cmd::{
     authorize_request_with, check_bucket_delete_metadata, delete_object_action, ErrorCodeMapExt, go_uuid_parse_err, has_replication_rules, new_obj_sweeper,
-    trim_leading_slash, update_req_context, validate_length_and_checksum, AuthCtx, DeletedObject, ObjectToDelete, ObjectV,
+    trim_leading_slash, update_req_context, AuthCtx, DeletedObject, ObjectToDelete, ObjectV,
 };
 use s3lite_services::internal::bucket::replication;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::{
-    ERROR_CODES, APIError, ERR_ENTITY_TOO_LARGE, ERR_MALFORMED_XML, ERR_MISSING_CONTENT_MD5, ERR_NO_SUCH_VERSION, ERR_NONE,
+    ERROR_CODES, APIError, ERR_ENTITY_TOO_LARGE, ERR_MALFORMED_XML, ERR_NO_SUCH_VERSION, ERR_NONE,
 };
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3s::dto::{Delete, DeleteObjectsInput, DeleteObjectsOutput};
@@ -27,18 +28,21 @@ use std::sync::{Arc, Mutex};
 const MAX_OBJECTS: usize = 1000;
 /// The longest body a request may have: 1000 names of at most 1024 bytes (a name escaped in the XML takes at most six times that),
 /// their version ids and the XML around them fit in a fraction of it. The old handler read up to 200 MB.
-const MAX_BODY: i64 = 8 << 20;
+pub(crate) const MAX_BODY: i64 = 8 << 20;
 
 /// What became of one object of the request.
 #[derive(Clone)]
 pub(crate) enum Slot {
-    Done(DeletedObject),
+    Done {
+        deleted: DeletedObject,
+        removed_marker_version: Option<String>,
+    },
     Failed(s3s::dto::Error),
 }
 
 impl Default for Slot {
     fn default() -> Slot {
-        Slot::Done(DeletedObject::default())
+        Slot::Done { deleted: DeletedObject::default(), removed_marker_version: None }
     }
 }
 
@@ -60,7 +64,7 @@ pub(crate) struct Batch {
 pub(crate) async fn delete_objects(request: S3Request<DeleteObjectsInput>) -> S3Result<S3Response<DeleteObjectsOutput>> {
     let i = &request.input;
     let mut context = Cx::of(&request);
-    precheck(&context)?;
+    precheck(&context, &request)?;
     let requested = requested(&i.delete);
     let names: Vec<ObjectV> = requested.iter().map(|identifier| identifier.object_v.clone()).collect();
     context.ctx = update_req_context(&context.ctx, &names);
@@ -75,17 +79,12 @@ pub(crate) async fn delete_objects(request: S3Request<DeleteObjectsInput>) -> S3
 }
 
 /// A checksum of the body is required, and the body has a limit (s3s refuses a body without a length before it gets here).
-fn precheck(context: &Cx) -> S3Result<()> {
-    require_checksum(context)?;
+fn precheck(context: &Cx, request: &S3Request<DeleteObjectsInput>) -> S3Result<()> {
+    cfg_digest::require(context, request)?;
     if context.head.content_length > MAX_BODY {
         return Err(context.deny(ERR_ENTITY_TOO_LARGE));
     }
     Ok(())
-}
-
-/// The body of the request must come with a Content-MD5 or a checksum header.
-pub(crate) fn require_checksum(context: &Cx) -> S3Result<()> {
-    if validate_length_and_checksum(&mut context.head.clone()) { Ok(()) } else { Err(context.deny(ERR_MISSING_CONTENT_MD5)) }
 }
 
 /// The objects of the request; a name that starts with a slash is the name without it.
@@ -239,3 +238,6 @@ fn check_version(object: &ObjectToDelete) -> Result<(), s3s::dto::Error> {
     let message = format!("{} ({})", api.description, go_uuid_parse_err(version));
     Err(failure(&api, object, Some(message)))
 }
+
+#[cfg(test)]
+mod tests;

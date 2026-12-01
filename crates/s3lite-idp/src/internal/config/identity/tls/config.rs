@@ -11,6 +11,10 @@ use crate::internal::config::{HelpKV, HelpKVS, KV, KVS};
 // TODO(port): pkg env crate mapping assumed at crate::pkg::env
 use crate::pkg::env;
 
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;
+
 // EnvIdentityTLSEnabled is an environment variable that controls whether the X.509
 // TLS STS API is enabled. By default, if not set, it is enabled.
 pub const ENV_IDENTITY_TLS_ENABLED: &str = "S3LITE_IDENTITY_TLS_ENABLE";

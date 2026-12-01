@@ -23,3 +23,11 @@ pub(crate) use compression::Compression;
 pub(crate) use hash_mode::HashMode;
 pub(crate) use trailers::Trailers;
 
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod storage_class_tests;
+
+#[cfg(test)]
+mod replica_size_tests;

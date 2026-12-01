@@ -2,9 +2,9 @@
 //! bucket must have object lock enabled, the metadata of the version is changed in place by the object layer under its
 //! lock (the callback sees the stored lock state), replication of the change is scheduled and an event announces it. The
 //! retention of the request arrives typed; it is checked by the parser that read the XML before.
+use crate::cfg_digest;
 use crate::convert::ts;
 use crate::ctx::Cx;
-use crate::delete_multi::require_checksum;
 use crate::delete_scope::Scope;
 use crate::errors::from_api;
 use crate::tagging::Target;
@@ -31,10 +31,13 @@ use s3s::dto::{
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
 
+#[cfg(test)]
+mod metadata_failure_tests;
+
 pub(crate) async fn put_object_retention(request: S3Request<PutObjectRetentionInput>) -> S3Result<S3Response<PutObjectRetentionOutput>> {
     let i = &request.input;
     let context = Cx::of(&request);
-    require_checksum(&context)?;
+    cfg_digest::require(&context, &request)?;
     let retention = parse(i.retention.as_ref())?;
     let who = caller(&context);
     context.info().set_tags("retention", &retention.to_string());
@@ -95,9 +98,9 @@ fn retention_xml(retention: Option<&ObjectLockRetention>) -> String {
     }
     if let Some(date) = &retained.retain_until_date {
         let mut text = Vec::new();
-        if date.format(TimestampFormat::DateTime, &mut text).is_ok() {
-            xml += &format!("<RetainUntilDate>{}</RetainUntilDate>", String::from_utf8_lossy(&text));
-        }
+        // The S3 XML adapter already parsed this date as RFC 3339. Writing it into memory cannot fail.
+        crate::sure::sure(date.format(TimestampFormat::DateTime, &mut text));
+        xml += &format!("<RetainUntilDate>{}</RetainUntilDate>", String::from_utf8_lossy(&text));
     }
     xml + "</Retention>"
 }
@@ -113,7 +116,7 @@ pub(crate) async fn require_bucket(context: &Cx, bucket: &str) -> S3Result<()> {
 
 /// Object lock must be enabled on the bucket.
 pub(crate) async fn require_lock(context: &Cx, bucket: &str) -> S3Result<()> {
-    let locks = context.state.buckets.bucket_object_lock_sys.get_value(bucket).await.unwrap_or_default();
+    let locks = context.state.buckets.bucket_object_lock_sys.get_value(bucket).await.map_err(|error| context.fail(&error))?;
     if locks.lock_enabled { Ok(()) } else { Err(context.deny(ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION)) }
 }
 
@@ -192,3 +195,6 @@ impl Target {
         context.objects.get_object_info(&context.ctx, &self.bucket, &self.key, self.opts.clone()).await.map_err(|error| context.fail(&error))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -6,7 +6,7 @@ use crate::copy_part_pipe::Stage;
 use crate::copy_range::Range;
 use crate::copy_src::{self, Opened, ReadPlan, Source};
 use crate::errors::{from_api, from_code};
-use crate::part::check_part_number;
+use crate::part::{MAX_PART_SIZE, check_part_number};
 use crate::put_enc;
 use crate::put_reply::stamp_request_id;
 use crate::reply::Sink;
@@ -14,16 +14,23 @@ use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{CopyPartSpec, CopySpec, UploadRef};
 use s3lite_services::cmd::{
-    copy_dst_opts, has_replica_status, is_max_object_size, replication_permission_allowed, try_decrypt_e_tag, ObjRef,
+    has_replica_status, replication_permission_allowed, try_decrypt_e_tag, ObjRef,
 };
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, http as xhttp};
 use s3lite_services::pkg::policy;
-use s3lite_types::cmd::{HTTPRangeSpecMethods, MultipartInfo, ObjectInfo, PartInfo};
-use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, ERR_NOT_IMPLEMENTED};
+use s3lite_services::s3_client::pkg::encrypt;
+use s3lite_types::cmd::{MultipartInfo, ObjectInfo, PartInfo};
+use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, ERR_INTERNAL_ERROR, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{CopyPartResult, UploadPartCopyInput, UploadPartCopyOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
+
+#[cfg(test)]
+mod quota_tests;
+
+#[cfg(test)]
+mod etag_tests;
 
 pub(crate) async fn upload_part_copy(request: S3Request<UploadPartCopyInput>) -> S3Result<S3Response<UploadPartCopyOutput>> {
     let job = Job::prepare(&request).await?;
@@ -80,13 +87,20 @@ impl Job {
         copy_src::open(&self.w, &self.src, &self.w.cx.ctx, plan).await
     }
 
-    /// What the source is worth: the quota, the range against the size, the largest part.
+    /// The selected range, checked against the source size and the destination quota.
     async fn span(&self, info: &ObjectInfo) -> S3Result<Span> {
         let actual = info.get_actual_size().map_err(|error| self.w.fail(&error))?;
-        self.w.enforce_quota(actual).await?;
+        if actual < 0 {
+            return Err(from_code(ERR_INTERNAL_ERROR));
+        }
         self.range.check(actual).map_err(from_api)?;
-        let (offset, length) = self.range.spec.get_offset_length(actual).map_err(|error| self.w.fail(&error))?;
-        if is_max_object_size(length) {
+        let (offset, length) = match &self.range.spec {
+            // The parser orders the explicit endpoints, and check bounds the last byte by the source size.
+            Some(range) => (range.start, range.end - range.start + 1),
+            None => (0, actual),
+        };
+        self.w.enforce_quota(length).await?;
+        if length > MAX_PART_SIZE {
             return Err(from_code(ERR_ENTITY_TOO_LARGE));
         }
         refuse_federation(&self.w, &self.src).await?;
@@ -95,10 +109,11 @@ impl Job {
 
     async fn stage(&self, opened: &Opened, span: &Span, mi: &MultipartInfo) -> S3Result<(Stage, ObjectOptions)> {
         let mut stage = Stage::build(&self.w, &opened.reader, span, mi)?;
-        let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
-        let mut destination = copy_dst_opts(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(mi.user_defined.clone()))
-            .await
-            .map_err(|error| self.w.fail(&error))?;
+        let mut destination = self.dst_opts.clone();
+        destination.user_defined = mi.user_defined.clone();
+        if destination.server_side_encryption.is_none() && crypto::S3.is_encrypted(&mi.user_defined) {
+            destination.server_side_encryption = Some(encrypt::new_sse());
+        }
         destination.index_cb = stage.index.take();
         stage.encrypt(&self.w, (&self.upload_id, self.part_id), mi, &mut destination).await?;
         Ok((stage, destination))
@@ -140,13 +155,13 @@ impl Job {
 
     /// The ETag the client sees; the SSE headers of the upload go to the reply.
     fn shown_etag(&self, stored: &str, key: &crypto::ObjectKey, mi: &MultipartInfo, sink: &mut Sink) -> String {
-        if !crypto::is_encrypted(&mi.user_defined).1 {
+        let (kind, encrypted) = crypto::is_encrypted(&mi.user_defined);
+        if !encrypted {
             return stored.to_string();
         }
         let mut scratch = ObjectInfo { e_tag: stored.to_string(), user_defined: mi.user_defined.clone(), ..Default::default() };
         put_enc::echo(&self.w, &mut scratch, key, &mut sink.headers);
-        let sse_s3 = crypto::S3.is_requested(&self.w.head.headers) || crypto::S3.is_encrypted(&mi.user_defined);
-        try_decrypt_e_tag(&key.0[..], stored, sse_s3)
+        try_decrypt_e_tag(&key.0[..], stored, kind == crypto::S3)
     }
 }
 

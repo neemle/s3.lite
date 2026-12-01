@@ -6,6 +6,10 @@ use serde::Deserialize;
 use base64::Engine;
 use num_bigint::BigUint;
 
+#[cfg(test)]
+#[path = "jwks_tests.rs"]
+mod tests;
+
 /// Stand-in for Go's `crypto.PublicKey` (any) as produced by JWKS.DecodePublicKey.
 #[derive(Clone, Debug)]
 pub enum CryptoPublicKey {

@@ -4,6 +4,10 @@ use crate::cmd::metacache_entries::MetadataResolutionParams;
 use crate::cmd::metacache_entries::resolve_scan::ResolveScan;
 use crate::cmd::metacache_entries::MetaCacheEntriesSorted;
 
+#[cfg(test)]
+#[path = "minority_directory_tests.rs"]
+mod minority_directory_tests;
+
 // metaCacheEntries is a slice of metacache entries.
 #[derive(Clone, Default)]
 pub struct MetaCacheEntries(pub Vec<MetaCacheEntry>);
@@ -81,7 +85,7 @@ impl MetaCacheEntries {
 
         // If all objects agree.
         if scan.objs_agree == scan.objs_valid {
-            return (Some(selected.clone()), true);
+            return scan.agreed_object.map_or((None, false), |index| (Some(entries[index].clone()), true));
         }
         merge_disagreeing(selected, params)
     }

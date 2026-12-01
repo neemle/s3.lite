@@ -3,18 +3,17 @@ use crate::errors::from_code;
 use crate::put::object_info_fn;
 use crate::put_enc;
 use crate::put_pre::{Mode, Verdict, install};
-use crate::write::Write;
+use crate::write::{Write, check_storage_class};
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
     ObjRef,
     get_must_replicate_options, is_compressible, is_raw_ssec_replica, put_opts_from_req, set_encryption_metadata,
 };
 use s3lite_services::internal::bucket::replication;
-use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::{crypto, hash};
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{
-    ERR_INVALID_CHECKSUM, ERR_INVALID_STORAGE_CLASS,
+    ERR_INVALID_CHECKSUM,
 };
 use s3lite_types::reloc::replication::TAGGING_TIMESTAMP;
 use s3lite_types::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
@@ -43,31 +42,28 @@ pub(super) async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> 
         if !raw_ssec {
             w.apply_default_encryption().await;
         }
-        let class = w.head.value(xhttp::AMZ_STORAGE_CLASS);
-        if !class.is_empty() && !storageclass::is_valid(&class) {
-            return Err(from_code(ERR_INVALID_STORAGE_CLASS));
-        }
+        check_storage_class(&w.head)?;
         Ok(Init { w, raw_ssec, metadata: HashMap::new(), sse: HashMap::new(), opts: ObjectOptions::default() })
     }
 
 /// The encryption metadata of the upload (sealed key, algorithm); the parts and the completion read it back.
     pub(super) async fn encryption(&mut self) -> S3Result<()> {
-        if !crypto::requested(&self.w.head.headers) {
-            return Ok(());
+        let requested = crypto::requested(&self.w.head.headers);
+        if requested {
+            put_enc::check_combination(&self.w)?;
+            // Completion records that the object was written as a multipart upload.
+            self.sse.insert(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), String::new());
         }
-        put_enc::check_combination(&self.w)?;
-        if !self.raw_ssec {
+        if !self.raw_ssec && requested {
             set_encryption_metadata(self.w.state.host_ports(), &self.w.head, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|error| self.w.fail(&error))?;
         }
-        // completion has to know the object was written as a multipart upload
-        self.sse.insert(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), String::new());
         Ok(())
     }
 
 /// The metadata to store, validated tags, the replica markers, the object lock and the replication state.
     pub(super) async fn metadata_and_lock(&mut self) -> S3Result<()> {
         self.metadata = crate::put::metadata_of(&mut self.w)?;
-        self.w.replica_metadata(&mut self.metadata)?;
+        self.w.replica_metadata(&mut self.metadata);
         let info = object_info_fn(&self.w);
         let lock = crate::put_lock::check(&self.w, &info, self.w.trust.replica).await?;
         let (stored, source) = self.replica_lock_inputs(&info).await?;
@@ -131,7 +127,8 @@ pub(super) async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> 
         if kind.is(hash::CHECKSUM_INVALID) {
             return Err(from_code(ERR_INVALID_CHECKSUM));
         }
-        if kind.is_set() && !kind.is(hash::CHECKSUM_TRAILING) {
+        // The declared algorithm and type describe the upload, independent of a body trailer.
+        if kind.is_set() {
             self.opts.want_checksum = Some(hash::Checksum { type_: kind, ..Default::default() });
         }
         if let Some(wc) = self.opts.want_checksum.as_mut() {

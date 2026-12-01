@@ -1,7 +1,7 @@
 use super::*;
 
 /// A frame as the engine writes it (CRCs are not read by the decoder).
-fn frame(headers: &[(&str, &str)], payload: &[u8]) -> Vec<u8> {
+pub(crate) fn frame(headers: &[(&str, &str)], payload: &[u8]) -> Vec<u8> {
     let mut block = Vec::new();
     for (name, value) in headers {
         block.push(name.len() as u8);
@@ -30,19 +30,15 @@ fn records_split_across_writes() {
 }
 
 #[test]
-fn a_frame_shorter_than_the_prelude_and_trailer_is_not_decoded() {
-    let mut bytes = (15u32).to_be_bytes().to_vec();
-    bytes.extend_from_slice(&[0; 11]);
-    assert_eq!(bytes.len(), 15);
-    assert!(FrameDecoder::default().push(&bytes).is_empty());
-}
+fn a_declared_frame_shorter_than_its_prelude_and_trailer_is_not_consumed() {
+    for total in [0u32, 4, 15] {
+        let mut bytes = [0; PRELUDE + TRAILER];
+        bytes[..4].copy_from_slice(&total.to_be_bytes());
+        let mut decoder = FrameDecoder::default();
 
-#[test]
-fn a_header_length_that_consumes_the_trailer_has_no_payload_slice() {
-    let mut bytes = frame(&[(":message-type", "event"), (":event-type", "End")], b"");
-    let declared_headers_len = u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) + TRAILER as u32;
-    bytes[4..8].copy_from_slice(&declared_headers_len.to_be_bytes());
-    assert!(FrameDecoder::default().push(&bytes).is_empty());
+        assert!(decoder.push(&bytes).is_empty(), "declared length {total}");
+        assert_eq!(decoder.pending, bytes);
+    }
 }
 
 #[test]

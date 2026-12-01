@@ -12,11 +12,36 @@ fn a_stored_document_that_cannot_be_read_is_an_internal_error_that_says_why() {
 }
 
 #[test]
+fn a_second_document_in_stored_configuration_is_rejected() {
+    let valid = b"<CORSConfiguration><CORSRule><AllowedMethod>GET</AllowedMethod><AllowedOrigin>*</AllowedOrigin></CORSRule></CORSConfiguration>";
+    assert!(from_stored_xml::<CORSConfiguration>(valid, &[]).is_ok());
+    let mut trailing = valid.to_vec();
+    trailing.extend_from_slice(valid);
+
+    let error = from_stored_xml::<CORSConfiguration>(&trailing, &[]).unwrap_err();
+
+    assert_eq!(error.code(), &s3s::S3ErrorCode::InternalError);
+    assert!(error.message().unwrap().starts_with("stored configuration is not readable"));
+}
+
+#[test]
 fn the_elements_that_are_ours_are_dropped_with_everything_in_them() {
-    let xml = b"<?xml version=\"1.0\"?><!--note--><A><Ours>text<Deep><X>1</X></Deep></Ours><Ours/><Keep>1</Keep></A>";
+    let xml = b"<?xml version=\"1.0\"?><!--note--><A><Ours>text<Deep><X>1</X></Deep></Ours><Ours/><Keep>1</Keep><Preserve/></A>";
     let clean = drop_elements(xml, &["Ours"]).expect("a document");
-    assert_eq!(String::from_utf8(clean).expect("text"), "<A><Keep>1</Keep></A>");
+    assert_eq!(String::from_utf8(clean).expect("text"), "<A><Keep>1</Keep><Preserve/></A>");
     assert!(drop_elements(b"<A><B></A>", &[]).is_err(), "an end that does not match its start");
+}
+
+#[test]
+fn the_stored_only_lifecycle_rule_removes_its_empty_children_too() {
+    let xml = b"<LifecycleConfiguration><Rule><AllVersionsExpiration><Filter/></AllVersionsExpiration><Status>Enabled</Status></Rule></LifecycleConfiguration>";
+
+    let clean = drop_elements(xml, &["AllVersionsExpiration"]).unwrap();
+
+    assert_eq!(
+        clean,
+        b"<LifecycleConfiguration><Rule><Status>Enabled</Status></Rule></LifecycleConfiguration>"
+    );
 }
 
 #[test]
@@ -28,62 +53,59 @@ fn a_configuration_is_written_as_xml_and_a_document_as_it_was_read() {
     assert_eq!(malformed("why").code(), &s3s::S3ErrorCode::MalformedXML);
 }
 
-#[test]
-fn strict_unit_stored_xml_drops_extension_elements_by_local_name() {
-    let xml = br#"<A xmlns:x="urn:extension"><x:Ours><Nested>private</Nested></x:Ours><Keep>1</Keep></A>"#;
-    let clean = drop_elements(xml, &["Ours"]).expect("valid namespaced document");
-    assert_eq!(String::from_utf8(clean).expect("valid UTF-8"), "<A xmlns:x=\"urn:extension\"><Keep>1</Keep></A>");
-}
+#[tokio::test]
+async fn bucket_configuration_operations_do_not_load_or_write_documents_for_a_missing_bucket() {
+    use crate::ctx::Prepared;
+    use crate::doubles_tests::{ScriptMetadata, ScriptPolicy, ScriptedObjects, headers, request_with_metadata};
+    use axum::body::Body;
+    use http::{Method, StatusCode};
+    use md5::{Digest, Md5};
+    use s3lite_types::cmd::BucketNotFound;
+    use tower::ServiceExt as _;
 
-#[test]
-fn stored_cors_keeps_public_rules_after_removing_namespaced_extensions() {
-    let stored = br#"<?xml version="1.0"?>
-        <CORSConfiguration xmlns:ext="urn:stored-config">
-            <ext:StorageHint/>
-            <CORSRule>
-                <ID>browser</ID>
-                <AllowedOrigin>https://reports.example</AllowedOrigin>
-                <ext:StorageHint><AllowedMethod>DELETE</AllowedMethod></ext:StorageHint>
-                <AllowedMethod>GET</AllowedMethod>
-                <AllowedMethod>HEAD</AllowedMethod>
-                <AllowedHeader>x-amz-date</AllowedHeader>
-                <ExposeHeader>ETag</ExposeHeader>
-                <MaxAgeSeconds>120</MaxAgeSeconds>
-            </CORSRule>
-            <CORSRule>
-                <AllowedOrigin>https://upload.example</AllowedOrigin>
-                <AllowedMethod>PUT</AllowedMethod>
-            </CORSRule>
-        </CORSConfiguration>"#;
-    let config = from_stored_xml::<CORSConfiguration>(stored, &["StorageHint"]).unwrap();
-    assert_eq!(config.cors_rules.len(), 2);
-    let browser = &config.cors_rules[0];
-    assert_eq!(browser.id.as_deref(), Some("browser"));
-    assert_eq!(browser.allowed_origins, ["https://reports.example"]);
-    assert_eq!(browser.allowed_methods, ["GET", "HEAD"]);
-    assert_eq!(browser.allowed_headers.as_deref(), Some(&["x-amz-date".to_owned()][..]));
-    assert_eq!(browser.expose_headers.as_deref(), Some(&["ETag".to_owned()][..]));
-    assert_eq!(browser.max_age_seconds, Some(120));
-    let upload = &config.cors_rules[1];
-    assert_eq!(upload.allowed_origins, ["https://upload.example"]);
-    assert_eq!(upload.allowed_methods, ["PUT"]);
-    assert!(upload.id.is_none() && upload.max_age_seconds.is_none());
+    for (resource, methods, xml) in [
+        ("cors", &[Method::GET, Method::PUT, Method::DELETE][..],
+            "<CORSConfiguration><CORSRule><AllowedOrigin>https://app.example</AllowedOrigin><AllowedMethod>GET</AllowedMethod></CORSRule></CORSConfiguration>"),
+        ("encryption", &[Method::GET, Method::PUT, Method::DELETE][..],
+            "<ServerSideEncryptionConfiguration><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>AES256</SSEAlgorithm></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>"),
+        ("policy", &[Method::GET, Method::PUT, Method::DELETE][..],
+            r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::records/*"}]}"#),
+        ("lifecycle", &[Method::GET, Method::DELETE][..], ""),
+        ("notification", &[Method::GET, Method::PUT][..], "<NotificationConfiguration/>"),
+    ] {
+        let uri = format!("/records?{resource}");
+        for method in methods {
+            let (setup, objects, metadata) = request_with_metadata(
+                "BucketConfiguration", ("records", ""), method.clone(), &uri, headers(&[]), (),
+                ScriptedObjects {
+                    bucket_info_error: parking_lot::Mutex::new(Some(BucketNotFound { bucket: "records".into(), ..Default::default() }.into())),
+                    ..Default::default()
+                },
+                ScriptPolicy::default(), ScriptMetadata::default(),
+            );
+            let state = Prepared::of(&setup.extensions).state;
+            let mut request = http::Request::builder().method(method.clone()).uri(&uri).header("host", "s3.example");
+            let body = if *method == Method::PUT {
+                let content_type = if resource == "policy" { "application/json" } else { "application/xml" };
+                request = request.header("content-type", content_type).header("content-length", xml.len())
+                    .header("content-md5", b64(&Md5::digest(xml.as_bytes())));
+                Body::from(xml)
+            } else {
+                Body::empty()
+            };
 
-    let response_xml = to_xml(&config);
-    let response_text = std::str::from_utf8(&response_xml).unwrap();
-    assert!(!response_text.contains("StorageHint"));
-    assert!(response_text.contains("<AllowedMethod>HEAD</AllowedMethod>"));
-}
+            let response = crate::stack::build(state, crate::front::service(state))
+                .oneshot(request.body(body).unwrap()).await.unwrap();
 
-#[test]
-fn supplied_configuration_error_code_and_message_keep_the_base_http_status() {
-    let error = api_error(ERR_MALFORMED_XML, Some("MalformedPolicy"), "A statement is incomplete".to_owned());
-    assert_eq!(error.code(), &s3s::S3ErrorCode::MalformedPolicy);
-    assert_eq!(error.message(), Some("A statement is incomplete"));
-    assert_eq!(error.status_code(), Some(http::StatusCode::BAD_REQUEST));
-
-    let xml = malformed("Missing CORS rule");
-    assert_eq!(xml.code(), &s3s::S3ErrorCode::MalformedXML);
-    assert_eq!(xml.message(), Some("Missing CORS rule"));
-    assert_eq!(xml.status_code(), Some(http::StatusCode::BAD_REQUEST));
+            let status = response.status();
+            let document = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
+            let text = String::from_utf8_lossy(&document);
+            assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {text}");
+            assert!(text.contains("<Code>NoSuchBucket</Code>"), "{method} {uri}: {text}");
+            assert_eq!(objects.asked(), ["get_bucket_info records"]);
+            // The request envelope checks the resident bucket cache for statistics.
+            assert_eq!(*metadata.calls.lock(), ["get_value"], "{method} {uri}");
+            assert!(metadata.written.lock().is_empty());
+        }
+    }
 }

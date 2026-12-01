@@ -11,10 +11,14 @@ use s3s::validation::NameValidation;
 use s3s::S3Result;
 use std::sync::Arc;
 
+/// The XML size limit shared by s3s and capture of checksum-protected object lock documents.
+pub(crate) const XML_MAX_BODY_SIZE: usize = 20 * 1024 * 1024;
+
 /// Everything the default of s3s sets stays, except: objects up to 5 TiB, and signature version 2 (header and presigned) is
 /// accepted.
 pub(crate) fn config() -> Arc<dyn S3ConfigProvider> {
     let mut config = S3Config::default();
+    config.xml_max_body_size = XML_MAX_BODY_SIZE;
     config.put_object_max_size = Some(GLOBAL_MAX_OBJECT_SIZE as u64);
     config.post_object_max_file_size = GLOBAL_MAX_OBJECT_SIZE as u64;
     config.enable_sig_v2 = true;

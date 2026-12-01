@@ -11,8 +11,8 @@ use anyhow::Error;
 use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
-    authorize_bucket_request_with, authorize_request_with, authorize_request_with_existing_tags_with,
-    authorize_request_with_unread_tags, filter_storage_class, get_opts, send_event_to, to_api_error,
+    authorize_bucket_request_with, authorize_request_with_existing_tags_with, authorize_request_with_unread_tags,
+    authorize_versioned_request_with_potential_tags, filter_storage_class, get_opts, send_event_to, to_api_error,
     decrypt_object_info, ObjectInfoMetaCrypt,
 };
 use s3lite_types::reloc::api_shapes::MAX_PARTS_LIST;
@@ -56,7 +56,7 @@ impl AttributesRead<'_> {
     async fn run(mut self) -> S3Result<S3Response<GetObjectAttributesOutput>> {
         let (mut options, wanted) = self.options().await?;
         let actions = actions_for(&options.version_id);
-        self.authenticate(actions[0].clone()).await?;
+        self.authenticate(actions[0].clone(), &options.version_id).await?;
         options.replication_request = trust_replication_of(&mut self.context, &self.input.bucket, &self.input.key).await;
         let (mut object_info, error) = self.stat(&options).await;
         self.authorize_all(&actions, (&object_info, error.as_ref())).await?;
@@ -92,8 +92,8 @@ impl AttributesRead<'_> {
         Ok((options, wanted))
     }
 
-    async fn authenticate(&self, action: policy::Action) -> S3Result<()> {
-        match authorize_request_with(&self.context.auth(), &self.context.ctx, &self.context.head, action).await {
+    async fn authenticate(&self, action: policy::Action, version: &str) -> S3Result<()> {
+        match authorize_versioned_request_with_potential_tags(&self.context.auth(), &self.context.ctx, &self.context.head, (action, version)).await {
             ERR_NONE => Ok(()),
             code => Err(self.context.deny(code)),
         }
@@ -157,7 +157,9 @@ impl AttributesRead<'_> {
         out.version_id = (options.versioned && !object_info.version_id.is_empty()).then(|| object_info.version_id.clone());
         out.checksum = if has(ObjectAttributes::CHECKSUM) { self.checksum_attr(&object_info).await } else { None };
         out.e_tag = if has(ObjectAttributes::ETAG) { etag(&object_info.e_tag) } else { None };
-        out.object_size = has(ObjectAttributes::OBJECT_SIZE).then(|| object_info.get_actual_size().unwrap_or_default());
+        if has(ObjectAttributes::OBJECT_SIZE) {
+            out.object_size = Some(object_info.get_actual_size().map_err(|error| context.fail(&error))?);
+        }
         out.storage_class = has(ObjectAttributes::STORAGE_CLASS).then(|| StorageClass::from(filter_storage_class(&context.state.life, &context.ctx, &object_info.storage_class)));
         object_info.decrypt_parts_checksums(context.state.host_ports(), &context.head.headers).await;
         if has(ObjectAttributes::OBJECT_PARTS) {
@@ -266,3 +268,12 @@ fn part_entry(part: &ObjectPartInfo, size: i64) -> ObjectPart {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod authorization_tests;
+
+#[cfg(test)]
+mod object_size_tests;

@@ -92,3 +92,6 @@ pub(crate) fn sse_headers(w: &mut HeaderMap, headers: &HeaderMap, oi: &ObjectInf
         xhttp::hdr::set(w, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, xhttp::hdr::get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
     }
 }
+
+#[cfg(test)]
+mod tests;

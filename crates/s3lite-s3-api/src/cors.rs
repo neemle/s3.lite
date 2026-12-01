@@ -209,3 +209,6 @@ pub(crate) fn global_layer(host: HostPorts<'static>) -> CorsLayer {
 fn origin_allowed(cfg: HostPorts<'_>, origin: &str) -> bool {
     cfg.api.snapshot().get_cors_allow_origins().iter().any(|pattern| match_simple(pattern, origin))
 }
+
+#[cfg(test)]
+mod tests;

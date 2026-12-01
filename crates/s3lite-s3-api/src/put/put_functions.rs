@@ -9,21 +9,23 @@ use http::HeaderMap;
 use crate::chain::{Chain, CloseGuard, index_fn};
 use crate::errors::from_code;
 use crate::put_enc;
-use crate::write::Write;
+use crate::write::{Write, check_storage_class};
 use futures::{StreamExt, TryStreamExt};
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
-use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::{crypto, hash};
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_types::reloc::api_errors::{
     ERR_ENTITY_TOO_LARGE, ERR_INVALID_CHECKSUM, ERR_INVALID_DIGEST,
-    ERR_INVALID_STORAGE_CLASS, ERR_MISSING_CONTENT_LENGTH,
+    ERR_MISSING_CONTENT_LENGTH,
 };
 use s3s::dto::{PutObjectInput, PutObjectOutput, StreamingBlob};
 use s3s::{S3Request, S3Response, S3Result, TrailingHeaders};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use crate::put::constants::EMPTY_SHA256;
+
+#[cfg(test)]
+mod tests;
 use crate::put::Origin;
 use crate::put::job::Job;
 use crate::put::Input;
@@ -51,10 +53,7 @@ pub(crate) async fn put_object_as(mut request: S3Request<PutObjectInput>, origin
 
 /// Storage class and Content-MD5 are rejected before anything is read; returns the declared MD5 (hex).
 pub(super) fn precheck(head: &ReqHead) -> S3Result<String> {
-    let class = head.value(xhttp::AMZ_STORAGE_CLASS);
-    if !class.is_empty() && !storageclass::is_valid(&class) {
-        return Err(from_code(ERR_INVALID_STORAGE_CLASS));
-    }
+    check_storage_class(head)?;
     etagpkg::from_content_md5(&head.headers.clone()).map(|error| error.string()).map_err(|_| from_code(ERR_INVALID_DIGEST))
 }
 
@@ -68,7 +67,7 @@ pub(crate) fn checked_size(content_length: Option<i64>) -> S3Result<i64> {
 
 /// The user metadata and system headers to store; the object tagging header must hold valid tags.
 pub(crate) fn metadata_of(writer: &mut Write) -> S3Result<HashMap<String, String>> {
-    let metadata = extract_metadata_from_req(&writer.cx.ctx, &mut writer.head).map_err(|error| writer.fail(&error))?;
+    let metadata = crate::sure::sure(extract_metadata_from_req(&writer.cx.ctx, &writer.head));
     let tagging = metadata.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default();
     if !tagging.is_empty() {
         tags::parse_object_tags(&tagging).map_err(|error| writer.fail(&error))?;
@@ -100,7 +99,14 @@ pub(super) fn compress(writer: &Write, input: Input, metadata: &mut HashMap<Stri
     let prefix = s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
     metadata.insert(format!("{prefix}compression"), s3lite_types::reloc::misc::COMPRESSION_ALGORITHM_V2.to_string());
     metadata.insert(format!("{prefix}actual-size"), input.size.to_string());
-    let actual = crate::chain::hash_reader(&writer.cx.ctx, input.reader, hash::Options { size: input.size, md5_hex: input.md5.to_string(), sha256_hex: input.sha256.to_string(), actual_size: input.actual, ..Default::default() });
+    let options = hash::Options {
+        size: input.size,
+        md5_hex: input.md5,
+        sha256_hex: input.sha256,
+        actual_size: input.actual,
+        ..Default::default()
+    };
+    let actual = hash::new_reader(&writer.cx.ctx, input.reader, options).map_err(|error| writer.fail(&error))?;
     actual.add_checksum(&writer.head.headers, Some(trailers.clone()), false).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
     Ok(compressed(writer, Arc::new(actual), input.size))
 }
@@ -126,7 +132,7 @@ pub(crate) fn hashed(writer: &Write, input: Input, mode: HashMode, trailers: &Tr
         force_md5: force_md5(writer.state.host_ports(), &writer.head.headers, mode.kms),
         ..Default::default()
     };
-    let reader = crate::chain::hash_reader(&writer.cx.ctx, input.reader, opts);
+    let reader = hash::new_reader(&writer.cx.ctx, input.reader, opts).map_err(|error| writer.fail(&error))?;
     if input.size >= 0 || mode.ignore_checksum_value {
         reader.add_checksum(&writer.head.headers, Some(trailers.clone()), mode.ignore_checksum_value).map_err(|_| from_code(ERR_INVALID_CHECKSUM))?;
     }

@@ -23,6 +23,12 @@ use s3s::{S3Request, S3Response, S3Result};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+#[cfg(test)]
+mod size_tests;
+
+#[cfg(test)]
+mod replica_ssec_tests;
+
 pub(crate) async fn copy_object(request: S3Request<CopyObjectInput>) -> S3Result<S3Response<CopyObjectOutput>> {
     let mut job = Job::prepare(&request).await?;
     let lock = job.lock().await?;
@@ -140,7 +146,8 @@ impl Job {
         if !tag_replace(&self.w.head.headers) {
             verdict(crate::copy_state::authorize_tags(&self.w, &self.info.user_tags.clone()).await)?;
         }
-        if is_max_object_size(self.info.size) {
+        self.actual = self.info.get_actual_size().map_err(|error| self.w.fail(&error))?;
+        if is_max_object_size(self.actual) {
             return Err(from_code(ERR_ENTITY_TOO_LARGE));
         }
         self.info.metadata_only = self.same;
@@ -149,7 +156,6 @@ impl Job {
             self.info.metadata_only = false;
         }
         self.source_compression = crate::copy_pipe::compression_entries(&self.info);
-        self.actual = self.info.get_actual_size().map_err(|error| self.w.fail(&error))?;
         if !self.same {
             self.w.enforce_quota(self.actual).await?;
         }
@@ -233,3 +239,9 @@ fn read_options(src_opts: &ObjectOptions, replica: bool) -> ObjectOptions {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod encryption_tests;

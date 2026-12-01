@@ -8,10 +8,13 @@ use crate::delete_multi_run::Sweepers;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{EvalMetadataFn, EvalRetentionBypassFn, ObjectOptions};
 use s3lite_services::cmd::{ AuthCtx,check_replicate_delete, DeleteCheck, DeleteRetentionCheck, AppState, ObjectToDelete};
-use s3lite_types::cmd::{is_err_object_not_found, ObjectInfo};
+use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::replication::ReplicateDecision;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use std::sync::{Arc, PoisonError};
+
+#[cfg(test)]
+mod tests;
 
 /// What a callback needs from the request, by value.
 #[derive(Clone)]
@@ -151,9 +154,6 @@ impl Scope {
         }
         let version = if guard.version.is_empty() { NULL_VERSION_ID } else { guard.version.as_str() };
         let dobj = target(&self.key, version);
-        match self.retention_check(&AuthCtx::of(self.state), &dobj).enforce_bypass(&goi, gerr).await {
-            Err(err) if !is_err_object_not_found(&err) => Err(err),
-            _ => Ok(()),
-        }
+        self.retention_check(&AuthCtx::of(self.state), &dobj).enforce_bypass(&goi, gerr).await
     }
 }

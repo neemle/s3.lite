@@ -5,6 +5,10 @@ use std::sync::Arc;
 use std::io::{Read, Write};
 use parking_lot::{Condvar, Mutex};
 
+#[cfg(test)]
+#[path = "wait_pipe_regression_tests.rs"]
+mod regression_tests;
+
 // ---- stand-ins for Go's io.Pipe and sync.WaitGroup ----
 
 // blocking runs a thread-blocking wait. On the multi-thread runtime it goes through block_in_place, which hands
@@ -137,8 +141,8 @@ impl IoPipeWriter {
     pub fn write_from(&self, bytes: &[u8]) -> std::io::Result<usize> {
         let (mutex, cv) = &*self.pipe;
         let mut state = mutex.lock();
-        // wait for any previous data to be consumed (a reader that closes makes the writer holding it give the data up)
-        while state.has_data && state.werr.is_none() {
+        // Wait for the queued bytes to drain, or for either endpoint to close.
+        while state.has_data && state.werr.is_none() && state.rerr.is_none() {
             blocking(|| cv.wait(&mut state));
         }
         if state.werr.is_some() {

@@ -28,6 +28,9 @@ use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+#[cfg(test)]
+mod tests;
+
 /// The request of a tagging write: its context, the target and the options of the object version.
 pub(crate) struct Target {
     pub cx: Cx,

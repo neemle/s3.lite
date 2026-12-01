@@ -35,3 +35,6 @@ fn output(context: &Cx, page: (&str, &str), view: &View, info: &ListObjectsInfo)
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests;
