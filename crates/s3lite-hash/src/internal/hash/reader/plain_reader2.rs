@@ -9,3 +9,7 @@ impl Read for PlainReader2 {
         self.0.read(buffer)
     }
 }
+
+#[cfg(test)]
+#[path = "plain_reader2_tests.rs"]
+mod plain_reader2_tests;
