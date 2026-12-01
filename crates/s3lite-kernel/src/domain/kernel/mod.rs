@@ -41,3 +41,11 @@ pub mod dynamic_timeouts;
 
 #[cfg(test)]
 mod small_helpers_tests;
+#[cfg(test)]
+mod pattern_tests;
+#[cfg(test)]
+mod timing_and_path_tests;
+#[cfg(test)]
+mod concurrency_tests;
+#[cfg(test)]
+mod value_tests;

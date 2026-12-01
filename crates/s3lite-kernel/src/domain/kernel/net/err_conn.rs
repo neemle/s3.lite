@@ -122,10 +122,14 @@ fn cause_network_verdict(cause: &(dyn std::error::Error + 'static), expect_timeo
         }
     }
     let error = s3lite_errkit::find::<_, reqwest::Error>(&cause)?;
-    if error.is_connect() {
+    request_error_verdict(error.is_connect(), error.is_timeout(), expect_timeouts)
+}
+
+pub(super) fn request_error_verdict(connect: bool, timeout: bool, expect_timeouts: bool) -> Option<bool> {
+    if connect {
         return Some(true);
     }
-    if error.is_timeout() {
+    if timeout {
         return Some(!expect_timeouts);
     }
     None

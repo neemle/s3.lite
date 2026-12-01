@@ -57,6 +57,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_incomplete_escaped_string_returns_the_writers_error() {
+        use serde_json::ser::Formatter;
+
+        let mut output = [0; 32];
+        for capacity in [0, 2] {
+            let available = &mut output[..capacity];
+            let error = HtmlSafe.write_string_fragment(&mut &mut *available, "a<b").unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::WriteZero);
+        }
+        HtmlSafe.write_string_fragment(&mut &mut output[..], "a<>&\u{2028}\u{2029}b").unwrap();
+        assert_eq!(&output, b"a\\u003c\\u003e\\u0026\\u2028\\u2029b");
+    }
+
+    #[test]
+    fn a_document_with_unrepresentable_map_keys_returns_a_serialization_error() {
+        let mut value = std::collections::BTreeMap::new();
+        assert_eq!(to_vec(&value).unwrap(), b"{}");
+        value.insert(("deployment", "endpoint"), "peer metadata");
+        assert_eq!(to_vec(&value).unwrap_err().to_string(), "key must be a string");
+    }
+
+    #[test]
     fn escapes_like_go() {
         let value = serde_json::json!({"a": "<b>&\u{2028}\u{2029}", "c": [1, 2], "d": {}});
         let text = String::from_utf8(to_vec(&value).unwrap()).unwrap();

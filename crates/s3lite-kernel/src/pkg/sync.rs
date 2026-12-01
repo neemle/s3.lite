@@ -1,6 +1,10 @@
 //! pkg shim `sync` (owner: G5) -- pkg/sync
 #![warn(unused_must_use)]
 
+#[cfg(test)]
+#[path = "sync_tests.rs"]
+mod tests;
+
 /// errgroup - pkg/sync/errgroup
 ///
 /// A Group collects the errors of N concurrently running tasks, one slot per task

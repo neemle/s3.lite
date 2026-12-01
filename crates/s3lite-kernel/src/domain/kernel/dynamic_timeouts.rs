@@ -73,30 +73,26 @@ impl DynamicTimeout {
 
     // logEntry stores a log entry
     pub fn log_entry(&self, duration: i64) {
+        self.log_entry_with(duration, || self.log.lock());
+    }
+
+    fn log_entry_with<'a>(
+        &'a self,
+        duration: i64,
+        lock_log: impl FnOnce() -> parking_lot::MutexGuard<'a, [i64; DYNAMIC_TIMEOUT_LOG_SIZE]>,
+    ) {
         if duration < 0 {
             return;
         }
-        let entries = (self.entries.fetch_add(1, Ordering::SeqCst) + 1) as i64 as isize as i64;
-        let index = entries - 1;
-        if index < DYNAMIC_TIMEOUT_LOG_SIZE as i64 {
-            let mut log = self.log.lock();
-            log[index as usize] = duration;
-
-            // We leak entries while we copy
-            if entries == DYNAMIC_TIMEOUT_LOG_SIZE as i64 {
-                // Make copy on stack in order to call adjust()
-                let mut log_copy = [0i64; DYNAMIC_TIMEOUT_LOG_SIZE];
-                log_copy.copy_from_slice(&log[..]);
-
-                // reset log entries
-                self.entries.store(0, Ordering::SeqCst);
-                drop(log);
-
-                self.adjust(log_copy);
-                return;
-            }
-            drop(log);
+        // Record the result and adjust under the same lock so windows cannot overtake earlier samples.
+        let mut log = lock_log();
+        let index = self.entries.load(Ordering::SeqCst).rem_euclid(DYNAMIC_TIMEOUT_LOG_SIZE as i64) as usize;
+        log[index] = duration;
+        let next = (index + 1) % DYNAMIC_TIMEOUT_LOG_SIZE;
+        if next == 0 {
+            self.adjust(*log);
         }
+        self.entries.store(next as i64, Ordering::SeqCst);
     }
 
     // adjust changes the value of the dynamic timeout based on the
@@ -143,3 +139,7 @@ impl DynamicTimeout {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "dynamic_timeouts_regression_tests.rs"]
+mod regression_tests;

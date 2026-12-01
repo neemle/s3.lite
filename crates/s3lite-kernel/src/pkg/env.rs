@@ -2,13 +2,14 @@
 //!
 //! Environment lookup helpers, a port with one deliberate extension: the key is a variable of the `S3LITE_*` family and
 //! every spelling of it is looked up (the primary one, then the legacy aliases, see `envname`; the first non-blank one
-//! wins). Values returned by `Get` are whitespace trimmed, an empty value counts as unset
-//! (`IsSet`), `LookupEnv` follows `env://` / `env+tls://` values to a remote server.
+//! wins). `Get` trims the value and `IsSet` checks whether the result is nonempty.
+//! `LookupEnv` follows `env://` / `env+tls://` values to a remote server.
 #![warn(unused_must_use)]
 use hmac::KeyInit as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use super::envname;
+use std::ffi::{OsStr, OsString};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -42,15 +43,15 @@ pub fn is_set(key: &str) -> bool {
 }
 
 /// Get returns the value of the environment variable named by key.
-/// If the variable is unset or set to an empty string, defaultValue is
-/// returned.
+/// An unset or empty value uses the default. A whitespace-only value trims to an empty string.
 pub fn get_value(key: &str, default_value: &str) -> String {
     if !ENV_OFF.load(Ordering::SeqCst)
         && let Ok((value, _, _)) = lookup_env(key)
-            && !value.is_empty() {
-                return go_trim_space(&value).to_string();
-            }
-    go_trim_space(default_value).to_string()
+        && !value.is_empty()
+    {
+        return go_trim_space(&value).to_owned();
+    }
+    go_trim_space(default_value).to_owned()
 }
 
 // strings.TrimSpace (unicode.IsSpace set).
@@ -122,13 +123,28 @@ fn sign_env_token(username: &str, env_key: &str, password: &str) -> String {
 
 // fetchRemote GETs `reqURL` with the bearer token and returns the response body.
 async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>) -> Result<String> {
+    let request = build_remote_request(&req_url, &token, cas)?;
+    read_remote_value(request.send()).await
+}
+
+fn build_remote_request(req_url: &str, token: &str, cas: Option<Vec<Vec<u8>>>) -> reqwest::Result<reqwest::RequestBuilder> {
     // Adding a timeout of 6.5 seconds to deal with k3s slow dns resolution caused in turn by
     // CoreDNS 6 second default timeout.
     let mut builder = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
     builder = cas.unwrap_or_default().iter().flat_map(|der| reqwest::Certificate::from_der(der)).fold(builder, |builder, certificate| builder.add_root_certificate(certificate));
     let client = builder.build()?;
-    let response = client.get(&req_url).header("Authorization", format!("Bearer {}", token)).send().await?;
-    Ok(String::from_utf8_lossy(&response.bytes().await?).into_owned())
+    Ok(client.get(req_url).header("Authorization", format!("Bearer {}", token)))
+}
+
+async fn read_remote_value(reply: impl std::future::Future<Output = reqwest::Result<reqwest::Response>>) -> Result<String> {
+    // Webhook query parameters can contain credentials. Reqwest attaches the URL to both errors.
+    let response = reply.await.map_err(reqwest::Error::without_url)?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(anyhow!("environment endpoint returned HTTP {status}"));
+    }
+    let body = response.bytes().await.map_err(reqwest::Error::without_url)?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 // joinLookup turns a panic of the lookup thread into an error.
@@ -139,32 +155,67 @@ fn join_lookup(result: std::thread::Result<Result<String>>) -> Result<String> {
 /// getEnvValueFromHTTP fetches the value of envKey from the `env://[user:pass@]host/path` (http) or
 /// `env+tls://...` (https) server. Returns (value, username, password).
 pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, String, String)> {
-    let http_url = if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME)) {
-        format!("http://{}", rest)
-    } else if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
-        format!("https://{}", rest)
+    get_env_value_with(url_str, env_key, &run_remote_lookup)
+}
+
+fn split_webhook_url(value: &str) -> Option<(&'static str, &str)> {
+    let (scheme, address) = value.split_once("://")?;
+    if scheme.eq_ignore_ascii_case(WEB_ENV_SCHEME) {
+        Some(("http", address))
+    } else if scheme.eq_ignore_ascii_case(WEB_ENV_SCHEME_SECURE) {
+        Some(("https", address))
     } else {
+        None
+    }
+}
+
+fn get_env_value_with(
+    url_str: &str,
+    env_key: &str,
+    fetch: &dyn Fn(String, String, Option<Vec<Vec<u8>>>) -> Result<String>,
+) -> Result<(String, String, String)> {
+    let parse_error = |error| anyhow!("parse environment endpoint: {error}");
+    let Some((scheme, address)) = split_webhook_url(url_str) else {
         // url.Parse accepts other schemes, but the scheme switch rejects them.
-        url::Url::parse(url_str).map_err(|error| anyhow!("parse {:?}: {}", url_str, error))?;
+        url::Url::parse(url_str).map_err(parse_error)?;
         return Err(anyhow!("invalid arguments"));
     };
-    let url = url::Url::parse(&http_url).map_err(|error| anyhow!("parse {:?}: {}", url_str, error))?;
-    let (username, password, env_url) = fetch_http_constituent_parts(&url);
+    let mut url = url::Url::parse(&format!("{scheme}://{address}")).map_err(parse_error)?;
+    if let Some(query) = url.query() {
+        // The lookup key is reserved. Keep the encoding and order of the endpoint's other parameters.
+        let retained_query = query
+            .split('&')
+            .filter(|field| url::form_urlencoded::parse(field.as_bytes()).all(|(name, _)| name != "key"))
+            .collect::<Vec<_>>()
+            .join("&");
+        url.set_query(Some(&retained_query));
+    }
+    url.query_pairs_mut().append_pair("key", env_key);
+    url.set_fragment(None);
+    let (username, password, req_url) = fetch_http_constituent_parts(&url);
+    let decode_credential = |encoded: &str| {
+        s3lite_urlkit::path_unescape(encoded).map_err(|_| anyhow!("invalid escape in environment endpoint credentials"))
+    };
+    let username = decode_credential(&username)?;
+    let password = decode_credential(&password)?;
     let token = sign_env_token(&username, env_key, &password);
-    let req_url = format!("{}?key={}", env_url, env_key);
     let cas = GLOBAL_ROOT_C_AS.read().clone();
+    let value = fetch(req_url, token, cas)?;
+    Ok((value, username, password))
+}
+
+fn run_remote_lookup(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>) -> Result<String> {
     // The reqwest client is async; run it on a private runtime thread so LookupEnv stays callable from sync and async code.
     let handle = std::thread::spawn(move || -> Result<String> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(anyhow::Error::from);
         rt.and_then(|rt| rt.block_on(fetch_remote(req_url, token, cas)))
     });
-    let value = join_lookup(handle.join())?;
-    Ok((value, username, password))
+    join_lookup(handle.join())
 }
 
 /// LookupEnv retrieves the value of the environment variable named by `key`.
 ///
-/// If the value of the variable starts with "env://" or "env+tls://" it is
+/// If the trimmed value starts with "env://" or "env+tls://" it is
 /// fetched from the referenced remote server. The fetched value is cached in a
 /// separate environment variable prefixed with an underscore for subsequent
 /// lookups should the remote server be unreachable. When fetching from a remote
@@ -173,15 +224,36 @@ pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, 
 /// For regular environment variables the value is returned as-is with empty
 /// credentials. An unset variable gives an empty value.
 pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
+    let mut write_cached = envname::WRITE_PROCESS_VALUE;
+    lookup_env_with(
+        key,
+        &get_env_value_from_http,
+        &|name| std::env::var_os(name),
+        &mut write_cached,
+    )
+}
+
+fn lookup_env_with(
+    key: &str,
+    fetch: &dyn Fn(&str, &str) -> Result<(String, String, String)>,
+    read_cached: &dyn Fn(&str) -> Option<OsString>,
+    write_cached: &mut dyn FnMut(&str, &OsStr),
+) -> Result<(String, String, String)> {
     // `key` is quoted to the remote server and cached under the spelling that carries the value.
     let (key, resolved_value) = match envname::resolve(key) {
         None => return Ok((String::new(), String::new(), String::new())),
         Some((name, raw_value)) => (name, raw_value.to_string_lossy().into_owned()),
     };
-    if resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME)) || resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
+    let trimmed_value = go_trim_space(&resolved_value);
+    if split_webhook_url(trimmed_value).is_some() {
         // If env value starts with `env*://` continue to parse and fetch from remote
-        return match get_env_value_from_http(go_trim_space(&resolved_value), &key) {
-            Err(error) => match std::env::var_os(format!("_{}", key)) {
+        let cache_key = format!("_{key}");
+        let result = match fetch(trimmed_value, &key) {
+            Ok((value, _, _)) if value.contains('\0') => Err(anyhow!("environment value contains a NUL byte")),
+            other => other,
+        };
+        return match result {
+            Err(error) => match read_cached(&cache_key) {
                 // fallback to cached value if-any.
                 Some(cached) => Ok((cached.to_string_lossy().into_owned(), String::new(), String::new())),
                 None => Err(error),
@@ -189,8 +261,7 @@ pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
             Ok((value, user, pwd)) => {
                 // Set the ENV value to _env value, this value is a fallback in-case of
                 // server restarts when webhook server is down.
-                // FIXME: Audit that the environment access only happens in single-threaded code.
-                unsafe { std::env::set_var(format!("_{}", key), &value) };
+                write_cached(&cache_key, value.as_ref());
                 Ok((value, user, pwd))
             }
         };
@@ -231,3 +302,12 @@ mod tests;
 #[cfg(test)]
 #[path = "env_url_tests.rs"]
 mod url_tests;
+#[cfg(test)]
+#[path = "env_status_regression_tests.rs"]
+mod status_regression_tests;
+#[cfg(test)]
+#[path = "env_nul_regression_tests.rs"]
+mod nul_regression_tests;
+#[cfg(test)]
+#[path = "env_blank_regression_tests.rs"]
+mod blank_regression_tests;

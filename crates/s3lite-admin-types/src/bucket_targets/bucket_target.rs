@@ -7,6 +7,10 @@ use std::time::Duration;
 use crate::users::ser_go_time;
 use crate::{Credentials, LatencyStat};
 
+#[cfg(test)]
+#[path = "bucket_target_regression_tests.rs"]
+mod regression_tests;
+
 // ---------------------------------------------------------------------------------------------
 // BucketTarget(s)
 // ---------------------------------------------------------------------------------------------
@@ -70,9 +74,12 @@ pub struct BucketTarget {
 }
 
 impl BucketTarget {
-/// Clone returns shallow clone of BucketTarget without secret key in credentials
+    /// Returns a copy for target listings with the secret key and session token removed.
     pub fn duplicate(&self) -> BucketTarget {
-        self.clone()
+        let mut target = self.clone();
+        target.credentials.secret_key.clear();
+        target.credentials.session_token.clear();
+        target
     }
 
 /// URL returns target url

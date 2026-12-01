@@ -31,7 +31,8 @@ fn stat_line(state: char, ppid: i32, pgrp: i32, tpgid: i32, start_ticks: u64) ->
     f[10] = "14".into(); // 13 cmajflt
     f[11] = "200".into(); // 14 utime
     f[12] = "100".into(); // 15 stime
-    f[15] = "-5".into(); // 18 nice (kept as text)
+    f[15] = "15".into(); // 18 raw scheduler priority
+    f[16] = "-5".into(); // 19 nice
     f[19] = start_ticks.to_string(); // 22 starttime
     f[39] = "50".into(); // 42 delayacct_blkio_ticks
     format!("{} (my (weird) proc) {}\n", PID, f.join(" "))
@@ -204,7 +205,7 @@ fn process_info_of_a_fixture_process() {
     Process::new(PID).fill_resources(&mut info).unwrap();
     assert_eq!((info.name.as_str(), info.gi_ds.clone(), info.is_running, info.io_counters.write_bytes), ("fixture", vec![100; 4], true, 4));
     Process::new(PID).fill_counters(&mut info).unwrap();
-    assert_eq!((info.nice, info.num_threads, info.tgid, info.ppid, info.status.as_str(), info.num_f_ds), (0, 9, PID, 1, "sleep", 0));
+    assert_eq!((info.nice, info.num_threads, info.tgid, info.ppid, info.status.as_str(), info.num_f_ds), (-5, 9, PID, 1, "sleep", 0));
     assert_eq!((info.num_ctx_switches.voluntary, info.num_ctx_switches.involuntary), (5, 6));
     assert_eq!((info.page_faults.minor_faults, info.page_faults.child_minor_faults, info.page_faults.major_faults, info.page_faults.child_major_faults), (11, 12, 13, 14));
     Process::new(PID).fill_owner(&mut info).unwrap();
@@ -234,6 +235,16 @@ fn fixture_of_self(name: &str) -> (Fixture, i32) {
 fn link_cwd_and_exe(fx: &Fixture, me: i32) {
     std::os::unix::fs::symlink("/tmp", fx.root.join(format!("proc/{me}/cwd"))).unwrap();
     std::os::unix::fs::symlink("/usr/bin/fixture", fx.root.join(format!("proc/{me}/exe"))).unwrap();
+}
+
+#[test]
+fn a_process_health_report_preserves_negative_nice() {
+    let (fixture, pid) = fixture_of_self("proc-nice");
+    link_cwd_and_exe(&fixture, pid);
+
+    let report = block_on(get_proc_info(&(), "node:9000"));
+    assert!(report.node_common.error.is_empty(), "{}", report.node_common.error);
+    assert_eq!(report.nice, -5);
 }
 
 #[test]
