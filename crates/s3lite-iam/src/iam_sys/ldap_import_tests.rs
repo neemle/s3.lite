@@ -266,3 +266,19 @@ async fn a_stored_mapping_the_directory_cannot_rewrite_stays_where_it_is() {
     assert_eq!(stored.get(READER_ALIAS).map(String::as_str), Some("readonly"),
         "the stale alias mapping survives an outage and is retried by the next import");
 }
+
+#[test]
+fn an_already_canonical_parent_is_still_rewritten_when_only_its_group_is_an_alias() {
+    let iam = local_iam();
+    configure_directory(&iam);
+    let mut requests = HashMap::from([("groups-only".to_owned(), access_key(READER, &[TEAM_ALIAS]))]);
+    let original = requests.clone();
+
+    let (skipped, error) = iam.normalize_ldap_access_keypairs_with(&DIRECTORY, &mut requests);
+
+    assert!(skipped.is_empty());
+    assert!(error.is_none());
+    assert_eq!(requests["groups-only"].parent, READER, "the parent already was the canonical DN");
+    assert_eq!(requests["groups-only"].groups, [TEAM], "the alias group is replaced by the DN the directory returned");
+    assert_eq!(requests["groups-only"].secret_key, original["groups-only"].secret_key, "only the DN fields are rewritten");
+}

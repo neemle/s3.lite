@@ -171,3 +171,23 @@ async fn an_sts_session_policy_never_widens_what_the_parent_policies_allow() {
     let args = authorized_args(&iam, &ctx, &credential.access_key).await;
     assert!(!iam.is_allowed(args).await);
 }
+// The policy type of a service account is a claim of a token the account holder
+// signs: it may claim an embedded policy and send none. Then only the parent
+// policies are evaluated, and the account can gain nothing from the claim.
+#[tokio::test]
+async fn a_service_account_claiming_an_embedded_policy_it_never_sent_is_evaluated_with_only_its_parent_policies() {
+    let iam = reader_with_reports_policy().await;
+    let ctx = Ctx::background();
+    service_account(&iam, &ctx, "report-reader", "audit-service", NewServiceAccountOpts::default()).await;
+    let mut args = authorized_args(&iam, &ctx, "audit-service").await;
+    args.claims = Map::from_iter([
+        (PARENT_CLAIM.to_owned(), json!("report-reader")),
+        (iam_policy_claim_name_sa(), json!(EMBEDDED_POLICY_TYPE)),
+    ]).into_iter().collect();
+    assert!(iam.is_allowed(args.clone()).await, "with no session policy in the token the parent policies decide alone");
+
+    iam.set_policy(&ctx, "list-reports", list_only()).await.unwrap();
+    let key = MappedPolicyKey { name: "report-reader", user_type: REG_USER, is_group: false };
+    iam.policy_db_set(&ctx, key, "list-reports").await.unwrap();
+    assert!(!iam.is_allowed(args).await, "and the account loses exactly what its parent loses");
+}
