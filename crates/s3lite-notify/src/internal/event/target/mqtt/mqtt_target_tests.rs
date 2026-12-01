@@ -1,10 +1,12 @@
 use super::super::{MQTTArgs, new_mqtt_target};
+use super::super::mqtt_functions::drive_connection;
 use super::{MQTTClient, MQTTTarget, mqtt_options};
 use crate::internal::{event, store};
 use crate::pkg::net::parse_url;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 
 fn target_without_connection() -> Arc<MQTTTarget> {
     let args = MQTTArgs {
@@ -121,4 +123,23 @@ fn mqtt_tls_uses_the_configured_broker_ca() {
         panic!("the MQTT transport should carry the configured CA");
     };
     assert_eq!(configured_ca.as_slice(), ca);
+}
+
+#[test]
+fn closing_an_mqtt_target_stops_the_driver_before_another_connection_attempt() {
+    let quit = CancellationToken::new();
+    let mut attempts = 0;
+
+    drive_connection(&quit, || {
+        attempts += 1;
+        if attempts == 1 {
+            // The broker is offline when the target is closed during its retry loop.
+            quit.cancel();
+            true
+        } else {
+            false
+        }
+    });
+
+    assert_eq!(attempts, 1);
 }

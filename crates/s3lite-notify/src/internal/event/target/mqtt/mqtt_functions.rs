@@ -12,6 +12,8 @@ use crate::internal::event::target::mqtt::MQTTArgs;
 use crate::internal::event::target::mqtt::MQTTTarget;
 #[cfg(feature = "mqtt")]
 use super::mqtt_client::MqttSession;
+#[cfg(feature = "mqtt")]
+use tokio_util::sync::CancellationToken;
 
 // The rumqttc options for the broker of the target.
 #[cfg(feature = "mqtt")]
@@ -41,9 +43,10 @@ pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
 
 // The connection driver (paho runs this internally): keeps `connected` in step with the broker.
 #[cfg(feature = "mqtt")]
-pub(super) fn spawn_connection_driver(mut connection: rumqttc::Connection, session: Arc<MqttSession>) {
+pub(super) fn spawn_connection_driver(mut connection: rumqttc::Connection, session: Arc<MqttSession>, quit: CancellationToken) {
     std::thread::spawn(move || {
-        while let Ok(notification) = connection.recv() {
+        drive_connection(&quit, || {
+            let Ok(notification) = connection.recv() else { return false };
             match notification {
                 Ok(event) => session.observe(event),
                 Err(_) => {
@@ -58,9 +61,15 @@ pub(super) fn spawn_connection_driver(mut connection: rumqttc::Connection, sessi
                     std::thread::sleep(Duration::from_secs(1));
                 }
             }
-        }
+            true
+        });
         session.disconnect(|| {});
     });
+}
+
+#[cfg(feature = "mqtt")]
+pub(super) fn drive_connection(quit: &CancellationToken, mut poll_connection: impl FnMut() -> bool) {
+    while !quit.is_cancelled() && poll_connection() {}
 }
 
 // token := target.client.Connect(); token.WaitTimeout(reconnectInterval)

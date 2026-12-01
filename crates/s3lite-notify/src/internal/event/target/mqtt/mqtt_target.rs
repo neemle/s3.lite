@@ -121,7 +121,7 @@ pub fn check_active(&self) -> Result<()> {
                 let (client, connection) = rumqttc::Client::new(options, 10);
                 let connected = Arc::new(AtomicBool::new(false));
                 let client = Arc::new(MQTTClient::new(client, connected.clone(), self.store.is_some()));
-                spawn_connection_driver(connection, client.session.clone());
+                spawn_connection_driver(connection, client.session.clone(), self.quit_ch.clone());
                 *slot = Some(client);
                 drop(slot);
                 wait_connected(&connected)
