@@ -2,7 +2,7 @@
 //!
 //! Environment lookup helpers, a port with one deliberate extension: the key is a variable of the `S3LITE_*` family and
 //! every spelling of it is looked up (the primary one, then the legacy aliases, see `envname`; the first non-blank one
-//! wins). Values returned by `Get` are whitespace trimmed, an empty value counts as unset
+//! wins). Values returned by `Get` are whitespace trimmed, and a blank value counts as unset
 //! (`IsSet`), `LookupEnv` follows `env://` / `env+tls://` values to a remote server.
 #![warn(unused_must_use)]
 use hmac::KeyInit as _;
@@ -42,15 +42,15 @@ pub fn is_set(key: &str) -> bool {
 }
 
 /// Get returns the value of the environment variable named by key.
-/// If the variable is unset or set to an empty string, defaultValue is
-/// returned.
+/// If the variable is unset or blank after trimming, returns the trimmed default.
 pub fn get_value(key: &str, default_value: &str) -> String {
-    if !ENV_OFF.load(Ordering::SeqCst)
-        && let Ok((value, _, _)) = lookup_env(key)
-            && !value.is_empty() {
-                return go_trim_space(&value).to_string();
-            }
-    go_trim_space(default_value).to_string()
+    if !ENV_OFF.load(Ordering::SeqCst) && let Ok((value, _, _)) = lookup_env(key) {
+        let value = go_trim_space(&value);
+        if !value.is_empty() {
+            return value.to_owned();
+        }
+    }
+    go_trim_space(default_value).to_owned()
 }
 
 // strings.TrimSpace (unicode.IsSpace set).
@@ -277,3 +277,6 @@ mod status_regression_tests;
 #[cfg(test)]
 #[path = "env_nul_regression_tests.rs"]
 mod nul_regression_tests;
+#[cfg(test)]
+#[path = "env_blank_regression_tests.rs"]
+mod blank_regression_tests;
