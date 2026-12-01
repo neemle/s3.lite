@@ -7,6 +7,8 @@ use base64::Engine;
 use crate::batch_objects_tests::BatchObjects;
 use crate::batch_rotate::batch_key_rotation_type::BatchKeyRotationType;
 use crate::internal::{auth, kms};
+use crate::internal::bucket::versioning;
+use s3lite_service_core::cmd::BucketVersioningQueries;
 use crate::tests::{TestBatchPolicies, TestIam, state_with_batch_authz};
 use crate::{AuthCtx, BatchJobSubmitter, UserIdentity, new_batch_job_submitter_with};
 use std::time::Duration;
@@ -347,4 +349,64 @@ async fn a_rotation_context_that_is_not_a_base64_map_is_refused_before_the_key_i
     let error = broken.validate(app.host_ports()).await.expect_err("the context of a job is stored base64 encoded, so it has to decode");
 
     assert!(!error.to_string().is_empty(), "the decode error is what the job is told: {error}");
+}
+
+// The versioning of the buckets: a rotation only asks what the bucket of its job is.
+struct Versioning(versioning::Versioning);
+s3lite_service_core::impl_hub_any!(Versioning);
+
+#[async_trait::async_trait]
+impl BucketVersioningQueries for Versioning {
+    async fn enabled(&self, _: &str) -> bool { self.0.enabled() }
+    async fn prefix_enabled(&self, _: &str, prefix: &str) -> bool { self.0.prefix_enabled(prefix) }
+    async fn suspended(&self, _: &str) -> bool { self.0.suspended() }
+    async fn prefix_suspended(&self, _: &str, prefix: &str) -> bool { self.0.prefix_suspended(prefix) }
+    async fn get_value(&self, _: &str) -> anyhow::Result<versioning::Versioning> { Ok(self.0.clone()) }
+}
+
+// A process state whose submitter may both list the bucket of the job and rewrite its versions.
+fn state_with_start_authz() -> &'static AppState {
+    let allow = policy::Policy::unmarshal_json(br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:ListBucket","s3:ListBucketVersions"],"Resource":["arn:aws:s3:::photos"]},{"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:PutObject"],"Resource":["arn:aws:s3:::photos/*"]}]}"#).expect("a valid policy document");
+    state_with_batch_authz(TestIam::holding("worker-key", UserIdentity { credentials: account(), ..Default::default() }), TestBatchPolicies { mapped: Some(allow), ..Default::default() })
+}
+
+#[tokio::test]
+async fn a_rotation_job_that_has_never_run_walks_its_bucket_and_settles_its_report() {
+    let app = state_with_start_authz();
+    let store = store();
+    let rotate = rotation(SSES3, "");
+    let job = submitted_rotation_job(app);
+    let report = BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() }.get_job_report_path().expect("a key rotation job writes a rotation report");
+
+    rotate.start(&Ctx::background(), store.clone(), job, app).await.expect("a job that never ran starts a run");
+
+    assert_eq!(*store.walks.lock().unwrap(), vec![("photos".to_string(), String::new())], "the run walks the whole bucket of the job");
+    assert!(store.documents.lock().unwrap().contains_key(&report), "the run left the state of the job in the meta volume");
+    assert!(store.copies.lock().unwrap().is_empty(), "a bucket with no version rotated nothing");
+}
+
+#[tokio::test]
+async fn an_sse_kms_rotation_naming_a_key_this_deployment_does_not_have_is_refused_before_it_starts() {
+    let app = app_with_kms();
+    let store = store();
+    let job = BatchJobRequest { id: "job-1".to_string(), ..Default::default() };
+
+    let rotate = rotation(SSEKMS, "no-such-key");
+    let error = rotate.ensure_valid(app.host_ports(), &Ctx::background(), &job, &*store).await.expect_err("the submitter named a key the KMS of this server does not hold");
+    assert!(!error.to_string().is_empty(), "the KMS says it does not know that key: {error}");
+}
+
+#[tokio::test]
+async fn a_rotation_of_a_run_that_has_stopped_never_takes_the_name_lock_of_its_version() {
+    let app = app_with_kms();
+    app.buckets.bucket_versioning_sys.svc_set(Some(Arc::new(Versioning(versioning::Versioning::default()))));
+    let store = store();
+    let ctx = Ctx::background();
+    ctx.cancel();
+
+    let submitter = BatchJobSubmitter::default();
+    let rotate = rotation(SSES3, "");
+    let error = rotate.key_rotate(&ctx, &*store, sse_s3_version(), BatchActor { app, sub: &submitter }).await.expect_err("a run that is over takes no lock of its own");
+    assert!(error.to_string().contains("cancel"), "the name lock is refused for a run that has stopped: {error}");
+    assert!(store.copies.lock().unwrap().is_empty() && store.write_paths.lock().unwrap().is_empty(), "a version whose name lock was never taken is neither read nor rewritten");
 }

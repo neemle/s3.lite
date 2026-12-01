@@ -41,6 +41,7 @@ struct Pools {
     logical: String,
     read: Option<(ObjectInfo, i64)>,
     moving: bool,
+    read_error: bool,
 }
 
 #[async_trait::async_trait]
@@ -54,6 +55,9 @@ impl BatchRotatePools for Pools {
     }
 
     async fn batch_rotate_read(&self, _: &Ctx, _: &str, _: &str, _: ObjectOptions) -> Result<Option<(ObjectInfo, i64)>> {
+        if self.read_error {
+            return Err(anyhow::anyhow!("the meta volume of the pool is down"));
+        }
         Ok(self.read.clone())
     }
 
@@ -71,7 +75,7 @@ impl BatchRotatePools for Pools {
 #[tokio::test]
 async fn with_a_pool_layer_the_merged_version_and_the_pool_of_the_copy_come_from_the_pools() {
     let ctx = Ctx::background();
-    let pools = Pools { logical: "as-all-copies".to_string(), read: Some((ObjectInfo { name: "key".into(), version_id: "v7".into(), ..Default::default() }, 2)), moving: false };
+    let pools = Pools { logical: "as-all-copies".to_string(), read: Some((ObjectInfo { name: "key".into(), version_id: "v7".into(), ..Default::default() }, 2)), moving: false, read_error: false };
     let version = ObjectInfo { name: "key".into(), ..Default::default() };
 
     let logical = batch_authoritative_version(Some(&pools), &ctx, "bucket", "key", version.clone()).await.expect("the pool layer merges the version");
@@ -88,7 +92,7 @@ async fn with_a_pool_layer_the_merged_version_and_the_pool_of_the_copy_come_from
 #[tokio::test]
 async fn a_version_of_a_pool_that_is_being_moved_is_left_to_a_later_run() {
     let ctx = Ctx::background();
-    let pools = Pools { logical: "as-all-copies".to_string(), read: Some((ObjectInfo { name: "key".into(), ..Default::default() }, 1)), moving: true };
+    let pools = Pools { logical: "as-all-copies".to_string(), read: Some((ObjectInfo { name: "key".into(), ..Default::default() }, 1)), moving: true, read_error: false };
     let api = BatchObjects::default();
 
     let error = batch_rotate_read(Some(&pools), &ctx, &api, "bucket", "key", ObjectOptions::default()).await.err().expect("a copy under a moving pool is not rewritten");
@@ -178,7 +182,7 @@ fn an_async_object_reader_is_read_and_closed_through_the_sync_adapter() {
 #[tokio::test]
 async fn a_pool_layer_that_names_no_pool_reads_the_copy_the_object_layer_returns() {
     let ctx = Ctx::background();
-    let pools = Pools { logical: "as-all-copies".to_string(), read: None, moving: false };
+    let pools = Pools { logical: "as-all-copies".to_string(), read: None, moving: false, read_error: false };
     let api = BatchObjects::default();
     api.versions.lock().unwrap().insert("key".to_string(), ObjectInfo { name: "key".into(), version_id: "v-3".into(), ..Default::default() });
 
@@ -200,4 +204,16 @@ fn a_kms_context_that_is_empty_or_null_needs_nothing_and_one_that_is_not_a_map_i
     let not_a_map = base64::engine::general_purpose::STANDARD.encode(b"[1,2]");
     let error = batch_key_rotate_context(&not_a_map).err().expect("a stored context is a map of strings");
     assert!(!error.to_string().is_empty(), "the decode error says what is wrong: {error}");
+}
+
+#[tokio::test]
+async fn a_pool_layer_that_cannot_read_its_copy_leaves_the_version_to_a_later_run() {
+    let ctx = Ctx::background();
+    let pools = Pools { logical: "as-all-copies".to_string(), read: None, moving: false, read_error: true };
+    let api = BatchObjects::default();
+    api.versions.lock().unwrap().insert("key".to_string(), ObjectInfo { name: "key".into(), version_id: "v-9".into(), ..Default::default() });
+
+    let error = batch_rotate_read(Some(&pools), &ctx, &api, "bucket", "key", ObjectOptions::default()).await.expect_err("a pool that cannot read its copy does not hand the rotation a merged version instead");
+    assert_eq!(error.to_string(), "the meta volume of the pool is down", "the outage of the pool is what the rotation reports: {error}");
+    assert!(api.infos_read.lock().unwrap().is_empty(), "the object layer is not asked for a copy the pool layer offered to answer: {:?}", api.infos_read.lock().unwrap());
 }

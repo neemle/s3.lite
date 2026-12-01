@@ -5,6 +5,7 @@ use super::*;
 use crate::batch_objects_tests::BatchObjects;
 use crate::batch_rotate::batch_job_key_rotate_flags::BatchJobKeyRotateFlags;
 use crate::batch_rotate::rotate_launch::RotateLaunch;
+use crate::BatchJobKV;
 use crate::internal::auth;
 use crate::internal::bucket::versioning;
 use crate::internal::http as xhttp;
@@ -413,4 +414,81 @@ async fn a_version_the_store_cannot_read_is_a_failure_of_its_key() {
 
     assert_eq!(info.objects_failed, 1, "the key is counted as failed once its tries are used up");
     assert!(store.copies.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_walk_of_a_run_hands_its_workers_only_the_versions_its_filter_selects() {
+    let mut h = harness(allowed(), BatchJobRetry::default());
+    h.job.key_rotate.as_mut().expect("a key rotation job").flags.filter.tags = vec![BatchJobKV { key: "env".to_string(), value: "prod".to_string(), ..Default::default() }];
+    let listed = sealed_version(&h, &crypto::S3, "").await;
+    let Run { run, store, info } = start(&h, vec![listed], "").await;
+    *store.walk_applies_filter.lock().unwrap() = true;
+
+    run.clone().execute().await.expect("a run whose filter matches nothing still walks its bucket");
+
+    assert_eq!(*store.walks.lock().unwrap(), vec![("photos".to_string(), "pics/".to_string())], "the walk is asked for the prefix of the job");
+    assert!(store.copies.lock().unwrap().is_empty(), "a version the filter of the job does not select is never rotated");
+    assert!(info.complete && !info.failed, "a run that selected nothing finishes its walk all the same");
+}
+
+// The worker count of a run is read from the server environment once per process, so a server configured with a
+// broken count is exercised in a child of the test binary.
+const BROKEN_CHILD: &str = "S3LITE_BATCH_KEYROTATION_BROKEN_WORKERS_UNIT_CHILD";
+const BROKEN_TEST: &str = "batch_rotate::rotate_run::rotate_run_tests::a_run_of_a_server_configured_with_a_broken_worker_count_does_not_start";
+
+#[tokio::test]
+async fn a_run_of_a_server_configured_with_a_broken_worker_count_does_not_start() {
+    if std::env::var_os(BROKEN_CHILD).is_some() {
+        let h = harness(allowed(), BatchJobRetry::default());
+        let _ = start(&h, Vec::new(), "").await;
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().expect("the test binary itself"))
+        .args(["--exact", BROKEN_TEST, "--nocapture"])
+        .env(BROKEN_CHILD, "1")
+        .env("_S3LITE_BATCH_KEYROTATION_WORKERS", "many")
+        .output()
+        .expect("the child could not be run");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(!output.status.success(), "a run cannot be built with \"many\" workers: {stdout}");
+    assert!(stderr.contains("invalid digit found in string"), "the server says the worker count it was given is not a number: {stderr}");
+}
+
+// The run of the harness without the expect of `start`: a worker count the server refuses is the outcome under test.
+fn try_start(h: &Harness, cursor: &str) -> std::result::Result<RotateRun, Error> {
+    let info: &'static mut BatchJobInfo = Box::leak(Box::new(BatchJobInfo { job_id: h.job.id.clone(), job_type: h.job.type_().to_string(), object: cursor.to_string(), ..Default::default() }));
+    let ctx = Ctx::background();
+    let rotate = h.job.key_rotate.as_ref().expect("a key rotation job").clone();
+    RotateRun::new(&rotate, RotateLaunch { ctx: &ctx, api: h.store.clone(), job: h.job.clone(), app: h.app, info: BatchJobInfoRef(&mut *info) })
+}
+
+const ZERO_CHILD: &str = "S3LITE_BATCH_KEYROTATION_ZERO_WORKERS_UNIT_CHILD";
+const ZERO_TEST: &str = "batch_rotate::rotate_run::rotate_run_tests::a_run_of_a_server_configured_without_rotation_workers_does_not_start";
+
+#[tokio::test]
+async fn a_run_of_a_server_configured_without_rotation_workers_does_not_start() {
+    if std::env::var_os(ZERO_CHILD).is_some() {
+        let h = harness(allowed(), BatchJobRetry::default());
+        let error = match try_start(&h, "") {
+            Ok(_) => panic!("the server cannot build the workers of a run configured with no workers"),
+            Err(error) => error,
+        };
+        assert_eq!(error.to_string(), "n must be > 0", "the server says the worker count it was configured with is not usable");
+        assert!(h.store.walks.lock().unwrap().is_empty(), "a run that could not start walked nothing");
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().expect("the test binary itself"))
+        .args(["--exact", ZERO_TEST, "--nocapture"])
+        .env(ZERO_CHILD, "1")
+        .env("_S3LITE_BATCH_KEYROTATION_WORKERS", "0")
+        .output()
+        .expect("the child could not be run");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(output.status.success() && stdout.contains("1 passed"), "the child should have seen the refused worker count: {stdout}\n{stderr}");
 }
