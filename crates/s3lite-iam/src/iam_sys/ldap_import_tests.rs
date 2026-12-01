@@ -282,3 +282,14 @@ fn an_already_canonical_parent_is_still_rewritten_when_only_its_group_is_an_alia
     assert_eq!(requests["groups-only"].groups, [TEAM], "the alias group is replaced by the DN the directory returned");
     assert_eq!(requests["groups-only"].secret_key, original["groups-only"].secret_key, "only the DN fields are rewritten");
 }
+
+#[tokio::test]
+async fn a_mapping_import_stops_when_the_directory_cannot_be_opened() {
+    let iam = local_iam();
+    let ctx = Ctx::background();
+    let port = LdapImportPort { open: |_| Err(IoError::from(ErrorKind::ConnectionRefused).into()), ..DIRECTORY };
+    let mut mappings = HashMap::from([(READER.to_owned(), new_mapped_policy("readonly"))]);
+    let error = iam.normalize_ldap_mapping_import_with(&port, &ctx, false, &mut mappings).await.unwrap_err();
+    assert_eq!(error.downcast::<IoError>().unwrap().kind(), ErrorKind::ConnectionRefused);
+    assert_eq!(mappings[READER].policies, "readonly", "no stored key was read, so the request is left as it was sent");
+}

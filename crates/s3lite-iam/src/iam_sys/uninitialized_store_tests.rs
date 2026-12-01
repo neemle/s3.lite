@@ -68,7 +68,7 @@ async fn listing_reports_a_cancelled_request_while_the_first_load_is_pending() {
     let canceled = Ctx::background().child();
     canceled.cancel();
 
-    let (client, _watch) = memory_client_with_watch();
+    let (client, _watch, _released) = memory_client_with_watch();
     let iam = iam_before_first_load(client, SRV_USERS_SYS_TYPE);
     let errors = [
         failed("list_groups", iam.list_groups(&canceled).await.err()),
@@ -81,7 +81,7 @@ async fn listing_reports_a_cancelled_request_while_the_first_load_is_pending() {
         assert_eq!(error.downcast_ref::<s3lite_ctx::CtxError>(), Some(&s3lite_ctx::CtxError::Canceled), "{error:#}");
     }
 
-    let (client, _watch) = memory_client_with_watch();
+    let (client, _watch, _released) = memory_client_with_watch();
     let directory = iam_before_first_load(client, LDAP_USERS_SYS_TYPE);
     let error = failed("list_ldap_users", directory.list_ldap_users(&canceled).await.err());
     assert_eq!(error.downcast_ref::<s3lite_ctx::CtxError>(), Some(&s3lite_ctx::CtxError::Canceled), "{error:#}");

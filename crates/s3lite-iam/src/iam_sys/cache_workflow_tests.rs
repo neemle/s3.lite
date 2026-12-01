@@ -72,7 +72,7 @@ async fn the_iam_watcher_continues_loading_after_a_corrupt_policy_event() {
 
 #[tokio::test(start_paused = true)]
 async fn a_supervised_iam_watcher_uses_remote_changes_to_refresh_the_peer_cache() {
-    let (client, changes) = memory_client_with_watch();
+    let (client, changes, _) = memory_client_with_watch();
     let writer = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE).await;
     let peer = Arc::new(iam_over_client(client, SRV_USERS_SYS_TYPE).await);
     let ctx = Ctx::background().child();
@@ -239,4 +239,36 @@ async fn a_peer_policy_delete_refreshes_the_cache_to_a_newer_recreated_policy() 
     let refreshed = peer.info_policy("audit").unwrap();
     assert_ne!(refreshed.policy, original.policy);
     assert_eq!(refreshed.policy, serde_json::to_vec(&replacement).unwrap());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_config_watch_returns_once_the_store_watch_it_follows_is_released() {
+    let (client, changes, released) = memory_client_with_watch();
+    let writer = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE).await;
+    let peer = Arc::new(iam_over_client(client, SRV_USERS_SYS_TYPE).await);
+    let ctx = Ctx::background().child();
+    let key = "report-reader";
+    peer.start_iam_watcher(&ctx);
+
+    // The watch is live: a change made by a peer reaches this node through it.
+    writer.create_user(&ctx, key, reader_request()).await.unwrap();
+    let path = format!("test/{}", get_user_identity_path(key, REG_USER)).into_bytes();
+    changes.send(vec![RawEvent::Put(path)]).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(4), async {
+        while !peer.identity_record(key).unwrap().1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }).await.unwrap();
+    assert!(!released.load(std::sync::atomic::Ordering::Relaxed));
+
+    ctx.cancel();
+    tokio::time::timeout(Duration::from_secs(4), async {
+        while !released.load(std::sync::atomic::Ordering::Relaxed) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }).await.unwrap();
+    // The released store watch closes the event channel, and the config watch returns on it.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    tokio::task::yield_now().await;
+    assert!(released.load(std::sync::atomic::Ordering::Relaxed));
 }

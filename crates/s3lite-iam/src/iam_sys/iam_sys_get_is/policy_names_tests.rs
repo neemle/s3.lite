@@ -146,3 +146,35 @@ async fn a_request_is_denied_when_the_mapping_of_a_group_cannot_be_read() {
     assert!(!iam.is_allowed_locally(args.clone()).await);
     assert!(!iam.is_allowed(args).await);
 }
+
+#[tokio::test]
+async fn a_credential_of_a_group_whose_mapping_cannot_be_read_has_no_policy_set_at_all() {
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    add_reader(&iam, &ctx).await;
+    let groups: &dyn GroupAdministration = &iam;
+    // The store must know the group, but the reader must not belong to it: a user who does has that
+    // mapping read for them by policy_db_get itself, before the groups of the credential are reached.
+    let users: &dyn UserAdministration = &iam;
+    users.create_user(&ctx, "audit-reader", admin_types::AddOrUpdateUserReq {
+        secret_key: "unit-audit-reader-key".to_owned(),
+        status: admin_types::ACCOUNT_ENABLED,
+        ..Default::default()
+    }).await.unwrap();
+    groups.add_users_to_group(&ctx, "auditors", vec!["audit-reader".to_owned()]).await.unwrap();
+    stored_client(&iam)
+        .put(&get_mapped_policy_path("auditors", REG_USER, true), b"{", None)
+        .await
+        .unwrap();
+    let mut session = session_credential("report-reader", Map::new());
+    session.groups = vec!["auditors".to_owned()];
+    assert!(
+        iam.policy_sets_for_explicit_deny(&session).await.is_empty(),
+        "the mapping of a group the session belongs to cannot be read, so no policy set of it can be trusted",
+    );
+    assert_eq!(
+        iam.unread_tag_policy_sets(&session).await,
+        [Vec::new()],
+        "the tag lookup reads only the cache, and the cache holds no mapping to be wrong about",
+    );
+}

@@ -319,3 +319,25 @@ async fn a_policy_evaluation_before_initialization_denies_nonowners() {
     args.is_owner = true;
     assert!(iam.is_allowed(args).await);
 }
+
+#[tokio::test]
+async fn a_service_account_whose_embedded_policy_cannot_be_parsed_is_never_read_as_an_unrestricted_one() {
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let ctx = Ctx::background();
+    add_reader(&iam, &ctx).await;
+    let options = NewServiceAccountOpts {
+        access_key: "damaged-service".to_owned(),
+        secret_key: "unit-damaged-service-key".to_owned(),
+        preserve_empty_embedded_policy: true,
+        claims: Map::from_iter([(policy::SESSION_POLICY_NAME.to_owned(), json!("bm90IGEgcG9saWN5"))]),
+        ..Default::default()
+    };
+    let admin: &dyn ServiceAccountAdministration = &iam;
+    admin.new_service_account(&ctx, "report-reader", Vec::new(), options).await.unwrap();
+    assert_eq!(iam.is_service_account("damaged-service").unwrap(), (true, "report-reader".to_owned()));
+
+    let error = iam.get_service_account_identity(&ctx, "damaged-service").await.err().unwrap();
+    let unreadable = policy::parse_config(&mut std::io::Cursor::new(b"not a policy".to_vec())).unwrap_err();
+    assert_eq!(error.root_cause().to_string(), unreadable.root_cause().to_string(), "the stored token is read, then its policy is refused: {error:#}");
+    assert!(iam.get_service_account(&ctx, "damaged-service").await.is_err(), "the projected read fails the same way");
+}

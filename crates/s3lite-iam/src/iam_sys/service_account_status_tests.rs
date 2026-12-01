@@ -1,4 +1,4 @@
-use super::service_account::{add_snapshot_claims, new_service_account_credentials, parent_claim_matches, service_account_policy_claims};
+use super::service_account::{add_snapshot_claims, new_service_account_credentials, parent_claim_matches, service_account_policy_claims, validate_new_service_account};
 use super::claims::Claims;
 use crate::admin_types;
 use crate::internal::auth;
@@ -6,7 +6,7 @@ use crate::pkg::policy;
 use crate::{INHERITED_POLICY_TYPE, PARENT_CLAIM, iam_policy_claim_name_sa};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Map, json};
-use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::domain::types::typed_errors::{IamError, RequestError};
 use s3lite_types::reloc::iam::NewServiceAccountOpts;
 
 #[test]
@@ -122,4 +122,33 @@ fn a_preserved_empty_snapshot_policy_gets_a_version_only_when_it_has_none() {
     let claims = service_account_policy_claims("report-reader", &options, &[]);
     let embedded: policy::Policy = serde_json::from_slice(&STANDARD.decode(claims[policy::SESSION_POLICY_NAME].as_str().unwrap()).unwrap()).unwrap();
     assert_eq!(embedded.version, "2008-10-17", "a version the snapshot already carries is never rewritten");
+}
+
+#[test]
+fn a_session_policy_over_the_embedded_limit_is_refused_rather_than_stored_truncated() {
+    let resources: Vec<String> = (0..2000).map(|index| format!("\"arn:aws:s3:::bucket-{index}/*\"")).collect();
+    let document = format!(
+        r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Action":["s3:GetObject"],"Resource":[{}]}}]}}"#,
+        resources.join(","),
+    );
+    let options = NewServiceAccountOpts {
+        access_key: "report-service".into(),
+        secret_key: "unit-report-service-key".into(),
+        session_policy: Some(policy::Policy::unmarshal_json(document.as_bytes()).unwrap()),
+        ..Default::default()
+    };
+    let error = validate_new_service_account("report-reader", &options).unwrap_err();
+    assert!(s3lite_errkit::has(&error, &IamError::SessionPolicyTooLarge), "an oversized policy is refused: {error:#}");
+}
+
+#[test]
+fn a_secret_key_shorter_than_the_credential_rules_rejects_the_new_service_account() {
+    let options = NewServiceAccountOpts {
+        access_key: "report-service".into(),
+        secret_key: "short".into(),
+        ..Default::default()
+    };
+    let mut claims = Claims::new();
+    let error = new_service_account_credentials("report-reader", Vec::new(), &options, &mut claims).unwrap_err();
+    assert!(error.to_string().contains("secret key length"), "the pair is built by the credential rules, which set their own bound: {error}");
 }

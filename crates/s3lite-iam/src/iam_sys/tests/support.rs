@@ -16,9 +16,17 @@ struct MemoryDirectoryRecords {
     records: Mutex<Records>,
     leases: AtomicI64,
     watch_events: Mutex<Option<mpsc::Receiver<Vec<RawEvent>>>>,
+    released: Arc<AtomicBool>,
 }
 
-struct MemoryDirectoryWatch(mpsc::Receiver<Vec<RawEvent>>);
+struct MemoryDirectoryWatch(mpsc::Receiver<Vec<RawEvent>>, Arc<AtomicBool>);
+
+// Tells the test that the store watch was released, which is what ends the IAM config watch.
+impl Drop for MemoryDirectoryWatch {
+    fn drop(&mut self) {
+        self.1.store(true, Ordering::Relaxed);
+    }
+}
 
 #[async_trait::async_trait]
 impl RawWatch for MemoryDirectoryWatch {
@@ -75,7 +83,7 @@ impl KvBackend for MemoryDirectoryRecords {
         match events {
             Some(events) => {
                 assert_eq!(prefix, format!("test/{}", crate::IAM_CONFIG_PREFIX).into_bytes());
-                Ok(Box::new(MemoryDirectoryWatch(events)))
+                Ok(Box::new(MemoryDirectoryWatch(events, self.released.clone())))
             }
             None => std::future::pending().await,
         }
@@ -119,10 +127,12 @@ fn memory_client() -> Arc<EtcdClient> {
     Arc::new(EtcdClient::with_backend(backend, "test/"))
 }
 
-pub(super) fn memory_client_with_watch() -> (Arc<EtcdClient>, mpsc::Sender<Vec<RawEvent>>) {
+// The client, the sender of its watch events, and the flag set once its watch is released.
+pub(super) fn memory_client_with_watch() -> (Arc<EtcdClient>, mpsc::Sender<Vec<RawEvent>>, Arc<AtomicBool>) {
     let (sender, receiver) = mpsc::channel(2);
     let backend = MemoryDirectoryRecords { watch_events: Mutex::new(Some(receiver)), ..Default::default() };
-    (Arc::new(EtcdClient::with_backend(Arc::new(backend), "test/")), sender)
+    let released = backend.released.clone();
+    (Arc::new(EtcdClient::with_backend(Arc::new(backend), "test/")), sender, released)
 }
 
 fn attach_store(iam: &IAMSys, client: Arc<EtcdClient>, users: &str) {
