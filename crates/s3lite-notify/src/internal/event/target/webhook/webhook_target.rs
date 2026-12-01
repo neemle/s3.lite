@@ -65,9 +65,17 @@ pub fn check_active(&self) -> Result<()> {
 
 // send - sends an event to the webhook.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
+        let request = self.build_request(event_data)?;
+        s3lite_rt::block_on(request.send()).map_err(Error::from).and_then(|response| {
+            let status = response.status();
+            let _ = s3lite_rt::block_on(response.bytes());
+            self.check_status(status)
+        })
+    }
+
+    fn build_request(&self, event_data: event::Event) -> Result<reqwest::RequestBuilder> {
         let (_, data) = log_message(event_data)?;
 
-        // TODO(port): http.NewRequest + httpClient.Do is async in reqwest; using blocking bridge
         let client = self.http_client.read().clone().ok_or(store::StoreError::NotConnected)?;
         let mut request = client.post(self.args.endpoint.string()).body(data);
 
@@ -75,8 +83,7 @@ pub fn check_active(&self) -> Result<()> {
         // <Key> <Token> like format, if this is
         // already present we can blindly use the
         // authToken as is instead of adding 'Bearer'
-        let tokens: Vec<&str> = self.args.auth_token.split_whitespace().collect();
-        match tokens.len() {
+        match self.args.auth_token.split_whitespace().count() {
             2 => {
                 request = request.header("Authorization", self.args.auth_token.clone());
             }
@@ -86,13 +93,7 @@ pub fn check_active(&self) -> Result<()> {
             _ => {}
         }
 
-        request = request.header("Content-Type", "application/json");
-
-        s3lite_rt::block_on(request.send()).map_err(Error::from).and_then(|response| {
-            let status = response.status();
-            let _ = s3lite_rt::block_on(response.bytes());
-            self.check_status(status)
-        })
+        Ok(request.header("Content-Type", "application/json"))
     }
 
 fn check_status(&self, status: reqwest::StatusCode) -> Result<()> {

@@ -34,3 +34,20 @@ fn elasticsearch_delete_accepts_a_document_that_disappeared_after_the_probe() {
 
     assert!(expected.next().is_none());
 }
+
+#[test]
+fn elasticsearch_skips_a_missing_document_and_removes_an_existing_one() {
+    let document = "/archived-objects/_doc/key";
+    remove_document(document, |method, _| {
+        assert_eq!(method, Method::HEAD);
+        Ok(StatusCode::NOT_FOUND)
+    }).unwrap();
+
+    let mut requests = Vec::new();
+    remove_document(document, |method, path| {
+        assert_eq!(path, document);
+        requests.push(method);
+        Ok(StatusCode::OK)
+    }).unwrap();
+    assert_eq!(requests, [Method::HEAD, Method::DELETE]);
+}
