@@ -131,25 +131,26 @@ pub(crate) fn split_url(address: &str) -> Result<(String, String, u16)> {
         "ldapi" => return Err(new_error(ERROR_NETWORK, "ldap: ldapi:// (unix socket) is not supported")),
         _ => return Err(new_error(ERROR_NETWORK, format!("ldap: unsupported URL scheme {:?}", scheme))),
     };
-    let (host, port) = if let Some(inner) = rest.strip_prefix('[') {
+    let (host, port_text) = if let Some(inner) = rest.strip_prefix('[') {
         // [v6]:port
-        match inner.split_once(']') {
-            Some((host, port_text)) => (host.to_string(), port_text.strip_prefix(':').and_then(|text| text.parse::<u16>().ok())),
-            None => return Err(new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}", address))),
-        }
+        let (host, suffix) = inner.split_once(']').ok_or_else(|| new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}", address)))?;
+        let port_text = if suffix.is_empty() {
+            None
+        } else {
+            Some(suffix.strip_prefix(':').ok_or_else(|| new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}", address)))?)
+        };
+        (host, port_text)
     } else {
         match rest.rsplit_once(':') {
-            Some((host, port_text)) => match port_text.parse::<u16>() {
-                Ok(port) => (host.to_string(), Some(port)),
-                Err(_) => return Err(new_error(ERROR_NETWORK, format!("ldap: invalid port in URL {:?}", address))),
-            },
-            None => (rest.to_string(), None),
+            Some((host, port_text)) => (host, Some(port_text)),
+            None => (rest, None),
         }
     };
+    let port = port_text.map(str::parse::<u16>).transpose().map_err(|_| new_error(ERROR_NETWORK, format!("ldap: invalid port in URL {:?}", address)))?;
     if host.is_empty() {
         return Err(new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}: empty host", address)));
     }
-    Ok((scheme, host, port.unwrap_or(def_port)))
+    Ok((scheme, host.to_string(), port.unwrap_or(def_port)))
 }
 
 fn tcp_connect(host: &str, port: u16, timeout: Option<Duration>) -> Result<TcpStream> {

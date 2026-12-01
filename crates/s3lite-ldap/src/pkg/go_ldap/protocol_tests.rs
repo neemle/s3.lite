@@ -1,5 +1,5 @@
 use super::super::decode_enc::decode_elem;
-use super::super::tls_dial::tls_config_with_roots;
+use super::super::tls_dial::{split_url, tls_config_with_roots};
 use super::super::{
     Conn, ERROR_FILTER_COMPILE, ERROR_NETWORK, LDAP_RESULT_TIMEOUT, compile_filter, dial, dial_tls, is_error_with_code,
 };
@@ -105,4 +105,22 @@ fn direct_ldap_dial_rejects_invalid_addresses_before_connecting() {
         assert!(is_error_with_code(&error, ERROR_NETWORK));
         assert!(error.to_string().contains("invalid digit"));
     }
+}
+
+#[test]
+fn ldap_urls_only_use_the_default_ipv6_port_when_it_is_omitted() {
+    let (_, host, port) = split_url("ldaps://[2001:db8::24]").unwrap();
+    assert_eq!(host, "2001:db8::24");
+    assert_eq!(port, 636);
+    let (_, _, port) = split_url("ldaps://[2001:db8::24]:1636").unwrap();
+    assert_eq!(port, 1636);
+
+    for url in ["ldaps://[2001:db8::24]:1636x", "ldaps://[2001:db8::24]:65536"] {
+        let error = split_url(url).unwrap_err();
+        assert!(is_error_with_code(&error, ERROR_NETWORK));
+        assert!(error.to_string().contains("invalid port"));
+    }
+    let error = split_url("ldaps://[2001:db8::24]1636").unwrap_err();
+    assert!(is_error_with_code(&error, ERROR_NETWORK));
+    assert!(error.to_string().contains("invalid URL"));
 }
