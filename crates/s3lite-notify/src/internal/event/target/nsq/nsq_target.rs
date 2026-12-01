@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::nsq::NSQArgs;
 #[cfg(feature = "nsq")]
-use crate::internal::event::target::nsq::NSQProducer;
+use super::nsq_transport::{MakeProducer, Producer, make_producer};
 
 #[cfg(all(test, feature = "nsq"))]
 #[path = "nsq_target_tests.rs"]
@@ -18,7 +18,8 @@ pub struct NSQTarget {
 
     pub id: event::TargetID,
     pub args: NSQArgs,
-    pub producer: std::sync::Mutex<Option<Arc<NSQProducer>>>,
+    producer: std::sync::Mutex<Option<Producer>>,
+    make_producer: MakeProducer,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub logger_once: logger::LogOnce,
     pub quit_ch: tokio_util::sync::CancellationToken,
@@ -26,6 +27,19 @@ pub struct NSQTarget {
 
 #[cfg(feature = "nsq")]
 impl NSQTarget {
+    pub(super) fn new(id: &str, args: NSQArgs, logger_once: logger::LogOnce, store: Option<Arc<dyn store::Store<event::Event>>>) -> Self {
+        Self {
+            init_once: Default::default(),
+            id: event::TargetID { id: id.to_string(), name: "nsq".to_string() },
+            args,
+            producer: std::sync::Mutex::new(None),
+            make_producer: Arc::new(make_producer),
+            store,
+            logger_once,
+            quit_ch: tokio_util::sync::CancellationToken::new(),
+        }
+    }
+
 // ID - returns target ID.
     pub fn id(&self) -> event::TargetID {
         self.id.clone()
@@ -48,7 +62,7 @@ impl NSQTarget {
 
 pub fn check_active(&self) -> Result<()> {
         let mut pg = self.producer.lock().unwrap();
-        let producer = pg.get_or_insert_with(|| Arc::new(NSQProducer::new(&self.args.nsqd_address.string()))).clone();
+        let producer = pg.get_or_insert_with(|| (self.make_producer)(&self.args.nsqd_address.string())).clone();
         drop(pg);
 
         // To treat "connection refused" errors as errNotConnected.
@@ -89,7 +103,7 @@ pub fn init(&self) -> Result<()> {
     }
 
 pub(crate) fn init_nsq(&self) -> Result<()> {
-        let producer = Arc::new(NSQProducer::new(&self.args.nsqd_address.string()));
+        let producer = (self.make_producer)(&self.args.nsqd_address.string());
         *self.producer.lock().unwrap() = Some(producer.clone());
 
         producer

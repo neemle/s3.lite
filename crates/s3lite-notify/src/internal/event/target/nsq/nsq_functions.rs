@@ -14,7 +14,7 @@ use crate::internal::event::target::nsq::NSQTarget;
 // The answer to a PUB: a frame of size(4) frameType(4) data. The outer error is the connection failing, the inner one the
 // error frame of the server.
 #[cfg(feature = "nsq")]
-pub(super) fn read_reply(stream: &mut std::net::TcpStream) -> std::io::Result<Result<()>> {
+pub(super) fn read_reply(stream: &mut dyn Read) -> std::io::Result<Result<()>> {
     let mut header = [0u8; 8];
     stream.read_exact(&mut header).and_then(|()| {
         let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
@@ -40,16 +40,7 @@ pub fn new_nsq_target(id: &str, args: NSQArgs, logger_once: logger::LogOnce) -> 
         queue_store = Some(Arc::new(qs));
     }
 
-    let quit_ch = tokio_util::sync::CancellationToken::new();
-    let target = Arc::new(NSQTarget {
-        init_once: Default::default(),
-        id: event::TargetID { id: id.to_string(), name: "nsq".to_string() },
-        args,
-        producer: std::sync::Mutex::new(None),
-        logger_once,
-        store: queue_store,
-        quit_ch,
-    });
+    let target = Arc::new(NSQTarget::new(id, args, logger_once, queue_store));
 
     if target.store.is_some() {
         store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());
