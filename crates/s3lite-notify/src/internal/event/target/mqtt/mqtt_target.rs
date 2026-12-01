@@ -122,12 +122,20 @@ pub fn check_active(&self) -> Result<()> {
                 let (client, connection) = rumqttc::Client::new(options, 10);
                 let connected = Arc::new(AtomicBool::new(false));
                 let client = Arc::new(MQTTClient::new(client, connected.clone(), self.store.is_some()));
-                (self.spawn_driver)(connection, client.session.clone(), self.quit_ch.clone());
+                let driver_quit = self.quit_ch.child_token();
+                (self.spawn_driver)(connection, client.session.clone(), driver_quit.clone());
                 *slot = Some(client);
                 drop(slot);
                 wait_connected(&connected)
+                    .and_then(|()| self.check_active())
+                    .inspect_err(|_| {
+                        driver_quit.cancel();
+                        let retired = self.client.lock().unwrap().take();
+                        if let Some(client) = retired {
+                            client.disconnect(100);
+                        }
+                    })
             })
-            .and_then(|()| self.check_active())
     }
 }
 
