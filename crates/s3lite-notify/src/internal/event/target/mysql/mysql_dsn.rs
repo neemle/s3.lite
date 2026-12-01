@@ -25,10 +25,15 @@ pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
         return Err(anyhow!("invalid DSN: missing the slash separating the database name"));
     };
     let (left, rest) = (&dsn[..slash], &dsn[slash + 1..]);
-    let (dbname, _params) = match rest.find('?') {
+    let (dbname, params) = match rest.find('?') {
         Some(i) => (&rest[..i], &rest[i + 1..]),
         None => (rest, ""),
     };
+    if url::form_urlencoded::parse(params.as_bytes()).any(|(key, value)| {
+        key == "tls" && value != "0" && !value.eq_ignore_ascii_case("false") && !value.eq_ignore_ascii_case("f")
+    }) {
+        return Err(anyhow!("MySQL notification TLS is unsupported by this build"));
+    }
     let (userinfo, netaddr) = match left.rfind('@') {
         Some(i) => (&left[..i], &left[i + 1..]),
         None => ("", left),

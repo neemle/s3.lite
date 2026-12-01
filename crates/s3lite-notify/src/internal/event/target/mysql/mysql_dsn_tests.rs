@@ -25,3 +25,16 @@ fn mysql_selects_the_socket_named_by_a_unix_dsn() {
     assert_eq!(options.get_socket(), Some("/var/run/mysqld/mysqld.sock"));
     assert_eq!(options.get_db_name(), Some("objects"));
 }
+
+#[test]
+fn mysql_rejects_encryption_requests_when_the_client_cannot_use_tls() {
+    let cleartext = mysql_parse_dsn("notify@tcp(mysql.example:3306)/objects?tls=false").unwrap();
+    assert_eq!(cleartext.get_db_name(), Some("objects"));
+
+    for mode in ["true", "skip-verify", "preferred"] {
+        let dsn = format!("notify@tcp(mysql.example:3306)/objects?tls={mode}");
+        let error = mysql_parse_dsn(&dsn).err().expect("a requested TLS mode requires support");
+        assert!(error.to_string().contains("MySQL notification TLS"));
+        assert!(!error.to_string().contains(&dsn));
+    }
+}
