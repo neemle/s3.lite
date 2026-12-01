@@ -7,6 +7,10 @@ use crate::internal::event::target::nsq::NSQArgs;
 #[cfg(feature = "nsq")]
 use crate::internal::event::target::nsq::NSQProducer;
 
+#[cfg(all(test, feature = "nsq"))]
+#[path = "nsq_target_tests.rs"]
+mod tests;
+
 // NSQTarget - NSQ target.
 #[cfg(feature = "nsq")]
 pub struct NSQTarget {
@@ -61,7 +65,7 @@ pub fn check_active(&self) -> Result<()> {
 
 // send - sends an event to the NSQ.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let producer = self.producer.lock().unwrap().clone().unwrap();
+        let producer = self.producer.lock().unwrap().clone().ok_or(store::StoreError::NotConnected)?;
         log_message(event_data).and_then(|(_, data)| producer.publish(&self.args.topic, &data))
     }
 
