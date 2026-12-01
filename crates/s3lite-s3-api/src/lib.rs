@@ -99,6 +99,9 @@ use s3lite_services::cmd::AppState;
 
 use std::sync::Arc;
 
+pub use front::request_service;
+pub use stack::Stack as RequestService;
+
 /// The front service that answers every request no surface claimed with `s3s` (install it with `Server::UseFrontService`); the state is the
 /// one of the server it is installed in.
 pub fn front(state: &'static AppState) -> Arc<dyn FrontService> {

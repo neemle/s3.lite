@@ -19,8 +19,13 @@ pub(crate) struct S3Front {
 
 impl S3Front {
     pub(crate) fn new(state: &'static AppState) -> S3Front {
-        S3Front { stack: stack::build(state, service(state)) }
+        S3Front { stack: request_service(state) }
     }
+}
+
+/// Builds the S3 request service for callers that already have an HTTP request body.
+pub fn request_service(state: &'static AppState) -> Stack {
+    stack::build(state, service(state))
 }
 
 /// The s3s service: our credential lookup and authorization, the settings of the server, the bucket-name rules and the
