@@ -15,6 +15,148 @@ fn the_authentication_of_a_request_is_named_by_how_it_carries_its_signature() {
 }
 
 #[test]
+fn the_signature_condition_distinguishes_legacy_and_unsigned_streaming_requests() {
+    assert_eq!(signature_version(AuthTypePresignedV2, true), SIGN_V2_ALGORITHM);
+    assert_eq!(signature_version(AuthTypeStreamingUnsignedTrailer, true), SIGN_V4_ALGORITHM);
+    assert_eq!(signature_version(AuthTypeStreamingUnsignedTrailer, false), "");
+}
+
+#[test]
+fn object_policies_see_the_requested_storage_class_hash_tags_and_retention() {
+    let checksum = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    let values = values_of(
+        "/records/audit.log",
+        &[
+            ("x-amz-storage-class", "STANDARD_IA"),
+            ("x-amz-content-sha256", checksum),
+            ("x-amz-tagging", "owner=archive"),
+            ("x-amz-object-lock-mode", "GOVERNANCE"),
+        ],
+        &auth::Credentials { access_key: "backup-reader".into(), ..Default::default() },
+        TagCtx { existing: "owner=records", request: None },
+    );
+
+    assert_eq!(values["x-amz-storage-class"], ["STANDARD_IA"]);
+    assert_eq!(values[xhttp::AMZ_CONTENT_SHA256], [checksum]);
+    assert_eq!(values["RequestObjectTagKeys"], ["owner"]);
+    assert_eq!(values["RequestObjectTag/owner"], ["archive"]);
+    assert_eq!(values["ExistingObjectTag/owner"], ["records"]);
+    assert_eq!(values["Object-Lock-Mode"], ["GOVERNANCE"]);
+}
+
+#[test]
+fn derived_credentials_supply_their_parent_identity_to_bucket_conditions() {
+    let temporary = auth::Credentials {
+        access_key: "temporary-directory-session".into(),
+        parent_user: "backup-reader".into(),
+        session_token: "example-session-token".into(),
+        expiration: s3lite_time::Timestamp::now() + std::time::Duration::from_secs(60),
+        claims: HashMap::from([("sub".into(), serde_json::json!("backup-reader"))]),
+        ..Default::default()
+    };
+    let service = auth::Credentials {
+        access_key: "archive-backup-service".into(),
+        parent_user: "backup-reader".into(),
+        claims: HashMap::from([(crate::cmd::iam_policy_claim_name_sa(), serde_json::json!("inherited-policy"))]),
+        ..Default::default()
+    };
+    for credentials in [&temporary, &service] {
+        let conditions = values_of("/records/backup.json", &[], credentials, TagCtx::default());
+        assert_eq!(conditions["username"], ["backup-reader"]);
+        assert_eq!(conditions["userid"], ["backup-reader"]);
+        assert_eq!(conditions["principaltype"], ["AssumedRole"]);
+    }
+}
+
+#[test]
+fn the_explicit_object_version_is_used_without_falling_back_to_the_copy_source() {
+    let credentials = auth::Credentials::default();
+    let values = values_of(
+        "/records/archive?versionId=774db276-f460-4055-b0c5-d3751b6cb253",
+        &[("x-amz-copy-source", "/records/original?versionId=a9d640a2-c379-470d-acec-6c3560c1c51d")],
+        &credentials,
+        TagCtx::default(),
+    );
+    assert_eq!(values["versionid"], ["774db276-f460-4055-b0c5-d3751b6cb253"]);
+}
+
+#[test]
+fn policy_conditions_use_the_list_prefix_from_the_canonically_named_query_parameter() {
+    let credentials = auth::Credentials::default();
+    let mut headers = ::http::HeaderMap::new();
+    headers.insert("prefix", ::http::HeaderValue::from_static("wrong-from-header/"));
+    let head = ReqHead::new(
+        &::http::Method::GET,
+        &::http::Uri::from_static("/records?list-type=2&prefix=allowed%2F&Prefix=wrong%2F"),
+        &headers,
+        "192.0.2.19:443",
+        true,
+    );
+    let state = crate::cmd::AppState::new();
+    let conditions = get_condition_values(&state.iam, &head, "", &credentials);
+    assert_eq!(conditions["prefix"], ["allowed/"]);
+    assert!(!conditions.contains_key("Prefix"));
+    let upload = values_of("/records/audit.log?x-amz-storage-class=STANDARD", &[], &credentials, TagCtx::default());
+    assert_eq!(upload["x-amz-storage-class"], ["STANDARD"]);
+}
+
+#[test]
+fn a_tag_header_supplies_tag_conditions_without_becoming_a_raw_condition() {
+    let values = values_of(
+        "/records/backup.json",
+        &[(xhttp::AMZ_OBJECT_TAGGING, "project=archive")],
+        &auth::Credentials::default(),
+        TagCtx::default(),
+    );
+    assert_eq!(values["RequestObjectTag/project"], ["archive"]);
+    assert!(!values.contains_key(xhttp::AMZ_OBJECT_TAGGING));
+}
+
+#[test]
+fn client_headers_and_queries_cannot_replace_the_policy_identity() {
+    let credentials = auth::Credentials { access_key: "backup-reader".into(), ..Default::default() };
+    let values = values_of(
+        "/records/audit?username=another-user",
+        &[("userid", "another-user")],
+        &credentials,
+        TagCtx::default(),
+    );
+    assert_eq!(values["username"], ["backup-reader"]);
+    assert_eq!(values["userid"], ["backup-reader"]);
+    assert!(!values.contains_key("Userid"));
+}
+
+#[test]
+fn duplicate_noncanonical_storage_class_query_keys_have_a_stable_winner() {
+    let credentials = auth::Credentials::default();
+    for query in [
+        "/records/log?X-AMZ-storage-class=GLACIER&x-AMZ-Storage-Class=STANDARD",
+        "/records/log?x-AMZ-Storage-Class=STANDARD&X-AMZ-storage-class=GLACIER",
+    ] {
+        let values = values_of(query, &[], &credentials, TagCtx::default());
+        assert_eq!(values["x-amz-storage-class"], ["GLACIER"]);
+    }
+}
+
+#[test]
+fn a_root_bucket_creation_uses_the_account_principal_and_requested_region() {
+    let state = crate::cmd::AppState::new();
+    let root = auth::Credentials { access_key: "root-storage".into(), ..Default::default() };
+    *state.iam.active_cred.write() = root.clone();
+    let head = ReqHead::new(
+        &::http::Method::PUT,
+        &::http::Uri::from_static("/records"),
+        &::http::HeaderMap::new(),
+        "192.0.2.19:443",
+        true,
+    );
+    let values = get_condition_values(&state.iam, &head, "eu-west-1", &root);
+    assert_eq!(values["principaltype"], ["Account"]);
+    assert_eq!(values["LocationConstraint"], ["eu-west-1"]);
+    assert_eq!(values["SecureTransport"], ["true"]);
+}
+
+#[test]
 fn the_keys_of_the_object_tags_a_request_is_judged_by_are_internal_and_the_others_are_not() {
     for prefix in INTERNAL_CONDITION_KEY_PREFIXES {
         assert!(is_internal_condition_key(&format!("{prefix}color")), "{prefix}");

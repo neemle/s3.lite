@@ -18,6 +18,8 @@ mod sc;
 mod constants;
 mod json_err;
 mod dec;
+#[cfg(test)]
+mod tests;
 
 pub use k::K;
 pub use node::Node;

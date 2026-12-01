@@ -12,6 +12,9 @@ mod proxied_reply;
 mod proxied;
 mod server_properties;
 
+#[cfg(test)]
+mod relay_tests;
+
 pub use constants::STS_REQUEST_BODY_LIMIT;
 pub use zip_out::ZipOut;
 pub use proxy_request::{

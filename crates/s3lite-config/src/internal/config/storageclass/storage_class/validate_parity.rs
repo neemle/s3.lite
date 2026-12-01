@@ -144,10 +144,12 @@ fn lookup_inline_block(kvs: &config::KVS) -> Result<i64> {
     }
     // TODO(port): humanize.ParseBytes -> bytesize crate (extra crate)
     let inline_block: u64 = inline_block_str.parse::<bytesize::ByteSize>().map_err(|error| anyhow!(error))?.as_u64();
+    let signed_block = i64::try_from(inline_block)
+        .map_err(|_| anyhow!("inline_block value {inline_block_str:?} exceeds the maximum representable size"))?;
     if inline_block > 128 * KI_BYTE {
         config_log_once_if(anyhow!("inline block value bigger than recommended max of 128KiB -> {}, performance may degrade for PUT please benchmark the changes", inline_block_str), &inline_block_str);
     }
-    Ok(inline_block as i64)
+    Ok(signed_block)
 }
 
 /// Installs the sink; the first call wins and later calls return false.
@@ -178,3 +180,7 @@ fn print_config_error(message: std::fmt::Arguments<'_>) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "inline_block_tests.rs"]
+mod inline_block_tests;

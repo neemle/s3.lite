@@ -5,12 +5,17 @@
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod audit_context_tests;
+
 mod err_resp;
 mod http_transport;
 mod strings_prefix;
 mod object_err_view;
 mod constants;
 mod audit_log_options;
+
+pub(crate) use http_transport::transport_or_default;
 
 pub use err_resp::{
     clone_mss, conn_settings_of, error_resp_to_object_error, go_uuid_parse_err, has_space_be,

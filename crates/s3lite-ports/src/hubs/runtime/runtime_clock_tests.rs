@@ -83,3 +83,26 @@ fn the_system_clock_tells_the_time_of_the_system() {
     let now = SystemClock.now();
     assert!(now >= before, "the clock does not run backwards");
 }
+
+#[tokio::test]
+async fn a_config_view_notices_updates_and_reports_that_the_publisher_ended() {
+    let publisher = ConfigPublisher::<Vec<String>>::default();
+    let mut view = publisher.view().clone();
+    let original = view.snapshot();
+    publisher.publish(vec!["archive".into()]);
+    assert!(view.changed().await);
+    assert_eq!(*view.snapshot(), ["archive"]);
+    assert!(original.is_empty());
+    drop(publisher);
+    assert!(!view.changed().await);
+}
+
+#[test]
+fn a_setting_snapshot_outlives_an_edit_to_the_cell() {
+    let cell = SettingCell::<String>::default();
+    assert_eq!(format!("{cell:?}"), "SettingCell(\"\")");
+    let before = cell.read().into_arc();
+    cell.set("archive".into());
+    assert_eq!(before.as_str(), "");
+    assert_eq!(cell.read().into_arc().as_str(), "archive");
+}

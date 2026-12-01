@@ -105,6 +105,20 @@ pub(super) async fn sealing_key(config: HostPorts<'static>, kind: &'static dyn c
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn object_information_uses_the_host_key_to_unseal_stored_checksum_metadata() {
+    use s3lite_types::cmd::MetaDecrypter;
+
+    let config = config();
+    let mut metadata = HashMap::new();
+    let key = sealing_key(config, &crypto::S3, &mut metadata).await;
+    let info = info_of(metadata, &[]);
+    let serialized_checksum = b"stored-digest";
+    let sealed = metadata_encrypter(key)("object-checksum", serialized_checksum);
+    let plain = HostDecrypter(config).decrypt_object_meta(&info, &[], "object-checksum", sealed).unwrap();
+    assert_eq!(plain, serialized_checksum);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_object_sealed_with_the_key_of_the_client_is_read_back_only_with_that_key() {
     let (config, key) = (config(), [3u8; 32]);
     let plain: Vec<u8> = (0..300_000u32).map(|index| index as u8).collect();
@@ -120,7 +134,36 @@ async fn an_object_sealed_with_the_key_of_the_client_is_read_back_only_with_that
     // a copy reads the source with the keys of the copy-source headers
     let copied = decrypt_copy_request_r(config, Box::new(Cursor::new(encrypted.clone())), &copy_source_headers(&key), &source(&metadata)).await.expect("decrypt the source of a copy");
     assert_eq!(read_all(copied).unwrap(), plain);
-    assert!(decrypt_copy_request_r(config, Box::new(Cursor::new(encrypted)), &copy_source_headers(&[9u8; 32]), &source(&metadata)).await.is_err());
+    assert!(decrypt_copy_request_r(config, Box::new(Cursor::new(encrypted.clone())), &copy_source_headers(&[9u8; 32]), &source(&metadata)).await.is_err());
+
+    let headers = copy_source_headers(&key);
+    let (mut attach, offset, length) = new_get_object_reader(config, None, info_of(metadata, &encrypted), &ObjectOptions::default(), &headers).await.unwrap();
+    assert_eq!((offset, length), (0, encrypted.len() as i64));
+    let mut reader = attach(Box::new(Cursor::new(encrypted)), &headers, Vec::new()).await.unwrap();
+    let mut copied = Vec::new();
+    tokio::io::AsyncReadExt::read_to_end(&mut reader.reader, &mut copied).await.unwrap();
+    assert_eq!(copied, plain);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn restore_and_replication_can_read_the_stored_ciphertext_without_a_customer_key() {
+    let host = config();
+    let (metadata, encrypted) = stored(host, customer_headers(&[3; 32]), b"retained customer record").await;
+    let object = info_of(metadata, &encrypted);
+    let restore = ObjectOptions {
+        transition: s3lite_ports::cmd::TransitionOptions { restore_request: Some(Default::default()), ..Default::default() },
+        ..Default::default()
+    };
+    let replica = ObjectOptions { no_decryption: true, ..Default::default() };
+    for options in [restore, replica] {
+        let headers = no_headers();
+        let (mut attach, offset, length) = new_get_object_reader(host, None, object.clone(), &options, &headers).await.unwrap();
+        assert_eq!((offset, length), (0, encrypted.len() as i64));
+        let mut reader = attach(Box::new(Cursor::new(encrypted.clone())), &headers, Vec::new()).await.unwrap();
+        let mut data = Vec::new();
+        tokio::io::AsyncReadExt::read_to_end(&mut reader.reader, &mut data).await.unwrap();
+        assert_eq!(data, encrypted);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -210,6 +253,49 @@ async fn the_key_of_the_client_is_rotated_when_the_old_one_opens_the_object() {
     let read = decrypt_request_with_sequence_number_r(config, Box::new(Cursor::new(encrypted.clone())), &customer_headers(&NEW), &source(&metadata)).await.unwrap();
     assert_eq!(read_all(read).unwrap(), b"rotate me");
     assert!(decrypt_request_with_sequence_number_r(config, Box::new(Cursor::new(encrypted)), &customer_headers(&OLD), &source(&metadata)).await.is_err(), "the old key is no longer the key");
+}
+
+#[tokio::test]
+async fn rotating_a_legacy_customer_seal_with_the_same_key_upgrades_it() {
+    use sha2::{Digest, Sha256};
+
+    let customer_key = [7u8; 32];
+    let object_key = [8u8; 32];
+    let iv = [9u8; 32];
+    let mut digest = Sha256::new();
+    digest.update(customer_key);
+    digest.update(iv);
+    let mut legacy_seal = Vec::new();
+    s3lite_sio::encrypt(
+        &mut legacy_seal,
+        &mut Cursor::new(object_key),
+        s3lite_sio::Config {
+            min_version: s3lite_sio::VERSION10,
+            max_version: s3lite_sio::VERSION10,
+            key: digest.finalize().to_vec(),
+            ..Default::default()
+        },
+    ).unwrap();
+    let base64 = base64::engine::general_purpose::STANDARD;
+    let mut metadata = HashMap::from([
+        (crypto::META_IV.into(), base64.encode(iv)),
+        (crypto::META_ALGORITHM.into(), crypto::INSECURE_SEAL_ALGORITHM.into()),
+        (crypto::META_SEALED_KEY_SSEC.into(), base64.encode(legacy_seal)),
+    ]);
+    rotate_key(config(), &Ctx::background(), RotateKeyRequest {
+        old_key: &customer_key,
+        new_key: &customer_key,
+        new_key_id: "",
+        bucket: BUCKET,
+        object: OBJECT,
+        crypto_ctx: kms::Context::default(),
+    }, &mut metadata).await.unwrap();
+
+    let sealed = crypto::SSEC.parse_metadata(&metadata).unwrap();
+    assert_eq!(sealed.algorithm, crypto::SEAL_ALGORITHM);
+    let mut unsealed = crypto::ObjectKey::default();
+    unsealed.unseal(&customer_key, &sealed, "SSE-C", crypto::ObjectPath { bucket: BUCKET, object: OBJECT }).unwrap();
+    assert_eq!(unsealed.0, object_key);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

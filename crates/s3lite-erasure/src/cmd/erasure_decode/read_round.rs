@@ -14,7 +14,9 @@ impl ReadRound {
     pub(super) fn note_read_error(&mut self, err: &Error) {
         if s3lite_errkit::has(err, &StorageError::FileNotFound) {
             self.missing_parts_heal = true;
-        } else if s3lite_errkit::has(err, &StorageError::FileCorrupt) {
+        } else if s3lite_errkit::has(err, &StorageError::FileCorrupt)
+            || s3lite_errkit::is_unexpected_eof(err)
+        {
             self.bitrot_heal = true;
         } else if s3lite_errkit::has(err, &StorageError::DiskNotFound) {
             self.disks_not_found += 1;

@@ -24,3 +24,19 @@ fn drives_that_all_fail_for_one_reason_that_no_start_can_survive_are_named_by_it
     let mixed = vec![Some(anyhow::Error::new(StorageError::FaultyDisk)), None];
     assert!(check_disk_fatal_errs(&mixed).is_none());
 }
+
+#[test]
+fn token_routing_rejects_unrepresentable_node_indices() {
+    let above_max = i64::from(i32::MAX) + 1;
+    let token = format!("healing-job{}{above_max}", s3lite_kernel::domain::kernel::pathjoin::get_key_separator());
+    assert_eq!(parse_request_token(&token), (token.clone(), -1));
+}
+
+#[test]
+fn metadata_of_a_helm_release_uses_the_chart_label_value() {
+    let path = std::env::temp_dir().join(format!("s3lite-helm-labels-{}", uuid::Uuid::new_v4()));
+    std::fs::write(&path, b"example.com/chart=\"other-1.0.0\"\nhelm.sh/chart=\"s3lite-5.3.1\"\n").unwrap();
+    let detected = get_helm_version(path.to_str().unwrap());
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(detected, "s3lite-5.3.1");
+}

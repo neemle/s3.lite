@@ -163,3 +163,7 @@ impl ApiConfig {
     }
 
 }
+
+#[cfg(test)]
+#[path = "cmd_handler_api_requests_pool_tests.rs"]
+mod cmd_handler_api_requests_pool_tests;

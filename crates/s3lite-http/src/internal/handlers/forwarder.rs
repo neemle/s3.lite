@@ -60,27 +60,43 @@ impl Forwarder {
     // ServeHTTP forwards HTTP traffic using the configured transport
     pub async fn serve_http(&self, in_req: http::Request<Bytes>) -> http::Response<Bytes> {
         let out_req = self.outgoing_request(&in_req);
-        match self.send_upstream(out_req).await {
-            Ok(response) => response,
-            Err(error) => match &self.error_handler {
-                Some(handler) => handler(&in_req, error),
-                None => self.custom_err_handler(&in_req, error),
-            },
+        if let Some(transport) = self.rewriter.as_ref().and_then(|rewriter| rewriter.transport.as_ref()) {
+            return self.finish_request(&in_req, transport.forward(out_req).await);
         }
-    }
-
-    async fn send_upstream(&self, request: http::Request<Bytes>) -> Result<http::Response<Bytes>, Error> {
-        if let Some(transport) = &self.rewriter.as_ref().unwrap().transport {
-            return transport.forward(request).await;
-        }
-        let (head, body) = request.into_parts();
-        let response = self.round_tripper.as_ref().unwrap()
+        let (head, body) = out_req.into_parts();
+        let result = self.round_tripper.as_ref().unwrap()
             .request(head.method, head.uri.to_string())
             .headers(head.headers)
             .body(body)
             .send()
-            .await?;
-        Ok(relayed(response).await)
+            .await;
+        self.complete_request(&in_req, result).await
+    }
+
+    async fn complete_request(
+        &self,
+        in_req: &http::Request<Bytes>,
+        result: reqwest::Result<reqwest::Response>,
+    ) -> http::Response<Bytes> {
+        let response = match result {
+            Ok(response) => relayed(response).await,
+            Err(error) => Err(error),
+        };
+        self.finish_request(in_req, response.map_err(Error::from))
+    }
+
+    fn finish_request(
+        &self,
+        in_req: &http::Request<Bytes>,
+        response: Result<http::Response<Bytes>, Error>,
+    ) -> http::Response<Bytes> {
+        match response {
+            Ok(response) => response,
+            Err(error) => match &self.error_handler {
+                Some(handler) => handler(in_req, error),
+                None => self.custom_err_handler(in_req, error),
+            },
+        }
     }
 
     // The request sent upstream: a copy of the incoming one aimed at the incoming target, with the forwarding headers rewritten.
@@ -129,13 +145,13 @@ impl Forwarder {
 }
 
 // The upstream answer as the response of the forwarder (buffered).
-async fn relayed(response: reqwest::Response) -> http::Response<Bytes> {
+async fn relayed(response: reqwest::Response) -> reqwest::Result<http::Response<Bytes>> {
     let mut builder = http::Response::builder().status(response.status());
     for (name, header_value) in response.headers().iter() {
         builder = builder.header(name, header_value);
     }
-    let body = response.bytes().await.unwrap_or_default();
-    builder.body(body).unwrap()
+    let body = response.bytes().await?;
+    Ok(builder.body(body).unwrap())
 }
 
 // headerRewriter is responsible for removing hop-by-hop headers and setting forwarding headers
@@ -213,3 +229,7 @@ fn forwarded_port_of(request: &SourceReq<'_>) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "forwarder_tests.rs"]
+mod proxy_tests;

@@ -25,3 +25,12 @@ pub use object_api_interface::*;
 pub use object_api_interface_gen::*;
 pub use storage_interface::*;
 pub use warm_backend::*;
+
+#[cfg(test)]
+mod codec_tests;
+#[cfg(test)]
+mod drive_tests;
+#[cfg(test)]
+mod object_layer_tests;
+#[cfg(test)]
+mod options_tests;

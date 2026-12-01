@@ -1,4 +1,6 @@
 use super::*;
+use crate::cmd::iam_directory_tests::TestDirectory;
+use std::sync::Arc;
 use std::time::Duration;
 use s3lite_types::reloc::api_errors::ERR_INTERNAL_ERROR;
 
@@ -47,6 +49,145 @@ async fn an_account_is_the_root_account_or_one_the_iam_knows_and_a_node_without_
     let auth = AuthCtx::of(state);
     assert_eq!(account(&auth, &Ctx::background(), "root-key").await.unwrap().access_key, "root-key");
     assert_eq!(account(&auth, &Ctx::background(), "alice").await.err(), Some(ERR_IAM_NOT_INITIALIZED));
+}
+
+#[tokio::test]
+async fn account_lookup_distinguishes_disabled_unknown_and_unavailable_iam_records() {
+    use s3lite_types::reloc::iam::UserIdentity;
+
+    let state = app();
+    let auth = AuthCtx::of(state);
+    let ctx = Ctx::background();
+    state.iam.iam_sys.svc_set(Some(Arc::new(TestDirectory::default())));
+    assert_eq!(account(&auth, &ctx, "backup-reader").await.err(), Some(ERR_IAM_NOT_INITIALIZED));
+
+    let enabled = static_user("backup-reader");
+    let disabled = auth::Credentials { status: auth::ACCOUNT_OFF.into(), ..static_user("former-reader") };
+    state.iam.iam_sys.svc_set(Some(Arc::new(TestDirectory {
+        initialized: true,
+        users: HashMap::from([
+            (enabled.access_key.clone(), UserIdentity { credentials: enabled.clone(), ..Default::default() }),
+            (disabled.access_key.clone(), UserIdentity { credentials: disabled, ..Default::default() }),
+        ]),
+        ..Default::default()
+    })));
+    assert_eq!(account(&auth, &ctx, "backup-reader").await.unwrap().secret_key, enabled.secret_key);
+    assert_eq!(account(&auth, &ctx, "former-reader").await.err(), Some(ERR_ACCESS_KEY_DISABLED));
+    assert_eq!(account(&auth, &ctx, "missing-reader").await.err(), Some(ERR_INVALID_ACCESS_KEY_ID));
+
+    state.iam.iam_sys.svc_set(Some(Arc::new(TestDirectory {
+        initialized: true,
+        lookup_unavailable: true,
+        ..Default::default()
+    })));
+    assert_eq!(account(&auth, &ctx, "backup-reader").await.err(), Some(ERR_IAM_NOT_INITIALIZED));
+}
+
+#[test]
+fn the_peer_token_supplier_observes_a_new_token_after_credential_rotation() {
+    let state = app();
+    *state.iam.node_auth_token.write() = "node-token-before-rotation".into();
+    let token = new_cached_auth_token(&state.iam);
+    assert_eq!(token(), "node-token-before-rotation");
+    *state.iam.node_auth_token.write() = "node-token-after-rotation".into();
+    assert_eq!(token(), "node-token-after-rotation");
+}
+
+#[test]
+fn a_metrics_token_needs_the_configured_issuer() {
+    let issuer = "https://login.example.test/staff";
+    let mut claims = serde_json::Map::new();
+    assert!(!issuer_is(&claims, issuer));
+    claims.insert("iss".into(), serde_json::json!(""));
+    assert!(!issuer_is(&claims, issuer));
+    claims.insert("iss".into(), serde_json::json!(issuer));
+    assert!(issuer_is(&claims, issuer));
+    assert!(!issuer_is(&claims, "https://login.example.test/contractors"));
+}
+
+#[test]
+fn an_installed_authorization_plugin_receives_the_original_session_policy_claim() {
+    use crate::internal::config::policy::plugin;
+    use base64::engine::general_purpose::STANDARD;
+
+    let state = app();
+    let root = static_user("root-key");
+    *state.iam.active_cred.write() = root.clone();
+    let auth = AuthCtx::of(state);
+    let document = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::records/*"}]}"#;
+    let encoded = STANDARD.encode(document.as_bytes());
+    let mut claims = serde_json::Map::from_iter([(policy::SESSION_POLICY_NAME.into(), serde_json::json!(encoded))]);
+    let token = auth::jwt_sign_with_access_key("backup-session", &mut claims, &root.secret_key);
+
+    let decoded = get_claims_from_token_with_secret_with(&auth, &token, &root.secret_key).unwrap();
+    assert_eq!(decoded.lookup(&SESSION_POLICY_NAME_EXTRACTED), (document.into(), true));
+
+    let plugin = plugin::new(plugin::Args {
+        url: Some(s3lite_kernel::domain::kernel::net::parse_httpurl("https://policy.example.test/authorize").unwrap()),
+        ..Default::default()
+    }).unwrap();
+    let plugin = Arc::new(plugin);
+    state.iam.set_authz_plugin(Some(plugin.clone()));
+    assert!(Arc::ptr_eq(&state.iam.authz_plugin().unwrap(), &plugin));
+    let forwarded = get_claims_from_token_with_secret_with(&auth, &token, &root.secret_key).unwrap();
+    assert_eq!(forwarded.lookup(policy::SESSION_POLICY_NAME), (encoded, true));
+    assert!(!forwarded.lookup(&SESSION_POLICY_NAME_EXTRACTED).1);
+
+    state.iam.set_authz_plugin(None);
+    let decoded = get_claims_from_token_with_secret_with(&auth, &token, &root.secret_key).unwrap();
+    assert!(decoded.lookup(&SESSION_POLICY_NAME_EXTRACTED).1);
+}
+
+#[test]
+fn the_root_signed_session_token_can_be_read_after_the_service_signing_key_changes() {
+    let state = app();
+    let root = static_user("root-key");
+    *state.iam.active_cred.write() = root.clone();
+    let auth = AuthCtx::of(state);
+    let mut claims = serde_json::Map::from_iter([("role".into(), serde_json::json!("backup-reader"))]);
+    let token = auth::jwt_sign_with_access_key("backup-session", &mut claims, &root.secret_key);
+    let decoded = get_claims_from_token_with_secret_with(&auth, &token, "replacement-service-key").unwrap();
+    assert_eq!(decoded.lookup("role"), ("backup-reader".into(), true));
+}
+
+#[test]
+fn a_session_token_with_a_malformed_policy_is_rejected_even_when_it_is_signed() {
+    let state = app();
+    let root = static_user("root-key");
+    *state.iam.active_cred.write() = root.clone();
+    let auth = AuthCtx::of(state);
+    let mut claims = serde_json::Map::from_iter([
+        (policy::SESSION_POLICY_NAME.into(), serde_json::json!("<not a base64 policy>")),
+    ]);
+    let token = auth::jwt_sign_with_access_key("backup-session", &mut claims, &root.secret_key);
+    let error = get_claims_from_token_with_secret_with(&auth, &token, &root.secret_key).err().unwrap();
+    assert!(s3lite_errkit::has(&error, &AuthTokenError::Authentication));
+}
+
+#[tokio::test(start_paused = true)]
+async fn reloading_the_identity_plugin_replaces_the_handle_and_can_clear_it() {
+    use crate::internal::config::identity::plugin;
+
+    let app = crate::cmd::AppState::new();
+    let stop = tokio_util::sync::CancellationToken::new();
+    let role = s3lite_kernel::domain::kernel::arn::new_iam_role_arn("backup-identities", "us-east-1").unwrap();
+    let settings = plugin::Args {
+        url: Some(s3lite_kernel::domain::kernel::net::parse_httpurl("https://identity.example.test/authenticate").unwrap()),
+        role_policy: "readonly".into(),
+        role_arn: role.clone(),
+        ..Default::default()
+    };
+    let first = plugin::new(stop.clone(), settings.clone()).unwrap();
+    let replacement = plugin::new(stop.clone(), plugin::Args { role_policy: "readwrite".into(), ..settings }).unwrap();
+
+    assert!(app.iam.authn_plugin().is_none());
+    app.iam.set_authn_plugin(Some(first));
+    assert_eq!(app.iam.authn_plugin().unwrap().get_role_info()[&role], "readonly");
+    app.iam.set_authn_plugin(Some(replacement));
+    assert_eq!(app.iam.authn_plugin().unwrap().get_role_info()[&role], "readwrite");
+    app.iam.set_authn_plugin(None);
+    assert!(app.iam.authn_plugin().is_none());
+    stop.cancel();
 }
 
 #[tokio::test]

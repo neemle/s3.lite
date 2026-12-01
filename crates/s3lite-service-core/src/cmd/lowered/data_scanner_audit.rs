@@ -16,7 +16,7 @@ pub const ILM_EXPIRY: &str = "ilm:expiry";
 pub const ILM_FREE_VERSION_DELETE: &str = "ilm:free-version-delete";
 
 // ILMTransition - audit trail for ILM transitioning.
-pub const ILM_TRANSITION: &str = " ilm:transition";
+pub const ILM_TRANSITION: &str = "ilm:transition";
 
 pub fn audit_log_lifecycle(runtime: HostPorts<'_>, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
     // (An event of another kind has no API name.)
@@ -39,3 +39,7 @@ pub fn audit_log_lifecycle(runtime: HostPorts<'_>, ctx: &Ctx, oi: ObjectInfo, (e
     );
     trace_fn(event, Some(tags), None);
 }
+
+#[cfg(test)]
+#[path = "data_scanner_audit_tests.rs"]
+mod data_scanner_audit_tests;

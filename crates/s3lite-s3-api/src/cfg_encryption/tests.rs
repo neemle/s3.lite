@@ -14,6 +14,14 @@ use std::sync::Arc;
 
 const KEY: &str = "bucket-key";
 
+#[test]
+fn bucket_encryption_validation_maps_an_unusable_kms_id_to_malformed_xml() {
+    let error = parsed(&document("aws:kms", Some("arn:aws:kms:"))).unwrap_err();
+    assert_eq!(error.code(), &S3ErrorCode::MalformedXML);
+    assert!(error.message().is_some_and(|message| message.contains("MasterKeyID contains unsupported characters")));
+    assert_eq!(parsed(&document("aws:kms", Some("arn:aws:kms:archive-key"))).unwrap().key_id(), "archive-key");
+}
+
 fn document(algorithm: &'static str, key: Option<&str>) -> ServerSideEncryptionConfiguration {
     ServerSideEncryptionConfiguration {
         rules: vec![ServerSideEncryptionRule {

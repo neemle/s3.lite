@@ -47,14 +47,11 @@ pub fn get_request_values(values: &xhttp::hdr::GoMap, name: &str, preferred: &st
 
     // Multiple differently-cased spellings are malformed but were previously
     // accepted. Pick one deterministically instead of depending on map order.
-    let mut matched = String::new();
-    for key in values.keys() {
-        if key.eq_ignore_ascii_case(name) && (matched.is_empty() || *key < matched) {
-            matched = key.clone();
-        }
-    }
-    if !matched.is_empty() {
-        return (values.get(&matched).cloned(), true);
+    if let Some((_, value)) = values.iter()
+        .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+        .min_by(|(left, _), (right, _)| left.cmp(right))
+    {
+        return (Some(value.clone()), true);
     }
     (None, false)
 }

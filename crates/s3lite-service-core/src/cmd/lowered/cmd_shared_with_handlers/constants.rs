@@ -61,7 +61,11 @@ pub static ADMIN_TYPES_REALTIME_METRICS: LazyLock<Arc<grid::JSONPool<RealtimeMet
 // Types & Wrappers
 pub static AO_METRICS_GROUP: LazyLock<Arc<grid::ArrayOf<MetricV2>>> = LazyLock::new(|| grid::new_array_of(MetricV2::default));
 
-pub static ORCHESTRATED: LazyLock<bool> = LazyLock::new(|| is_kubernetes() || is_docker());
+pub static ORCHESTRATED: LazyLock<bool> = LazyLock::new(|| orchestration_present(is_kubernetes(), is_docker));
+
+pub(super) fn orchestration_present(kubernetes: bool, detect_container: fn() -> bool) -> bool {
+    kubernetes || detect_container()
+}
 
 pub const HEALTH_CHECK_READINESS_PATH: &str = "/ready";
 
@@ -85,3 +89,7 @@ pub static ERR_TIER_ALREADY_EXISTS: LazyLock<AdminError> = LazyLock::new(|| Admi
     message: "Specified remote tier already exists".to_string(),
     status_code: 409, // http.StatusConflict
 });
+
+#[cfg(test)]
+#[path = "tier_admin_errors_tests.rs"]
+mod tier_admin_errors_tests;

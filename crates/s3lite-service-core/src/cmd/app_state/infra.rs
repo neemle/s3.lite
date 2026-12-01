@@ -88,3 +88,7 @@ impl InfraState {
         self.metacache.svc_arc().unwrap_or_else(|e| std::panic::panic_any(e))
     }
 }
+
+#[cfg(test)]
+#[path = "infra_defaults_tests.rs"]
+mod infra_defaults_tests;

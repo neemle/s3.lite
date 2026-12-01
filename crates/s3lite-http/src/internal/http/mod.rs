@@ -26,3 +26,6 @@ mod tlsconf;
 pub use tlsconf::*;
 mod tlsverify;
 pub use tlsverify::*;
+
+#[cfg(test)]
+mod http_tests;

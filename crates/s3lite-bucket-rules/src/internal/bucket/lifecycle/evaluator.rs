@@ -59,6 +59,10 @@ impl Evaluator {
     /// object according to locking configuration when this is lifecycle/ bucket quota asking.
     /// (copied over from enforceRetentionForDeletion)
     pub fn is_object_locked(&self, object: &ObjectOpts) -> bool {
+        self.is_object_locked_with_clock(object, &objlock::utc_now_ntp)
+    }
+
+    pub(super) fn is_object_locked_with_clock(&self, object: &ObjectOpts, clock: &dyn Fn() -> Result<Timestamp>) -> bool {
         let _lock_retention = match &self.lock_retention {
             Some(lr) if lr.lock_enabled => lr,
             _ => return false,
@@ -75,7 +79,7 @@ impl Evaluator {
 
         let ret = objlock::get_object_retention_meta(&object.user_defined);
         if ret.mode.valid() {
-            let now = match objlock::utc_now_ntp() {
+            let now = match clock() {
                 Ok(now) => now,
                 Err(_err) => {
                     // it is safe to assume that the object is locked when

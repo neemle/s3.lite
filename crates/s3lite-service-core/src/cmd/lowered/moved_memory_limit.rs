@@ -34,3 +34,7 @@ pub fn available_memory_of(cgroup_limit: u64, host_memory: Option<u64>) -> u64 {
     }
     host_memory.map_or(2048 * (BLOCK_SIZE_V2 as u64) * 2, |memory| (memory * 9) / 10)
 }
+
+#[cfg(test)]
+#[path = "moved_memory_limit_tests.rs"]
+mod moved_memory_limit_tests;

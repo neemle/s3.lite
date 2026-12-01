@@ -30,3 +30,6 @@ pub use ip_forwarded::{
 };
 pub use source_ip::get_source_ip;
 
+#[cfg(test)]
+mod proxy_tests;
+

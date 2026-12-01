@@ -52,3 +52,7 @@ pub fn import_error_with_api_err(_ctx: &Ctx, api_err: APIErrorCode, error: impl 
     }
     ERROR_CODES.to_api_err_with_err(api_err, Some(&anyhow!("error importing {entity} from {fname} with: {error}")))
 }
+
+#[cfg(test)]
+#[path = "admin_export_tests.rs"]
+mod admin_export_tests;

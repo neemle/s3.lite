@@ -75,4 +75,5 @@ pub mod consts;
 mod prelude;
 
 #[cfg(test)]
-mod it_tests;
+#[path = "fixtures_tests.rs"]
+mod fixtures;

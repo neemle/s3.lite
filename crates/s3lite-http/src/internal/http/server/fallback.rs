@@ -131,3 +131,6 @@ pub(super) async fn serve_fallback(call: FallbackCall, req: hyper::Request<hyper
     }
     guarded(resp, guard, end)
 }
+
+#[cfg(test)]
+mod tests;

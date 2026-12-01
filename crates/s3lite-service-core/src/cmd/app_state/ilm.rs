@@ -46,3 +46,7 @@ s3lite_state::state_struct! {
 });
     }
 }
+
+#[cfg(test)]
+#[path = "ilm_defaults_tests.rs"]
+mod ilm_defaults_tests;

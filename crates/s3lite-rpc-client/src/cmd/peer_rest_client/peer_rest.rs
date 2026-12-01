@@ -20,6 +20,10 @@ use tokio::sync::mpsc;
 use crate::cmd::peer_rest_client::CONSOLE_LOG_RPC;
 use crate::cmd::peer_rest_client::PeerRESTClient;
 
+#[cfg(test)]
+#[path = "retry_tests.rs"]
+mod retry_tests;
+
 // Go stdlib errors: Is
  // encoding/gob
 
@@ -106,11 +110,11 @@ pub fn new_peer_rest_client(peer: &xnet::Host, grid_host: &str, host: Arc<dyn Rp
 // After a stream ended: false when the context is done, else (there was error in the REST request) the retry comes after
 // sometime as probably the peer is down.
 pub async fn pause_before_retry(ctx: &grid::Ctx) -> bool {
-    if ctx.is_cancelled() {
-        return false;
+    tokio::select! {
+        biased;
+        _ = ctx.cancelled() => false,
+        _ = tokio::time::sleep(Duration::from_secs(5)) => true,
     }
-    tokio::time::sleep(Duration::from_secs(5)).await;
-    true
 }
 
 // A trace frame goes to the receiver; a slow receiver does not block, the buffer is just recycled.

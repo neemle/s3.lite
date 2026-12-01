@@ -14,6 +14,23 @@ fn names(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_settle_delay_waits_for_its_interval_or_ends_early_on_cancellation() {
+    let ctx = Ctx::background().child();
+    let start = tokio::time::Instant::now();
+    sleep_context(&ctx, Duration::from_secs(3)).await.unwrap();
+    assert_eq!(start.elapsed(), Duration::from_secs(3));
+
+    let start = tokio::time::Instant::now();
+    let cancel = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        ctx.cancel();
+    };
+    let (result, ()) = tokio::join!(sleep_context(&ctx, Duration::from_secs(5)), cancel);
+    assert_eq!(result.unwrap_err().to_string(), "context canceled");
+    assert_eq!(start.elapsed(), Duration::from_secs(1));
+}
+
 #[test]
 fn a_transport_with_a_timeout_waits_that_long_for_response_headers_and_speaks_http_one() {
     let app = AppState::new();
@@ -213,6 +230,20 @@ fn a_multi_byte_character_that_the_names_share_is_kept_whole() {
     // A shared multi-byte tail is returned whole.
     assert_eq!(lcp_suffix(&names(&["a\u{e9}", "b\u{e9}"])), "\u{e9}");
     assert_eq!(lcp(&names(&["\u{e9}a", "\u{e9}b"]), true), "\u{e9}");
+}
+
+#[test]
+fn a_domain_and_its_subdomain_share_the_domain_suffix_in_sorted_order() {
+    let domains = names(&["backup.example.com", "example.com"]);
+    assert_eq!(lcp_suffix(&domains), "example.com");
+}
+
+#[test]
+fn common_affixes_are_limited_to_complete_characters_in_the_shorter_name() {
+    assert_eq!(lcp(&names(&["café noir", "café"]), true), "café");
+    assert_eq!(lcp(&names(&["café", "cafè"]), true), "caf");
+    assert_eq!(lcp_suffix(&names(&["ĉ.example.com", "ĉ.example.com"])), "ĉ.example.com");
+    assert_eq!(lcp_suffix(&names(&["ā.example.com", "Ł.example.com"])), ".example.com");
 }
 
 #[test]

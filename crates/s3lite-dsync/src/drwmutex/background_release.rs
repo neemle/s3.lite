@@ -19,14 +19,17 @@ pub(super) struct BackgroundRelease {
 impl BackgroundRelease {
 // Releases `locks` until enough lockers let go or the unlock call timeout passed.
     pub(super) async fn run(&self, ctx: &CancellationToken, mut locks: Vec<String>) {
-        while !release_all(ctx, &self.clnt, &mut locks, &self.rest_clnts, &self.rel).await {
-            let f: f64 = rand::rng().random();
-            tokio::time::sleep(Duration::from_nanos((f * self.retry_min.as_nanos() as f64) as u64)).await;
-            // If we have been waiting for more than the force unlock timeout, return
-            // Remotes will have canceled due to the missing refreshes anyway.
-            if self.started.elapsed() > self.clnt.timeouts.unlock_call {
-                return;
+        let deadline = self.started + self.clnt.timeouts.unlock_call;
+        let release = async {
+            while !release_all(ctx, &self.clnt, &mut locks, &self.rest_clnts, &self.rel).await {
+                let jitter: f64 = rand::rng().random();
+                tokio::time::sleep(Duration::from_nanos((jitter * self.retry_min.as_nanos() as f64) as u64)).await;
             }
-        }
+        };
+        // Remaining grants expire on their peers once refreshing has stopped.
+        let _ = tokio::time::timeout_at(deadline, release).await;
     }
 }
+
+#[cfg(test)]
+mod tests;

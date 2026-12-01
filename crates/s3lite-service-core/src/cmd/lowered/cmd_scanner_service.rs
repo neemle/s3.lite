@@ -69,3 +69,7 @@ impl ScannerService {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "cmd_scanner_service_tests.rs"]
+mod cmd_scanner_service_tests;

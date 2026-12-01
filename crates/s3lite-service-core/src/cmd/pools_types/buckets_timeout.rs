@@ -81,7 +81,7 @@ pub async fn list_deleted_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn Sto
             let stat = disk.stat_vol(ctx, (path_join(&[sys_dirs.meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, vol_name])).to_string()).await;
             let _ = stat.map(|mut vi| {
                 vi.name = vol_name.strip_suffix(SLASH_SEPARATOR).unwrap_or(vol_name).to_string();
-                del_buckets.insert(vol_name.clone(), vi);
+                del_buckets.insert(vi.name.clone(), vi);
             });
         }
         None
@@ -119,7 +119,7 @@ pub async fn is_server_resolvable(infra: &InfraState, endpoint: &Endpoint, timeo
         ..Default::default()
     };
 
-    let transport = infra.internode_transport.read().clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
+    let transport = crate::cmd::utils::transport_or_default(infra.internode_transport.read().clone());
 
     let ctx = GLOBAL_CONTEXT.with_timeout(timeout);
 
@@ -182,3 +182,7 @@ pub fn with_replication_trust(ctx: &Ctx, trusted: bool, replica_trusted: bool) -
     let ctx = ctx.with_value(ReplicationTrust(trusted));
     ctx.with_value(ReplicaTrust(trusted && replica_trusted))
 }
+
+#[cfg(test)]
+#[path = "volume_disk_tests.rs"]
+mod volume_disk_tests;

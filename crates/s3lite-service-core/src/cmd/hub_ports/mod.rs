@@ -37,3 +37,8 @@ pub use event_notifier::*;
 mod host;
 pub use host::*;
 mod host_access;
+
+#[cfg(test)]
+mod notification_no_peers_tests;
+#[cfg(test)]
+mod site_replication_disabled_tests;

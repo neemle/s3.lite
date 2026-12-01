@@ -6,7 +6,7 @@ use crate::domain::policy::condition::keynames_gen::{
     S3_X_AMZ_SERVER_SIDE_ENCRYPTION, S3_X_AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM,
 };
 use crate::domain::policy::condition::name::{
-    BINARY_EQUALS, FOR_ALL_VALUES, Name, QUALIFIERS, STRING_EQUALS, STRING_EQUALS_IGNORE_CASE,
+    BINARY_EQUALS, FOR_ALL_VALUES, FOR_ANY_VALUE, Name, QUALIFIERS, STRING_EQUALS, STRING_EQUALS_IGNORE_CASE,
     STRING_LIKE, STRING_NOT_EQUALS, STRING_NOT_EQUALS_IGNORE_CASE, STRING_NOT_LIKE,
 };
 use crate::domain::policy::condition::value::{
@@ -104,7 +104,7 @@ fn new_string_func(n: &str, key: Key, values: &ValueSet, qualifier: &str, flags:
     let sset = StringSet(value_strings.into_iter().collect());
     validate_string_values(n, &key, &sset)?;
     if qualifier != "" && !QUALIFIERS.contains(&qualifier) {
-        return Err(format!("set qualifier must be {} or {}", FOR_ALL_VALUES, FOR_ALL_VALUES));
+        return Err(format!("set qualifier must be {} or {}", FOR_ALL_VALUES, FOR_ANY_VALUE));
     }
     Ok(StringFunc {
         n: Name { name: n.to_string(), qualifier: qualifier.to_string() },

@@ -99,3 +99,6 @@ pub trait IAMStorageAPI: Send + Sync {
 pub trait IamConfigWatcher: Send + Sync {
     fn watch(self: Arc<Self>, ctx: &Ctx, key_path: &str) -> tokio::sync::mpsc::Receiver<IamWatchEvent>;
 }
+
+#[cfg(test)]
+mod watcher_tests;

@@ -1,8 +1,18 @@
+use crate::locker::NetLocker;
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-// State protected by DRWMutex.state (Go: fields writeLocks, readLocks, cancelRefresh guarded by `m sync.Mutex`).
+pub(super) type LockerSnapshot = (Vec<Option<Arc<dyn NetLocker>>>, String);
+
+// The peers and owner used by the attempt that acquired these slots.
+pub(super) struct HeldLock {
+    pub(super) snapshot: LockerSnapshot,
+    pub(super) slots: Vec<String>,
+    pub(super) cancel_refresh: CancellationToken,
+}
+
+#[derive(Default)]
 pub(crate) struct DRWMutexState {
-    pub write_locks: Vec<String>, // Array of nodes that granted a write lock
-    pub read_locks: Vec<String>,  // Array of array of nodes that granted reader locks
-    pub cancel_refresh: Option<CancellationToken>, // context.CancelFunc
+    pub(super) write_lock: Option<HeldLock>,
+    pub(super) read_lock: Option<HeldLock>,
 }

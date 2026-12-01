@@ -3,35 +3,35 @@
  "crate": "s3lite-dsync",
  "gate": 100,
  "lines": {
-  "covered": 504,
-  "total": 504,
+  "covered": 494,
+  "total": 494,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 71,
-  "total": 71,
+  "covered": 73,
+  "total": 73,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 644,
-  "total": 644,
+  "covered": 620,
+  "total": 620,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 96,
-  "total": 96,
+  "covered": 88,
+  "total": 88,
   "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-dsync/src/drwmutex/background_release.rs": {
-   "lines": [9, 9],
-   "functions": [2, 2],
-   "regions": [17, 17],
-   "branches": [4, 4]
+   "lines": [10, 10],
+   "functions": [3, 3],
+   "regions": [20, 20],
+   "branches": [2, 2]
   },
   "crates/s3lite-dsync/src/drwmutex/cancel_func.rs": {
    "lines": [6, 6],
@@ -46,10 +46,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-dsync/src/drwmutex/drw_mutex.rs": {
-   "lines": [133, 133],
-   "functions": [20, 20],
-   "regions": [180, 180],
-   "branches": [18, 18]
+   "lines": [115, 115],
+   "functions": [19, 19],
+   "regions": [148, 148],
+   "branches": [12, 12]
   },
   "crates/s3lite-dsync/src/drwmutex/granted.rs": {
    "lines": [3, 3],
@@ -76,15 +76,15 @@
    "branches": [8, 8]
   },
   "crates/s3lite-dsync/src/drwmutex/log_lock.rs": {
-   "lines": [147, 147],
+   "lines": [142, 142],
    "functions": [19, 19],
-   "regions": [173, 173],
+   "regions": [166, 166],
    "branches": [28, 28]
   },
   "crates/s3lite-dsync/src/drwmutex/release_lock.rs": {
-   "lines": [147, 147],
-   "functions": [15, 15],
-   "regions": [184, 184],
+   "lines": [159, 159],
+   "functions": [17, 17],
+   "regions": [196, 196],
    "branches": [34, 34]
   },
   "crates/s3lite-dsync/src/utils.rs": {
@@ -97,7 +97,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-30"
 }

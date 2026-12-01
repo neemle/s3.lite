@@ -7,6 +7,8 @@ mod meta_corrupted;
 mod constants;
 mod parts_audit;
 mod parts_check;
+#[cfg(test)]
+mod tests;
 
 pub use common_list::{
     check_object_with_all_parts, common_e_tag, common_time, count_part_not_success,

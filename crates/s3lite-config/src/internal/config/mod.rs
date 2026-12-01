@@ -30,3 +30,12 @@ mod server;
 pub use server::*;
 mod trustedproxies;
 pub use trustedproxies::*;
+
+#[cfg(test)]
+mod certs_tests;
+#[cfg(test)]
+mod diagnostics_tests;
+#[cfg(test)]
+mod subsystem_tests;
+#[cfg(test)]
+mod values_tests;

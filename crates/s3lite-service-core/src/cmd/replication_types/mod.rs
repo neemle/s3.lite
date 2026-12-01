@@ -20,6 +20,8 @@ mod case_insensitive_map;
 mod upload_target;
 mod multipart_replication;
 mod put_replication;
+#[cfg(test)]
+mod replica_metadata_tests;
 mod replication_action;
 mod replica_put_options;
 mod part_reader;
@@ -61,3 +63,6 @@ use replica_put_options::{ReplicaPutOptions};
 
 #[cfg(test)]
 mod gap_tests;
+
+#[cfg(test)]
+mod target_replication_resync_status_tests;

@@ -10,6 +10,13 @@ use std::io::{Cursor, Read};
 use crate::cmd::encryption_v1::tests::constants::{BUCKET, OBJECT};
 use crate::cmd::encryption_v1::tests::headers_key::{config, config_without_kms, copy_source_headers, customer_headers, headers_of, info_of, no_headers, read_all, sealing_key, stored};
 
+#[test]
+fn an_encrypted_part_without_a_content_md5_keeps_its_empty_etag() {
+    let object_key = crypto::ObjectKey([7; 32]);
+    let stored_tag = hex::encode(object_key.seal_e_tag(&[]));
+    assert_eq!(try_decrypt_e_tag(&object_key.0, &stored_tag, false), "");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_etag_of_an_encrypted_object_is_unsealed_when_the_key_is_known_and_kept_otherwise() {
     let config = config();
@@ -86,6 +93,13 @@ async fn the_etags_and_sizes_of_a_listing_of_encrypted_objects_are_made_readable
     assert!(decrypt_e_tags(&cancel, None, &mut without_key).await.is_err(), "the KMS is needed for the object keys");
     let mut unreadable = vec![ObjectInfo { e_tag: "not-an-etag".to_string(), user_defined: objects[2].user_defined.clone(), size: 5, actual_size: Some(5), ..Default::default() }];
     assert!(decrypt_e_tags(&cancel, None, &mut unreadable).await.is_err());
+
+    let mut damaged_tag = hex::decode(&sealed.e_tag).unwrap();
+    *damaged_tag.last_mut().unwrap() ^= 1;
+    let mut damaged = [ObjectInfo { e_tag: hex::encode(&damaged_tag), ..sealed }];
+    let error = decrypt_e_tags(&cancel, config.kms.kms().as_deref(), &mut damaged).await.unwrap_err();
+    assert_eq!(error.to_string(), "sio: data is not authentic");
+    assert_eq!(damaged[0].e_tag, hex::encode(damaged_tag));
 }
 
 /// A multipart object sealed by the KMS: its info, the encrypted stream of all parts and the plain content.

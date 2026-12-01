@@ -39,3 +39,7 @@ impl LatencyStat {
         self.avg = Duration::from_nanos(((self.avg.as_nanos() as i64 * (self.n - 1) + self.curr.as_nanos() as i64) / self.n) as u64);
     }
 }
+
+#[cfg(test)]
+#[path = "latency_stat_tests.rs"]
+mod latency_stat_tests;

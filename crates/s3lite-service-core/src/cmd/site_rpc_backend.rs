@@ -137,7 +137,7 @@ impl SiteBackend for SiteRpc {
         let receiver = &self.app.infra.site_net_perf_rx;
         receiver.open_connection();
         let _disconnect = scopeguard::guard((), |()| receiver.disconnect());
-        let connected = std::time::Instant::now();
+        let connected = tokio::time::Instant::now();
         loop {
             match body.message().await {
                 Ok(Some(chunk)) => {

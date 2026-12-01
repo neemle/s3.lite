@@ -10,6 +10,9 @@ use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use tokio::io::AsyncRead;
 
+#[cfg(test)]
+mod tests;
+
 // Writes to multiple writers
 pub(crate) struct MultiWriter {
     pub writers: Vec<Option<ShardWriter>>,

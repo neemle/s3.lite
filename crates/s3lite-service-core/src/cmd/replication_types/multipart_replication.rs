@@ -82,7 +82,9 @@ impl<'a> MultipartReplication<'a> {
     async fn upload_part(&self, reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin), part: &ObjectPartInfo) -> Result<s3c::CompletePart> {
         let ssec = crypto::SSEC.is_encrypted(&self.source.user_defined);
         let size = if ssec { part.size } else { part.actual_size };
-        let mut hashed = hash::new_reader(self.target.ctx, Box::new(PartReader::new(reader, size)), hash::Options { size, actual_size: part.actual_size, ..Default::default() })?;
+        // PartReader has no hash reader to merge. No reference digests are supplied.
+        let mut hashed = hash::new_reader(self.target.ctx, Box::new(PartReader::new(reader, size)), hash::Options { size, actual_size: part.actual_size, ..Default::default() })
+            .expect("part reader construction has no digests to validate");
         let options = s3c::PutObjectPartOptions {
             sse: self.options.server_side_encryption.clone(),
             custom_header: self.part_header(ssec, part).await,
@@ -164,3 +166,7 @@ impl<'a> MultipartReplication<'a> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "multipart_replication_tests.rs"]
+mod multipart_replication_tests;

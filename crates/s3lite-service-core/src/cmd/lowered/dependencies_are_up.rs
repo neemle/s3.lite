@@ -19,3 +19,7 @@ impl MetricsDependencies for AppState {
             && (!opts.depend_bucket_target_sys || app.repl.bucket_target_sys.read().is_some())
     }
 }
+
+#[cfg(test)]
+#[path = "metrics_dependencies_tests.rs"]
+mod metrics_dependencies_tests;

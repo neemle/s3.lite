@@ -8,6 +8,8 @@ mod voted;
 mod version_source;
 mod ignored_errs_list;
 mod constants;
+#[cfg(test)]
+mod tests;
 
 pub use reduce_errs::{
     disk_count, read_all_file_info, reduce_common_data_dir, reduce_common_versions, reduce_errs,

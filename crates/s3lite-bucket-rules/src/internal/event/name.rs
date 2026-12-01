@@ -135,13 +135,20 @@ impl Name {
     // Compound "All" types are expanded.
     pub fn mask(&self) -> u64 {
         if self.0 < OBJECT_SINGLE_TYPES_END.0 {
-            return 1u64 << (self.0 - 1);
+            return self.single_type_mask();
         }
         let mut mask: u64 = 0;
         for n in self.expand() {
-            mask |= 1u64 << (n.0 - 1);
+            mask |= n.single_type_mask();
         }
         mask
+    }
+
+    fn single_type_mask(&self) -> u64 {
+        if !(1..OBJECT_SINGLE_TYPES_END.0).contains(&self.0) {
+            return 0;
+        }
+        1u64 << (self.0 - 1)
     }
 
     // String - returns string representation of event type.

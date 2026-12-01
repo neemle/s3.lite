@@ -26,3 +26,8 @@ mod tag;
 pub use tag::*;
 mod transition;
 pub use transition::*;
+
+#[cfg(test)]
+mod lifecycle_xml_tests;
+#[cfg(test)]
+mod lifecycle_eval_tests;

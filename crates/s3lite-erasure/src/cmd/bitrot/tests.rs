@@ -5,7 +5,10 @@ fn a_checksum_that_differs_is_reported_with_both_values_and_stops_the_start_up()
     let mut table = BITROT_SELF_TEST_SUMS.to_vec();
     table.push((SHA256, "00"));
     let error = check_bitrot_sums(&table).unwrap_err().to_string();
-    assert!(error.contains("selftest checksum mismatch") && error.contains("want 00"), "{error}");
+    assert!(
+        error.contains("selftest checksum mismatch") && error.contains("want 00"),
+        "{error}"
+    );
 }
 
 #[test]

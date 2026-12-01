@@ -18,6 +18,17 @@ mod stringfunc;
 mod timefmt;
 mod value;
 
+#[cfg(test)]
+mod comparison_tests;
+#[cfg(test)]
+mod ip_tests;
+#[cfg(test)]
+mod condition_codec_tests;
+#[cfg(test)]
+mod string_tests;
+#[cfg(test)]
+mod timefmt_tests;
+
 pub use boolnull::*;
 pub use datefunc::*;
 pub use func::*;

@@ -12,12 +12,16 @@ fn once_sink(_ctx: &Ctx, subsystem: &str, err: &anyhow::Error, id: &str) {
     if err.to_string() == "boom" {
         panic!("boom: sink");
     }
-    ONCE.lock().unwrap().push(format!("{subsystem}|{err}|{id}"));
+    if id.starts_with("host-") {
+        ONCE.lock().unwrap().push(format!("{subsystem}|{err}|{id}"));
+    }
 }
 
 fn event_sink(_ctx: &Ctx, subsystem: &str, message: &str, args: &[&dyn Display]) {
     let args: Vec<String> = args.iter().map(std::string::ToString::to_string).collect();
-    EVENTS.lock().unwrap().push(format!("{subsystem}|{message}|{}", args.join(",")));
+    if args.first().is_some_and(|url| url == "http://n:1") {
+        EVENTS.lock().unwrap().push(format!("{subsystem}|{message}|{}", args.join(",")));
+    }
 }
 
 // One test: the hooks are process-wide and "first wins", so the order of the steps is the point.

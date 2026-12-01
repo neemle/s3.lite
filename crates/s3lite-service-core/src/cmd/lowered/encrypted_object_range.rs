@@ -44,7 +44,7 @@ pub async fn get_decrypted_e_tag(config: HostPorts<'_>, headers: &::http::Header
     // encrypted content MD5Sum as ETag for both SSE-C and SSE-KMS, we standardize the ETag
     // encryption across SSE-C and SSE-KMS, and only return last 32 bytes for SSE-C
     if (crypto::SSEC.is_encrypted(&obj_info.user_defined) || crypto::S3KMS.is_encrypted(&obj_info.user_defined)) && !copy_source {
-        return obj_info.e_tag[obj_info.e_tag.len().saturating_sub(32)..].to_string();
+        return encrypted_e_tag_suffix(&obj_info.e_tag).to_owned();
     }
 
     let Ok(object_encryption_key) =
@@ -61,7 +61,7 @@ pub fn try_decrypt_e_tag(key: &[u8], encrypted_e_tag: &str, is_sses3: bool) -> S
     // md5sum is stored internally, return just the last 32 bytes of hex-encoded and
     // encrypted md5sum string for SSE-C
     if !is_sses3 {
-        return encrypted_e_tag[encrypted_e_tag.len() - 32..].to_string();
+        return encrypted_e_tag_suffix(encrypted_e_tag).to_owned();
     }
     let mut object_key = crypto::ObjectKey([0u8; 32]);
     let n = std::cmp::min(32, key.len());
@@ -73,6 +73,10 @@ pub fn try_decrypt_e_tag(key: &[u8], encrypted_e_tag: &str, is_sses3: bool) -> S
         return encrypted_e_tag.to_string();
     };
     hex::encode(etag_bytes)
+}
+
+fn encrypted_e_tag_suffix(etag: &str) -> &str {
+    etag.get(etag.len().saturating_sub(32)..).unwrap_or(etag)
 }
 
 /// Where the requested range of a decrypted object lies in the encrypted stream.

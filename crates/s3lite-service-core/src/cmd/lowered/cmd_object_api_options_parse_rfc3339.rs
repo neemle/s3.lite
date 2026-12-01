@@ -100,3 +100,7 @@ pub fn parse_bool_header(bucket: &str, object: &str, headers: &::http::HeaderMap
         _ => Err(invalid_argument(bucket, object, anyhow!("Unable to parse {header_name}, value should be either 'true' or 'false'"))),
     }
 }
+
+#[cfg(test)]
+#[path = "object_read_options_tests.rs"]
+mod object_read_options_tests;

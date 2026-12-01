@@ -71,17 +71,34 @@ fn server_env_vars() -> HashMap<String, String> {
         config::ENV_ROOT_USER,
         config::ENV_ROOT_PASSWORD,
         kms::ENV_KMS_SECRET_KEY,
+        "S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN",
+        "S3LITE_POLICY_OPA_AUTH_TOKEN",
+        "S3LITE_IAM_OPA_AUTHTOKEN",
+        "S3LITE_POLICY_PLUGIN_AUTH_TOKEN",
     ].into_iter().collect();
+    let target_secrets = [
+        "S3LITE_NOTIFY_WEBHOOK_AUTH_TOKEN",
+        "S3LITE_NOTIFY_NATS_TOKEN",
+        "S3LITE_LOGGER_WEBHOOK_AUTH_TOKEN",
+        "S3LITE_AUDIT_WEBHOOK_AUTH_TOKEN",
+        "S3LITE_IDENTITY_OPENID_CLIENT_SECRET",
+    ];
     let mut env_vars = HashMap::with_capacity(10);
     for (key, value) in envname::all_vars_os() {
         let (key, value) = (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned());
         // The variables of the server, under their primary or a legacy spelling.
-        if !envname::canonical(&key).trim_start_matches('_').starts_with("S3LITE_") {
+        let canonical = envname::canonical(&key);
+        if !canonical.trim_start_matches('_').starts_with("S3LITE_") {
             continue;
         }
         // Do not send sensitive creds.
         let lowercase_key = key.to_lowercase();
-        let redact = sensitive.contains(envname::canonical(&key).as_ref()) || lowercase_key.contains("password") || lowercase_key.ends_with("key");
+        let redact = sensitive.contains(canonical.as_ref())
+            || lowercase_key.contains("password")
+            || lowercase_key.ends_with("key")
+            || target_secrets.iter().any(|&name| {
+                canonical.strip_prefix(name).is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('_'))
+            });
         env_vars.insert(key, if redact { "*** EXISTS, REDACTED ***".to_string() } else { value });
     }
     env_vars
@@ -146,3 +163,11 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
 
     props
 }
+
+#[cfg(test)]
+#[path = "admin_server_info_secrets_tests.rs"]
+mod admin_server_info_secrets_tests;
+
+#[cfg(test)]
+#[path = "admin_server_info_tests.rs"]
+mod admin_server_info_tests;

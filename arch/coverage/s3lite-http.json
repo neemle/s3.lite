@@ -3,20 +3,20 @@
  "crate": "s3lite-http",
  "gate": 100,
  "lines": {
-  "covered": 2935,
-  "total": 2935,
+  "covered": 2963,
+  "total": 2963,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 571,
-  "total": 571,
+  "covered": 574,
+  "total": 574,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 3782,
-  "total": 3782,
+  "covered": 3804,
+  "total": 3804,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -28,9 +28,9 @@
  },
  "files": {
   "crates/s3lite-http/src/internal/handlers/forwarder.rs": {
-   "lines": [106, 106],
-   "functions": [19, 19],
-   "regions": [144, 144],
+   "lines": [117, 117],
+   "functions": [21, 21],
+   "regions": [154, 154],
    "branches": [24, 24]
   },
   "crates/s3lite-http/src/internal/handlers/proxy/constants.rs": {
@@ -70,9 +70,9 @@
    "branches": [2, 2]
   },
   "crates/s3lite-http/src/internal/http/dial_dnscache.rs": {
-   "lines": [105, 105],
-   "functions": [27, 27],
-   "regions": [165, 165],
+   "lines": [120, 120],
+   "functions": [28, 28],
+   "regions": [176, 176],
    "branches": [14, 14]
   },
   "crates/s3lite-http/src/internal/http/dial_linux.rs": {
@@ -268,9 +268,9 @@
    "branches": [14, 14]
   },
   "crates/s3lite-http/src/internal/http/transports/transport_connector.rs": {
-   "lines": [7, 7],
+   "lines": [9, 9],
    "functions": [3, 3],
-   "regions": [10, 10],
+   "regions": [11, 11],
    "branches": [0, 0]
   },
   "crates/s3lite-http/src/internal/http/transports/ua_transport.rs": {
@@ -411,5 +411,5 @@
  "unwrap_expect": 23,
  "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only with branches)",
  "mode": "pkg",
- "measured": "2026-11-29"
+ "measured": "2026-12-01"
 }

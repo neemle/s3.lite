@@ -32,10 +32,10 @@ async fn a_healthy_backend_gets_a_put_get_remove_round_trip() {
     assert_eq!(PROBE_OBJECT, "probeobject");
     assert_eq!(
         calls(&fake_warm_backend),
-        vec!["Put probeobject 5".to_string(), "Get probeobject []".to_string(), "Remove probeobject [v-1]".to_string()],
+        vec!["Put probeobject 8".to_string(), "Get probeobject []".to_string(), "Remove probeobject [v-1]".to_string()],
         "the remove names the version the put returned; the get asks for the latest"
     );
-    assert_eq!(&*fake_warm_backend.stored.lock().unwrap(), b"s3.lite!", "the probe payload is the 5 byte marker the length announces");
+    assert_eq!(&*fake_warm_backend.stored.lock().unwrap(), b"s3.lite!", "the probe sends the full eight-byte marker");
 }
 
 #[tokio::test]
@@ -64,7 +64,7 @@ async fn a_get_failure_names_the_missing_bucket_or_the_bad_credentials() {
     assert_eq!(admin.code, ERR_TIER_BUCKET_NOT_FOUND.code);
     assert_eq!(
         calls(&fake_warm_backend),
-        vec!["Put probeobject 5".to_string(), "Get probeobject []".to_string(), "Remove probeobject [v-1]".to_string()],
+        vec!["Put probeobject 8".to_string(), "Get probeobject []".to_string(), "Remove probeobject [v-1]".to_string()],
         "the probe object the put stored is removed although the get failed"
     );
 

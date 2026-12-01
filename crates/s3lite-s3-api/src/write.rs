@@ -141,7 +141,7 @@ impl Write {
     /// The bucket default encryption (and the auto-encryption of the deployment) as request headers.
     pub(crate) async fn apply_default_encryption(&mut self) {
         let state = self.state;
-        let config = state.buckets.bucket_sse_config_sys.get_value(&self.bucket).await.unwrap_or(None);
+        let config = bucket_encryption_for_write(state.buckets.bucket_sse_config_sys.get_value(&self.bucket).await);
         let options = sse::ApplyOptions { auto_encrypt: state.host_ports().etcd.auto_encryption(), ..Default::default() };
         sse::BucketSSEConfig::apply(config.as_ref(), &mut self.head.headers, options);
     }
@@ -155,3 +155,11 @@ pub(crate) fn check_storage_class(head: &ReqHead) -> S3Result<()> {
     }
     Ok(())
 }
+
+fn bucket_encryption_for_write(result: anyhow::Result<Option<sse::BucketSSEConfig>>) -> Option<sse::BucketSSEConfig> {
+    result.unwrap_or(None)
+}
+
+#[cfg(test)]
+#[path = "write_encryption_tests.rs"]
+mod encryption_tests;
