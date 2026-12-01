@@ -50,3 +50,7 @@ pub fn is_offline_error(error: &Error) -> bool {
 pub fn not_connected_if_conn_err(error: Error) -> Error {
     if super::is_conn_err(&error) { store::StoreError::NotConnected.into() } else { error }
 }
+
+#[cfg(test)]
+#[path = "outcome_tests.rs"]
+mod tests;

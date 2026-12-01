@@ -15,6 +15,10 @@ use crate::internal::event::target::postgresql::PostgreSQLArgs;
 #[path = "postgre_sql_target_tests.rs"]
 mod tests;
 
+#[cfg(all(test, feature = "postgres"))]
+#[path = "postgres_delivery_tests.rs"]
+mod delivery_tests;
+
 // PostgreSQLTarget - PostgreSQL target.
 #[cfg(feature = "postgres")]
 pub struct PostgreSQLTarget {
