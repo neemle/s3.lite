@@ -10,6 +10,8 @@ use crate::internal::event::target::mqtt::constants::{RECONNECT_INTERVAL, STORE_
 use crate::internal::event::target::mqtt::MQTTArgs;
 #[cfg(feature = "mqtt")]
 use crate::internal::event::target::mqtt::MQTTTarget;
+#[cfg(feature = "mqtt")]
+use super::mqtt_client::MqttSession;
 
 // The rumqttc options for the broker of the target.
 #[cfg(feature = "mqtt")]
@@ -39,18 +41,25 @@ pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
 
 // The connection driver (paho runs this internally): keeps `connected` in step with the broker.
 #[cfg(feature = "mqtt")]
-pub(super) fn spawn_connection_driver(mut connection: rumqttc::Connection, connected: Arc<AtomicBool>) {
+pub(super) fn spawn_connection_driver(mut connection: rumqttc::Connection, session: Arc<MqttSession>) {
     std::thread::spawn(move || {
-        for notification in connection.iter() {
+        while let Ok(notification) = connection.recv() {
             match notification {
-                Ok(rumqttc::Event::Incoming(rumqttc::Packet::ConnAck(_))) => connected.store(true, Ordering::SeqCst),
-                Ok(_) => {}
+                Ok(event) => session.observe(event),
                 Err(_) => {
-                    connected.store(false, Ordering::SeqCst);
+                    session.disconnect(|| {
+                        if session.durable {
+                            // Replay starts again from disk. Discard anything queued during the failed session.
+                            connection.eventloop.clean();
+                            connection.eventloop.pending.clear();
+                            connection.eventloop.state.events.clear();
+                        }
+                    });
                     std::thread::sleep(Duration::from_secs(1));
                 }
             }
         }
+        session.disconnect(|| {});
     });
 }
 

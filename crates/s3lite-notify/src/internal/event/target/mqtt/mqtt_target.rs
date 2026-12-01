@@ -12,6 +12,9 @@ use crate::internal::event::target::mqtt::mqtt_functions::{mqtt_options, spawn_c
 #[cfg(all(test, feature = "mqtt"))]
 #[path = "mqtt_target_tests.rs"]
 mod tests;
+#[cfg(all(test, feature = "mqtt"))]
+#[path = "mqtt_replay_tests.rs"]
+mod replay_tests;
 
 // MQTTTarget - MQTT target.
 #[cfg(feature = "mqtt")]
@@ -67,10 +70,7 @@ pub fn check_active(&self) -> Result<()> {
             1 => rumqttc::QoS::AtLeastOnce,
             _ => rumqttc::QoS::ExactlyOnce,
         };
-        // token := Publish(...); token.WaitTimeout(reconnectInterval)
-        // TODO(port): rumqttc publish() blocks until queued, not until acked; no per-token wait.
-        // A request that cannot be queued (the connection is down and its buffer is full, or it is closed) is an offline target.
-        log_message(event_data).and_then(|(_, data)| client.client.try_publish(self.args.topic.clone(), qos, false, data).map_err(|_| store::StoreError::NotConnected.into()))
+        log_message(event_data).and_then(|(_, data)| client.publish(&self.args.topic, qos, data))
     }
 
 // SendFromStore - reads an event from store and sends it to MQTT.
@@ -117,8 +117,9 @@ pub fn check_active(&self) -> Result<()> {
                 self.require_open()?;
                 let (client, connection) = rumqttc::Client::new(options, 10);
                 let connected = Arc::new(AtomicBool::new(false));
-                spawn_connection_driver(connection, connected.clone());
-                *slot = Some(Arc::new(MQTTClient { client, connected: connected.clone() }));
+                let client = Arc::new(MQTTClient::new(client, connected.clone(), self.store.is_some()));
+                spawn_connection_driver(connection, client.session.clone());
+                *slot = Some(client);
                 drop(slot);
                 wait_connected(&connected)
             })

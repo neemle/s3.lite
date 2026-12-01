@@ -39,10 +39,7 @@ fn queued_client(capacity: usize) -> (Arc<MQTTTarget>, rumqttc::Connection, Arc<
     let target = target_without_connection();
     let (client, connection) = rumqttc::Client::new(mqtt_options(&target.args).unwrap(), capacity);
     let connected = Arc::new(AtomicBool::new(false));
-    *target.client.lock().unwrap() = Some(Arc::new(MQTTClient {
-        client,
-        connected: connected.clone(),
-    }));
+    *target.client.lock().unwrap() = Some(Arc::new(MQTTClient::new(client, connected.clone(), false)));
     (target, connection, connected)
 }
 
