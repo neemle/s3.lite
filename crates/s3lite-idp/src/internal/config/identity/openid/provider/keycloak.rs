@@ -3,6 +3,7 @@
 use crate::internal::config::identity::openid::provider::provider::{User, err_access_token_expired};
 use anyhow::anyhow;
 use crate::prelude::Result;
+use crate::internal::config::endpoint::send_request;
 use serde::Deserialize;
 
 /// Token - parses the output from IDP id_token.
@@ -61,10 +62,10 @@ impl KeycloakProvider {
         let body = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs([("client_id", client_id), ("client_secret", client_secret), ("grant_type", "client_credentials")])
             .finish();
-        let response = self.client.post(&self.token_endpoint)
+        let request = self.client.post(&self.token_endpoint)
             .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(body)
-            .send().await?;
+            .body(body);
+        let response = send_request(request).await?;
         // defer resp.Body.Close()
 
         let access_token: Token = response.json().await?;
@@ -93,9 +94,8 @@ impl KeycloakProvider {
         if access_token.is_empty() {
             return Err(err_access_token_expired());
         }
-        let response = self.client.get(user_url)
-            .header("Authorization", format!("Bearer {}", access_token))
-            .send().await?;
+        let request = self.client.get(user_url).header("Authorization", format!("Bearer {}", access_token));
+        let response = send_request(request).await?;
         // defer resp.Body.Close()
         let status = response.status();
         match status.as_u16() {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use crate::internal::config;
 use std::sync::LazyLock;
-use crate::internal::config::endpoint::EndpointProbe;
+use crate::internal::config::endpoint::{EndpointProbe, send_request};
 use crate::pkg::net as xnet;
 use crate::pkg::policy;
 
@@ -139,7 +139,7 @@ impl AuthZPlugin {
             request = request.header("Authorization", self.auth_token.clone());
         }
 
-        let mut response = request.send().await?;
+        let mut response = send_request(request).await?;
         // TODO(port): defer o.args.CloseRespFn(resp.Body)
 
         let sc = response.status().as_u16();

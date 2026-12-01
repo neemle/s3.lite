@@ -7,6 +7,19 @@ use crate::pkg::net as xnet;
 /// What a plugin does with the response of its validation request (the product drops it, closing the body).
 pub(crate) type ResponseHook = Arc<dyn Fn(reqwest::Response) + Send + Sync>;
 
+pub(crate) async fn send_request(request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+    #[cfg(test)]
+    if let Some(dispatch) = tests::dispatcher() {
+        return dispatch(request.build()?).await;
+    }
+
+    Ok(request.send().await?)
+}
+
+#[cfg(test)]
+#[path = "endpoint_tests.rs"]
+pub(crate) mod tests;
+
 /// A plugin endpoint to probe: where it is, the token it expects and how to reach it.
 pub(crate) struct EndpointProbe<'a> {
     pub url: &'a xnet::URL,
@@ -25,7 +38,7 @@ impl EndpointProbe<'_> {
             request = request.header("Authorization", self.auth_token);
         }
 
-        let response = request.send().await?;
+        let response = send_request(request).await?;
         if let Some(hook) = self.response_hook {
             hook(response);
         }

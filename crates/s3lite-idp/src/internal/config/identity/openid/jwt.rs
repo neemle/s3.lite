@@ -63,7 +63,7 @@ impl Config {
             Some(provider) => provider.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
         };
-        let response = self.transport.get(p_cfg.jwks_url.string()).send().await?;
+        let response = crate::internal::config::endpoint::send_request(self.transport.get(p_cfg.jwks_url.string())).await?;
         // defer r.closeRespFn(resp.Body)
         if response.status() != reqwest::StatusCode::OK {
             return Err(anyhow!("{}", response.status()));
@@ -243,7 +243,7 @@ pub struct DiscoveryDoc {
 pub type CloseRespFn = Arc<dyn Fn() + Send + Sync>;
 
 pub(crate) async fn parse_discovery_doc(url: &xnet::URL, transport: &reqwest::Client, close_resp_fn: Option<&CloseRespFn>) -> Result<DiscoveryDoc> {
-    let response = transport.get(url.string()).send().await?;
+    let response = crate::internal::config::endpoint::send_request(transport.get(url.string())).await?;
     // defer closeRespFn(resp.Body)
     if response.status() != reqwest::StatusCode::OK {
         let status = response.status();
