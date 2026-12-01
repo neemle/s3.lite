@@ -65,7 +65,7 @@ fn state(policies: crate::tests::TestBatchPolicies) -> &'static AppState {
 fn authorizer_as(app: &'static AppState, owner: bool) -> ExpireAuthorizer {
     ExpireAuthorizer {
         expire: Arc::new(BatchJobExpire { bucket: "photos".to_string(), ..Default::default() }),
-        principal: BatchJobPrincipal { auth: Some(crate::AuthCtx::of(app)), ctx: Some(Ctx::background()), access_key: "worker-key".to_string(), parent_user: "worker-key".to_string(), owner, ..Default::default() },
+        principal: BatchJobPrincipal { auth: Some(crate::AuthCtx::of(app)), ctx: Ctx::background(), access_key: "worker-key".to_string(), parent_user: "worker-key".to_string(), owner, ..Default::default() },
         ctx: Ctx::background(),
         name: "a.jpg".to_string(),
     }

@@ -54,6 +54,8 @@ pub(crate) struct BatchObjects {
     pub(crate) walk_missing_bucket: Mutex<bool>,
     // The walk also reports that one of its keys could not be listed.
     pub(crate) walk_item_error: Mutex<bool>,
+    // The prefix whose walk panics: a supervised loop must survive it.
+    pub(crate) walk_panics: Mutex<String>,
     pub(crate) walks: Mutex<Vec<(String, String)>>,
     // What a replicated write refuses: the marker of a pull, the upload it starts, its completion.
     pub(crate) pull_delete_error: Mutex<bool>,
@@ -244,6 +246,10 @@ impl ObjectLayer for BatchObjects {
         options: WalkOptions,
     ) -> Result<()> {
         self.walks.lock().unwrap().push((scope.bucket.into(), scope.prefix.into()));
+        let panic_prefix = self.walk_panics.lock().unwrap().clone();
+        if !panic_prefix.is_empty() && scope.prefix == panic_prefix {
+            panic!("the walk of {panic_prefix} fell over");
+        }
         if *self.walk_error.lock().unwrap() {
             return Err(anyhow::anyhow!("the walk of the meta volume failed"));
         }

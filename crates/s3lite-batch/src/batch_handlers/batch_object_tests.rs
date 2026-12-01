@@ -3,6 +3,8 @@
 use super::*;
 use s3lite_time::Timestamp;
 use crate::{BatchJobExpire, BatchJobKeyRotateV1, BatchJobReplicateV1};
+use crate::AppState;
+use std::sync::Arc;
 
 fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
@@ -292,4 +294,25 @@ fn a_retention_that_names_a_date_without_a_mode_is_refused() {
     let mut metadata = map(&[("x-amz-object-lock-retain-until-date", written.as_str())]);
     let error = pull_object_lock_of(lock_enabled(), &mut metadata).err().expect("a retention the pull refuses");
     assert!(s3lite_errkit::has(&error, &objectlock::ObjectLockError::ObjectLockInvalidHeaders), "{error}");
+}
+
+// The far end of a report call that refuses the request instead of answering it.
+struct Refusing;
+
+#[async_trait::async_trait]
+impl s3lite_kernel::domain::kernel::roundtrip::RoundTripper for Refusing {
+    async fn round_trip_streaming(&self, _: http::Request<s3lite_kernel::domain::kernel::roundtrip::ReqBody>) -> anyhow::Result<http::Response<s3lite_kernel::domain::kernel::roundtrip::ReqBody>> {
+        Err(anyhow!("the endpoint refused the report call"))
+    }
+}
+
+#[tokio::test]
+async fn an_endpoint_that_refuses_the_report_call_fails_the_call() {
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    app.repl.set_instance_transport(Arc::new(Refusing));
+    let info = BatchJobInfo { job_id: "job-1".to_string(), ..Default::default() };
+
+    let outcome = notify_endpoint(&app.repl, &Ctx::background(), &info, "https://target.example.com/notify", "Bearer report-token").await;
+    let error = outcome.err().expect("an endpoint that refuses the call has not reported the job");
+    assert_eq!(error.to_string(), "the endpoint refused the report call", "the failure of the call is what the caller learns, not a status the endpoint never sent");
 }

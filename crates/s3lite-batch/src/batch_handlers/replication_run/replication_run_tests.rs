@@ -40,6 +40,12 @@ fn allow_push_reads() -> policy::Policy {
     policy::Policy::unmarshal_json(document.as_bytes()).expect("a valid policy document")
 }
 
+// The same reads plus the retention of the version: a copy that carries a retention date reads it.
+fn allow_push_reads_with_retention() -> policy::Policy {
+    let document = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:GetObjectRetention"],"Resource":["arn:aws:s3:::photos/*"]}]}"#;
+    policy::Policy::unmarshal_json(document.as_bytes()).expect("a valid policy document")
+}
+
 // A push: the source is a bucket of this cluster, the remote end is the target.
 fn push_definition() -> BatchJobReplicateV1 {
     BatchJobReplicateV1 {
@@ -753,6 +759,248 @@ async fn a_prefix_whose_listing_fails_ends_the_attempt_before_the_next_prefix() 
 // ---------------------------------------------------------------------------
 // What a push removes at the target: a delete marker, a purged key, a multipart version.
 // ---------------------------------------------------------------------------
+
+// The tags of a source object are read for the tag filter; when the source will not answer that
+// question, the object is left out of the copy exactly as an unreadable stat leaves it out.
+#[tokio::test(flavor = "multi_thread")]
+async fn tags_the_source_will_not_answer_leave_the_object_out() {
+    let mut definition = pull_definition();
+    definition.source.type_ = BATCH_JOB_REPLICATE_RESOURCE_S3.clone();
+    definition.flags.filter.tags = vec![BatchJobKV { key: "env".to_string(), value: "prod".to_string(), ..Default::default() }];
+    let h = pull_run(definition);
+    h.far.answer("GET", "list-type=2", plain_listing(&listed_plain("a.txt", "0123456789abcdef0123456789abcdef", 5)));
+    h.far.answer("GET", "tagging=", Reply::error(http::StatusCode::INTERNAL_SERVER_ERROR, "InternalError", "the source cannot read the tags of its object"));
+    h.far.answer("GET", "/far-source/a.txt", object_body("hello"));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("an object whose tags cannot be read is not a failure of the job");
+
+    let asked = reads_of(&h.far, "a.txt");
+    assert_eq!(asked.len(), 1, "the job asked one question about the object and left it there: {asked:?}");
+    assert!(asked[0].uri.contains("tagging="), "the only question about the object is the tag question; its body is never read: {}", asked[0].uri);
+    assert!(puts_of(&h.store, "a.txt").is_empty(), "an object whose tags are unreadable is never written here");
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (0, 0), "an object the job could not judge is counted neither way");
+    assert!(info.complete, "the run still ends: {}", info.failure_reason);
+}
+
+// A tag read that only says the source does not answer that method is left unlogged, like the stat of a source
+// that keeps its tags out of reach: the object is still left out of the copy.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_that_does_not_answer_the_tag_question_leaves_the_object_out() {
+    let mut definition = pull_definition();
+    definition.source.type_ = BATCH_JOB_REPLICATE_RESOURCE_S3.clone();
+    definition.flags.filter.tags = vec![BatchJobKV { key: "env".to_string(), value: "prod".to_string(), ..Default::default() }];
+    let h = pull_run(definition);
+    h.far.answer("GET", "list-type=2", plain_listing(&listed_plain("a.txt", "0123456789abcdef0123456789abcdef", 5)));
+    h.far.answer("GET", "tagging=", Reply::error(http::StatusCode::METHOD_NOT_ALLOWED, "MethodNotAllowed", "this source does not answer the tag question"));
+    h.far.answer("GET", "/far-source/a.txt", object_body("hello"));
+    let ctx = Ctx::background();
+
+    h.run.clone().run(&ctx).await.expect("a source that cannot answer for its tags is not a failure of the job");
+
+    assert!(puts_of(&h.store, "a.txt").is_empty(), "an object the tag filter cannot be run against is left out");
+    assert_eq!(h.run.progress.0.get().objects, 0, "the left out object is not counted as copied");
+}
+
+// The endpoint of the far end is turned into a client when the run begins: an endpoint with no scheme
+// names no host, so the run stops there, before a single listing of the source is asked for.
+#[tokio::test]
+async fn a_target_endpoint_with_no_scheme_stops_the_run_before_it_begins() {
+    let mut definition = push_definition();
+    definition.target.endpoint = "target.example.com".to_string();
+    let far = Remote::new();
+    let app = state_with_policies(TestIam::holding("worker-key", UserIdentity { credentials: account(), ..Default::default() }), Arc::new(TestBatchPolicies { mapped: Some(allow_push_start()), ..Default::default() }));
+    app.repl.set_instance_transport(far.clone());
+    app.buckets.bucket_versioning_sys.svc_set(Some(Arc::new(Versioning(crate::internal::bucket::versioning::Versioning::default()))));
+    let store = Arc::new(BatchObjects::default());
+    {
+        let mut buckets = store.buckets.lock().unwrap();
+        buckets.insert("photos".to_string());
+        buckets.insert("archive".to_string());
+    }
+
+    let mut job = BatchJobRequest { id: "job-14".to_string(), replicate: Some(definition), ctx: Ctx::background(), ..Default::default() };
+    job.submitter = Some(Arc::new(new_batch_job_submitter_with(&AuthCtx::of(app), &account()).expect("a job records who submitted it")));
+    let job = Arc::new(job);
+
+    let error = match ReplicationRun::begin(job.replicate.as_ref().expect("a replicate job"), &Ctx::background(), store.clone(), job.clone(), app).await {
+        Ok(Some(_)) => panic!("an endpoint with no scheme names no host to build a client for"),
+        Ok(None) => panic!("the job was refused before its endpoint was read"),
+        Err(error) => error,
+    };
+    assert_eq!(s3c::to_error_response(&error).code, "InvalidEndpoint", "the job says the endpoint of the target is not an address: {error}");
+    assert!(store.walks.lock().unwrap().is_empty(), "a run that never began walked nothing");
+}
+
+// The worker count of a replication run comes from the server environment, read once per attempt, so a
+// server configured with a count that is not a number is exercised in a child of the test binary.
+const BROKEN_WORKERS_CHILD: &str = "S3LITE_BATCH_REPLICATION_BROKEN_WORKERS_UNIT_CHILD";
+const BROKEN_WORKERS_TEST: &str = "batch_handlers::replication_run::replication_run::replication_run_tests::a_run_of_a_server_configured_with_a_broken_worker_count_never_starts_an_attempt";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_of_a_server_configured_with_a_broken_worker_count_never_starts_an_attempt() {
+    if std::env::var_os(BROKEN_WORKERS_CHILD).is_some() {
+        let h = push_run(Vec::new(), &[("a.txt", "hello")]);
+        let error = h.run.clone().run(&Ctx::background()).await.expect_err("the server cannot build the workers of the attempt");
+        assert_eq!(error.to_string(), "invalid digit found in string", "the server says the configured worker count is not a number: {error}");
+        assert!(h.far.requests().is_empty(), "an attempt that could not start copied nothing");
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().expect("the test binary itself"))
+        .args(["--exact", BROKEN_WORKERS_TEST, "--nocapture"])
+        .env(BROKEN_WORKERS_CHILD, "1")
+        .env(crate::batch_handlers::replication_run::constants::WORKERS_ENV, "many")
+        .output()
+        .expect("the child could not be run");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(output.status.success() && stdout.contains("1 passed"), "the child should have seen the unusable worker count: {stdout}\n{stderr}");
+}
+
+// The same for a count the server refuses: zero workers is a pool no object of the job ever reaches.
+const NO_WORKERS_CHILD: &str = "S3LITE_BATCH_REPLICATION_NO_WORKERS_UNIT_CHILD";
+const NO_WORKERS_TEST: &str = "batch_handlers::replication_run::replication_run::replication_run_tests::a_run_of_a_server_configured_without_replication_workers_never_starts_an_attempt";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_of_a_server_configured_without_replication_workers_never_starts_an_attempt() {
+    if std::env::var_os(NO_WORKERS_CHILD).is_some() {
+        let h = push_run(Vec::new(), &[("a.txt", "hello")]);
+        let error = h.run.clone().run(&Ctx::background()).await.expect_err("the server cannot build a pool of no workers");
+        assert_eq!(error.to_string(), "n must be > 0", "the server says what it refused about the configured count: {error}");
+        assert!(h.far.requests().is_empty(), "an attempt that could not start copied nothing");
+        assert!(!h.run.progress.0.get().complete, "a run that never started an attempt did not complete");
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().expect("the test binary itself"))
+        .args(["--exact", NO_WORKERS_TEST, "--nocapture"])
+        .env(NO_WORKERS_CHILD, "1")
+        .env(crate::batch_handlers::replication_run::constants::WORKERS_ENV, "0")
+        .output()
+        .expect("the child could not be run");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(output.status.success() && stdout.contains("1 passed"), "the child should have seen the refused worker count: {stdout}\n{stderr}");
+}
+
+// The pool layer of a bucket whose version has copies in more than one pool. A replication copy asks the pool layer
+// exactly one question, the version as all its copies describe it; every other question of the pool port is something
+// a copy never asks, so the double answers it by failing the test that asked it.
+struct Pools {
+    logical: std::result::Result<ObjectInfo, &'static str>,
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+s3lite_service_core::impl_hub_any!(Pools);
+
+#[async_trait::async_trait]
+impl crate::PoolsMaintenance for Pools {
+    async fn delete_all(&self, _: &Ctx, _: &str, _: &str) { unreachable!("a replication job removes no prefix of a pool") }
+    async fn delete_bucket_on_peers(&self, _: &str) { unreachable!("a replication job deletes no bucket on a peer") }
+    async fn sweep_purged_markers(&self, _: &Ctx) { unreachable!("a replication job sweeps no purge record of a pool") }
+    async fn load_prefix_usage(&self, _: &tokio_util::sync::CancellationToken, _: &str) -> Result<std::collections::HashMap<String, u64>> {
+        unreachable!("a replication job reads no prefix usage")
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::PoolInventory for Pools {
+    fn single_pool(&self) -> bool { unreachable!("a replication job asks nothing of the shape of the pools") }
+    fn pool_count(&self) -> usize { unreachable!("a replication job asks nothing of the shape of the pools") }
+    async fn storage_info(&self, _: &Ctx, _: bool) -> crate::StorageInfo { unreachable!("a replication job reads the disks of no pool") }
+    fn clear_upload_id(&self, _: &str) -> Result<()> { unreachable!("a replication job clears no upload of a pool") }
+    fn locate_drive(&self, _: &str) -> Option<(i32, i32, i32)> { unreachable!("a replication job locates no drive") }
+}
+
+#[async_trait::async_trait]
+impl crate::PoolRebalanceControl for Pools {
+    async fn init_rebalance_meta(&self, _: &Ctx, _: &[String]) -> Result<String> { unreachable!("a replication job starts no rebalance") }
+    async fn is_rebalance_started(&self, _: &Ctx) -> bool { unreachable!("a replication job asks no rebalance") }
+    fn stop_rebalance(&self) -> Result<()> { unreachable!("a replication job stops no rebalance") }
+    async fn save_rebalance_stats(&self, _: &Ctx, _: usize, _: crate::RebalSaveOpts) -> Result<()> { unreachable!("a replication job saves no rebalance stats") }
+    async fn load_rebalance_meta(&self, _: &Ctx) -> Result<()> { unreachable!("a replication job loads no rebalance meta") }
+}
+
+impl crate::PoolRebalanceRunner for Pools {
+    fn start_rebalance(&self) { unreachable!("a replication job starts no rebalance") }
+}
+
+#[async_trait::async_trait]
+impl crate::PoolDecommissionControl for Pools {
+    async fn decommission(&self, _: &Ctx, _: &[i32]) -> Result<()> { unreachable!("a replication job decommissions no pool") }
+    async fn decommission_cancel(&self, _: &Ctx, _: i32) -> Result<()> { unreachable!("a replication job cancels no decommission") }
+    fn is_decommission_running(&self) -> bool { unreachable!("a replication job asks no decommission") }
+    async fn status(&self, _: &Ctx, _: i32) -> Result<crate::PoolStatus> { unreachable!("a replication job asks the status of no pool") }
+    async fn reload_pool_meta(&self, _: &Ctx) -> Result<()> { unreachable!("a replication job reloads no pool meta") }
+}
+
+#[async_trait::async_trait]
+impl crate::TierRemoteOwnership for Pools {
+    async fn delete_tier_tuple(&self, _: &Ctx, _: &str, _: &str, _: crate::TierRemoteTuple) -> Result<()> { unreachable!("a replication job removes no tier object") }
+}
+
+#[async_trait::async_trait]
+impl crate::BatchRotatePools for Pools {
+    async fn batch_authoritative_version(&self, _: &Ctx, _: &str, _: &str, _: ObjectInfo) -> Result<ObjectInfo> {
+        unreachable!("a replication copy merges the version it opened, not a version it only statted")
+    }
+
+    async fn batch_authoritative_read(&self, _: &Ctx, bucket: &str, object: &str, _: ObjectInfo) -> Result<ObjectInfo> {
+        self.asked.lock().unwrap().push(format!("{bucket}/{object}"));
+        self.logical.clone().map_err(anyhow::Error::msg)
+    }
+
+    async fn batch_rotate_read(&self, _: &Ctx, _: &str, _: &str, _: crate::ObjectOptions) -> Result<Option<(ObjectInfo, i64)>> {
+        unreachable!("a replication job rewrites no copy of a pool")
+    }
+
+    async fn open_pool_source(&self, _: usize, _: &str, _: &str, _: crate::ObjectOptions) -> Result<crate::GetObjectReader> {
+        unreachable!("a replication copy reads the copy the object layer opened, not one named by a pool")
+    }
+
+    fn pool_is_moving(&self, _: usize) -> bool { unreachable!("a replication job asks no pool whether it is moving") }
+
+    async fn copy_in_pool(&self, _: usize, _: &str, _: &str, _: ObjectInfo, _: crate::ObjectOptions, _: crate::ObjectOptions) -> Result<()> {
+        unreachable!("a replication job copies nothing inside a pool")
+    }
+}
+
+#[tokio::test]
+async fn a_pool_layer_that_cannot_merge_the_version_stops_the_copy_before_a_byte_is_sent() {
+    let pools = Arc::new(Pools { logical: Err("the meta volume of the pool is down"), asked: std::sync::Mutex::new(Vec::new()) });
+    let h = push_run(Vec::new(), &[("a.txt", "hello")]);
+    h.app.infra.pools.svc_set(Some(pools.clone()));
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+
+    h.run.replicate_object(&ctx, &version("a.txt", "v1", 5), 1, &stop).await;
+
+    assert_eq!(*pools.asked.lock().unwrap(), vec!["photos/a.txt".to_string()], "the copy merges the version it opened with every copy the key has");
+    let asked = h.far.requests();
+    assert!(asked.iter().all(|asked| asked.method != "PUT"), "a version the pool layer cannot merge never reaches the target: {asked:?}");
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (0, 1), "the version the job could not describe is a failure, not a copy");
+}
+
+#[tokio::test]
+async fn a_version_whose_retention_date_the_server_cannot_read_is_not_copied() {
+    let h = push_run_over(Vec::new(), &[("a.txt", "hello")], Arc::new(TestBatchPolicies { mapped: Some(allow_push_reads_with_retention()), ..Default::default() }), 1);
+    h.store.opened.lock().unwrap().get_mut("a.txt").expect("the store holds the copy the job opens").user_defined
+        .insert("x-amz-object-lock-retain-until-date".to_string(), "not-a-date".to_string());
+    let ctx = Ctx::background();
+    let stop = h.run.stop_handler(&ctx);
+
+    h.run.replicate_object(&ctx, &version("a.txt", "v1", 5), 1, &stop).await;
+
+    let asked = h.far.requests();
+    assert!(asked.iter().all(|asked| asked.method != "PUT"), "a version whose retention date cannot be read is never written at the target: {asked:?}");
+    let info = h.run.progress.0.get();
+    assert_eq!((info.objects, info.objects_failed), (0, 1), "a retention date the server cannot parse is a failure of the job, not a copy without retention: {info:?}");
+}
 
 // The header of one request as the far end received it ("" when it was not sent).
 fn header_of(asked: &Asked, name: &str) -> String {

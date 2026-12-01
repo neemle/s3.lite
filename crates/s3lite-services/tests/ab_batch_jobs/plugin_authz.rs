@@ -53,11 +53,10 @@ async fn the_plugin_decides_what_a_job_may_do_and_a_session_policy_only_narrows_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_principal_without_a_context_and_a_request_with_tags_that_do_not_parse_are_still_decided() {
+async fn a_request_with_tags_that_do_not_parse_is_still_decided() {
     let server = TestServer::start("principal-no-context").await;
     let user = job_user(&server, "alice").await;
     let mut principal = Some(submitter_of(&server, &user)).principal(auth_of(&server), &Ctx::background()).await.unwrap();
-    principal.ctx = None;
     let tagged = BatchAuthzRequest { tags: "not a tag string ===".into(), version_id: "v1".into(), ..request(policy::GET_OBJECT_ACTION, "bucket", "key") };
 
     principal.authorize(tagged.clone()).await.unwrap();

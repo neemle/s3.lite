@@ -24,10 +24,11 @@ use crate::BatchJobPrincipal;
 use crate::PeerError;
 use crate::batch_policy_port::{BatchPolicySnapshotHandle, IamBatchPolicies, IamBatchSlots};
 
-// The identity store a batch job submitter is resolved against. Batch code asks it exactly three questions: may IAM
-// decide at all (`ready_for_decisions`), what does the submitter's access key hold now (`check_key`), and what does the
-// cache say (`identity_record`). Every other IAM operation belongs to the admin and peer paths: a batch job reaching one
-// is a bug in the test.
+// The identity store a batch job submitter is resolved against. Batch code asks it four questions: may IAM
+// decide at all (`ready_for_decisions`), what does the submitter's access key hold now (`check_key`), what does the
+// cache say (`identity_record`), and what is the secret key that signs the session tokens of the global site
+// (`load_secret_key`, only when site replication is on). Every other IAM operation belongs to the admin and peer
+// paths: a batch job reaching one is a bug in the test.
 #[derive(Default)]
 pub(crate) struct TestIam {
     pub(crate) identities: RwLock<HashMap<String, UserIdentity>>,
@@ -146,7 +147,7 @@ impl RequestAuthorizer for TestIam {
 #[async_trait::async_trait]
 impl IamSecretKeys for TestIam {
     async fn load_secret_key(&self, _ctx: &Ctx, _user: &str, _user_type: IAMUserType) -> Result<String> {
-        self.unused()
+        Err(anyhow!("the site replicator credential is not stored in this deployment"))
     }
 }
 

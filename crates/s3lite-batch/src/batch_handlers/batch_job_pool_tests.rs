@@ -10,6 +10,7 @@ use crate::{
 use crate::batch_handlers::constants::{BATCH_REPL_FORMAT, BATCH_REPL_NAME, BATCH_REPL_VERSION_V1};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_types::cmd::{Endpoint, ProxyEndpoint};
 use s3lite_time::Timestamp;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -406,6 +407,21 @@ async fn a_listing_that_reports_a_broken_key_keeps_the_discovery_open() {
     let mut admitted: HashSet<String> = HashSet::new();
     assert!(pool.resume_once(&mut admitted).await, "a key that could not be listed may be listable later");
     assert!(queued(&pool).is_empty(), "the broken key named no job");
+}
+
+
+#[tokio::test]
+async fn a_manifest_whose_id_names_this_node_is_queued_here() {
+    let (pool, store) = pool(4);
+    // This node is the first endpoint of the cluster: an id ending in its index is a job of these workers.
+    *pool.app.cells.rt.proxy_endpoints.write() = vec![ProxyEndpoint { endpoint: Endpoint { is_local: true, ..Default::default() }, transport: None }];
+    write(&store, &manifest("job-3:0"), &manifest_bytes("job-3:0"));
+    list(&store, &[&manifest("job-3:0")]);
+
+    let mut admitted: HashSet<String> = HashSet::new();
+    assert!(!pool.resume_once(&mut admitted).await, "the manifest is settled: this node is the one that runs it");
+    assert_eq!(queued(&pool), vec!["job-3:0".to_string()], "an id naming this node reaches these workers");
+    assert_eq!(pool.jmu.lock().job_owners["job-3:0"].state, "queued", "and this pool owns the job it queued");
 }
 
 #[tokio::test]

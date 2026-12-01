@@ -114,6 +114,7 @@ async fn a_new_pool_holds_the_workers_it_was_asked_for_and_starts_their_queue() 
     assert_eq!(pool.worker_size.load(Ordering::SeqCst), 3, "three job workers were asked for and three were counted");
     assert!(pool.jmu.lock().job_owners.is_empty(), "a pool that has not looked at the meta volume yet owns no job");
     ctx.cancel();
+    tokio::time::sleep(Duration::from_millis(250)).await;
 }
 
 #[tokio::test]
@@ -140,6 +141,7 @@ async fn the_retry_loop_of_a_new_pool_hands_a_paused_job_back_to_the_queue() {
     let taken = pool.job_ch_rx.lock().await.recv().await.expect("the re-queued request is in the queue of the pool");
     assert!(Arc::ptr_eq(&taken, &job), "the queue holds the very request that was paused, not a copy of it");
     ctx.cancel();
+    tokio::time::sleep(Duration::from_millis(250)).await;
 }
 
 #[tokio::test]
@@ -190,6 +192,47 @@ async fn the_resume_and_cleanup_loop_scans_the_manifests_once_and_then_keeps_cle
     assert!(cleaned.iter().any(|(_bucket, prefix)| prefix == BATCH_JOB_PREFIX), "the discovery walked the manifests of the jobs first: {cleaned:?}");
 
     ctx.cancel();
+    tokio::time::sleep(Duration::from_millis(250)).await;
     let walks = store.walks.lock().unwrap().clone();
     assert_eq!(walks.iter().filter(|(_bucket, prefix)| prefix == BATCH_JOB_PREFIX).count(), 1, "the startup discovery scans the manifests once, not on every turn of the cleanup loop: {walks:?}");
+}
+#[tokio::test]
+async fn a_discovery_that_panics_is_not_run_again_when_the_supervisor_restarts_the_loop() {
+    let store = Arc::new(BatchObjects::default());
+    *store.walk_panics.lock().unwrap() = BATCH_JOB_PREFIX.to_string();
+    let app: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let ctx = Ctx::background();
+    let pool = Arc::new(BatchJobPool {
+        ctx: ctx.clone(),
+        obj_layer: store.clone(),
+        mu: parking_lot::Mutex::new(()),
+        job_ch: tokio::sync::mpsc::channel(4).0,
+        job_ch_rx: Arc::new(tokio::sync::Mutex::new(tokio::sync::mpsc::channel(4).1)),
+        jmu: parking_lot::Mutex::new(BatchJobPoolState::default()),
+        worker_kill_ch: tokio::sync::mpsc::channel(1).0,
+        worker_kill_rx: Arc::new(tokio::sync::Mutex::new(tokio::sync::mpsc::channel(1).1)),
+        worker_size: std::sync::atomic::AtomicI64::new(0),
+        app,
+        host: app.host_ports(),
+    });
+
+    let wait: BatchRandomWait = Arc::new(|| Duration::from_millis(1));
+    spawn_resume_and_cleanup(&pool, wait);
+
+    let walks = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let seen = store.walks.lock().unwrap().clone();
+            if seen.iter().any(|(_bucket, prefix)| prefix == BATCH_JOB_REPORTS_PREFIX) {
+                return seen;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the report cleanup kept running after the discovery of the same loop panicked: the supervisor restarted it");
+    assert_eq!(walks.iter().filter(|(_bucket, prefix)| prefix == BATCH_JOB_PREFIX).count(), 1, "the restarted loop did not scan the manifests a second time: {walks:?}");
+    assert!(!pool.jmu.lock().discovery_done, "the discovery that panicked never reported itself finished, and the restart does not run it again: {walks:?}");
+
+    ctx.cancel();
+    tokio::time::sleep(Duration::from_millis(250)).await;
 }

@@ -30,7 +30,7 @@ fn state(policies: TestBatchPolicies) -> &'static AppState {
 fn user_principal(app: &'static AppState) -> BatchJobPrincipal {
     BatchJobPrincipal {
         auth: Some(AuthCtx::of(app)),
-        ctx: Some(Ctx::background()),
+        ctx: Ctx::background(),
         typ: BATCH_SUBMITTER_USER.to_string(),
         access_key: "worker-key".to_string(),
         parent_user: "worker-key".to_string(),
@@ -67,6 +67,16 @@ async fn a_deny_in_the_policy_of_the_submitter_refuses_the_action() {
 
     let error = user_principal(app).authorize(get_request()).await.unwrap_err();
     assert_eq!(error.to_string(), "the batch job submitter is not allowed s3:GetObject on photos/a.jpg", "an explicit Deny wins over nothing");
+}
+
+#[tokio::test]
+async fn a_policy_statement_that_needs_a_value_only_a_request_has_refuses_the_action() {
+    let needs_prefix = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"],"Condition":{"StringEquals":{"s3:prefix":"a/"}}}]}"#;
+    let app = state(TestBatchPolicies { mapped: Some(policy_of(needs_prefix)), ..Default::default() });
+
+    let error = user_principal(app).authorize(get_request()).await.unwrap_err();
+    assert!(is_batch_job_authz_error(&error), "a statement the job cannot evaluate is a decision, not an outage");
+    assert_eq!(error.to_string(), "the batch job submitter is not allowed s3:GetObject on photos/a.jpg: a policy statement depends on request context that a batch job does not have", "a Deny the job cannot answer is never skipped: skipping it could allow what a request with that context could not");
 }
 
 #[tokio::test]
@@ -382,7 +392,7 @@ async fn an_authorization_plugin_that_allows_the_action_lets_the_job_do_it() {
     let policies = Arc::new(TestBatchPolicies { mapped: Some(deny_get()), ..Default::default() });
     let app = state_with_policies(TestIam::empty_and_ready(), policies.clone());
 
-    user_principal(app).authorize_args_with_plugin(start_args(), Some(&get_request()), Some(std::future::ready(Ok(true)))).await
+    user_principal(app).authorize_args_with_plugin(start_args(), Some(&get_request()), Some(Box::pin(std::future::ready(Ok(true))))).await
         .expect("the plugin answers for the account, so its allow is the decision");
     assert_eq!(*policies.asked.read(), vec![("s3:GetObject".to_string(), false, false)], "with a plugin the mapped policies are not asked for and no snapshot stands behind them");
 }
@@ -391,7 +401,7 @@ async fn an_authorization_plugin_that_allows_the_action_lets_the_job_do_it() {
 async fn an_authorization_plugin_that_denies_the_action_refuses_the_job() {
     let app = state(TestBatchPolicies { mapped: Some(allow_get()), ..Default::default() });
 
-    let error = user_principal(app).authorize_args_with_plugin(start_args(), Some(&get_request()), Some(std::future::ready(Ok(false)))).await.unwrap_err();
+    let error = user_principal(app).authorize_args_with_plugin(start_args(), Some(&get_request()), Some(Box::pin(std::future::ready(Ok(false))))).await.unwrap_err();
     assert!(is_batch_job_authz_error(&error), "a refusal from the plugin is a decision, not a failure: {error}");
     assert_eq!(error.to_string(), "the batch job submitter is not allowed s3:GetObject on photos/a.jpg", "the job is refused for the action it asked, whatever its own policy says");
 }
@@ -400,7 +410,7 @@ async fn an_authorization_plugin_that_denies_the_action_refuses_the_job() {
 async fn an_authorization_plugin_that_fails_leaves_the_job_for_a_later_start() {
     let app = state(TestBatchPolicies { mapped: Some(allow_get()), ..Default::default() });
 
-    let error = user_principal(app).authorize_args_with_plugin(start_args(), Some(&get_request()), Some(std::future::ready(Err(anyhow!("the policy service is down"))))).await.unwrap_err();
+    let error = user_principal(app).authorize_args_with_plugin(start_args(), Some(&get_request()), Some(Box::pin(std::future::ready(Err(anyhow!("the policy service is down")))))).await.unwrap_err();
     assert!(is_batch_job_unavailable(&error), "a plugin that did not answer is neither an allow nor a denial: {error}");
     assert_eq!(error.to_string(), "authorization plugin: the policy service is down", "the job names the dependency that failed, so a retry can be decided on it");
 }
@@ -414,7 +424,7 @@ async fn the_session_policy_of_the_submitter_limits_the_job_even_when_the_plugin
     let mut args = start_args();
     args.claims = claims;
 
-    let error = principal.authorize_args_with_plugin(args, Some(&get_request()), Some(std::future::ready(Ok(true)))).await.unwrap_err();
+    let error = principal.authorize_args_with_plugin(args, Some(&get_request()), Some(Box::pin(std::future::ready(Ok(true))))).await.unwrap_err();
     assert!(is_batch_job_authz_error(&error), "the session policy refuses on its own: {error}");
     assert_eq!(error.to_string(), "the batch job submitter is not allowed s3:GetObject on photos/a.jpg", "a plugin cannot grant past what the credential of the submitter carries");
 }

@@ -1,7 +1,7 @@
 use crate::batch_policy_port::IamBatchSlots;
 use crate::prelude::Result;
 use crate::{
-    AuthCtx, AuthTokenError, BatchJobPrincipal, BatchPolicySnapshotHandle, GLOBAL_CONTEXT,
+    AuthCtx, AuthTokenError, BatchJobPrincipal, BatchPolicySnapshotHandle,
     INHERITED_POLICY_TYPE, IamError, PARENT_CLAIM, batch_unavailable, iam_policy_claim_name_sa,
     is_allowed_by_session_policy, is_allowed_by_session_policy_for_service_account, utc_now,
 };
@@ -13,6 +13,11 @@ use crate::batch_authz::constants::BATCH_AUTHZ_MARKER;
 use crate::batch_authz::batch_job_authz_error::BatchJobAuthzError;
 use crate::batch_authz::batch_job::{batch_denied_reason, drop_context_dependent_statements, is_job_condition_key};
 use crate::batch_authz::batch_authz_request::BatchAuthzRequest;
+
+// The answer of the authorization management plugin. The future is boxed at the seam so the decision
+// path has one instantiation, whatever the plugin builds: the plugin is a port, and its answer is what
+// the code below waits for.
+type PluginDecision<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Result<bool>> + Send + 'a>>;
 
 impl BatchJobPrincipal {
 // authCtx is what this principal is evaluated against.
@@ -137,17 +142,16 @@ impl BatchJobPrincipal {
     // the decision. No boolean IAM evaluator re-reads and silently drops policies.
     pub async fn authorize_args(&self, args: policy::Args, request: Option<&BatchAuthzRequest>) -> Result<()> {
         let plugin = self.auth_ctx().iam.authz_plugin();
-        let decision = plugin.as_ref().map(|plugin| plugin.is_allowed(args.clone()));
+        let decision = plugin.as_ref().map(|plugin| Box::pin(plugin.is_allowed(args.clone())) as PluginDecision<'_>);
         self.authorize_args_with_plugin(args, request, decision).await
     }
 
     // The same decision with the call to the authorization plugin handed in as a pending future: it is asked exactly
     // where it is asked today, and its answer is the whole of what the plugin can change about the decision.
-    async fn authorize_args_with_plugin(&self, args: policy::Args, request: Option<&BatchAuthzRequest>, plugin: Option<impl std::future::Future<Output = Result<bool>>>) -> Result<()> {
+    async fn authorize_args_with_plugin(&self, args: policy::Args, request: Option<&BatchAuthzRequest>, plugin: Option<PluginDecision<'_>>) -> Result<()> {
         let denied = BatchJobAuthzError { reason: request.map_or_else(|| format!("the batch job submitter is not allowed {}", args.action), batch_denied_reason) };
-        let ctx = self.ctx.clone().unwrap_or_else(|| GLOBAL_CONTEXT.clone());
         let auth = self.auth_ctx();
-        let snapshot = if plugin.is_none() && !args.is_owner { Some(auth.iam.batch_policies().batch_snapshot(&ctx).await) } else { None };
+        let snapshot = if plugin.is_none() && !args.is_owner { Some(auth.iam.batch_policies().batch_snapshot(&self.ctx).await) } else { None };
         let (mapped, session) = self.local_policies_or_denial(&args, plugin.is_none(), snapshot.as_deref(), &denied).await?;
         let (mapped, session, session_narrowed) = match request {
             Some(request) => drop_context_dependent_statements(mapped, session, &args, request, &denied)?,
