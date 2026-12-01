@@ -2,6 +2,7 @@
 //! policies could depend on), the read lock the engine keeps for the whole evaluation, the stored info with its tags, the
 //! request handed to the engine (the typed request of s3s is serialized back to the XML the engine parses), the SSE
 //! headers, and the evaluation on its own task whose frames reach the client as typed events.
+use crate::ctx::Cx;
 use crate::sure::sure;
 use crate::errors::from_err;
 use crate::frames::FrameDecoder;
@@ -28,6 +29,7 @@ use s3s::dto::{SelectObjectContentEvent, SelectObjectContentEventStream, SelectO
 use s3s::{S3Error, S3ErrorCode, S3Request, S3Response, S3Result};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use tokio::sync::mpsc;
 
@@ -40,7 +42,7 @@ pub(crate) async fn select_object_content(
     req: S3Request<SelectObjectContentInput>,
 ) -> S3Result<S3Response<SelectObjectContentOutput>> {
     let i = &req.input;
-    let reader = Read::open(&req, (&i.bucket, &i.key), true).await?;
+    let reader = Read::open(Cx::of(&req), (&i.bucket, &i.key), req.credentials.is_none()).await?;
     if !reader.cx.head.value(xhttp::RANGE).is_empty() {
         return Err(reader.cx.deny(ERR_UNSUPPORTED_RANGE_HEADER));
     }
@@ -155,17 +157,37 @@ fn object_reader(rd: &Read, ctx: &Ctx, size: i64) -> ObjectReadSeekCloser {
     )
 }
 
+/// An evaluation error can return before the message writer task releases its output.
+pub(crate) async fn evaluate_with_sink(
+    engine: &mut S3Select,
+    sink: Arc<Mutex<s3select::ResponseSink>>,
+) -> anyhow::Result<()> {
+    let result = engine.evaluate(sink.clone()).await;
+    if result.is_err() {
+        // Release the response or restore spool immediately. The next write to the empty fixed buffer stops the writer.
+        *sink.lock() = Box::new(std::io::Cursor::new(Box::<[u8]>::default()));
+    }
+    result
+}
+
 /// Runs the evaluation on its own task: the frames the engine writes become the events of the response, the read lock is
-/// released at the end and the access event goes out.
+/// released at the end and an access event follows a completed result.
 fn evaluate(state: &'static AppState, mut engine: S3Select, held: Held, args: s3lite_services::cmd::EventArgs) -> SelectObjectContentEventStream {
     let (sender, receiver) = mpsc::channel::<Item>(IN_FLIGHT);
     tokio::spawn(async move {
-        let sink: s3select::ResponseSink = Box::new(FrameWriter { tx: sender.clone(), decoder: FrameDecoder::default() });
-        let evaluated = engine.evaluate(Arc::new(Mutex::new(sink))).await;
+        let completed = Arc::new(AtomicBool::new(false));
+        let sink: s3select::ResponseSink = Box::new(FrameWriter {
+            tx: sender.clone(),
+            decoder: FrameDecoder::default(),
+            completed: completed.clone(),
+        });
+        let evaluated = evaluate_with_sink(&mut engine, Arc::new(Mutex::new(sink))).await;
         let _ = engine.close();
         drop(held);
         match evaluated {
-            Ok(()) => send_event_to(state, args),
+            // The engine also returns Ok after writing a terminal error frame.
+            Ok(()) if completed.load(Ordering::Relaxed) => send_event_to(state, args),
+            Ok(()) => {}
             Err(error) => {
                 // A panic of the evaluation: the response started already, so the error travels in the stream.
                 let _ = sender.send(Err(from_err(&Ctx::background(), &error))).await;
@@ -180,13 +202,18 @@ fn evaluate(state: &'static AppState, mut engine: S3Select, held: Held, args: s3
 struct FrameWriter {
     tx: mpsc::Sender<Item>,
     decoder: FrameDecoder,
+    completed: Arc<AtomicBool>,
 }
 
 impl std::io::Write for FrameWriter {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         for event in self.decoder.push(bytes) {
+            let end = matches!(&event, Ok(SelectObjectContentEvent::End(_)));
             let sender = self.tx.clone();
             block_on_sync(async move { sender.send(event).await }).map_err(|_| std::io::Error::other("client is gone"))?;
+            if end {
+                self.completed.store(true, Ordering::Relaxed);
+            }
         }
         Ok(bytes.len())
     }
@@ -204,3 +231,9 @@ impl Stream for Events {
         self.0.poll_recv(cx)
     }
 }
+
+#[cfg(test)]
+mod terminal_event_tests;
+
+#[cfg(test)]
+mod tests;

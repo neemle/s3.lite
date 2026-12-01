@@ -13,6 +13,11 @@ use crate::internal::config::identity::plugin::config::PluginMetrics;
 use crate::internal::config::identity::plugin::config::AuthNErrorResponse;
 use crate::internal::config::identity::plugin::config::AuthNResponse;
 use crate::internal::config::identity::plugin::config::Metrics;
+use crate::internal::config::endpoint::send_request;
+
+#[cfg(test)]
+#[path = "auth_n_plugin_tests.rs"]
+mod tests;
 
 // AuthNPlugin - implements pluggable authentication via webhook.
 pub struct AuthNPlugin {
@@ -60,11 +65,11 @@ impl AuthNPlugin {
     async fn send_timed(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
         let req_start_time = Timestamp::now();
         let t0 = std::time::Instant::now();
-        let resp = match request.send().await {
+        let resp = match send_request(request).await {
             Ok(response) => response,
             Err(error) => {
                 self.service_metrics.accum_request_rtt(req_start_time, 0.0, false);
-                return Err(error.into());
+                return Err(error);
             }
         };
         let req_dur_nanos = t0.elapsed().as_nanos() as i64;
@@ -118,7 +123,7 @@ impl AuthNPlugin {
         }
 
         let response = tokio::select! {
-            result = request.send() => result,
+            result = send_request(request) => result,
             _ = ctx.cancelled() => return false,
         };
         let Ok(response) = response else { return false };

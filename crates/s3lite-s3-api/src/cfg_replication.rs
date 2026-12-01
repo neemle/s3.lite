@@ -10,6 +10,7 @@ use s3lite_services::cmd::{
     ValidateReplicationDestinationOptions,
 };
 use s3lite_services::internal::bucket::replication::{self, Config};
+use s3lite_types::cmd::BucketRemoteTargetNotFound;
 use s3lite_types::reloc::api_errors::{
     ERR_MALFORMED_XML, ERR_REPLICATION_DENY_EDIT_ERROR, ERR_REPLICATION_NEEDS_VERSIONING_ERROR,
 };
@@ -110,15 +111,23 @@ pub(crate) async fn delete_bucket_replication(
         .await
         .map_err(|error| context.fail(&error))?;
     let targets = &context.state.repl.bucket_target_sys;
-    let listed = targets.list_bucket_targets(&context.ctx, &bucket).map_err(|error| context.fail(&error))?;
-    for target in listed.targets.iter() {
-        targets
-            .remove_target(&context.ctx, &bucket, &target.arn)
-            .await
-            .map_err(|error| context.fail(&error))?;
+    let listed = targets.list_targets(&context.ctx, &bucket, "");
+    for target in &listed {
+        // A concurrent deletion can remove a target after we listed it.
+        if let Err(error) = targets.remove_target(&context.ctx, &bucket, &target.arn).await
+            && s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&error).is_none()
+        {
+            return Err(context.fail(&error));
+        }
     }
     sys.delete(&context.ctx, &bucket, BUCKET_TARGETS_FILE)
         .await
         .map_err(|error| context.fail(&error))?;
     Ok(S3Response::new(DeleteBucketReplicationOutput::default()))
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod deletion_tests;

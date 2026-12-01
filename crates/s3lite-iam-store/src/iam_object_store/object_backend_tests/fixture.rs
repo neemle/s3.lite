@@ -31,8 +31,9 @@ pub(crate) struct MemoryObjects {
     sys_dirs: SysDirs,
     records: Mutex<ObjectRecords>,
     locks: Mutex<HashMap<String, Arc<LocalLock>>>,
-    read_failure: Mutex<Option<(String, StorageError)>>,
+    read_failure: Mutex<Option<(String, StorageError, usize)>>,
     delete_failure: Mutex<Option<(String, StorageError)>>,
+    write_failure: Mutex<Option<(String, StorageError)>>,
     walk_failure: Mutex<Option<StorageError>>,
     next_walk_item: Mutex<Option<ItemOrErr<ObjectInfo>>>,
 }
@@ -45,6 +46,7 @@ impl Default for MemoryObjects {
             locks: Mutex::default(),
             read_failure: Mutex::default(),
             delete_failure: Mutex::default(),
+            write_failure: Mutex::default(),
             walk_failure: Mutex::default(),
             next_walk_item: Mutex::default(),
         }
@@ -52,7 +54,7 @@ impl Default for MemoryObjects {
 }
 
 impl MemoryObjects {
-    pub(super) fn insert(&self, name: &str, bytes: Vec<u8>, modified: Timestamp) -> ObjectInfo {
+    pub(crate) fn insert(&self, name: &str, bytes: Vec<u8>, modified: Timestamp) -> ObjectInfo {
         let info = ObjectInfo {
             bucket: self.sys_dirs.meta().to_owned(),
             name: name.to_owned(),
@@ -64,27 +66,37 @@ impl MemoryObjects {
         info
     }
 
-    pub(super) fn record(&self, name: &str) -> Option<Vec<u8>> {
+    pub(crate) fn record(&self, name: &str) -> Option<Vec<u8>> {
         self.records.lock().unwrap().get(name).map(|(_, bytes)| bytes.clone())
     }
 
-    pub(super) fn fail_next_read(&self, name: &str, error: StorageError) {
-        *self.read_failure.lock().unwrap() = Some((name.to_owned(), error));
+    pub(crate) fn fail_next_read(&self, name: &str, error: StorageError) {
+        *self.read_failure.lock().unwrap() = Some((name.to_owned(), error, 0));
     }
 
-    pub(super) fn fail_next_delete(&self, name: &str, error: StorageError) {
+    /// Fails the read of `name` only after `skips` earlier reads of it have succeeded: the
+    /// revision protocol reads a path twice, and a test often needs the second read to fail.
+    pub(crate) fn fail_read_after(&self, name: &str, error: StorageError, skips: usize) {
+        *self.read_failure.lock().unwrap() = Some((name.to_owned(), error, skips));
+    }
+
+    pub(crate) fn fail_next_delete(&self, name: &str, error: StorageError) {
         *self.delete_failure.lock().unwrap() = Some((name.to_owned(), error));
+    }
+
+    pub(crate) fn fail_next_write(&self, name: &str, error: StorageError) {
+        *self.write_failure.lock().unwrap() = Some((name.to_owned(), error));
     }
 
     pub(super) fn fail_next_walk(&self, error: StorageError) {
         *self.walk_failure.lock().unwrap() = Some(error);
     }
 
-    pub(super) fn fail_next_walk_item(&self, error: StorageError) {
+    pub(crate) fn fail_next_walk_item(&self, error: StorageError) {
         self.queue_walk_item(ItemOrErr { item: ObjectInfo::default(), err: Some(error.into()) });
     }
 
-    pub(super) fn queue_walk_item(&self, item: ItemOrErr<ObjectInfo>) {
+    pub(crate) fn queue_walk_item(&self, item: ItemOrErr<ObjectInfo>) {
         *self.next_walk_item.lock().unwrap() = Some(item);
     }
 
@@ -193,8 +205,12 @@ impl ObjectLayer for MemoryObjects {
         }
         {
             let mut failure = self.read_failure.lock().unwrap();
-            if failure.as_ref().is_some_and(|(name, _)| name == object.object) {
-                return Err(failure.take().unwrap().1.into());
+            if failure.as_ref().is_some_and(|(name, _, _)| name == object.object) {
+                let (name, error, skips) = failure.take().unwrap();
+                if skips == 0 {
+                    return Err(error.into());
+                }
+                *failure = Some((name, error, skips - 1));
             }
         }
         let (obj_info, data) = self.document(object.bucket, object.object)?;
@@ -217,6 +233,12 @@ impl ObjectLayer for MemoryObjects {
         assert!(options.max_parity);
         if let Some(error) = ctx.err() {
             return Err(error.into());
+        }
+        {
+            let mut failure = self.write_failure.lock().unwrap();
+            if failure.as_ref().is_some_and(|(name, _)| name == object.object) {
+                return Err(failure.take().unwrap().1.into());
+            }
         }
         let mut bytes = Vec::new();
         let mut reader = data.reader.as_ref().unwrap().as_ref();

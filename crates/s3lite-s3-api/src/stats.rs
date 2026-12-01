@@ -44,3 +44,6 @@ pub(crate) fn finish(state: &AppState, api: &str, stat_bucket: &str, ended: &End
         tele.bucket_http_stats.update_http_stats(stat_bucket, api, Some(&stats));
     }
 }
+
+#[cfg(test)]
+mod tests;

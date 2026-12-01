@@ -54,9 +54,9 @@ fn hold_until_sent(resp: Response, permit: OwnedSemaphorePermit) -> Response {
 /// A frozen service (a maintenance freeze of the admin API) holds the requests until it is unfrozen.
 async fn wait_for_thaw(life: &LifeState) {
     let frozen = life.service_freeze.read().clone();
-    if let Some(value) = frozen
-        && let Some(thaw) = value.downcast_ref::<CancellationToken>()
-    {
+    if let Some(value) = frozen {
+        // LifeState::freeze_services installs only a cancellation token in this slot.
+        let thaw = crate::sure::sure(value.downcast_ref::<CancellationToken>().ok_or("service freeze token"));
         thaw.cancelled().await;
     }
 }

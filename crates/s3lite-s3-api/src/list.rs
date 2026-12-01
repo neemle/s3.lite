@@ -88,3 +88,6 @@ fn output(context: &Cx, query: &Query, info: &ListObjectsV2Info) -> ListObjectsV
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests;

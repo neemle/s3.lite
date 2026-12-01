@@ -9,7 +9,6 @@ use hmac::KeyInit as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use super::envname;
-use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -95,20 +94,13 @@ pub fn register_global_c_as(c_as: &[Vec<u8>]) {
 }
 
 fn fetch_http_constituent_parts(url: &url::Url) -> (String, String, String) {
-    let mut env_url = url.to_string();
-    let mut username = String::new();
-    let mut password = String::new();
-    static HOST_KEYS: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("^(https?://)(.*?):(.*?)@(.*?)$").unwrap());
-    if let Some(parts) = HOST_KEYS.captures(&env_url) {
-        username = parts[2].to_string();
-        password = parts[3].to_string();
-        env_url = format!("{}{}", &parts[1], &parts[4]);
-    }
-    if username.is_empty() && password.is_empty() && !url.username().is_empty() {
-        username = url.username().to_string();
-        password = url.password().unwrap_or("").to_string();
-    }
-    (username, password, env_url)
+    let username = url.username().to_string();
+    let password = url.password().unwrap_or_default().to_string();
+    let mut endpoint = url.clone();
+    // The caller supplies an HTTP(S) URL. Its userinfo is used to sign the token.
+    let _ = endpoint.set_password(None);
+    let _ = endpoint.set_username("");
+    (username, password, endpoint.to_string())
 }
 
 fn b64url(bytes: &[u8]) -> String {
@@ -236,3 +228,6 @@ fn go_atoi(text: &str) -> Result<i64> {
 #[cfg(test)]
 #[path = "env_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "env_url_tests.rs"]
+mod url_tests;

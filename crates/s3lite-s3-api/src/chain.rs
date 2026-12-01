@@ -20,15 +20,6 @@ impl std::io::Read for ArcHashRead {
     }
 }
 
-/// The hash reader as the ETag source of the stream it wraps.
-struct HashTagger(Arc<hash::Reader>);
-
-impl etag::Tagger for HashTagger {
-    fn e_tag(&self) -> etag::ETag {
-        self.0.e_tag()
-    }
-}
-
 /// A shared compressor (`ReadCloser`) as a blocking `std::io::Read`.
 pub(crate) struct CloserRead(pub Arc<dyn io::ReadCloser>);
 
@@ -41,13 +32,13 @@ impl std::io::Read for CloserRead {
 /// One reader of the upload pipeline: a blocking `Read` plus the ETag source of the content it carries.
 pub(crate) struct Chain {
     reader: Box<dyn std::io::Read + Send>,
-    tag: Option<Arc<dyn etag::Tagger + Send + Sync>>,
+    content: Arc<hash::Reader>,
 }
 
 impl Chain {
     /// `wrapped` is the stream, the ETag is the one `content` computes (etag.Wrap).
     pub(crate) fn wrap(wrapped: Box<dyn std::io::Read + Send>, content: Arc<hash::Reader>) -> Chain {
-        Chain { reader: wrapped, tag: Some(Arc::new(HashTagger(content))) }
+        Chain { reader: wrapped, content }
     }
 
     pub(crate) fn boxed(self) -> Box<dyn hash::AnyReader> {
@@ -63,11 +54,11 @@ impl std::io::Read for Chain {
 
 impl hash::AnyReader for Chain {
     fn is_tagger(&self) -> bool {
-        self.tag.is_some()
+        true
     }
 
     fn tagger_e_tag(&self) -> Option<etag::ETag> {
-        self.tag.as_ref().map(|tagger| tagger.e_tag())
+        Some(self.content.e_tag())
     }
 }
 
@@ -101,8 +92,7 @@ impl Drop for CloseGuard {
     }
 }
 
-/// The hash reader over `source`. The digests it is given (the Content-MD5 and the payload hash) were checked with the request,
-/// and the sizes of the stages of a write agree, so it cannot refuse them.
+/// A hash reader for a derived stream whose size and digests are already known to be valid.
 pub(crate) fn hash_reader(ctx: &Ctx, source: Box<dyn hash::AnyReader>, options: hash::Options) -> hash::Reader {
     sure(hash::new_reader(ctx, source, options))
 }

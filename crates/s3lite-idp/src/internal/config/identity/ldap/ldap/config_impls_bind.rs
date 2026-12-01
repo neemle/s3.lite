@@ -8,19 +8,20 @@ use std::time::Duration;
 use crate::internal::auth;
 use crate::s3_client::pkg::set;
 use crate::internal::config::identity::ldap::ldap::user_error::{is_user_dn_missing, is_user_dn_not_found_error, wrap_auth_error};
+use super::directory;
 
 impl Config {
     /// Bind - binds to ldap, searches LDAP and returns the distinguished name of the
     /// user and the list of groups.
     pub fn bind(&self, username: &str, password: &str) -> Result<(xldap::DNSearchResult, Vec<String>)> {
-        let mut connection = self.ldap.open_connection()?;
+        let mut connection = directory::open(&self.ldap)?;
         // defer conn.Close()
 
         // Bind to the lookup user account
-        self.ldap.lookup_bind(&mut connection)?;
+        connection.lookup_bind(&self.ldap)?;
 
         // Lookup user DN
-        let lookup_result = match self.ldap.lookup_username(&mut connection, username) {
+        let lookup_result = match connection.lookup_username(&self.ldap, username) {
             Ok(lookup) => lookup,
             Err(error) => {
                 let err_ret = anyhow!("Unable to find user DN: {}", error);
@@ -38,10 +39,10 @@ impl Config {
         }
 
         // Bind to the lookup user account again to perform group search.
-        self.ldap.lookup_bind(&mut connection)?;
+        connection.lookup_bind(&self.ldap)?;
 
         // User groups lookup.
-        let groups = self.ldap.search_for_user_groups(&mut connection, username, &lookup_result.actual_dn)?;
+        let groups = connection.groups(&self.ldap, username, &lookup_result.actual_dn)?;
 
         Ok((lookup_result, groups))
     }
@@ -100,18 +101,18 @@ impl Config {
     /// GetNonEligibleUserDistNames - find user accounts (DNs) that are no longer
     /// present in the LDAP server or do not meet filter criteria anymore
     pub fn get_non_eligible_user_dist_names(&self, user_dist_names: &[String]) -> Result<Vec<String>> {
-        let mut connection = self.ldap.open_connection()?;
+        let mut connection = directory::open(&self.ldap)?;
         // defer conn.Close()
 
         // Bind to the lookup user account
-        self.ldap.lookup_bind(&mut connection)?;
+        connection.lookup_bind(&self.ldap)?;
 
         // Evaluate the filter again with generic wildcard instead of specific values
         let filter = self.ldap.user_dn_search_filter.replace("%s", "*");
 
         let mut non_existent_users: Vec<String> = vec![];
         for dn in user_dist_names {
-            if is_user_dn_missing(&mut connection, dn, &filter)? {
+            if is_user_dn_missing(&mut *connection, dn, &filter)? {
                 // DN was not found - this means this user account is expired.
                 let ndn = ldap::parse_dn(dn)?;
                 non_existent_users.push(ndn.string());
@@ -123,16 +124,16 @@ impl Config {
     /// LookupGroupMemberships - for each DN finds the set of LDAP groups they are a
     /// member of.
     pub fn lookup_group_memberships(&self, user_dist_names: &[String], user_dn_to_username_map: &HashMap<String, String>) -> Result<HashMap<String, set::StringSet>> {
-        let mut connection = self.ldap.open_connection()?;
+        let mut connection = directory::open(&self.ldap)?;
         // defer conn.Close()
 
         // Bind to the lookup user account
-        self.ldap.lookup_bind(&mut connection)?;
+        connection.lookup_bind(&self.ldap)?;
 
         let mut res: HashMap<String, set::StringSet> = HashMap::with_capacity(user_dist_names.len());
         for user_dist_name in user_dist_names {
             let username = user_dn_to_username_map.get(user_dist_name).cloned().unwrap_or_default();
-            let groups = self.ldap.search_for_user_groups(&mut connection, &username, user_dist_name)?;
+            let groups = connection.groups(&self.ldap, &username, user_dist_name)?;
             res.insert(user_dist_name.clone(), set::create_string_set(groups));
         }
 

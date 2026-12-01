@@ -6,6 +6,9 @@ mod constants;
 mod read;
 mod trust_headers;
 
+#[cfg(test)]
+mod policy_tests;
+
 pub(crate) use read::Read;
 pub(crate) use trust_headers::{access_event, put, sse_headers, trust_replication_of};
 

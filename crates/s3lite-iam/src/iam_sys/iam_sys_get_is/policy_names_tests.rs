@@ -132,6 +132,10 @@ async fn a_request_is_denied_when_the_mapping_of_a_group_cannot_be_read() {
     let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
+    // The store must know the group: in the internal IDP mode a group it does not know grants no
+    // policy, so its mapping is never read (policy_db_get_groups).
+    let groups: &dyn GroupAdministration = &iam;
+    groups.add_users_to_group(&ctx, "auditors", vec!["report-reader".to_owned()]).await.unwrap();
     stored_client(&iam)
         .put(&get_mapped_policy_path("auditors", REG_USER, true), b"{", None)
         .await

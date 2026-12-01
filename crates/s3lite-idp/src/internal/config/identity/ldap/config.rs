@@ -7,6 +7,10 @@ use crate::internal::config;
 use crate::internal::pkg::ldap;
 use crate::internal::admin_types;
 
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;
+
 pub(crate) const DEFAULT_LDAP_EXPIRY: Duration = Duration::from_secs(3600);
 
 pub(crate) const MIN_LDAP_EXPIRY: Duration = Duration::from_secs(15 * 60);

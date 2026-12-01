@@ -22,6 +22,12 @@ mod metacache_next_block_fn;
 mod block_pipeline;
 mod metacache_block;
 
+#[cfg(test)]
+#[path = "stream_failure_tests.rs"]
+mod stream_failure_tests;
+#[cfg(test)]
+pub(crate) use read_filter::free_version_tests::expired_remote_object;
+
 pub use constants::METACACHE_STREAM_VERSION;
 pub use metacache_stream_functions::{new_metacache_block_writer, new_metacache_reader, new_metacache_writer};
 pub(crate) use s2_stream_writer::S2StreamWriter;

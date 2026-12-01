@@ -1,30 +1,31 @@
-//! The body bytes of the bucket configuration requests that carry a digest (PutBucketLifecycleConfiguration,
-//! PutBucketCors). s3s parses the XML into a DTO and drops the bytes; the digest is a statement about the bytes, so the
-//! front reads a small, plain body first, parks it in the request extensions and replays it to s3s untouched.
+//! The original XML of requests whose handlers require a digest. The front captures plain bodies for these
+//! operations and replays them to s3s, which consumes the bytes when it parses the DTO.
 use crate::cfg_digest::RawBody;
 use crate::post_fields::ReplayBody;
 use bytes::{Bytes, BytesMut};
 use futures::StreamExt;
 use http_body_util::{BodyExt, StreamBody};
 use axum::body::Body;
-use hyper::body::Frame;
 
-/// A larger body is not captured (s3s refuses documents beyond its own limit anyway).
+/// The existing capture limit for the bucket configuration endpoints.
 const LIMIT: u64 = 2 << 20;
 
-/// A PUT of `?lifecycle` or `?cors` to a bucket with a plain body of a known, bounded size.
+/// An XML operation with a plain body of a known, bounded size.
 pub(crate) fn wants<B>(req: &hyper::Request<B>) -> bool {
-    let sub = req
+    let limit = req
         .uri()
         .query()
         .unwrap_or("")
         .split('&')
-        .map(|pair| pair.split('=').next().unwrap_or(""));
-    let config = sub.into_iter().any(|k| k == "lifecycle" || k == "cors");
-    config
-        && req.method() == http::Method::PUT
+        .filter_map(|pair| s3lite_urlkit::query_unescape(pair.split_once('=').map_or(pair, |(key, _)| key)).ok())
+        .find_map(|key| match (req.method(), key.as_str()) {
+            (&http::Method::PUT, "lifecycle" | "cors") => Some(LIMIT),
+            (&http::Method::PUT, "legal-hold" | "retention") => Some(crate::s3conf::XML_MAX_BODY_SIZE as u64),
+            (&http::Method::POST, "delete") => Some(crate::delete_multi::MAX_BODY as u64),
+            _ => None,
+        });
+    limit.is_some_and(|limit| length(req.headers()).is_some_and(|length| length <= limit))
         && plain(req.headers())
-        && length(req.headers()).is_some_and(|n| n <= LIMIT)
 }
 
 fn length(headers: &http::HeaderMap) -> Option<u64> {
@@ -49,26 +50,27 @@ pub(crate) async fn capture(req: hyper::Request<Body>) -> hyper::Request<ReplayB
     let (mut parts, mut body) = req.into_parts();
     let want = length(&parts.headers).unwrap_or(0);
     let (mut frames, mut bytes) = (Vec::new(), BytesMut::new());
-    let mut complete = true;
     while (bytes.len() as u64) < want {
         match body.frame().await {
             Some(Ok(frame)) => {
                 frame.data_ref().into_iter().for_each(|data| bytes.extend_from_slice(data));
-                frames.push(frame);
+                frames.push(Ok(frame));
             }
-            _ => {
-                complete = false; // an error s3s meets again when it reads the replayed body
+            Some(Err(error)) => {
+                frames.push(Err(error));
                 break;
             }
+            None => break,
         }
     }
-    if complete && bytes.len() as u64 == want {
+    if bytes.len() as u64 == want {
         parts.extensions.insert(RawBody(Bytes::from(bytes)));
     }
-    let replay =
-        futures::stream::iter(frames.into_iter().map(Ok::<Frame<Bytes>, axum::Error>))
-            .chain(futures::stream::unfold(body, |mut body| async move {
-                body.frame().await.map(|f| (f, body))
-            }));
+    let replay = futures::stream::iter(frames).chain(futures::stream::unfold(body, |mut body| async move {
+        body.frame().await.map(|frame| (frame, body))
+    }));
     hyper::Request::from_parts(parts, StreamBody::new(replay).boxed_unsync())
 }
+
+#[cfg(test)]
+mod tests;

@@ -71,5 +71,7 @@ mod ldap_policy_tests;
 #[cfg(test)]
 mod object_boot_tests;
 #[cfg(test)]
+mod uninitialized_store_tests;
+#[cfg(test)]
 #[path = "tests/object_layer.rs"]
 mod test_objects;

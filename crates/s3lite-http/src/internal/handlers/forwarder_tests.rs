@@ -49,7 +49,7 @@ fn pass_host_preserves_the_original_host_and_existing_forwarding_values() {
 #[test]
 fn forwarded_for_from_an_untrusted_peer_is_currently_retained_pending_dos_183() {
     let (trust, _error) = SourceTrust::lookup("none");
-    let rewriter = HeaderRewriter { trust: Arc::new(trust) };
+    let rewriter = HeaderRewriter { trust: Arc::new(trust), transport: None };
     let mut request = forwarded_request();
     request.headers_mut().insert("x-forwarded-for", http::HeaderValue::from_static("192.0.2.8"));
     rewriter.rewrite(&mut request);

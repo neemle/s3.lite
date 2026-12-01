@@ -235,9 +235,10 @@ pub(crate) fn precondition(head: &ReqHead, oi: &ObjectInfo) -> Option<S3Error> {
     }
     let headers = &head.headers;
     let since = |name: &str| amztime::parse_header(&xhttp::hdr::get(headers, name)).ok();
+    let if_match = xhttp::hdr::get(headers, xhttp::AMZ_COPY_SOURCE_IF_MATCH);
     let failed = since(xhttp::AMZ_COPY_SOURCE_IF_MODIFIED_SINCE).is_some_and(|time| !modified_since(&oi.mod_time, time))
-        || since(xhttp::AMZ_COPY_SOURCE_IF_UNMODIFIED_SINCE).is_some_and(|time| modified_since(&oi.mod_time, time))
-        || etag_refused(&oi.e_tag, &xhttp::hdr::get(headers, xhttp::AMZ_COPY_SOURCE_IF_MATCH), &xhttp::hdr::get(headers, xhttp::AMZ_COPY_SOURCE_IF_NONE_MATCH));
+        || (if_match.is_empty() && since(xhttp::AMZ_COPY_SOURCE_IF_UNMODIFIED_SINCE).is_some_and(|time| modified_since(&oi.mod_time, time)))
+        || etag_refused(&oi.e_tag, &if_match, &xhttp::hdr::get(headers, xhttp::AMZ_COPY_SOURCE_IF_NONE_MATCH));
     failed.then(|| precondition_failed(oi))
 }
 
@@ -250,3 +251,6 @@ fn etag_refused(etag: &str, if_match: &str, if_none_match: &str) -> bool {
     let equal = |right: &str| right.trim() == "*" || canonicalize_e_tag(etag) == canonicalize_e_tag(right);
     (!if_match.is_empty() && !equal(if_match)) || (!if_none_match.is_empty() && equal(if_none_match))
 }
+
+#[cfg(test)]
+mod tests;

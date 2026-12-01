@@ -114,5 +114,4 @@ pub(crate) async fn delete_bucket_encryption(
 }
 
 #[cfg(test)]
-#[path = "cfg_encryption_tests.rs"]
 mod tests;

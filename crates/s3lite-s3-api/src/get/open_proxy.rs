@@ -34,9 +34,12 @@ use crate::get::gate::Gate;
 use crate::get::closing::Closing;
 use crate::get::pipe_stream::PipeStream;
 
+#[cfg(test)]
+mod authorization_tests;
+
 pub(crate) async fn get_object(request: S3Request<GetObjectInput>) -> S3Result<S3Response<GetObjectOutput>> {
     let i = &request.input;
-    let mut rd = Read::begin(&request, &i.bucket, &i.key).await?;
+    let mut rd = Read::begin(Cx::of(&request), (&i.bucket, &i.key), request.credentials.is_none()).await?;
     let gate = Arc::new(Gate::default());
     rd.opts.check_precond_fn = Some(precondition_fn(&rd, gate.clone()));
     rd.opts.fast_get_obj_info = true;
@@ -109,18 +112,11 @@ async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, ProxyResult) {
     let rs = rd.rs.as_ref();
     let request = ProxyRequest { ctx: &context.ctx, bucket: &rd.bucket, object: &rd.key, options: &rd.opts, targets: &targets };
     let (reader, proxy, failure) = proxy_get_to_replication_target(state.host_ports(), &state.repl, &request, rs, context.head.headers.clone()).await;
-    let failed = failure.is_some();
     if let Some(failure) = failure {
         stats.inc_proxy(&rd.bucket, GET_OBJECT_API, true);
         log_proxy_failure(rd, failure);
     }
-    if !failed && proxy.proxy {
-        return (reader, proxy);
-    }
-    reader.into_iter().for_each(|mut unserved| {
-        let _ = unserved.close();
-    });
-    (None, proxy)
+    (reader, proxy)
 }
 
 fn log_proxy_failure(reader: &Read, failure: Error) {
@@ -145,14 +141,14 @@ async fn refuse(reader: &Read, gate: &Gate, failed: (&Error, Option<&ObjectInfo>
         return denied;
     }
     if let Some(proxy_err) = &proxy.err {
-        return reader.cx.fail(proxy_err);
+        return reader.proxy_error(proxy_err);
     }
     reader.marker_error(err, info, HeaderMap::new(), false).await
 }
 
 /// The success path: expiry on read, headers of the object, the streamed body and the access event.
 async fn respond(mut rd: Read, gate: &Gate, gr: GetObjectReader, proxied: bool) -> S3Result<S3Response<GetObjectOutput>> {
-    let mut reader = Closing(Some(gr));
+    let reader = Closing::new(gr);
     let stored = reader.info();
     admit(&rd, gate, &stored, proxied).await?;
     let mut object_info = stored;
@@ -165,17 +161,13 @@ async fn respond(mut rd: Read, gate: &Gate, gr: GetObjectReader, proxied: bool) 
         sink.status = Some(::http::StatusCode::PARTIAL_CONTENT);
     }
     let args = rd.event_args(event::OBJECT_ACCESSED_GET, &object_info, &mut sink.headers).await;
-    let body = match reader.take() {
-        Some(gr) => Some(open_body(&rd.cx, pump(rd.cx.state, gr, args)).await?),
-        None => None,
-    };
+    let body = open_body(&rd.cx, pump(rd.cx.state, reader.into_reader(), args)).await?;
     Ok(reply(body, sink))
 }
 
-/// The checks of an opened object: authorization with its tags when the precondition callback did not see them, the
-/// expiry rule and the replication heal queue (both only for the local copy).
+/// Authorize the served object's own tags when it came from a replica or the local reader skipped the precondition.
 async fn admit(reader: &Read, gate: &Gate, stored: &ObjectInfo, proxied: bool) -> S3Result<()> {
-    if gate.tags().is_none() {
+    if proxied || gate.tags().is_none() {
         reader.authorize_existing(&stored.user_tags).await?;
     }
     if !proxied {
@@ -195,9 +187,9 @@ async fn encryption_headers(reader: &Read, w: &mut HeaderMap, oi: &mut ObjectInf
 }
 
 /// The reply: the body and the headers the helpers collected (they carry the length and the range).
-fn reply(body: Option<StreamingBlob>, sink: Sink) -> S3Response<GetObjectOutput> {
+fn reply(body: StreamingBlob, sink: Sink) -> S3Response<GetObjectOutput> {
     let out = GetObjectOutput {
-        body,
+        body: Some(body),
         content_length: sink.get("Content-Length").parse().ok(),
         content_range: non_empty(&sink.get("Content-Range")),
         ..Default::default()

@@ -17,3 +17,6 @@ pub(crate) fn etag(text: &str) -> Option<ETag> {
 pub(crate) fn non_empty(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
+
+#[cfg(test)]
+mod tests;

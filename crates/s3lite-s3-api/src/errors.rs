@@ -79,3 +79,6 @@ fn from_stream(code: S3ErrorCode, text: String) -> S3Error {
     code.status_code().into_iter().for_each(|status| error.set_status_code(status));
     error
 }
+
+#[cfg(test)]
+mod tests;

@@ -3,6 +3,7 @@ use crate::errors::from_code;
 use crate::put::object_info_fn;
 use crate::put_pre::{Mode, Verdict, install};
 use crate::put_reply::{announce, put_headers, replicate, stamp_request_id};
+use crate::read::sse_headers;
 use crate::reply::Sink;
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
@@ -13,7 +14,8 @@ use s3lite_services::cmd::{
     is_trusted_replication, new_obj_sweeper,
 };
 use s3lite_services::internal::bucket::replication;
-use s3lite_services::internal::event;
+use s3lite_services::internal::crypto::Type as _;
+use s3lite_services::internal::{crypto, event};
 use s3lite_types::cmd::{CompletePart, ObjectInfo};
 use s3s::dto::{
     CompleteMultipartUploadInput, CompleteMultipartUploadOutput,
@@ -21,6 +23,9 @@ use s3s::dto::{
 use s3s::{S3Request, S3Result};
 use crate::multipart::create_complete::{fill_checksums, multipart_etag, parts_of, refuse_lock_headers, sweeper, versioning};
 use crate::multipart::finished::Finished;
+
+#[cfg(test)]
+mod encryption_tests;
 
 pub(super) struct Complete {
     pub(super) w: Write,
@@ -72,10 +77,13 @@ pub(super) async fn prepare(request: &S3Request<CompleteMultipartUploadInput>) -
             return Err(refused);
         }
         let object_info = done.map_err(|error| self.w.fail(&error))?;
-        self.opts.encrypt_fn = object_info.metadata_encrypt_fn(self.w.state.host_ports(), &self.w.head.headers).await.map_err(|error| self.w.fail(&error))?;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
         put_headers(&mut sink, &object_info, &self.w).await;
+        let metadata = &object_info.user_defined;
+        if crypto::S3.is_encrypted(metadata) || crypto::S3KMS.is_encrypted(metadata) {
+            sse_headers(&mut sink.headers, &self.w.head.headers, &object_info);
+        }
         replicate(&self.w, &object_info, object_info.get_must_replicate_options(replication::OBJECT_REPLICATION_TYPE, &self.opts)).await;
         self.count_replica(&object_info);
         let out = self.output(&object_info).await;

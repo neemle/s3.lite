@@ -2,6 +2,9 @@
 #![warn(unused_must_use)]
 use std::collections::VecDeque;
 
+#[cfg(test)]
+mod tests;
+
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
 // This file is part of the s3.lite object storage server
@@ -85,7 +88,7 @@ impl BytePoolCap {
         let mut chunks = self.chunks.lock();
         if chunks.len() < self.c_cap {
             // buffer went back into pool
-            bytes.truncate(self.w);
+            bytes.resize(self.w, 0);
             chunks.push_back(bytes);
         } else {
             // buffer didn't go back into pool, just discard

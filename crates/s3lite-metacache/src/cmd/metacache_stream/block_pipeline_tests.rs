@@ -1,7 +1,7 @@
 use super::*;
+use crate::cmd::listing_fixtures_tests::{directory as dir, object as live};
 use crate::cmd::metacache_set::get_metacache_block_info;
 use crate::cmd::metacache_stream::{ReadFilter, new_metacache_block_writer, new_metacache_reader};
-use crate::it_tests::common::{dir, live};
 use s3lite_types::cmd::FileInfo;
 use std::io::Cursor;
 use std::sync::Mutex;
@@ -63,4 +63,48 @@ async fn a_listing_without_a_cut_keeps_the_existing_header_bytes() {
         header["x-s3lite-internal--metacache-part-0"].as_bytes(),
         br#"{"f":"archive/","l":"year/2025/report.csv","eos":true}"#,
     );
+}
+
+#[test]
+fn block_bounds_report_when_the_requested_prefix_starts_or_ends_outside_the_block() {
+    let block = MetacacheBlock { first: "books/03".into(), last: "books/06".into(), ..Default::default() };
+    assert!(!block.past_prefix("") && !block.ended_prefix(""));
+    assert!(!block.past_prefix("books/") && !block.ended_prefix("books/"));
+    assert!(block.past_prefix("audio/") && block.ended_prefix("audio/"));
+    assert!(!block.past_prefix("cards/") && !block.ended_prefix("cards/"));
+    assert!(!block.past_prefix("books/05") && block.ended_prefix("books/05"));
+}
+
+#[tokio::test]
+async fn storing_blocks_keeps_the_first_failure_through_the_end_of_the_walk() {
+    let (send, recv) = tokio::sync::mpsc::channel(3);
+    let mut writer = new_metacache_block_writer(recv, Box::new(|block| {
+        let first = block.n == 0;
+        Box::pin(async move {
+            if first { Err(anyhow::anyhow!("first block upload failed")) } else { Ok(()) }
+        })
+    }));
+    assert_eq!(writer.block_entries, 3);
+    for name in ["one/", "two/", "three/", "zz/"] {
+        send.send(dir(name)).await.ok().unwrap();
+    }
+    drop(send);
+    assert_eq!(writer.close().await.unwrap_err().to_string(), "first block upload failed");
+    writer.close().await.unwrap();
+
+    let (send, recv) = tokio::sync::mpsc::channel(4);
+    let completed = Arc::new(Mutex::new(Vec::new()));
+    let observed = completed.clone();
+    let mut writer = new_metacache_block_writer(recv, Box::new(move |block| {
+        observed.lock().unwrap().push((block.first.clone(), block.last.clone(), block.eos));
+        Box::pin(std::future::ready(Ok(())))
+    }));
+    send.send(MetaCacheEntry::default()).await.ok().unwrap();
+    send.send(dir("accepted/")).await.ok().unwrap();
+    let unresolved = MetaCacheEntry { name: "unresolved".into(), listing_set: Some(Arc::new(())), ..Default::default() };
+    send.send(unresolved).await.ok().unwrap();
+    send.send(dir("will-not-be-written/")).await.ok().unwrap();
+    drop(send);
+    assert!(writer.close().await.unwrap_err().to_string().contains("unresolved listing entry"));
+    assert_eq!(*completed.lock().unwrap(), [("accepted/".into(), "accepted/".into(), true)]);
 }

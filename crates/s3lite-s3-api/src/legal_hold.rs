@@ -1,6 +1,6 @@
 //! PutObjectLegalHold and GetObjectLegalHold like the old handlers (the shared steps are in `retention`).
+use crate::cfg_digest;
 use crate::ctx::Cx;
-use crate::delete_multi::require_checksum;
 use crate::delete_scope::Scope;
 use crate::errors::from_api;
 use crate::retention::{require_bucket, require_lock, stamp};
@@ -23,7 +23,7 @@ pub(crate) async fn put_object_legal_hold(request: S3Request<PutObjectLegalHoldI
     let i = &request.input;
     let context = Cx::of(&request);
     require_bucket(&context, &i.bucket).await?;
-    require_checksum(&context)?;
+    cfg_digest::require(&context, &request)?;
     require_lock(&context, &i.bucket).await?;
     let hold = parse(i.legal_hold.as_ref())?;
     let target = Target::open(context, &i.bucket, &i.key).await?;

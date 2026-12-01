@@ -72,7 +72,7 @@ impl Job {
 
     async fn metadata_and_tags(&mut self, stored: &ObjectInfo) -> S3Result<()> {
         let local_stamp = if self.same { stored_stamp(&self.info) } else { String::new() };
-        self.info.user_defined = destination_metadata(&self.w, &self.info.user_defined)?;
+        self.info.user_defined = destination_metadata(&self.w, &self.info.user_defined);
         let tags = destination_tags(&self.w, &self.info.user_tags)?;
         let stored_stamp = stored_stamp(stored);
         let state = TagState {

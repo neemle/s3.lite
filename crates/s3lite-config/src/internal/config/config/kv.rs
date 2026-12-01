@@ -2,8 +2,12 @@ use serde::{Deserialize, Serialize};
 use crate::consts;
 use crate::internal::config::config::constants_default::{KV_DOUBLE_QUOTE, KV_SEPARATOR};
 
+#[cfg(test)]
+#[path = "kv_tests.rs"]
+mod tests;
+
 /// KV - is a shorthand of each key value.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct KV {
     #[serde(rename = "key", default)]
     pub key: String,
@@ -12,6 +16,17 @@ pub struct KV {
 
     #[serde(skip)]
     pub hidden_if_empty: bool,
+}
+
+impl std::fmt::Debug for KV {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let value = if self.key == "lookup_bind_password" { "*redacted*" } else { &self.value };
+        f.debug_struct("KV")
+            .field("key", &self.key)
+            .field("value", &value)
+            .field("hidden_if_empty", &self.hidden_if_empty)
+            .finish()
+    }
 }
 
 impl KV {

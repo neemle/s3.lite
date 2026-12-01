@@ -5,8 +5,8 @@ use crate::ctx::Cx;
 use crate::errors::from_code;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{ListUploadsArgs, PartsPage, UploadRef};
-use s3lite_services::cmd::{decrypt_object_meta_with, GLOBAL_SRV_DEFAULT_OWNER_ID, MAX_UPLOADS_LIST, s3_encode_name, try_decrypt_e_tag};
-use s3lite_services::internal::crypto;
+use s3lite_services::cmd::{decrypt_object_meta_with, GLOBAL_SRV_DEFAULT_OWNER_ID, GLOBAL_SRV_DEFAULT_STORAGE_CLASS, MAX_UPLOADS_LIST, s3_encode_name, try_decrypt_e_tag};
+use s3lite_services::internal::{crypto, http as xhttp};
 use s3lite_types::reloc::api_shapes::MAX_PARTS_LIST;
 use s3lite_types::cmd::{ListMultipartsInfo, ListPartsInfo, MultipartInfo, PartInfo};
 use s3lite_types::reloc::api_errors::{ERR_INVALID_MAX_PARTS, ERR_INVALID_MAX_UPLOADS, ERR_INVALID_PART_NUMBER_MARKER};
@@ -69,11 +69,14 @@ fn initiator() -> Initiator {
 }
 
 fn parts_output(info: &ListPartsInfo) -> ListPartsOutput {
+    let storage_class = non_empty(&info.storage_class)
+        .or_else(|| info.user_defined.get(xhttp::AMZ_STORAGE_CLASS).and_then(|class| non_empty(class)))
+        .unwrap_or_else(|| GLOBAL_SRV_DEFAULT_STORAGE_CLASS.to_owned());
     ListPartsOutput {
         bucket: Some(info.bucket.clone()),
         key: Some(info.object.clone()),
         upload_id: Some(info.upload_id.clone()),
-        storage_class: Some(s3lite_services::cmd::GLOBAL_SRV_DEFAULT_STORAGE_CLASS.to_string().into()),
+        storage_class: Some(storage_class.into()),
         initiator: Some(initiator()),
         owner: Some(owner()),
         max_parts: Some(info.max_parts),
@@ -162,3 +165,6 @@ fn upload_of(upload: &MultipartInfo, enc: &dyn Fn(&str) -> String) -> MultipartU
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests;
