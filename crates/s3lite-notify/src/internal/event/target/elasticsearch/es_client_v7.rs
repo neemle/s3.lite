@@ -10,6 +10,10 @@ use crate::internal::event::target::elasticsearch::es_document::es_block;
 use crate::internal::event::target::elasticsearch::ElasticsearchArgs;
 use reqwest::{Method, StatusCode};
 
+#[cfg(test)]
+#[path = "es_delete_tests.rs"]
+mod delete_tests;
+
 // ES Client definitions and methods
 
 #[cfg(feature = "elasticsearch")]
@@ -96,8 +100,12 @@ pub(crate) fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) 
 }
 
 fn remove_document(path: &str, mut status: impl FnMut(Method, &str) -> Result<StatusCode>) -> Result<()> {
-    if status(Method::HEAD, path)?.as_u16() >= 400 {
+    let check = status(Method::HEAD, path)?;
+    if check == StatusCode::NOT_FOUND {
         return Ok(());
+    }
+    if check.as_u16() >= 400 {
+        return Err(anyhow!("Unable to check Elasticsearch document before deletion ({check})"));
     }
     let response = status(Method::DELETE, path)?;
     if response.as_u16() >= 400 {
