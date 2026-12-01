@@ -150,3 +150,7 @@ pub(super) fn validate_amqp_url_without_client(raw: &str) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(all(test, feature = "amqp"))]
+#[path = "amqp_endpoint_tests.rs"]
+mod endpoint_tests;

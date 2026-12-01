@@ -15,6 +15,10 @@ mod tls_tests;
 #[path = "nats_seed_tests.rs"]
 mod seed_tests;
 
+#[cfg(all(test, feature = "nats"))]
+#[path = "nats_pair_tests.rs"]
+mod pair_tests;
+
 // NATSArgs - NATS target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NATSArgs {
@@ -103,8 +107,8 @@ impl NATSArgs {
         insecure_tls: impl FnOnce(&Self, async_nats::ConnectOptions) -> Result<async_nats::ConnectOptions>,
     ) -> Result<async_nats::ConnectOptions> {
         let mut conn_opts = self.base_connect_options();
-        if self.username != "" && self.password != "" {
-            conn_opts = conn_opts.user_and_password(self.username.clone(), self.password.clone());
+        if let Some((username, password)) = self.event_login() {
+            conn_opts = conn_opts.user_and_password(username, password);
         }
         if self.user_credentials != "" {
             conn_opts = nats_block(conn_opts.credentials_file(&self.user_credentials))?;
@@ -132,6 +136,11 @@ impl NATSArgs {
             conn_opts = conn_opts.add_client_certificate(std::path::PathBuf::from(&self.client_cert), std::path::PathBuf::from(&self.client_key));
         }
         Ok(conn_opts)
+    }
+
+    // The login of the event connection: only a complete pair is used, half a pair is left out of the CONNECT frame.
+    fn event_login(&self) -> Option<(String, String)> {
+        (self.username != "" && self.password != "").then(|| (self.username.clone(), self.password.clone()))
     }
 
     #[cfg(feature = "nats")]

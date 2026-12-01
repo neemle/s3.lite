@@ -235,3 +235,7 @@ impl store::Target for MySQLTarget {
         MySQLTarget::send_from_store(self, key)
     }
 }
+
+#[cfg(all(test, feature = "mysql"))]
+#[path = "mysql_pool_tests.rs"]
+mod pool_tests;

@@ -144,3 +144,7 @@ fn remove_document(path: &str, mut status: impl FnMut(Method, &str) -> Result<St
     }
     Ok(())
 }
+
+#[cfg(all(test, feature = "elasticsearch"))]
+#[path = "es_http_tests.rs"]
+mod http_tests;

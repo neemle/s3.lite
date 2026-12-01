@@ -98,3 +98,7 @@ impl_event_target!(target::WebhookTarget);
 
 #[cfg(feature = "kafka")]
 impl_event_target!(target::KafkaTarget);
+
+#[cfg(test)]
+#[path = "event_target_tests.rs"]
+mod event_target_tests;

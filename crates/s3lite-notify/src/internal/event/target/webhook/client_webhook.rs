@@ -133,3 +133,7 @@ fn connect_to_first(addresses: impl IntoIterator<Item = SocketAddr>, connect: &C
     }
     outcome
 }
+
+#[cfg(all(test))]
+#[path = "webhook_post_tests.rs"]
+mod post_tests;

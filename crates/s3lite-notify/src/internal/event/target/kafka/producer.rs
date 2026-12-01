@@ -27,3 +27,7 @@ pub(super) fn connect_producer(config: &KafkaConfig) -> std::result::Result<Conn
         .map(|producer| Arc::new(producer) as Connection)
         .map_err(|error| ConnectFailure { offline: error.is_connection(), error: Error::from(error) })
 }
+
+#[cfg(all(test, feature = "kafka"))]
+#[path = "producer_connect_tests.rs"]
+mod connect_tests;

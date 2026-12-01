@@ -1,4 +1,4 @@
-use super::{RedisArgs, connect_redis, dial_redis_with, new_redis_target};
+use super::{RedisArgs, connect_redis, dial_redis, dial_redis_with, new_redis_target};
 use super::super::test_transport::{Exchange, Script};
 use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use crate::pkg::net::parse_host;
@@ -89,4 +89,13 @@ fn a_refused_redis_dial_reports_the_connection_failure_before_any_authentication
     let error = connect_redis("127.0.0.1:1").err().unwrap();
 
     assert!(error.is::<::redis::RedisError>(), "expected a redis connection error, got {error}");
+}
+
+#[test]
+fn redis_dial_reports_a_server_that_refuses_the_configured_address() {
+    let args = RedisArgs { addr: parse_host("127.0.0.1:1").unwrap(), ..settings() };
+
+    let failure = dial_redis(&args).err().unwrap();
+
+    assert!(crate::pkg::net::is_conn_refused_err(&failure), "unexpected dial failure: {failure}");
 }

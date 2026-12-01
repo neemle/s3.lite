@@ -103,7 +103,8 @@ fn redis_can_initialize_an_unused_key_and_deliver_a_namespace_event() {
     let mut target = target("namespace");
     let pool = &mut Arc::get_mut(&mut target).unwrap().pool;
     let broker = script.clone();
-    Arc::get_mut(pool).unwrap().dial = Box::new(move || Ok(broker.connect()));
+    let scripted = broker.clone();
+    Arc::get_mut(pool).unwrap().dial = Box::new(move || Ok(scripted.connect()));
 
     target.save(record).unwrap();
     assert!(target.is_active().unwrap());
@@ -175,4 +176,20 @@ fn redis_logs_a_conflicting_existing_key_and_returns_it_as_an_initialization_err
     assert_eq!(target.is_active().unwrap_err().to_string(), message);
     assert_eq!(*log.lock().unwrap(), [("archive:redis".into(), message.into())]);
     script.assert_finished();
+}
+
+
+#[test]
+fn a_redis_server_that_refuses_the_first_ping_keeps_the_target_offline() {
+    let mut target = target("");
+    let refused = ::redis::RedisError::from(io::Error::from(io::ErrorKind::ConnectionRefused));
+    let broker = Script::expect([Exchange::rejects(&["PING"], refused)]);
+    let pool = &mut Arc::get_mut(&mut target).unwrap().pool;
+    let scripted = broker.clone();
+    Arc::get_mut(pool).unwrap().dial = Box::new(move || Ok(scripted.connect()));
+
+    let failure = target.init().unwrap_err();
+
+    assert_eq!(failure.downcast_ref(), Some(&store::StoreError::NotConnected));
+    broker.assert_finished();
 }

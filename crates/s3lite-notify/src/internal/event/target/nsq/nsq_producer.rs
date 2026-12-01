@@ -94,3 +94,7 @@ impl<S: Read + Write> NSQProducer<S> {
         *slot = None;
     }
 }
+
+#[cfg(all(test, feature = "nsq"))]
+#[path = "nsq_socket_tests.rs"]
+mod socket_tests;

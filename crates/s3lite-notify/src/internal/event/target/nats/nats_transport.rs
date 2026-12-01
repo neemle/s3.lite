@@ -54,3 +54,7 @@ impl NatsStream for NatsJetStream {
         nats_block(self.publish(subject, data)).map(IntoFuture::into_future)
     }
 }
+
+#[cfg(all(test, feature = "nats"))]
+#[path = "nats_dial_tests.rs"]
+mod dial_tests;
