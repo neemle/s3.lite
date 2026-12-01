@@ -1,6 +1,5 @@
-use s3lite_ctx::Ctx;
 use crate::internal::event::target::format::log_message;
-use crate::internal::event::target::outcome::{deliver_stored, is_offline_error, not_connected_if_refused};
+use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_refused};
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
@@ -20,6 +19,10 @@ mod tests;
 #[cfg(all(test, feature = "amqp"))]
 #[path = "amqp_session_tests.rs"]
 mod session_tests;
+
+#[cfg(all(test, feature = "amqp"))]
+#[path = "amqp_bootstrap_tests.rs"]
+mod bootstrap_tests;
 
 // AMQPTarget - AMQP target
 #[cfg(feature = "amqp")]
@@ -197,11 +200,8 @@ pub fn init(&self) -> Result<()> {
 
 pub(crate) fn init_amqp(&self) -> Result<()> {
         (self.dial)(&self.args.url)
-            .inspect_err(|error| {
-                if is_offline_error(error) {
-                    (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[]);
-                }
-            })
+            .inspect_err(|error| log_unless_offline(&self.logger_once, &self.id, error))
+            .map_err(not_connected_if_refused)
             .map(|connection| *self.conn.lock().unwrap() = Some(connection))
     }
 }
