@@ -22,3 +22,5 @@ pub use stream_error::StreamError;
 
 #[cfg(test)]
 mod stream_end_tests;
+#[cfg(test)]
+mod queue_and_loop_end_tests;
