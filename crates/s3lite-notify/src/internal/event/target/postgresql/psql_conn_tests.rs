@@ -40,3 +40,24 @@ fn postgres_keeps_an_explicit_connection_string_and_validates_table_names() {
     let error = validate_psql_table_name("Object Journal").unwrap_err();
     assert_eq!(error.to_string(), "invalid PostgreSQL table");
 }
+
+#[test]
+fn postgres_split_fields_require_a_port_the_driver_can_parse() {
+    let mut args = PostgreSQLArgs {
+        enable: true,
+        host: parse_host("postgres.example").unwrap(),
+        database: "events".into(),
+        table: "events".into(),
+        ..Default::default()
+    };
+
+    for port in ["-1", "65536"] {
+        args.port = port.into();
+        assert_eq!(args.ensure_valid().unwrap_err().to_string(), "invalid port", "{port}");
+    }
+
+    args.port = "5432".into();
+    args.ensure_valid().unwrap();
+    let driver: tokio_postgres::Config = psql_conn_string(&args).parse().unwrap();
+    assert_eq!(driver.get_ports(), &[5432]);
+}
