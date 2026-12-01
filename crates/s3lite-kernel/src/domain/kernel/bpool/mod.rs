@@ -5,3 +5,6 @@ mod bpool;
 pub use bpool::*;
 mod pool;
 pub use pool::*;
+
+#[cfg(test)]
+mod tests;

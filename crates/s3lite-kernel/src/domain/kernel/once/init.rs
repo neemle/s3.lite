@@ -64,3 +64,7 @@ impl Init {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "init_tests.rs"]
+mod tests;

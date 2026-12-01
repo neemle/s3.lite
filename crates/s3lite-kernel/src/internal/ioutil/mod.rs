@@ -16,4 +16,8 @@ pub use read_file_noatime_supported::*;
 mod wait_pipe;
 pub use wait_pipe::*;
 #[cfg(test)]
+mod copy_tests;
+#[cfg(test)]
+mod file_tests;
+#[cfg(test)]
 mod tests;

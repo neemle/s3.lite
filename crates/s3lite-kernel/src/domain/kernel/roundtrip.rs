@@ -10,6 +10,9 @@ use bytes::Bytes;
 use http_body_util::BodyExt;
 use std::sync::Arc;
 
+#[cfg(test)]
+mod tests;
+
 /// A request with its whole body in memory.
 pub type HttpRequest = http::Request<Bytes>;
 /// A response with its whole body in memory.
@@ -97,17 +100,25 @@ impl<T: RoundTripper + ?Sized> RoundTripper for Arc<T> {
 #[async_trait]
 impl RoundTripper for reqwest::Client {
     async fn round_trip_streaming(&self, req: http::Request<ReqBody>) -> Result<http::Response<ReqBody>> {
-        let (mut parts, body) = req.into_parts();
-        let body = match http_body::Body::size_hint(&body).exact() {
-            Some(0) => reqwest::Body::from(Bytes::new()),
-            Some(n) => {
-                parts.headers.entry(http::header::CONTENT_LENGTH).or_insert_with(|| http::HeaderValue::from(n));
-                reqwest::Body::wrap_stream(body.into_data_stream())
-            }
-            None => reqwest::Body::wrap_stream(body.into_data_stream()),
-        };
-        let req = reqwest::Request::try_from(http::Request::from_parts(parts, body))?;
-        let resp: http::Response<reqwest::Body> = self.execute(req).await?.into();
-        Ok(resp.map(|body| body.map_err(std::io::Error::other).boxed_unsync()))
+        let req = reqwest_request(req)?;
+        self.execute(req).await.map(streamed_reply).map_err(Into::into)
     }
+}
+
+fn reqwest_request(req: http::Request<ReqBody>) -> Result<reqwest::Request> {
+    let (mut parts, body) = req.into_parts();
+    let body = match http_body::Body::size_hint(&body).exact() {
+        Some(0) => reqwest::Body::from(Bytes::new()),
+        Some(n) => {
+            parts.headers.entry(http::header::CONTENT_LENGTH).or_insert_with(|| http::HeaderValue::from(n));
+            reqwest::Body::wrap_stream(body.into_data_stream())
+        }
+        None => reqwest::Body::wrap_stream(body.into_data_stream()),
+    };
+    Ok(reqwest::Request::try_from(http::Request::from_parts(parts, body))?)
+}
+
+fn streamed_reply(reply: reqwest::Response) -> http::Response<ReqBody> {
+    let reply: http::Response<reqwest::Body> = reply.into();
+    reply.map(|body| body.map_err(std::io::Error::other).boxed_unsync())
 }
