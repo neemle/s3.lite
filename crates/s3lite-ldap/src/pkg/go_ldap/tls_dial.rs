@@ -158,10 +158,19 @@ pub(crate) fn split_url(address: &str) -> Result<(String, String, u16)> {
 }
 
 fn dial_socket(host: &str, port: u16, timeout: Option<Duration>) -> Result<Socket> {
-    let addrs: Vec<SocketAddr> = (host, port).to_socket_addrs()
-        .map_err(|error| new_error(LDAP_RESULT_CONNECT_ERROR, error))?
-        .collect();
-    connect_any(&addrs, timeout).map(|stream| Socket::new(stream, TCP_OPERATIONS))
+    dial_resolved_with((host, port).to_socket_addrs(), timeout, |addrs, timeout| {
+        connect_any(addrs, timeout).map(|stream| Socket::new(stream, TCP_OPERATIONS))
+    })
+}
+
+pub(super) fn dial_resolved_with(
+    addresses: std::io::Result<impl Iterator<Item = SocketAddr>>,
+    timeout: Option<Duration>,
+    connect: fn(&[SocketAddr], Option<Duration>) -> Result<Socket>,
+) -> Result<Socket> {
+    let resolved = addresses.map_err(|error| new_error(LDAP_RESULT_CONNECT_ERROR, error))?;
+    let addresses: Vec<_> = resolved.collect();
+    connect(&addresses, timeout)
 }
 
 // connectAny - the first address that accepts the connection; the last failure otherwise.
@@ -255,27 +264,53 @@ pub(super) fn dial_opts_with(
     address: &str,
     options: &[DialOpt],
     connect: impl FnOnce(&str, u16, Option<Duration>) -> Result<Socket>,
-    load_default_tls: impl FnOnce() -> Arc<rustls::ClientConfig>,
+    load_default_tls: fn() -> Arc<rustls::ClientConfig>,
 ) -> Result<Conn> {
     let (scheme, host, port) = split_url(address)?;
-    let mut timeout: Option<Duration> = None;
-    let mut insecure = false;
-    let mut tls_cfg: Option<Arc<rustls::ClientConfig>> = None;
+    let mut settings = UrlDialSettings::default();
     for option in options {
         match option {
-            DialOpt::TLSConfig(config) => tls_cfg = Some(config.clone()),
-            DialOpt::InsecureSkipVerify(skip) => insecure = *skip,
-            DialOpt::Timeout(duration) => timeout = Some(*duration).filter(|value| !value.is_zero()),
+            DialOpt::TLSConfig(config) => settings.tls_config = Some(config.clone()),
+            DialOpt::InsecureSkipVerify(skip) => settings.insecure = *skip,
+            DialOpt::Timeout(duration) => settings.timeout = Some(*duration).filter(|value| !value.is_zero()),
         }
     }
-    let tcp = connect(&host, port, timeout)?;
-    let (stream, is_tls) = if scheme == "ldaps" {
-        let config = if insecure { insecure_tls_config() } else { tls_cfg.unwrap_or_else(load_default_tls) };
-        (tls_wrap_with_timeout(tcp, &host, config, timeout)?, true)
+    let socket = connect(&host, port, settings.timeout)?;
+    finish_url_dial(host, socket, scheme == "ldaps", settings, load_default_tls)
+}
+
+#[derive(Default)]
+struct UrlDialSettings {
+    timeout: Option<Duration>,
+    insecure: bool,
+    tls_config: Option<Arc<rustls::ClientConfig>>,
+}
+
+fn finish_url_dial(
+    host: String,
+    socket: Socket,
+    is_tls: bool,
+    settings: UrlDialSettings,
+    load_default_tls: fn() -> Arc<rustls::ClientConfig>,
+) -> Result<Conn> {
+    let stream = if is_tls {
+        let config = if settings.insecure {
+            insecure_tls_config()
+        } else {
+            settings.tls_config.unwrap_or_else(load_default_tls)
+        };
+        tls_wrap_with_timeout(socket, &host, config, settings.timeout)?
     } else {
-        (ConnStream::Plain(tcp), false)
+        ConnStream::Plain(socket)
     };
-    Ok(Conn { stream: Some(stream), msg_id: 0, host, insecure_skip_verify: insecure, is_tls, timeout: Duration::ZERO })
+    Ok(Conn {
+        stream: Some(stream),
+        msg_id: 0,
+        host,
+        insecure_skip_verify: settings.insecure,
+        is_tls,
+        timeout: Duration::ZERO,
+    })
 }
 
 /// DialURL connects to the given ldap URL ("ldap://host:389", "ldaps://host:636").
