@@ -9,6 +9,7 @@ mod kafka_args_tls;
 mod kafka_args_sasl;
 mod kafka_args_producer;
 mod kafka_target;
+mod producer;
 
 pub use kafka_conn::{is_kafka_conn_err, new_kafka_target, parse_kafka_version};
 pub(crate) use constants::{

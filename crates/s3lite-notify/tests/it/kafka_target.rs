@@ -148,21 +148,14 @@ async fn an_object_key_with_a_broken_escape_is_an_error_of_the_save() {
 
 /// A target with a queue store but without the background replay: the test drives `SendFromStore` by hand.
 fn target_with_store_and_no_replay(address: &str, queue_dir: &str, limit: u64) -> Arc<KafkaTarget> {
-    use s3lite_bucket_rules::internal::event::{TargetID, STORE_EXTENSION};
+    use s3lite_bucket_rules::internal::event::STORE_EXTENSION;
     use s3lite_logger::internal::store::Store;
     let queue = s3lite_logger::internal::store::new_queue_store::<s3lite_bucket_rules::internal::event::Event>(queue_dir, limit, STORE_EXTENSION);
     queue.open().unwrap();
     let queue: Arc<dyn Store<s3lite_bucket_rules::internal::event::Event>> = Arc::new(queue);
-    Arc::new(KafkaTarget {
-        init_once: Default::default(),
-        id: TargetID { id: "1".to_string(), name: "kafka".to_string() },
-        args: args_for(address),
-        producer: Default::default(),
-        store: Some(queue),
-        batch: None,
-        logger_once: quiet(),
-        quit_ch: tokio_util::sync::CancellationToken::new(),
-    })
+    let mut target = target::new_kafka_target("1", args_for(address), quiet()).unwrap();
+    Arc::get_mut(&mut target).unwrap().store = Some(queue);
+    target
 }
 
 #[test]

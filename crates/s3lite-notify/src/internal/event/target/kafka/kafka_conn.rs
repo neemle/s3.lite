@@ -9,6 +9,7 @@ use std::sync::Arc;
 use crate::internal::{event, logger, store};
 use crate::internal::event::target::kafka::KafkaArgs;
 use crate::internal::event::target::kafka::KafkaTarget;
+use super::producer::connect_producer;
 
 // xnet "pkg/net"
 
@@ -61,6 +62,7 @@ pub fn new_kafka_target(id: &str, args: KafkaArgs, logger_once: logger::LogOnce)
         id: event::TargetID { id: id.to_string(), name: "kafka".to_string() },
         args,
         producer: std::sync::Mutex::new(None),
+        connect: Box::new(connect_producer),
         store: queue_store,
         batch,
         logger_once,
