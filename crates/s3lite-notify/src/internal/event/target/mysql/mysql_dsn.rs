@@ -49,17 +49,21 @@ pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
     if let Some(socket) = netaddr.strip_prefix("unix(").and_then(|addr| addr.strip_suffix(')')) {
         return Ok(builder.socket(Some(socket)).into());
     }
-    let (host, port) = mysql_host_port(mysql_net_addr(netaddr))?;
+    let (host, port) = mysql_host_port(mysql_net_addr(netaddr)?)?;
     Ok(builder.ip_or_hostname(Some(host)).tcp_port(port).into())
 }
 
 // net(addr) -> addr
 #[cfg(feature = "mysql")]
-fn mysql_net_addr(netaddr: &str) -> &str {
-    match (netaddr.find('('), netaddr.rfind(')')) {
-        (Some(open), Some(close)) if close > open => &netaddr[open + 1..close],
-        _ => "127.0.0.1:3306",
+fn mysql_net_addr(netaddr: &str) -> Result<&str> {
+    // A network address must end the connection prefix. An unescaped slash in a query value can otherwise hide TLS settings.
+    if let Some((_, address)) = netaddr.split_once('(') {
+        return address.strip_suffix(')').ok_or_else(|| anyhow!("invalid DSN: malformed MySQL network address"));
     }
+    if netaddr.contains(['/', '?', ')']) {
+        return Err(anyhow!("invalid DSN: malformed MySQL network address"));
+    }
+    Ok("127.0.0.1:3306")
 }
 
 #[cfg(feature = "mysql")]

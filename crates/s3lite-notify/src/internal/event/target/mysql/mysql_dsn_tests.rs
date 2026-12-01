@@ -38,3 +38,14 @@ fn mysql_rejects_encryption_requests_when_the_client_cannot_use_tls() {
         assert!(!error.to_string().contains(&dsn));
     }
 }
+
+#[test]
+fn mysql_rejects_configuration_with_raw_slashes_in_parameters() {
+    for endpoint in ["notify@tcp(mysql.example:3306)", "notify@"] {
+        let dsn = format!("{endpoint}/objects?tls=true&loc=America/New_York");
+        assert!(mysql_parse_dsn(&dsn).is_err(), "a malformed DSN must not discard the TLS setting");
+    }
+    let valid = mysql_parse_dsn("notify:p/?ss@tcp(mysql.example:3306)/objects?tls=0").unwrap();
+    assert_eq!(valid.get_pass(), Some("p/?ss"));
+    assert_eq!(valid.get_db_name(), Some("objects"));
+}
