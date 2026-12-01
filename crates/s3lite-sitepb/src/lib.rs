@@ -23,4 +23,4 @@ pub use client::{Rpc, Stream, dial, over};
 pub use service::{SERVICE_PREFIX, routes};
 
 #[cfg(test)]
-mod it_tests;
+mod backend_fixture_tests;
