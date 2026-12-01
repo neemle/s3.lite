@@ -83,9 +83,20 @@ async fn replace(
     version: &str,
     default_encryption: bool,
 ) -> (StatusCode, String, Arc<ScriptedObjects>) {
+    let (head, xml, objects) = replace_with(source, version, default_encryption, &[], None).await;
+    (head.status, xml, objects)
+}
+
+async fn replace_with(
+    source: StoredObject,
+    version: &str,
+    default_encryption: bool,
+    extra_headers: &[(&str, &str)],
+    copy_plan_error: Option<anyhow::Error>,
+) -> (http::response::Parts, String, Arc<ScriptedObjects>) {
     let etag = source.info.e_tag.clone();
     let mod_time = source.info.mod_time.to_rfc3339_nano();
-    let source_path = format!("/{BUCKET}/{}?versionId={VERSION}", source.info.name);
+    let source_path = format!("/{BUCKET}/{}?versionId={}", source.info.name, source.info.version_id);
     let mut destination = source.info.clone();
     destination.name = KEY.into();
     destination.version_id = version.into();
@@ -104,6 +115,7 @@ async fn replace(
             object: Some(destination.clone()),
             stored_object: Some(source),
             written: destination,
+            copy_plan: parking_lot::Mutex::new(copy_plan_error.map(Err)),
             ..Default::default()
         },
         ScriptPolicy::default(),
@@ -126,27 +138,30 @@ async fn replace(
         .tiers
         .tier_config_mgr
         .svc_set(Some(Arc::new(new_tier_config_mgr(&state.repl, state.host_ports()))));
-    let request = signed_peer_request(
-        state,
-        SignRequest {
-            method: "PUT".into(),
-            host: "s3.example".into(),
-            path: PATH.into(),
-            query: vec![("versionId".into(), version.into())],
-            headers: vec![
-                (xhttp::AMZ_COPY_SOURCE.into(), source_path),
-                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
-                (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
-                (xhttp::AMZ_METADATA_DIRECTIVE.into(), "REPLACE".into()),
-                (xhttp::AMZ_OBJECT_TAGGING.into(), String::new()),
-                (xhttp::AMZ_TAG_DIRECTIVE.into(), "REPLACE".into()),
-                (xhttp::SRV_SOURCE_E_TAG.into(), etag),
-                (xhttp::SRV_SOURCE_M_TIME.into(), mod_time),
-                ("x-amz-meta-project".into(), "archive".into()),
-            ],
-        },
-        bytes::Bytes::new(),
-    );
+    let mut request = SignRequest {
+        method: "PUT".into(),
+        host: "s3.example".into(),
+        path: PATH.into(),
+        query: (!version.is_empty())
+            .then(|| ("versionId".into(), version.into()))
+            .into_iter()
+            .collect(),
+        headers: vec![
+            (xhttp::AMZ_COPY_SOURCE.into(), source_path),
+            (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+            (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
+            (xhttp::AMZ_METADATA_DIRECTIVE.into(), "REPLACE".into()),
+            (xhttp::AMZ_OBJECT_TAGGING.into(), String::new()),
+            (xhttp::AMZ_TAG_DIRECTIVE.into(), "REPLACE".into()),
+            (xhttp::SRV_SOURCE_E_TAG.into(), etag),
+            (xhttp::SRV_SOURCE_M_TIME.into(), mod_time),
+            ("x-amz-meta-project".into(), "archive".into()),
+        ],
+    };
+    for (name, value) in extra_headers {
+        request.set_header(name, value);
+    }
+    let request = signed_peer_request(state, request, bytes::Bytes::new());
 
     let response = crate::stack::build(state, crate::front::service(state))
         .oneshot(request)
@@ -154,7 +169,7 @@ async fn replace(
         .unwrap();
     let (head, body) = response.into_parts();
     let xml = axum::body::to_bytes(body, 4096).await.unwrap();
-    (head.status, String::from_utf8(xml.to_vec()).unwrap(), objects)
+    (head, String::from_utf8(xml.to_vec()).unwrap(), objects)
 }
 
 #[tokio::test]
@@ -238,4 +253,105 @@ async fn a_replica_replacement_from_a_different_version_still_uses_the_data_path
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(xml.contains("<Code>ExcessData</Code>"));
     assert!(objects.copy_writes.lock().is_empty());
+}
+
+#[tokio::test]
+async fn a_replica_cannot_keep_legacy_ciphertext_or_reuse_it_for_a_new_version() {
+    use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+
+    let mut legacy = source(true).await;
+    legacy.info.legacy = true;
+    legacy.info.version_id = NULL_VERSION_ID.into();
+    for (object, destination) in [(legacy, NULL_VERSION_ID), (source(true).await, "")] {
+        let (status, xml, objects) = replace(object, destination, false).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(xml.contains("<Code>ExcessData</Code>"));
+        assert!(objects.copy_writes.lock().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_replica_metadata_update_propagates_a_failure_to_find_the_owner_of_the_version() {
+    let (head, xml, objects) = replace_with(
+        source(true).await,
+        VERSION,
+        false,
+        &[],
+        Some(s3lite_types::cmd::InsufficientReadQuorum::default().into()),
+    )
+    .await;
+
+    assert_eq!(head.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(xml.contains("<Code>SlowDownRead</Code>"));
+    assert!(objects.copy_writes.lock().is_empty());
+}
+
+#[tokio::test]
+async fn explicit_destination_encryption_still_requires_a_data_copy() {
+    let (head, xml, objects) = replace_with(
+        source(true).await,
+        VERSION,
+        false,
+        &[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "AES256")],
+        None,
+    )
+    .await;
+
+    assert_eq!(head.status, StatusCode::NOT_IMPLEMENTED);
+    assert!(xml.contains("<Code>NotImplemented</Code>"));
+    assert!(objects.copy_writes.lock().is_empty());
+}
+
+#[tokio::test]
+async fn a_metadata_copy_of_a_stored_version_without_a_digest_omits_the_etag() {
+    use s3lite_types::cmd::{NoDecrypter, new_file_info};
+
+    let mut stored = source(true).await;
+    let mut file = new_file_info(KEY, 2, 1);
+    file.erasure.index = 1;
+    file.version_id = VERSION.into();
+    file.size = stored.info.size;
+    file.mod_time = stored.info.mod_time;
+    file.metadata = stored.info.user_defined;
+    assert!(file.is_valid());
+    stored.info = file.to_object_info(&NoDecrypter, BUCKET, KEY, true);
+
+    let (head, xml, objects) = replace_with(stored, VERSION, false, &[], None).await;
+
+    assert_eq!(head.status, StatusCode::OK);
+    assert!(!head.headers.contains_key(http::header::ETAG));
+    assert!(!xml.contains("<ETag>"));
+    assert!(objects.copy_writes.lock()[0].metadata_only);
+}
+
+#[tokio::test]
+async fn a_replica_can_replace_tags_while_copying_the_source_metadata() {
+    let mut stored = source(false).await;
+    stored
+        .info
+        .user_defined
+        .insert("x-amz-meta-project".into(), "original".into());
+
+    let (head, xml, objects) = replace_with(
+        stored,
+        VERSION,
+        false,
+        &[
+            (xhttp::AMZ_METADATA_DIRECTIVE, "COPY"),
+            (xhttp::AMZ_OBJECT_TAGGING, "review=approved"),
+            (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP, "2025-09-22T00:00:00Z"),
+        ],
+        None,
+    )
+    .await;
+
+    assert_eq!(head.status, StatusCode::OK);
+    assert!(xml.contains("<CopyObjectResult>"));
+    let writes = objects.copy_writes.lock();
+    let [write] = writes.as_slice() else {
+        panic!("expected one metadata write")
+    };
+    assert!(write.metadata_only && write.bytes.is_empty());
+    assert_eq!(write.metadata["x-amz-meta-project"], "original");
+    assert_eq!(write.metadata[xhttp::AMZ_OBJECT_TAGGING], "review=approved");
 }

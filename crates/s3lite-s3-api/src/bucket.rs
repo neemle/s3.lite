@@ -138,3 +138,6 @@ async fn cleanup_metadata(context: &Cx, bucket: &str) {
     }
     repl_log_if(&context.ctx, context.state.repl.site_replication_sys.delete_bucket_hook(bucket, false).await, &[]);
 }
+
+#[cfg(test)]
+mod tests;

@@ -112,3 +112,6 @@ pub(crate) async fn delete_bucket_encryption(
     context.site_hook(metadata).await;
     Ok(S3Response::new(DeleteBucketEncryptionOutput::default()))
 }
+
+#[cfg(test)]
+mod tests;

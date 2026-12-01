@@ -1,6 +1,10 @@
 use super::*;
+use crate::call::Call;
+use crate::doubles_tests::ScriptMetadata;
 use axum::body::Body;
 use s3lite_services::cmd::AppState;
+use s3lite_services::internal::bucket::cors::parse_bucket_cors_config;
+use tower::ServiceExt;
 
 fn response(pairs: &[(&str, &str)]) -> Response {
     let mut resp = Response::new(Body::empty());
@@ -91,7 +95,7 @@ fn the_cors_headers_of_an_inner_layer_are_removed_and_the_other_vary_tokens_surv
     let mut resp = response(&[
         ("access-control-allow-origin", "http://a.example"),
         ("access-control-expose-headers", "x-amz-foo"),
-        ("vary", "Origin, Accept-Encoding"),
+        ("vary", "Origin, , Accept-Encoding"),
         ("vary", "Access-Control-Request-Method,Cache-Control"),
     ]);
     resp = strip_cors(resp);
@@ -144,4 +148,130 @@ fn the_default_global_policy_allows_any_origin() {
     let host = state.host_ports();
     assert!(origin_allowed(host, "http://a.example"), "the default of `cors_allow_origin` is `*`");
     let _layer = global_layer(host);
+}
+
+async fn bucket_request(method: Method, uri: &str, headers: &[(&str, &str)], meta: ScriptMetadata) -> Response {
+    let state = Box::leak(Box::new(AppState::new()));
+    state.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(meta)));
+    let mut req = request(method, headers);
+    *req.uri_mut() = uri.parse().unwrap();
+    let call = Call::begin(state, &req);
+    req.extensions_mut().insert(SharedCall::new(call));
+    axum::Router::new()
+        .fallback(|| async { ([(header::VARY, "Accept-Encoding"), (header::ETAG, "\"abc\"")], "object") })
+        .layer(global_layer(state.host_ports()))
+        .layer(axum::middleware::from_fn(bucket_cors))
+        .oneshot(req)
+        .await
+        .unwrap()
+}
+
+fn upload_rules() -> ScriptMetadata {
+    let xml = r#"<CORSConfiguration><CORSRule>
+        <AllowedOrigin>https://photos.example</AllowedOrigin><AllowedMethod>PUT</AllowedMethod>
+        <AllowedHeader>content-type</AllowedHeader><ExposeHeader>etag</ExposeHeader><MaxAgeSeconds>600</MaxAgeSeconds>
+        </CORSRule></CORSConfiguration>"#;
+    ScriptMetadata { cors: Some(parse_bucket_cors_config(xml.as_bytes()).unwrap()), ..Default::default() }
+}
+
+#[tokio::test]
+async fn a_bucket_preflight_applies_the_matching_rule_to_the_requested_headers() {
+    let origin = ("origin", "https://photos.example");
+    let method = ("access-control-request-method", "PUT");
+    let allowed = bucket_request(Method::OPTIONS, "/photos/object", &[origin, method, ("access-control-request-headers", "content-type")], upload_rules()).await;
+    assert_eq!(allowed.status(), StatusCode::OK);
+    let headers = allowed.headers();
+    assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], origin.1);
+    assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_CREDENTIALS], "true");
+    assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_METHODS], "PUT");
+    assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_HEADERS], "content-type");
+    assert_eq!(headers[header::ACCESS_CONTROL_EXPOSE_HEADERS], "etag");
+    assert_eq!(headers[header::ACCESS_CONTROL_MAX_AGE], "600");
+    assert_eq!(headers.get_all(header::VARY).iter().count(), 3);
+
+    let denied = bucket_request(Method::OPTIONS, "/photos/object", &[origin, method, ("access-control-request-headers", "x-amz-meta-author")], upload_rules()).await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    assert!(!denied.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+}
+
+#[tokio::test]
+async fn a_matching_bucket_preflight_can_omit_optional_headers_and_max_age() {
+    let xml = b"<CORSConfiguration><CORSRule><AllowedOrigin>https://photos.example</AllowedOrigin>\
+        <AllowedMethod>GET</AllowedMethod></CORSRule></CORSConfiguration>";
+    let metadata = ScriptMetadata { cors: Some(parse_bucket_cors_config(xml.as_slice()).unwrap()), ..Default::default() };
+    let headers = [("origin", "https://photos.example"), ("access-control-request-method", "GET")];
+
+    let response = bucket_request(Method::OPTIONS, "/photos/object", &headers, metadata).await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "https://photos.example");
+    assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_METHODS], "GET");
+    assert!(!response.headers().contains_key(header::ACCESS_CONTROL_ALLOW_HEADERS));
+    assert!(!response.headers().contains_key(header::ACCESS_CONTROL_MAX_AGE));
+}
+
+#[tokio::test]
+async fn an_options_request_without_the_requested_method_gets_no_bucket_cors_headers() {
+    let response = bucket_request(Method::OPTIONS, "/photos/object", &[("origin", "https://photos.example")], upload_rules()).await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(!response.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+    assert!(axum::body::to_bytes(response.into_body(), 32).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_loaded_bucket_without_cors_rules_uses_the_global_policy() {
+    let cached_bucket = s3lite_services::cmd::BucketMetadata { name: "photos".into(), ..Default::default() };
+    let metadata = ScriptMetadata { cached_bucket: Some(cached_bucket), ..Default::default() };
+    let origin = "https://photos.example";
+
+    let response = bucket_request(Method::GET, "/photos/object", &[("origin", origin)], metadata).await;
+
+    assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], origin);
+    assert!(response.headers()[header::ACCESS_CONTROL_EXPOSE_HEADERS].to_str().unwrap().contains("etag"));
+}
+
+#[tokio::test]
+async fn bucket_rules_supersede_the_global_origin_policy_for_object_responses() {
+    let allowed = bucket_request(Method::PUT, "/photos/object", &[("origin", "https://photos.example")], upload_rules()).await;
+    assert_eq!(allowed.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "https://photos.example");
+    assert_eq!(allowed.headers()[header::ACCESS_CONTROL_EXPOSE_HEADERS], "etag");
+    let vary: Vec<_> = allowed.headers().get_all(header::VARY).iter().collect();
+    assert_eq!(vary, ["Accept-Encoding", "origin"]);
+
+    let denied = bucket_request(Method::PUT, "/photos/object", &[("origin", "https://elsewhere.example")], upload_rules()).await;
+    assert_eq!(denied.status(), StatusCode::OK);
+    assert!(!denied.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+    assert_eq!(denied.headers()[header::ETAG], "\"abc\"");
+}
+
+#[tokio::test]
+async fn unavailable_resident_bucket_rules_suppress_cors_headers() {
+    let origin = ("origin", "https://photos.example");
+    let unavailable = || ScriptMetadata { fail: Some("resident metadata unavailable".into()), ..Default::default() };
+    let actual = bucket_request(Method::PUT, "/photos/object", &[origin], unavailable()).await;
+    assert!(!actual.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+    assert_eq!(actual.headers()[header::VARY], "Accept-Encoding");
+    assert_eq!(axum::body::to_bytes(actual.into_body(), 32).await.unwrap(), "object");
+
+    let preflight = bucket_request(Method::OPTIONS, "/photos/object", &[origin, ("access-control-request-method", "PUT")], unavailable()).await;
+    assert!(!preflight.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+    assert!(axum::body::to_bytes(preflight.into_body(), 32).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_request_without_a_bucket_uses_the_global_cors_policy() {
+    let origin = ("origin", "https://photos.example");
+    let preflight = bucket_request(Method::OPTIONS, "/", &[origin, ("access-control-request-method", "GET")], ScriptMetadata::default()).await;
+    assert_eq!(preflight.status(), StatusCode::OK);
+    assert_eq!(preflight.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], origin.1);
+    assert!(preflight.headers()[header::ACCESS_CONTROL_ALLOW_METHODS].to_str().unwrap().contains("GET"));
+
+    let actual = bucket_request(Method::GET, "/", &[origin], ScriptMetadata::default()).await;
+    assert_eq!(actual.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], origin.1);
+    assert!(actual.headers()[header::ACCESS_CONTROL_EXPOSE_HEADERS].to_str().unwrap().contains("etag"));
+
+    let non_cors = bucket_request(Method::GET, "/photos/object", &[], upload_rules()).await;
+    assert!(!non_cors.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+    assert_eq!(non_cors.headers()[header::ETAG], "\"abc\"");
 }

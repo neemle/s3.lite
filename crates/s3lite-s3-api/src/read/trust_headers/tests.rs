@@ -3,6 +3,19 @@
 use super::*;
 use s3lite_services::internal::bucket::replication;
 
+#[tokio::test]
+async fn a_false_replication_marker_does_not_make_a_read_trusted() {
+    let (request, _) = crate::doubles_tests::request(
+        "HeadObject", ("records", "archive"), http::Method::HEAD, "/records/archive",
+        crate::doubles_tests::headers(&[(xhttp::SRV_SOURCE_REPLICATION_REQUEST, "false")]),
+        (), crate::doubles_tests::ScriptedObjects::default(),
+    );
+    let mut context = Cx::of(&request);
+
+    assert!(!trust_replication_of(&mut context, "records", "archive").await);
+    assert!(!context.head.headers.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST));
+}
+
 fn shown<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|value| value.to_str().ok())
 }
@@ -115,6 +128,17 @@ fn a_head_of_a_purged_delete_marker_shows_only_the_purge_status() {
     marker_headers(&mut sent, &deleted("COMPLETED", "FAILED", "v-9"), true);
     assert_eq!(shown(&sent, xhttp::SRV_DELETE_REPLICATION_STATUS), Some("FAILED"));
     assert!(!sent.contains_key(xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS), "HeadObject answers one replication status, and the purge status wins");
+}
+
+#[test]
+fn a_head_of_a_delete_marker_with_no_purge_shows_the_marker_replication_status() {
+    let mut headers = HeaderMap::new();
+
+    marker_headers(&mut headers, &deleted("PENDING", "", "v-9"), true);
+
+    assert_eq!(shown(&headers, xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS), Some("PENDING"));
+    assert_eq!(shown(&headers, xhttp::AMZ_DELETE_MARKER), Some("true"));
+    assert!(!headers.contains_key(xhttp::SRV_DELETE_REPLICATION_STATUS));
 }
 
 #[test]

@@ -14,6 +14,31 @@ use s3s::dto::{CopyObjectInput, CopySource};
 use std::sync::Arc;
 
 #[tokio::test]
+async fn an_invalid_local_copy_destination_is_not_locked() {
+    let key = "archive//report";
+    let input = CopyObjectInput::builder()
+        .bucket("records".into())
+        .key(key.into())
+        .copy_source(CopySource::Bucket { bucket: "records".into(), key: "source".into(), version_id: None })
+        .build()
+        .unwrap();
+    let (request, objects, _) = request_with_metadata(
+        "CopyObject", ("records", key), Method::PUT, "/records/archive//report",
+        headers(&[("x-amz-copy-source", "/records/source")]), input,
+        ScriptedObjects::default(), ScriptPolicy::default(), ScriptMetadata::default(),
+    );
+    let state = Prepared::of(&request.extensions).state;
+    state.buckets.bucket_sse_config_sys.svc_set(Some(Arc::new(*new_bucket_sse_config_sys(&state.buckets.bucket_metadata_sys))));
+    let job = Job::prepare(&request).await.unwrap();
+
+    let lock = job.lock().await.unwrap();
+    drop(lock);
+
+    assert_eq!(objects.asked(), ["lock_objects 1"]);
+    assert_eq!(*objects.locker.calls.lock(), ["unlock_objects"]);
+}
+
+#[tokio::test]
 async fn a_metadata_only_sse_c_copy_accepts_an_object_at_the_logical_size_limit() {
     let sealing_state = Box::leak(Box::new(AppState::new()));
     let current_key = [17; 32];

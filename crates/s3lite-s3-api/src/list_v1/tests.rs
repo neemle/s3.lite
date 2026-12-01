@@ -1,6 +1,8 @@
 //! ListObjects (version 1) driven through the handler: the marker pages the listing, every entry carries the owner,
 //! a url listing encodes every name it shows, and a failure of the object layer is answered as an S3 error.
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use crate::doubles_tests::{ScriptedObjects, headers, request};
 use crate::errors::from_code;
 use s3lite_services::cmd::{GLOBAL_SRV_DEFAULT_OWNER_ID, GLOBAL_SRV_DEFAULT_STORAGE_CLASS, MAX_OBJECT_LIST};
@@ -54,7 +56,7 @@ fn page() -> ListObjectsInfo {
 /// The answer of the handler plus the layer it talked to, so a test can check both the document and the call.
 fn list(i: ListObjectsInput, script: ScriptedObjects) -> (S3Result<ListObjectsOutput>, Arc<ScriptedObjects>) {
     let (request, objects) = request("ListObjects", ("bucket", ""), http::Method::GET, "/bucket?list-type=1", headers(&[]), i, script);
-    (s3lite_rt::block_on(list_objects(request)).map(|response| response.output), objects)
+    (s3lite_rt::block_on(Adapter.list_objects(request)).map(|response| response.output), objects)
 }
 
 fn scripted() -> ScriptedObjects {

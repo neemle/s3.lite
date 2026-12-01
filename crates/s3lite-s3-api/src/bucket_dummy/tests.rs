@@ -3,6 +3,8 @@
 //! exists, and none of them writes anything.
 
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use crate::doubles_tests::{ScriptedObjects, headers, request};
 use s3lite_types::cmd::BucketInfo;
 use s3lite_types::reloc::api_errors::{ERR_MALFORMED_XML, ERR_NO_SUCH_WEBSITE_CONFIGURATION, ERR_NOT_IMPLEMENTED};
@@ -24,7 +26,7 @@ fn missing<T>(api: &str, uri: &str, input: T) -> (S3Request<T>, Arc<ScriptedObje
 #[test]
 fn the_acl_of_a_bucket_is_its_owner_with_full_control() {
     let (request, layer) = asked("GetBucketAcl", "/bucket?acl", GetBucketAclInput { bucket: "bucket".to_string(), ..Default::default() });
-    let out = s3lite_rt::block_on(get_bucket_acl(request)).expect("an existing bucket has an ACL").output;
+    let out = s3lite_rt::block_on(Adapter.get_bucket_acl(request)).expect("an existing bucket has an ACL").output;
     let grants = out.grants.expect("the ACL always answers its one grant");
     assert_eq!(grants.len(), 1, "this server knows exactly one grant");
     assert_eq!(grants[0].permission.as_ref().map(|permission| permission.as_str()), Some(Permission::FULL_CONTROL));
@@ -57,7 +59,7 @@ fn document(permission: &str) -> AccessControlPolicy {
 fn the_private_canned_acl_is_accepted_and_writes_nothing() {
     let input = PutBucketAclInput { bucket: "bucket".to_string(), acl: Some(BucketCannedACL::from_static(BucketCannedACL::PRIVATE)), ..Default::default() };
     let (request, layer) = asked("PutBucketAcl", "/bucket?acl", input);
-    s3lite_rt::block_on(put_bucket_acl(request)).expect("the private ACL is the one this server serves anyway");
+    s3lite_rt::block_on(Adapter.put_bucket_acl(request)).expect("the private ACL is the one this server serves anyway");
     assert_eq!(layer.asked(), vec!["get_bucket_info bucket"], "a canned ACL writes no metadata");
 }
 
@@ -106,7 +108,7 @@ fn an_acl_request_with_neither_a_canned_acl_nor_a_document_is_malformed() {
 #[test]
 fn a_bucket_never_has_a_website_configuration() {
     let (request, layer) = asked("GetBucketWebsite", "/bucket?website", GetBucketWebsiteInput { bucket: "bucket".to_string(), ..Default::default() });
-    let error = s3lite_rt::block_on(get_bucket_website(request)).expect_err("this server serves no static website hosting");
+    let error = s3lite_rt::block_on(Adapter.get_bucket_website(request)).expect_err("this server serves no static website hosting");
     assert_eq!(error.code(), from_code(ERR_NO_SUCH_WEBSITE_CONFIGURATION).code());
     assert_eq!(layer.asked(), vec!["get_bucket_info bucket"], "the bucket still has to exist to be told so");
 
@@ -118,14 +120,14 @@ fn a_bucket_never_has_a_website_configuration() {
 #[test]
 fn deleting_a_website_configuration_answers_without_asking_the_layer() {
     let (request, layer) = asked("DeleteBucketWebsite", "/bucket?website", DeleteBucketWebsiteInput { bucket: "bucket".to_string(), ..Default::default() });
-    s3lite_rt::block_on(delete_bucket_website(request)).expect("deleting what was never there is not an error");
+    s3lite_rt::block_on(Adapter.delete_bucket_website(request)).expect("deleting what was never there is not an error");
     assert!(layer.asked().is_empty(), "this handler never looks at the bucket");
 }
 
 #[test]
 fn acceleration_and_logging_answer_their_fixed_content() {
     let (request, _) = asked("GetBucketAccelerateConfiguration", "/bucket?accelerate", GetBucketAccelerateConfigurationInput { bucket: "bucket".to_string(), ..Default::default() });
-    let out = s3lite_rt::block_on(get_bucket_accelerate_configuration(request)).expect("an unconfigured bucket answers its acceleration").output;
+    let out = s3lite_rt::block_on(Adapter.get_bucket_accelerate_configuration(request)).expect("an unconfigured bucket answers its acceleration").output;
     assert_eq!(out.status, None, "transfer acceleration is never configured");
 
     let (request, layer) = missing("GetBucketAccelerateConfiguration", "/bucket?accelerate", GetBucketAccelerateConfigurationInput { bucket: "bucket".to_string(), ..Default::default() });
@@ -134,17 +136,43 @@ fn acceleration_and_logging_answer_their_fixed_content() {
     assert_eq!(layer.asked(), vec!["get_bucket_info bucket"]);
 
     let (request, _) = asked("GetBucketLogging", "/bucket?logging", GetBucketLoggingInput { bucket: "bucket".to_string(), ..Default::default() });
-    let out = s3lite_rt::block_on(get_bucket_logging(request)).expect("an unconfigured bucket answers its logging").output;
+    let out = s3lite_rt::block_on(Adapter.get_bucket_logging(request)).expect("an unconfigured bucket answers its logging").output;
     assert_eq!(out.logging_enabled, None, "server access logging is never configured");
 }
 
 #[test]
 fn the_request_payment_is_always_the_bucket_owner() {
     let (request, _) = asked("GetBucketRequestPayment", "/bucket?payment", GetBucketRequestPaymentInput { bucket: "bucket".to_string(), ..Default::default() });
-    let out = s3lite_rt::block_on(get_bucket_request_payment(request)).expect("the payer is always the bucket owner").output;
+    let out = s3lite_rt::block_on(Adapter.get_bucket_request_payment(request)).expect("the payer is always the bucket owner").output;
     assert_eq!(out.payer.as_ref().map(|payer| payer.as_str()), Some(Payer::BUCKET_OWNER));
 
     let (request, _) = missing("GetBucketRequestPayment", "/bucket?payment", GetBucketRequestPaymentInput { bucket: "bucket".to_string(), ..Default::default() });
     let error = s3lite_rt::block_on(get_bucket_request_payment(request)).expect_err("an unknown bucket has no payer");
     assert_eq!(error.code(), &S3ErrorCode::InternalError);
+}
+
+#[tokio::test]
+async fn writing_an_acl_or_reading_logging_reports_a_missing_bucket() {
+    use s3lite_types::cmd::BucketNotFound;
+
+    let unavailable = || ScriptedObjects {
+        bucket_info_error: parking_lot::Mutex::new(Some(BucketNotFound { bucket: "bucket".into(), ..Default::default() }.into())),
+        ..Default::default()
+    };
+    let (put, put_layer) = request(
+        "PutBucketAcl", ("bucket", ""), http::Method::PUT, "/bucket?acl", headers(&[]),
+        PutBucketAclInput { bucket: "bucket".into(), ..Default::default() }, unavailable(),
+    );
+    let (get, get_layer) = request(
+        "GetBucketLogging", ("bucket", ""), http::Method::GET, "/bucket?logging", headers(&[]),
+        GetBucketLoggingInput { bucket: "bucket".into(), ..Default::default() }, unavailable(),
+    );
+
+    let acl_error = Adapter.put_bucket_acl(put).await.unwrap_err();
+    let logging_error = Adapter.get_bucket_logging(get).await.unwrap_err();
+
+    assert_eq!(acl_error.code(), &S3ErrorCode::NoSuchBucket);
+    assert_eq!(logging_error.code(), &S3ErrorCode::NoSuchBucket);
+    assert_eq!(put_layer.asked(), ["get_bucket_info bucket"]);
+    assert_eq!(get_layer.asked(), ["get_bucket_info bucket"]);
 }

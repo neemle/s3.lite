@@ -239,3 +239,9 @@ fn read_options(src_opts: &ObjectOptions, replica: bool) -> ObjectOptions {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod encryption_tests;

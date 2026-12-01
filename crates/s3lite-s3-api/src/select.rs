@@ -2,6 +2,7 @@
 //! policies could depend on), the read lock the engine keeps for the whole evaluation, the stored info with its tags, the
 //! request handed to the engine (the typed request of s3s is serialized back to the XML the engine parses), the SSE
 //! headers, and the evaluation on its own task whose frames reach the client as typed events.
+use crate::ctx::Cx;
 use crate::sure::sure;
 use crate::errors::from_err;
 use crate::frames::FrameDecoder;
@@ -41,7 +42,7 @@ pub(crate) async fn select_object_content(
     req: S3Request<SelectObjectContentInput>,
 ) -> S3Result<S3Response<SelectObjectContentOutput>> {
     let i = &req.input;
-    let reader = Read::open(&req, (&i.bucket, &i.key)).await?;
+    let reader = Read::open(Cx::of(&req), (&i.bucket, &i.key), req.credentials.is_none()).await?;
     if !reader.cx.head.value(xhttp::RANGE).is_empty() {
         return Err(reader.cx.deny(ERR_UNSUPPORTED_RANGE_HEADER));
     }
@@ -233,3 +234,6 @@ impl Stream for Events {
 
 #[cfg(test)]
 mod terminal_event_tests;
+
+#[cfg(test)]
+mod tests;

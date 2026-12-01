@@ -1,6 +1,8 @@
 //! ListObjectsV2 driven through the handler: the continuation token is base64 on the wire and opaque inside, the
 //! owner is shown only when `fetch-owner` asks for it, and the key count counts the common prefixes too.
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use crate::doubles_tests::{ScriptedObjects, headers, request};
 use crate::errors::from_code;
 use s3lite_services::cmd::{GLOBAL_SRV_DEFAULT_OWNER_ID, GLOBAL_SRV_DEFAULT_STORAGE_CLASS, MAX_OBJECT_LIST};
@@ -51,7 +53,7 @@ fn scripted() -> ScriptedObjects {
 /// The answer of the handler plus the layer it talked to, so a test can check both the document and the call.
 fn list(i: ListObjectsV2Input, script: ScriptedObjects) -> (S3Result<ListObjectsV2Output>, Arc<ScriptedObjects>) {
     let (request, objects) = request("ListObjectsV2", ("bucket", ""), http::Method::GET, "/bucket?list-type=2", headers(&[]), i, script);
-    (s3lite_rt::block_on(list_objects_v2(request)).map(|response| response.output), objects)
+    (s3lite_rt::block_on(Adapter.list_objects_v2(request)).map(|response| response.output), objects)
 }
 
 #[test]
@@ -142,4 +144,62 @@ fn a_failure_of_the_object_layer_is_answered_as_an_s3_error_and_names_the_reques
     assert_eq!(error.code(), &S3ErrorCode::InternalError);
     assert_eq!(error.request_id().as_deref(), Some("req-9"));
     assert_eq!(layer.asked(), vec!["list_objects_v2   1000"], "the layer was asked with no prefix, no token and the default limit");
+}
+
+fn kms_sealed_object() -> ObjectInfo {
+    use md5::{Digest, Md5};
+    use s3lite_services::cmd::{AppState, ObjectInfoEncRange, SealRequest, new_encrypt_metadata_with};
+    use s3lite_services::internal::{crypto, kms};
+
+    let state = AppState::new();
+    *state.cells.cfg.kms.write() = Some(Arc::from(kms::new_builtin("archive-key", &[25; 32]).unwrap()));
+    let mut stored = ObjectInfo { bucket: "bucket".into(), name: "archive".into(), size: 7, ..Default::default() };
+    let key = s3lite_rt::block_on(new_encrypt_metadata_with(
+        state.host_ports(),
+        SealRequest { kind: Some(&crypto::S3), key_id: "", key: &[], bucket: "bucket", object: "archive", crypto_ctx: Default::default() },
+        &mut stored.user_defined,
+    )).unwrap();
+    stored.e_tag = hex::encode(key.seal_e_tag(&Md5::digest(b"archive")));
+    stored.size = stored.encrypted_size();
+    stored
+}
+
+#[test]
+fn a_listing_reports_an_unavailable_kms_when_an_etag_needs_unsealing() {
+    let (result, objects) = list(
+        input(None, None, None, None, None, None),
+        ScriptedObjects { listing_v2: ListObjectsV2Info { objects: vec![kms_sealed_object()], ..Default::default() }, ..Default::default() },
+    );
+
+    let error = result.unwrap_err();
+
+    assert_eq!(error.code().as_str(), "XMinioEncryptionError");
+    assert_eq!(objects.asked().len(), 1);
+}
+
+#[test]
+fn legacy_and_version_listings_report_an_unavailable_kms() {
+    use s3lite_types::cmd::{ListObjectVersionsInfo, ListObjectsInfo};
+    use s3s::dto::{ListObjectVersionsInput, ListObjectsInput};
+
+    let stored = kms_sealed_object();
+    let (legacy, objects) = request(
+        "ListObjects", ("bucket", ""), http::Method::GET, "/bucket", headers(&[]),
+        ListObjectsInput { bucket: "bucket".into(), ..Default::default() },
+        ScriptedObjects { listing: ListObjectsInfo { objects: vec![stored.clone()], ..Default::default() }, ..Default::default() },
+    );
+    let (versions, versioned_objects) = request(
+        "ListObjectVersions", ("bucket", ""), http::Method::GET, "/bucket?versions", headers(&[]),
+        ListObjectVersionsInput { bucket: "bucket".into(), ..Default::default() },
+        ScriptedObjects { versions: ListObjectVersionsInfo { objects: vec![stored], ..Default::default() }, ..Default::default() },
+    );
+
+    let (legacy_error, versions_error) = s3lite_rt::block_on(async {
+        (Adapter.list_objects(legacy).await.unwrap_err(), Adapter.list_object_versions(versions).await.unwrap_err())
+    });
+
+    assert_eq!(legacy_error.code().as_str(), "XMinioEncryptionError");
+    assert_eq!(versions_error.code().as_str(), "XMinioEncryptionError");
+    assert_eq!(objects.asked(), ["list_objects   1000"]);
+    assert_eq!(versioned_objects.asked(), ["list_object_versions    1000"]);
 }

@@ -199,19 +199,18 @@ pub(crate) async fn open(writer: &Write, src: &Source, ctx: &Ctx, mut plan: Read
         return Err(refused);
     }
     match got {
-        Ok(gr) => finish_open(&seen, gr).await,
+        Ok(gr) => Ok(finish_open(&seen, gr)),
         Err(error) => Err(read_failure(writer, &seen, &error).await),
     }
 }
 
-async fn finish_open(seen: &Seen, gr: GetObjectReader) -> S3Result<Opened> {
+fn finish_open(seen: &Seen, gr: GetObjectReader) -> Opened {
     let info = gr.obj_info.clone();
     let reader = SourceReader::new(gr);
     let guard = CloseOnDrop(reader.clone());
-    if seen.tags.lock().unwrap().is_none() {
-        verdict(seen.src.authorize_existing(&AuthCtx::of(seen.state), (&seen.ctx, &seen.head), &info.user_tags).await)?;
-    }
-    Ok(Opened { info, reader, _guard: guard })
+    let tags = seen.tags.lock().unwrap();
+    crate::sure::sure(tags.as_ref().ok_or("a copy reader ran its precondition"));
+    Opened { info, reader, _guard: guard }
 }
 
 /// A source that cannot be read: the caller who may not read it sees AccessDenied, not the reason.

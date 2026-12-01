@@ -10,6 +10,48 @@ use s3lite_types::cmd::BucketInfo;
 use tower::ServiceExt as _;
 
 #[tokio::test]
+async fn deletion_preserves_a_target_that_a_concurrent_replication_configuration_uses() {
+    use s3lite_services::admin_types::{BucketTarget, REPLICATION_SERVICE};
+    use s3lite_services::internal::bucket::replication;
+    use s3lite_types::reloc::api_errors::ERR_BUCKET_REMOTE_REMOVE_DISALLOWED;
+    use s3s::S3 as _;
+    use std::sync::Arc;
+
+    const ARN: &str = "arn:minio:replication:us-east-1:records-peer:backup";
+    let xml = format!("<ReplicationConfiguration><Role>{ARN}</Role><Rule><ID>backup</ID>
+        <Status>Enabled</Status><Priority>1</Priority><Filter><Prefix/></Filter>
+        <Destination><Bucket>{ARN}</Bucket></Destination></Rule></ReplicationConfiguration>");
+    let config = replication::parse_config(&mut xml.as_bytes()).unwrap();
+    let input = DeleteBucketReplicationInput { bucket: "records".into(), ..Default::default() };
+    let (request, _, metadata) = request_with_metadata(
+        "DeleteBucketReplication", ("records", ""), Method::DELETE, "/records?replication", headers(&[]), input,
+        ScriptedObjects { bucket: Some(BucketInfo::default()), ..Default::default() },
+        ScriptPolicy::default(), ScriptMetadata::default(),
+    );
+    let state = Prepared::of(&request.extensions).state;
+    *metadata.after_replication_delete.lock() = Some(Box::new(move || {
+        state.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(ScriptMetadata {
+            replication: Some(config), ..Default::default()
+        })));
+    }));
+    let background = Ctx::background().child();
+    background.cancel();
+    let registry = new_bucket_target_sys(background, state);
+    registry.targets_map.lock().insert("records".into(), vec![BucketTarget {
+        arn: ARN.into(), source_bucket: "records".into(), target_bucket: "backup".into(),
+        type_: REPLICATION_SERVICE, ..Default::default()
+    }]);
+    registry.arn_remotes_map.lock().entry(ARN.into()).or_default();
+    state.repl.bucket_target_sys.svc_set(Some(registry.clone()));
+
+    let error = crate::s3::Adapter.delete_bucket_replication(request).await.unwrap_err();
+
+    assert_eq!(error.code(), crate::errors::from_code(ERR_BUCKET_REMOTE_REMOVE_DISALLOWED).code());
+    assert_eq!(registry.targets_map.lock()["records"][0].arn, ARN);
+    assert_eq!(*metadata.written.lock(), [("records".into(), BUCKET_REPLICATION_CONFIG.into(), Vec::new())]);
+}
+
+#[tokio::test]
 async fn deleting_bucket_replication_succeeds_when_no_remote_targets_are_registered() {
     let (template, objects, metadata) = request_with_metadata(
         "DeleteBucketReplication", ("records", ""), Method::DELETE, "/records?replication", headers(&[]), (),

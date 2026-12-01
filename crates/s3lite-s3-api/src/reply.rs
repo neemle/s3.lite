@@ -1,6 +1,6 @@
 //! Response headers of the helpers: `setObjectHeaders`, `setPutObjHeaders` and the like write into an `http::HeaderMap`; an
 //! operation lets them write into a `Sink` and hands the collected headers to s3s with `Sink::apply`.
-use http::{HeaderMap, StatusCode};
+use http::{Extensions, HeaderMap, StatusCode};
 use s3lite_http::internal::http::hdr;
 use s3s::S3Response;
 
@@ -8,6 +8,15 @@ use s3s::S3Response;
 /// output holds, and s3s ignores `S3Response::status` of the typed operations): the front applies it to the reply.
 #[derive(Clone, Copy)]
 pub(crate) struct StatusOverride(pub StatusCode);
+
+impl StatusOverride {
+    fn apply(status: Option<StatusCode>, response_status: &mut Option<StatusCode>, extensions: &mut Extensions) {
+        if let Some(status) = status {
+            *response_status = Some(status);
+            extensions.insert(Self(status));
+        }
+    }
+}
 
 /// The XML document a response carries instead of the one s3s wrote from its typed output (for a field of the S3 surface of
 /// this server that the output type has not): the front puts it in the body of the reply.
@@ -32,10 +41,7 @@ impl Sink {
     pub(crate) fn apply<T>(self, response: &mut S3Response<T>) {
         // HeaderMap::extend replaces the values of a name once and appends the following ones, as the helpers wrote them.
         response.headers.extend(self.headers);
-        if let Some(status) = self.status {
-            response.status = Some(status);
-            response.extensions.insert(StatusOverride(status));
-        }
+        StatusOverride::apply(self.status, &mut response.status, &mut response.extensions);
     }
 }
 

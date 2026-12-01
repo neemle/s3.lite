@@ -54,7 +54,7 @@ impl Job {
     /// (re)encryption into the destination.
     pub(crate) async fn build(&mut self, lock: &Lock, opened: &Opened) -> S3Result<Built> {
         self.compress = is_compressible(self.w.state.host_ports(), &self.w.head.headers, &self.w.key) && self.actual > MIN_COMPRESSIBLE_SIZE;
-        let first = self.first_reader(lock, &opened.reader)?;
+        let first = self.first_reader(lock, &opened.reader);
         let mut preader = new_put_obj_reader(first.clone());
         if self.is_raw_ssec_metadata_update() {
             // Plan an in-place update of the addressed version. Its reader contains ciphertext.
@@ -95,7 +95,7 @@ impl Job {
     }
 
     /// The source through the hash reader (a compressed destination also needs the MD5 of the plain content).
-    fn first_reader(&self, lock: &Lock, source: &SourceReader) -> S3Result<Arc<hash::Reader>> {
+    fn first_reader(&self, lock: &Lock, source: &SourceReader) -> Arc<hash::Reader> {
         let stream: Box<dyn hash::AnyReader> = if self.compress {
             let md5 = etag::new_reader(lock.ctx.to_token(), Box::new(source.clone()), etag::ETag::default(), &[]);
             Box::new(hash::EtagReader(md5))
@@ -103,7 +103,7 @@ impl Job {
             Box::new(hash::PlainReader(Box::new(hash::SyncAdapter(source.clone()))))
         };
         let reader = crate::chain::hash_reader(&lock.ctx, stream, hash::Options { size: self.actual, actual_size: self.actual, ..Default::default() });
-        Ok(Arc::new(reader))
+        Arc::new(reader)
     }
 
     /// What the request and the source say about encryption; contradictions are refused.
@@ -120,16 +120,17 @@ impl Job {
         let target_ssec = crypto::SSEC.is_requested(headers);
         let target = target_ssec || crypto::S3.is_requested(headers) || crypto::S3KMS.is_requested(headers);
         let new_key = if target_ssec { parse_sse_customer_request(&self.w.head).map_err(|error| self.w.fail(&error))? } else { Vec::new() };
-        let (new_key_id, kms_ctx) = self.kms_parameters()?;
+        let (new_key_id, kms_ctx) = self.kms_parameters();
         Ok(EncPlan { source, target, source_ssec, target_ssec, new_key, new_key_id, kms_ctx })
     }
 
-    fn kms_parameters(&self) -> S3Result<(String, kms::Context)> {
+    fn kms_parameters(&self) -> (String, kms::Context) {
         if !crypto::S3KMS.is_requested(&self.w.head.headers) {
-            return Ok((String::new(), kms::Context::default()));
+            return (String::new(), kms::Context::default());
         }
-        let (id, context) = crypto::S3KMS.parse_http(Some(&self.w.head.headers)).map_err(|error| self.w.fail(&error))?;
-        Ok((id, context.unwrap_or_default()))
+        // Job::prepare validated these headers when building the destination options.
+        let (id, context) = sure(crypto::S3KMS.parse_http(Some(&self.w.head.headers)));
+        (id, context.unwrap_or_default())
     }
 
     /// An SSE-C key change of an object that stays where it is rewraps the object key held in the metadata; any copy that
@@ -138,7 +139,7 @@ impl Job {
         let options = self.copy_src_opts();
         let wants_checksum = hash::new_checksum_header(&self.w.head.headers).is_set();
         let rewrites = copy_rewrites_object_data(self.info.metadata_only, &options, &self.dst_opts);
-        let possible = self.same && enc.source_ssec && enc.target_ssec && !self.class_changed && !self.info.legacy && !rewrites;
+        let possible = self.same && enc.source_ssec && enc.target_ssec && !self.info.legacy && !rewrites;
         if !(possible && (self.w.trust.replica || !wants_checksum)) {
             return Ok(None);
         }
@@ -164,14 +165,15 @@ impl Job {
 
     /// The copy writes new data: the stored size, the checksum, the plan, compression, encryption.
     async fn reencrypt(&mut self, lock: &Lock, enc: &EncPlan, first: Arc<hash::Reader>) -> S3Result<(PutObjReader, CloseGuard)> {
-        if (enc.source || enc.target) && !self.info.key_rotation {
+        // The in-place rotation returns through the other branch of build.
+        if enc.source || enc.target {
             self.info.metadata_only = false;
         }
-        let size = self.target_size(enc);
         self.choose_checksum(&first).await;
         self.plan_copy(lock).await?;
-        let (mut current, mut preader, guard) = self.compress_stage(lock, first)?;
+        let (mut current, mut preader, guard) = self.compress_stage(lock, first);
         if enc.target {
+            let size = self.encrypted_target_size(enc.source);
             current = self.encrypt_stage(lock, enc, (&current, &mut preader), size).await?;
         }
         if enc.source {
@@ -181,14 +183,12 @@ impl Job {
         Ok((preader, guard))
     }
 
-    /// The size of the stored bytes (-1: not known, a compressed stream).
-    fn target_size(&self, enc: &EncPlan) -> i64 {
-        match (self.compress, enc.source, enc.target) {
-            (true, _, _) => -1,
-            (false, false, false) => self.info.get_actual_size().unwrap_or_default(),
-            (false, true, true) => ObjectInfo { size: self.actual, ..Default::default() }.encrypted_size(),
-            (false, false, true) => self.info.encrypted_size(),
-            (false, true, false) => self.info.decrypted_size().0,
+    /// The size of the new encrypted stream (-1: compression leaves it unknown).
+    fn encrypted_target_size(&self, source_encrypted: bool) -> i64 {
+        match (self.compress, source_encrypted) {
+            (true, _) => -1,
+            (false, true) => ObjectInfo { size: self.actual, ..Default::default() }.encrypted_size(),
+            (false, false) => self.info.encrypted_size(),
         }
     }
 
@@ -231,9 +231,9 @@ impl Job {
     }
 
     /// The destination is compressed: the compressor reads the plain content, the checksum stays bound to it.
-    fn compress_stage(&mut self, lock: &Lock, first: Arc<hash::Reader>) -> S3Result<(Arc<hash::Reader>, PutObjReader, CloseGuard)> {
+    fn compress_stage(&mut self, lock: &Lock, first: Arc<hash::Reader>) -> (Arc<hash::Reader>, PutObjReader, CloseGuard) {
         if !self.compress {
-            return Ok((first.clone(), new_put_obj_reader(first), CloseGuard(None)));
+            return (first.clone(), new_put_obj_reader(first), CloseGuard(None));
         }
         let (input, comp) = crate::put::compressed(&self.w, first.clone(), self.actual);
         self.dst_opts.index_cb = comp.index;
@@ -241,7 +241,7 @@ impl Job {
         let stored = Arc::new(stored);
         let mut preader = new_put_obj_reader(stored.clone());
         preader.set_checksum_reader(Some(first));
-        Ok((stored, preader, comp.guard))
+        (stored, preader, comp.guard)
     }
 
     /// The destination is encrypted: the encryptor reads the stream so far, the object key is sealed into the metadata.

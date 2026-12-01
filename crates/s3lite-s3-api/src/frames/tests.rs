@@ -1,7 +1,7 @@
 use super::*;
 
 /// A frame as the engine writes it (CRCs are not read by the decoder).
-fn frame(headers: &[(&str, &str)], payload: &[u8]) -> Vec<u8> {
+pub(crate) fn frame(headers: &[(&str, &str)], payload: &[u8]) -> Vec<u8> {
     let mut block = Vec::new();
     for (name, value) in headers {
         block.push(name.len() as u8);

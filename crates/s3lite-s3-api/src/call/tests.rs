@@ -32,6 +32,20 @@ fn the_peer_address_of_the_connection_reaches_the_request() {
 }
 
 #[test]
+fn tracing_can_record_the_path_when_an_invalid_port_prevents_virtual_host_parsing() {
+    let state = Box::leak(Box::new(AppState::new()));
+    state.cells.rt.domain_names.write().push("s3.example".into());
+    let request = http::Request::get("/photos/cat.png")
+        .header("host", "photos.s3.example:wrong-port")
+        .body(Body::empty())
+        .unwrap();
+
+    let call = Call::begin(state, &request);
+
+    assert_eq!(call.target(), ("photos".into(), "cat.png".into()));
+}
+
+#[test]
 fn a_request_that_did_not_pass_the_envelope_is_a_service_that_is_not_installed() {
     let mut extensions = http::Extensions::new();
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Call::of(&extensions)));

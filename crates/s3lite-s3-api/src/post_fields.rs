@@ -71,7 +71,8 @@ async fn read_fields(body: &mut Body, boundary: &str) -> (Vec<Result<Frame<Bytes
                 if let Some(data) = frame.data_ref() {
                     let len = data.len().min(remaining);
                     remaining -= len;
-                    sender.unbounded_send(Ok(data.slice(..len))).expect("the pending parser still owns the receiver");
+                    // The pending parser still owns the receiver.
+                    crate::sure::sure(sender.unbounded_send(Ok(data.slice(..len))));
                 }
                 frames.push(Ok(frame));
             }

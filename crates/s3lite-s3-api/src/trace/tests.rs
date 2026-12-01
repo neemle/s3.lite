@@ -34,6 +34,16 @@ fn the_port_of_the_public_address_is_not_part_of_the_traced_node_name() {
 }
 
 #[test]
+fn the_trace_preserves_the_original_host_when_the_ipv6_bracket_is_missing() {
+    let address = "[2001:db8::1:443";
+
+    let trace = info(&call(address), &HeaderMap::new(), &ended());
+
+    assert_eq!(trace.node_name, address);
+    assert_eq!(trace.http.unwrap().req_info.headers["host"], address);
+}
+
+#[test]
 fn the_header_bytes_of_a_request_are_the_names_and_the_values_together() {
     let mut headers = HeaderMap::new();
     headers.insert(http::header::CONTENT_TYPE, HeaderValue::from_static("application/xml"));
@@ -59,6 +69,24 @@ fn the_event_of_a_finished_request_names_the_operation_and_counts_the_bytes() {
     assert_eq!(http.call_stats.time_to_first_byte, Duration::from_millis(5));
     assert!(http.call_stats.input_bytes > 0, "the header bytes of the request count as input");
     assert_eq!(info.bytes, http.call_stats.input_bytes as i64 + 400);
+}
+
+#[test]
+fn a_trace_keeps_the_encoded_object_separator_in_the_original_uri() {
+    let state: &'static AppState = Box::leak(Box::new(AppState::new()));
+    let request = http::Request::get("/photos/holiday%2Fcat.png?versionId=null")
+        .header("host", "[::1]:443")
+        .body(Body::empty())
+        .unwrap();
+    let call = Call::begin(state, &request);
+
+    let trace = info(&call, &HeaderMap::new(), &ended());
+
+    assert_eq!(trace.path, "/photos/holiday%2Fcat.png");
+    assert_eq!(trace.node_name, "::1");
+    let request = trace.http.unwrap().req_info;
+    assert_eq!(request.path, trace.path);
+    assert_eq!(request.raw_query, "versionId=null");
 }
 
 #[test]

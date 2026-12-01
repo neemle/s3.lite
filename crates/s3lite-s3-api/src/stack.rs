@@ -60,13 +60,20 @@ async fn call_s3(service: S3Service, req: Request) -> Response {
     } else {
         serve_s3(service, req).await
     };
-    match reply {
-        Ok(resp) => response_of(resp),
-        Err(error) => failed(&error),
-    }
+    finish_reply(reply)
 }
 
 type Reply = Result<s3s::HttpResponse, s3s::HttpError>;
+
+fn finish_reply(reply: Reply) -> Response {
+    match reply {
+        Ok(resp) => response_of(resp),
+        Err(error) => {
+            logger::info(&format!("s3s failed: {error}"), &[]);
+            errdoc::of_code(ERR_INTERNAL_ERROR)
+        }
+    }
+}
 
 async fn serve_s3<B>(mut service: S3Service, req: http::Request<B>) -> Reply
 where
@@ -89,12 +96,6 @@ fn response_of(resp: s3s::HttpResponse) -> Response {
         }
         None => Response::from_parts(parts, Body::new(body)),
     }
-}
-
-/// s3s failed in a way that has no S3 error (a broken connection while it read the body).
-fn failed(error: &s3s::HttpError) -> Response {
-    logger::info(&format!("s3s failed: {error}"), &[]);
-    errdoc::of_code(ERR_INTERNAL_ERROR)
 }
 
 /// A panic of a handler: logged with its backtrace, answered as an S3 `InternalError` (a service that is not installed

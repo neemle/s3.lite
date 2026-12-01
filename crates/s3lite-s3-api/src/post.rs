@@ -13,6 +13,7 @@ use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use crate::errors::from_code;
 use crate::post_fields::FormFields;
 use crate::put::{put_object_as, Origin};
+use crate::sure::sure;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_services::cmd::{get_object_location, trim_leading_slash};
 use s3lite_services::s3_client::pkg::tags;
@@ -121,7 +122,8 @@ fn form_headers(headers: &mut HeaderMap, fields: &BTreeMap<String, String>) -> S
     }
     if let Some(xml) = fields.get("tagging").filter(|x| !x.is_empty()) {
         let parsed = tags::parse_object_xml(std::io::Cursor::new(xml.as_bytes())).map_err(|_| malformed())?;
-        set_header(headers, "x-amz-tagging", &parsed.string())?;
+        // The tag encoder emits a URL query string, which is safe as a header value.
+        headers.insert("x-amz-tagging", sure(HeaderValue::from_str(&parsed.string())));
     }
     Ok(())
 }
@@ -175,3 +177,6 @@ fn reply(response: S3Response<PutObjectOutput>, location: Option<String>) -> S3R
     });
     response
 }
+
+#[cfg(test)]
+mod tests;

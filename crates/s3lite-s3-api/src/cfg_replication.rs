@@ -111,11 +111,7 @@ pub(crate) async fn delete_bucket_replication(
         .await
         .map_err(|error| context.fail(&error))?;
     let targets = &context.state.repl.bucket_target_sys;
-    let listed = match targets.list_bucket_targets(&context.ctx, &bucket) {
-        Ok(listed) => listed.targets,
-        Err(error) if s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&error).is_some() => Vec::new(),
-        Err(error) => return Err(context.fail(&error)),
-    };
+    let listed = targets.list_targets(&context.ctx, &bucket, "");
     for target in &listed {
         // A concurrent deletion can remove a target after we listed it.
         if let Err(error) = targets.remove_target(&context.ctx, &bucket, &target.arn).await
@@ -129,6 +125,9 @@ pub(crate) async fn delete_bucket_replication(
         .map_err(|error| context.fail(&error))?;
     Ok(S3Response::new(DeleteBucketReplicationOutput::default()))
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 mod deletion_tests;

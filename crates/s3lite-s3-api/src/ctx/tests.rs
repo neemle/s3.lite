@@ -34,3 +34,21 @@ fn an_operation_without_the_hook_or_without_an_object_layer_is_a_service_that_is
     let without_objects = missing_service(&request_with(extensions));
     assert!(without_objects.service.contains("ObjectLayer"), "{without_objects}");
 }
+
+#[test]
+fn the_request_log_preserves_the_peer_host_and_operation_identity() {
+    let state = AppState::new();
+    let ports = state.host_ports();
+    let uri = http::Uri::from_static("/bucket/key?versionId=null");
+    let mut connection = ConnMeta::detached();
+    connection.remote = "[2001:db8::2]:50840".into();
+    let head = head_of(&http::Method::GET, &uri, &http::HeaderMap::new(), &connection);
+
+    let ctx = new_ctx(ports, ports, "GetObject", ("bucket", "key"), &head, Some("request-42".into()));
+    let logged = logger::request_info(&ctx);
+
+    assert_eq!(logged.remote_host, "[2001:db8::2]");
+    assert_eq!(logged.request_id, "request-42");
+    assert_eq!(logged.api, "GetObject");
+    assert_eq!(logged.version_id.get(), "null");
+}

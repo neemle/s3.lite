@@ -21,10 +21,10 @@ impl Range {
         }
     }
 
-    /// The range must lie inside the source.
+    /// Parsed ranges have an explicit last byte at or after the first one.
     pub(crate) fn check(&self, size: i64) -> Result<(), APIError> {
         match self.spec.as_ref() {
-            Some(rs) if rs.is_suffix_length || rs.start >= size || rs.end >= size => {
+            Some(rs) if rs.end >= size => {
                 Err(failure_of(&anyhow::Error::new(RequestError::InvalidRangeSource)))
             }
             _ => Ok(()),
@@ -37,7 +37,8 @@ fn parse_spec(value: &str) -> anyhow::Result<HTTPRangeSpec> {
         return Err(anyhow::Error::new(RequestError::InvalidRange));
     }
     let rs = parse_request_range_spec(value)?;
-    if rs.is_suffix_length || rs.start < 0 || rs.end < 0 {
+    // The shared parser sets end to -1 for either a suffix or an open range.
+    if rs.end < 0 {
         return Err(anyhow::Error::new(RequestError::InvalidRange));
     }
     Ok(rs)

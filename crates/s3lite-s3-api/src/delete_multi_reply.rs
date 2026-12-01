@@ -82,22 +82,27 @@ async fn follow_up(batch: &Batch, events: &[DeletedObject]) {
 
 /// A delete (marker) or version purge that the replication rules selected is queued for the targets.
 fn schedule(batch: &Batch, done: &DeletedObject) {
+    if let Some(info) = replication_delete(&batch.bucket, done) {
+        schedule_replication_delete(&batch.cx.state.repl, &batch.cx.ctx, info, batch.cx.objects.clone());
+    }
+}
+
+fn replication_delete(bucket: &str, done: &DeletedObject) -> Option<DeletedObjectReplicationInfo> {
     let pending = done.delete_marker_replication_status() == *replication::PENDING
         || done.version_purge_status() == *replication::VERSION_PURGE_PENDING;
     if !pending {
-        return;
+        return None;
     }
     let mut done = done.clone();
     if is_dir_object(&done.object_name) && done.version_id.is_empty() {
         done.version_id = NULL_VERSION_ID.to_string(); // re-add the null id
     }
-    let info = DeletedObjectReplicationInfo {
+    Some(DeletedObjectReplicationInfo {
         deleted_object: done,
-        bucket: batch.bucket.clone(),
+        bucket: bucket.to_string(),
         event_type: REPLICATE_INCOMING_DELETE.to_string(),
         ..Default::default()
-    };
-    schedule_replication_delete(&batch.cx.state.repl, &batch.cx.ctx, info, batch.cx.objects.clone());
+    })
 }
 
 /// ObjectRemoved:Delete, or ObjectRemoved:DeleteMarkerCreated (with the version of the marker).

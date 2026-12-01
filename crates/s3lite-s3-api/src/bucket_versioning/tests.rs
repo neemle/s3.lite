@@ -1,4 +1,6 @@
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use crate::doubles_tests::{ScriptMetadata, ScriptPolicy, ScriptedObjects, headers, request_with_metadata};
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::bucket::replication;
@@ -93,24 +95,87 @@ fn stored(value: &str) -> Versioning {
     Versioning { status: value.to_string(), ..Default::default() }
 }
 
+#[tokio::test]
+async fn versioning_cannot_be_suspended_on_a_site_with_replication() {
+    use s3lite_services::cmd::{install_site_replication, site_replication_system};
+
+    let (request, metadata) = asked(
+        "PutBucketVersioning",
+        http::Method::PUT,
+        "/bucket?versioning",
+        put(status("Suspended")),
+        ScriptMetadata { versioning: Some(stored("Enabled")), ..Default::default() },
+    );
+    let state = crate::ctx::Prepared::of(&request.extensions).state;
+    install_site_replication(state);
+    *site_replication_system(&state.repl).enabled.write() = true;
+
+    let error = Adapter.put_bucket_versioning(request).await.unwrap_err();
+
+    assert_eq!(error.code().as_str(), "InvalidBucketState");
+    assert!(metadata.calls.lock().is_empty());
+    assert!(metadata.written.lock().is_empty());
+}
+
+#[tokio::test]
+async fn a_replicated_object_lock_bucket_accepts_versioning_enabled() {
+    use s3lite_services::cmd::{install_site_replication, site_replication_system};
+
+    let config = replication::parse_config(&mut &b"<ReplicationConfiguration><Rule><ID>backup</ID><Status>Enabled</Status>\
+        <Priority>1</Priority><Filter><Prefix/></Filter><Destination><Bucket>arn:aws:s3:::backups</Bucket></Destination>\
+        </Rule></ReplicationConfiguration>"[..]).unwrap();
+    let (request, metadata) = asked(
+        "PutBucketVersioning", http::Method::PUT, "/bucket?versioning", put(status("Enabled")),
+        ScriptMetadata {
+            versioning: Some(stored("Enabled")), replication: Some(config),
+            object_lock_retention: Some(objectlock::Retention { lock_enabled: true, ..Default::default() }),
+            ..Default::default()
+        },
+    );
+    let state = crate::ctx::Prepared::of(&request.extensions).state;
+    install_site_replication(state);
+    *site_replication_system(&state.repl).enabled.write() = true;
+
+    Adapter.put_bucket_versioning(request).await.unwrap();
+
+    let writes = metadata.written.lock();
+    let [(bucket, name, bytes)] = writes.as_slice() else { panic!("expected one versioning update") };
+    assert_eq!(bucket, "bucket");
+    assert_eq!(name, BUCKET_VERSIONING_CONFIG);
+    let stored = s3lite_services::internal::bucket::versioning::parse_config(&mut bytes.as_slice()).unwrap();
+    assert!(stored.enabled());
+}
+
 #[test]
 fn an_enabled_bucket_is_answered_with_its_status() {
     let meta = ScriptMetadata { versioning: Some(stored("Enabled")), ..Default::default() };
     let (request, meta) = asked("GetBucketVersioning", http::Method::GET, "/bucket?versioning", get(), meta);
-    let response = s3lite_rt::block_on(get_bucket_versioning(request)).expect("a bucket with a versioning state answers it");
+    let response = s3lite_rt::block_on(Adapter.get_bucket_versioning(request)).expect("a bucket with a versioning state answers it");
     assert_eq!(response.output.status.as_ref().map(|value| value.as_str()), Some("Enabled"));
     assert!(response.extensions.get::<XmlDocument>().is_none(), "a configuration without exclusions needs no extra document");
     assert_eq!(*meta.calls.lock(), vec!["get_versioning_value".to_string()]);
 }
 
-#[test]
-fn the_exclusions_of_a_configuration_are_answered_as_a_document() {
+#[tokio::test]
+async fn the_exclusions_of_a_configuration_are_answered_as_a_document() {
+    use tower::ServiceExt as _;
+
     let config = Versioning { status: "Enabled".to_string(), excluded_prefixes: vec![ExcludedPrefix { prefix: "tmp/".to_string() }], ..Default::default() };
     let meta = ScriptMetadata { versioning: Some(config), ..Default::default() };
     let (request, _meta) = asked("GetBucketVersioning", http::Method::GET, "/bucket?versioning", get(), meta);
-    let response = s3lite_rt::block_on(get_bucket_versioning(request)).expect("the exclusions of a bucket are part of its versioning state");
-    let document = response.extensions.get::<XmlDocument>().expect("s3s has no field for the excluded prefixes").0.clone();
-    let document = String::from_utf8(document).expect("the document is XML text");
+    let state = crate::ctx::Prepared::of(&request.extensions).state;
+    let stack = crate::stack::build(state, crate::front::service(state));
+    let request = http::Request::get("/bucket?versioning")
+        .header("host", "s3.example")
+        .body(axum::body::Body::empty())
+        .unwrap();
+
+    let (head, body) = stack.oneshot(request).await.unwrap().into_parts();
+
+    assert_eq!(head.status, http::StatusCode::OK);
+    let bytes = axum::body::to_bytes(body, 4096).await.unwrap();
+    assert_eq!(head.headers["content-length"], bytes.len().to_string());
+    let document = String::from_utf8(bytes.to_vec()).expect("the document is XML text");
     assert!(document.contains("<Status>Enabled</Status>"), "{document}");
     assert!(document.contains("<ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes>"), "{document}");
 }
@@ -144,7 +209,7 @@ fn a_versioning_system_that_refuses_is_an_internal_error() {
 #[test]
 fn a_configuration_without_a_status_is_malformed() {
     let (request, meta) = asked("PutBucketVersioning", http::Method::PUT, "/bucket?versioning", put(VersioningConfiguration::default()), ScriptMetadata::default());
-    let error = s3lite_rt::block_on(put_bucket_versioning(request)).expect_err("the status is the whole content of the document");
+    let error = s3lite_rt::block_on(Adapter.put_bucket_versioning(request)).expect_err("the status is the whole content of the document");
     assert_eq!(error.code(), from_code(ERR_MALFORMED_XML).code());
     assert!(meta.calls.lock().is_empty(), "the document is parsed before the bucket is asked about");
 }

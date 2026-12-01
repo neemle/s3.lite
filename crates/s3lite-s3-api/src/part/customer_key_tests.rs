@@ -50,6 +50,31 @@ fn allow_tls_and_install_kms<T>(request: &mut S3Request<T>, kms: &Arc<kms::KMS>)
 }
 
 #[tokio::test]
+async fn upload_part_cannot_choose_a_version_for_a_managed_encrypted_upload() {
+    let config = AppState::new();
+    let kms: Arc<kms::KMS> = Arc::from(kms::new_builtin("archive-key", &[29; 32]).unwrap());
+    *config.cells.cfg.kms.write() = Some(kms.clone());
+    let upload = upload_metadata(&config, Some(&crypto::S3)).await;
+    let input = UploadPartInput {
+        bucket: BUCKET.into(), key: OBJECT.into(), upload_id: UPLOAD.into(), part_number: 1,
+        content_length: Some(PAYLOAD.len() as i64),
+        body: Some(StreamingBlob::from_bytes(Bytes::from_static(PAYLOAD))),
+        ..Default::default()
+    };
+    let (mut request, objects) = request(
+        "UploadPart", (BUCKET, OBJECT), Method::PUT,
+        "/records/archive?partNumber=1&uploadId=upload-1&versionId=be465834-b96e-46d1-bbcf-b389c2f9aa63",
+        HeaderMap::new(), input, ScriptedObjects { upload, ..Default::default() },
+    );
+    allow_tls_and_install_kms(&mut request, &kms);
+
+    let error = upload_part(request).await.unwrap_err();
+
+    assert_eq!(error.code(), &s3s::S3ErrorCode::AccessDenied);
+    assert_eq!(objects.asked(), ["get_multipart_info upload-1"]);
+}
+
+#[tokio::test]
 async fn upload_part_refuses_a_customer_key_when_the_upload_does_not_use_sse_c() {
     let config = AppState::new();
     let kms: Arc<kms::KMS> = Arc::from(kms::new_builtin("archive-key", &[29; 32]).unwrap());

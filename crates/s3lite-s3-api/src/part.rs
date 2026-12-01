@@ -132,7 +132,7 @@ impl PartJob {
         self.opts = put_opts_from_req(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(metadata.clone())).await.map_err(|error| self.w.fail(&error))?;
         if !raw_replica {
             key = self.object_key(&metadata).await?;
-            self.wrap_encryptor(pipe, &key)?;
+            self.wrap_encryptor(pipe, &key);
             seal_index(self, &key);
         }
         Ok(key)
@@ -142,7 +142,7 @@ impl PartJob {
         object_key(&self.w, metadata).await
     }
 
-    fn wrap_encryptor(&mut self, pipe: &mut Pipeline, key: &crypto::ObjectKey) -> S3Result<()> {
+    fn wrap_encryptor(&mut self, pipe: &mut Pipeline, key: &crypto::ObjectKey) {
         let part_key = key.derive_part_key(self.part_id as u32);
         let plain: Box<dyn std::io::Read + Send> = if pipe.size > ENCRYPT_BUFFER_THRESHOLD {
             Box::new(std::io::BufReader::with_capacity(ENCRYPT_BUFFER_SIZE as usize, ArcHashRead(pipe.hash.clone())))
@@ -155,11 +155,11 @@ impl PartJob {
         let sealed = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
         let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
         let encrypted = crate::chain::hash_reader(&self.w.cx.ctx, stream, hash::Options { size: sealed, actual_size: pipe.actual, ..Default::default() });
-        encrypted.add_checksum(&self.w.head.headers, Some(self.trailers.clone()), true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ERR_INVALID_CHECKSUM))?;
+        // The plaintext reader has already validated the same checksum headers.
+        sure(encrypted.add_checksum(&self.w.head.headers, Some(self.trailers.clone()), true));
         pipe.hash = Arc::new(encrypted);
         sure(pipe.preader.with_encryption(pipe.hash.clone(), key));
         self.opts.encrypt_fn = Some(metadata_encrypter(key.clone()));
-        Ok(())
     }
 
     async fn store(&mut self, pipe: Pipeline) -> S3Result<PartInfo> {
@@ -246,7 +246,8 @@ fn seal_index(job: &mut PartJob, key: &crypto::ObjectKey) {
 /// The object key of an encrypted upload: unsealed with the client key (SSE-C) or the KMS (SSE-S3).
 pub(crate) async fn object_key(writer: &Write, metadata: &std::collections::HashMap<String, String>) -> S3Result<crypto::ObjectKey> {
     let client = if crypto::SSEC.is_requested(&writer.head.headers) {
-        parse_sse_customer_request(&writer.head).map_err(|error| writer.fail(&error))?
+        // The part's destination options already validated these headers.
+        sure(parse_sse_customer_request(&writer.head))
     } else {
         Vec::new()
     };
@@ -256,6 +257,9 @@ pub(crate) async fn object_key(writer: &Write, metadata: &std::collections::Hash
     key.0[..n].copy_from_slice(&raw[..n]);
     Ok(key)
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 mod customer_key_tests;

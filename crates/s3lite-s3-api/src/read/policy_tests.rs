@@ -10,6 +10,28 @@ use s3s::{S3, S3ErrorCode};
 use std::sync::Arc;
 
 #[tokio::test]
+async fn an_authenticated_reader_does_not_use_anonymous_list_permissions() {
+    use crate::ctx::Cx;
+    use crate::read::Read;
+    use s3lite_services::internal::auth;
+
+    let (request, _, _) = request_with_metadata(
+        "HeadObject", ("records", "report"), Method::HEAD, "/records/report", HeaderMap::new(), (),
+        ScriptedObjects::default(), ScriptPolicy::default(), ScriptMetadata::default(),
+    );
+    let context = Cx::of(&request);
+    let credentials = auth::create_credentials("records-owner", "records-owner-secret").unwrap();
+    *context.state.iam.active_cred.write() = credentials.clone();
+    context.state.iam.iam_sys.svc_set(Some(s3lite_services::cmd::new_iam_handle(context.auth())));
+    context.info().cred.set(credentials);
+    context.info().owner.set(true);
+
+    let reader = Read::open(context, ("records", "report"), false).await.unwrap();
+
+    assert!(!reader.anonymous_may_list().await);
+}
+
+#[tokio::test]
 async fn head_honors_read_permission_conditioned_on_the_stored_tag() {
     let policy = parse_bucket_policy_config(
         br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},

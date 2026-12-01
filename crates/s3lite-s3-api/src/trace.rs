@@ -85,12 +85,14 @@ fn header_bytes(headers: &HeaderMap) -> isize {
 fn node_name(call: &Call) -> String {
     let runtime = call.host;
     let name = if runtime.node.is_dist_erasure() { runtime.node.local_node_name() } else { call.head.host.clone() };
-    match name.rsplit_once(':') {
-        Some((host, "443" | "80")) if !host.contains(':') || (host.starts_with('[') && host.ends_with(']')) => {
-            host.trim_start_matches('[').trim_end_matches(']').to_string()
-        }
-        _ => name,
+    let Some((host, port)) = name.rsplit_once(':') else { return name };
+    if !["80", "443"].contains(&port) {
+        return name;
     }
+    if host.contains(':') && !(host.starts_with('[') && host.ends_with(']')) {
+        return name;
+    }
+    host.trim_start_matches('[').trim_end_matches(']').to_string()
 }
 
 #[cfg(test)]

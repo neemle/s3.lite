@@ -1,6 +1,8 @@
 //! Bucket tagging: the document a client may store on a bucket, what is read back, and the removal of the tags.
 
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use crate::doubles_tests::{ScriptMetadata, ScriptPolicy, ScriptedObjects, headers, request_with_metadata};
 use s3lite_types::cmd::BucketInfo;
 use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;
@@ -28,7 +30,7 @@ fn put(tags: Vec<Tag>) -> PutBucketTaggingInput {
 #[test]
 fn the_tags_of_a_request_are_stored_as_the_document_of_the_bucket() {
     let (request, meta) = asked("PutBucketTagging", http::Method::PUT, "/bucket?tagging", put(vec![tag("env", "prod"), tag("team", "core")]), ScriptPolicy::default(), ScriptMetadata::default());
-    s3lite_rt::block_on(put_bucket_tagging(request)).expect("a valid tag set is stored");
+    s3lite_rt::block_on(Adapter.put_bucket_tagging(request)).expect("a valid tag set is stored");
     assert_eq!(*meta.calls.lock(), vec!["update bucket tagging.xml".to_string()]);
     let written = meta.written.lock();
     assert_eq!((written[0].0.as_str(), written[0].1.as_str()), ("bucket", BUCKET_TAGGING_CONFIG), "the tags of a bucket are stored under its own config file");
@@ -114,7 +116,7 @@ fn a_refusal_of_the_metadata_system_is_an_internal_error() {
 fn the_stored_tags_are_answered_tag_by_tag() {
     let meta = ScriptMetadata { tags: Some(Tags { tag_set: TagSet { tags: vec![StoredTag { key: "env".to_string(), value: "prod".to_string() }, StoredTag { key: "team".to_string(), value: "core".to_string() }], is_object: false } }), ..Default::default() };
     let (request, meta) = asked("GetBucketTagging", http::Method::GET, "/bucket?tagging", GetBucketTaggingInput { bucket: "bucket".to_string(), ..Default::default() }, ScriptPolicy::default(), meta);
-    let answer = s3lite_rt::block_on(get_bucket_tagging(request)).expect("a bucket with tags answers them");
+    let answer = s3lite_rt::block_on(Adapter.get_bucket_tagging(request)).expect("a bucket with tags answers them");
     let tags = answer.output.tag_set;
     assert_eq!(tags.len(), 2, "both stored tags are answered");
     assert_eq!((tags[0].key.as_deref(), tags[0].value.as_deref()), (Some("env"), Some("prod")), "the answer keeps the key and the value of each tag");
@@ -133,7 +135,7 @@ fn a_bucket_without_stored_tags_is_an_internal_error() {
 #[test]
 fn deleting_the_tags_records_the_removal_of_their_document() {
     let (request, meta) = asked("DeleteBucketTagging", http::Method::DELETE, "/bucket?tagging", DeleteBucketTaggingInput { bucket: "bucket".to_string(), ..Default::default() }, ScriptPolicy::default(), ScriptMetadata::default());
-    s3lite_rt::block_on(delete_bucket_tagging(request)).expect("stored tags can be removed");
+    s3lite_rt::block_on(Adapter.delete_bucket_tagging(request)).expect("stored tags can be removed");
     assert_eq!(*meta.calls.lock(), vec!["delete bucket tagging.xml".to_string()]);
     let written = meta.written.lock();
     assert_eq!((written[0].0.as_str(), written[0].1.as_str()), ("bucket", BUCKET_TAGGING_CONFIG));

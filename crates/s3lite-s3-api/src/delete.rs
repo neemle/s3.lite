@@ -256,3 +256,6 @@ fn sweep(context: &Cx, sweeper: &Sweeper) {
 pub(crate) fn target(key: &str, version: &str) -> ObjectToDelete {
     ObjectToDelete { object_v: ObjectV { object_name: key.to_string(), version_id: version.to_string() }, ..Default::default() }
 }
+
+#[cfg(test)]
+mod tests;

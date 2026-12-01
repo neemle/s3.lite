@@ -2,6 +2,8 @@
 //! answered as.
 
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use crate::doubles_tests::{ScriptMetadata, ScriptPolicy, ScriptedObjects, headers, request_with_metadata};
 use crate::errors::from_code;
 use s3lite_types::cmd::BucketInfo;
@@ -39,7 +41,7 @@ fn enabled() -> ObjectLockConfiguration {
 #[test]
 fn a_request_without_a_configuration_is_refused_as_malformed() {
     let (request, meta) = asked("PutObjectLockConfiguration", http::Method::PUT, "/bucket?object-lock", put(None), ScriptMetadata::default());
-    let error = s3lite_rt::block_on(put_object_lock_configuration(request)).expect_err("an empty body carries no configuration");
+    let error = s3lite_rt::block_on(Adapter.put_object_lock_configuration(request)).expect_err("an empty body carries no configuration");
     assert_eq!(error.code(), from_code(ERR_MALFORMED_XML).code());
     assert!(meta.calls.lock().is_empty(), "the body is read before the bucket is asked about");
 }
@@ -100,7 +102,7 @@ fn a_refusal_of_the_store_is_an_internal_error() {
 fn the_stored_configuration_is_answered() {
     let meta = ScriptMetadata { object_lock: Some(Config { xmlns: String::new(), object_lock_enabled: "Enabled".to_string(), rule: None }), ..Default::default() };
     let (request, meta) = asked("GetObjectLockConfiguration", http::Method::GET, "/bucket?object-lock", GetObjectLockConfigurationInput { bucket: "bucket".to_string(), expected_bucket_owner: None }, meta);
-    let answer = s3lite_rt::block_on(get_object_lock_configuration(request)).expect("a stored configuration is answered");
+    let answer = s3lite_rt::block_on(Adapter.get_object_lock_configuration(request)).expect("a stored configuration is answered");
     let document = answer.output.object_lock_configuration.expect("the answer carries the configuration");
     assert_eq!(document.object_lock_enabled.as_ref().map(ObjectLockEnabled::as_str), Some("Enabled"));
     assert!(document.rule.is_none(), "a configuration without a rule answers without one");

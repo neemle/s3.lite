@@ -23,6 +23,9 @@ use s3s::{S3Request, S3Response, S3Result, TrailingHeaders};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use crate::put::constants::EMPTY_SHA256;
+
+#[cfg(test)]
+mod tests;
 use crate::put::Origin;
 use crate::put::job::Job;
 use crate::put::Input;
@@ -64,7 +67,7 @@ pub(crate) fn checked_size(content_length: Option<i64>) -> S3Result<i64> {
 
 /// The user metadata and system headers to store; the object tagging header must hold valid tags.
 pub(crate) fn metadata_of(writer: &mut Write) -> S3Result<HashMap<String, String>> {
-    let metadata = extract_metadata_from_req(&writer.cx.ctx, &mut writer.head).map_err(|error| writer.fail(&error))?;
+    let metadata = crate::sure::sure(extract_metadata_from_req(&writer.cx.ctx, &writer.head));
     let tagging = metadata.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default();
     if !tagging.is_empty() {
         tags::parse_object_tags(&tagging).map_err(|error| writer.fail(&error))?;

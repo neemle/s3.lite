@@ -48,22 +48,22 @@ pub(super) async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> 
 
 /// The encryption metadata of the upload (sealed key, algorithm); the parts and the completion read it back.
     pub(super) async fn encryption(&mut self) -> S3Result<()> {
-        if !crypto::requested(&self.w.head.headers) {
-            return Ok(());
+        let requested = crypto::requested(&self.w.head.headers);
+        if requested {
+            put_enc::check_combination(&self.w)?;
+            // Completion records that the object was written as a multipart upload.
+            self.sse.insert(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), String::new());
         }
-        put_enc::check_combination(&self.w)?;
-        if !self.raw_ssec {
+        if !self.raw_ssec && requested {
             set_encryption_metadata(self.w.state.host_ports(), &self.w.head, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|error| self.w.fail(&error))?;
         }
-        // completion has to know the object was written as a multipart upload
-        self.sse.insert(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), String::new());
         Ok(())
     }
 
 /// The metadata to store, validated tags, the replica markers, the object lock and the replication state.
     pub(super) async fn metadata_and_lock(&mut self) -> S3Result<()> {
         self.metadata = crate::put::metadata_of(&mut self.w)?;
-        self.w.replica_metadata(&mut self.metadata)?;
+        self.w.replica_metadata(&mut self.metadata);
         let info = object_info_fn(&self.w);
         let lock = crate::put_lock::check(&self.w, &info, self.w.trust.replica).await?;
         let (stored, source) = self.replica_lock_inputs(&info).await?;
@@ -127,7 +127,8 @@ pub(super) async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> 
         if kind.is(hash::CHECKSUM_INVALID) {
             return Err(from_code(ERR_INVALID_CHECKSUM));
         }
-        if kind.is_set() && !kind.is(hash::CHECKSUM_TRAILING) {
+        // The declared algorithm and type describe the upload, independent of a body trailer.
+        if kind.is_set() {
             self.opts.want_checksum = Some(hash::Checksum { type_: kind, ..Default::default() });
         }
         if let Some(wc) = self.opts.want_checksum.as_mut() {

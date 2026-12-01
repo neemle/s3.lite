@@ -2,6 +2,8 @@
 //! and when a bucket counts as public.
 
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use crate::doubles_tests::{ScriptMetadata, ScriptPolicy, ScriptedObjects, headers, request_with_metadata};
 use crate::errors::from_code;
 use s3lite_types::cmd::BucketInfo;
@@ -36,7 +38,7 @@ fn put(policy: &str) -> PutBucketPolicyInput {
 #[test]
 fn a_valid_policy_is_stored_as_a_document_that_says_the_same_again() {
     let (request, meta) = asked("PutBucketPolicy", http::Method::PUT, "/bucket?policy", put(ANONYMOUS_READ), ScriptMetadata::default());
-    s3lite_rt::block_on(put_bucket_policy(request)).expect("a policy for the right bucket is stored");
+    s3lite_rt::block_on(Adapter.put_bucket_policy(request)).expect("a policy for the right bucket is stored");
     let written = meta.written.lock();
     assert_eq!(written.len(), 1, "the document is written exactly once");
     assert_eq!((written[0].0.as_str(), written[0].1.as_str()), ("bucket", BUCKET_POLICY_CONFIG), "the policy of a bucket is stored under its own config file");
@@ -131,7 +133,7 @@ fn a_policy_write_for_a_bucket_that_is_not_there_stops_at_the_bucket_check() {
 #[test]
 fn deleting_a_policy_records_the_removal_of_its_document() {
     let (request, meta) = asked("DeleteBucketPolicy", http::Method::DELETE, "/bucket?policy", DeleteBucketPolicyInput { bucket: "bucket".to_string(), ..Default::default() }, ScriptMetadata::default());
-    s3lite_rt::block_on(delete_bucket_policy(request)).expect("a stored policy can be removed");
+    s3lite_rt::block_on(Adapter.delete_bucket_policy(request)).expect("a stored policy can be removed");
     assert_eq!(*meta.calls.lock(), vec!["delete bucket policy.json".to_string()]);
     let written = meta.written.lock();
     assert_eq!(written.len(), 1);
@@ -152,7 +154,7 @@ fn the_stored_policy_is_answered_as_json() {
     let given = parse_bucket_policy_strict_bytes(ANONYMOUS_READ.as_bytes(), "bucket").expect("the document of the request is a policy");
     let access = ScriptPolicy { document: Some(given.clone()), ..Default::default() };
     let (request, _meta) = asked_with("GetBucketPolicy", http::Method::GET, "/bucket?policy", GetBucketPolicyInput { bucket: "bucket".to_string(), ..Default::default() }, access, ScriptedObjects { bucket: Some(BucketInfo::default()), ..Default::default() }, ScriptMetadata::default());
-    let answer = s3lite_rt::block_on(get_bucket_policy(request)).expect("a stored policy is answered");
+    let answer = s3lite_rt::block_on(Adapter.get_bucket_policy(request)).expect("a stored policy is answered");
     assert_eq!(answer.headers.get(CONTENT_TYPE).and_then(|value| value.to_str().ok()), Some("application/json"), "the document travels as JSON");
     let document = answer.output.policy.expect("the answer carries the document");
     let back = parse_bucket_policy_strict_bytes(document.as_bytes(), "bucket").expect("the answer is a policy again");
@@ -171,7 +173,7 @@ fn a_bucket_is_public_when_anonymous_may_list_and_put_it() {
     let access = ScriptPolicy::default();
     let calls = access.calls.clone();
     let (request, _meta) = asked_with("GetBucketPolicyStatus", http::Method::GET, "/bucket?policyStatus", GetBucketPolicyStatusInput { bucket: "bucket".to_string(), ..Default::default() }, access, ScriptedObjects { bucket: Some(BucketInfo::default()), ..Default::default() }, ScriptMetadata::default());
-    let answer = s3lite_rt::block_on(get_bucket_policy_status(request)).expect("the public verdict is always answerable");
+    let answer = s3lite_rt::block_on(Adapter.get_bucket_policy_status(request)).expect("the public verdict is always answerable");
     assert_eq!(answer.output.policy_status.expect("the answer carries its status").is_public, Some(true));
     assert_eq!(calls.lock().len(), 2, "public means both an anonymous list and an anonymous put");
 }
@@ -194,4 +196,27 @@ fn a_bucket_is_not_public_when_anonymous_may_do_nothing() {
     let answer = s3lite_rt::block_on(get_bucket_policy_status(request)).expect("the public verdict is always answerable");
     assert_eq!(answer.output.policy_status.expect("the answer carries its status").is_public, Some(false));
     assert_eq!(calls.lock().len(), 2, "the verdict of the list does not skip the question about the put");
+}
+
+#[tokio::test]
+async fn a_missing_bucket_has_no_policy_status_to_disclose() {
+    use s3lite_types::cmd::BucketNotFound;
+
+    let access = ScriptPolicy::default();
+    let calls = access.calls.clone();
+    let (request, _) = asked_with(
+        "GetBucketPolicyStatus", http::Method::GET, "/bucket?policyStatus",
+        GetBucketPolicyStatusInput { bucket: "bucket".into(), ..Default::default() },
+        access,
+        ScriptedObjects {
+            bucket_info_error: parking_lot::Mutex::new(Some(BucketNotFound { bucket: "bucket".into(), ..Default::default() }.into())),
+            ..Default::default()
+        },
+        ScriptMetadata::default(),
+    );
+
+    let error = Adapter.get_bucket_policy_status(request).await.unwrap_err();
+
+    assert_eq!(error.code(), &S3ErrorCode::NoSuchBucket);
+    assert!(calls.lock().is_empty());
 }

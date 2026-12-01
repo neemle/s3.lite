@@ -9,6 +9,20 @@ use s3lite_types::reloc::api_errors::ERR_PRECONDITION_FAILED;
 
 const STORED: &str = "Tue, 14 Nov 2023 22:13:20 GMT";
 
+#[test]
+fn a_copy_source_must_name_a_bucket_and_an_object() {
+    let (request, _) = crate::doubles_tests::request(
+        "CopyObject", ("records", "archive"), http::Method::PUT, "/records/archive",
+        HeaderMap::new(), (), crate::doubles_tests::ScriptedObjects::default(),
+    );
+    let context = Cx::of(&request);
+    for header in ["/records/", "arn:aws:s3:us-east-1:123456789012:accesspoint/reports/object/archive"] {
+        assert!(s3s::dto::CopySource::parse(header).is_ok(), "{header}");
+        let error = Source::parse(&context, header, true).err().expect("no bucket-and-key source was named");
+        assert_eq!(error.code(), from_code(ERR_INVALID_COPY_SOURCE).code());
+    }
+}
+
 fn head(pairs: &[(&str, &str)]) -> ReqHead {
     let mut headers = HeaderMap::new();
     for (name, value) in pairs {

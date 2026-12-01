@@ -23,14 +23,18 @@ use s3lite_services::admin_types;
 use s3lite_services::cmd::{
     AppState, BucketConfigChange, BucketConfigDocuments, BucketConfigRules, BucketConfigUpdates, BucketMetadata, BucketMetadataHandle,
     BucketMetadataRegistry, BucketMetadataRefresh, BucketMetadataStore, BucketMetadataUpdate, BucketObjectLockHandle, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketReplicationSources, BucketVersioningHandle, BucketVersioningQueries, EventArgs, EventNotifierHandle, HubAny,
-    NotificationRules, NotificationTargets, PolicySysHandle,
+    BucketPolicyQueries, BucketReplicationSources, BucketVersioningHandle, BucketVersioningQueries, ConfigError, EventArgs, EventNotifierHandle, ExpiryOpMsg,
+    ExpiryState, ExpiryStats, HubAny, IlmSlots, NotificationRules, NotificationTargets, PolicySysHandle, new_lifecycle_sys_over, new_tier_config_mgr,
 };
 use s3lite_services::internal::bucket::{cors, encryption, lifecycle, replication, versioning};
 use s3lite_services::internal::bucket::object::lock as objectlock;
+use s3lite_services::internal::config::dns;
 use s3lite_services::internal::event;
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::{BucketObjectLockConfigNotFound, BucketReplicationConfigNotFound, HTTPRangeSpecMethods, ObjectNotFound, PreConditionFailed};
+use s3lite_types::cmd::{
+    BucketExists, BucketNotEmpty, BucketObjectLockConfigNotFound, BucketReplicationConfigNotFound,
+    HTTPRangeSpecMethods, ObjectNotFound, PreConditionFailed,
+};
 use s3lite_services::pkg::policy;
 use s3s::S3Request;
 use s3lite_types::cmd::{
@@ -49,6 +53,30 @@ pub(crate) struct ScriptLocker {
     pub(crate) calls: Mutex<Vec<String>>,
     /// When set, the lock is refused with this message instead of granted.
     pub(crate) refuse: Option<String>,
+}
+
+#[derive(Default)]
+pub(crate) struct ScriptDns {
+    pub(crate) lookups: Mutex<Vec<String>>,
+    pub(crate) lookup_error: Mutex<Option<Error>>,
+}
+
+#[async_trait]
+impl dns::Store for ScriptDns {
+    async fn put(&self, _: &str) -> Result<()> { unreachable!("the request only reads DNS") }
+
+    async fn get_value(&self, bucket: &str) -> Result<Vec<dns::SrvRecord>> {
+        self.lookups.lock().push(bucket.into());
+        self.lookup_error.lock().take().map_or_else(|| Ok(Vec::new()), Err)
+    }
+
+    async fn delete(&self, _: &str) -> Result<()> { unreachable!("the request only reads DNS") }
+    async fn list_all(&self) -> Result<std::collections::HashMap<String, Vec<dns::SrvRecord>>> {
+        unreachable!("the request only reads one bucket")
+    }
+    async fn delete_record(&self, _: dns::SrvRecord) -> Result<()> { unreachable!("the request only reads DNS") }
+    async fn close(&self) -> Result<()> { Ok(()) }
+    fn string(&self) -> String { "test DNS".into() }
 }
 
 #[async_trait]
@@ -74,12 +102,57 @@ pub(crate) struct StoredObject {
     pub(crate) data: Vec<u8>,
 }
 
+pub(crate) struct StoredUpload {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) etag: String,
+    pub(crate) options: ObjectOptions,
+}
+
+impl StoredUpload {
+    async fn read(data: &PutObjReader, options: ObjectOptions) -> Result<StoredUpload> {
+        let mut bytes = Vec::new();
+        let reader = data.reader.as_ref().expect("the write has a body reader").clone();
+        tokio::io::AsyncReadExt::read_to_end(&mut s3lite_services::internal::hash::ArcReaderIo(reader), &mut bytes).await?;
+        Ok(StoredUpload { bytes, etag: data.md5_current_hex_string(), options })
+    }
+}
+
 pub(crate) struct StoredCopy {
     pub(crate) bytes: Vec<u8>,
     pub(crate) checksum: Vec<u8>,
     pub(crate) metadata_only: bool,
     pub(crate) metadata: std::collections::HashMap<String, String>,
     pub(crate) options: ObjectOptions,
+}
+
+/// Configures an archive tier and captures cleanup jobs before an expiry worker would run them.
+pub(crate) fn archive_cleanup_queue(
+    state: &'static AppState,
+    objects: Arc<ScriptedObjects>,
+) -> tokio::sync::mpsc::Receiver<ExpiryOpMsg> {
+    let tiers = new_tier_config_mgr(&state.repl, state.host_ports());
+    tiers.tiers.write().insert("COLD".into(), admin_types::TierConfig {
+        name: "COLD".into(),
+        type_: admin_types::S3,
+        version: admin_types::TIER_CONFIG_VER.into(),
+        s3: Some(admin_types::TierS3 {
+            endpoint: "https://archive.example".into(),
+            bucket: "archive".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    state.tiers.tier_config_mgr.svc_set(Some(Arc::new(tiers)));
+    let (sender, receiver) = tokio::sync::mpsc::channel(4);
+    state.ilm.set_expiry_state(Arc::new(ExpiryState {
+        mu: parking_lot::RwLock::new(()),
+        workers: parking_lot::RwLock::new(Some(Arc::new(vec![sender]))),
+        ctx: Ctx::background(),
+        obj_api: objects,
+        stats: ExpiryStats::default(),
+        app: state,
+    }));
+    receiver
 }
 
 /// An object layer that answers from the script below and records every call it received, in order.
@@ -89,13 +162,29 @@ pub(crate) struct StoredCopy {
 pub(crate) struct ScriptedObjects {
     pub(crate) calls: Mutex<Vec<String>>,
     pub(crate) locker: Arc<ScriptLocker>,
+    pub(crate) lock_objects_error: Mutex<Option<Error>>,
     /// The answer of `get_bucket_info`; `None` means the bucket is not there.
     pub(crate) bucket: Option<BucketInfo>,
+    pub(crate) bucket_info_error: Mutex<Option<Error>>,
+    pub(crate) made_buckets: Mutex<Vec<(String, MakeBucketOptions)>>,
+    pub(crate) make_bucket_error: Mutex<Option<Error>>,
+    pub(crate) deleted_buckets: Mutex<Vec<(String, DeleteBucketOptions)>>,
+    pub(crate) bucket_not_empty: bool,
     /// The answer of `get_object_info`; `None` means the object is not there.
     pub(crate) object: Option<ObjectInfo>,
+    pub(crate) object_info_error: Mutex<Option<Error>>,
+    pub(crate) object_metadata_error: Mutex<Option<Error>>,
+    pub(crate) object_info_versions: Mutex<Vec<String>>,
     pub(crate) object_read_error: Mutex<Option<Error>>,
+    pub(crate) delete_replication: Mutex<Vec<s3lite_services::cmd::ReplicateDecision>>,
+    /// A state change that happens while a GET or HEAD waits for the object layer.
+    pub(crate) during_lookup: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// A read that fails after the metadata and its preconditions have been checked.
+    pub(crate) open_after_info_error: Mutex<Option<Error>>,
+    /// A single persisted object served by `get_object_n_info`.
     pub(crate) stored_object: Option<StoredObject>,
-    pub(crate) copy_writes: Mutex<Vec<StoredCopy>>,
+    pub(crate) read_error_after: Option<usize>,
+    pub(crate) read_closed: Arc<tokio::sync::Notify>,
     /// The answer of `list_buckets`.
     pub(crate) buckets: Vec<BucketInfo>,
     /// The answer of `list_objects`.
@@ -112,14 +201,31 @@ pub(crate) struct ScriptedObjects {
     pub(crate) parts: ListPartsInfo,
     /// The answer of `get_multipart_info`.
     pub(crate) upload: MultipartInfo,
+    pub(crate) multipart_info_error: Mutex<Option<Error>>,
     /// The answer of `new_multipart_upload`.
     pub(crate) new_upload: NewMultipartUploadResult,
+    pub(crate) new_upload_options: Mutex<Vec<ObjectOptions>>,
+    pub(crate) abort_error: Mutex<Option<Error>>,
+    pub(crate) complete_error: Mutex<Option<Error>>,
+    pub(crate) complete_gate: Option<Arc<tokio::sync::Notify>>,
     /// The answer of `put_object_part` and `copy_object_part`.
     pub(crate) part: PartInfo,
     /// The answer of every method that stores something (put, copy, delete, complete, tags, metadata).
     pub(crate) written: ObjectInfo,
+    pub(crate) put_writes: Mutex<Vec<StoredUpload>>,
+    pub(crate) part_writes: Mutex<Vec<StoredUpload>>,
+    pub(crate) copied_parts: Mutex<Vec<(i64, i64, StoredUpload)>>,
+    pub(crate) copy_plan: Mutex<Option<Result<CopyObjectPlan>>>,
+    pub(crate) copy_writes: Mutex<Vec<StoredCopy>>,
+    pub(crate) updated_object_metadata: Mutex<Vec<ObjectInfo>>,
     /// The answer of `get_object_tags`.
     pub(crate) object_tags: Option<tags::Tags>,
+    pub(crate) tag_read_error: Mutex<Option<Error>>,
+    pub(crate) tag_write_error: Mutex<Option<Error>>,
+    pub(crate) tag_options: Mutex<Vec<ObjectOptions>>,
+    pub(crate) restore_registration: Mutex<Option<Result<RestoreRequestStatus>>>,
+    pub(crate) restore_failure: Mutex<Option<Error>>,
+    pub(crate) restore_options: Mutex<Vec<ObjectOptions>>,
     /// The answer of `health`.
     pub(crate) health: HealthResult,
     /// The answer of `storage_info` and `local_storage_info`.
@@ -130,6 +236,11 @@ pub(crate) struct ScriptedObjects {
     pub(crate) drive_counts: Vec<i32>,
     /// The answer of `delete_objects`.
     pub(crate) deleted: Vec<DeletedObject>,
+    pub(crate) delete_error: Mutex<Option<Error>>,
+    pub(crate) delete_errors: Mutex<Vec<Option<Error>>>,
+    pub(crate) single_deletes: Mutex<Vec<ObjectOptions>>,
+    pub(crate) bulk_deletes: Mutex<Vec<Vec<ObjectToDelete>>>,
+    pub(crate) bulk_delete_options: Mutex<Vec<ObjectOptions>>,
 }
 
 impl Default for ScriptedObjects {
@@ -137,11 +248,24 @@ impl Default for ScriptedObjects {
         ScriptedObjects {
             calls: Mutex::new(Vec::new()),
             locker: Arc::new(ScriptLocker::default()),
+            lock_objects_error: Mutex::new(None),
             bucket: None,
+            bucket_info_error: Mutex::new(None),
+            made_buckets: Mutex::new(Vec::new()),
+            make_bucket_error: Mutex::new(None),
+            deleted_buckets: Mutex::new(Vec::new()),
+            bucket_not_empty: false,
             object: None,
+            object_info_error: Mutex::new(None),
+            object_metadata_error: Mutex::new(None),
+            object_info_versions: Mutex::new(Vec::new()),
             object_read_error: Mutex::new(None),
+            delete_replication: Mutex::new(Vec::new()),
+            during_lookup: Mutex::new(None),
+            open_after_info_error: Mutex::new(None),
             stored_object: None,
-            copy_writes: Mutex::new(Vec::new()),
+            read_error_after: None,
+            read_closed: Arc::new(tokio::sync::Notify::new()),
             buckets: Vec::new(),
             listing: ListObjectsInfo::default(),
             listing_fail: None,
@@ -150,20 +274,59 @@ impl Default for ScriptedObjects {
             uploads: ListMultipartsInfo::default(),
             parts: ListPartsInfo::default(),
             upload: MultipartInfo::default(),
+            multipart_info_error: Mutex::new(None),
             new_upload: NewMultipartUploadResult::default(),
+            new_upload_options: Mutex::new(Vec::new()),
+            abort_error: Mutex::new(None),
+            complete_error: Mutex::new(None),
+            complete_gate: None,
             part: PartInfo::default(),
             written: ObjectInfo::default(),
+            put_writes: Mutex::new(Vec::new()),
+            part_writes: Mutex::new(Vec::new()),
+            copied_parts: Mutex::new(Vec::new()),
+            copy_plan: Mutex::new(None),
+            copy_writes: Mutex::new(Vec::new()),
+            updated_object_metadata: Mutex::new(Vec::new()),
             object_tags: None,
+            tag_read_error: Mutex::new(None),
+            tag_write_error: Mutex::new(None),
+            tag_options: Mutex::new(Vec::new()),
+            restore_registration: Mutex::new(None),
+            restore_failure: Mutex::new(None),
+            restore_options: Mutex::new(Vec::new()),
             health: HealthResult::default(),
             storage: StorageInfo::default(),
             backend: admin_types::BackendInfo::default(),
             drive_counts: Vec::new(),
             deleted: Vec::new(),
+            delete_error: Mutex::new(None),
+            delete_errors: Mutex::new(Vec::new()),
+            single_deletes: Mutex::new(Vec::new()),
+            bulk_deletes: Mutex::new(Vec::new()),
+            bulk_delete_options: Mutex::new(Vec::new()),
         }
     }
 }
 
 impl ScriptedObjects {
+    async fn check_write_condition(&self, object: ObjectRef<'_>, options: &ObjectOptions) -> Result<()> {
+        if let Some(check) = &options.check_precond_fn {
+            match self.object.as_ref().filter(|info| !info.delete_marker) {
+                Some(current) if check(current.clone()).await => return Err(PreConditionFailed {}.into()),
+                None if options.has_if_match => {
+                    return Err(ObjectNotFound {
+                        bucket: object.bucket.into(),
+                        object: object.object.into(),
+                        ..Default::default()
+                    }.into());
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// The names the layer was asked, in order, for the assertions of a test.
     pub(crate) fn asked(&self) -> Vec<String> {
         self.calls.lock().clone()
@@ -195,14 +358,15 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn lock_objects(&self, ctx: &Ctx, reqs: &[ObjectLockRequest]) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
         self.calls.lock().push(format!("lock_objects {}", reqs.len()));
-        Ok((LockContext::default(), Box::new(|| {})))
+        if let Some(error) = self.lock_objects_error.lock().take() {
+            return Err(error);
+        }
+        let locker = self.locker.clone();
+        Ok((LockContext::default(), Box::new(move || locker.calls.lock().push("unlock_objects".to_owned()))))
     }
     async fn prepare_copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<CopyObjectPlan> {
-        if self.stored_object.is_none() {
-            return Err(self.not_scripted("prepare_copy_object"));
-        }
-        self.calls.lock().push("prepare_copy_object".to_string());
-        Ok(CopyObjectPlan::default())
+        self.calls.lock().push("prepare_copy_object".to_owned());
+        self.copy_plan.lock().take().unwrap_or_else(|| Ok(CopyObjectPlan::default()))
     }
     async fn shutdown(&self, ctx: &Ctx) -> Result<()> {
         self.calls.lock().push("shutdown".to_string());
@@ -228,18 +392,32 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         self.calls.lock().push(format!("make_bucket {bucket}"));
+        self.made_buckets.lock().push((bucket.into(), options));
+        if let Some(error) = self.make_bucket_error.lock().take() {
+            return Err(error);
+        }
+        if self.bucket.is_some() {
+            return Err(BucketExists { bucket: bucket.into(), ..Default::default() }.into());
+        }
         Ok(())
     }
     async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         self.calls.lock().push(format!("get_bucket_info {bucket}"));
+        if let Some(error) = self.bucket_info_error.lock().take() {
+            return Err(error);
+        }
         self.bucket.clone().ok_or_else(|| anyhow!("no such bucket: {bucket}"))
     }
     async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
         self.calls.lock().push("list_buckets".to_string());
-        Ok(self.buckets.clone())
+        self.listing_fail.as_ref().map_or_else(|| Ok(self.buckets.clone()), |why| Err(anyhow!(why.clone())))
     }
     async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         self.calls.lock().push(format!("delete_bucket {bucket}"));
+        self.deleted_buckets.lock().push((bucket.into(), options));
+        if self.bucket_not_empty {
+            return Err(BucketNotEmpty { bucket: bucket.into(), ..Default::default() }.into());
+        }
         Ok(())
     }
     async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
@@ -259,6 +437,9 @@ impl ObjectLayer for ScriptedObjects {
         Ok(())
     }
     async fn get_object_n_info(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
+        if let Some(change) = self.during_lookup.lock().take() {
+            change();
+        }
         if let Some(error) = self.object_read_error.lock().take() {
             self.calls.lock().push(format!("get_object_n_info {} {}", object.bucket, object.object));
             return Err(error);
@@ -276,28 +457,47 @@ impl ObjectLayer for ScriptedObjects {
         {
             return Err(PreConditionFailed {}.into());
         }
+        if let Some(error) = self.open_after_info_error.lock().take() {
+            return Err(error);
+        }
         let (offset, length) = request.rs.get_offset_length(stored.data.len() as i64)?;
-        let data = stored.data[offset as usize..(offset + length) as usize].to_vec();
+        let mut data = stored.data[offset as usize..(offset + length) as usize].to_vec();
+        let reader: Box<dyn tokio::io::AsyncRead + Send + Unpin> = if let Some(bytes) = self.read_error_after {
+            data.truncate(bytes);
+            Box::new(tokio::io::AsyncReadExt::chain(std::io::Cursor::new(data), FailedBody))
+        } else {
+            Box::new(std::io::Cursor::new(data))
+        };
+        let closed = self.read_closed.clone();
         Ok(GetObjectReader {
-            reader: Box::new(std::io::Cursor::new(data)),
+            reader,
             obj_info: info.clone(),
-            clean_up_fns: Vec::new(),
+            clean_up_fns: vec![Box::new(move || closed.notify_one())],
             once: std::sync::Once::new(),
         })
     }
     async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        if let Some(change) = self.during_lookup.lock().take() {
+            change();
+        }
         self.calls.lock().push(format!("get_object_info {bucket} {object}"));
-        self.object.clone().ok_or_else(|| anyhow!("no such object: {bucket}/{object}"))
+        self.object_info_versions.lock().push(options.version_id);
+        if let Some(error) = self.object_info_error.lock().take() {
+            return Err(error);
+        }
+        self.object.clone().ok_or_else(|| ObjectNotFound { bucket: bucket.into(), object: object.into(), ..Default::default() }.into())
     }
     async fn put_object(&self, ctx: &Ctx, object: ObjectRef<'_>, data: PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
         self.calls.lock().push(format!("put_object {}", object.object));
-        Ok(self.written.clone())
+        self.check_write_condition(object, &options).await?;
+        let stored = StoredUpload::read(&data, options).await?;
+        let mut written = self.written.clone();
+        written.user_defined.extend(stored.options.user_defined.clone());
+        self.put_writes.lock().push(stored);
+        Ok(written)
     }
     async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         self.calls.lock().push("copy_object".to_string());
-        if self.stored_object.is_none() {
-            return Ok(self.written.clone());
-        }
         let mut bytes = Vec::new();
         let mut written = self.written.clone();
         if !spec.src_info.metadata_only {
@@ -318,11 +518,36 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.calls.lock().push(format!("delete_object {bucket} {object}"));
+        self.single_deletes.lock().push(options.clone());
+        if let Some(error) = self.delete_error.lock().take() {
+            return Err(error);
+        }
+        if let (Some(check), Some(current)) = (&options.check_precond_fn, &self.object)
+            && check(current.clone()).await
+        {
+            return Err(PreConditionFailed {}.into());
+        }
+        if let Some(current) = &self.object {
+            if let Some(enforce) = options.eval_retention_bypass_fn {
+                enforce(current.clone(), None).await?;
+            }
+            if let Some(evaluate) = options.eval_metadata_fn {
+                let (_, replication, error) = evaluate(current.clone(), None).await;
+                self.delete_replication.lock().push(replication);
+                if let Some(error) = error {
+                    return Err(error);
+                }
+            }
+        }
         Ok(self.written.clone())
     }
     async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
         self.calls.lock().push(format!("delete_objects {bucket} {}", objects.len()));
-        (self.deleted.clone(), Vec::new())
+        self.bulk_deletes.lock().push(objects);
+        self.bulk_delete_options.lock().push(options);
+        let mut errors = std::mem::take(&mut *self.delete_errors.lock());
+        errors.resize_with(self.deleted.len(), || None);
+        (self.deleted.clone(), errors)
     }
     async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
         self.calls.lock().push(format!("transition_object {bucket} {object}"));
@@ -330,11 +555,14 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
         self.calls.lock().push(format!("restore_transitioned_object {bucket} {object}"));
-        Ok(())
+        self.restore_options.lock().push(options);
+        self.restore_failure.lock().take().map_or(Ok(()), Err)
     }
     async fn restore_request(&self, ctx: &Ctx, object: ObjectRef<'_>, options: ObjectOptions, target: ObjectInfo) -> Result<RestoreRequestStatus> {
         self.calls.lock().push(format!("restore_request {}", object.object));
-        Ok(RestoreRequestStatus { obj_info: self.written.clone(), ..Default::default() })
+        self.restore_registration.lock().take().unwrap_or_else(|| {
+            Ok(RestoreRequestStatus { obj_info: self.written.clone(), ..Default::default() })
+        })
     }
     async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         self.calls.lock().push(format!("list_multipart_uploads {}", args.bucket));
@@ -342,19 +570,26 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
         self.calls.lock().push(format!("new_multipart_upload {bucket} {object}"));
+        self.check_write_condition(ObjectRef::new(bucket, object), &options).await?;
+        self.new_upload_options.lock().push(options);
         Ok(self.new_upload.clone())
     }
     async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
         self.calls.lock().push("copy_object_part".to_string());
+        let data = spec.copy.src_info.put_obj_reader.as_deref().expect("the part copy has a body reader");
+        let stored = StoredUpload::read(data, spec.copy.dst_opts).await?;
+        self.copied_parts.lock().push((spec.start_offset, spec.length, stored));
         Ok(self.part.clone())
     }
     async fn put_object_part(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
         self.calls.lock().push(format!("put_object_part {} {}", part.upload.upload_id, part.part_id));
+        let stored = StoredUpload::read(&data, options).await?;
+        self.part_writes.lock().push(stored);
         Ok(self.part.clone())
     }
     async fn get_multipart_info(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<MultipartInfo> {
         self.calls.lock().push(format!("get_multipart_info {}", upload.upload_id));
-        Ok(self.upload.clone())
+        self.multipart_info_error.lock().take().map_or_else(|| Ok(self.upload.clone()), Err)
     }
     async fn list_object_parts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
         self.calls.lock().push(format!("list_object_parts {}", upload.upload_id));
@@ -362,10 +597,17 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()> {
         self.calls.lock().push(format!("abort_multipart_upload {}", upload.upload_id));
-        Ok(())
+        self.abort_error.lock().take().map_or(Ok(()), Err)
     }
     async fn complete_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
         self.calls.lock().push(format!("complete_multipart_upload {} {}", upload.upload_id, uploaded_parts.len()));
+        if let Some(error) = self.complete_error.lock().take() {
+            return Err(error);
+        }
+        self.check_write_condition(ObjectRef::new(upload.bucket, upload.object), &options).await?;
+        if let Some(gate) = &self.complete_gate {
+            gate.notified().await;
+        }
         Ok(self.written.clone())
     }
     fn get_disks(&self, pool_idx: i32, set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
@@ -396,6 +638,17 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.calls.lock().push(format!("put_object_metadata {bucket} {object}"));
+        if let Some(error) = self.object_metadata_error.lock().take() {
+            return Err(error);
+        }
+        if let (Some(current), Some(eval)) = (&self.object, options.eval_metadata_fn) {
+            let (updated, _, error) = eval(current.clone(), None).await;
+            if let Some(error) = error {
+                return Err(error);
+            }
+            self.updated_object_metadata.lock().push(updated.clone());
+            return Ok(updated);
+        }
         Ok(self.written.clone())
     }
     async fn decom_tiered_object(&self, ctx: &Ctx, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
@@ -404,15 +657,29 @@ impl ObjectLayer for ScriptedObjects {
     }
     async fn put_object_tags(&self, ctx: &Ctx, object: ObjectRef<'_>, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.calls.lock().push(format!("put_object_tags {} {tags}", object.object));
-        Ok(self.written.clone())
+        self.tag_options.lock().push(options);
+        self.tag_write_error.lock().take().map_or_else(|| Ok(self.written.clone()), Err)
     }
     async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Option<tags::Tags>> {
         self.calls.lock().push(format!("get_object_tags {bucket} {object}"));
-        Ok(self.object_tags.clone())
+        self.tag_read_error.lock().take().map_or_else(|| Ok(self.object_tags.clone()), Err)
     }
     async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.calls.lock().push(format!("delete_object_tags {bucket} {object}"));
-        Ok(self.written.clone())
+        self.tag_options.lock().push(options);
+        self.tag_write_error.lock().take().map_or_else(|| Ok(self.written.clone()), Err)
+    }
+}
+
+struct FailedBody;
+
+impl tokio::io::AsyncRead for FailedBody {
+    fn poll_read(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+        _: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Err(std::io::Error::other("object read failed")))
     }
 }
 
@@ -464,6 +731,10 @@ impl BucketPolicyQueries for ScriptPolicy {
 /// when a handler changes it. Every bucket configuration operation of this crate reads or writes it.
 #[derive(Default)]
 pub(crate) struct ScriptMetadata {
+    pub(crate) delete_errors: Mutex<std::collections::HashMap<String, Error>>,
+    /// Lets overlapping requests reach the replication configuration read before either returns.
+    pub(crate) replication_read_gate: Option<Arc<tokio::sync::Barrier>>,
+    pub(crate) after_replication_delete: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub(crate) calls: Mutex<Vec<String>>,
     /// When set, every read and every change of a configuration fails with this message.
     pub(crate) fail: Option<String>,
@@ -480,6 +751,7 @@ pub(crate) struct ScriptMetadata {
     pub(crate) cors_xml: Option<Vec<u8>>,
     pub(crate) cors: Option<cors::Config>,
     pub(crate) lifecycle: Option<lifecycle::Lifecycle>,
+    pub(crate) lifecycle_on_disk: Option<Vec<u8>>,
     pub(crate) notification: Option<event::Config>,
     pub(crate) object_lock: Option<objectlock::Config>,
     /// The default object lock retention of the bucket, which the versioning guard reads before suspending.
@@ -487,12 +759,14 @@ pub(crate) struct ScriptMetadata {
     pub(crate) versioning: Option<versioning::Versioning>,
     pub(crate) quota: Option<admin_types::BucketQuota>,
     pub(crate) replication: Option<replication::Config>,
-    /// Lets overlapping requests reach the replication configuration read before either returns.
-    pub(crate) replication_read_gate: Option<Arc<tokio::sync::Barrier>>,
     pub(crate) replication_missing: bool,
+    pub(crate) replication_error: Option<String>,
     pub(crate) targets: Option<admin_types::BucketTargets>,
+    pub(crate) cached_bucket: Option<BucketMetadata>,
     /// The changes a handler made here: (bucket, configuration file, the bytes it stored).
     pub(crate) written: Mutex<Vec<(String, String, Vec<u8>)>>,
+    /// The complete bucket records accepted by the metadata store.
+    pub(crate) saved: Mutex<Vec<BucketMetadata>>,
 }
 
 impl ScriptMetadata {
@@ -531,10 +805,22 @@ impl BucketConfigDocuments for ScriptMetadata {
         self.read("get_sse_config", &self.sse).map(|(value, at)| (Arc::new(value), at))
     }
     async fn get_cors_config_xml(&self, bucket: &str) -> Result<(Vec<u8>, Timestamp)> {
-        self.read("get_cors_config_xml", &self.cors_xml)
+        self.calls.lock().push("get_cors_config_xml".to_string());
+        if let Some(why) = &self.fail {
+            return Err(anyhow!(why.clone()));
+        }
+        self.cors_xml.clone().map(|xml| (xml, self.updated_at)).ok_or_else(|| ConfigError::NotFound.into())
     }
     fn get_resident_cors_config(&self, bucket: &str) -> Result<(Arc<cors::Config>, Timestamp)> {
-        self.read("get_resident_cors_config", &self.cors).map(|(value, at)| (Arc::new(value), at))
+        self.calls.lock().push("get_resident_cors_config".into());
+        if let Some(why) = self.fail.as_ref() {
+            return Err(anyhow!(why.clone()));
+        }
+        match self.cors.as_ref() {
+            Some(config) => Ok((Arc::new(config.clone()), self.updated_at)),
+            None if self.cached_bucket.is_some() => Err(ConfigError::NotFound.into()),
+            None => Err(anyhow!("bucket metadata is not resident for {bucket}")),
+        }
     }
 }
 
@@ -582,6 +868,10 @@ impl BucketReplicationSources for ScriptMetadata {
         if let Some(gate) = &self.replication_read_gate {
             gate.wait().await;
         }
+        if let Some(why) = &self.replication_error {
+            self.calls.lock().push("get_replication_config".into());
+            return Err(anyhow!(why.clone()));
+        }
         if self.replication_missing && self.fail.is_none() {
             self.calls.lock().push("get_replication_config".into());
             return Err(BucketReplicationConfigNotFound { bucket: bucket.into(), ..Default::default() }.into());
@@ -593,7 +883,8 @@ impl BucketReplicationSources for ScriptMetadata {
     }
     async fn get_config_from_disk(&self, ctx: &Ctx, bucket: &str) -> Result<BucketMetadata> {
         self.calls.lock().push("get_config_from_disk".to_string());
-        Err(anyhow!("not scripted: the bucket metadata on the drives"))
+        let xml = self.lifecycle_on_disk.clone().ok_or_else(|| anyhow!("not scripted: the bucket metadata on the drives"))?;
+        Ok(BucketMetadata { name: bucket.to_string(), lifecycle_config_xml: xml, ..Default::default() })
     }
     async fn created_at(&self, bucket: &str) -> Result<Timestamp> {
         self.calls.lock().push("created_at".to_string());
@@ -613,10 +904,18 @@ impl BucketConfigUpdates for ScriptMetadata {
     }
     async fn delete(&self, ctx: &Ctx, bucket: &str, config_file: &str) -> Result<Timestamp> {
         self.calls.lock().push(format!("delete {bucket} {config_file}"));
+        if let Some(error) = self.delete_errors.lock().remove(config_file) {
+            return Err(error);
+        }
         if let Some(why) = self.refusal() {
             return Err(anyhow!(why));
         }
         self.written.lock().push((bucket.to_string(), config_file.to_string(), Vec::new()));
+        if config_file == s3lite_services::cmd::BUCKET_REPLICATION_CONFIG
+            && let Some(change) = self.after_replication_delete.lock().take()
+        {
+            change();
+        }
         Ok(self.updated_at)
     }
     async fn update_and_parse_metadata(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> (BucketMetadataUpdate, Option<Error>) {
@@ -637,14 +936,21 @@ impl BucketConfigUpdates for ScriptMetadata {
 impl BucketMetadataStore for ScriptMetadata {
     async fn save_metadata(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata) -> Result<()> {
         self.calls.lock().push("save_metadata".to_string());
-        Err(anyhow!("not scripted: save_metadata"))
+        if let Some(error) = self.refusal() {
+            return Err(error);
+        }
+        self.saved.lock().push(metadata.clone());
+        Ok(())
     }
     fn set(&self, bucket: &str, metadata: BucketMetadata) {
         self.calls.lock().push("set".to_string());
     }
     fn get_value(&self, bucket: &str) -> (BucketMetadata, Result<()>) {
         self.calls.lock().push("get_value".to_string());
-        (BucketMetadata::default(), Err(anyhow!("not scripted: the bucket metadata of the cache")))
+        match self.cached_bucket.as_ref().filter(|metadata| metadata.name == bucket) {
+            Some(metadata) => (metadata.clone(), Ok(())),
+            None => (BucketMetadata::default(), Err(anyhow!("not scripted: the bucket metadata of the cache"))),
+        }
     }
 }
 
@@ -830,6 +1136,7 @@ pub(crate) fn request_with_notifier<T>(
     state.buckets.policy_sys.svc_set(Some(access as Arc<dyn PolicySysHandle>));
     let meta = Arc::new(meta);
     state.buckets.bucket_metadata_sys.svc_set(Some(meta.clone() as Arc<dyn BucketMetadataHandle>));
+    state.ilm.set_lifecycle_sys(new_lifecycle_sys_over(&state.buckets.bucket_metadata_sys, &state.tele, state.host_ports()).into());
     let notifier = Arc::new(notifier);
     state.buckets.bucket_versioning_sys.svc_set(Some(meta.clone() as Arc<dyn BucketVersioningHandle>));
     state.buckets.bucket_object_lock_sys.svc_set(Some(meta.clone() as Arc<dyn BucketObjectLockHandle>));
@@ -853,16 +1160,25 @@ pub(crate) fn headers(pairs: &[(&str, &str)]) -> http::HeaderMap {
 
 pub(crate) fn signed_peer_request(
     state: &'static AppState,
-    mut request: s3lite_services::s3_client::signer::SignRequest,
+    request: s3lite_services::s3_client::signer::SignRequest,
     body: bytes::Bytes,
 ) -> http::Request<axum::body::Body> {
     use s3lite_services::cmd::{AuthCtx, new_iam_handle};
     use s3lite_services::internal::auth;
-    use s3lite_services::s3_client::signer::{SignParams, sign_v4};
 
     let credentials = auth::create_credentials("test-peer", "test-peer-secret").unwrap();
     *state.iam.active_cred.write() = credentials.clone();
     state.iam.iam_sys.svc_set(Some(new_iam_handle(AuthCtx::of(state))));
+    signed_request(request, body, &credentials)
+}
+
+pub(crate) fn signed_request(
+    mut request: s3lite_services::s3_client::signer::SignRequest,
+    body: bytes::Bytes,
+    credentials: &s3lite_services::internal::auth::Credentials,
+) -> http::Request<axum::body::Body> {
+    use s3lite_services::s3_client::signer::{SignParams, sign_v4};
+
     let signer = SignParams::new(&credentials.access_key, &credentials.secret_key, "", "us-east-1");
     let payload_hash = request.header("x-amz-content-sha256").unwrap_or("UNSIGNED-PAYLOAD").to_owned();
     request.set_header("x-amz-content-sha256", &payload_hash);

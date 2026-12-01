@@ -98,9 +98,9 @@ fn retention_xml(retention: Option<&ObjectLockRetention>) -> String {
     }
     if let Some(date) = &retained.retain_until_date {
         let mut text = Vec::new();
-        if date.format(TimestampFormat::DateTime, &mut text).is_ok() {
-            xml += &format!("<RetainUntilDate>{}</RetainUntilDate>", String::from_utf8_lossy(&text));
-        }
+        // The S3 XML adapter already parsed this date as RFC 3339. Writing it into memory cannot fail.
+        crate::sure::sure(date.format(TimestampFormat::DateTime, &mut text));
+        xml += &format!("<RetainUntilDate>{}</RetainUntilDate>", String::from_utf8_lossy(&text));
     }
     xml + "</Retention>"
 }
@@ -195,3 +195,6 @@ impl Target {
         context.objects.get_object_info(&context.ctx, &self.bucket, &self.key, self.opts.clone()).await.map_err(|error| context.fail(&error))
     }
 }
+
+#[cfg(test)]
+mod tests;

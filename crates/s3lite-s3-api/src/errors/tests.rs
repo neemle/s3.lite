@@ -52,7 +52,12 @@ fn a_status_with_no_code_of_its_own_carries_the_status_and_no_message() {
 
 #[test]
 fn a_failure_of_the_object_layer_is_mapped_through_the_table() {
-    let error = from_err(&Ctx::background(), &anyhow::Error::new(std::io::Error::other("the drive is gone")));
-    assert_eq!(error.code(), &S3ErrorCode::InternalError);
-    assert_eq!(error.status_code(), Some(http::StatusCode::INTERNAL_SERVER_ERROR));
+    for error in [
+        std::io::Error::other("the drive is gone"),
+        std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+    ] {
+        let error = from_err(&Ctx::background(), &anyhow::Error::new(error));
+        assert_eq!(error.code(), &S3ErrorCode::InternalError);
+        assert_eq!(error.status_code(), Some(http::StatusCode::INTERNAL_SERVER_ERROR));
+    }
 }

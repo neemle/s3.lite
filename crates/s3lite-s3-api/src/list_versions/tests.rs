@@ -1,4 +1,6 @@
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use s3lite_time::Timestamp;
 use s3s::dto::EncodingType;
 use std::time::{Duration, SystemTime};
@@ -80,7 +82,7 @@ fn page() -> ListObjectVersionsInfo {
 
 fn listed(i: ListObjectVersionsInput, script: ScriptedObjects) -> (S3Result<ListObjectVersionsOutput>, Arc<ScriptedObjects>) {
     let (request, objects) = request("ListObjectVersions", ("bucket", ""), http::Method::GET, "/bucket?versions", headers(&[]), i, script);
-    (s3lite_rt::block_on(list_object_versions(request)).map(|response| response.output), objects)
+    (s3lite_rt::block_on(Adapter.list_object_versions(request)).map(|response| response.output), objects)
 }
 
 fn scripted() -> ScriptedObjects {

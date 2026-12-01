@@ -17,6 +17,7 @@ use s3s::dto::{PutObjectInput, SelectObjectContentEvent, StreamingBlob};
 use s3s::{S3Request, S3Result};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Seek};
+use std::path::Path;
 #[cfg(not(unix))]
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -116,6 +117,11 @@ fn destination_headers(context: &Cx, location: &S3Location) -> S3Result<HeaderMa
             headers.append(name, value.clone());
         }
     }
+    // RestoreObjectRequest::validate accepts only AES256 here. The tag encoding is a URL query string.
+    headers.insert("x-amz-server-side-encryption", HeaderValue::from_static("AES256"));
+    if let Some(tags) = &location.tagging {
+        headers.insert("x-amz-tagging", crate::sure::sure(HeaderValue::from_str(&tags.string())));
+    }
     let mut insert = |name: &str, value: &str| -> S3Result<()> {
         let invalid = |_| context.deny(ERR_INVALID_ARGUMENT);
         let name = HeaderName::from_bytes(name.as_bytes()).map_err(invalid)?;
@@ -123,12 +129,8 @@ fn destination_headers(context: &Cx, location: &S3Location) -> S3Result<HeaderMa
         headers.insert(name, value);
         Ok(())
     };
-    insert("x-amz-server-side-encryption", &location.encryption.encryption_type.0)?;
     if !location.storage_class.is_empty() {
         insert("x-amz-storage-class", &location.storage_class)?;
-    }
-    if let Some(tags) = &location.tagging {
-        insert("x-amz-tagging", &tags.string())?;
     }
     for entry in &location.user_metadata {
         insert(&format!("x-amz-meta-{}", entry.name), &entry.value)?;
@@ -140,12 +142,22 @@ fn destination_headers(context: &Cx, location: &S3Location) -> S3Result<HeaderMa
 pub(super) struct SelectRecords(Arc<Mutex<Spool>>);
 
 struct Spool {
-    file: File,
+    file: Box<dyn SpoolFile>,
     #[cfg(not(unix))]
     _path: SpoolPath,
     frames: FrameDecoder,
     size: i64,
     complete: bool,
+}
+
+trait SpoolFile: io::Write + Seek + Send {
+    fn clone_for_upload(&self) -> io::Result<File>;
+}
+
+impl SpoolFile for File {
+    fn clone_for_upload(&self) -> io::Result<File> {
+        self.try_clone()
+    }
 }
 
 #[cfg(not(unix))]
@@ -159,24 +171,15 @@ impl Drop for SpoolPath {
 }
 
 impl SelectRecords {
-    pub(super) fn new() -> io::Result<Self> {
-        let path = std::env::temp_dir().join(format!("s3lite-select-{}", must_get_uuid()));
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let file = s3lite_rt::blocking(|| {
-            let file = options.open(&path)?;
-            // Keep the staging data reachable only through the open file on Unix.
+    pub(super) fn new(directory: &Path) -> io::Result<Self> {
+        let path = directory.join(format!("s3lite-select-{}", must_get_uuid()));
+        let file = s3lite_rt::blocking(|| open_spool(
+            &path,
             #[cfg(unix)]
-            std::fs::remove_file(&path)?;
-            Ok::<_, io::Error>(file)
-        })?;
+            |path| std::fs::remove_file(path),
+        ))?;
         Ok(Self(Arc::new(Mutex::new(Spool {
-            file,
+            file: Box::new(file),
             #[cfg(not(unix))]
             _path: SpoolPath(path),
             frames: FrameDecoder::default(),
@@ -193,8 +196,23 @@ impl SelectRecords {
         let mut spool = self.0.lock();
         ensure!(spool.complete, "SELECT restore did not finish writing records");
         spool.file.rewind()?;
-        Ok((spool.file.try_clone()?, spool.size))
+        Ok((spool.file.clone_for_upload()?, spool.size))
     }
+}
+
+fn open_spool(path: &Path, #[cfg(unix)] unlink: fn(&Path) -> io::Result<()>) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options.open(path)?;
+    // The staging data is reachable only through the open file on Unix.
+    #[cfg(unix)]
+    unlink(path)?;
+    Ok(file)
 }
 
 impl io::Write for SelectRecords {
@@ -203,14 +221,13 @@ impl io::Write for SelectRecords {
         for event in spool.frames.push(bytes) {
             match event.map_err(io::Error::other)? {
                 SelectObjectContentEvent::Records(record) => {
-                    if let Some(payload) = record.payload {
-                        let size = spool.size + payload.len() as i64;
-                        if is_max_object_size(size) {
-                            return Err(io::Error::other("SELECT restore result exceeds the object size limit"));
-                        }
-                        s3lite_rt::blocking(|| spool.file.write_all(&payload))?;
-                        spool.size = size;
+                    let payload = record.payload.unwrap_or_default();
+                    let size = spool.size + payload.len() as i64;
+                    if is_max_object_size(size) {
+                        return Err(io::Error::other("SELECT restore result exceeds the object size limit"));
                     }
+                    s3lite_rt::blocking(|| spool.file.write_all(&payload))?;
+                    spool.size = size;
                 }
                 SelectObjectContentEvent::End(_) => spool.complete = true,
                 _ => {}
@@ -223,3 +240,6 @@ impl io::Write for SelectRecords {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -6,7 +6,6 @@ use crate::delete_scope::Scope;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{is_all_buckets_not_found, new_obj_sweeper, DeletedObject, DeleteMarkerMTime, ObjectToDelete};
 use s3lite_types::cmd::{is_err_object_not_found, is_err_version_not_found, object_info_of_err};
-use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_services::internal::bucket::versioning::Versioning;
 use s3s::S3Result;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -88,12 +87,8 @@ impl Batch {
     }
 
     fn track_sweeper(&self, index: usize, object: &ObjectToDelete, options: &ObjectOptions) {
-        let mut version = object.version_id.clone();
-        if version.is_empty() && options.version_suspended {
-            version = NULL_VERSION_ID.to_string();
-        }
         let mut sweeper = new_obj_sweeper(&self.bucket, &object.object_name);
-        sweeper.with_version(&version).with_versioning(options.versioned, options.version_suspended);
+        sweeper.with_version(&object.version_id).with_versioning(options.versioned, options.version_suspended);
         self.sweepers.lock().unwrap_or_else(PoisonError::into_inner)[index] = Some(sweeper);
     }
 
@@ -119,8 +114,8 @@ impl Batch {
     fn settle(&mut self, mut done: Vec<Executed>) -> S3Result<()> {
         let errs: Vec<Option<anyhow::Error>> = done.iter_mut().map(|event| event.err.take()).collect();
         if is_all_buckets_not_found(&errs) {
-            let first = errs.into_iter().next().flatten().unwrap_or_else(|| anyhow::anyhow!("bucket not found"));
-            return Err(self.cx.fail(&first));
+            let first = crate::sure::sure(errs[0].as_ref().ok_or("every result contains a bucket-not-found error"));
+            return Err(self.cx.fail(first));
         }
         for (pos, err) in errs.into_iter().enumerate() {
             let (object, first) = &self.queue[pos];

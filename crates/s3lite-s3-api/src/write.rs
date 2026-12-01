@@ -121,17 +121,17 @@ impl Write {
     }
 
     /// The replica markers of a trusted replica write; any other request cannot claim REPLICA status.
-    pub(crate) fn replica_metadata(&self, metadata: &mut HashMap<String, String>) -> S3Result<()> {
+    pub(crate) fn replica_metadata(&self, metadata: &mut HashMap<String, String>) {
         if !self.trust.replica {
             metadata.remove(xhttp::AMZ_BUCKET_REPLICATION_STATUS);
-            return Ok(());
+            return;
         }
-        extract_replication_metadata_from_mime(&self.cx.ctx, Some(&xhttp::hdr::go_map(&self.head.headers)), metadata).map_err(|error| self.fail(&error))?;
+        let headers = xhttp::hdr::go_map(&self.head.headers);
+        crate::sure::sure(extract_replication_metadata_from_mime(&self.cx.ctx, Some(&headers), metadata));
         let (prefix, replica) = (RESERVED_METADATA_PREFIX_LOWER, replication::REPLICA.to_string());
         metadata.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS.to_string(), replica.clone());
         metadata.insert(format!("{prefix}{REPLICA_STATUS}"), replica);
         metadata.insert(format!("{prefix}{REPLICA_TIMESTAMP}"), utc_now().to_rfc3339_nano());
-        Ok(())
     }
 
     pub(crate) async fn enforce_quota(&self, size: i64) -> S3Result<()> {

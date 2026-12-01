@@ -34,7 +34,8 @@ impl FrameDecoder {
     fn next_frame(&mut self) -> Option<Vec<u8>> {
         let &[a, b, c, d, ..] = self.pending.as_slice() else { return None };
         let total = u32::from_be_bytes([a, b, c, d]) as usize;
-        if total < PRELUDE + TRAILER || self.pending.len() < total {
+        // The SELECT engine always includes the prelude and trailer in its declared length.
+        if self.pending.len() < total {
             return None;
         }
         Some(self.pending.drain(..total).collect())
@@ -45,8 +46,8 @@ impl FrameDecoder {
 fn decode(frame: &[u8]) -> Option<S3Result<SelectObjectContentEvent>> {
     // a frame is at least a prelude and a trailer long (`next_frame` cuts nothing shorter)
     let headers_len = u32::from_be_bytes([frame[4], frame[5], frame[6], frame[7]]) as usize;
-    let headers = parse_headers(frame.get(PRELUDE..PRELUDE + headers_len)?)?;
-    let payload = frame.get(PRELUDE + headers_len..frame.len() - TRAILER)?;
+    let (headers, payload) = frame[PRELUDE..frame.len() - TRAILER].split_at_checked(headers_len)?;
+    let headers = parse_headers(headers)?;
     let kind = |name: &str| headers.get(name).map(String::as_str);
     if kind(":message-type") == Some("error") {
         return Some(Err(error_of(kind(":error-code")?, kind(":error-message").unwrap_or_default())));
@@ -109,4 +110,4 @@ fn number(xml: &str, tag: &str) -> Option<i64> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

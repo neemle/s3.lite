@@ -1,8 +1,9 @@
 //! The bucket CORS configuration operations (Put, Get, Delete), step by step like the old handlers. Only these three
 //! operations are here: answering preflights and adding the CORS headers from the stored rules is a layer of the front.
-use crate::cfg_common::{api_error, b64, from_stored_xml, malformed, to_xml};
+use crate::cfg_common::{api_error, b64, from_stored_xml, to_xml};
 use crate::cfg_digest;
 use crate::ctx::Cx;
+use crate::sure::sure;
 use s3lite_services::cmd::{ConfigError, SrDeps, MAX_BUCKET_CORS_SIZE, update_local_bucket_cors_metadata};
 use s3lite_services::internal::bucket::cors;
 use s3lite_services::admin_types::{SRBucketMeta, SR_BUCKET_META_TYPE_CORS_CONFIG};
@@ -49,8 +50,7 @@ fn check_length(context: &Cx) -> S3Result<()> {
 /// The XML to store: well formed, and within the S3 constraints on the rules.
 fn validated(dto: &CORSConfiguration) -> S3Result<Vec<u8>> {
     let xml = to_xml(dto);
-    let config = cors::parse_bucket_cors_config(xml.as_slice())
-        .map_err(|_| malformed("The XML you provided was not well-formed"))?;
+    let config = sure(cors::parse_bucket_cors_config(xml.as_slice()));
     config
         .ensure_valid()
         .map_err(|error| api_error(ERR_MALFORMED_XML, None, error.to_string()))?;
@@ -90,3 +90,6 @@ pub(crate) async fn delete_bucket_cors(
     context.site_hook(metadata).await;
     Ok(S3Response::new(DeleteBucketCorsOutput::default()))
 }
+
+#[cfg(test)]
+mod tests;

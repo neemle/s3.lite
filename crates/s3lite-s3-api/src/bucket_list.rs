@@ -22,11 +22,8 @@ pub(crate) async fn list_buckets(request: S3Request<ListBucketsInput>) -> S3Resu
     let caller = sure(request.extensions.get::<Caller>().cloned().ok_or(()));
     let page = Paging::of(&request.input)?;
     let code = authorize_request_with(&AuthCtx::of(context.state), &context.ctx, &context.head, policy::LIST_ALL_MY_BUCKETS_ACTION).await;
-    if code != ERR_NONE && code != ERR_ACCESS_DENIED {
-        return Err(context.deny(code));
-    }
     let mut all = context.objects.list_buckets(&context.ctx, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
-    if code == ERR_ACCESS_DENIED {
+    if code != ERR_NONE {
         all = visible(&context, &caller, all).await;
         if all.is_empty() {
             return Err(context.deny(ERR_ACCESS_DENIED));
@@ -67,7 +64,7 @@ impl Paging {
             all.into_iter().filter(|bucket| bucket.name.starts_with(&self.prefix) && bucket.name > self.after).collect();
         let more = rest.len() > self.max;
         rest.truncate(self.max);
-        let next = more.then(|| rest.last().map(|bucket| bucket.name.clone())).flatten();
+        let next = more.then(|| rest[self.max - 1].name.clone());
         (rest, next)
     }
 }
@@ -115,3 +112,6 @@ async fn visible(context: &Cx, caller: &Caller, all: Vec<BucketInfo>) -> Vec<Buc
     }
     out
 }
+
+#[cfg(test)]
+mod tests;

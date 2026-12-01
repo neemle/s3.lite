@@ -44,21 +44,22 @@ pub(crate) fn meta_replace(headers: &HeaderMap) -> bool {
 
 /// The destination metadata: with REPLACE the request's (plus the replica markers of a trusted replica), otherwise the
 /// source's minus its tiering state and SSE headers; the requested storage class wins either way.
-pub(crate) fn destination_metadata(writer: &Write, source: &HashMap<String, String>) -> S3Result<HashMap<String, String>> {
+pub(crate) fn destination_metadata(writer: &Write, source: &HashMap<String, String>) -> HashMap<String, String> {
     let (class, _) = get_request_header_or_query_value(&writer.head, xhttp::AMZ_STORAGE_CLASS);
-    let mut metadata = if meta_replace(&writer.head.headers) { requested(writer)? } else { inherited(source) };
+    let mut metadata = if meta_replace(&writer.head.headers) { requested(writer) } else { inherited(source) };
     if !class.is_empty() {
         metadata.insert(xhttp::AMZ_STORAGE_CLASS.to_string(), class);
     }
-    Ok(metadata)
+    metadata
 }
 
-fn requested(writer: &Write) -> S3Result<HashMap<String, String>> {
-    let mut metadata = extract_metadata_from_req(&writer.cx.ctx, &writer.head).map_err(|error| writer.fail(&error))?;
+fn requested(writer: &Write) -> HashMap<String, String> {
+    let mut metadata = crate::sure::sure(extract_metadata_from_req(&writer.cx.ctx, &writer.head));
     if writer.trust.replica {
-        extract_replication_metadata_from_mime(&writer.cx.ctx, Some(&xhttp::hdr::go_map(&writer.head.headers)), &mut metadata).map_err(|error| writer.fail(&error))?;
+        let headers = xhttp::hdr::go_map(&writer.head.headers);
+        crate::sure::sure(extract_replication_metadata_from_mime(&writer.cx.ctx, Some(&headers), &mut metadata));
     }
-    Ok(metadata)
+    metadata
 }
 
 fn inherited(source: &HashMap<String, String>) -> HashMap<String, String> {
@@ -121,6 +122,9 @@ pub(crate) fn replica_markers(metadata: &mut HashMap<String, String>) {
 pub(crate) fn stored_stamp(info: &ObjectInfo) -> String {
     info.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default()
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 mod storage_class_tests;

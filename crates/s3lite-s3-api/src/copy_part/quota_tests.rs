@@ -1,12 +1,15 @@
 use super::*;
 use crate::ctx::Prepared;
-use crate::doubles_tests::{ScriptMetadata, ScriptPolicy, ScriptedObjects, headers, request_with_metadata};
+use crate::doubles_tests::{ScriptMetadata, ScriptPolicy, ScriptedObjects, StoredObject, headers, request_with_metadata};
+use crate::s3::Adapter;
+use bytes::Bytes;
 use http::Method;
 use s3lite_kernel::domain::kernel::cachevalue;
 use s3lite_services::admin_types::{BucketQuota, HARD_QUOTA};
-use s3lite_services::cmd::new_bucket_quota_sys_over;
+use s3lite_services::cmd::{AppState, new_bucket_quota_sys_over, new_bucket_sse_config_sys};
 use s3lite_types::cmd::{BucketUsageInfo, DataUsageInfo};
-use s3s::dto::CopySource;
+use s3s::S3 as _;
+use s3s::dto::{CopyObjectInput, CopySource, PutObjectInput, StreamingBlob, UploadPartInput};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -35,16 +38,25 @@ async fn with_hard_quota(range: &str) -> Job {
         input,
         ScriptedObjects::default(),
         ScriptPolicy::default(),
-        ScriptMetadata {
-            quota: Some(BucketQuota {
-                size: 10,
-                type_: HARD_QUOTA,
-                ..Default::default()
-            }),
-            ..Default::default()
-        },
+        hard_quota(),
     );
     let state = Prepared::of(&request.extensions).state;
+    install_quota(state);
+    Job::prepare(&request).await.unwrap()
+}
+
+fn hard_quota() -> ScriptMetadata {
+    ScriptMetadata {
+        quota: Some(BucketQuota {
+            size: 10,
+            type_: HARD_QUOTA,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn install_quota(state: &'static AppState) {
     let usage = cachevalue::new();
     usage.init_once_async(
         Duration::from_secs(30),
@@ -66,7 +78,71 @@ async fn with_hard_quota(range: &str) -> Job {
     );
     let quota = new_bucket_quota_sys_over(&state.buckets.bucket_metadata_sys, usage, &state.infra);
     state.buckets.bucket_quota_sys.svc_set(Some(Arc::new(quota)));
-    Job::prepare(&request).await.unwrap()
+}
+
+#[tokio::test]
+async fn writes_that_exceed_the_destination_quota_stop_before_storing_content() {
+    const PAYLOAD: &[u8] = b"archive 1";
+    let key = ("records", "archive");
+    let length = PAYLOAD.len() as i64;
+    let body = || Some(StreamingBlob::from_bytes(Bytes::from_static(PAYLOAD)));
+    let length_headers = || headers(&[("content-length", &length.to_string())]);
+    let (put, objects, _) = request_with_metadata(
+        "PutObject", key, Method::PUT, "/records/archive", length_headers(),
+        PutObjectInput {
+            bucket: key.0.into(), key: key.1.into(), content_length: Some(length), body: body(),
+            ..Default::default()
+        },
+        ScriptedObjects::default(), ScriptPolicy::default(), hard_quota(),
+    );
+    install_quota(Prepared::of(&put.extensions).state);
+
+    let error = Adapter.put_object(put).await.unwrap_err();
+
+    assert_eq!(error.code().as_str(), "XMinioAdminBucketQuotaExceeded");
+    assert!(objects.asked().is_empty());
+    assert!(objects.put_writes.lock().is_empty());
+
+    let (part, objects, _) = request_with_metadata(
+        "UploadPart", key, Method::PUT, "/records/archive?partNumber=1&uploadId=upload-1", length_headers(),
+        UploadPartInput {
+            bucket: key.0.into(), key: key.1.into(), upload_id: "upload-1".into(), part_number: 1,
+            content_length: Some(length), body: body(), ..Default::default()
+        },
+        ScriptedObjects::default(), ScriptPolicy::default(), hard_quota(),
+    );
+    install_quota(Prepared::of(&part.extensions).state);
+
+    let error = Adapter.upload_part(part).await.unwrap_err();
+
+    assert_eq!(error.code().as_str(), "XMinioAdminBucketQuotaExceeded");
+    assert!(objects.asked().is_empty());
+
+    let copy = CopyObjectInput::builder().bucket(key.0.into()).key(key.1.into())
+        .copy_source(CopySource::Bucket { bucket: key.0.into(), key: "source".into(), version_id: None })
+        .build().unwrap();
+    let (copy, objects, _) = request_with_metadata(
+        "CopyObject", key, Method::PUT, "/records/archive", headers(&[("x-amz-copy-source", "/records/source")]),
+        copy,
+        ScriptedObjects {
+            stored_object: Some(StoredObject {
+                info: ObjectInfo { bucket: key.0.into(), name: "source".into(), size: length, ..Default::default() },
+                data: PAYLOAD.to_vec(),
+            }),
+            ..Default::default()
+        },
+        ScriptPolicy::default(), hard_quota(),
+    );
+    let state = Prepared::of(&copy.extensions).state;
+    install_quota(state);
+    state.buckets.bucket_sse_config_sys.svc_set(Some(Arc::new(*new_bucket_sse_config_sys(&state.buckets.bucket_metadata_sys))));
+
+    let error = Adapter.copy_object(copy).await.unwrap_err();
+
+    assert_eq!(error.code().as_str(), "XMinioAdminBucketQuotaExceeded");
+    assert_eq!(objects.asked(), ["lock_objects 2", "get_object_n_info records source"]);
+    assert_eq!(*objects.locker.calls.lock(), ["unlock_objects"]);
+    assert!(objects.copy_writes.lock().is_empty());
 }
 
 #[tokio::test]

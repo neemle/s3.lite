@@ -10,15 +10,17 @@ use crate::part::{MAX_PART_SIZE, check_part_number};
 use crate::put_enc;
 use crate::put_reply::stamp_request_id;
 use crate::reply::Sink;
+use crate::sure::sure;
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{CopyPartSpec, CopySpec, UploadRef};
 use s3lite_services::cmd::{
-    copy_dst_opts, has_replica_status, replication_permission_allowed, try_decrypt_e_tag, ObjRef,
+    has_replica_status, replication_permission_allowed, try_decrypt_e_tag, ObjRef,
 };
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, http as xhttp};
 use s3lite_services::pkg::policy;
+use s3lite_services::s3_client::pkg::encrypt;
 use s3lite_types::cmd::{HTTPRangeSpecMethods, MultipartInfo, ObjectInfo, PartInfo};
 use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{CopyPartResult, UploadPartCopyInput, UploadPartCopyOutput};
@@ -90,7 +92,7 @@ impl Job {
     async fn span(&self, info: &ObjectInfo) -> S3Result<Span> {
         let actual = info.get_actual_size().map_err(|error| self.w.fail(&error))?;
         self.range.check(actual).map_err(from_api)?;
-        let (offset, length) = self.range.spec.get_offset_length(actual).map_err(|error| self.w.fail(&error))?;
+        let (offset, length) = sure(self.range.spec.get_offset_length(actual));
         self.w.enforce_quota(length).await?;
         if length > MAX_PART_SIZE {
             return Err(from_code(ERR_ENTITY_TOO_LARGE));
@@ -101,10 +103,11 @@ impl Job {
 
     async fn stage(&self, opened: &Opened, span: &Span, mi: &MultipartInfo) -> S3Result<(Stage, ObjectOptions)> {
         let mut stage = Stage::build(&self.w, &opened.reader, span, mi)?;
-        let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
-        let mut destination = copy_dst_opts(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(mi.user_defined.clone()))
-            .await
-            .map_err(|error| self.w.fail(&error))?;
+        let mut destination = self.dst_opts.clone();
+        destination.user_defined = mi.user_defined.clone();
+        if destination.server_side_encryption.is_none() && crypto::S3.is_encrypted(&mi.user_defined) {
+            destination.server_side_encryption = Some(encrypt::new_sse());
+        }
         destination.index_cb = stage.index.take();
         stage.encrypt(&self.w, (&self.upload_id, self.part_id), mi, &mut destination).await?;
         Ok((stage, destination))

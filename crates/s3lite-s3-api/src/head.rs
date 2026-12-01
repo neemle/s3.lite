@@ -20,7 +20,7 @@ use s3s::{S3Error, S3Request, S3Response, S3Result};
 
 pub(crate) async fn head_object(request: S3Request<HeadObjectInput>) -> S3Result<S3Response<HeadObjectOutput>> {
     let i = &request.input;
-    let mut reader = Read::begin(&request, &i.bucket, &i.key).await?;
+    let mut reader = Read::begin(crate::ctx::Cx::of(&request), (&i.bucket, &i.key), request.credentials.is_none()).await?;
     reader.opts.fast_get_obj_info = true;
     let (mut object_info, error) = stat(&reader).await;
     let proxy = match &error {
@@ -70,7 +70,7 @@ async fn proxy_head(reader: &Read, oi: &mut ObjectInfo) -> ProxyResult {
     stats.inc_proxy(&reader.bucket, HEAD_OBJECT_API, false);
     let request = ProxyRequest { ctx: &context.ctx, bucket: &reader.bucket, object: &reader.key, options: &reader.opts, targets: &targets };
     let (found, proxy) = proxy_head_to_replication_target(&state.repl, &request, reader.rs.as_ref()).await;
-    if proxy.proxy && proxy.err.is_none() {
+    if proxy.proxy {
         *oi = found;
     }
     if proxy.err.is_some() {
@@ -81,8 +81,8 @@ async fn proxy_head(reader: &Read, oi: &mut ObjectInfo) -> ProxyResult {
 
 /// Authorization with the tags of the stored object, or with every candidate tag set when the object could not be read.
 async fn authorize(reader: &Read, oi: &ObjectInfo, err: Option<&Error>, proxy: &ProxyResult) -> S3Result<()> {
-    let unread = err.is_some_and(|_| !proxy.proxy) || proxy.err.is_some();
-    if unread && let Some(read_err) = proxy.err.as_deref().or(err) {
+    let local_error = if proxy.proxy { None } else { err };
+    if let Some(read_err) = proxy.err.as_deref().or(local_error) {
         reader.authorize_failed(None, read_err).await?;
     } else {
         reader.authorize_existing(&oi.user_tags).await?;
@@ -142,3 +142,6 @@ fn reply(sink: Sink) -> S3Response<HeadObjectOutput> {
     sink.apply(&mut response);
     response
 }
+
+#[cfg(test)]
+mod tests;

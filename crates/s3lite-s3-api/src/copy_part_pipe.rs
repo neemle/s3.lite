@@ -40,7 +40,7 @@ impl Stage {
             prepare_multipart_checksum_reader(&first, ud, &writer.bucket, &writer.key).map_err(|error| writer.fail(&error))?;
         }
         let compressed = ud.contains_key(&format!("{RESERVED_METADATA_PREFIX}compression"));
-        let (reader, index, guard) = if compressed { compress(writer, &first, span, crypto::is_encrypted(ud).1)? } else { (first.clone(), None, CloseGuard(None)) };
+        let (reader, index, guard) = if compressed { compress(writer, &first, span, crypto::is_encrypted(ud).1) } else { (first.clone(), None, CloseGuard(None)) };
         let mut preader = new_put_obj_reader(reader.clone());
         preader.set_checksum_reader(checksum.then(|| first.clone()));
         Ok(Stage { reader, preader, index, key: crypto::ObjectKey::default(), compressed, _guard: guard })
@@ -82,11 +82,11 @@ impl Stage {
 }
 
 /// The compressor over the verified plain content; what it hands on is of unknown size, its ETag is the content's.
-fn compress(writer: &Write, first: &Arc<hash::Reader>, span: &Span, encrypted: bool) -> S3Result<(Arc<hash::Reader>, Option<IndexFn>, CloseGuard)> {
+fn compress(writer: &Write, first: &Arc<hash::Reader>, span: &Span, encrypted: bool) -> (Arc<hash::Reader>, Option<IndexFn>, CloseGuard) {
     let wants_encryption = crypto::requested(&writer.head.headers) || encrypted;
     let (s2c, cb) = new_s2_compress_reader(Box::new(hash::ArcReaderIo(first.clone())), span.length, wants_encryption);
     let s2c: Arc<dyn s3lite_rt::io::ReadCloser> = Arc::from(s2c);
     let stream = Chain::wrap(Box::new(CloserRead(s2c.clone())), first.clone()).boxed();
     let stored = crate::chain::hash_reader(&writer.cx.ctx, stream, hash::Options { size: -1, actual_size: span.length, ..Default::default() });
-    Ok((Arc::new(stored), Some(index_fn(cb)), CloseGuard(Some(s2c))))
+    (Arc::new(stored), Some(index_fn(cb)), CloseGuard(Some(s2c)))
 }

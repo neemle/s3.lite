@@ -20,7 +20,7 @@ use s3lite_types::reloc::api_errors::{
     APIErrorCode, ERR_BAD_REQUEST, ERR_INVALID_RANGE, ERR_INVALID_RANGE_PART_NUMBER, ERR_NONE,
     ERR_NO_SUCH_KEY,
 };
-use s3s::{S3Error, S3Request, S3Result};
+use s3s::{S3Error, S3Result};
 use crate::read::trust_headers::{access_event, marker_headers, response_overrides, trust_replication_of};
 
 /// One read request after the checks both operations make first: the context of the call, the target, the object-layer
@@ -37,23 +37,22 @@ pub(crate) struct Read {
 impl Read {
 /// The steps of the old handlers up to the object-layer call: SSE-S3/KMS request headers are refused, the options
     /// are built, the caller is authorized for the action, replication trust is applied, the range is parsed.
-    pub(crate) async fn begin<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Read> {
-        let mut reader = Read::open(request, (bucket, key)).await?;
+    pub(crate) async fn begin(context: Cx, target: (&str, &str), anonymous: bool) -> S3Result<Read> {
+        let mut reader = Read::open(context, target, anonymous).await?;
         reader.trust_replication().await?;
         reader.rs = reader.range()?;
         Ok(reader)
     }
 
     /// The first steps of `begin`: the SSE-S3/KMS refusal, the options and authorization before the tags are read.
-    pub(crate) async fn open<T>(request: &S3Request<T>, target: (&str, &str)) -> S3Result<Read> {
+    pub(crate) async fn open(context: Cx, target: (&str, &str), anonymous: bool) -> S3Result<Read> {
         let (bucket, key) = target;
-        let context = Cx::of(request);
         if crypto::S3.is_requested(&context.head.headers) || crypto::S3KMS.is_requested(&context.head.headers) {
             return Err(context.deny(ERR_BAD_REQUEST));
         }
         let options = get_opts(&context.state.buckets, &context.ctx, &context.head, bucket, key).await.map_err(|error| context.fail(&error))?;
         let (bucket, key) = (bucket.to_string(), key.to_string());
-        let reader = Read { cx: context, bucket, key, opts: options, rs: None, anonymous: request.credentials.is_none() };
+        let reader = Read { cx: context, bucket, key, opts: options, rs: None, anonymous };
         reader.authenticate().await?;
         Ok(reader)
     }

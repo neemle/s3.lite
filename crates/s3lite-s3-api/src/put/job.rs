@@ -55,7 +55,7 @@ pub(super) async fn prepare(request: &S3Request<PutObjectInput>, origin: Origin)
         let mut metadata = metadata_of(&mut w)?;
         w.allowed(policy::PUT_OBJECT_ACTION, metadata.get(xhttp::AMZ_OBJECT_TAGGING).map(String::as_str)).await?;
         w.admit(size).await?;
-        w.replica_metadata(&mut metadata)?;
+        w.replica_metadata(&mut metadata);
         let raw_ssec = is_raw_ssec_replica(&w.head.headers, w.trust.replica);
         if !raw_ssec {
             w.apply_default_encryption().await;

@@ -125,6 +125,31 @@ async fn a_field_that_never_ends_is_not_captured_but_its_bytes_are_still_replaye
 }
 
 #[tokio::test]
+async fn a_form_without_a_closing_boundary_reaches_the_parser_with_its_original_bytes() {
+    let body = format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"key\"\r\n\r\nphotos/archive.png");
+
+    let request = capture(form_request(body.clone()), BOUNDARY).await;
+
+    assert!(request.extensions().get::<FormFields>().unwrap().0.is_empty());
+    assert_eq!(request.into_body().collect().await.unwrap().to_bytes(), Bytes::from(body));
+}
+
+#[tokio::test]
+async fn a_trailer_on_an_incomplete_form_is_preserved_without_becoming_form_data() {
+    let content = Bytes::from(format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"key\"\r\n\r\nphotos/archive.png"));
+    let trailers = crate::doubles_tests::headers(&[("x-amz-checksum-crc32", "jOe5Ig==")]);
+    let frames = [Ok::<_, Infallible>(Frame::data(content.clone())), Ok(Frame::trailers(trailers.clone()))];
+    let body = Body::new(http_body_util::StreamBody::new(futures::stream::iter(frames)));
+
+    let request = capture(form_request(body), BOUNDARY).await;
+
+    assert!(request.extensions().get::<FormFields>().unwrap().0.is_empty());
+    let replay = request.into_body().collect().await.unwrap();
+    assert_eq!(replay.trailers(), Some(&trailers));
+    assert_eq!(replay.to_bytes(), content);
+}
+
+#[tokio::test]
 async fn a_body_that_fails_before_the_file_part_is_replayed_with_the_same_error() {
     let partial = Bytes::from(format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"key\""));
     let body = Body::from_stream(futures::stream::iter([

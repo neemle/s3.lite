@@ -23,7 +23,9 @@ use tokio::io::AsyncRead;
 
 const CSV: &[u8] = b"name,status\nincident,open\narchive,closed\n";
 
-struct Archive;
+struct Archive {
+    read_error: Option<std::io::ErrorKind>,
+}
 
 type TierReader = Box<dyn AsyncRead + Unpin + Send>;
 
@@ -51,6 +53,9 @@ impl WarmBackend for Archive {
     ) -> anyhow::Result<TierReader> {
         assert_eq!(object, "tiered/archive.csv");
         assert_eq!(version.0, "archived-revision");
+        if let Some(error) = self.read_error {
+            return Err(std::io::Error::from(error).into());
+        }
         let start = range.start_offset as usize;
         let end = start + range.length as usize;
         Ok(Box::new(Cursor::new(&CSV[start..end])))
@@ -66,6 +71,10 @@ impl WarmBackend for Archive {
 }
 
 fn select_request() -> (S3Request<RestoreObjectInput>, Arc<ScriptedObjects>) {
+    select_request_with_archive(Archive { read_error: None })
+}
+
+fn select_request_with_archive(archive: Archive) -> (S3Request<RestoreObjectInput>, Arc<ScriptedObjects>) {
     let input = RestoreObjectInput {
         bucket: "records".into(),
         key: "archive.csv".into(),
@@ -150,12 +159,113 @@ fn select_request() -> (S3Request<RestoreObjectInput>, Arc<ScriptedObjects>) {
     );
     let state = Prepared::of(&request.extensions).state;
     let tiers = new_tier_config_mgr(&state.repl, state.host_ports());
-    tiers.drivercache.write().insert("COLD".into(), Arc::new(Archive));
+    tiers.drivercache.write().insert("COLD".into(), Arc::new(archive));
     state.tiers.tier_config_mgr.svc_set(Some(Arc::new(tiers)));
     let encryption = new_bucket_sse_config_sys(&state.buckets.bucket_metadata_sys);
     state.buckets.bucket_sse_config_sys.svc_set(Some(Arc::new(*encryption)));
     *state.cells.cfg.kms.write() = Some(Arc::from(kms::new_builtin("restore-output", &[3; 32]).unwrap()));
     (request, objects)
+}
+
+// Await the worker directly so the tests can inspect its outcome and the destination state.
+async fn run_select_restore(
+    request: &S3Request<RestoreObjectInput>,
+    info: ObjectInfo,
+    spool_dir: &std::path::Path,
+) -> anyhow::Result<()> {
+    let cx = Cx::of(request);
+    let rreq = Arc::new(parse_request(&cx, request.input.restore_request.as_ref().unwrap()).await?);
+    let destination = Destination::prepare(&cx, &rreq.output_location.s3).await?;
+    let parameters = rreq.select_parameters.clone().unwrap();
+    let job = Job {
+        cx,
+        bucket: request.input.bucket.clone(),
+        key: request.input.key.clone(),
+        rreq,
+        info,
+        opts: ObjectOptions::default(),
+        expiry: Default::default(),
+        event: EventArgs::default(),
+    };
+    select(&job, &parameters, destination, spool_dir).await
+}
+
+#[tokio::test]
+async fn a_select_restore_cannot_write_output_when_the_staging_directory_disappears() {
+    let (request, objects) = select_request();
+    let spool_dir = std::env::temp_dir().join(s3lite_types::reloc::misc::must_get_uuid());
+    let info = objects.object.clone().unwrap();
+
+    let error = run_select_restore(&request, info, &spool_dir).await.unwrap_err();
+
+    assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
+    assert!(objects.put_writes.lock().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_select_restore_cannot_write_output_when_the_archive_read_fails() {
+    let (request, objects) = select_request_with_archive(Archive { read_error: Some(std::io::ErrorKind::ConnectionReset) });
+    let info = objects.object.clone().unwrap();
+
+    let error = run_select_restore(&request, info, &std::env::temp_dir()).await.unwrap_err();
+
+    assert!(format!("{error:#}").to_lowercase().contains("connection reset"), "{error:#}");
+    assert!(objects.put_writes.lock().is_empty());
+}
+
+#[tokio::test]
+async fn a_select_restore_refuses_corrupt_compression_size_metadata() {
+    use s3lite_types::reloc::{misc::COMPRESSION_ALGORITHM_V2, reserved::RESERVED_METADATA_PREFIX};
+
+    let (request, objects) = select_request();
+    let mut info = objects.object.clone().unwrap();
+    info.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}compression"), COMPRESSION_ALGORITHM_V2.into());
+    info.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}actual-size"), "corrupt".into());
+
+    let error = run_select_restore(&request, info, &std::env::temp_dir()).await.unwrap_err();
+
+    let api = s3lite_services::cmd::to_api_error(&s3lite_ctx::Ctx::background(), &error);
+    assert_eq!(api.code, "XMinioInvalidDecompressedSize");
+    assert!(objects.put_writes.lock().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_select_restore_cannot_write_output_when_csv_formatting_fails() {
+    let (mut request, objects) = select_request();
+    let query = request.input.restore_request.as_mut().unwrap().select_parameters.as_mut().unwrap();
+    query.output_serialization.csv.as_mut().unwrap().field_delimiter = Some(String::new());
+    let info = objects.object.clone().unwrap();
+
+    let error = run_select_restore(&request, info, &std::env::temp_dir()).await.unwrap_err();
+
+    assert!(format!("{error:#}").contains("index out of range"), "{error:#}");
+    assert!(objects.put_writes.lock().is_empty());
+}
+
+#[tokio::test]
+async fn a_select_restore_cannot_specify_negative_restore_days() {
+    let (mut request, objects) = select_request();
+    request.input.restore_request.as_mut().unwrap().days = Some(-1);
+
+    let error = Adapter.restore_object(request).await.unwrap_err();
+
+    assert_eq!(error.code(), &s3s::S3ErrorCode::MalformedXML);
+    assert!(error.message().unwrap().contains("Days cannot be specified with SELECT restore request"));
+    assert_eq!(objects.asked(), ["get_object_info records archive.csv"]);
+    assert!(objects.put_writes.lock().is_empty());
+}
+
+#[tokio::test]
+async fn a_select_restore_rejects_malformed_sql_before_preparing_the_destination() {
+    let (mut request, objects) = select_request();
+    let select = request.input.restore_request.as_mut().unwrap().select_parameters.as_mut().unwrap();
+    select.expression = "SELECT FROM".into();
+
+    let error = Adapter.restore_object(request).await.unwrap_err();
+
+    assert_eq!(error.code(), &s3s::S3ErrorCode::MalformedXML);
+    assert_eq!(objects.asked(), ["get_object_info records archive.csv"]);
+    assert!(objects.put_writes.lock().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -188,7 +298,10 @@ async fn a_select_restore_writes_to_the_path_returned_to_the_client() {
             .iter()
             .any(|(name, value)| name.eq_ignore_ascii_case("x-amz-meta-report-source") && value == "archive")
     );
-    assert_eq!(metadata[s3lite_services::internal::http::AMZ_STORAGE_CLASS], "REDUCED_REDUNDANCY");
+    assert_eq!(
+        metadata[s3lite_services::internal::http::AMZ_STORAGE_CLASS],
+        "REDUCED_REDUNDANCY"
+    );
     assert_eq!(
         metadata[s3lite_services::internal::http::AMZ_OBJECT_TAGGING],
         "classification=report"
@@ -260,6 +373,25 @@ async fn a_select_restore_rejects_invalid_output_object_names_and_metadata() {
             objects.asked(),
             ["get_object_info records archive.csv", "get_bucket_info results"]
         );
+        assert!(objects.put_writes.lock().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_select_restore_rejects_an_overlong_encoded_output_path_or_an_invalid_storage_class_header() {
+    for overlong_path in [true, false] {
+        let (mut request, objects) = select_request();
+        let output = request.input.restore_request.as_mut().unwrap().output_location.as_mut().unwrap().s3.as_mut().unwrap();
+        if overlong_path {
+            output.prefix = "📁".repeat(6000);
+        } else {
+            output.storage_class = Some(StorageClass::from_static("STANDARD\nREDUCED_REDUNDANCY"));
+        }
+
+        let error = Adapter.restore_object(request).await.unwrap_err();
+
+        assert_eq!(error.code(), &s3s::S3ErrorCode::InvalidArgument);
+        assert_eq!(objects.asked(), ["get_object_info records archive.csv", "get_bucket_info results"]);
         assert!(objects.put_writes.lock().is_empty());
     }
 }

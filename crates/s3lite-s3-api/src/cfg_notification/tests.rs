@@ -2,6 +2,8 @@
 //! configuration is answered as when the target it names is gone.
 
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use crate::doubles_tests::{ScriptMetadata, ScriptNotifier, ScriptPolicy, ScriptedObjects, headers, request_with_notifier};
 use crate::errors::from_code;
 use s3lite_services::internal::store;
@@ -92,7 +94,7 @@ fn an_empty_configuration_is_stored_and_handed_to_the_notifier() {
         ScriptMetadata::default(),
         ScriptNotifier::default(),
     );
-    s3lite_rt::block_on(put_bucket_notification_configuration(request)).expect("an empty configuration clears the notification of the bucket");
+    s3lite_rt::block_on(Adapter.put_bucket_notification_configuration(request)).expect("an empty configuration clears the notification of the bucket");
     assert_eq!(*meta.calls.lock(), vec![format!("update bucket {BUCKET_NOTIFICATION_CONFIG}")]);
     let written = meta.written.lock();
     assert_eq!(written.len(), 1);
@@ -207,7 +209,7 @@ fn a_bucket_without_a_configuration_is_answered_empty() {
         ScriptMetadata::default(),
         ScriptNotifier::default(),
     );
-    let response = s3lite_rt::block_on(get_bucket_notification_configuration(request)).expect("a bucket without a notification has an empty one");
+    let response = s3lite_rt::block_on(Adapter.get_bucket_notification_configuration(request)).expect("a bucket without a notification has an empty one");
     assert_eq!(*meta.calls.lock(), vec!["get_notification_config".to_string()]);
     assert_eq!(response.output.queue_configurations.map_or(0, |queues| queues.len()), 0);
     assert!(response.output.topic_configurations.is_none());

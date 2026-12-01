@@ -17,6 +17,31 @@ use s3s::S3;
 use s3s::dto::{Delete, DeleteObjectsInput, ObjectIdentifier};
 use std::sync::Arc;
 
+#[test]
+fn replication_queue_keeps_pending_deletes_and_the_storage_version_of_a_directory() {
+    use super::{DeletedObject, NULL_VERSION_ID, REPLICATE_INCOMING_DELETE, replication, replication_delete};
+
+    let mut marker = DeletedObject { object_name: "report.csv".into(), delete_marker: true, ..Default::default() };
+    marker.replication_state.replication_status_internal = replication::PENDING.to_string();
+    let queued = replication_delete("records", &marker).unwrap();
+    assert_eq!(queued.bucket, "records");
+    assert_eq!(queued.event_type, REPLICATE_INCOMING_DELETE);
+    assert!(queued.deleted_object.delete_marker);
+
+    marker.replication_state.replication_status_internal = replication::COMPLETED.to_string();
+    assert!(replication_delete("records", &marker).is_none());
+
+    let mut directory = DeletedObject { object_name: "reports/".into(), ..Default::default() };
+    directory.replication_state.version_purge_status_internal = replication::VERSION_PURGE_PENDING.0.clone();
+    let pending = replication_delete("records", &directory).unwrap();
+    assert_eq!(pending.deleted_object.version_id, NULL_VERSION_ID);
+    assert_eq!(pending.deleted_object.version_purge_status(), *replication::VERSION_PURGE_PENDING);
+    assert!(directory.version_id.is_empty(), "the client response retains its omitted version");
+
+    directory.version_id = NULL_VERSION_ID.into();
+    assert_eq!(replication_delete("records", &directory).unwrap().deleted_object.version_id, NULL_VERSION_ID);
+}
+
 #[tokio::test]
 async fn delete_objects_reports_the_removed_marker_and_emits_a_delete_event() {
     const BUCKET: &str = "records";

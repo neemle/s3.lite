@@ -34,7 +34,7 @@ pub(crate) async fn encrypt(
     let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
     let encrypted = crate::chain::hash_reader(&writer.cx.ctx, stream, hash::Options { size: sealed_size, actual_size: pipe.actual, ..Default::default() });
     pipe.hash = Arc::new(encrypted);
-    pipe.preader.with_encryption(pipe.hash.clone(), &key).map_err(|error| writer.fail(&error))?;
+    crate::sure::sure(pipe.preader.with_encryption(pipe.hash.clone(), &key));
     seal_options_index(options, &key);
     options.encrypt_fn = Some(metadata_encrypter(key.clone()));
     Ok(key)
@@ -55,25 +55,22 @@ pub(crate) fn check_combination(writer: &Write) -> S3Result<()> {
 
 /// The last 32 characters of a random (non-strict) ETag of an SSE-KMS / SSE-C object, which are the plain MD5 part.
 fn plain_etag(etag: &str) -> String {
-    if etag.len() >= 32 && etag.matches('-').count() != 1 {
-        return etag[etag.len() - 32..].to_string();
+    if etag.matches('-').count() == 1 {
+        return etag.to_string();
     }
-    etag.to_string()
+    etag[etag.len().saturating_sub(32)..].to_string()
 }
 
 /// The SSE parameters of the stored object as response headers; the ETag shown is the client-visible one.
 pub(crate) fn echo(writer: &Write, oi: &mut ObjectInfo, key: &crypto::ObjectKey, out: &mut HeaderMap) {
-    let (kind, encrypted) = crypto::is_encrypted(&oi.user_defined);
-    if !encrypted {
-        return;
-    }
-    if kind == crypto::S3 {
+    let (Some(kind), _) = crypto::is_encrypted(&oi.user_defined) else { return };
+    if Some(kind) == crypto::S3 {
         xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_AES);
         oi.e_tag = decrypt_e_tag(key, &ObjectInfo { e_tag: oi.e_tag.clone(), ..Default::default() }).unwrap_or_default();
-    } else if kind == crypto::S3KMS {
+    } else if Some(kind) == crypto::S3KMS {
         kms_headers(oi, out);
         oi.e_tag = plain_etag(&oi.e_tag);
-    } else if kind == crypto::SSEC {
+    } else {
         let headers = &writer.head.headers;
         xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, &xhttp::hdr::get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM));
         xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, &xhttp::hdr::get(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5));
@@ -88,3 +85,6 @@ pub(crate) fn kms_headers(oi: &ObjectInfo, out: &mut HeaderMap) {
         xhttp::hdr::set(out, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT, context);
     }
 }
+
+#[cfg(test)]
+mod tests;

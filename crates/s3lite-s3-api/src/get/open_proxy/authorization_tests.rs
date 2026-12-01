@@ -38,7 +38,7 @@ async fn a_proxied_read_is_authorized_against_the_tags_of_the_served_copy() {
         .buckets
         .policy_sys
         .svc_set(Some(Arc::new(new_policy_sys_over(&state.buckets.bucket_metadata_sys))));
-    let reader = Read::begin(&request, "records", "report").await.unwrap();
+    let reader = Read::begin(Cx::of(&request), ("records", "report"), request.credentials.is_none()).await.unwrap();
     let gate = Arc::new(Gate::default());
     let local = ObjectInfo {
         user_tags: "classification=customer".into(),
@@ -73,7 +73,7 @@ async fn a_bodyless_replica_range_error_uses_the_s3_invalid_range_code() {
         ScriptPolicy::default(),
         ScriptMetadata::default(),
     );
-    let reader = Read::begin(&request, "records", "report").await.unwrap();
+    let reader = Read::begin(Cx::of(&request), ("records", "report"), request.credentials.is_none()).await.unwrap();
     let local = anyhow::Error::new(s3lite_types::cmd::ObjectNotFound {
         bucket: "records".into(),
         object: "report".into(),

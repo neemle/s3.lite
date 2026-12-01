@@ -1,5 +1,7 @@
 //! The paging limits of ListParts, the sizes and ETags of the parts and the shaping of both listings.
 use super::*;
+use crate::s3::Adapter;
+use s3s::S3 as _;
 use s3lite_time::Timestamp;
 use s3s::dto::ETag;
 use std::time::{Duration, SystemTime};
@@ -154,12 +156,12 @@ use std::sync::Arc;
 
 fn parts(i: ListPartsInput, script: ScriptedObjects) -> (S3Result<ListPartsOutput>, Arc<ScriptedObjects>) {
     let (request, objects) = request("ListParts", ("bucket", "key"), http::Method::GET, "/key?uploadId=u-1", headers(&[]), i, script);
-    (s3lite_rt::block_on(list_parts(request)).map(|response| response.output), objects)
+    (s3lite_rt::block_on(Adapter.list_parts(request)).map(|response| response.output), objects)
 }
 
 fn uploads(i: ListMultipartUploadsInput, script: ScriptedObjects) -> (S3Result<ListMultipartUploadsOutput>, Arc<ScriptedObjects>) {
     let (request, objects) = request("ListMultipartUploads", ("bucket", ""), http::Method::GET, "/bucket?uploads", headers(&[]), i, script);
-    (s3lite_rt::block_on(list_multipart_uploads(request)).map(|response| response.output), objects)
+    (s3lite_rt::block_on(Adapter.list_multipart_uploads(request)).map(|response| response.output), objects)
 }
 
 fn stored_parts() -> ListPartsInfo {
@@ -322,5 +324,86 @@ fn list_parts_reports_the_storage_class_recorded_at_upload_initiation() {
     let (response, objects) = parts(input, ScriptedObjects { parts: info, ..Default::default() });
 
     assert_eq!(response.unwrap().storage_class.unwrap().as_str(), "REDUCED_REDUNDANCY");
+    assert_eq!(objects.asked(), ["list_object_parts u-1"]);
+}
+
+#[tokio::test]
+async fn list_parts_reveals_sse_s3_sizes_and_etags_and_reports_a_missing_kms() {
+    use crate::ctx::Prepared;
+    use md5::{Digest, Md5};
+    use s3lite_services::cmd::{AppState, ObjectInfoEncRange, SealRequest, new_encrypt_metadata_with};
+    use s3lite_services::internal::kms;
+
+    let config = Box::leak(Box::new(AppState::new()));
+    let kms: Arc<kms::KMS> = Arc::from(kms::new_builtin("multipart-list", &[23; 32]).unwrap());
+    *config.cells.cfg.kms.write() = Some(kms.clone());
+    let payload = b"last part of an archive";
+    let digest = Md5::digest(payload);
+    let mut info = ListPartsInfo { bucket: "bucket".into(), object: "key".into(), upload_id: "u-1".into(), ..Default::default() };
+    let key = new_encrypt_metadata_with(config.host_ports(), SealRequest {
+        kind: Some(&crypto::S3), key_id: "", key: &[], bucket: "bucket", object: "key", crypto_ctx: Default::default(),
+    }, &mut info.user_defined).await.unwrap();
+    let plain_size = payload.len() as i64;
+    info.parts.push(PartInfo {
+        part_number: 2,
+        e_tag: hex::encode(key.seal_e_tag(&digest)),
+        actual_size: plain_size,
+        size: s3lite_types::cmd::ObjectInfo { size: plain_size, ..Default::default() }.encrypted_size(),
+        ..Default::default()
+    });
+    for kms_available in [true, false] {
+        let (request, objects) = request(
+            "ListParts", ("bucket", "key"), http::Method::GET, "/bucket/key?uploadId=u-1",
+            headers(&[]), ListPartsInput { bucket: "bucket".into(), key: "key".into(), upload_id: "u-1".into(), ..Default::default() },
+            ScriptedObjects { parts: info.clone(), ..Default::default() },
+        );
+        if kms_available {
+            *Prepared::of(&request.extensions).state.cells.cfg.kms.write() = Some(kms.clone());
+        }
+
+        let result = Adapter.list_parts(request).await;
+
+        if kms_available {
+            let parts = result.unwrap().output.parts.unwrap();
+            assert_eq!(parts[0].size, Some(plain_size));
+            assert_eq!(parts[0].e_tag.as_ref().unwrap().value(), hex::encode(digest));
+        } else {
+            let error = result.unwrap_err();
+            assert_eq!(error.code(), from_code(s3lite_types::reloc::api_errors::ERR_KMS_NOT_CONFIGURED).code());
+        }
+        assert_eq!(objects.asked(), ["list_object_parts u-1"]);
+    }
+}
+
+#[tokio::test]
+async fn list_parts_of_an_sse_c_upload_reports_the_opaque_etag_and_plain_size() {
+    use md5::{Digest, Md5};
+    use s3lite_services::cmd::{AppState, ObjectInfoEncRange, SealRequest, new_encrypt_metadata_with};
+
+    let state = AppState::new();
+    let payload = b"archive footer";
+    let mut info = ListPartsInfo { bucket: "bucket".into(), object: "key".into(), upload_id: "u-1".into(), ..Default::default() };
+    let key = new_encrypt_metadata_with(state.host_ports(), SealRequest {
+        kind: Some(&crypto::SSEC), key_id: "", key: &[42; 32], bucket: "bucket", object: "key", crypto_ctx: Default::default(),
+    }, &mut info.user_defined).await.unwrap();
+    let etag = hex::encode(key.seal_e_tag(&Md5::digest(payload)));
+    let size = payload.len() as i64;
+    info.parts.push(PartInfo {
+        part_number: 1,
+        e_tag: etag.clone(),
+        actual_size: size,
+        size: s3lite_types::cmd::ObjectInfo { size, ..Default::default() }.encrypted_size(),
+        ..Default::default()
+    });
+    let (request, objects) = request(
+        "ListParts", ("bucket", "key"), http::Method::GET, "/bucket/key?uploadId=u-1", headers(&[]),
+        ListPartsInput { bucket: "bucket".into(), key: "key".into(), upload_id: "u-1".into(), ..Default::default() },
+        ScriptedObjects { parts: info, ..Default::default() },
+    );
+
+    let parts = Adapter.list_parts(request).await.unwrap().output.parts.unwrap();
+
+    assert_eq!(parts[0].size, Some(size));
+    assert_eq!(parts[0].e_tag.as_ref().unwrap().value(), &etag[etag.len() - 32..]);
     assert_eq!(objects.asked(), ["list_object_parts u-1"]);
 }
