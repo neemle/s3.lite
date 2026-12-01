@@ -43,4 +43,6 @@ pub use crate::pkg::go_ldap::*;
 mod base_dn_tests;
 #[cfg(test)]
 mod base_dn_delimiter_tests;
+#[cfg(test)]
+mod display_dn_tests;
 

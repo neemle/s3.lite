@@ -231,7 +231,7 @@ pub(super) fn decode_ber_value(data: &str) -> Result<String> {
 }
 
 // stripLeadingAndTrailingSpaces: strings.Trim(inVal, " ") that keeps an escaped trailing space.
-pub(super) fn strip_leading_and_trailing_spaces(in_val: &str) -> String {
+pub(in crate::pkg) fn strip_leading_and_trailing_spaces(in_val: &str) -> String {
     let no_spaces = in_val.trim_matches(' ');
     let mut out = no_spaces.to_string();
     if !no_spaces.is_empty() && in_val.ends_with(' ') {

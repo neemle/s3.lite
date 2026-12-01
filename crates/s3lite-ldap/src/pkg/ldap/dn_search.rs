@@ -25,16 +25,6 @@ pub fn normalize_dn(dn: &str) -> Result<String> {
     }
 }
 
-// stripLeadingAndTrailingSpaces: strings.Trim(inVal, " ") that keeps an escaped trailing space.
-fn strip_leading_and_trailing_spaces(in_val: &str) -> String {
-    let mut no_spaces = in_val.trim_matches(' ').to_string();
-    // Re-add the trailing space if it was an escaped space
-    if no_spaces.ends_with('\\') && in_val.ends_with(' ') {
-        no_spaces.push(' ');
-    }
-    no_spaces
-}
-
 /// pushRune - the UTF-8 bytes of `c` go to the builder.
 fn push_rune(character: char, builder: &mut Vec<u8>) {
     let mut buffer = [0u8; 4];
@@ -88,7 +78,7 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
 /// DecodeDN - remove leading and trailing spaces from the attribute type and value and unescape any escaped
 /// characters in these fields (pulled from the go-ldap library by pkg).
 pub fn decode_dn(str_: &str) -> Result<String> {
-    let characters: Vec<char> = strip_leading_and_trailing_spaces(str_).chars().collect();
+    let characters: Vec<char> = goldap::strip_leading_and_trailing_spaces(str_).chars().collect();
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
     while i < characters.len() {
