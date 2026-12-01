@@ -33,6 +33,7 @@ pub(crate) struct MetadataDrive {
     scanned: Mutex<Vec<(String, u32, bool)>>,
     directories: Mutex<Option<HashSet<String>>>,
     cleanup_calls: Mutex<Vec<(String, String)>>,
+    renamed: Mutex<Vec<FileInfo>>,
 }
 
 impl MetadataDrive {
@@ -63,6 +64,7 @@ impl MetadataDrive {
             scanned: Mutex::new(Vec::new()),
             directories: Mutex::new(None),
             cleanup_calls: Mutex::new(Vec::new()),
+            renamed: Mutex::new(Vec::new()),
         }
     }
 
@@ -164,6 +166,10 @@ impl MetadataDrive {
     pub(super) fn staged_file_count(&self) -> usize {
         let sys = SysDirs::standard();
         self.files.lock().unwrap().keys().filter(|(volume, _)| volume == sys.tmp()).count()
+    }
+
+    pub(crate) fn renamed_infos(&self) -> Vec<FileInfo> {
+        self.renamed.lock().unwrap().clone()
     }
 
     fn change_metadata(
@@ -353,6 +359,7 @@ impl StorageAPI for MetadataDrive {
         _: RenameOptions,
     ) -> Result<RenameDataResp> {
         assert_eq!(paths.src.volume, SysDirs::standard().tmp());
+        self.renamed.lock().unwrap().push(info.clone());
         if info.inline_data() {
             self.change_metadata(paths.dst, true, |metadata| metadata.add_version(info))?;
             return Ok(RenameDataResp::default());

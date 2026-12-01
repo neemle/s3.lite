@@ -18,3 +18,10 @@ fn a_pool_is_filled_up_front_only_from_its_threshold() {
     let lazy = new_shard_buffer_pool_populated_from(2, 3);
     assert_eq!((Arc::strong_count(&filled), Arc::strong_count(&lazy)), (1, 1));
 }
+
+#[test]
+fn the_trace_of_a_boot_reads_the_layer_it_boots() {
+    let deps = crate::object_layer_deps::ObjectLayerDeps::standalone();
+    let trace = crate::BootTrace::from(&*deps);
+    assert!(std::ptr::eq(trace.tele, deps.tele), "the trace reports the telemetry of the layer it was built from");
+}
