@@ -77,3 +77,19 @@ async fn a_cleanup_that_fails_after_the_commit_is_reported_without_undying_the_r
     let (_, found) = iam.get_user(&ctx, "report-reader").await;
     assert!(!found, "a failed cleanup cannot resurrect the revoked user");
 }
+
+#[tokio::test]
+async fn a_policy_removal_that_arrives_from_a_peer_is_applied_rather_than_refused() {
+    let (iam, ctx, _objects) = loaded_object_iam().await;
+
+    let refusal = iam.delete_policy(&ctx, "readonly", true).await.unwrap_err();
+    assert!(refusal.to_string().contains("inbuilt policy `readonly` not allowed to be deleted"),
+        "a local administrator may not remove a built-in policy");
+
+    let replicated = with_iam_replication_time(&ctx, Timestamp::from_secs_nanos(1_700_000_000, 0));
+    let outcome = iam.delete_policy(&replicated, "readonly", true).await;
+
+    assert!(!outcome.err().is_some_and(|error| error.to_string().contains("not allowed to be deleted")),
+        "a removal the peer already performed is applied here, not refused a second time");
+    assert!(iam.info_policy("readonly").is_ok(), "the built-in definition stays readable whatever the peer removed");
+}
