@@ -1,6 +1,6 @@
 use super::administration_tests::add_reader;
 use super::authorization_tests::signed_temporary_key;
-use super::test_support::stored_iam_for;
+use super::test_support::{iam_before_first_load, outage_client, stored_iam_for};
 use crate::internal::config::policy::plugin;
 use crate::pkg::net::parse_httpurl;
 use crate::pkg::policy;
@@ -43,4 +43,20 @@ async fn a_session_with_an_undecodable_embedded_policy_is_refused_on_the_way_in_
 
     let again = iam.get_temporary_account(&ctx, &credential.access_key).await.unwrap_err();
     assert!(again.downcast_ref::<DecodeError>().is_some(), "the failed read must not revoke the session: {again}");
+}
+
+#[tokio::test]
+async fn before_the_config_is_loaded_the_store_is_asked_once_for_the_key_and_a_failing_load_is_not_a_missing_account() {
+    let (client, records) = outage_client();
+    let iam = iam_before_first_load(client, SRV_USERS_SYS_TYPE);
+    let ctx = Ctx::background();
+
+    let (identity, valid) = iam.check_key(&ctx, "departed-access-key").await.unwrap();
+    assert!(!valid, "a key neither cached nor in the store is not valid");
+    assert!(identity.credentials.access_key.is_empty());
+
+    records.refusing_reads.store(true, std::sync::atomic::Ordering::Relaxed);
+    let error = iam.check_key(&ctx, "departed-access-key").await.err()
+        .expect("an unreadable store must not look like an unknown account");
+    assert!(s3lite_errkit::has(&error, &IamError::IAMNotInitialized), "an unreadable store is an outage, not an unknown account: {error}");
 }

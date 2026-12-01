@@ -107,3 +107,19 @@ fn a_service_account_request_is_allowed_only_for_the_parent_the_backend_detected
     assert!(parent_claim_matches(&named, "report-reader"));
     assert!(!parent_claim_matches(&named, "another-parent"), "the claim must name the parent found in the backend");
 }
+
+#[test]
+fn a_preserved_empty_snapshot_policy_gets_a_version_only_when_it_has_none() {
+    let versionless = policy::Policy::unmarshal_json(br#"{"Statement":[{"Effect":"Deny","Action":"s3:*","Resource":"*"}]}"#).unwrap();
+    let options = NewServiceAccountOpts { preserve_empty_embedded_policy: true, session_policy: Some(versionless), ..Default::default() };
+    let claims = service_account_policy_claims("report-reader", &options, &[]);
+    let embedded: policy::Policy = serde_json::from_slice(&STANDARD.decode(claims[policy::SESSION_POLICY_NAME].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(embedded.version, policy::DEFAULT_VERSION, "a snapshot policy without a version is stored with the default one");
+    assert_eq!(embedded.statements.len(), 1, "the deny-all statement itself is preserved");
+
+    let versioned = policy::Policy::unmarshal_json(br#"{"Version":"2008-10-17","Statement":[{"Effect":"Deny","Action":"s3:*","Resource":"*"}]}"#).unwrap();
+    let options = NewServiceAccountOpts { preserve_empty_embedded_policy: true, session_policy: Some(versioned), ..Default::default() };
+    let claims = service_account_policy_claims("report-reader", &options, &[]);
+    let embedded: policy::Policy = serde_json::from_slice(&STANDARD.decode(claims[policy::SESSION_POLICY_NAME].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(embedded.version, "2008-10-17", "a version the snapshot already carries is never rewritten");
+}

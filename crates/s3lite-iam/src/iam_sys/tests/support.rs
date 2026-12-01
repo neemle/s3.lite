@@ -160,6 +160,7 @@ pub(super) struct OutageRecords {
     records: Mutex<Records>,
     leases: AtomicI64,
     pub(super) refusing: AtomicBool,
+    pub(super) refusing_reads: AtomicBool,
 }
 
 #[async_trait::async_trait]
@@ -169,6 +170,9 @@ impl KvBackend for OutageRecords {
     }
 
     async fn range(&self, key: Vec<u8>, prefix: bool, keys_only: bool) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+        if self.refusing_reads.load(Ordering::Relaxed) {
+            return Err(anyhow::anyhow!("etcd read unavailable"));
+        }
         let records = self.records.lock().unwrap();
         Ok(records
             .iter()
