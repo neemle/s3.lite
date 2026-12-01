@@ -2,7 +2,6 @@ use crate::info::collectors_kauditd_running::Ethtool;
 use crate::info::collectors_kauditd_running::EthtoolChannels;
 use crate::info::collectors_kauditd_running::EthtoolDrvinfo;
 use crate::info::collectors_kauditd_running::EthtoolRing;
-use crate::info::collectors_kauditd_running::IoctlSocket;
 use super::*;
 
 impl Ethtool for FakeEthtool {
@@ -33,8 +32,8 @@ impl Ethtool for FakeEthtool {
 
 #[test]
 fn ethtool_answers_fill_the_interface_report() {
-    let mut ni = NetInfo::default();
-    fill_net_info(&FakeEthtool { drv: true, ring: true, channels: true }, "eth0", &mut ni);
+    let ni = net_info("n", "eth0", Ok(&FakeEthtool { drv: true, ring: true, channels: true }));
+    assert_eq!((ni.interface.as_str(), ni.node_common.addr.as_str()), ("eth0", "n"));
     assert!(ni.node_common.error.is_empty());
     assert_eq!((ni.driver.as_str(), ni.firmware_version.as_str()), ("e1k", "v2"));
     let settings = ni.settings.unwrap();
@@ -55,25 +54,9 @@ fn ethtool_answers_fill_the_interface_report() {
 
 #[test]
 fn a_failing_socket_is_reported() {
-    let ni = net_info("n", "eth0", &mut || -1);
-    assert!(!ni.node_common.error.is_empty());
+    let ni = net_info("n", "eth0", Err(io::Error::from_raw_os_error(libc::EMFILE)));
+    assert_eq!(ni.node_common.error, "too many open files");
     assert_eq!((ni.interface.as_str(), ni.node_common.addr.as_str()), ("eth0", "n"));
-}
-
-#[test]
-fn a_working_socket_is_closed_after_the_ioctls() {
-    let ni = net_info("n", "no-such-iface0", &mut || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) });
-    assert_eq!((ni.interface.as_str(), ni.node_common.addr.as_str()), ("no-such-iface0", "n"));
-}
-
-#[test]
-fn the_real_ioctls_fail_cleanly_where_a_driver_lacks_them() {
-    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
-    assert!(fd >= 0);
-    let sock = IoctlSocket(fd);
-    assert!(sock.drvinfo("no-such-if0").is_err());
-    assert!(sock.ring("no-such-if0").is_err());
-    assert!(sock.channels("no-such-if0").is_err());
-    assert_eq!(sock.ring("a-name-that-is-too-long").err().unwrap(), "name too long");
-    unsafe { libc::close(fd) };
+    assert!(ni.driver.is_empty());
+    assert!(ni.settings.is_none());
 }

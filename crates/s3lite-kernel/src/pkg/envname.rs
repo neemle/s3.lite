@@ -13,12 +13,17 @@
 //! The deprecation notice ([`legacy_warning`]) lists the NAMES of the legacy variables that are set, never a value.
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 
 /// What the tests say the environment holds. Changing the environment of a running process is a race with every reader of it
 /// in C code (the resolver, the TLS library), which crashes a test process that runs many tests in threads; a test sets a value
 /// here instead, and every reader of this module sees it before the process environment. `None` is a variable that is unset.
 static OVERRIDES: parking_lot::Mutex<BTreeMap<String, Option<OsString>>> = parking_lot::Mutex::new(BTreeMap::new());
+
+/// Mutates an exact process environment spelling, including webhook cache keys and the startup timezone.
+// FIXME: Audit that the environment access only happens in single-threaded code.
+pub(crate) const WRITE_PROCESS_VALUE: fn(&str, &OsStr) = |name, value| unsafe { std::env::set_var(name, value) };
+const REMOVE_PROCESS_VALUE: fn(&str) = |name| unsafe { std::env::remove_var(name) };
 
 /// Sets (`Some`) or hides (`None`) the variable `name` for the readers of this module, without touching the process environment.
 /// The spelling is exact: the readers ask for every spelling of a variable in turn.
@@ -109,29 +114,39 @@ pub fn var(name: &str) -> Option<String> {
 }
 
 /// Sets the variable under its primary spelling (so it wins over a legacy spelling inherited from the shell).
-pub fn set_var(name: &str, value: impl AsRef<std::ffi::OsStr>) {
+pub fn set_var(name: &str, value: impl AsRef<OsStr>) {
+    let mut write = WRITE_PROCESS_VALUE;
+    set_var_with(name, value.as_ref(), &|key| std::env::var_os(key), &mut write);
+}
+
+fn set_var_with(name: &str, value: &OsStr, read: &dyn Fn(&str) -> Option<OsString>, write: &mut dyn FnMut(&str, &OsStr)) {
+    let primary = canonical(name);
     // The environment of a process that runs threads is changed only when it has to be: a call that changes nothing would
     // still race with the readers of the environment that are not Rust.
-    if std::env::var_os(canonical(name).as_ref()).as_deref() != Some(value.as_ref()) {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var(canonical(name).as_ref(), value.as_ref()) };
+    if read(&primary).as_deref() != Some(value) {
+        write(&primary, value);
     }
     // a variable a test overrides keeps following what the process sets
-    if let Some(slot) = OVERRIDES.lock().get_mut(canonical(name).as_ref()) {
-        *slot = Some(value.as_ref().to_os_string());
+    if let Some(slot) = OVERRIDES.lock().get_mut(primary.as_ref()) {
+        *slot = Some(value.to_os_string());
     }
 }
 
 /// Removes the variable under every spelling.
 pub fn remove_var(name: &str) {
+    let mut remove = REMOVE_PROCESS_VALUE;
+    remove_var_with(name, &|key| std::env::var_os(key).is_some(), &mut remove);
+}
+
+fn remove_var_with(name: &str, is_set: &dyn Fn(&str) -> bool, remove: &mut dyn FnMut(&str)) {
+    let names = spellings(name);
     // (a spelling that is not set is left alone, for the reason given in `set_var`)
-    for n in spellings(name).iter().filter(|n| std::env::var_os(n).is_some()) {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::remove_var(n) };
+    for n in names.iter().filter(|n| is_set(n)) {
+        remove(n);
     }
     // a variable a test overrides is removed for the readers too
     let mut overrides = OVERRIDES.lock();
-    for n in spellings(name) {
+    for n in names {
         if let Some(slot) = overrides.get_mut(&n) {
             *slot = None;
         }

@@ -3,6 +3,10 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 
+#[cfg(test)]
+#[path = "workers_regression_tests.rs"]
+mod regression_tests;
+
 /// Workers provides a bounded pool of "tickets": Take() blocks until a ticket is
 /// available, Give() returns it, Wait() blocks until every ticket was returned.
 pub struct Workers {
@@ -17,16 +21,18 @@ impl std::fmt::Debug for Workers {
 }
 
 /// New - returns a new Workers with a given number of tickets.
-/// Accepts any integer type (Go: int); a limit below 1 is an error.
+/// Accepts any integer type (Go: int) within the semaphore's permit range.
 pub fn new<N: TryInto<i64>>(n: N) -> Result<Workers> {
-    let n: i64 = match n.try_into() {
-        Ok(n) => n,
-        Err(_) => return Err(anyhow!("n must be > 0")),
-    };
-    if n < 1 {
-        return Err(anyhow!("n must be > 0"));
-    }
-    Ok(sized(n as usize))
+    let n = n.try_into()
+        .ok()
+        .filter(|count| *count > 0)
+        .ok_or_else(|| anyhow!("n must be > 0"))?;
+    let maximum = tokio::sync::Semaphore::MAX_PERMITS;
+    let count = usize::try_from(n)
+        .ok()
+        .filter(|count| *count <= maximum)
+        .ok_or_else(|| anyhow!("n must be <= {maximum}"))?;
+    Ok(sized(count))
 }
 
 /// A Workers with the given number of tickets, at least one: for the callers whose count cannot be below one.

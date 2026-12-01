@@ -4,6 +4,7 @@ use crate::prelude::Result;
 use crate::domain::kernel::net::Port;
 use crate::domain::kernel::net::Host;
 use crate::domain::kernel::net::constants::HOST_LABEL_REGEXP;
+use std::net::{SocketAddr, TcpListener};
 
 /// ParsePort - parses string into Port
 pub fn parse_port(text: &str) -> Result<Port> {
@@ -24,13 +25,15 @@ pub fn parse_port(text: &str) -> Result<Port> {
 
 /// GetFreePort gets a free port from the operating system.
 pub fn get_free_port() -> Result<Port> {
-    free_port_on("127.0.0.1:0")
+    port_from_bound_socket(TcpListener::bind("127.0.0.1:0"), TcpListener::local_addr)
 }
 
-// freePortOn binds `addr` and reports the port the OS picked.
-pub(crate) fn free_port_on(address: &str) -> Result<Port> {
-    let bound = std::net::TcpListener::bind(address).and_then(|listener| listener.local_addr());
-    bound.map(|address| Port(address.port())).map_err(anyhow::Error::from)
+// Report the port selected when the lookup binds the loopback address.
+pub(super) fn port_from_bound_socket<Socket>(
+    socket: std::io::Result<Socket>,
+    local_addr: fn(&Socket) -> std::io::Result<SocketAddr>,
+) -> Result<Port> {
+    Ok(Port(local_addr(&socket?)?.port()))
 }
 
 // ------------------------------------------------------------------------------------------------

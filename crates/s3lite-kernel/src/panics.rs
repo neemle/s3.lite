@@ -15,6 +15,9 @@ use std::time::Duration;
 #[cfg(test)]
 #[path = "panics_regression_tests.rs"]
 mod regression_tests;
+#[cfg(test)]
+#[path = "panics_tests.rs"]
+mod tests;
 
 /// A captured panic: the payload text (`&str` and `String` payloads; anything else is named).
 #[derive(Debug, Clone, PartialEq, Eq)]

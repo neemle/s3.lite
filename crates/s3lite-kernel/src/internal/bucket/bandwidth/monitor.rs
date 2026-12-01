@@ -62,6 +62,9 @@ use crate::prelude::Result;
             if n > self.burst {
                 return Err(anyhow!("rate: Wait(n={}) exceeds limiter's burst {}", n, self.burst));
             }
+            if ctx.is_cancelled() {
+                return Err(anyhow!("context canceled"));
+            }
             if self.limit <= 0.0 && n > 0 {
                 return Err(anyhow!("rate: Wait(n={}) would exceed context deadline", n));
             }
