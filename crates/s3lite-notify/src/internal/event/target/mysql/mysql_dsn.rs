@@ -9,6 +9,10 @@ use crate::internal::event::target::mysql::MySQLArgs;
 #[cfg(feature = "mysql")]
 use crate::internal::event::target::mysql::MySQLTarget;
 
+#[cfg(all(test, feature = "mysql"))]
+#[path = "mysql_dsn_tests.rs"]
+mod tests;
+
 // fmt.Sprintf(tmpl, table) for the single-%s templates above
 pub(super) fn mysql_fmt(tmpl: &str, table: &str) -> String {
     tmpl.replacen("%s", table, 1)
@@ -54,6 +58,9 @@ fn mysql_net_addr(netaddr: &str) -> &str {
 
 #[cfg(feature = "mysql")]
 fn mysql_host_port(address: &str) -> (&str, u16) {
+    if address.starts_with('[') && address.ends_with(']') {
+        return (address, 3306);
+    }
     match address.rfind(':') {
         Some(i) => (&address[..i], address[i + 1..].parse::<u16>().unwrap_or(3306)),
         None => (address, 3306),
