@@ -3,20 +3,20 @@
  "crate": "s3lite-batch",
  "gate": 100,
  "lines": {
-  "covered": 4744,
-  "total": 4744,
+  "covered": 4750,
+  "total": 4750,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 897,
-  "total": 897,
+  "covered": 899,
+  "total": 899,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 7271,
-  "total": 7271,
+  "covered": 7274,
+  "total": 7274,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -150,7 +150,7 @@
   "crates/s3lite-batch/src/batch_expire/expire_run.rs": {
    "lines": [191, 191],
    "functions": [28, 28],
-   "regions": [284, 284],
+   "regions": [282, 282],
    "branches": [44, 44]
   },
   "crates/s3lite-batch/src/batch_expire/expire_run_walk_execute.rs": {
@@ -276,7 +276,7 @@
   "crates/s3lite-batch/src/batch_handlers/replication_run/dispatch.rs": {
    "lines": [38, 38],
    "functions": [8, 8],
-   "regions": [55, 55],
+   "regions": [54, 54],
    "branches": [6, 6]
   },
   "crates/s3lite-batch/src/batch_handlers/replication_run/owned_progress.rs": {
@@ -432,13 +432,19 @@
   "crates/s3lite-batch/src/batch_rotate/rotate_run.rs": {
    "lines": [191, 191],
    "functions": [32, 32],
-   "regions": [277, 277],
+   "regions": [275, 275],
    "branches": [50, 50]
   },
   "crates/s3lite-batch/src/batch_rotate_gen.rs": {
    "lines": [164, 164],
    "functions": [42, 42],
    "regions": [313, 313],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-batch/src/batch_workers.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [8, 8],
    "branches": [0, 0]
   },
   "crates/s3lite-batch/src/batchjobmetric_string.rs": {

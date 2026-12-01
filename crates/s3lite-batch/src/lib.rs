@@ -59,6 +59,7 @@ pub use batch_retry::*;
 pub mod batch_rotate;
 pub use batch_rotate::*;
 pub mod batch_rotate_gen;
+mod batch_workers;
 pub mod batchjobmetric_string;
 pub mod metrics_batch;
 

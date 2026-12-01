@@ -13,6 +13,7 @@ use std::time::Duration;
 use anyhow::anyhow;
 use s3lite_ctx::Ctx;
 use crate::internal::crypto;
+use crate::batch_workers::host_default_worker_count;
 use crate::pkg::{env, workers};
 use tokio::sync::mpsc;
 use crate::batch_rotate::constants::{BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES, BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY};
@@ -44,7 +45,7 @@ pub(super) fn new(rotate: &BatchJobKeyRotateV1, launch: RotateLaunch<'_>) -> Res
         let retry = &job.key_rotate.as_ref().unwrap().flags.retry;
         let retry_attempts = if retry.attempts <= 0 { BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES } else { retry.attempts };
         let delay_ns = if retry.delay <= 0 { BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY } else { retry.delay };
-        let worker_count: i64 = env::get_value("_S3LITE_BATCH_KEYROTATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
+        let worker_count: i64 = env::get_value("_S3LITE_BATCH_KEYROTATION_WORKERS", &host_default_worker_count().to_string()).parse::<i64>()?;
         // invalid worker size.
         let workers = workers::new(worker_count)?;
         Ok(RotateRun {
