@@ -18,6 +18,11 @@ mod def;
 mod decoder;
 mod cursor;
 
+#[cfg(test)]
+mod collection_length_tests;
+#[cfg(test)]
+mod wire_tests;
+
 pub(crate) use schema::Schema;
 pub(crate) use val::Val;
 pub(crate) use val_json::{decode_value, encode_value};

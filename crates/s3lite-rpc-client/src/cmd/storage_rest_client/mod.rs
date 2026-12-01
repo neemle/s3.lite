@@ -32,6 +32,10 @@ mod rest_req;
 mod msgp_reader;
 mod msgp_type;
 mod values;
+#[cfg(test)]
+mod rest_tests;
+#[cfg(test)]
+mod grid_tests;
 
 pub use constants::{
     STORAGE_CHECK_PARTS_RPC, STORAGE_DELETE_FILE_RPC, STORAGE_DELETE_VERSION_RPC,
