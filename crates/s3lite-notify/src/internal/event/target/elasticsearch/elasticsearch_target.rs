@@ -10,6 +10,10 @@ use crate::internal::event::target::elasticsearch::ElasticsearchArgs;
 #[cfg(feature = "elasticsearch")]
 use crate::internal::event::target::elasticsearch::EsClientV7;
 
+#[cfg(all(test, feature = "elasticsearch"))]
+#[path = "elasticsearch_target_tests.rs"]
+mod tests;
+
 // ElasticsearchTarget - Elasticsearch target.
 #[cfg(feature = "elasticsearch")]
 pub struct ElasticsearchTarget {
@@ -65,7 +69,7 @@ pub fn check_active(&self) -> Result<bool> {
 // send - sends the event to the target.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
         let ctx = Duration::from_secs(5);
-        let client = self.client.lock().unwrap().clone().unwrap();
+        let client = self.client.lock().unwrap().clone().ok_or(store::StoreError::NotConnected)?;
 
         EventFormat::parse(&self.args.format).and_then(|format| match format {
             EventFormat::Namespace => document_id(&event_data).and_then(|key_hash| {
