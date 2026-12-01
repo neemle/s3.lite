@@ -249,3 +249,29 @@ fn a_part_record_that_is_cut_short_stops_the_reader() {
     let no_algorithm = stored(CHECKSUM_MULTIPART, &DIGEST, &[0x01]);
     assert_eq!(read_part_check_sums(&no_algorithm), Vec::new(), "a type without an algorithm has no digest length");
 }
+
+#[test]
+fn a_multipart_tail_whose_part_count_overflows_a_uvarint_is_corrupt() {
+    let corrupt_count = [0x80u8, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02];
+    let bytes = stored(CHECKSUM_CRC32 | CHECKSUM_MULTIPART, &DIGEST, &corrupt_count);
+    assert_eq!(read_check_sums(&bytes, 0), (None, true), "the part count does not fit a uvarint, so the checksum is dropped while the stream stays multipart");
+}
+
+#[test]
+fn a_later_record_grows_the_part_list_the_first_record_started() {
+    let first = stored(CHECKSUM_CRC32 | CHECKSUM_MULTIPART | CHECKSUM_INCLUDES_MULTIPART, &DIGEST, &[0x01]);
+    let first = [first.as_slice(), &[1u8, 1, 1, 1]].concat();
+    let second = stored(CHECKSUM_CRC32 | CHECKSUM_MULTIPART | CHECKSUM_INCLUDES_MULTIPART, &DIGEST, &[0x03]);
+    let second = [second.as_slice(), &[2u8, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4]].concat();
+    let read = read_part_check_sums(&[first.as_slice(), &second].concat());
+    assert_eq!(read.len(), 3, "the second record promises three parts, so two more entries are made room for");
+    let got: Vec<String> = read.iter().map(|entry| entry.as_ref().expect("a part entry").get("CRC32").expect("the part digest").clone()).collect();
+    assert_eq!(got, ["AgICAg==", "AwMDAw==", "BAQEBA=="], "the entry the first record filled is overwritten by the part stored at the same index");
+}
+
+#[test]
+fn a_stream_that_never_ends_its_algorithm_uvarint_holds_no_record() {
+    assert_eq!(read_part_check_sums(&[0x80]), Vec::new(), "the algorithm uvarint runs out of bytes");
+    let overflowing = [0x80u8; 11];
+    assert_eq!(read_part_check_sums(&overflowing), Vec::new(), "an algorithm number that cannot fit a uvarint ends the read");
+}

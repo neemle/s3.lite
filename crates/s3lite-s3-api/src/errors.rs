@@ -82,3 +82,6 @@ fn from_stream(code: S3ErrorCode, text: String) -> S3Error {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod stream_tests;

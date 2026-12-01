@@ -256,3 +256,7 @@ pub fn quote(text: &str) -> String {
     out.push('"');
     out
 }
+
+#[cfg(test)]
+#[path = "go_syntax_tests.rs"]
+mod go_syntax_tests;

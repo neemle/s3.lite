@@ -80,3 +80,12 @@ fn reset_clears_and_box_clone_carries_the_state() {
     hasher.reset();
     assert_eq!(finalize(hasher), vec![0u8; 8], "reset forgets everything");
 }
+
+#[test]
+fn finalize_into_reset_refuses_a_buffer_of_the_wrong_size() {
+    let mut hasher = CrcHasher::new(CrcKind::Ieee);
+    hasher.update(b"123456789");
+    let mut too_short = [0u8; 3];
+    assert!(hasher.finalize_into_reset(&mut too_short).is_err(), "four bytes do not fit into three");
+    assert_eq!(finalize(hasher), vec![0xcb, 0xf4, 0x39, 0x26], "a refused reset neither writes nor clears the state");
+}

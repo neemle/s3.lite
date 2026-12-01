@@ -21,3 +21,7 @@ impl ReaderPtr for Option<Arc<Reader>> {
         ArcReaderIo(self.as_ref().expect("nil hash.Reader").clone())
     }
 }
+
+#[cfg(test)]
+#[path = "reader_ptr_tests.rs"]
+mod reader_ptr_tests;

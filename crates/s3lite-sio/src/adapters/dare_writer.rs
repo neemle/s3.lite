@@ -2,7 +2,7 @@ use std::task::Context as TaskContext;
 use std::pin::Pin;
 use std::task::Poll;
 use tokio::io::AsyncWrite;
-use crate::format::io_err;
+use crate::format::{SioError, io_err};
 use crate::adapters::Core;
 
 // ---------------------------------------------------------------------------------------------
@@ -13,12 +13,12 @@ use crate::adapters::Core;
 pub struct DareWriter<W> {
     pub(super) dst: W,
     pub(super) core: Core,
-    pub(super) closed: bool,
+    pub(super) close_status: Option<Result<(), SioError>>,
 }
 
 impl<W> DareWriter<W> {
 pub(crate) fn new(destination: W, core: Core) -> DareWriter<W> {
-        DareWriter { dst: destination, core, closed: false }
+        DareWriter { dst: destination, core, close_status: None }
     }
 }
 
@@ -43,7 +43,7 @@ pub(super) fn poll_drain(&mut self, context: &mut TaskContext<'_>) -> Poll<std::
 impl<W: AsyncWrite + Unpin> AsyncWrite for DareWriter<W> {
     fn poll_write(self: Pin<&mut Self>, context: &mut TaskContext<'_>, buffer: &[u8]) -> Poll<std::io::Result<usize>> {
         let this = self.get_mut();
-        if this.closed {
+        if this.close_status.is_some() {
             return Poll::Ready(Err(std::io::Error::other("sio: write on closed writer")));
         }
         match this.poll_drain(context) {
@@ -67,11 +67,9 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for DareWriter<W> {
 
     fn poll_shutdown(self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        if !this.closed {
-            this.closed = true;
-            if let Err(error) = this.core.finish() {
-                return Poll::Ready(Err(io_err(error)));
-            }
+        let close_status = this.close_status.get_or_insert_with(|| this.core.finish());
+        if let Err(error) = *close_status {
+            return Poll::Ready(Err(io_err(error)));
         }
         match this.poll_drain(context) {
             Poll::Ready(Ok(())) => Pin::new(&mut this.dst).poll_shutdown(context),
@@ -79,3 +77,7 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for DareWriter<W> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "dare_writer_shutdown_tests.rs"]
+mod shutdown_tests;

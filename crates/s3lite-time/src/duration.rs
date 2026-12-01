@@ -211,3 +211,7 @@ fn signed_string(n: i64) -> String {
         text
     }
 }
+
+#[cfg(test)]
+#[path = "duration_tests.rs"]
+mod duration_tests;

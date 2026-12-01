@@ -177,6 +177,37 @@ fn new_id() -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cleanup_with_stale_inline_entries_keeps_the_live_version_and_part() {
+    use s3lite_types::cmd::XlMetaV2;
+
+    let drive = bucket_drive("abandoned-inline").await;
+    let version = object_version("obj", &new_id(), 1_700_000_000);
+    rename_in(&drive, "stage-1", "obj", &version).await.unwrap();
+    let path = drive.path("bucket-a/obj/xl.meta");
+    let stale = new_id();
+    let mut meta = XlMetaV2::with_settings(Default::default());
+    meta.load(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(meta.get_data_dirs().unwrap().contains(&version.data_dir));
+    meta.data.replace(&version.data_dir, b"live");
+    meta.data.replace(&stale, b"stale");
+    std::fs::write(&path, meta.append_to(Vec::new()).unwrap()).unwrap();
+    let stray_dir = drive.path(&format!("bucket-a/obj/{stale}"));
+    std::fs::create_dir(&stray_dir).unwrap();
+
+    drive.api().clean_abandoned_data(&ctx(), BUCKET.into(), "obj".into()).await.unwrap();
+
+    let mut cleaned = XlMetaV2::with_settings(Default::default());
+    cleaned.load(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(!stray_dir.exists(), "the directory without a matching version is removed");
+    assert_eq!(cleaned.data.find(&version.data_dir), Some(b"live".as_slice()));
+    let part = drive.path(&format!("bucket-a/obj/{}/part.1", version.data_dir));
+    assert_eq!(std::fs::read(part).unwrap(), vec![7u8; 1000]);
+    let stored = get_version(&drive, "obj", &version.version_id).await.unwrap();
+    assert_eq!(stored.data_dir, version.data_dir);
+    assert_eq!(stored.mod_time, version.mod_time);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_write_and_delete_counters_follow_the_calls_and_survive_a_reopen() {
     let drive = formatted_drive("counters").await;
     assert_eq!(drive.disk.total_writes.load(Ordering::SeqCst), 0);

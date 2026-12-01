@@ -7,6 +7,10 @@ mod request_xml;
 mod object_reader_tests;
 #[cfg(test)]
 mod open_tests;
+#[cfg(test)]
+mod request_xml_tests;
+#[cfg(test)]
+mod restore_serialization_tests;
 
 mod record_reader;
 mod read_closer;
