@@ -94,7 +94,7 @@ impl Job {
         refuse_federation(&w, &src).await?;
         w.evaluate_trust().await?;
         w.apply_trust();
-        w.apply_default_encryption().await;
+        w.apply_default_encryption().await?;
         let (src_opts, dst_opts) = options(&w, &src).await?;
         let same = src.bucket == w.bucket && src.object == w.key;
         let class = requested_class(&w);

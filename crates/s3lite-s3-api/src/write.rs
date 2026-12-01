@@ -18,6 +18,7 @@ use s3lite_services::internal::http as xhttp;
 use s3lite_services::pkg::policy;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_services::internal::bucket::replication;
+use s3lite_types::cmd::BucketSSEConfigNotFound;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_ACCESS_DENIED, ERR_NONE, ERR_REPLICATION_PERMISSION_CHECK_ERROR};
 use s3lite_types::reloc::api_errors::ERR_INVALID_STORAGE_CLASS;
 use s3lite_types::reloc::replication::{REPLICA_STATUS, REPLICA_TIMESTAMP};
@@ -139,11 +140,16 @@ impl Write {
     }
 
     /// The bucket default encryption (and the auto-encryption of the deployment) as request headers.
-    pub(crate) async fn apply_default_encryption(&mut self) {
+    pub(crate) async fn apply_default_encryption(&mut self) -> S3Result<()> {
         let state = self.state;
-        let config = bucket_encryption_for_write(state.buckets.bucket_sse_config_sys.get_value(&self.bucket).await);
+        let config = match state.buckets.bucket_sse_config_sys.get_value(&self.bucket).await {
+            Ok(config) => config,
+            Err(error) if s3lite_errkit::find::<_, BucketSSEConfigNotFound>(&error).is_some() => None,
+            Err(error) => return Err(self.fail(&error)),
+        };
         let options = sse::ApplyOptions { auto_encrypt: state.host_ports().etcd.auto_encryption(), ..Default::default() };
         sse::BucketSSEConfig::apply(config.as_ref(), &mut self.head.headers, options);
+        Ok(())
     }
 }
 
@@ -154,10 +160,6 @@ pub(crate) fn check_storage_class(head: &ReqHead) -> S3Result<()> {
         return Err(from_code(ERR_INVALID_STORAGE_CLASS));
     }
     Ok(())
-}
-
-fn bucket_encryption_for_write(result: anyhow::Result<Option<sse::BucketSSEConfig>>) -> Option<sse::BucketSSEConfig> {
-    result.unwrap_or(None)
 }
 
 #[cfg(test)]

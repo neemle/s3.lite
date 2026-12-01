@@ -32,7 +32,7 @@ use s3lite_services::internal::config::dns;
 use s3lite_services::internal::event;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::{
-    BucketExists, BucketNotEmpty, BucketObjectLockConfigNotFound, BucketReplicationConfigNotFound,
+    BucketExists, BucketNotEmpty, BucketObjectLockConfigNotFound, BucketReplicationConfigNotFound, BucketSSEConfigNotFound,
     HTTPRangeSpecMethods, ObjectNotFound, PreConditionFailed,
 };
 use s3lite_services::pkg::policy;
@@ -751,6 +751,7 @@ pub(crate) struct ScriptMetadata {
     pub(crate) policy: Option<policy::BucketPolicy>,
     pub(crate) tags: Option<tags::Tags>,
     pub(crate) sse: Option<encryption::BucketSSEConfig>,
+    pub(crate) sse_read_error: Option<String>,
     pub(crate) cors_xml: Option<Vec<u8>>,
     pub(crate) cors: Option<cors::Config>,
     pub(crate) lifecycle: Option<lifecycle::Lifecycle>,
@@ -805,7 +806,12 @@ impl BucketConfigDocuments for ScriptMetadata {
         self.read("get_tagging_config", &self.tags).map(|(value, at)| (Arc::new(value), at))
     }
     async fn get_sse_config(&self, bucket: &str) -> Result<(Arc<encryption::BucketSSEConfig>, Timestamp)> {
-        self.read("get_sse_config", &self.sse).map(|(value, at)| (Arc::new(value), at))
+        self.calls.lock().push("get_sse_config".to_string());
+        if let Some(why) = self.sse_read_error.as_ref().or(self.fail.as_ref()) {
+            return Err(anyhow!(why.clone()));
+        }
+        let config = self.sse.clone().ok_or_else(|| BucketSSEConfigNotFound { bucket: bucket.to_string(), ..Default::default() })?;
+        Ok((Arc::new(config), self.updated_at))
     }
     async fn get_cors_config_xml(&self, bucket: &str) -> Result<(Vec<u8>, Timestamp)> {
         self.calls.lock().push("get_cors_config_xml".to_string());

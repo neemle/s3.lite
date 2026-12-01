@@ -58,7 +58,7 @@ pub(super) async fn prepare(request: &S3Request<PutObjectInput>, origin: Origin)
         w.replica_metadata(&mut metadata);
         let raw_ssec = is_raw_ssec_replica(&w.head.headers, w.trust.replica);
         if !raw_ssec {
-            w.apply_default_encryption().await;
+            w.apply_default_encryption().await?;
         }
         let trailers = trailer_slot();
         let options = put_opts(&w, &mut metadata).await?;
