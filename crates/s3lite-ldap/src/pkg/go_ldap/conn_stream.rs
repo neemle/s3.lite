@@ -2,6 +2,10 @@ use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::time::Duration;
 
+#[cfg(test)]
+#[path = "stream_tests.rs"]
+mod tests;
+
 trait SocketIo: Read + Write + Send + Sync {
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()>;
     fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()>;

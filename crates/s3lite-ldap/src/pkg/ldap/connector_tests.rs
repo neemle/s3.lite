@@ -1,9 +1,9 @@
 use super::{Config, DirectoryIo, DnsConf, SRV, TlsConfig};
-use crate::pkg::go_ldap::transport_tests::CapturedStream;
+use crate::pkg::go_ldap::transport_tests::{CapturedStream, start_tls_peer_connection};
 use crate::pkg::go_ldap::{Conn, DialOpt, is_error_with_code};
 use crate::prelude::Result;
 use anyhow::anyhow;
-use s3lite_testkit::ldap_server::{ber, fake};
+use s3lite_testkit::ldap_server::{ber, fake, tls};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::Cursor;
@@ -18,7 +18,7 @@ struct Lookup {
     name: String,
 }
 
-struct Directory {
+pub(in crate::pkg::ldap) struct Directory {
     answer: RefCell<Option<Result<Vec<SRV>>>>,
     lookup: RefCell<Option<Lookup>>,
     connections: RefCell<VecDeque<Result<Conn>>>,
@@ -26,7 +26,7 @@ struct Directory {
 }
 
 impl Directory {
-    fn with_connections(connections: impl IntoIterator<Item = Result<Conn>>) -> Self {
+    pub(in crate::pkg::ldap) fn with_connections(connections: impl IntoIterator<Item = Result<Conn>>) -> Self {
         Self {
             answer: RefCell::new(None),
             lookup: RefCell::new(None),
@@ -182,4 +182,41 @@ fn start_tls_takes_priority_and_unbinds_when_the_directory_rejects_the_upgrade()
     let (unbind, size_of_unbind) = ber::parse(&wire[size..]).unwrap();
     assert_eq!(unbind.kids()[1].tag, 0x42);
     assert_eq!(wire.len(), size + size_of_unbind);
+}
+
+#[test]
+fn start_tls_uses_the_configured_trust_store_before_sending_credentials() {
+    let config = Config {
+        enabled: true,
+        server_addr: "localhost:389".into(),
+        server_start_tls: true,
+        tls: Some(TlsConfig { root_c_as: Some(Arc::new(tls::roots())), ..Default::default() }),
+        lookup_bind_dn: "cn=admin".into(),
+        lookup_bind_password: "secret".into(),
+        ..Default::default()
+    };
+    let directory = Directory::with_connections([Ok(start_tls_peer_connection())]);
+
+    let mut connection = config.open_connection_with(&directory).unwrap();
+    config.lookup_bind(&mut connection).unwrap();
+
+    assert_eq!(directory.dials.borrow()[0].0, "ldap://localhost:389");
+    let error = connection.start_tls(tls::client_config()).unwrap_err();
+    assert!(error.to_string().contains("already encrypted"));
+}
+
+#[test]
+fn start_tls_reports_a_failed_plain_connection_before_attempting_an_upgrade() {
+    let config = Config {
+        enabled: true,
+        server_addr: "directory.example:389".into(),
+        server_start_tls: true,
+        ..Default::default()
+    };
+    let directory = Directory::with_connections([Err(anyhow!("connection refused"))]);
+
+    let error = config.open_connection_with(&directory).unwrap_err();
+
+    assert_eq!(error.to_string(), "connection refused");
+    assert_eq!(directory.dials.borrow()[0].0, "ldap://directory.example:389");
 }

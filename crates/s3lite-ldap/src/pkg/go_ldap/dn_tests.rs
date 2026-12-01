@@ -15,6 +15,8 @@ fn distinguished_names_are_normalized_without_losing_escaped_values() {
     assert_eq!(unicode.rd_ns[0].attributes[0].value, "Zoë");
     assert_eq!(unicode.to_string(), r"cn=Zo\c3\ab,ou=People,dc=Example,dc=NET");
     assert!(parse_dn(" \t").unwrap().rd_ns.is_empty());
+    let empty_value = parse_dn("CN=,dc=example").unwrap();
+    assert_eq!(empty_value.rd_ns[0].attributes[0].value, "");
 }
 
 #[test]
@@ -64,6 +66,24 @@ fn ancestor_matching_checks_the_directory_suffix_and_requires_a_strict_parent() 
 }
 
 #[test]
+fn case_insensitive_dn_comparison_distinguishes_values_with_a_common_prefix() {
+    let anne = parse_dn("CN=Anne,dc=example").unwrap();
+    let ann = parse_dn("cn=ann,dc=example").unwrap();
+    assert!(!anne.equal_fold(&ann));
+    assert!(!anne.equal_fold(&parse_dn("cn=Anne,ou=People,dc=example").unwrap()));
+
+    let street = parse_dn("cn=Stra\u{00df}e,dc=example").unwrap();
+    let same_street = parse_dn("cn=STRA\u{1e9e}E,dc=example").unwrap();
+    assert!(street.equal_fold(&same_street));
+    let dotted = parse_dn("cn=\u{0130}pek,dc=example").unwrap();
+    assert!(!dotted.equal_fold(&parse_dn("cn=Ipek,dc=example").unwrap()));
+
+    let literal_equal_sign = parse_dn("cn=Room=West,dc=example").unwrap();
+    assert_eq!(literal_equal_sign.rd_ns[0].attributes[0].value, "Room=West");
+    assert_eq!(literal_equal_sign.to_string(), "cn=Room=West,dc=example");
+}
+
+#[test]
 fn hexadecimal_ber_values_decode_to_their_directory_string() {
     let short = parse_dn("cn=#0c05416c696365,dc=example").unwrap();
     assert_eq!(short.to_string(), "cn=Alice,dc=example");
@@ -75,14 +95,33 @@ fn hexadecimal_ber_values_decode_to_their_directory_string() {
 }
 
 #[test]
+fn distinguished_name_normalization_escapes_separator_and_padding_bytes() {
+    let cases = [
+        ("R\u{00e9}gion\\=Locale=Montr\u{00e9}al", r"r\c3\89gion\=locale=Montr\c3\a9al"),
+        (r"cn=\#Meeting\ ,dc=example", r"cn=\#Meeting\ ,dc=example"),
+        (r"cn=\ Meeting,dc=example", r"cn=\ Meeting,dc=example"),
+        (r"cn=Path\\ ,dc=example", r"cn=Path\\,dc=example"),
+    ];
+    for (input, canonical) in cases {
+        let dn = parse_dn(input).unwrap();
+        assert_eq!(dn.to_string(), canonical);
+        assert!(dn.equal(&parse_dn(canonical).unwrap()));
+    }
+}
+
+#[test]
 fn malformed_dn_assignments_and_ber_values_return_diagnostics() {
     for (dn, expected) in [
         ("uid,dc=example", "incomplete type, value pair"),
         ("uid=alice,dc", "ended with incomplete type, value pair"),
         (r"cn=unfinished\", "corrupted escaped character"),
         (r"cn=unfinished\A", "invalid byte"),
+        ("cn=unfinished\\\u{00e9}0", "invalid byte"),
         (r"cn=invalid\G0", "invalid byte"),
         (r"cn=invalid\0G", "invalid byte"),
+        (r"cn=invalid\0G,dc=example", "invalid byte"),
+        (r"c\0G=invalid,dc=example", "invalid byte"),
+        ("cn=invalid\\\n0", "U+000A"),
         ("cn=unescaped<mark", "unescaped character"),
         ("cn=unescaped\0mark", "unescaped NULL character"),
         ("cn=#0", "odd length hex string"),
@@ -90,7 +129,10 @@ fn malformed_dn_assignments_and_ber_values_return_diagnostics() {
         ("cn=#0c", "unexpected EOF"),
         ("cn=#0c0541", "unexpected EOF"),
         ("cn=#0c810", "odd length hex string"),
+        ("cn=#0c0G", "invalid byte"),
         ("cn=#0c81", "invalid length"),
+        ("cn=#0c80", "invalid length"),
+        ("cn=#0c85000000000141", "invalid length"),
         ("cn=#0c014142", "trailing bytes"),
     ] {
         let error = parse_dn(dn).unwrap_err();

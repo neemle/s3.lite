@@ -209,6 +209,9 @@ fn group_search_requires_a_base_and_a_membership_filter() {
         assert_eq!(validation.result, GROUP_SEARCH_PARAMS_MISCONFIGURED);
         assert!(validation.detail.contains(diagnostic), "{}", validation.detail);
     }
+
+    config.group_search_filter = "(memberUid=%s)".into();
+    assert!(config.validate_offline().is_ok());
 }
 
 #[test]
@@ -241,6 +244,38 @@ fn invalid_host_formats_and_empty_lookup_users_are_reported_without_dialing() {
         host_and_address("[2001:db8::1]:389").unwrap(),
         ("2001:db8::1".into(), "[2001:db8::1]:389".into())
     );
+}
+
+#[test]
+fn validation_reports_an_invalid_port_before_opening_a_socket() {
+    let mut config = configured_directory();
+    config.server_addr = "directory.example:ldap-service".into();
+
+    let validation = config.ensure_valid();
+
+    assert_eq!(validation.result, CONNECTIVITY_ERROR);
+    assert!(validation.err_cause.unwrap().contains("invalid port"));
+}
+
+#[test]
+fn srv_resolvers_reject_an_empty_domain_label_before_querying() {
+    let explicit = super::DnsConf::parse("nameserver 192.0.2.53\noptions attempts:1", "worker");
+    for resolver in [None, Some(explicit)] {
+        let mut config = Config {
+            enabled: true,
+            server_addr: "directory..example.".into(),
+            srv_record_name: "ldap".into(),
+            resolver,
+            ..Default::default()
+        };
+
+        let validation = config.ensure_valid();
+
+        assert_eq!(validation.result, CONNECTIVITY_ERROR);
+        let error = validation.err_cause.unwrap();
+        assert!(error.contains("DNS SRV Record lookup error"));
+        assert!(error.contains("invalid domain name"));
+    }
 }
 
 #[test]
@@ -294,6 +329,9 @@ fn display_dn_decodes_escaped_names_and_reports_invalid_escape_bytes() {
         "cn=Élodie, Support"
     );
     assert_eq!(decode_dn(r"cn=Room\ ").unwrap(), "cn=Room ");
+    assert_eq!(decode_dn(r"cn=\c3\a9lodie").unwrap(), "cn=\u{00e9}lodie");
+    let bad_control_byte = decode_dn("cn=bad\\\n0").unwrap_err();
+    assert!(bad_control_byte.to_string().contains("U+000A"));
     for input in [r"cn=bad\", r"cn=bad\A", r"cn=bad\é0", r"cn=bad\G0", r"cn=bad\0G"] {
         let error = decode_dn(input).unwrap_err();
         assert!(
