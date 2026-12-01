@@ -86,7 +86,7 @@ fn mixed_case_webhook_schemes_resolve_over_the_matching_http_transport() {
                 })
             },
             &|_| panic!("a successful webhook lookup does not read the fallback"),
-            &mut |name, value| assert_eq!((name, value), ("_S3LITE_SITE_REGION", "eu-west-1")),
+            &mut |name, value| assert_eq!((name, value), ("_S3LITE_SITE_REGION", std::ffi::OsStr::new("eu-west-1"))),
         )
         .unwrap();
 
@@ -113,7 +113,7 @@ fn padded_server_volume_values_still_resolve_the_webhook() {
             Ok(("/mnt/disk1 /mnt/disk2".into(), String::new(), String::new()))
         },
         &|_| panic!("a successful webhook lookup does not read the fallback"),
-        &mut |name, value| assert_eq!((name, value), ("_S3LITE_VOLUMES", "/mnt/disk1 /mnt/disk2")),
+        &mut |name, value| assert_eq!((name, value), ("_S3LITE_VOLUMES", std::ffi::OsStr::new("/mnt/disk1 /mnt/disk2"))),
     )
     .unwrap();
 

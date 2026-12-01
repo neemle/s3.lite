@@ -1,5 +1,5 @@
 use super::{envname, lookup_env_with};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 
 const KEY: &str = "S3LITE_NOTIFY_WEBHOOK_AUTH_TOKEN_NUL_REGRESSION";
 
@@ -17,7 +17,7 @@ fn a_remote_value_with_a_nul_byte_cannot_overwrite_the_last_usable_value() {
     envname::override_var(KEY, Some("env+tls://user:password@config.example/variables"));
 
     let fetch = |_: &str, _: &str| Ok(("partial\0value".into(), "user".into(), "password".into()));
-    let mut write = |_: &str, _: &str| panic!("a value with a NUL cannot be written to the process environment");
+    let mut write = |_: &str, _: &OsStr| panic!("a value with a NUL cannot be written to the process environment");
     let with_cache = lookup_env_with(
         KEY,
         &fetch,

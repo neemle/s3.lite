@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use anyhow::Result;
 use parking_lot::RwLock;
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,7 +21,7 @@ pub struct DnsCache {
 
 impl DnsCache {
     pub fn new(timeout: Duration) -> DnsCache {
-        Self::with_lookup(timeout, Box::new(system_lookup))
+        Self::with_lookup(timeout, Box::new(SYSTEM_LOOKUP))
     }
 
     fn with_lookup(timeout: Duration, lookup: Box<NameLookup>) -> Self {
@@ -58,10 +58,13 @@ impl DnsCache {
     }
 }
 
-fn system_lookup(host: &str) -> Lookup {
-    use std::net::ToSocketAddrs;
-    let owned = host.to_string();
-    Box::new(move || (owned.as_str(), 0u16).to_socket_addrs().map(Iterator::collect))
+const SYSTEM_LOOKUP: fn(&str) -> Lookup = |host| {
+    blocking_lookup(host, |name| (name, 0u16).to_socket_addrs().map(Iterator::collect))
+};
+
+fn blocking_lookup(host: &str, find_addresses: fn(&str) -> std::io::Result<Vec<SocketAddr>>) -> Lookup {
+    let host = host.to_owned();
+    Box::new(move || find_addresses(&host))
 }
 
 /// A blocking name lookup.

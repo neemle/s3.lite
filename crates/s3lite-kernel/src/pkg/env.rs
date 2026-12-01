@@ -9,6 +9,7 @@ use hmac::KeyInit as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use super::envname;
+use std::ffi::{OsStr, OsString};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -223,19 +224,20 @@ fn run_remote_lookup(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>) 
 /// For regular environment variables the value is returned as-is with empty
 /// credentials. An unset variable gives an empty value.
 pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
+    let mut write_cached = envname::WRITE_PROCESS_VALUE;
     lookup_env_with(
         key,
         &get_env_value_from_http,
         &|name| std::env::var_os(name),
-        &mut |name, value| envname::write_process_value(name, value.as_ref()),
+        &mut write_cached,
     )
 }
 
 fn lookup_env_with(
     key: &str,
     fetch: &dyn Fn(&str, &str) -> Result<(String, String, String)>,
-    read_cached: &dyn Fn(&str) -> Option<std::ffi::OsString>,
-    write_cached: &mut dyn FnMut(&str, &str),
+    read_cached: &dyn Fn(&str) -> Option<OsString>,
+    write_cached: &mut dyn FnMut(&str, &OsStr),
 ) -> Result<(String, String, String)> {
     // `key` is quoted to the remote server and cached under the spelling that carries the value.
     let (key, resolved_value) = match envname::resolve(key) {
@@ -259,7 +261,7 @@ fn lookup_env_with(
             Ok((value, user, pwd)) => {
                 // Set the ENV value to _env value, this value is a fallback in-case of
                 // server restarts when webhook server is down.
-                write_cached(&cache_key, &value);
+                write_cached(&cache_key, value.as_ref());
                 Ok((value, user, pwd))
             }
         };

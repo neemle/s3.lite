@@ -24,13 +24,12 @@ pub fn parse_port(text: &str) -> Result<Port> {
 
 /// GetFreePort gets a free port from the operating system.
 pub fn get_free_port() -> Result<Port> {
-    free_port_on("127.0.0.1:0")
+    free_port_on(|address| std::net::TcpListener::bind(address).and_then(|listener| listener.local_addr()))
 }
 
-// freePortOn binds `addr` and reports the port the OS picked.
-pub(crate) fn free_port_on(address: &str) -> Result<Port> {
-    let bound = std::net::TcpListener::bind(address).and_then(|listener| listener.local_addr());
-    bound.map(|address| Port(address.port())).map_err(anyhow::Error::from)
+// Report the port selected when the lookup binds the loopback address.
+pub(super) fn free_port_on(bind: fn(&str) -> std::io::Result<std::net::SocketAddr>) -> Result<Port> {
+    bind("127.0.0.1:0").map(|address| Port(address.port())).map_err(anyhow::Error::from)
 }
 
 // ------------------------------------------------------------------------------------------------

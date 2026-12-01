@@ -20,6 +20,11 @@ use std::ffi::{OsStr, OsString};
 /// here instead, and every reader of this module sees it before the process environment. `None` is a variable that is unset.
 static OVERRIDES: parking_lot::Mutex<BTreeMap<String, Option<OsString>>> = parking_lot::Mutex::new(BTreeMap::new());
 
+/// Mutates an exact process environment spelling, including webhook cache keys and the startup timezone.
+// FIXME: Audit that the environment access only happens in single-threaded code.
+pub(crate) const WRITE_PROCESS_VALUE: fn(&str, &OsStr) = |name, value| unsafe { std::env::set_var(name, value) };
+const REMOVE_PROCESS_VALUE: fn(&str) = |name| unsafe { std::env::remove_var(name) };
+
 /// Sets (`Some`) or hides (`None`) the variable `name` for the readers of this module, without touching the process environment.
 /// The spelling is exact: the readers ask for every spelling of a variable in turn.
 pub fn override_var(name: &str, value: Option<&str>) {
@@ -110,7 +115,8 @@ pub fn var(name: &str) -> Option<String> {
 
 /// Sets the variable under its primary spelling (so it wins over a legacy spelling inherited from the shell).
 pub fn set_var(name: &str, value: impl AsRef<OsStr>) {
-    set_var_with(name, value.as_ref(), &|key| std::env::var_os(key), &mut write_process_value);
+    let mut write = WRITE_PROCESS_VALUE;
+    set_var_with(name, value.as_ref(), &|key| std::env::var_os(key), &mut write);
 }
 
 fn set_var_with(name: &str, value: &OsStr, read: &dyn Fn(&str) -> Option<OsString>, write: &mut dyn FnMut(&str, &OsStr)) {
@@ -126,15 +132,10 @@ fn set_var_with(name: &str, value: &OsStr, read: &dyn Fn(&str) -> Option<OsStrin
     }
 }
 
-/// Writes an exact spelling, including the spelling used for a remote lookup's fallback key.
-pub(super) fn write_process_value(name: &str, value: &OsStr) {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(name, value) };
-}
-
 /// Removes the variable under every spelling.
 pub fn remove_var(name: &str) {
-    remove_var_with(name, &|key| std::env::var_os(key).is_some(), &mut remove_process_value);
+    let mut remove = REMOVE_PROCESS_VALUE;
+    remove_var_with(name, &|key| std::env::var_os(key).is_some(), &mut remove);
 }
 
 fn remove_var_with(name: &str, is_set: &dyn Fn(&str) -> bool, remove: &mut dyn FnMut(&str)) {
@@ -150,11 +151,6 @@ fn remove_var_with(name: &str, is_set: &dyn Fn(&str) -> bool, remove: &mut dyn F
             *slot = None;
         }
     }
-}
-
-fn remove_process_value(name: &str) {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var(name) };
 }
 
 /// The legacy variables in use: `used` are read, `shadowed` are set but ignored because the primary spelling is set too.
