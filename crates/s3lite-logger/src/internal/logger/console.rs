@@ -220,3 +220,7 @@ pub fn warning(message: &str, data: &[&dyn std::fmt::Display]) {
         ConsoleKind::Warning.print(message, data);
     }
 }
+
+#[cfg(test)]
+#[path = "console_tests.rs"]
+mod tests;
