@@ -6,6 +6,14 @@ use crate::pkg::ldap::dn_search::{dial_start_tls, get_groups, host_and_address, 
 use crate::pkg::ldap::DNSearchResult;
 use crate::pkg::ldap::BaseDNInfo;
 use crate::pkg::ldap::TlsConfig;
+use super::dns_srv::{self, DnsConf, SRV};
+
+#[cfg(test)]
+#[path = "offline_config_tests.rs"]
+mod tests;
+#[cfg(test)]
+#[path = "connector_tests.rs"]
+pub(super) mod connector_tests;
 
 /// Config contains configuration to connect to an LDAP server.
 #[derive(Clone, Debug, Default)]
@@ -42,18 +50,35 @@ pub struct Config {
     pub group_search_filter: String,
 }
 
+pub(super) trait DirectoryIo {
+    fn lookup_srv(&self, resolver: Option<&DnsConf>, service: &str, transport: &str, name: &str) -> Result<(String, Vec<SRV>)>;
+    fn dial_url(&self, url: &str, options: Vec<goldap::DialOpt>) -> Result<goldap::Conn>;
+}
+
+pub(super) struct SystemDirectoryIo;
+
+impl DirectoryIo for SystemDirectoryIo {
+    fn lookup_srv(&self, resolver: Option<&DnsConf>, service: &str, transport: &str, name: &str) -> Result<(String, Vec<SRV>)> {
+        resolver.map_or_else(|| dns_srv::lookup_srv(service, transport, name), |conf| dns_srv::lookup_srv_with(conf, service, transport, name))
+    }
+
+    fn dial_url(&self, url: &str, options: Vec<goldap::DialOpt>) -> Result<goldap::Conn> {
+        goldap::dial_url(url, options)
+    }
+}
+
 impl Config {
 /// Clone creates a copy of the config.
     pub fn duplicate(&self) -> Config {
         self.clone()
     }
 
-pub(super) fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn> {
+fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<goldap::Conn> {
         let mut options: Vec<goldap::DialOpt> = vec![goldap::DialOpt::Timeout(Duration::from_secs(30))];
         // StartTLS wins over ServerInsecure when both are set. Both settings dial plain either way; the difference
         // is whether the connection is then upgraded.
         let mut ldap_conn = if self.server_insecure && !self.server_start_tls {
-            goldap::dial_url(&format!("ldap://{}", ldap_addr), options)?
+            io.dial_url(&format!("ldap://{}", ldap_addr), options)?
         } else {
             // We need to fix up the ServerName in the TLS config to match the host name to which we are actually
             // connecting - this may be different from the originally configured host name if this ldapAddr was
@@ -65,10 +90,10 @@ pub(super) fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn
                 options.push(goldap::DialOpt::InsecureSkipVerify(true));
             }
             if self.server_start_tls {
-                dial_start_tls(ldap_addr, options, &tls_config)?
+                dial_start_tls(ldap_addr, options, &tls_config, io)?
             } else {
                 options.push(goldap::DialOpt::TLSConfig(tls_config.to_rustls()));
-                goldap::dial_url(&format!("ldaps://{}", ldap_addr), options)?
+                io.dial_url(&format!("ldaps://{}", ldap_addr), options)?
             }
         };
         ldap_conn.set_timeout(Duration::from_secs(30)); // Change default timeout to 30 seconds.
@@ -77,6 +102,10 @@ pub(super) fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn
 
 /// Connect connect to ldap server.
     pub fn open_connection(&self) -> Result<goldap::Conn> {
+        self.open_connection_with(&SystemDirectoryIo)
+    }
+
+    pub(super) fn open_connection_with(&self, io: &dyn DirectoryIo) -> Result<goldap::Conn> {
         if !self.enabled {
             return Err(anyhow!("ldap is not configured"));
         }
@@ -90,24 +119,20 @@ pub(super) fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn
         if srv_name == "" {
             // No SRV Record lookup case.
             let (host, address) = host_and_address(&self.server_addr)?;
-            return self.connect(&host, &address);
+            return self.connect(&host, &address, io);
         }
 
         // SRV Record lookup is enabled.
-        self.connect_srv(&srv_name)
+        self.connect_srv(&srv_name, io)
     }
 
 // connectSRV - looks the servers up with a DNS SRV query and returns a connection to the first one that answers
-    pub(super) fn connect_srv(&self, srv_name: &str) -> Result<goldap::Conn> {
+    fn connect_srv(&self, srv_name: &str, io: &dyn DirectoryIo) -> Result<goldap::Conn> {
         let (srv_service, srv_proto) = match self.srv_record_name.as_str() {
             "ldap" | "ldaps" => (self.srv_record_name.as_str(), "tcp"),
             _ => ("", ""),
         };
-        let lookup = self.resolver.as_ref().map_or_else(
-            || super::dns_srv::lookup_srv(srv_service, srv_proto, srv_name),
-            |conf| super::dns_srv::lookup_srv_with(conf, srv_service, srv_proto, srv_name),
-        );
-        let (_, addrs) = lookup
+        let (_, addrs) = io.lookup_srv(self.resolver.as_ref(), srv_service, srv_proto, srv_name)
             .map_err(|err| anyhow!("DNS SRV Record lookup error: {}", err))?;
 
         let mut errs: Vec<anyhow::Error> = Vec::new();
@@ -117,7 +142,7 @@ pub(super) fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn
             // SRV targets are rooted ("ldap1.example.com."); dial and verify the TLS name without the root dot, as written
             // in certificates and in the hosts file.
             let host = address.target.trim_end_matches('.');
-            match self.connect(host, &format!("{}:{}", host, address.port)) {
+            match self.connect(host, &format!("{}:{}", host, address.port), io) {
                 Ok(connection) => return Ok(connection),
                 Err(err) => errs.push(err),
             }
@@ -188,9 +213,8 @@ pub(super) fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn
         // User groups lookup.
         let mut groups: Vec<String> = Vec::new();
         if self.group_search_filter != "" {
+            let filter = expand_group_filter(&self.group_search_filter, username, bind_dn);
             for group_search_base in self.group_search_base_dist_names.iter() {
-                let mut filter = self.group_search_filter.replace("%s", &goldap::escape_filter(username));
-                filter = filter.replace("%d", &goldap::escape_filter(bind_dn));
                 let search_request = whole_subtree_search(&group_search_base.server_dn, &filter, no_attrs_spec());
 
                 match get_groups(connection, &search_request) {
@@ -201,4 +225,23 @@ pub(super) fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn
         }
         Ok(groups)
     }
+}
+
+fn expand_group_filter(template: &str, username: &str, bind_dn: &str) -> String {
+    let username = goldap::escape_filter(username);
+    let bind_dn = goldap::escape_filter(bind_dn);
+    let mut filter = String::with_capacity(template.len());
+    let mut remaining = template;
+    while let Some((literal, placeholder)) = remaining.split_once('%') {
+        filter.push_str(literal);
+        let (replacement, rest) = match placeholder.as_bytes().first() {
+            Some(b's') => (username.as_str(), &placeholder[1..]),
+            Some(b'd') => (bind_dn.as_str(), &placeholder[1..]),
+            _ => ("%", placeholder),
+        };
+        filter.push_str(replacement);
+        remaining = rest;
+    }
+    filter.push_str(remaining);
+    filter
 }

@@ -7,9 +7,9 @@ use std::path::Path;
 use s3lite_logger::internal::store::Store;
 use crate::internal::event::target::mqtt::STORE_PREFIX;
 #[cfg(feature = "nats")]
-use crate::internal::event::target::nats::NatsConn;
-#[cfg(feature = "nats")]
 use crate::internal::event::target::nats::constants::FLUSH_TIMEOUT;
+#[cfg(feature = "nats")]
+use super::nats_transport::Connection;
 use crate::internal::event::target::nats::NATSArgs;
 #[cfg(feature = "nats")]
 use crate::internal::event::target::nats::NATSTarget;
@@ -34,13 +34,13 @@ pub(super) fn is_nats_err_no_servers(err: &Error) -> bool {
 }
 
 #[cfg(feature = "nats")]
-pub(super) fn flush_for_close(connection: &NatsConn) {
-    let _ = nats_block(tokio::time::timeout(FLUSH_TIMEOUT, connection.flush()));
+pub(super) fn flush_for_close(connection: &Connection) {
+    let _ = nats_block(async { tokio::time::timeout(FLUSH_TIMEOUT, connection.flush_pending()).await });
 }
 
 // Keeps a freshly dialed connection in its slot and returns it; a failed dial empties the slot and returns the error.
 #[cfg(feature = "nats")]
-pub(super) fn store_dialed(slot: &mut Option<NatsConn>, dialed: Result<NatsConn>) -> Result<NatsConn> {
+pub(super) fn store_dialed(slot: &mut Option<Connection>, dialed: Result<Connection>) -> Result<Connection> {
     *slot = dialed.as_ref().ok().cloned();
     dialed
 }
@@ -64,17 +64,7 @@ pub fn new_nats_target(id: &str, args: NATSArgs, logger_once: logger::LogOnce) -
         queue_store = Some(Arc::new(qs));
     }
 
-    let quit_ch = tokio_util::sync::CancellationToken::new();
-    let target = Arc::new(NATSTarget {
-        init_once: Default::default(),
-        id: event::TargetID { id: id.to_string(), name: "nats".to_string() },
-        args,
-        nats_conn: std::sync::Mutex::new(None),
-        jstream: std::sync::Mutex::new(None),
-        logger_once,
-        store: queue_store,
-        quit_ch,
-    });
+    let target = Arc::new(NATSTarget::new(id, args, logger_once, queue_store));
 
     if target.store.is_some() {
         store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());

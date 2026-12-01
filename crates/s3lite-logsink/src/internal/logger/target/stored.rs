@@ -9,3 +9,7 @@ pub(crate) fn existing_only<T>(read: Result<T>) -> Result<Option<T>> {
         Err(error) => Err(error),
     }
 }
+
+#[cfg(test)]
+#[path = "stored_tests.rs"]
+mod tests;

@@ -15,6 +15,10 @@ use crate::internal::event::targetlist::TargetStatSnapshot;
 use crate::internal::event::targetlist::AsyncEvent;
 use crate::internal::event::targetlist::log_target::{log_target_error, run_send_worker};
 
+#[cfg(test)]
+#[path = "target_list_tests.rs"]
+mod tests;
+
 // TargetList - holds list of targets indexed by target ID.
 pub struct TargetList {
     // The number of concurrent async Send calls to all targets

@@ -3,8 +3,8 @@
  "crate": "s3lite-rpc-client",
  "gate": 100,
  "lines": {
-  "covered": 2549,
-  "total": 2549,
+  "covered": 2547,
+  "total": 2547,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,14 +15,14 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 3554,
-  "total": 3554,
+  "covered": 3553,
+  "total": 3553,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 192,
-  "total": 192,
+  "covered": 190,
+  "total": 190,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -46,10 +46,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_rest_client/peer_rest.rs": {
-   "lines": [120, 120],
+   "lines": [118, 118],
    "functions": [21, 21],
-   "regions": [152, 152],
-   "branches": [20, 20]
+   "regions": [151, 151],
+   "branches": [18, 18]
   },
   "crates/s3lite-rpc-client/src/cmd/peer_rest_client/peer_rest_client.rs": {
    "lines": [200, 200],
@@ -225,5 +225,5 @@
  "unwrap_expect": 6,
  "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, branch unit)",
  "mode": "pkg",
- "measured": "2026-11-30"
+ "measured": "2026-12-01"
 }

@@ -106,4 +106,14 @@ pub(crate) mod pkg {
 mod env_defaults_tests;
 
 #[cfg(test)]
+#[path = "rpc_support_tests.rs"]
+mod rpc_test_support;
+#[cfg(test)]
+mod lock_tests;
+#[cfg(test)]
+mod restore_capability_tests;
+#[cfg(test)]
+mod peer_s3_tests;
+
+#[cfg(test)]
 mod transport_tests;

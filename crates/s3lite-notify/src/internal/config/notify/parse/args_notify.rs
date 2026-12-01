@@ -10,6 +10,14 @@ use crate::internal::config::notify::parse::amqp_args::amqp_args_from;
 use crate::internal::config::notify::parse::constants::{DEFAULT_AMQPKVS, DEFAULT_ESKVS, DEFAULT_MY_SQLKVS, DEFAULT_NATSKVS, DEFAULT_NSQKVS, DEFAULT_POSTGRES_KVS, DEFAULT_REDIS_KVS, DEFAULT_WEBHOOK_KVS, LEGACY_NATS_USER_CREDENTIALS_KEY};
 use crate::internal::config::notify::parse::target_env::TargetEnv;
 
+#[cfg(test)]
+#[path = "args_notify_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "queue_limit_tests.rs"]
+mod queue_limit_tests;
+
 pub(super) fn mqtt_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::MQTTArgs> {
     let broker_url = xnet::parse_url(&target_env.get(target::ENV_MQTT_BROKER, target::MQTT_BROKER))?;
     let reconnect_interval = s3lite_time::parse_signed_duration(&target_env.get(target::ENV_MQTT_RECONNECT_INTERVAL, target::MQTT_RECONNECT_INTERVAL))?;
@@ -43,7 +51,7 @@ pub(crate) fn get_notify_my_sql(mysql_kvs: &HashMap<String, KVS>) -> Result<Hash
 
 fn mysql_args_from(target_env: &TargetEnv) -> Result<target::MySQLArgs> {
     let queue_limit: u64 = target_env.parse(target::ENV_MY_SQL_QUEUE_LIMIT, target::MY_SQL_QUEUE_LIMIT)?;
-    let max_open_connections: i64 = target_env.parse(target::ENV_MY_SQL_MAX_OPEN_CONNECTIONS, target::MY_SQL_MAX_OPEN_CONNECTIONS)?;
+    let max_open_connections = target_env.parse(target::ENV_MY_SQL_MAX_OPEN_CONNECTIONS, target::MY_SQL_MAX_OPEN_CONNECTIONS)?;
     let mysql_args = target::MySQLArgs {
         enable: true,
         format: target_env.get(target::ENV_MY_SQL_FORMAT, target::MY_SQL_FORMAT),
@@ -51,7 +59,7 @@ fn mysql_args_from(target_env: &TargetEnv) -> Result<target::MySQLArgs> {
         table: target_env.get(target::ENV_MY_SQL_TABLE, target::MY_SQL_TABLE),
         queue_dir: target_env.get(target::ENV_MY_SQL_QUEUE_DIR, target::MY_SQL_QUEUE_DIR),
         queue_limit: queue_limit,
-        max_open_connections: max_open_connections as _,
+        max_open_connections,
         ..Default::default()
     };
     mysql_args.ensure_valid()?;
@@ -65,7 +73,8 @@ pub(crate) fn get_notify_nats(nats_kvs: &HashMap<String, KVS>, root_c_as: Option
 
 fn nats_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::NATSArgs> {
     let address = xnet::parse_host(&target_env.get(target::ENV_NATS_ADDRESS, target::NATS_ADDRESS))?;
-    let ping_interval: i64 = target_env.parse(target::ENV_NATS_PING_INTERVAL, target::NATS_PING_INTERVAL)?;
+    let ping_setting = target_env.get(target::ENV_NATS_PING_INTERVAL, target::NATS_PING_INTERVAL);
+    let ping_interval = parse_nats_ping_interval(&ping_setting)?;
     let queue_limit: u64 = target_env.parse(target::ENV_NATS_QUEUE_LIMIT, target::NATS_QUEUE_LIMIT)?;
 
     let mut nats_args = target::NATSArgs {
@@ -92,6 +101,15 @@ fn nats_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<
     nats_args.jet_stream.enable = target_env.is_on(target::ENV_NATS_JET_STREAM, target::NATS_JET_STREAM);
     nats_args.ensure_valid()?;
     Ok(nats_args)
+}
+
+fn parse_nats_ping_interval(setting: &str) -> Result<i64> {
+    use s3lite_kernel::domain::kernel::xtime;
+
+    match setting.parse() {
+        Ok(nanos) => Ok(nanos), // Legacy configuration wrote Go durations as nanoseconds.
+        Err(_) => xtime::parse_duration(setting).map(|duration| duration.std_duration().as_nanos() as i64),
+    }
 }
 
 // The user credentials from the config; falls back to the legacy key written by pre-fix migration
@@ -130,17 +148,22 @@ pub(crate) fn get_notify_postgres(postgres_kvs: &HashMap<String, KVS>) -> Result
     collect_targets(postgres_kvs, target::ENV_POSTGRES_ENABLE, &DEFAULT_POSTGRES_KVS, psql_args_from)
 }
 
+fn parse_queue_limit(target_env: &TargetEnv<'_>, env_name: &str, key: &str) -> Result<u64> {
+    let limit: i64 = target_env.parse(env_name, key)?;
+    u64::try_from(limit).map_err(|_| anyhow!("queue limit cannot be negative"))
+}
+
 fn psql_args_from(target_env: &TargetEnv) -> Result<target::PostgreSQLArgs> {
-    let queue_limit: i64 = target_env.parse(target::ENV_POSTGRES_QUEUE_LIMIT, target::POSTGRES_QUEUE_LIMIT)?;
-    let max_open_connections: i64 = target_env.parse(target::ENV_POSTGRES_MAX_OPEN_CONNECTIONS, target::POSTGRES_MAX_OPEN_CONNECTIONS)?;
+    let queue_limit = parse_queue_limit(target_env, target::ENV_POSTGRES_QUEUE_LIMIT, target::POSTGRES_QUEUE_LIMIT)?;
+    let max_open_connections = target_env.parse(target::ENV_POSTGRES_MAX_OPEN_CONNECTIONS, target::POSTGRES_MAX_OPEN_CONNECTIONS)?;
     let psql_args = target::PostgreSQLArgs {
         enable: true,
         format: target_env.get(target::ENV_POSTGRES_FORMAT, target::POSTGRES_FORMAT),
         connection_string: target_env.get(target::ENV_POSTGRES_CONNECTION_STRING, target::POSTGRES_CONNECTION_STRING),
         table: target_env.get(target::ENV_POSTGRES_TABLE, target::POSTGRES_TABLE),
         queue_dir: target_env.get(target::ENV_POSTGRES_QUEUE_DIR, target::POSTGRES_QUEUE_DIR),
-        queue_limit: queue_limit as u64,
-        max_open_connections: max_open_connections as _,
+        queue_limit,
+        max_open_connections,
         ..Default::default()
     };
     psql_args.ensure_valid()?;
@@ -154,7 +177,7 @@ pub(crate) fn get_notify_redis(redis_kvs: &HashMap<String, KVS>) -> Result<HashM
 
 fn redis_args_from(target_env: &TargetEnv) -> Result<target::RedisArgs> {
     let address = xnet::parse_host(&target_env.get(target::ENV_REDIS_ADDRESS, target::REDIS_ADDRESS))?;
-    let queue_limit: i64 = target_env.parse(target::ENV_REDIS_QUEUE_LIMIT, target::REDIS_QUEUE_LIMIT)?;
+    let queue_limit = parse_queue_limit(target_env, target::ENV_REDIS_QUEUE_LIMIT, target::REDIS_QUEUE_LIMIT)?;
     let redis_args = target::RedisArgs {
         enable: true,
         format: target_env.get(target::ENV_REDIS_FORMAT, target::REDIS_FORMAT),
@@ -163,7 +186,7 @@ fn redis_args_from(target_env: &TargetEnv) -> Result<target::RedisArgs> {
         user: target_env.get(target::ENV_REDIS_USER, target::REDIS_USER),
         key: target_env.get(target::ENV_REDIS_KEY, target::REDIS_KEY),
         queue_dir: target_env.get(target::ENV_REDIS_QUEUE_DIR, target::REDIS_QUEUE_DIR),
-        queue_limit: queue_limit as u64,
+        queue_limit,
         ..Default::default()
     };
     redis_args.ensure_valid()?;
@@ -180,14 +203,14 @@ pub fn get_notify_webhook(
 
 fn webhook_args_from(target_env: &TargetEnv, transport: &Option<reqwest::Client>) -> Result<target::WebhookArgs> {
     let url = xnet::parse_httpurl(&target_env.get(target::ENV_WEBHOOK_ENDPOINT, target::WEBHOOK_ENDPOINT))?;
-    let queue_limit: i64 = target_env.parse(target::ENV_WEBHOOK_QUEUE_LIMIT, target::WEBHOOK_QUEUE_LIMIT)?;
+    let queue_limit = parse_queue_limit(target_env, target::ENV_WEBHOOK_QUEUE_LIMIT, target::WEBHOOK_QUEUE_LIMIT)?;
     let webhook_args = target::WebhookArgs {
         enable: true,
         endpoint: url,
         transport: transport.clone().map(Arc::new),
         auth_token: target_env.get(target::ENV_WEBHOOK_AUTH_TOKEN, target::WEBHOOK_AUTH_TOKEN),
         queue_dir: target_env.get(target::ENV_WEBHOOK_QUEUE_DIR, target::WEBHOOK_QUEUE_DIR),
-        queue_limit: queue_limit as u64,
+        queue_limit,
         client_cert: target_env.get(target::ENV_WEBHOOK_CLIENT_CERT, target::WEBHOOK_CLIENT_CERT),
         client_key: target_env.get(target::ENV_WEBHOOK_CLIENT_KEY, target::WEBHOOK_CLIENT_KEY),
         ..Default::default()
@@ -203,14 +226,14 @@ pub(crate) fn get_notify_es(es_kvs: &HashMap<String, KVS>, transport: Option<req
 
 fn es_args_from(target_env: &TargetEnv, transport: &Option<reqwest::Client>) -> Result<target::ElasticsearchArgs> {
     let url = xnet::parse_httpurl(&target_env.get(target::ENV_ELASTIC_URL, target::ELASTIC_URL))?;
-    let queue_limit: i64 = target_env.parse(target::ENV_ELASTIC_QUEUE_LIMIT, target::ELASTIC_QUEUE_LIMIT)?;
+    let queue_limit = parse_queue_limit(target_env, target::ENV_ELASTIC_QUEUE_LIMIT, target::ELASTIC_QUEUE_LIMIT)?;
     let es_args = target::ElasticsearchArgs {
         enable: true,
         format: target_env.get(target::ENV_ELASTIC_FORMAT, target::ELASTIC_FORMAT),
         url: url,
         index: target_env.get(target::ENV_ELASTIC_INDEX, target::ELASTIC_INDEX),
         queue_dir: target_env.get(target::ENV_ELASTIC_QUEUE_DIR, target::ELASTIC_QUEUE_DIR),
-        queue_limit: queue_limit as u64,
+        queue_limit,
         transport: transport.clone().map(Arc::new),
         username: target_env.get(target::ENV_ELASTIC_USERNAME, target::ELASTIC_USERNAME),
         password: target_env.get(target::ENV_ELASTIC_PASSWORD, target::ELASTIC_PASSWORD),

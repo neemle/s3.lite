@@ -39,3 +39,10 @@ pub use tls_config::TlsConfig;
 pub use config::Config;
 pub use crate::pkg::go_ldap::*;
 
+#[cfg(test)]
+mod base_dn_tests;
+#[cfg(test)]
+mod base_dn_delimiter_tests;
+#[cfg(test)]
+mod display_dn_tests;
+

@@ -7,6 +7,10 @@ use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS};
 use crate::internal::event::target;
 
+#[cfg(test)]
+#[path = "help_tests.rs"]
+mod tests;
+
 pub(crate) const FORMAT_COMMENT: &str = r#"'namespace' reflects current bucket/object list and 'access' reflects a journal of object operations, defaults to 'namespace'"#;
 pub(crate) const QUEUE_DIR_COMMENT: &str = r#"staging dir for undelivered messages e.g. '/home/events'"#;
 pub(crate) const QUEUE_LIMIT_COMMENT: &str = r#"maximum limit for undelivered messages, defaults to '100000'"#;
@@ -141,7 +145,13 @@ pub static HELP_NATS: LazyLock<HelpKVS> = LazyLock::new(|| {
         hkv(target::NATSTLS, "set to 'on' to enable TLS", true, "on|off", Plain),
         hkv(target::NATSTLS_SKIP_VERIFY, r#"trust server TLS without verification, defaults to "on" (verify)"#, true, "on|off", Plain),
         hkv(target::NATSTLS_HANDSHAKE_FIRST, "set to 'on' to perform TLS handshake before waiting for server INFO", true, "on|off", Plain),
-        hkv(target::NATS_PING_INTERVAL, "client ping commands interval in s,m,h,d. Disabled by default", true, "duration", Plain),
+        hkv(
+            target::NATS_PING_INTERVAL,
+            "client ping interval in s,m,h,d. Uses the NATS client default when unset",
+            true,
+            "duration",
+            Plain,
+        ),
         hkv(target::NATS_CERT_AUTHORITY, "path to certificate chain of the target NATS server", true, "string", Sensitive),
         hkv(target::NATS_CLIENT_CERT, "client cert for NATS mTLS auth", true, "string", Sensitive),
         hkv(target::NATS_CLIENT_KEY, "client cert key for NATS mTLS auth", true, "string", Sensitive),

@@ -9,6 +9,10 @@ use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::kafka::kafka_conn::{kafka_block, offline_if_kafka_conn, parse_kafka_version, producer_config};
 use crate::internal::event::target::kafka::KafkaArgs;
 
+#[cfg(test)]
+#[path = "kafka_target_tests.rs"]
+mod tests;
+
 pub struct KafkaTarget {
     pub init_once: once::Init,
 
@@ -68,39 +72,32 @@ fn producer_or_offline(&self) -> Result<Arc<sk::Producer>> {
 
 // sendMultiple sends multiple messages to the kafka.
     pub(crate) fn send_multiple(&self, events: Vec<event::Event>) -> Result<()> {
-        self.producer_or_offline().and_then(|producer| {
-            events.into_iter().map(log_message).collect::<Result<Vec<_>>>().and_then(|msgs| {
-                msgs.into_iter().try_for_each(|(key, data)| kafka_block(producer.send(&self.args.topic, key.as_bytes(), data)).map(|_sent| ()).map_err(Error::from))
-            })
+        let producer = self.producer_or_offline()?;
+        publish_batch(events, |key, data| {
+            kafka_block(producer.send(&self.args.topic, key, data)).map(|_sent| ()).map_err(Error::from)
         })
     }
 
 // SendFromStore - reads an event from store and sends it to Kafka.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        self.init().and_then(|()| {
-            let queue = self.store.as_deref().unwrap();
-            // None: the entry does not exist any more; an entry of no items has nothing to send
-            let sent: Result<Option<Result<()>>> = if key.item_count == 1 {
-                existing_only(queue.get_value(&key)).map(|found| found.map(|event_data| self.send(event_data)))
-            } else if key.item_count > 1 {
-                existing_only(queue.get_multiple(&key)).map(|found| found.map(|events| self.send_multiple(events)))
-            } else {
-                Ok(Some(Ok(())))
-            };
-            sent.and_then(|outcome| outcome.map_or(Ok(()), |result| result.map_err(offline_if_kafka_conn).and_then(|()| queue.delete_key(&key))))
-        })
+        self.init()?;
+        replay_queue(
+            self.store.as_deref().unwrap(),
+            &key,
+            |event| self.send(event),
+            |events| self.send_multiple(events),
+        )
     }
 
 // Close - closes underneath kafka connection.
     pub fn close(&self) -> Result<()> {
         let _ = self.quit_ch.cancel(); // close(target.quitCh)
 
-        if let Some(batch) = &self.batch {
-            let _ = batch.close(); // Go's batch.Close() has no result
-        }
-
+        let flushed = self.batch.as_ref().map_or(Ok(()), |batch| batch.close());
         self.producer.lock().unwrap().take();
-        Ok(())
+        flushed.inspect_err(|error| {
+            (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[]);
+        })
     }
 
 pub fn init(&self) -> Result<()> {
@@ -127,6 +124,34 @@ pub(crate) fn init_kafka(&self) -> Result<()> {
                 self.check_active()
             })
     }
+}
+
+fn publish_batch(
+    events: Vec<event::Event>,
+    mut publish: impl FnMut(&[u8], Vec<u8>) -> Result<()>,
+) -> Result<()> {
+    let messages = events.into_iter().map(log_message).collect::<Result<Vec<_>>>()?;
+    messages.into_iter().try_for_each(|(key, data)| publish(key.as_bytes(), data))
+}
+
+fn replay_queue(
+    queue: &dyn store::Store<event::Event>,
+    key: &store::Key,
+    send: impl FnOnce(event::Event) -> Result<()>,
+    send_batch: impl FnOnce(Vec<event::Event>) -> Result<()>,
+) -> Result<()> {
+    let delivery = if key.item_count == 1 {
+        existing_only(queue.get_value(key))?.map(send)
+    } else if key.item_count > 1 {
+        existing_only(queue.get_multiple(key))?.map(send_batch)
+    } else {
+        Some(Ok(()))
+    };
+    if let Some(result) = delivery {
+        result.map_err(offline_if_kafka_conn)?;
+        queue.delete_key(key)?;
+    }
+    Ok(())
 }
 
 impl store::Target for KafkaTarget {

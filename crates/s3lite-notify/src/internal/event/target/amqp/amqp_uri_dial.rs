@@ -15,6 +15,10 @@ use crate::internal::event::target::amqp::AMQPArgs;
 #[cfg(feature = "amqp")]
 use crate::internal::event::target::amqp::AMQPTarget;
 
+#[cfg(all(test, feature = "amqp"))]
+#[path = "amqp_uri_tests.rs"]
+mod tests;
+
 /// de_amqp_uri reads the "url" field of a legacy config.json. Go marshals an amqp091.URI as an object (Scheme, Host, Port,
 /// Username, Password, Vhost, ...); the port keeps the URI in its string form (URI.String()), which is also accepted here.
 pub(crate) fn de_amqp_uri<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<AmqpURI, D::Error> {
@@ -62,12 +66,18 @@ fn amqp_uri_string(object: &AmqpUriObj) -> String {
 /// amqpDialURI - amqp091.Dial parses the URL with ParseURI: an empty path is the default vhost "/" (lapin keeps it empty,
 /// which the broker rejects as `vhost  not found`).
 #[cfg(feature = "amqp")]
-fn amqp_dial_uri(url: &str) -> lapin::uri::AMQPUri {
-    let mut uri = lapin::uri::AMQPUri::from_str(url).unwrap_or_default();
+fn amqp_dial_uri(url: &str) -> Result<lapin::uri::AMQPUri> {
+    let mut uri = lapin::uri::AMQPUri::from_str(url).map_err(|error| anyhow!("invalid AMQP endpoint: {error}"))?;
+    // The client URI parser uses Url::domain and substitutes localhost for an IPv6 literal.
+    if let Ok(parsed) = url::Url::parse(url)
+        && let Some(url::Host::Ipv6(address)) = parsed.host()
+    {
+        uri.authority.host = address.to_string();
+    }
     if uri.vhost.is_empty() {
         uri.vhost = "/".to_string();
     }
-    uri
+    Ok(uri)
 }
 
 // err == amqp091.ErrClosed: the connection is not usable any more. lapin reports a connection that the broker dropped as
@@ -80,7 +90,14 @@ pub(super) fn is_amqp_closed_err(err: &Error) -> bool {
 // Opens a connection to the broker.
 #[cfg(feature = "amqp")]
 pub(super) fn dial_amqp(url: &str) -> Result<AmqpConnection> {
-    Ok(amqp_block(lapin::Connection::connect_uri(amqp_dial_uri(url), lapin::ConnectionProperties::default()))?)
+    dial_amqp_with(url, |address| {
+        Ok(amqp_block(lapin::Connection::connect_uri(address, lapin::ConnectionProperties::default()))?)
+    })
+}
+
+#[cfg(feature = "amqp")]
+fn dial_amqp_with<T>(url: &str, connect: impl FnOnce(lapin::uri::AMQPUri) -> Result<T>) -> Result<T> {
+    connect(amqp_dial_uri(url)?)
 }
 
 // lapin is async; Go code is blocking. Bridge with block_on.

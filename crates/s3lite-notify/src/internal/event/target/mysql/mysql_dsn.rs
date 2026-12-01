@@ -9,6 +9,10 @@ use crate::internal::event::target::mysql::MySQLArgs;
 #[cfg(feature = "mysql")]
 use crate::internal::event::target::mysql::MySQLTarget;
 
+#[cfg(all(test, feature = "mysql"))]
+#[path = "mysql_dsn_tests.rs"]
+mod tests;
+
 // fmt.Sprintf(tmpl, table) for the single-%s templates above
 pub(super) fn mysql_fmt(tmpl: &str, table: &str) -> String {
     tmpl.replacen("%s", table, 1)
@@ -21,10 +25,15 @@ pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
         return Err(anyhow!("invalid DSN: missing the slash separating the database name"));
     };
     let (left, rest) = (&dsn[..slash], &dsn[slash + 1..]);
-    let (dbname, _params) = match rest.find('?') {
+    let (dbname, params) = match rest.find('?') {
         Some(i) => (&rest[..i], &rest[i + 1..]),
         None => (rest, ""),
     };
+    if url::form_urlencoded::parse(params.as_bytes()).any(|(key, value)| {
+        key == "tls" && value != "0" && !value.eq_ignore_ascii_case("false") && !value.eq_ignore_ascii_case("f")
+    }) {
+        return Err(anyhow!("MySQL notification TLS is unsupported by this build"));
+    }
     let (userinfo, netaddr) = match left.rfind('@') {
         Some(i) => (&left[..i], &left[i + 1..]),
         None => ("", left),
@@ -33,30 +42,42 @@ pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
         Some(i) => (&userinfo[..i], &userinfo[i + 1..]),
         None => (userinfo, ""),
     };
-    let (host, port) = mysql_host_port(mysql_net_addr(netaddr));
     let builder = ::mysql::OptsBuilder::new()
         .user(Some(user))
         .pass(Some(pass))
-        .ip_or_hostname(Some(host))
-        .tcp_port(port)
         .db_name(if dbname == "" { None } else { Some(dbname) });
-    Ok(builder.into())
+    if let Some(socket) = netaddr.strip_prefix("unix(").and_then(|addr| addr.strip_suffix(')')) {
+        return Ok(builder.socket(Some(socket)).into());
+    }
+    let (host, port) = mysql_host_port(mysql_net_addr(netaddr)?)?;
+    Ok(builder.ip_or_hostname(Some(host)).tcp_port(port).into())
 }
 
 // net(addr) -> addr
 #[cfg(feature = "mysql")]
-fn mysql_net_addr(netaddr: &str) -> &str {
-    match (netaddr.find('('), netaddr.rfind(')')) {
-        (Some(open), Some(close)) if close > open => &netaddr[open + 1..close],
-        _ => "127.0.0.1:3306",
+fn mysql_net_addr(netaddr: &str) -> Result<&str> {
+    // A network address must end the connection prefix. An unescaped slash in a query value can otherwise hide TLS settings.
+    if let Some((_, address)) = netaddr.split_once('(') {
+        return address.strip_suffix(')').ok_or_else(|| anyhow!("invalid DSN: malformed MySQL network address"));
     }
+    if netaddr.contains(['/', '?', ')']) {
+        return Err(anyhow!("invalid DSN: malformed MySQL network address"));
+    }
+    Ok("127.0.0.1:3306")
 }
 
 #[cfg(feature = "mysql")]
-fn mysql_host_port(address: &str) -> (&str, u16) {
-    match address.rfind(':') {
-        Some(i) => (&address[..i], address[i + 1..].parse::<u16>().unwrap_or(3306)),
-        None => (address, 3306),
+fn mysql_host_port(address: &str) -> Result<(&str, u16)> {
+    const DEFAULT_PORT: u16 = 3306;
+    if address.starts_with('[') && address.ends_with(']') {
+        return Ok((address, DEFAULT_PORT));
+    }
+    match address.rsplit_once(':') {
+        Some((host, "")) => Ok((host, DEFAULT_PORT)),
+        Some((host, port)) => port.parse::<u16>()
+            .map(|port| (host, port))
+            .map_err(|_| anyhow!("invalid MySQL TCP port")),
+        None => Ok((address, DEFAULT_PORT)),
     }
 }
 

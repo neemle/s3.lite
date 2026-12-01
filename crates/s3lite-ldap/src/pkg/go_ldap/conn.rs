@@ -5,7 +5,7 @@ use std::io::Write;
 use crate::pkg::go_ldap::constants_scope::{APPLICATION_BIND_REQUEST, APPLICATION_BIND_RESPONSE, APPLICATION_EXTENDED_REQUEST, APPLICATION_SEARCH_REQUEST, APPLICATION_SEARCH_RESULT_ENTRY, APPLICATION_UNBIND_REQUEST, CONTROL_TYPE_PAGING, ERROR_EMPTY_PASSWORD, ERROR_NETWORK, ERROR_UNEXPECTED_RESPONSE, START_TLSOID};
 use crate::pkg::go_ldap::constants_application::{APPLICATION_EXTENDED_RESPONSE, TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE};
 use crate::pkg::go_ldap::new_error;
-use crate::pkg::go_ldap::tls_dial::{insecure_tls_config, take_plain, tls_wrap};
+use crate::pkg::go_ldap::tls_dial::{insecure_tls_config, tls_wrap};
 use crate::pkg::go_ldap::decode_enc::{absorb_search_message, compile_filter, concat, decode_controls, enc_bool, enc_int, enc_octets, encode_controls, paging_cookie, read_frame_from, request_controls, tlv};
 use crate::pkg::go_ldap::SearchRequest;
 use crate::pkg::go_ldap::EntryAttribute;
@@ -17,6 +17,10 @@ use crate::pkg::go_ldap::message::Message;
 use crate::pkg::go_ldap::request_control::RequestControl;
 use crate::pkg::go_ldap::response_control::ResponseControl;
 use crate::pkg::go_ldap::elem::Elem;
+
+#[cfg(test)]
+#[path = "protocol_tests.rs"]
+mod tests;
 
 /// Conn - an LDAP connection (synchronous; BER over TCP / rustls, see `part_03_dial_url.rs`).
 #[derive(Default)]
@@ -36,6 +40,12 @@ impl std::fmt::Debug for Conn {
 }
 
 impl Conn {
+    #[cfg(test)]
+    pub(crate) fn with_test_stream(stream: impl std::io::Read + Write + Send + Sync + 'static) -> Self {
+        let socket = super::conn_stream::Socket::in_memory(stream);
+        Self { stream: Some(ConnStream::Plain(socket)), ..Default::default() }
+    }
+
 pub(super) fn stream(&mut self) -> Result<&mut ConnStream> {
         self.stream.as_mut().ok_or_else(|| new_error(ERROR_NETWORK, "ldap: connection closed"))
     }
@@ -47,9 +57,9 @@ pub(crate) fn next_id(&mut self) -> i32 {
 
 fn apply_timeout(&mut self) {
         let timeout = if self.timeout.is_zero() { None } else { Some(self.timeout) };
-        if let Some(stream) = &self.stream {
-            let _ = stream.tcp().set_read_timeout(timeout);
-            let _ = stream.tcp().set_write_timeout(timeout);
+        if let Some(stream) = self.stream.as_ref() {
+            let _ = stream.socket().set_read_timeout(timeout);
+            let _ = stream.socket().set_write_timeout(timeout);
         }
     }
 
@@ -111,7 +121,7 @@ fn read_message(&mut self) -> Result<Message> {
             }
         }
         if let Some(stream) = self.stream.take() {
-            let _ = stream.tcp().shutdown(std::net::Shutdown::Both);
+            let _ = stream.into_socket().shutdown();
         }
         Ok(())
     }
@@ -132,9 +142,9 @@ fn read_message(&mut self) -> Result<Message> {
         let res = LDAPResult::parse(&Elem { tag: message.op_tag, content: &message.op_content })?;
         res.check()?;
         let cfg = if self.insecure_skip_verify { insecure_tls_config() } else { config };
-        // no stream, or one that is encrypted already, cannot be here: the exchange above went over the plain one
-        let host = self.host.clone();
-        self.stream = Some(take_plain(self.stream.take()).and_then(|tcp| tls_wrap(tcp, &host, cfg))?);
+        // A successful extended operation leaves the same plain stream in place.
+        let stream = self.stream.take().expect("successful StartTLS exchange has a stream");
+        self.stream = Some(tls_wrap(stream.into_socket(), &self.host, cfg)?);
         self.is_tls = true;
         Ok(())
     }
@@ -224,7 +234,7 @@ pub(super) fn decode_entry(content: &[u8]) -> Result<Entry> {
         self.search(search_request, &[]).map(|response| response.0)
     }
 
-/// SearchWithPaging accumulates the entries for all pages.
+/// SearchWithPaging accumulates entries, referrals and response controls from all pages.
     pub fn search_with_paging(&mut self, search_request: &SearchRequest, paging_size: u32) -> Result<SearchResult> {
         let mut all = SearchResult::default();
         let mut cookie: Vec<u8> = Vec::new();
@@ -233,6 +243,7 @@ pub(super) fn decode_entry(content: &[u8]) -> Result<Entry> {
             let (page, ctls) = self.search(search_request, &[(CONTROL_TYPE_PAGING.to_string(), false, Some(value))])?;
             all.entries.extend(page.entries);
             all.referrals.extend(page.referrals);
+            all.controls.extend(page.controls);
             match paging_cookie(&ctls)? {
                 Some(value) if !value.is_empty() => cookie = value,
                 _ => return Ok(all),

@@ -2,7 +2,12 @@
 use crate::client::{KvBackend, RawEvent, RawWatch};
 use anyhow::{anyhow, Result};
 use etcd_client::{Certificate, Client, ConnectOptions, DeleteOptions, EventType, GetOptions, Identity, LockOptions, PutOptions, TlsOptions, WatchOptions, WatchStream};
+use std::future::Future;
 use std::time::Duration;
+
+#[cfg(test)]
+#[path = "grpc_tests.rs"]
+mod tests;
 
 /// TLS material of the connection, all PEM.
 #[derive(Clone, Default)]
@@ -70,7 +75,15 @@ impl GrpcBackend {
     /// Connects to the cluster. The channel connects lazily, so a member is asked for its status: a cluster nobody answers
     /// for is an error here, like clientv3.New with its dial timeout.
     pub async fn connect(config: &EtcdConfig) -> Result<GrpcBackend> {
-        let client = Client::connect(&config.endpoints, Some(connect_options(config)?)).await?;
+        let options = connect_options(config)?;
+        Self::after_dial(config, Client::connect(&config.endpoints, Some(options))).await
+    }
+
+    async fn after_dial(
+        config: &EtcdConfig,
+        dial: impl Future<Output = Result<Client, etcd_client::Error>>,
+    ) -> Result<Self> {
+        let client = dial.await?;
         match tokio::time::timeout(dial_timeout(config), client.maintenance_client().status()).await {
             Ok(status) => {
                 status?;

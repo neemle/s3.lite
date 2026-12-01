@@ -39,18 +39,15 @@ impl LogOnceType {
         }
     }
 
-    // isNewError records `err` under `id`; false when the same error was recorded for `id` before. A different error is
-    // logged again and the record stays (as ported).
+    // isNewError records the latest error for an id and reports when its text changes.
     fn is_new_error(&self, err: &Error, id: &str) -> bool {
         let error_text = unwrap_errs(err);
         let mut id_map = self.id_map.lock();
-        match id_map.get(id) {
-            Some(recorded) => *recorded != error_text,
-            None => {
-                id_map.insert(id.to_string(), error_text);
-                true
-            }
+        if id_map.get(id) == Some(&error_text) {
+            return false;
         }
+        id_map.insert(id.to_string(), error_text);
+        true
     }
 
     // Starts a map that forgets everything every `interval`, so that the log message is printed again for the user to
@@ -112,3 +109,7 @@ pub(crate) fn log_once_console_if_option(ctx: &Ctx, subsystem: &str, error: Opti
     let Some(error) = error.filter(|error| !is_ignored_error(error)) else { return };
     LOG_ONCE.log_once_console_if(ctx, error, &OnceSite { subsystem, id, err_kind });
 }
+
+#[cfg(test)]
+#[path = "log_once_tests.rs"]
+mod tests;

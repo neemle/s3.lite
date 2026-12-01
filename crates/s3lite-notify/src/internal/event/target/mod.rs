@@ -25,3 +25,7 @@ pub(crate) mod redis;
 pub use redis::*;
 mod webhook;
 pub use webhook::*;
+
+#[cfg(all(test, any(feature = "amqp", feature = "kafka", feature = "postgres")))]
+#[path = "queue_directory_tests.rs"]
+mod test_queue_directory;

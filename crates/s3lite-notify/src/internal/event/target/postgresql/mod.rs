@@ -7,6 +7,8 @@ mod psql_conn;
 mod constants;
 mod postgre_sql_args;
 mod postgre_sql_target;
+#[cfg(feature = "postgres")]
+mod psql_transport;
 
 pub(crate) use psql_stmt::PsqlStmt;
 pub use psql_conn::{is_conn_err, psql_conn_string, quote_conn_param, validate_psql_table_name};

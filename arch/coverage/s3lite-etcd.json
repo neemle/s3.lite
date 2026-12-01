@@ -3,34 +3,34 @@
  "crate": "s3lite-etcd",
  "gate": 100,
  "lines": {
-  "covered": 676,
-  "total": 676,
+  "covered": 735,
+  "total": 735,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 149,
-  "total": 149,
+  "covered": 162,
+  "total": 162,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 906,
-  "total": 906,
+  "covered": 978,
+  "total": 978,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 92,
-  "total": 92,
+  "covered": 98,
+  "total": 98,
   "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-etcd/src/client.rs": {
-   "lines": [116, 116],
-   "functions": [40, 40],
-   "regions": [184, 184],
+   "lines": [125, 125],
+   "functions": [42, 42],
+   "regions": [192, 192],
    "branches": [10, 10]
   },
   "crates/s3lite-etcd/src/cmd/etcd.rs": {
@@ -46,9 +46,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-etcd/src/grpc.rs": {
-   "lines": [68, 68],
-   "functions": [23, 23],
-   "regions": [102, 102],
+   "lines": [76, 76],
+   "functions": [25, 25],
+   "regions": [109, 109],
    "branches": [16, 16]
   },
   "crates/s3lite-etcd/src/internal/config/dns/dns_path.rs": {
@@ -58,16 +58,16 @@
    "branches": [18, 18]
   },
   "crates/s3lite-etcd/src/internal/config/dns/etcd_dns.rs": {
-   "lines": [107, 107],
-   "functions": [24, 24],
-   "regions": [124, 124],
-   "branches": [14, 14]
+   "lines": [117, 117],
+   "functions": [27, 27],
+   "regions": [137, 137],
+   "branches": [18, 18]
   },
   "crates/s3lite-etcd/src/internal/config/dns/operator_dns.rs": {
-   "lines": [113, 113],
-   "functions": [26, 26],
-   "regions": [150, 150],
-   "branches": [12, 12]
+   "lines": [145, 145],
+   "functions": [32, 32],
+   "regions": [195, 195],
+   "branches": [16, 16]
   },
   "crates/s3lite-etcd/src/internal/config/dns/store.rs": {
    "lines": [11, 11],
@@ -84,8 +84,8 @@
   "crates/s3lite-etcd/src/internal/config/etcd/etcd.rs": {
    "lines": [95, 95],
    "functions": [9, 9],
-   "regions": [110, 110],
-   "branches": [16, 16]
+   "regions": [109, 109],
+   "branches": [14, 14]
   },
   "crates/s3lite-etcd/src/internal/config/etcd/help.rs": {
    "lines": [51, 51],
@@ -97,7 +97,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, branch unit)",
+ "mode": "pkg",
+ "measured": "2026-12-01"
 }

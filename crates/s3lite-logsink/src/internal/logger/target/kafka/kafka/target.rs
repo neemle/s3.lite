@@ -11,6 +11,7 @@ use anyhow::anyhow;
 use crate::internal::logger::target::kafka::kafka::LogChan;
 use crate::internal::logger::target::kafka::kafka::Config;
 use crate::internal::logger::target::kafka::kafka::entry_value::entry_to_value;
+use super::producer::{AuditProducer, ConnectProducer};
 
 // Target - Kafka target.
 pub struct Target {
@@ -35,7 +36,8 @@ pub struct Target {
     pub(super) init_kafka_once: once::Init,
     pub(super) init_queue_store_once: once::Init,
 
-    pub(super) producer: parking_lot::Mutex<Option<Arc<s3lite_kafka::Producer>>>,
+    pub(super) producer: parking_lot::Mutex<Option<Arc<dyn AuditProducer>>>,
+    pub(super) connect_producer: Box<ConnectProducer>,
     pub(super) kconfig: Config,
 
     // weak handle on the owning Arc (set by New); lets the logger::Target interface reach Init(self: &Arc<Self>).

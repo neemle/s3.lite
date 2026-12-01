@@ -2,7 +2,7 @@ use crate::prelude::{Error, Result};
 use std::time::Duration;
 use std::io::Write;
 #[cfg(feature = "nsq")]
-use crate::internal::event::target::nsq::nsq_functions::read_reply;
+use crate::internal::event::target::nsq::nsq_functions::publish_message;
 
 // nsq.Producer
 // github.com/nsqio/go-nsq has no Rust client: a minimal TCP (V2 protocol) producer is implemented here (PUB / NOP).
@@ -54,14 +54,9 @@ fn connect(&self, slot: &mut Option<std::net::TcpStream>) -> Result<()> {
     pub fn publish(&self, topic: &str, body: &[u8]) -> Result<()> {
         let mut connection = self.conn.lock().unwrap();
         self.connect(&mut connection).and_then(|()| {
-            let mut buffer: Vec<u8> = Vec::new();
-            buffer.extend_from_slice(format!("PUB {topic}
-").as_bytes());
-            buffer.extend_from_slice(&(body.len() as u32).to_be_bytes());
-            buffer.extend_from_slice(body);
             let stream = connection.as_mut().unwrap();
             // a connection that failed in the middle of the exchange is dropped
-            let outcome = stream.write_all(&buffer).and_then(|()| read_reply(stream));
+            let outcome = publish_message(stream, topic, body);
             outcome.unwrap_or_else(|error| {
                 *connection = None;
                 Err(error.into())

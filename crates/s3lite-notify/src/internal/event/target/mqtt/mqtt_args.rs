@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use std::path::Path;
 
+#[cfg(test)]
+#[path = "mqtt_args_tests.rs"]
+mod tests;
+
 // MQTTArgs - MQTT target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct MQTTArgs {
@@ -45,6 +49,10 @@ impl MQTTArgs {
                 return Err(anyhow!("unknown protocol in broker address"));
             }
         }
+        if self.qo_s > 2 {
+            return Err(anyhow!("qos must be 0, 1, or 2"));
+        }
+        self.validate_keep_alive()?;
         if self.queue_dir != "" {
             if !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
@@ -54,6 +62,14 @@ impl MQTTArgs {
             }
         }
 
+        Ok(())
+    }
+
+    pub(super) fn validate_keep_alive(&self) -> Result<()> {
+        let seconds = self.keep_alive.as_secs();
+        if !self.keep_alive.is_zero() && !(1..=u64::from(u16::MAX)).contains(&seconds) {
+            return Err(anyhow!("keepAliveInterval must be zero or between 1 and 65535 seconds"));
+        }
         Ok(())
     }
 }

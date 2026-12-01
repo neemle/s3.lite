@@ -11,6 +11,9 @@
 #![warn(unused_must_use)]
 use anyhow::{anyhow, Error, Result};
 mod wire;
+#[cfg(test)]
+#[path = "gob_tests.rs"]
+mod tests;
 use wire::{decode_value, encode_value, Decoder as GoDecoder, Encoder as GoEncoder};
 use serde::de::DeserializeOwned;
 use std::io::Read;
