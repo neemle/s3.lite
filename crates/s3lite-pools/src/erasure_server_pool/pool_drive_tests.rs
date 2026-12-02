@@ -56,6 +56,7 @@ pub(crate) struct TestDrive {
     pub(crate) listing_wait: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
     pub(crate) initial_walk_entries: Mutex<Option<Vec<crate::MetaCacheEntry>>>,
     pub(crate) deleted_versions: Mutex<Vec<String>>,
+    pub(crate) abandoned_cleanups: Mutex<Vec<(String, String)>>,
 }
 
 impl TestDrive {
@@ -91,6 +92,7 @@ impl TestDrive {
             listing_wait: None,
             initial_walk_entries: Mutex::new(None),
             deleted_versions: Mutex::new(Vec::new()),
+            abandoned_cleanups: Mutex::new(Vec::new()),
         }
     }
 
@@ -458,14 +460,41 @@ impl StorageAPI for TestDrive {
         Ok(())
     }
 
-    async fn update_metadata(
-        &self,
-        _ctx: &Ctx,
-        _path: StoragePath,
-        _file_info: FileInfo,
-        _options: UpdateMetadataOpts,
-    ) -> Result<()> {
-        panic!("unexpected operation on a test disk: update_metadata")
+    async fn update_metadata(&self, _: &Ctx, path: StoragePath, mut file_info: FileInfo, _: UpdateMetadataOpts) -> Result<()> {
+        // The real drive rewrites only the version of xl.meta that the request names, and refuses a
+        // request that carries no metadata at all.
+        if file_info.metadata.is_empty() {
+            return Err(RequestError::InvalidArgument.into());
+        }
+        let raw_path = (path.volume.clone(), format!("{}/xl.meta", path.path));
+        {
+            let mut files = self.files.lock();
+            if let Some(bytes) = files.get_mut(&raw_path) {
+                let mut metadata = crate::XlMetaV2::default();
+                metadata.load_or_convert(bytes)?;
+                metadata.update_object_version(file_info)?;
+                *bytes = metadata.append_to(Vec::new())?;
+                return Ok(());
+            }
+        }
+        file_info.volume.clone_from(&path.volume);
+        file_info.name.clone_from(&path.path);
+        let missing = if file_info.version_id.is_empty() {
+            StorageError::FileNotFound
+        } else {
+            StorageError::FileVersionNotFound
+        };
+        let mut records = self.versions.lock();
+        let versions = records
+            .get_mut(&(path.volume.clone(), path.path.clone()))
+            .filter(|versions| !versions.is_empty())
+            .ok_or(missing)?;
+        let position = versions
+            .iter()
+            .position(|version| version_key(&version.version_id) == version_key(&file_info.version_id))
+            .ok_or(StorageError::FileVersionNotFound)?;
+        versions[position] = file_info;
+        Ok(())
     }
 
     async fn read_version(&self, _: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
@@ -829,8 +858,11 @@ impl StorageAPI for TestDrive {
             .collect())
     }
 
-    async fn clean_abandoned_data(&self, _ctx: &Ctx, _volume: String, _path: String) -> Result<()> {
-        panic!("unexpected operation on a test disk: clean_abandoned_data")
+    async fn clean_abandoned_data(&self, _ctx: &Ctx, volume: String, path: String) -> Result<()> {
+        // The real drive drops the data directories of the name that no xl.meta version refers to
+        // any more; what a test wrote is always referred to, so nothing is dropped.
+        self.abandoned_cleanups.lock().push((volume, path));
+        Ok(())
     }
 
     async fn write_all(&self, _: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {

@@ -90,3 +90,5 @@ pub use s3lite_types::reloc::erasure::HealthOptions;
 pub use s3lite_types::reloc::erasure::HealthResult;
 pub use s3lite_types::reloc::erasure::HealthResultESHealth;
 
+#[cfg(test)]
+mod put_transition_tests;
