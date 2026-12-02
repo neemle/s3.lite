@@ -171,3 +171,89 @@ async fn a_metacache_object_follows_the_parity_of_the_configured_storage_class()
     assert_eq!(stored.erasure.data_blocks, 3, "the configured parity leaves three data drives");
     assert_eq!(stored.erasure.parity_blocks, 1, "the storage class of the configuration decides");
 }
+
+fn block_body(data: Vec<u8>, promised: i64) -> PutObjReader {
+    let reader = hash::new_reader(
+        &Ctx::background(),
+        Box::new(hash::PlainReader(Box::new(Cursor::new(data)))),
+        hash::Options {
+            size: promised,
+            actual_size: promised,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    new_put_obj_reader(Arc::new(reader))
+}
+
+#[tokio::test]
+async fn a_metacache_block_that_sends_fewer_bytes_than_it_promised_is_refused() {
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+
+    let Err(error) = set
+        .put_metacache_object("blocks/0", &mut block_body(b"hello".to_vec(), 100), ObjectOptions::default())
+        .await
+    else {
+        panic!("a block shorter than promised must not be stored");
+    };
+    assert!(s3lite_errkit::find::<_, IncompleteBody>(&error).is_some(), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_metacache_block_with_an_impossible_size_is_refused_before_the_drives_are_touched() {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set(drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect());
+
+    let Err(error) = set
+        .put_metacache_object("blocks/0", &mut block_body(b"hello".to_vec(), -2), ObjectOptions::default())
+        .await
+    else {
+        panic!("a block with no possible size must be refused");
+    };
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument), "{error:#}");
+    let error = drives[0]
+        .read_xl(&Ctx::background(), set.sys().meta().to_string(), "blocks/0".to_string(), false)
+        .await
+        .unwrap_err();
+    assert!(s3lite_errkit::has(&error, &StorageError::FileNotFound), "nothing was written: {error:#}");
+}
+
+#[tokio::test]
+async fn a_metacache_block_as_large_as_an_erasure_block_is_written_through_the_shard_buffer_pool() {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set(drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect());
+    let data = vec![7u8; s3lite_types::reloc::misc::BLOCK_SIZE_V2 as usize];
+
+    set.put_metacache_object("blocks/0", &mut block_body(data.clone(), data.len() as i64), ObjectOptions::default())
+        .await
+        .unwrap();
+
+    let stored = drives[0]
+        .read_version(
+            &Ctx::background(),
+            VersionLoc {
+                path: StoragePath::new(set.sys().meta(), "blocks/0"),
+                ..Default::default()
+            },
+            ReadOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stored.size, data.len() as i64, "the whole block is stored");
+}
+
+#[tokio::test]
+async fn a_metacache_block_read_as_a_version_reports_the_null_version() {
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+
+    let written = set
+        .put_metacache_object("blocks/0", &mut hello_body(), ObjectOptions { versioned: true, ..Default::default() })
+        .await
+        .unwrap();
+    assert_eq!(written.version_id, NULL_VERSION_ID, "a versioned read of a block without a version id");
+    assert_eq!(written.name, "blocks/0");
+}

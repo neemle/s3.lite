@@ -417,3 +417,75 @@ async fn a_listing_read_refuses_metadata_that_names_another_number_of_drives() {
         "the object names a four-drive layout, this set has five slots: {error:#}"
     );
 }
+
+#[tokio::test]
+async fn a_read_that_found_an_offline_drive_does_not_queue_the_object_for_repair() {
+    use std::{sync::Mutex, time::Duration};
+
+    let info = object_info();
+    let offline = Arc::new(drive::MetadataDrive::new(Err(StorageError::DiskNotFound)));
+    let set = erasure_set(vec![
+        Some(drive_with(info.clone(), 0)),
+        Some(drive_with(info.clone(), 1)),
+        Some(drive_with(info.clone(), 2)),
+        Some(offline as Arc<dyn StorageAPI>),
+    ]);
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let send = Mutex::new(Some(send));
+    set.deps
+        .heal
+        .mrf_partial_op_hook
+        .store(Some(Arc::new(Box::new(move |repair| {
+            let _ = send.lock().unwrap().take().unwrap().send(repair);
+        }))));
+    let options = ObjectOptions {
+        versioned: true,
+        version_id: info.version_id.clone(),
+        ..Default::default()
+    };
+
+    let read = tokio::time::timeout(
+        Duration::from_secs(3),
+        set.get_object_info("reports", "report.csv", options),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(read.version_id, info.version_id);
+    let queued = tokio::time::timeout(Duration::from_millis(300), receive).await;
+    assert!(queued.is_err(), "a drive that is not there may not queue the object for repair");
+}
+
+#[tokio::test]
+async fn a_fast_lookup_of_an_absent_object_concludes_from_the_missing_file_answers() {
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+    let options = ObjectOptions {
+        fast_get_obj_info: true,
+        ..Default::default()
+    };
+
+    let error = set.get_object_info("reports", "report.csv", options).await.unwrap_err();
+    assert!(is_err_object_not_found(&error), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_metadata_read_refused_by_most_drives_fails_the_quorum_of_the_lookup() {
+    let info = object_info();
+    let faulty: Vec<_> = (0..3)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FaultyDisk))))
+        .collect();
+    let set = erasure_set(vec![
+        Some(drive_with(info.clone(), 0)),
+        Some(faulty[0].clone() as Arc<dyn StorageAPI>),
+        Some(faulty[1].clone() as Arc<dyn StorageAPI>),
+        Some(faulty[2].clone() as Arc<dyn StorageAPI>),
+    ]);
+    let options = ObjectOptions {
+        versioned: true,
+        version_id: info.version_id.clone(),
+        ..Default::default()
+    };
+
+    let error = set.get_object_info("reports", "report.csv", options).await.unwrap_err();
+    assert!(is_err_read_quorum(&error), "{error:#}");
+}

@@ -221,3 +221,25 @@ async fn a_metadata_copy_writes_a_new_reference_without_changing_the_old_version
     assert_eq!(latest.version_id, target);
     assert_eq!(latest.content_type, "application/csv");
 }
+
+#[tokio::test]
+async fn a_configured_storage_class_parity_lowers_the_drives_a_metadata_read_waits_for() {
+    let set = erasure_set_with_storage_class((0..4).map(|_| missing_version()).collect(), 1);
+
+    let error = set
+        .get_object_info("reports", "report.csv", ObjectOptions::default())
+        .await
+        .unwrap_err();
+    assert!(is_err_object_not_found(&error), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_configured_parity_as_large_as_the_set_keeps_the_split_of_the_set() {
+    let set = erasure_set_with_storage_class((0..4).map(|_| missing_version()).collect(), 4);
+
+    let error = set
+        .get_object_info("reports", "report.csv", ObjectOptions::default())
+        .await
+        .unwrap_err();
+    assert!(is_err_object_not_found(&error), "{error:#}");
+}
