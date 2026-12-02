@@ -346,3 +346,55 @@ async fn a_resync_of_a_bucket_that_was_never_registered_does_not_run() {
     assert!(objects.uploads.lock().unwrap().is_empty(), "a resync that was not registered for the bucket copies nothing and writes nothing");
     assert!(resyncer.cancel_resyncs.lock().is_empty(), "a resync that was not registered leaves no cancel handle behind");
 }
+
+/// The start of a resync that the node has not tracked yet: what it reads from the drive of the
+/// bucket first, what it records before any version is copied, and what it refuses when the drive
+/// cannot be read.
+use crate::bucket_replication::resync_replication::read_resync_meta;
+
+#[tokio::test]
+async fn a_resync_of_a_bucket_the_node_does_not_track_yet_is_read_from_the_drive_and_starts_pending() {
+    let (app, resyncer) = resyncer();
+    with_bucket_configs(app, BucketConfigs::with_replication(BUCKET, config_for(ARN, replication::ENABLED)));
+    with_resync_metrics(app);
+    let objects = Arc::new(SourceObjects::default());
+    let object_api = objects.clone() as Arc<dyn ObjectLayer>;
+    // The drive of the bucket already holds the resync of another target, as a node that was
+    // resyncing before it stopped would have left it.
+    let mut on_disk = new_bucket_resync_status(BUCKET);
+    on_disk.targets_map.insert(OTHER_ARN.into(), TargetReplicationResyncStatus { resync_id: "reset-0".into(), resync_before_date: stamp(), resync_status: RESYNC_COMPLETED, bucket: BUCKET.into(), ..Default::default() });
+    save_resync_status(&Ctx::background(), BUCKET, &on_disk, object_api.clone()).await.expect("the status of the resync that ended reached the drive");
+    let file = resync_file(BUCKET);
+    let written = objects.body_of(&file).expect("the status of a resync reached the drive");
+    objects.store(ObjectInfo { name: file.clone(), ..Default::default() }, &written);
+
+    let written_before = writes_of(&objects, BUCKET);
+    resyncer.clone().start(&Ctx::background(), object_api, opts(RESET)).await.expect("the resync of a target the config of the bucket names starts");
+
+    let state = state_of(&resyncer, BUCKET, ARN);
+    assert_eq!(state.resync_status, RESYNC_PENDING, "a resync that starts waits for its run instead of claiming to have begun");
+    assert_eq!((state.resync_id.as_str(), state.bucket.as_str()), (RESET, BUCKET));
+    assert_eq!(state.resync_before_date, stamp(), "the resync copies what was written before the date the caller gave");
+    assert!(state.start_time > Timestamp::default(), "the start of a resync is stamped");
+    assert_eq!(state_of(&resyncer, BUCKET, OTHER_ARN).resync_status, RESYNC_COMPLETED, "the resync of the other target of the bucket, read from the drive, is kept and not started again");
+    assert_eq!(writes_of(&objects, BUCKET), written_before + 1, "the status of the new resync is on the drive before its run begins");
+
+    let mut saved = new_bucket_resync_status(BUCKET);
+    read_resync_meta(&mut saved, &objects.body_of(&file).expect("the status of the started resync reached the drive")).expect("the resync file of the bucket reads back");
+    assert_eq!(saved.targets_map[ARN].resync_status, RESYNC_PENDING, "a node coming up would find this resync waiting, not finished");
+    assert_eq!(saved.targets_map[OTHER_ARN].resync_status, RESYNC_COMPLETED, "the resync that had finished is still recorded as finished");
+}
+
+#[tokio::test]
+async fn a_resync_is_refused_when_the_resync_file_of_the_bucket_cannot_be_read() {
+    let (app, resyncer) = resyncer();
+    with_bucket_configs(app, BucketConfigs::with_replication(BUCKET, config_for(ARN, replication::ENABLED)));
+    with_resync_metrics(app);
+    let objects = Arc::new(SourceObjects::default());
+    objects.unreadable.lock().unwrap().insert(resync_file(BUCKET));
+
+    let error = resyncer.clone().start(&Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, opts(RESET)).await.expect_err("a node that cannot read the resync status of a bucket cannot start a resync in it");
+    assert!(error.to_string().contains("cannot be read"), "the caller learns why: {error}");
+    assert!(!resyncer.status_map.lock().contains_key(BUCKET), "a refused start tracks nothing for the bucket");
+    assert_eq!(writes_of(&objects, BUCKET), 0, "a refused start writes no resync file");
+}
