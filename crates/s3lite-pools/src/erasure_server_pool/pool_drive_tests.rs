@@ -182,7 +182,10 @@ impl TestDrive {
         let mut records = self.versions.lock();
         // A delete marker is a new version of the name: as the real drive adds the marker to
         // xl.meta beside the versions it holds, the record is appended and the older ones stay.
-        if force_del_marker || file_info.deleted {
+        // force_del_marker only lets the real drive create the xl.meta of a name it holds none
+        // of (s3lite-xl-storage/src/cmd/xl_storage/xl_storage_write_read.rs:48); a request that
+        // carries no marker removes the version it names, with the flag or without it.
+        if file_info.deleted {
             let versions = records.entry((volume.to_string(), path.to_string())).or_default();
             versions.retain(|version| version_key(&version.version_id) != version_key(&file_info.version_id));
             versions.push(file_info);
