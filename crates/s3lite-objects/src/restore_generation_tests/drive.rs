@@ -34,6 +34,7 @@ pub(crate) struct MetadataDrive {
     directories: Mutex<Option<HashSet<String>>>,
     cleanup_calls: Mutex<Vec<(String, String)>>,
     renamed: Mutex<Vec<FileInfo>>,
+    list_entries: Mutex<Option<Vec<String>>>,
 }
 
 impl MetadataDrive {
@@ -65,6 +66,7 @@ impl MetadataDrive {
             directories: Mutex::new(None),
             cleanup_calls: Mutex::new(Vec::new()),
             renamed: Mutex::new(Vec::new()),
+            list_entries: Mutex::new(None),
         }
     }
 
@@ -93,6 +95,11 @@ impl MetadataDrive {
 
     pub(super) fn scanned(&self) -> Vec<(String, u32, bool)> {
         self.scanned.lock().unwrap().clone()
+    }
+
+    /// Every directory listing of this drive answers with exactly these entries.
+    pub(crate) fn list_returns(&self, entries: &[&str]) {
+        *self.list_entries.lock().unwrap() = Some(entries.iter().map(|name| (*name).to_string()).collect());
     }
 
     pub(super) fn set_directories(&self, names: &[&str]) {
@@ -383,6 +390,9 @@ impl StorageAPI for MetadataDrive {
         Ok(RenameDataResp::default())
     }
     async fn list_dir(&self, _: &Ctx, _: String, path: StoragePath, _: isize) -> Result<Vec<String>> {
+        if let Some(entries) = self.list_entries.lock().unwrap().as_ref() {
+            return Ok(entries.clone());
+        }
         let name = format!("{}/{}", path.volume, path.path.trim_end_matches('/'));
         let directories = self.directories.lock().unwrap();
         let directories = directories.as_ref().expect("unexpected directory listing");

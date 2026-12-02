@@ -17,6 +17,10 @@ mod dangling_evidence;
 mod heal_staging_tests;
 #[cfg(test)]
 mod object_dangling_tests;
+#[cfg(test)]
+mod dangling_evidence_tests;
+#[cfg(test)]
+mod entry_heal_tests;
 
 pub use constants::{HEALING_METRIC_CHECK_ABANDONED_PARTS, HEALING_METRIC_OBJECT};
 pub use object_dangling::{

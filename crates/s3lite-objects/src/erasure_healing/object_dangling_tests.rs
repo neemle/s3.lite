@@ -4,6 +4,10 @@ use super::object_dangling::*;
 use crate::admin_types;
 use crate::*;
 use anyhow::Error;
+use crate::internal::bucket::lifecycle;
+use crate::prelude::Arc;
+use crate::restore_generation_tests::drive::MetadataDrive;
+use s3lite_ctx::Ctx;
 
 fn answer(kind: StorageError) -> Option<Error> {
     Some(kind.into())
@@ -91,4 +95,40 @@ fn an_answer_of_a_drive_is_compared_by_identity_not_by_message() {
     assert!(error_equals(&answer(StorageError::FileNotFound), &StorageError::FileNotFound));
     assert!(!error_equals(&answer(StorageError::FileNotFound), &StorageError::VolumeNotFound));
     assert!(!error_equals(&None, &StorageError::FileNotFound));
+}
+
+#[test]
+fn a_delete_marker_has_no_parts_to_heal_on_a_drive() {
+    let mut marker = new_file_info("report.csv", 2, 2);
+    marker.erasure.index = 1;
+    marker.deleted = true;
+
+    let (heal_meta, heal_data, reason) = should_heal_object_on_disk(None, &[CHECK_PART_FILE_NOT_FOUND], &marker, &marker);
+    assert!(
+        !heal_meta && !heal_data && reason.is_none(),
+        "a delete marker writes no part.N files: {reason:?}"
+    );
+}
+
+#[test]
+fn the_parts_of_a_version_that_moved_to_a_tier_are_not_checked_on_the_drive() {
+    let mut tiered = new_file_info("report.csv", 2, 2);
+    tiered.erasure.index = 1;
+    tiered.transition_status = lifecycle::TRANSITION_COMPLETE.into();
+
+    let (heal_meta, heal_data, reason) = should_heal_object_on_disk(None, &[CHECK_PART_FILE_NOT_FOUND], &tiered, &tiered);
+    assert!(
+        !heal_meta && !heal_data && reason.is_none(),
+        "the contents are on the tier, so their absence here is not damage: {reason:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_drive_that_still_holds_entries_in_the_directory_refuses_to_call_it_absent() {
+    let drive = Arc::new(MetadataDrive::new(Err(StorageError::FileNotFound)));
+    drive.list_returns(&["report.csv"]);
+
+    let answers = stat_all_dirs(&Ctx::background(), &[Some(drive.clone())], "reports", "report.csv").await;
+    let reason = answers[0].as_ref().expect("the drive answered for its directory");
+    assert!(s3lite_errkit::has(reason, &StorageError::VolumeNotEmpty), "{reason:#}");
 }
