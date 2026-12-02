@@ -2,6 +2,10 @@ use crate::{admin_types, time_is_zero};
 use std::collections::HashMap;
 use s3lite_time::Timestamp;
 
+#[cfg(test)]
+#[path = "latest_peer_state_tests.rs"]
+mod tests;
+
 /// The state of the peer whose state was updated last.
 #[derive(Default)]
 pub(super) struct LatestPeerState {
@@ -23,6 +27,6 @@ pub(super) fn pick(peer_states: &HashMap<String, admin_types::SRStateInfo>) -> S
 
 /// Whether the ILM expiry flags of the peers of `peer_state` are those of the latest state.
     pub(super) fn has_same_ilm_expiry_flags(&self, peer_state: &admin_types::SRStateInfo) -> bool {
-        self.peers.iter().all(|(deployment_id, peer)| peer_state.peers.get(deployment_id).is_some_and(|known| known.replicate_ilm_expiry) == peer.replicate_ilm_expiry)
+        self.peers.iter().all(|(deployment_id, peer)| peer_state.peers.get(deployment_id).is_some_and(|known| known.replicate_ilm_expiry == peer.replicate_ilm_expiry))
     }
 }
