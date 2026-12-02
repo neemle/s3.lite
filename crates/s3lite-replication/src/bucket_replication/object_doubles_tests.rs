@@ -393,13 +393,24 @@ impl ObjectLayer for SourceObjects {
         _ctx: &Ctx,
         bucket: &str,
         object: &str,
-        _options: ObjectOptions,
+        mut options: ObjectOptions,
     ) -> Result<ObjectInfo> {
         self.metadata_writes.lock().unwrap().push((bucket.into(), object.into()));
         if self.refused_metadata.lock().unwrap().contains(object) {
             return Err(anyhow::anyhow!("the source status cannot be written"));
         }
-        self.info_of(object)
+        let mut info = self.info_of(object)?;
+        // The stored metadata goes through the callback of the caller and what it returns is what
+        // is written, exactly as ErasureObjects::update_metadata_locked does.
+        if let Some(eval) = options.eval_metadata_fn.take() {
+            let (updated, _, error) = eval(info, None).await;
+            if let Some(error) = error {
+                return Err(error);
+            }
+            info = updated;
+            self.objects.lock().unwrap().insert(object.to_string(), info.clone());
+        }
+        Ok(info)
     }
 
     async fn decom_tiered_object(
