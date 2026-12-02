@@ -135,6 +135,18 @@ async fn a_queued_creation_is_stale_when_the_version_at_the_source_is_no_longer_
     assert_eq!(state, CREATION_STALE, "a plain version is not a marker: creating one at the replica would invent it there");
 }
 
+/// The object the queued marker belonged to is gone from the source altogether, which is a different
+/// answer of the object layer than a single missing version: the creation is stale either way.
+#[tokio::test]
+async fn a_queued_creation_is_stale_when_the_object_of_the_marker_is_gone_from_the_source() {
+    let objects = Arc::new(SourceObjects::default());
+    let app = creation_node(&objects);
+    objects.objects.lock().unwrap().remove("november.csv");
+
+    let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
+    assert_eq!(state, CREATION_STALE, "nothing here holds the object any more, so the replica is not given a marker for it");
+}
+
 #[tokio::test]
 async fn a_marker_the_source_is_already_purging_is_not_created_at_a_replica_again() {
     let objects = Arc::new(SourceObjects::default());

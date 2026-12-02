@@ -230,6 +230,23 @@ async fn a_heal_run_lists_the_bucket_without_marking_a_resync_started() {
     assert!(run.wire.take_requests().is_empty(), "a version no target asks for is never sent to the replica");
 }
 
+/// The run of a heal resumes where the run it replaces stopped: the versions the listing hands out
+/// before the version that run stopped at are not attempted again, only that version is.
+#[tokio::test]
+async fn a_heal_run_resumes_at_the_version_its_previous_run_stopped_at() {
+    let run = node(BucketConfigs::with_replication(BUCKET, config_to(&[ARN])), Some(target(RESET, after())), vec![]);
+    run.objects.walk_over(BUCKET, vec![version(FIRST, ""), version(SECOND, "")]);
+    run.track(ARN, RESYNC_FAILED, SECOND);
+
+    run.run(true, Ctx::background()).await;
+
+    assert_eq!(run.walks(), vec![format!("{BUCKET}|")], "a heal lists the whole bucket");
+    assert_eq!(run.state(ARN).object, SECOND, "the version the previous run stopped at is the one that is attempted again");
+    assert_eq!((run.state(ARN).failed_count, run.state(ARN).replicated_count), (1, 0), "the version before the checkpoint of the run is never attempted, counted or copied");
+    assert!(run.wire.take_requests().is_empty(), "a version this node cannot read is never sent to the replica");
+    assert_eq!(run.state(ARN).resync_status, RESYNC_COMPLETED, "the listing was gone through to the end");
+}
+
 #[tokio::test]
 async fn a_listing_that_cannot_read_the_bucket_ends_the_resync_as_failed() {
     let run = node(BucketConfigs::with_replication(BUCKET, config_to(&[ARN])), Some(target(RESET, after())), vec![]);

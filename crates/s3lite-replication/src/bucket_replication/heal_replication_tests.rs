@@ -402,6 +402,50 @@ async fn a_delete_marker_that_came_from_the_target_is_not_deleted_back_to_it() {
 }
 
 #[tokio::test]
+async fn a_delete_marker_still_waiting_for_the_target_is_sent_to_it_again() {
+    let node = heal(rule(replication::ENABLED, ""));
+    let info = enqueue_replication_heal_in(node.app, &Ctx::background(), marker("PENDING", &format!("{ARN}=PENDING;")), held(replication::ENABLED, ""), 1).await;
+    assert_eq!(info.replication_status, *replication::PENDING, "the heal reports the marker exactly as the source holds it");
+    let task = node.taken_delete().await.expect("a marker the target has not taken yet is offered to it again");
+    assert_eq!((task.event_type.as_str(), task.retry_count), (REPLICATE_HEAL_DELETE, 1), "the retry of the heal is carried by the delete");
+    assert_eq!(task.deleted_object.delete_marker_version_id, VERSION, "the target is told which marker is still missing there");
+    node.nothing_is_queued().await;
+}
+
+/// A marker the target itself wrote is not a delete the target is waiting for, even while the target
+/// resyncs everything written before its reset date: the reset asks for versions, not for the removal
+/// of a marker the target made.
+#[tokio::test]
+async fn a_marker_the_target_wrote_is_not_deleted_back_to_it_during_a_reset() {
+    let node = heal(rule(replication::ENABLED, ""));
+    let info = enqueue_replication_heal_in(node.app, &Ctx::background(), marker("REPLICA", &format!("{ARN}=REPLICA;")), resynced(replication::ENABLED, "", after()), 0).await;
+    assert_eq!(info.replication_status, *replication::REPLICA, "the marker keeps the trace of the target that wrote it");
+    assert!(info.existing_obj_resync.must_resync_target(ARN), "the reset of the target does ask for the versions written before its date");
+    node.nothing_is_queued().await;
+}
+
+#[tokio::test]
+async fn a_version_still_waiting_for_the_target_is_healed_as_itself() {
+    let node = heal(rule(replication::ENABLED, ""));
+    let info = enqueue_replication_heal_in(node.app, &Ctx::background(), version("PENDING", &format!("{ARN}=PENDING;")), held(replication::ENABLED, ""), 0).await;
+    assert_eq!(info.replication_status, *replication::PENDING, "the version is reported as pending, as the source holds it");
+    let task = node.taken_object().await.expect("a version the target has not taken yet is healed");
+    assert_eq!(task.event_type, REPLICATE_HEAL, "a version that never reached the target is healed, not re-copied as an existing object");
+    assert_eq!(task.op_type, replication::HEAL_REPLICATION_TYPE, "no target asked for it as an existing object");
+    node.nothing_is_queued().await;
+}
+
+/// A version with no modification time is not a version a heal can decide anything about: it is left
+/// alone before its metadata is even read.
+#[tokio::test]
+async fn a_version_without_a_modification_time_is_never_healed() {
+    let node = heal(rule(replication::ENABLED, ""));
+    let info = enqueue_replication_heal_in(node.app, &Ctx::background(), ObjectInfo { mod_time: Timestamp::default(), ..version("FAILED", &format!("{ARN}=FAILED;")) }, held(replication::ENABLED, ""), 0).await;
+    assert!(info.name.is_empty() && info.bucket.is_empty(), "an undated version is never made into a replication info");
+    node.nothing_is_queued().await;
+}
+
+#[tokio::test]
 async fn the_wrapper_of_a_resync_queues_nothing_without_a_resync_decision() {
     let node = heal(rule(replication::ENABLED, ""));
     queue_replicate_deletes_wrapper(&node.app.repl, delete_task(), ResyncDecision::default());
