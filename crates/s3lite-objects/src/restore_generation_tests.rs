@@ -59,6 +59,16 @@ pub(super) fn erasure_set_with_version(info: &FileInfo) -> ErasureObjects {
     erasure_set(disks)
 }
 
+pub(crate) fn erasure_set_with_storage_class(disks: Vec<Option<Arc<dyn StorageAPI>>>, parity: i32) -> ErasureObjects {
+    let set = erasure_set(disks);
+    let mut deps = (*set.deps).clone();
+    let mut configured = crate::internal::config::storageclass::Config::default();
+    configured.update(crate::internal::config::storageclass::Config::default());
+    configured.standard.parity = parity;
+    deps.storage_class = s3lite_ports::hubs::runtime::ConfigView::fixed(configured);
+    ErasureObjects { deps: Arc::new(deps), ..set }
+}
+
 fn address(info: &FileInfo) -> VersionRef<'_> {
     VersionRef {
         bucket: "reports",

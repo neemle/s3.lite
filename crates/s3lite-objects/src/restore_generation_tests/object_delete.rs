@@ -602,3 +602,19 @@ async fn a_purge_of_a_versionless_object_is_proved_by_drives_answering_a_missing
     assert!(all_absent, "every drive says the object is not there");
     assert!(error.is_none(), "{error:?}");
 }
+
+#[tokio::test]
+async fn a_delete_that_keeps_the_audit_log_quiet_still_removes_the_object() {
+    let mut info = object_info();
+    info.version_id.clear();
+    let set = erasure_set_with_version(&info);
+
+    set.delete_object("reports", "report.csv", ObjectOptions { no_audit_log: true, ..Default::default() })
+        .await
+        .unwrap();
+    let error = set
+        .get_object_info("reports", "report.csv", ObjectOptions::default())
+        .await
+        .unwrap_err();
+    assert!(is_err_object_not_found(&error), "{error:#}");
+}

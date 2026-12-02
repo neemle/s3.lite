@@ -242,3 +242,76 @@ async fn decommissioning_a_transitioned_version_keeps_its_tier_reference_and_use
     positions.sort_unstable();
     assert_eq!(positions, [1, 2, 3, 4, 5, 6]);
 }
+
+#[tokio::test]
+async fn decommissioning_into_a_set_with_as_many_parity_as_data_drives_asks_for_one_copy_more() {
+    let info = object_info();
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set(drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect());
+    let version = address(&info);
+    let move_options = ObjectOptions { data_movement: true, ..Default::default() };
+
+    // Two data and two parity drives: the set asks for one copy more than the data
+    // drives, so two refusals leave it short.
+    drives[0].fail_next_write();
+    drives[1].fail_next_write();
+    let error = set
+        .decom_tiered_object(version.bucket, version.object, info.clone(), move_options.clone())
+        .await
+        .unwrap_err();
+    assert!(is_err_write_quorum(&error), "{error:#}");
+
+    // One refusal still leaves the three copies the set requires.
+    drives[0].fail_next_write();
+    set.decom_tiered_object(version.bucket, version.object, info.clone(), move_options)
+        .await
+        .unwrap();
+    let stored = drives[3]
+        .read_version(
+            &Ctx::background(),
+            VersionLoc {
+                path: StoragePath::new(version.bucket, version.object),
+                version_id: version.version_id.into(),
+                ..Default::default()
+            },
+            ReadOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stored.erasure.data_blocks, 2);
+    assert_eq!(stored.erasure.parity_blocks, 2);
+}
+
+#[tokio::test]
+async fn an_update_that_carries_no_metadata_writes_nothing_to_the_drives() {
+    let mut stored = object_info();
+    stored.metadata.insert("content-type".into(), "text/csv".into());
+    let disk = drive_with(stored.clone(), 0);
+    let set = erasure_set(vec![Some(disk.clone() as Arc<dyn StorageAPI>), None, None, None]);
+    let version = address(&stored);
+
+    set.update_object_meta(
+        version.bucket,
+        version.object,
+        &FileInfo { name: stored.name.clone(), ..Default::default() },
+        &set.get_disks(),
+    )
+    .await
+    .unwrap();
+
+    let kept = disk
+        .read_version(
+            &Ctx::background(),
+            VersionLoc {
+                path: StoragePath::new(version.bucket, version.object),
+                version_id: version.version_id.into(),
+                ..Default::default()
+            },
+            ReadOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kept.metadata, stored.metadata, "an update with no metadata leaves the version as it was");
+}

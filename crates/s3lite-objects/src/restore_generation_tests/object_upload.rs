@@ -145,3 +145,29 @@ async fn a_put_precondition_failure_leaves_the_committed_version_unchanged() {
     assert_eq!(latest.e_tag, "original");
     assert_eq!(latest.mod_time, info.mod_time);
 }
+
+#[tokio::test]
+async fn a_metacache_object_follows_the_parity_of_the_configured_storage_class() {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set_with_storage_class(drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect(), 1);
+
+    set.put_metacache_object("blocks/0", &mut hello_body(), ObjectOptions::default())
+        .await
+        .unwrap();
+
+    let stored = drives[0]
+        .read_version(
+            &Ctx::background(),
+            VersionLoc {
+                path: StoragePath::new(set.sys().meta(), "blocks/0"),
+                ..Default::default()
+            },
+            ReadOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stored.erasure.data_blocks, 3, "the configured parity leaves three data drives");
+    assert_eq!(stored.erasure.parity_blocks, 1, "the storage class of the configuration decides");
+}
