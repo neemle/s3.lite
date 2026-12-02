@@ -1,5 +1,6 @@
 use super::*;
 use s3lite_ports::ports::object::{CopySpec, ObjectRef};
+use crate::restore_generation_tests::object_upload::hello_body;
 use tokio::io::AsyncReadExt;
 
 #[tokio::test]
@@ -488,4 +489,37 @@ async fn a_metadata_read_refused_by_most_drives_fails_the_quorum_of_the_lookup()
 
     let error = set.get_object_info("reports", "report.csv", options).await.unwrap_err();
     assert!(is_err_read_quorum(&error), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_get_decodes_around_a_drive_that_lost_its_metadata_copy() {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set(
+        drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect(),
+    );
+    let committed = set
+        .put_object(
+            "reports",
+            "report.csv",
+            &mut hello_body(),
+            ObjectOptions { versioned: true, ..Default::default() },
+        )
+        .await
+        .unwrap();
+    drives[1].lose_object("reports", "report.csv");
+
+    let mut stream = set
+        .get_object_n_info(
+            ObjectRef::new("reports", "report.csv"),
+            None,
+            &::http::HeaderMap::new(),
+            ObjectOptions { versioned: true, version_id: committed.version_id, ..Default::default() },
+        )
+        .await
+        .unwrap();
+    let mut body = Vec::new();
+    stream.reader.read_to_end(&mut body).await.unwrap();
+    assert_eq!(body, b"hello", "the parity of the three remaining copies rebuilds the body");
 }

@@ -257,3 +257,36 @@ async fn a_metacache_block_read_as_a_version_reports_the_null_version() {
     assert_eq!(written.version_id, NULL_VERSION_ID, "a versioned read of a block without a version id");
     assert_eq!(written.name, "blocks/0");
 }
+
+#[tokio::test]
+async fn a_metacache_block_leaves_the_slot_of_an_absent_drive_without_a_shard() {
+    let drives: Vec<_> = (0..3)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set(vec![
+        Some(drives[0].clone() as Arc<dyn StorageAPI>),
+        None,
+        Some(drives[1].clone() as Arc<dyn StorageAPI>),
+        Some(drives[2].clone() as Arc<dyn StorageAPI>),
+    ]);
+
+    set.put_metacache_object("blocks/0", &mut hello_body(), ObjectOptions::default())
+        .await
+        .unwrap();
+
+    for drive in &drives {
+        let stored = drive
+            .read_version(
+                &Ctx::background(),
+                VersionLoc {
+                    path: StoragePath::new(set.sys().meta(), "blocks/0"),
+                    ..Default::default()
+                },
+                ReadOptions::default(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(stored.erasure.parity_blocks, 2, "the block keeps the layout of the set");
+        assert_eq!(stored.size, 5, "every drive that is there holds a copy of the block");
+    }
+}
