@@ -25,6 +25,9 @@ mod pool_mrf_backlog_tests;
 #[cfg(test)]
 #[path = "resyncer_status_tests.rs"]
 mod resyncer_status_tests;
+#[cfg(test)]
+#[path = "heal_replication_tests.rs"]
+mod heal_replication_tests;
 
 mod constants;
 mod replication_replicate;

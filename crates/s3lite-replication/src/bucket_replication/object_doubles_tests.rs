@@ -36,6 +36,8 @@ pub(super) struct SourceObjects {
     pub(super) lookups: Mutex<Vec<String>>,
     /// Every body this node sent to a target: bucket, object, length.
     pub(super) uploads: Mutex<Vec<(String, String, usize)>>,
+    /// The body of every object this node wrote, by object name.
+    pub(super) written: Mutex<HashMap<String, Vec<u8>>>,
     /// Every object whose replication status this node wrote back.
     pub(super) metadata_writes: Mutex<Vec<(String, String)>>,
     /// Every delete this node performed: bucket, object, version.
@@ -59,6 +61,11 @@ impl SourceObjects {
         let name = info.name.clone();
         self.objects.lock().unwrap().insert(name.clone(), info);
         self.documents.lock().unwrap().insert(name, body.to_vec());
+    }
+
+    /// The body last written under `object`, which is how a test reads back a document this node saved.
+    pub(super) fn body_of(&self, object: &str) -> Option<Vec<u8>> {
+        self.written.lock().unwrap().get(object).cloned()
     }
 
     fn info_of(&self, object: &str) -> Result<ObjectInfo> {
@@ -216,6 +223,7 @@ impl ObjectLayer for SourceObjects {
         if self.refused_uploads.lock().unwrap().contains(object.object) {
             return Err(anyhow::anyhow!("the target refused the upload"));
         }
+        self.written.lock().unwrap().insert(object.object.into(), body.clone());
         Ok(ObjectInfo { bucket: object.bucket.into(), name: object.object.into(), size: body.len() as i64, ..Default::default() })
     }
 
