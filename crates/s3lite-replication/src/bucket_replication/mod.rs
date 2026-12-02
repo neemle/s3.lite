@@ -20,6 +20,8 @@ pub(super) mod bucket_config_doubles_tests;
 mod proxy_read_tests;
 #[cfg(test)]
 mod pool_worker_tests;
+#[cfg(test)]
+mod pool_mrf_backlog_tests;
 
 mod constants;
 mod replication_replicate;
