@@ -3,10 +3,10 @@
  "crate": "s3lite-objects",
  "gate": null,
  "lines": {
-  "covered": 5030,
+  "covered": 5032,
   "total": 5050,
-  "percent": 99.604,
-  "uncovered": 20
+  "percent": 99.6436,
+  "uncovered": 18
  },
  "functions": {
   "covered": 897,
@@ -15,16 +15,16 @@
   "uncovered": 10
  },
  "regions": {
-  "covered": 7805,
+  "covered": 7810,
   "total": 7890,
-  "percent": 98.9227,
-  "uncovered": 85
+  "percent": 98.9861,
+  "uncovered": 80
  },
  "branches": {
-  "covered": 1396,
+  "covered": 1400,
   "total": 1422,
-  "percent": 98.1716,
-  "uncovered": 26
+  "percent": 98.4529,
+  "uncovered": 22
  },
  "files": {
   "crates/s3lite-objects/src/delete_all_errors.rs": {
@@ -192,7 +192,7 @@
   "crates/s3lite-objects/src/erasure_object/erasure_objects.rs": {
    "lines": [206, 207],
    "functions": [38, 39],
-   "regions": [391, 397],
+   "regions": [392, 397],
    "branches": [58, 58]
   },
   "crates/s3lite-objects/src/erasure_object/erasure_objects_metadata.rs": {
@@ -229,7 +229,7 @@
    "lines": [197, 197],
    "functions": [47, 47],
    "regions": [294, 294],
-   "branches": [42, 44]
+   "branches": [43, 44]
   },
   "crates/s3lite-objects/src/erasure_object/metacache_write.rs": {
    "lines": [57, 59],
@@ -349,7 +349,7 @@
    "lines": [126, 126],
    "functions": [21, 21],
    "regions": [168, 168],
-   "branches": [26, 28]
+   "branches": [27, 28]
   },
   "crates/s3lite-objects/src/metacache_set/meta_cache_rpc.rs": {
    "lines": [79, 79],
@@ -358,10 +358,10 @@
    "branches": [18, 18]
   },
   "crates/s3lite-objects/src/metacache_set/metadata_part_stream.rs": {
-   "lines": [200, 203],
+   "lines": [202, 203],
    "functions": [29, 29],
-   "regions": [287, 293],
-   "branches": [61, 64]
+   "regions": [291, 293],
+   "branches": [62, 64]
   },
   "crates/s3lite-objects/src/metacache_set/quorum_common.rs": {
    "lines": [61, 61],
@@ -421,7 +421,7 @@
    "lines": [200, 200],
    "functions": [34, 34],
    "regions": [321, 325],
-   "branches": [53, 54]
+   "branches": [54, 54]
   },
   "crates/s3lite-objects/src/restore_generation_key.rs": {
    "lines": [58, 58],
@@ -433,7 +433,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 19,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
+ "tool": "",
+ "mode": "",
  "measured": "2026-12-02"
 }
