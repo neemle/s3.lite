@@ -3,6 +3,7 @@ use crate::erasure_object::delete_mode::DeleteMode;
 use crate::erasure_object::delete_target::DeleteTarget;
 use crate::erasure_object::object_deletion::ObjectDeletion;
 use crate::internal::bucket::object::lock as objectlock;
+use crate::internal::bucket::replication;
 use crate::restore_generation_tests::drive::MetadataDrive;
 use crate::internal::bucket::lifecycle;
 use crate::object_version_revision_tests::object_info;
@@ -17,6 +18,8 @@ const ALL_VERSIONS: &str =
     "<Expiration><Days>1</Days><ExpiredObjectAllVersions>true</ExpiredObjectAllVersions></Expiration>";
 const ONE_VERSION: &str = "<Expiration><Days>1</Days></Expiration>";
 const TRANSITION_ONLY: &str = "<Transition><Days>1</Days><StorageClass>COLD</StorageClass></Transition>";
+const TIER_OLD_VERSION: &str =
+    "<NoncurrentVersionTransition><NoncurrentDays>1</NoncurrentDays><StorageClass>COLD</StorageClass></NoncurrentVersionTransition>";
 const PURGED_VERSION: &str = "33333333-3333-4333-8333-333333333333";
 
 /// A drive that answers for nothing about this object.
@@ -581,4 +584,68 @@ async fn a_suspended_bucket_marks_the_null_version_of_a_stored_object_as_removed
     let info = set.delete_object("reports", "report.csv", options).await.unwrap();
     assert!(info.delete_marker, "a suspended bucket leaves a delete marker behind");
     assert_eq!(info.version_id, NULL_VERSION_ID, "the marker of a suspended bucket is the null version");
+}
+
+#[tokio::test]
+async fn a_rule_that_tiers_a_non_current_version_refuses_the_delete() {
+    let stored = object_info();
+    let set = erasure_set_with_version(&stored);
+    lifecycle_policy::install(&set, Some(rule(TIER_OLD_VERSION)));
+    let mut options = ObjectOptions::default();
+    options.expiration.expire = true;
+    options.version_id = stored.version_id.clone();
+
+    let deletion = ObjectDeletion::new(&set, "reports", "report.csv", options).await.unwrap();
+    let mut target = deletion.look_up().await.unwrap();
+    // The pools hand the expiry of an older version over with its place in the chain.
+    target.info.is_latest = false;
+    target.info.successor_mod_time = Timestamp::from_secs_nanos(1_650_000_000, 0);
+    let error = deletion.check_expiry_still_due(&target).await.unwrap_err();
+    assert!(
+        matches!(error.downcast_ref::<LifecycleError>(), Some(LifecycleError::LifecycleNotApplicable)),
+        "the rule tiers the older version, it does not expire it: {error:#}"
+    );
+    let current = set.get_object_info("reports", "report.csv", ObjectOptions::default()).await.unwrap();
+    assert_eq!(current.version_id, stored.version_id, "the refused tiering leaves the version alone");
+}
+
+#[test]
+fn a_delete_that_only_removes_the_replica_of_a_version_marks_nothing_here() {
+    let stored = object_info();
+    let set = erasure_set(Vec::new());
+    let target = DeleteTarget {
+        info: stored.to_object_info(&NoDecrypter, "reports", "report.csv", true),
+        error: None,
+        version_found: true,
+    };
+    let mut options = ObjectOptions::default();
+    options.version_id = stored.version_id.clone();
+    options.set_replica_status(replication::REPLICA.clone());
+
+    let mode = held(&set, options).delete_mode(&target);
+    assert!(!mode.mark_delete, "a version that is only a replica of another site is not marked deleted here");
+}
+
+#[tokio::test]
+async fn a_delete_without_a_marker_and_a_new_marker_leave_the_named_marker_alone() {
+    let mut locked = object_info();
+    locked.metadata.insert(objectlock::AMZ_OBJECT_LOCK_LEGAL_HOLD.into(), "ON".into());
+    let set = erasure_set_with_version(&locked);
+    let target = DeleteTarget {
+        info: locked.to_object_info(&NoDecrypter, "reports", "report.csv", true),
+        error: None,
+        version_found: true,
+    };
+
+    // A version delete carries no marker, so the check of the marker of a named version never runs.
+    let mut no_marker = ObjectOptions::default();
+    no_marker.refuse_locked_overwrite = true;
+    no_marker.version_id = locked.version_id.clone();
+    held(&set, no_marker).check_locked_overwrite(&target).await.unwrap();
+
+    // A marker with no version id names nothing: it replaces no stored version.
+    let mut new_marker = ObjectOptions::default();
+    new_marker.refuse_locked_overwrite = true;
+    new_marker.delete_marker = true;
+    held(&set, new_marker).check_locked_overwrite(&target).await.unwrap();
 }

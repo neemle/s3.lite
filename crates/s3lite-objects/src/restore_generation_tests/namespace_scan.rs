@@ -1,5 +1,7 @@
 use super::*;
 use crate::admin_types::HEAL_NORMAL_SCAN;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_time::Timestamp;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -117,4 +119,66 @@ async fn a_scanner_takes_no_further_bucket_once_the_scan_is_canceled() {
     let cache = latest.expect("the saver still publishes the totals of a canceled scan");
     assert_eq!(cache.info.next_cycle, 6);
     assert!(cache.cache.is_empty(), "the canceled scan counted no bucket");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cache_left_by_a_different_bucket_is_not_counted_for_this_bucket() {
+    let disks: Vec<_> = (0..4).map(|_| {
+        let disk = drive::MetadataDrive::new(Err(StorageError::FileNotFound)).with_probe(Ok(DiskInfo::default()));
+        Arc::new(disk)
+    }).collect();
+    let set = erasure_set(disks.iter().cloned().map(|disk| Some(disk as Arc<dyn StorageAPI>)).collect());
+    let ctx = Ctx::background();
+    for disk in &disks {
+        disk.report_usage("billing", Ok(DataUsageEntry { objects: 1, size: 1024, ..Default::default() }));
+        disk.report_usage("reports", Ok(DataUsageEntry { objects: 2, size: 4096, ..Default::default() }));
+    }
+    // The name of the bucket came back to it after the bucket was renamed away: the cache object on the
+    // drives still describes the old bucket and carries that bucket's totals.
+    let mut stale = DataUsageCache {
+        info: DataUsageCacheInfo { name: "renamed-away".into(), last_update: Timestamp::from_secs_nanos(1_650_000_000, 0), ..Default::default() },
+        cache: HashMap::new(),
+    };
+    stale.replace("renamed-away", "", DataUsageEntry { objects: 9, size: 999_999, ..Default::default() });
+    let saves = &set.deps.scanner.max_concurrent_scanner_saves;
+    stale.save(saves, &ctx.to_token(), Arc::new(set.clone()) as Arc<dyn ObjectIO>, &path_join(&["reports", DATA_USAGE_CACHE_NAME])).await.unwrap();
+
+    let total = scan(&set, &ctx, 3).await;
+    let scanned: Vec<_> = disks.iter().flat_map(|disk| disk.scanned()).collect();
+    assert_eq!(
+        scanned.iter().filter(|(name, _, _)| name == "reports").count(),
+        1,
+        "the bucket is scanned under its own name, not the one its cache carries: {scanned:?}"
+    );
+    assert_eq!(total.find("reports").unwrap().size, 4096, "the scan recounted the bucket from scratch");
+    assert!(total.find("renamed-away").is_none(), "the totals of the renamed-away bucket stay out of the set: {:?}", total.cache.keys().collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn a_scanner_that_finds_the_scan_canceled_takes_no_further_bucket() {
+    let usable = drive::MetadataDrive::new(Err(StorageError::FileNotFound)).with_probe(Ok(DiskInfo::default()));
+    usable.cancel_context_on_scan();
+    let canceled = Arc::new(usable);
+    let offline = Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound)).with_probe(Err(StorageError::DiskNotFound)));
+    let set = erasure_set(vec![
+        Some(canceled.clone() as Arc<dyn StorageAPI>),
+        Some(offline.clone() as Arc<dyn StorageAPI>),
+        Some(offline.clone() as Arc<dyn StorageAPI>),
+        Some(offline as Arc<dyn StorageAPI>),
+    ]);
+    let ctx = Ctx::background();
+    let buckets = ["billing", "invoices", "reports"].map(|name| BucketInfo { name: name.into(), ..Default::default() }).to_vec();
+    let (updates, mut receiver) = mpsc::channel(1);
+
+    set.ns_scanner(&ctx, buckets, updates, ScanCycle { want_cycle: 7, heal_scan_mode: HEAL_NORMAL_SCAN }).await.unwrap();
+
+    assert!(ctx.err().is_some(), "the one usable drive canceled the scan of the set");
+    assert_eq!(canceled.scanned().len(), 1, "the scanner that canceled leaves the queue instead of taking the next bucket");
+    let mut latest = None;
+    while let Some(next) = receiver.recv().await {
+        latest = Some(next);
+    }
+    let cache = latest.expect("the saver still publishes the totals of a canceled scan");
+    assert_eq!(cache.info.next_cycle, 7);
+    assert!(cache.cache.is_empty(), "the buckets left in the queue were never scanned: {:?}", cache.cache.keys().collect::<Vec<_>>());
 }
