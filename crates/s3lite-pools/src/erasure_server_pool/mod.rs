@@ -16,6 +16,13 @@ macro_rules! method_value {
 
 #[cfg(test)]
 mod small_pure_tests;
+#[cfg(test)] pub(crate) mod pool_fixture_tests;
+#[cfg(test)]
+mod pool_rules_tests;
+#[cfg(test)]
+mod walk_rules_tests;
+#[cfg(test)]
+mod health_report_tests;
 mod erasure_server_pools;
 mod erasure_server_pools_get_pool;
 mod erasure_server_pools_pool_info;
