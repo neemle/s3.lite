@@ -1,7 +1,9 @@
 use super::{WalkDirOptions, xl_storage_walk_dir};
+use super::directory_listing::DirectoryListing;
 use crate::cmd::{ListPathOptions, StorageAPI, StorageError, XL_STORAGE_FORMAT_FILE, XlMetaV2};
 use crate::object_version_revision_tests::object_info;
 use crate::restore_generation_tests::erasure_set;
+use crate::metacache_walk::WalkDirState;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
@@ -10,6 +12,7 @@ use s3lite_types::cmd::new_endpoint;
 use s3lite_xl_storage::cmd::{OsMetrics, XlStorage, new_xl_storage, new_xl_storage_disk_id_check};
 use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
 use std::io::Cursor;
+use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::io::AsyncReadExt;
@@ -711,4 +714,70 @@ async fn a_walk_of_the_system_volume_is_never_access_checked() {
     let entries = listing(&drive, options).await;
 
     assert!(entries.iter().all(|entry| !entry.name.is_empty()), "the system volume is walked without a stat of its own");
+}
+
+// The state of a walk over a drive, without running the walk itself.
+fn walk_state<'a>(drive: &'a XlStorage, ctx: &'a Ctx, options: &'a WalkDirOptions) -> (WalkDirState<'a>, tokio::sync::mpsc::Sender<MetaCacheEntry>) {
+    let (out, _kept) = tokio::sync::mpsc::channel(1);
+    let volume_dir = drive.get_vol_dir(&options.bucket).unwrap();
+    (WalkDirState::new(drive, ctx, options, out.clone(), volume_dir), out)
+}
+
+#[tokio::test]
+async fn a_forward_marker_names_the_next_name_of_the_directory_it_points_into() {
+    let (_directory, drive) = LocalDirectory::drive();
+    let ctx = Ctx::background();
+    let options = WalkDirOptions { bucket: BUCKET.into(), forward_to: "year/2025/report.csv".into(), ..Default::default() };
+    let (walker, _out) = walk_state(&drive, &ctx, &options);
+
+    assert_eq!(walker.forward_component("year/"), "2025", "the next name inside the directory");
+    assert_eq!(walker.forward_component("year/2025/"), "report.csv");
+    // A marker that points below the directory rather than inside it keeps the slash that follows.
+    assert_eq!(walker.forward_component("year"), "/2025/report.csv");
+    assert_eq!(walker.forward_component("archive/"), String::new(), "the marker is in another directory");
+}
+
+#[tokio::test]
+async fn a_listing_failure_that_is_not_a_missing_folder_only_leaves_a_log() {
+    let (_directory, drive) = LocalDirectory::drive();
+    let ctx = Ctx::background();
+    let options = WalkDirOptions { bucket: BUCKET.into(), base_dir: "year/".into(), report_not_found: true, ..Default::default() };
+    let (walker, _out) = walk_state(&drive, &ctx, &options);
+
+    let broken = anyhow::Error::new(StorageError::FaultyDisk);
+    assert!(walker.listing_failure(&broken, "year/").is_ok(), "a faulty drive is not a missing folder");
+
+    let missing = anyhow::Error::new(StorageError::FileNotFound);
+    let reported = walker.listing_failure(&missing, "year/").unwrap_err();
+    assert!(s3lite_errkit::has(&reported, &StorageError::FileNotFound), "the caller asked about a missing base");
+
+    assert!(walker.listing_failure(&missing, "year/2024/").is_ok(), "only the base directory of the listing is reported");
+    assert!(walker.listing_failure(&anyhow::Error::new(StorageError::VolumeNotFound), "year/").is_ok());
+}
+
+#[tokio::test]
+async fn an_empty_directory_ends_the_walk_of_that_directory() {
+    let (directory, drive) = LocalDirectory::drive();
+    std::fs::create_dir(directory.0.join(BUCKET).join("empty")).unwrap();
+    let ctx = Ctx::background();
+    let options = WalkDirOptions { bucket: BUCKET.into(), base_dir: "empty/".into(), ..Default::default() };
+    let (mut walker, _out) = walk_state(&drive, &ctx, &options);
+
+    let listed = walker.list_entries("empty/").await;
+
+    assert!(matches!(listed, ControlFlow::Break(Ok(()))), "an empty folder has no name to classify");
+}
+
+#[tokio::test]
+async fn a_canceled_request_stops_classifying_the_listed_names() {
+    let (_directory, drive) = LocalDirectory::drive();
+    let ctx = Ctx::background();
+    let options = WalkDirOptions { bucket: BUCKET.into(), ..Default::default() };
+    let (mut walker, _out) = walk_state(&drive, &ctx, &options);
+    ctx.cancel();
+    let mut listing = DirectoryListing::new("", String::new());
+
+    let done = walker.classify_entry(&mut listing, "report.csv".to_string()).await;
+
+    assert!(matches!(done, ControlFlow::Break(Err(_))), "the walk ends with the reason the request is done");
 }
