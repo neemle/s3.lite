@@ -304,9 +304,31 @@ async fn a_pool_that_is_stopping_queues_nothing_anymore() {
     pool.queue_replica_task(object_task("bucket", "object", 10));
     pool.queue_replica_task(ReplicateObjectInfo { op_type: replication::HEAL_REPLICATION_TYPE, ..object_task("bucket", "object", 10) });
     pool.queue_large_replica_task(object_task("bucket", "big.bin", MIN_LARGE_OBJ_SIZE));
+    pool.queue_replica_delete_task(delete_task("bucket"));
     assert!(worker.receiver.lock().await.try_recv().is_err());
     assert!(large.receiver.lock().await.try_recv().is_err());
     assert!(pool.mrf_replica.receiver.lock().await.try_recv().is_err());
+    assert!(pool.mrf_save.receiver.lock().await.try_recv().is_err(), "a pool that is stopping does not even keep the delete it could not queue for a later retry");
+}
+
+#[tokio::test]
+async fn a_pool_that_already_runs_the_workers_it_is_allowed_adds_none_when_a_queue_is_full() {
+    let pool = pool("auto", 1, 1);
+    let worker = idle_queue(&pool, false);
+    let large = idle_queue(&pool, true);
+    pool.active_workers.store(1, Ordering::SeqCst);
+    pool.active_mrf_workers.store(1, Ordering::SeqCst);
+    pool.active_lrg_workers.store(1, Ordering::SeqCst);
+    fill(&worker, "filler");
+    fill(&large, "filler");
+
+    pool.queue_replica_task(object_task("bucket", "year/report.csv", 10));
+    assert_eq!(pool.workers.read().len(), 1, "a pool that already runs every worker the node allows it keeps that number when a queue is full");
+    assert_eq!(pool.mrf_worker_size.load(Ordering::SeqCst), 0, "and takes on no worker for the failed objects either");
+
+    pool.queue_replica_task(object_task("bucket", "big.bin", MIN_LARGE_OBJ_SIZE));
+    assert_eq!(pool.lrgworkers.read().len(), 1, "the same holds for the large workers of the pool");
+    pool.ctx.cancel();
 }
 
 #[tokio::test]

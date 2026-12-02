@@ -39,6 +39,9 @@ mod heal_replication_tests;
 #[cfg(test)]
 #[path = "resync_run_tests.rs"]
 mod resync_run_tests;
+#[cfg(test)]
+#[path = "pool_resync_init_tests.rs"]
+mod pool_resync_init_tests;
 
 mod constants;
 mod replication_replicate;
