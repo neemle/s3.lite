@@ -22,6 +22,7 @@ use s3lite_types::{
     },
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// The capacity a test drive reports: large enough that a write whose size the object layer does
@@ -33,6 +34,7 @@ pub(crate) struct TestDrive {
     pub(crate) endpoint: Endpoint,
     disk_id: Mutex<String>,
     pub(crate) failure: Option<StorageError>,
+    lost_by_the_node: AtomicBool,
     pub(crate) disk_probe_wait: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
     pub(crate) tracker: Option<HealingTracker>,
     volumes: Mutex<Vec<VolInfo>>,
@@ -57,11 +59,17 @@ pub(crate) struct TestDrive {
 }
 
 impl TestDrive {
+    /// Stops answering as a drive the node can no longer reach, after it already holds what a test wrote.
+    pub(crate) fn go_offline(&self) {
+        self.lost_by_the_node.store(true, Ordering::SeqCst);
+    }
+
     pub(crate) fn new(path: &str) -> Self {
         Self {
             endpoint: new_endpoint(path).unwrap(),
             disk_id: Mutex::new(crate::must_get_uuid()),
             failure: None,
+            lost_by_the_node: AtomicBool::new(false),
             disk_probe_wait: None,
             tracker: None,
             volumes: Mutex::new(Vec::new()),
@@ -253,10 +261,11 @@ impl StorageAPI for TestDrive {
     }
 
     fn is_online(&self) -> bool {
-        !matches!(
-            self.failure,
-            Some(StorageError::DiskNotFound | StorageError::FaultyDisk)
-        )
+        !self.lost_by_the_node.load(Ordering::SeqCst)
+            && !matches!(
+                self.failure,
+                Some(StorageError::DiskNotFound | StorageError::FaultyDisk)
+            )
     }
 
     fn last_conn(&self) -> Timestamp {
