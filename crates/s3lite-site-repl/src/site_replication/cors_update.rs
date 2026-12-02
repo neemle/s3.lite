@@ -8,6 +8,10 @@ use s3lite_service_core::cmd::SrDeps;
 use anyhow::anyhow;
 use std::sync::Arc;
 use s3lite_time::Timestamp;
+
+#[cfg(test)]
+#[path = "cors_update_tests.rs"]
+mod tests;
 use crate::site_replication::err_sr::new_cors_replication_state;
 use crate::site_replication::cors_replication::{compare_cors_replication_states, local_cors_updated_at};
 
