@@ -37,6 +37,7 @@ pub(crate) struct MetadataDrive {
     list_entries: Mutex<Option<Vec<String>>>,
     make_vol_failure: Mutex<Option<StorageError>>,
     list_failure: Mutex<Option<StorageError>>,
+    update_failure: Mutex<Option<StorageError>>,
 }
 
 impl MetadataDrive {
@@ -71,6 +72,7 @@ impl MetadataDrive {
             list_entries: Mutex::new(None),
             make_vol_failure: Mutex::new(None),
             list_failure: Mutex::new(None),
+            update_failure: Mutex::new(None),
         }
     }
 
@@ -144,6 +146,11 @@ impl MetadataDrive {
 
     pub(super) fn fail_next_metadata_update(&self) {
         self.fail_update.store(true, Ordering::Relaxed);
+    }
+
+    /// Every metadata update of this drive answers with this reason.
+    pub(crate) fn refuse_metadata_updates(&self, reason: StorageError) {
+        *self.update_failure.lock().unwrap() = Some(reason);
     }
 
     pub(super) fn fail_next_metadata_read(&self) {
@@ -350,6 +357,9 @@ impl StorageAPI for MetadataDrive {
         self.change_metadata(path, true, |metadata| metadata.add_version(info))
     }
     async fn update_metadata(&self, _: &Ctx, path: StoragePath, info: FileInfo, _: UpdateMetadataOpts) -> Result<()> {
+        if let Some(reason) = self.update_failure.lock().unwrap().clone() {
+            return Err(reason.into());
+        }
         if self.fail_update.swap(false, Ordering::Relaxed) {
             return Err(StorageError::FaultyDisk.into());
         }

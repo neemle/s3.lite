@@ -7,6 +7,9 @@ use s3lite_ctx::Ctx;
 use crate::internal::{color, hash};
 use crate::metacache_set::meta_cache_rpc::MetaCacheRPC;
 
+#[cfg(test)]
+mod block_saver_tests;
+
 // Writes the blocks of a listing as objects of the set, and keeps the first block's metadata up to date.
 pub(super) struct BlockSaver {
     pub(super) set: Arc<ErasureObjects>,
