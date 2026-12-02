@@ -122,7 +122,7 @@ async fn missing_blocks_from_an_unknown_listing_return_a_cache_error() {
     assert!(error.unwrap().to_string().contains("remote listing canceled"));
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_block_that_cannot_be_written_to_quorum_fails_the_cached_listing() {
     let (set, drives) = listing_set_with_drives();
     drives[0].fail_next_write();
@@ -139,6 +139,10 @@ async fn a_block_that_cannot_be_written_to_quorum_fails_the_cached_listing() {
     let error = set.save_meta_cache_stream(&ctx, &listing, receive).await.unwrap_err();
     assert!(is_err_write_quorum(&error), "{error:#}");
     assert!(ctx.err().is_some());
+    // The listing records the failure in a task of its own: it must reach the listing before this runtime goes away.
+    for _ in 0..3 {
+        tokio::task::yield_now().await;
+    }
     assert_eq!(listing.get_err().await.unwrap().to_string(), error.to_string());
 }
 

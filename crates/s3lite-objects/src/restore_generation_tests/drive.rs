@@ -40,6 +40,8 @@ pub(crate) struct MetadataDrive {
     rename_failure: Mutex<Option<StorageError>>,
     update_failure: Mutex<Option<Box<dyn Fn() -> Error + Send + Sync>>>,
     update_attempts: AtomicUsize,
+    write_failure: Mutex<Option<StorageError>>,
+    write_attempts: AtomicUsize,
     scan_cancels: AtomicBool,
     crash_stream: AtomicBool,
 }
@@ -78,7 +80,9 @@ impl MetadataDrive {
             list_failure: Mutex::new(None),
             rename_failure: Mutex::new(None),
             update_failure: Mutex::new(None),
-    update_attempts: AtomicUsize::new(0),
+            update_attempts: AtomicUsize::new(0),
+            write_failure: Mutex::new(None),
+            write_attempts: AtomicUsize::new(0),
             scan_cancels: AtomicBool::new(false),
             crash_stream: AtomicBool::new(false),
         }
@@ -176,6 +180,16 @@ impl MetadataDrive {
         *self.update_failure.lock().unwrap() = Some(Box::new(reason));
     }
 
+    /// Every metadata write of this drive answers with this reason.
+    pub(crate) fn refuse_writes(&self, reason: StorageError) {
+        *self.write_failure.lock().unwrap() = Some(reason);
+    }
+
+    /// How many times this drive was asked to write the metadata of an object.
+    pub(crate) fn write_attempts(&self) -> usize {
+        self.write_attempts.load(Ordering::Relaxed)
+    }
+
     /// How many times this drive was asked to update the metadata of an object.
     pub(crate) fn update_attempts(&self) -> usize {
         self.update_attempts.load(Ordering::Relaxed)
@@ -239,6 +253,10 @@ impl MetadataDrive {
         create: bool,
         change: impl FnOnce(&mut XlMetaV2) -> Result<()>,
     ) -> Result<()> {
+        self.write_attempts.fetch_add(1, Ordering::Relaxed);
+        if let Some(reason) = self.write_failure.lock().unwrap().clone() {
+            return Err(reason.into());
+        }
         if self.fail_write.swap(false, Ordering::Relaxed) {
             return Err(StorageError::FaultyDisk.into());
         }

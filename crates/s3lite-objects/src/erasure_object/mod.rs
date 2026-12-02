@@ -49,6 +49,8 @@ mod object_deletion;
 #[cfg(test)]
 mod object_deletion_tests;
 #[cfg(test)]
+mod delete_arms_tests;
+#[cfg(test)]
 mod hash_reader_src_tests;
 #[cfg(test)]
 pub(crate) mod info_version_dangling_audit_tests;

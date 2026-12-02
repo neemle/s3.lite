@@ -427,3 +427,68 @@ fn a_version_that_is_gone_leaves_no_restore_marker_to_clear() {
     let unreadable = anyhow::Error::new(InsufficientReadQuorum::default());
     assert!(!version_is_gone(&unreadable), "an unreadable drive is not a gone version: its marker must stay");
 }
+#[tokio::test]
+async fn a_drive_whose_record_is_not_a_metadata_file_holds_no_revision_of_the_version() {
+    let info = object_info();
+    let mut disks: Vec<Option<Arc<dyn StorageAPI>>> = (0..3)
+        .map(|position| Some(drive_with(info.clone(), position) as Arc<dyn StorageAPI>))
+        .collect();
+    disks.push(Some(Arc::new(drive::MetadataDrive::new(Ok(b"not a metadata record".to_vec()))) as Arc<dyn StorageAPI>));
+    let set = erasure_set(disks);
+    let ctx = Ctx::background();
+
+    let generation = set.read_restore_generation(&ctx, address(&info)).await.unwrap();
+
+    assert_eq!(generation.fi.version_id, info.version_id, "the three readable drives still carry the version");
+    assert!(generation.disks[3].is_none(), "a drive whose record cannot be parsed holds no revision of it");
+    assert!(!generation.drives[3].is_valid(), "and it is not written back as though it did");
+}
+
+#[tokio::test]
+async fn a_restore_status_no_drive_will_take_is_put_back_and_reported_once() {
+    let info = object_info();
+    let drives: Vec<Arc<drive::MetadataDrive>> = (0..4).map(|position| drive_with(info.clone(), position)).collect();
+    for drive in &drives {
+        drive.refuse_writes(StorageError::FaultyDisk);
+    }
+    let set = erasure_set(drives.iter().map(|drive| Some(drive.clone() as Arc<dyn StorageAPI>)).collect());
+    let ctx = Ctx::background();
+    let version = address(&info);
+
+    let (status, error) = set.update_restore_status(&ctx, version, &mut |_, metadata, _| {
+        metadata.insert("x-restore-attempt".into(), "first".into());
+        Ok(())
+    }).await;
+    let error = error.expect("no drive took the new status");
+
+    assert!(error.downcast_ref::<InsufficientWriteQuorum>().is_some(), "the caller gets the lost write quorum, never the failed put-back: {error:#}");
+    assert_eq!(status.mod_time, info.mod_time, "the version keeps the status it had");
+    for drive in &drives {
+        assert_eq!(drive.write_attempts(), 2, "the failed write is followed by exactly one attempt to put the generation back");
+    }
+
+    let after = set.read_restore_generation(&ctx, version).await.unwrap();
+    assert!(!after.fi.metadata.contains_key("x-restore-attempt"), "the drives still hold the status they had before");
+}
+
+#[tokio::test]
+async fn a_restore_status_update_writes_only_to_the_drives_that_hold_the_generation() {
+    let info = object_info();
+    let mut disks: Vec<Option<Arc<dyn StorageAPI>>> = (0..3)
+        .map(|position| Some(drive_with(info.clone(), position) as Arc<dyn StorageAPI>))
+        .collect();
+    disks.push(None);
+    let set = erasure_set(disks);
+    let ctx = Ctx::background();
+    let version = address(&info);
+
+    let (status, error) = set.update_restore_status(&ctx, version, &mut |_, metadata, _| {
+        metadata.insert("x-restore-attempt".into(), "first".into());
+        Ok(())
+    }).await;
+    assert!(error.is_none(), "the three drives that hold it are enough: {error:?}");
+    assert_eq!(status.version_id, info.version_id);
+
+    let after = set.read_restore_generation(&ctx, version).await.unwrap();
+    assert_eq!(after.fi.metadata.get("x-restore-attempt").map(String::as_str), Some("first"), "the drives that hold the generation took the new status");
+}
