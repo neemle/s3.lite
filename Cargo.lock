@@ -6128,6 +6128,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "rand 0.10.3",
  "s3lite-batch",
+ "s3lite-bucket-meta",
  "s3lite-bucket-rules",
  "s3lite-ctx",
  "s3lite-erasure",
