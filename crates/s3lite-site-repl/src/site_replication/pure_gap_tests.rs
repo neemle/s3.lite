@@ -163,6 +163,18 @@ fn replicated_documents_older_than_the_bucket_are_skipped_and_broken_ones_refuse
     let broken = HashMap::from([(BUCKET_POLICY_CONFIG.to_string(), b"{not json".to_vec())]);
     assert!(apply_config_updates(&later, &mut metadata, &broken).is_err());
 }
+#[test]
+fn every_document_of_one_event_is_applied_and_a_change_was_made() {
+    use crate::BUCKET_VERSIONING_CONFIG;
+    let item = admin_types::SRBucketMeta { bucket: "photos".into(), updated_at: at(20), ..Default::default() };
+    let mut metadata = BucketMetadata { created: at(10), name: "photos".into(), ..Default::default() };
+    let updates = HashMap::from([
+        (BUCKET_VERSIONING_CONFIG.to_string(), b"<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>".to_vec()),
+        (BUCKET_TAGGING_CONFIG.to_string(), b"<Tagging><TagSet><Tag><Key>team</Key><Value>blue</Value></Tag></TagSet></Tagging>".to_vec()),
+    ]);
+    assert!(apply_config_updates(&item, &mut metadata, &updates).unwrap());
+    assert!(!metadata.versioning_config_xml.is_empty() && !metadata.tagging_config_xml.is_empty(), "both documents of the event landed");
+}
 
 #[test]
 fn the_options_of_a_bucket_creation_are_told_to_the_peers() {
@@ -172,6 +184,9 @@ fn the_options_of_a_bucket_creation_are_told_to_the_peers() {
     assert!(locked.contains_key("forceCreate") && locked.contains_key("createdAt"));
     let plain = make_bucket_options_map(&MakeBucketOptions::default());
     assert_eq!(plain.len(), 1);
+    let versioned = make_bucket_options_map(&MakeBucketOptions { versioning_enabled: true, ..Default::default() });
+    assert_eq!(versioned.get("versioningEnabled").map(String::as_str), Some("true"), "versioning on its own is told to the peers");
+    assert!(!versioned.contains_key("lockEnabled"), "versioning alone does not lock the bucket");
 }
 
 fn user(updated: i64, member_of: &[&str]) -> admin_types::UserInfo {
