@@ -393,3 +393,102 @@ async fn the_condition_of_a_delete_is_judged_once_even_when_the_name_is_in_both_
     assert_eq!(calls.load(Ordering::SeqCst), 1, "the condition judges the logical version, not every copy");
     assert_eq!(answers_of(&seen).len(), 1, "and it is handed one version");
 }
+
+/// A write into one named pool with the options of the request that made it, so a test can put a
+/// version of the name into a chosen pool and say the instant it was written.
+async fn write_into_pool_with(pools: &ErasureServerPools, pool: usize, bytes: &'static [u8], options: ObjectOptions) -> ObjectInfo {
+    let mut body = body_of(bytes);
+    pools.server_pools[pool].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options).await.unwrap()
+}
+
+/// The answer of one named pool alone, so a test can check a copy without reading the whole node.
+async fn info_in_pool(pools: &ErasureServerPools, pool: usize, options: ObjectOptions) -> ObjectInfo {
+    pools.server_pools[pool].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, options).await.unwrap()
+}
+
+/// The instant a test writes a copy at: the copy with the newest time is the one that wins reads.
+fn at(secs: i64) -> s3lite_time::Timestamp {
+    s3lite_time::Timestamp::from_unix(secs, 0).expect("an instant in range")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_purge_is_refused_when_a_pool_without_a_copy_cannot_prove_the_version_is_absent() {
+    // The other pool holds no copy of the version, and half of its drives cannot read the metadata of
+    // the name at all. Reading that pool still answers "not here" with a read quorum, but
+    // acknowledging a purge needs more drives than that: the drives that do not answer may hold a
+    // copy the purge would leave behind.
+    let (pools, drives) = configured_writable_pools(2, 4, |pool, disk, drive| {
+        if pool == 1 && disk >= 2 {
+            drive.version_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskNotFound));
+        }
+    });
+    let written = write_into_pool_with(&pools, 0, FIRST, versioned()).await;
+
+    let named = ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() };
+    let err = delete(&pools, named).await.unwrap_err();
+
+    assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(&err).is_some(), "a pool that cannot prove the absence cannot acknowledge the purge: {err:#}");
+    assert_eq!(info_in_pool(&pools, 0, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await.version_id, written.version_id, "the refused purge left the version where it was");
+    assert!(holds(&drives, 0), "the pool that holds the copy still holds it");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_of_an_unversioned_key_is_refused_when_a_pool_goes_dark_before_its_null_version_is_read() {
+    let (pools, drives) = writable_pools(2, 4);
+    write_into_pool(&pools, 0, FIRST).await;
+    let seen = judged();
+    // The pool that holds no copy stops answering while the condition of the delete is judged. The
+    // name was read from the healthy pool a moment before, so this is not absence: the null version
+    // the callbacks judge simply cannot be read, and a delete is never acknowledged on a half-read node.
+    let dark = drives.clone();
+    let judged_in_condition = seen.clone();
+    let condition = Arc::new(move |info: ObjectInfo| -> BoxFuture<'static, bool> {
+        judge(&judged_in_condition, &info, None, "condition");
+        for drive in drives_of(&dark, 1) {
+            drive.go_offline();
+        }
+        Box::pin(async move { false })
+    });
+
+    let err = delete(&pools, ObjectOptions {
+        check_precond_fn: Some(condition),
+        eval_metadata_fn: Some(metadata_callback(seen.clone(), false)),
+        ..Default::default()
+    })
+    .await
+    .unwrap_err();
+
+    assert!(!is_err_object_not_found(&err) && !is_err_version_not_found(&err), "an unreadable pool is not an absent one: {err:#}");
+    assert_eq!(answers_of(&seen), vec!["condition::read".to_string()], "the delete stopped before the metadata callback judged anything");
+    assert_eq!(info_in_pool(&pools, 0, Default::default()).await.size, FIRST.len() as i64, "the null version of the key is still readable where it is held");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_null_marker_another_pool_holds_is_the_version_the_callbacks_judge_of_a_suspended_bucket() {
+    let (pools, _) = writable_pools(2, 4);
+    // The key was written while the bucket was versioned, and the bucket was then suspended: the
+    // delete of that period left a null delete marker in the pool that held the copy.
+    write_into_pool_with(&pools, 1, FIRST, ObjectOptions { versioned: true, m_time: at(1_700_000_000), ..Default::default() }).await;
+    pools.server_pools[1].delete_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { version_suspended: true, m_time: at(1_700_000_100), ..Default::default() }).await.unwrap();
+    // A later write of the same name landed in the other pool, and it is the copy that wins reads.
+    let newest = write_into_pool_with(&pools, 0, SECOND, ObjectOptions { versioned: true, m_time: at(1_700_000_200), ..Default::default() }).await;
+    let seen = judged();
+
+    delete(&pools, ObjectOptions {
+        version_suspended: true,
+        check_precond_fn: Some(condition(false, seen.clone())),
+        eval_metadata_fn: Some(metadata_callback(seen.clone(), false)),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(
+        answers_of(&seen),
+        vec![format!("condition:{}:read", newest.version_id), format!("metadata:{NULL_VERSION_ID}:absent")],
+        "the condition judges the copy that wins reads, and the version with no id it asks for is the marker of the other pool"
+    );
+    assert!(is_err_object_not_found(&read_failure(&pools, versioned()).await), "the delete hid the name again");
+    let kept = info_in_pool(&pools, 0, ObjectOptions { versioned: true, version_id: newest.version_id.clone(), ..Default::default() }).await;
+    assert_eq!(kept.version_id, newest.version_id, "the version the marker hides is kept as history");
+}
