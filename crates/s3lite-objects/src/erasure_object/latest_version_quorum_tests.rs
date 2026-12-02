@@ -1,7 +1,10 @@
 use super::local_drive_tests::DriveDirectory;
 use crate::prelude::Arc;
 use crate::{ErasureObjects, FileInfo, ObjectLayerDeps, ObjectOptions, XlMetaV2};
-use crate::{XL_STORAGE_FORMAT_FILE, is_err_read_quorum, new_file_info, new_ns_lock};
+use crate::{ObjectPartInfo, StorageAPI, StorageError};
+use crate::{XL_STORAGE_FORMAT_FILE, is_err_object_not_found, is_err_read_quorum, new_file_info, new_ns_lock};
+use crate::restore_generation_tests::{drive, erasure_set};
+use s3lite_ports::ports::object::ObjectRef;
 use s3lite_time::Timestamp;
 use std::sync::Mutex;
 
@@ -64,4 +67,50 @@ async fn latest_read_is_retryable_until_a_drive_reconnects_with_the_second_copy(
     assert_eq!(available.version_id, version.version_id);
     assert_eq!(available.mod_time, version.mod_time);
     assert!(is_err_read_quorum(&unavailable), "{unavailable:#}");
+}
+
+// A stored version of the object whose single part is `part_size` bytes, coded `data_blocks`+`parity_blocks`.
+fn stored_version(part_size: i64, data_blocks: isize, parity_blocks: isize) -> FileInfo {
+    let mut version = new_file_info(KEY, data_blocks, parity_blocks);
+    version.volume = BUCKET.into();
+    version.version_id = uuid::Uuid::new_v4().to_string();
+    version.data_dir = uuid::Uuid::new_v4().to_string();
+    version.mod_time = Timestamp::from_secs_nanos(1_700_000_000, 0);
+    version.size = part_size;
+    version.parts = vec![ObjectPartInfo { number: 1, size: part_size, ..Default::default() }];
+    version
+}
+
+// The xl.meta of `version` as the drive at `position` of the set holds it.
+fn drive_holding(mut version: FileInfo, position: usize) -> Arc<dyn StorageAPI> {
+    version.erasure.index = version.erasure.distribution[position];
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(version).expect("the version is stored");
+    Arc::new(drive::MetadataDrive::new(Ok(metadata.append_to(Vec::new()).expect("xl.meta is written"))))
+}
+
+#[tokio::test]
+async fn an_object_coded_without_parity_asks_every_drive_of_the_set_for_its_metadata() {
+    let version = stored_version(4, 4, 0);
+    let silent = Arc::new(drive::MetadataDrive::new(Err(StorageError::DiskAccessDenied))) as Arc<dyn StorageAPI>;
+    let set = erasure_set((0..3).map(|position| Some(drive_holding(version.clone(), position))).chain([Some(silent)]).collect());
+
+    let error = set.get_object_info(BUCKET, KEY, ObjectOptions { versioned: true, ..Default::default() }).await.unwrap_err();
+    assert!(is_err_read_quorum(&error), "a version spread over all four drives has no parity left once one drive stops answering: {error:?}");
+}
+
+#[tokio::test]
+async fn metadata_the_drives_disagree_about_is_absent_to_a_read_and_never_serves_a_copy() {
+    let set = erasure_set((0..4).map(|position| Some(drive_holding(stored_version(4 * (position as i64 + 1), 2, 2), position))).collect());
+    let options = ObjectOptions { versioned: true, ..Default::default() };
+
+    let read = set.get_object_info(BUCKET, KEY, options.clone()).await.unwrap_err();
+    assert!(is_err_object_not_found(&read), "every drive answered, so a version none of them agrees on is absent for the client: {read:?}");
+    let listing = set.read_listing_file_info(BUCKET, KEY).await.unwrap_err();
+    assert!(is_err_read_quorum(&listing), "listing recovery will not decode metadata that has no quorum: {listing:?}");
+    let metadata = match set.read_quorum_file_info(ObjectRef::new(BUCKET, KEY), &options).await {
+        Ok(_) => panic!("four drives describing four different versions leave no copy source"),
+        Err(error) => error,
+    };
+    assert!(is_err_object_not_found(&metadata), "a copy source the quorum cannot agree on is absent, not half-read: {metadata:?}");
 }
