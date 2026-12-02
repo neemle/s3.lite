@@ -198,6 +198,17 @@ impl NotificationRules for NodeTierServices {
     }
 }
 
+/// The options of the lifecycle worker that queued the transition of the written version.
+pub(crate) fn transition_options(info: &ObjectInfo, tier: &str) -> ObjectOptions {
+    ObjectOptions { m_time: info.mod_time, transition: TransitionOptions { tier: tier.into(), e_tag: info.e_tag.clone(), ..Default::default() }, ..Default::default() }
+}
+
+/// Moves the content of a written version to the tier, as the lifecycle does: the version stays on the drives with its
+/// tier fields, and the tier holds its bytes.
+pub(crate) async fn tier_a_version(pools: &ErasureServerPools, bucket: &str, object: &str, written: &ObjectInfo) {
+    pools.transition_object(&Ctx::background(), bucket, object, transition_options(written, TIER_NAME)).await.expect("the transition of the version to the tier");
+}
+
 /// The tier and the notifier of the node: the two slots of its process state, filled with the in-memory services.
 pub(crate) fn install_tier_services(pools: &ErasureServerPools) -> Arc<MemoryTier> {
     let tier = Arc::new(MemoryTier::default());

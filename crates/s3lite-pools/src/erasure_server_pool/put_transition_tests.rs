@@ -294,11 +294,6 @@ async fn a_tiered_object_is_not_moved_on_a_node_with_a_single_pool() {
     assert!(format!("{failure}").contains("decommissioning"), "a node with one pool has nowhere to move the version to: {failure}");
 }
 
-/// The options of the lifecycle worker that queued the transition of the written version.
-fn transition_options(info: &ObjectInfo, tier: &str) -> ObjectOptions {
-    ObjectOptions { m_time: info.mod_time, transition: TransitionOptions { tier: tier.into(), e_tag: info.e_tag.clone(), ..Default::default() }, ..Default::default() }
-}
-
 /// The info the pools layer answers for a name.
 async fn info_of(pools: &ErasureServerPools, object: &str) -> ObjectInfo {
     pools.get_object_info(&Ctx::background(), WRITABLE_BUCKET, object, Default::default()).await.unwrap()

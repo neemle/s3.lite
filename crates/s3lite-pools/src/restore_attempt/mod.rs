@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod restore_paths_tests;
 
 mod posted_restore;
 mod erasure_server_pools;
