@@ -3,6 +3,7 @@
 //! version, the abandoned parts of a name and the tiered object a decommissioning moves.
 use crate::erasure_server_pool::pool_drive_tests::TestDrive;
 use crate::erasure_server_pool::pool_fixture_tests::*;
+use crate::erasure_server_pool::tier_fixture_tests::*;
 use crate::erasure_server_pool::HealthOptions;
 use crate::s3_client::pkg::tags;
 use crate::prelude::*;
@@ -292,3 +293,101 @@ async fn a_tiered_object_is_not_moved_on_a_node_with_a_single_pool() {
 
     assert!(format!("{failure}").contains("decommissioning"), "a node with one pool has nowhere to move the version to: {failure}");
 }
+
+/// The options of the lifecycle worker that queued the transition of the written version.
+fn transition_options(info: &ObjectInfo, tier: &str) -> ObjectOptions {
+    ObjectOptions { m_time: info.mod_time, transition: TransitionOptions { tier: tier.into(), e_tag: info.e_tag.clone(), ..Default::default() }, ..Default::default() }
+}
+
+/// The info the pools layer answers for a name.
+async fn info_of(pools: &ErasureServerPools, object: &str) -> ObjectInfo {
+    pools.get_object_info(&Ctx::background(), WRITABLE_BUCKET, object, Default::default()).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_transition_of_a_version_uploads_its_bytes_and_leaves_the_version_tiered_on_the_drives() {
+    let (pools, _) = writable_pools(2, 4);
+    let tier = install_tier_services(&pools);
+    let written = write(&pools).await;
+
+    pools.transition_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, transition_options(&written, TIER_NAME)).await.unwrap();
+
+    let uploads = tier.uploads();
+    let [uploaded] = uploads.as_slice() else { panic!("the transition uploaded the object exactly once") };
+    assert_eq!(uploaded.bytes, BODY, "the tier received the bytes the client wrote");
+    assert_eq!(uploaded.name, WRITABLE_OBJECT, "the transition kept the name of the object beside the bytes");
+    let info = info_of(&pools, WRITABLE_OBJECT).await;
+    assert_eq!((info.transitioned_object.status.as_str(), info.transitioned_object.tier.as_str(), info.transitioned_object.version_id.as_str()), ("complete", TIER_NAME, REMOTE_VERSION), "the version on the drives says its content is on the tier");
+    assert_eq!((info.name.as_str(), info.size, info.mod_time), (WRITABLE_OBJECT, BODY.len() as i64, written.mod_time), "the version stays the same version: only its content moved");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_transition_of_a_name_no_pool_holds_is_refused_before_any_tier_is_chosen() {
+    let (pools, _) = writable_pools(2, 4);
+    let tier = install_tier_services(&pools);
+
+    let failure = pools
+        .transition_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, transition_options(&ObjectInfo { e_tag: "etag-of-a-version-that-is-not-there".into(), ..Default::default() }, TIER_NAME))
+        .await
+        .unwrap_err();
+
+    assert!(is_err_object_not_found(&failure), "the pools answer the absence of the name, not a tier failure: {failure:#}");
+    assert!(tier.uploads().is_empty(), "nothing was uploaded for a version that does not exist");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_transition_of_a_version_that_is_tiered_already_uploads_nothing_again() {
+    let (pools, _) = writable_pools(2, 4);
+    let tier = install_tier_services(&pools);
+    let written = write(&pools).await;
+    let options = transition_options(&written, TIER_NAME);
+
+    pools.transition_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, options.clone()).await.unwrap();
+    pools.transition_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, options).await.unwrap();
+
+    assert_eq!(tier.uploads().len(), 1, "the second transition found the version tiered and stopped");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_single_pool_node_transitions_in_its_only_pool_without_the_pools_lock() {
+    let (pools, _) = writable_pools(1, 4);
+    let tier = install_tier_services(&pools);
+    let written = write(&pools).await;
+
+    pools.transition_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, transition_options(&written, TIER_NAME)).await.unwrap();
+
+    assert_eq!(tier.uploads().len(), 1, "the one pool of the node transitioned the version");
+    assert_eq!(info_of(&pools, WRITABLE_OBJECT).await.transitioned_object.status, "complete");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transition_the_caller_locked_itself_takes_no_pools_lock_of_the_name() {
+    let (pools, _) = writable_pools(2, 4);
+    let tier = install_tier_services(&pools);
+    let written = write(&pools).await;
+
+    let lock = pools.new_ns_lock(WRITABLE_BUCKET, &[WRITABLE_OBJECT]);
+    let held = lock.get_lock(&Ctx::background(), &pools.deps.delete_operation_timeout).await.unwrap();
+    let options = ObjectOptions { no_lock: true, ..transition_options(&written, TIER_NAME) };
+    let transitioned = pools.transition_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, options).await;
+    lock.unlock_exclusive(held);
+
+    transitioned.unwrap();
+    assert_eq!(tier.uploads().len(), 1, "the caller held the lock, so the pools layer did not take it again");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transition_of_an_unknown_tier_is_refused_before_the_pools_look_for_the_version() {
+    let (pools, _) = writable_pools(2, 4);
+    let tier = install_tier_services(&pools);
+    let written = write(&pools).await;
+
+    let failure = pools
+        .transition_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, transition_options(&written, "glacier"))
+        .await
+        .unwrap_err();
+
+    assert!(format!("{failure:#}").contains("tier"), "the node answers that the tier is not configured: {failure:#}");
+    assert!(tier.uploads().is_empty());
+}
+

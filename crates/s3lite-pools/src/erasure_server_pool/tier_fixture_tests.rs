@@ -1,0 +1,208 @@
+//! The remote tier and the event notifier of a node whose drives are all in memory: the two slots of the process
+//! state that a node fills at boot and that the lifecycle transition of a version reads. With them the pools layer
+//! moves the bytes of a version to a tier in memory, so the tiered state a restore works on is reached in a unit test
+//! without a tier, a server or a disk.
+use crate::internal::event;
+use crate::prelude::*;
+use crate::*;
+use s3lite_ctx::Ctx;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_time::Timestamp;
+use std::io::Cursor;
+use std::sync::{Arc, Mutex};
+use tokio::io::AsyncReadExt;
+
+/// The one tier the node is configured with.
+pub(crate) const TIER_NAME: &str = "archive";
+/// The version the remote tier answers for an object it accepted.
+pub(crate) const REMOTE_VERSION: &str = "remote-revision-1";
+
+type TierReader = Box<dyn tokio::io::AsyncRead + Unpin + Send>;
+
+/// What one transition moved to the tier: the key the tier holds it under, the bytes, and the name of the object as
+/// the transition kept it in the tier metadata.
+#[derive(Clone)]
+pub(crate) struct TierObject {
+    pub(crate) key: String,
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) name: String,
+}
+
+/// The remote tier of the node: it keeps what a transition uploaded, so a restore reads the same bytes back.
+#[derive(Default)]
+pub(crate) struct MemoryTier {
+    objects: Mutex<Vec<TierObject>>,
+}
+
+impl MemoryTier {
+    /// What the tier holds now, in the order the uploads arrived.
+    pub(crate) fn uploads(&self) -> Vec<TierObject> {
+        self.objects.lock().unwrap().clone()
+    }
+
+    /// The bytes the tier holds under `key`.
+    pub(crate) fn bytes_of(&self, key: &str) -> Vec<u8> {
+        self.objects
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|object| object.key == key)
+            .map(|object| object.bytes.clone())
+            .unwrap_or_default()
+    }
+}
+
+#[async_trait::async_trait]
+impl WarmBackend for MemoryTier {
+    async fn put(&self, _: &str, _: TierReader, _: i64) -> Result<RemoteVersionID> {
+        panic!("a transition uploads with its metadata")
+    }
+
+    async fn put_with_meta(&self, key: &str, mut reader: TierReader, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).await?;
+        assert_eq!(bytes.len() as i64, length, "the tier received the whole object");
+        self.objects.lock().unwrap().push(TierObject { key: key.to_string(), bytes, name: metadata.get("name").cloned().unwrap_or_default() });
+        Ok(RemoteVersionID(REMOTE_VERSION.to_string()))
+    }
+
+    async fn get_value(&self, key: &str, version: RemoteVersionID, options: WarmBackendGetOpts) -> Result<TierReader> {
+        assert_eq!(version.0, REMOTE_VERSION, "the version the tier answered at upload is the one a restore reads back");
+        let stored = self.objects.lock().unwrap();
+        let object = stored.iter().find(|object| object.key == key).expect("the tiered object");
+        let start = usize::try_from(options.start_offset).unwrap();
+        let end = if options.length == 0 { object.bytes.len() } else { start + usize::try_from(options.length).unwrap() };
+        Ok(Box::new(Cursor::new(object.bytes[start..end].to_vec())))
+    }
+
+    async fn remove_entries(&self, _: &str, _: RemoteVersionID) -> Result<()> {
+        panic!("this test does not remove a tiered object from its tier")
+    }
+
+    async fn in_use(&self) -> Result<bool> {
+        panic!("this test does not ask the tier whether it is in use")
+    }
+}
+
+/// The tier configuration manager and the event notifier of the node: the slots the transition reads, keeping the
+/// events it sends so a test can tell what the node announced.
+#[derive(Default)]
+pub(crate) struct NodeTierServices {
+    tier: Arc<MemoryTier>,
+    events: Mutex<Vec<EventArgs>>,
+}
+
+s3lite_service_core::impl_hub_any!(NodeTierServices);
+
+#[async_trait::async_trait]
+impl TierLookup for NodeTierServices {
+    fn empty(&self) -> bool {
+        false
+    }
+
+    fn tier_type(&self, name: &str) -> String {
+        if name == TIER_NAME { "s3".into() } else { "internal".into() }
+    }
+
+    fn list_tiers(&self) -> Vec<admin_types::TierConfig> {
+        panic!("this test does not list the tiers")
+    }
+
+    fn is_tier_valid(&self, name: &str) -> bool {
+        name == TIER_NAME
+    }
+
+    async fn get_driver(&self, _: &Ctx, name: &str) -> Result<Arc<dyn WarmBackend>> {
+        if !self.is_tier_valid(name) {
+            return Err(anyhow!("the node has no tier named {name}"));
+        }
+        Ok(self.tier.clone())
+    }
+}
+
+#[async_trait::async_trait]
+impl TierConfigEditing for NodeTierServices {
+    async fn add_entry(&self, _: &Ctx, _: admin_types::TierConfig, _: bool) -> Result<()> {
+        panic!("this test does not change the tier configuration")
+    }
+
+    async fn edit(&self, _: &Ctx, _: &str, _: admin_types::TierCreds) -> Result<()> {
+        panic!("this test does not change the tier configuration")
+    }
+
+    async fn remove_entries(&self, _: &Ctx, _: &str, _: bool) -> Result<()> {
+        panic!("this test does not change the tier configuration")
+    }
+
+    async fn verify(&self, _: &Ctx, _: &str) -> Result<()> {
+        panic!("this test does not verify a tier")
+    }
+
+    async fn save(&self, _: &Ctx, _: &dyn ObjectLayer) -> Result<()> {
+        panic!("this test does not save the tier configuration")
+    }
+}
+
+#[async_trait::async_trait]
+impl TierConfigReloading for NodeTierServices {
+    async fn reload(&self, _: &Ctx, _: &dyn ObjectLayer) -> Result<()> {
+        panic!("this test does not reload the tier configuration")
+    }
+
+    fn refreshed_at(&self) -> Timestamp {
+        panic!("this test does not ask when the tier configuration was read")
+    }
+
+    async fn initialize(self: Arc<Self>, _: &Ctx, _: Arc<dyn ObjectLayer>) -> Result<()> {
+        panic!("this test does not start the tier configuration manager")
+    }
+}
+
+impl NotificationTargets for NodeTierServices {
+    fn target_list(&self) -> Arc<event::TargetList> {
+        panic!("this test does not list the notification targets")
+    }
+
+    fn targets(&self) -> Vec<Arc<dyn event::Target>> {
+        panic!("this test does not list the notification targets")
+    }
+
+    fn get_arn_list(&self) -> Vec<String> {
+        panic!("this test does not list the notification targets")
+    }
+
+    fn init_bucket_targets(&self) -> Result<()> {
+        panic!("this test does not start the notification workers")
+    }
+}
+
+impl NotificationRules for NodeTierServices {
+    fn set(&self, _: &str, _: &BucketMetadata) {
+        panic!("this test does not change the notification rules")
+    }
+
+    fn add_rules_map(&self, _: &str, _: event::RulesMap) {
+        panic!("this test does not change the notification rules")
+    }
+
+    fn remove_notification(&self, _: &str) {
+        panic!("this test does not change the notification rules")
+    }
+
+    fn remove_all_bucket_targets(&self) {
+        panic!("this test does not change the notification rules")
+    }
+
+    fn deliver_entry(&self, args: EventArgs) {
+        self.events.lock().unwrap().push(args);
+    }
+}
+
+/// The tier and the notifier of the node: the two slots of its process state, filled with the in-memory services.
+pub(crate) fn install_tier_services(pools: &ErasureServerPools) -> Arc<MemoryTier> {
+    let tier = Arc::new(MemoryTier::default());
+    let services = Arc::new(NodeTierServices { tier: tier.clone(), events: Mutex::new(Vec::new()) });
+    pools.deps.tiers.tier_config_mgr.svc_set(Some(services.clone()));
+    pools.deps.notify.event_notifier.svc_set(Some(services));
+    tier
+}

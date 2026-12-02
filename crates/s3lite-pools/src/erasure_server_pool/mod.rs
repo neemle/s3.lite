@@ -17,6 +17,7 @@ macro_rules! method_value {
 #[cfg(test)]
 mod small_pure_tests;
 #[cfg(test)] pub(crate) mod pool_fixture_tests;
+#[cfg(test)] pub(crate) mod tier_fixture_tests;
 #[cfg(test)]
 pub(crate) mod pool_drive_tests;
 #[cfg(test)]

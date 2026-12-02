@@ -170,6 +170,17 @@ impl TestDrive {
         let Some(index) = index else {
             return Err(StorageError::FileVersionNotFound.into());
         };
+        // A transitioned version stays on the drive: as the real xl.meta rewrites the entry with the tier
+        // fields and drops only the data of the version, the record keeps the name and the tier tells where
+        // its bytes went.
+        if file_info.transition_status == s3lite_bucket_rules::internal::bucket::lifecycle::TRANSITION_COMPLETE {
+            versions[index] = file_info.clone();
+            if !file_info.data_dir.is_empty() {
+                let prefix = format!("{path}/{}/", file_info.data_dir);
+                self.files.lock().retain(|(volume_of, path_of), _| !(volume_of == volume && path_of.starts_with(&prefix)));
+            }
+            return Ok(());
+        }
         versions.remove(index);
         self.deleted_versions.lock().push(file_info.version_id);
         Ok(())
