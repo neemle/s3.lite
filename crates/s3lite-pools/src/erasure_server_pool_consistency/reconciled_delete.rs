@@ -64,7 +64,7 @@ async fn delete_from_primary(&self) -> Result<ObjectInfo> {
     async fn retire_other_copies(&self) -> Result<()> {
         for (position, candidate) in self.copies.iter().enumerate().skip(1) {
             let mut delete_options = self.options.clone();
-            delete_options.skip_free_version = self.options.skip_free_version || shares_tier_object(&candidate.obj_info, &self.copies[..1]) || shares_tier_object(&candidate.obj_info, &self.copies[position + 1..]);
+            delete_options.skip_free_version = shares_tier_object(&candidate.obj_info, &self.copies[..1]) || shares_tier_object(&candidate.obj_info, &self.copies[position + 1..]);
             let result = self.pools.server_pools[candidate.index].delete_object(self.ctx, self.object.bucket, self.object.object, delete_options).await;
             if let Err(err) = result
                 && !is_err_object_not_found(&err) && !is_err_version_not_found(&err)
@@ -76,7 +76,7 @@ async fn delete_from_primary(&self) -> Result<ObjectInfo> {
     }
 
 fn is_unqualified_unversioned(&self) -> bool {
-        !self.options.versioned && !self.options.delete_marker && self.options.version_id.is_empty()
+        !self.options.versioned && self.options.version_id.is_empty()
     }
 
 // The version the callbacks judge, and the failure of looking it up that they are handed with it.
@@ -86,14 +86,14 @@ fn is_unqualified_unversioned(&self) -> bool {
         if primary.delete_marker {
             // Markers can be deleted by version ID. Match the set layer's
             // callback inputs instead of rejecting them as metadata updates.
-            let failure = if self.options.version_id.is_empty() || self.options.delete_marker { anyhow::Error::new(StorageError::FileNotFound) } else { anyhow::Error::new(RequestError::MethodNotAllowed) };
+            let failure = if self.options.version_id.is_empty() { anyhow::Error::new(StorageError::FileNotFound) } else { anyhow::Error::new(RequestError::MethodNotAllowed) };
             return Ok((primary.clone(), Some(to_object_err(failure, &[bucket, object]))));
         }
         if !self.options.version_id.is_empty() {
             // An addressed version already resolved every copy above.
             return Ok((merged_pool_object_info(&self.copies), None));
         }
-        if !self.options.versioned && !self.options.delete_marker {
+        if !self.options.versioned {
             return self.null_version().await;
         }
         let versions = self.pools.metadata_pool_infos(self.ctx, bucket, object, self.options.clone()).await?;
