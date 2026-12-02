@@ -14,6 +14,10 @@ mod pool_resync_tests;
 mod pool_mrf_tests;
 #[cfg(test)]
 mod target_workflow_tests;
+#[cfg(test)]
+pub(super) mod bucket_config_doubles_tests;
+#[cfg(test)]
+mod proxy_read_tests;
 
 mod constants;
 mod replication_replicate;
