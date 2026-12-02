@@ -27,3 +27,5 @@ impl MustReplicateOptions {
         self.op_type == replication::METADATA_REPLICATION_TYPE
     }
 }
+#[cfg(test)]
+mod tests;

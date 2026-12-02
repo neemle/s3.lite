@@ -12,3 +12,5 @@ impl<T> SharedQueue<T> {
         Self { sender, receiver: Arc::new(tokio::sync::Mutex::new(receiver)) }
     }
 }
+#[cfg(test)]
+mod tests;

@@ -12,3 +12,5 @@ impl ObjectInfoMustReplicate for ObjectInfo {
         get_must_replicate_options(&self.user_defined, &self.user_tags, self.replication_status.clone(), op, options)
     }
 }
+#[cfg(test)]
+mod tests;

@@ -13,13 +13,13 @@ use tokio::io::AsyncReadExt;
 mod comparison;
 mod deletion;
 
-const ARN: &str = "arn:minio:replication::west:replica-bucket";
-const OBJECT: &str = "year/report.csv";
-const VERSION: &str = "00000000-0000-4000-8000-000000000001";
-const TARGET_PATH: &str = "/replica-bucket/year/report.csv";
+pub(super) const ARN: &str = "arn:minio:replication::west:replica-bucket";
+pub(super) const OBJECT: &str = "year/report.csv";
+pub(super) const VERSION: &str = "00000000-0000-4000-8000-000000000001";
+pub(super) const TARGET_PATH: &str = "/replica-bucket/year/report.csv";
 
 #[derive(Default)]
-struct Notices(Mutex<Vec<EventArgs>>);
+pub(super) struct Notices(pub(super) Mutex<Vec<EventArgs>>);
 
 s3lite_service_core::impl_hub_any!(Notices);
 
@@ -56,16 +56,16 @@ impl NotificationRules for Notices {
     }
 }
 
-fn app_with_events() -> (&'static AppState, Arc<Notices>) {
+pub(super) fn app_with_events() -> (&'static AppState, Arc<Notices>) {
     let app = Box::leak(Box::new(AppState::new()));
     let notices = Arc::new(Notices::default());
     app.notify.event_notifier.svc_set(Some(notices.clone()));
     (app, notices)
 }
 
-struct Wire {
-    replies: Mutex<VecDeque<Response<ReqBody>>>,
-    requests: Mutex<Vec<Request<Vec<u8>>>>,
+pub(super) struct Wire {
+    pub(super) replies: Mutex<VecDeque<Result<Response<ReqBody>>>>,
+    pub(super) requests: Mutex<Vec<Request<Vec<u8>>>>,
 }
 
 #[async_trait::async_trait]
@@ -75,12 +75,12 @@ impl RoundTripper for Wire {
         let mut data = Vec::new();
         body_reader(body).read_to_end(&mut data).await?;
         self.requests.lock().unwrap().push(Request::from_parts(parts, data));
-        Ok(self.replies.lock().unwrap().pop_front().expect("unexpected S3 request"))
+        self.replies.lock().unwrap().pop_front().expect("unexpected S3 request")
     }
 }
 
 impl Wire {
-    fn take_requests(&self) -> Vec<Request<Vec<u8>>> {
+    pub(super) fn take_requests(&self) -> Vec<Request<Vec<u8>>> {
         assert!(
             self.replies.lock().unwrap().is_empty(),
             "the S3 client skipped a planned request"
@@ -89,7 +89,7 @@ impl Wire {
     }
 }
 
-fn reply(status: StatusCode, headers: &[(&str, &str)], body: &'static str) -> Response<ReqBody> {
+pub(super) fn reply(status: StatusCode, headers: &[(&str, &str)], body: &'static str) -> Response<ReqBody> {
     let mut response = Response::builder().status(status);
     for (name, value) in headers {
         response = response.header(*name, *value);
@@ -97,7 +97,7 @@ fn reply(status: StatusCode, headers: &[(&str, &str)], body: &'static str) -> Re
     response.body(full_body(Bytes::from_static(body.as_bytes()))).unwrap()
 }
 
-fn remote(replies: Vec<Response<ReqBody>>) -> (TargetClient, Arc<Wire>) {
+pub(super) fn planned(replies: Vec<Result<Response<ReqBody>>>) -> (TargetClient, Arc<Wire>) {
     let wire = Arc::new(Wire {
         replies: Mutex::new(replies.into()),
         requests: Mutex::new(Vec::new()),
@@ -129,7 +129,16 @@ fn remote(replies: Vec<Response<ReqBody>>) -> (TargetClient, Arc<Wire>) {
     (target, wire)
 }
 
-fn assert_version_address(request: &Request<Vec<u8>>) {
+pub(super) fn remote(replies: Vec<Response<ReqBody>>) -> (TargetClient, Arc<Wire>) {
+    planned(replies.into_iter().map(Ok).collect())
+}
+
+/// A target whose host is down: the request never reaches it, and the transport says so.
+pub(super) fn remote_down() -> (TargetClient, Arc<Wire>) {
+    planned(vec![Err(anyhow::anyhow!("dial tcp: replica.example.test:443: connection refused"))])
+}
+
+pub(super) fn assert_version_address(request: &Request<Vec<u8>>) {
     assert_eq!(request.uri().path(), TARGET_PATH);
     assert_eq!(request.uri().query().unwrap(), format!("versionId={VERSION}"));
 }

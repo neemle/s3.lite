@@ -5,6 +5,8 @@
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+pub(super) mod object_doubles_tests;
+#[cfg(test)]
 #[path = "pool_resync_tests.rs"]
 mod pool_resync_tests;
 #[cfg(test)]
