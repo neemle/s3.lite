@@ -408,8 +408,15 @@ impl StorageAPI for TestDrive {
             .ok_or_else(|| StorageError::VolumeNotFound.into())
     }
 
-    async fn delete_vol(&self, _ctx: &Ctx, _volume: String, _force_delete: bool) -> Result<()> {
-        panic!("unexpected operation on a test disk: delete_vol")
+    async fn delete_vol(&self, _ctx: &Ctx, volume: String, _force_delete: bool) -> Result<()> {
+        let mut volumes = self.volumes.lock();
+        match volumes.iter().position(|known| known.name == volume) {
+            Some(index) => {
+                volumes.remove(index);
+                Ok(())
+            }
+            None => Err(StorageError::VolumeNotFound.into()),
+        }
     }
 
     async fn walk_dir(

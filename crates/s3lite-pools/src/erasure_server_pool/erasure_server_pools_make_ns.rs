@@ -113,11 +113,7 @@ pub(super) async fn scan_all_sets(&self, ctx: &Ctx, updates: &tokio::sync::mpsc:
     pub(super) async fn save_new_bucket_metadata(&self, ctx: Ctx, bucket: String, options: MakeBucketOptions, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
         let mut metadata = new_bucket_metadata(&bucket);
         if options.force_create {
-            match load_bucket_metadata_parse(self.deps.app, &ctx, &obj_api, &bucket, true).await {
-                Ok(existing) => metadata = existing,
-                Err(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(error),
-                Err(_) => {}
-            }
+            metadata = load_bucket_metadata_parse(self.deps.app, &ctx, &obj_api, &bucket, true).await?;
         }
         if msgp::time_is_go_zero(&metadata.created) {
             metadata.set_created_at(options.created_at);
