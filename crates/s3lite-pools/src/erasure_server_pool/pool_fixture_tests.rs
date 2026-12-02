@@ -161,11 +161,11 @@ pub(crate) fn writable_pools(pool_count: usize, drives_per_pool: usize) -> (Arc<
 }
 
 /// The body of a PUT as the object layer receives it: a sized hash reader over the bytes.
-pub(crate) fn body_of(bytes: &'static [u8]) -> PutObjReader {
+pub(crate) fn body_of(bytes: &[u8]) -> PutObjReader {
     let size = bytes.len() as i64;
     let reader = crate::internal::hash::new_reader(
         &Ctx::background(),
-        Box::new(crate::internal::hash::PlainReader(Box::new(std::io::Cursor::new(bytes)))),
+        Box::new(crate::internal::hash::PlainReader(Box::new(std::io::Cursor::new(bytes.to_vec())))),
         crate::internal::hash::Options { size, actual_size: size, ..Default::default() },
     )
     .unwrap();

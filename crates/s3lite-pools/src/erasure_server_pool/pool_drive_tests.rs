@@ -14,6 +14,7 @@ use s3lite_types::{
         ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, StorageError, UpdateMetadataOpts,
         VolInfo, get_file_info, new_endpoint,
     },
+    domain::types::typed_errors::RequestError,
     reloc::{
         erasure::{BitrotVerifier, WalkDirOptions},
         usage_cache::DataUsageCache,
@@ -21,7 +22,12 @@ use s3lite_types::{
     },
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+/// The capacity a test drive reports: large enough that a write whose size the object layer does
+/// not know yet still fits, which is how a real disk answers.
+const DISK_TOTAL: u64 = 1 << 40;
+const DISK_USED: u64 = 1 << 30;
 
 pub(crate) struct TestDrive {
     pub(crate) endpoint: Endpoint,
@@ -80,10 +86,6 @@ impl TestDrive {
         }
     }
 
-    pub(crate) fn seed_versions(&self, bucket: &str, object: &str, versions: Vec<FileInfo>) {
-        self.versions.lock().insert((bucket.into(), object.into()), versions);
-    }
-
     /// Whether this drive still holds the metadata of any version of the object.
     pub(crate) fn holds_object(&self, bucket: &str, object: &str) -> bool {
         let key = (bucket.to_string(), object.to_string());
@@ -92,10 +94,6 @@ impl TestDrive {
 
     pub(crate) fn seed_volumes(&self, volumes: &[VolInfo]) {
         self.volumes.lock().extend_from_slice(volumes);
-    }
-
-    pub(crate) fn seed_file(&self, volume: &str, path: &str, bytes: Vec<u8>) {
-        self.files.lock().insert((volume.into(), path.into()), bytes);
     }
 
     fn allow_object_write(&self, object: &str) -> Result<()> {
@@ -227,16 +225,16 @@ impl StorageAPI for TestDrive {
         Ok(DiskInfo {
             endpoint: self.endpoint.string(),
             id: self.get_disk_id()?,
-            total: 4096,
-            used: 1024,
-            free: 3072,
+            total: DISK_TOTAL,
+            used: DISK_USED,
+            free: DISK_TOTAL - DISK_USED,
             healing: self.tracker.as_ref().is_some_and(|tracker| !tracker.finished),
             ..Default::default()
         })
     }
 
     async fn ns_scanner(&self, _ctx: &Ctx, _cache: DataUsageCache, _options: NSScannerOpts) -> Result<DataUsageCache> {
-        panic!("unexpected operation on a test disk")
+        panic!("unexpected operation on a test disk: ns_scanner")
     }
 
     async fn make_vol(&self, _: &Ctx, volume: String) -> Result<()> {
@@ -282,7 +280,7 @@ impl StorageAPI for TestDrive {
     }
 
     async fn delete_vol(&self, _ctx: &Ctx, _volume: String, _force_delete: bool) -> Result<()> {
-        panic!("unexpected operation on a test disk")
+        panic!("unexpected operation on a test disk: delete_vol")
     }
 
     async fn walk_dir(
@@ -381,11 +379,15 @@ impl StorageAPI for TestDrive {
         _versions: Vec<FileInfoVersions>,
         _options: DeleteOptions,
     ) -> Vec<Option<anyhow::Error>> {
-        panic!("unexpected operation on a test disk")
+        panic!("unexpected operation on a test disk: delete_versions")
     }
 
-    async fn delete_bulk(&self, _ctx: &Ctx, _volume: String, _paths: Vec<String>) -> Result<()> {
-        panic!("unexpected operation on a test disk")
+    async fn delete_bulk(&self, _ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
+        let mut files = self.files.lock();
+        for path in paths {
+            files.remove(&(volume.clone(), path));
+        }
+        Ok(())
     }
 
     async fn write_metadata(&self, _: &Ctx, _: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
@@ -404,7 +406,7 @@ impl StorageAPI for TestDrive {
         _file_info: FileInfo,
         _options: UpdateMetadataOpts,
     ) -> Result<()> {
-        panic!("unexpected operation on a test disk")
+        panic!("unexpected operation on a test disk: update_metadata")
     }
 
     async fn read_version(&self, _: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
@@ -507,18 +509,52 @@ impl StorageAPI for TestDrive {
             return Err(error.into());
         }
         self.allow_object_write(&mv.dst.path)?;
-        assert!(
-            file_info.data.is_some(),
-            "the in-memory drive only accepts inline writes"
-        );
         let path = mv.dst.path.clone();
+        let mut old_data_dir = String::new();
+        if file_info.data.is_none() {
+            // The completion of an upload renames the upload directory into the object: the
+            // staged metadata must be there for the rename to happen, the metadata of the
+            // object replaces it, and the part files keep their layout under the new name.
+            let staged = (mv.src.volume.clone(), mv.src.path.clone());
+            let replacing = {
+                let records = self.versions.lock();
+                records.contains_key(&staged)
+                    && records.get(&staged).is_some_and(|versions| !versions.is_empty())
+            };
+            if !replacing {
+                return Err(StorageError::FileNotFound.into());
+            }
+            let previous = {
+                let records = self.versions.lock();
+                records
+                    .get(&(mv.dst.volume.clone(), mv.dst.path.clone()))
+                    .and_then(|versions| versions.first())
+                    .cloned()
+            };
+            self.versions.lock().remove(&staged);
+            old_data_dir = previous
+                .filter(|previous| previous.version_id == file_info.version_id)
+                .map_or_else(String::new, |previous| previous.data_dir.clone());
+            let source = format!("{}/", mv.src.path);
+            let mut files = self.files.lock();
+            let moved: Vec<String> = files
+                .keys()
+                .filter(|(volume, name)| volume == &mv.src.volume && name.starts_with(&source))
+                .map(|(_, name)| name.clone())
+                .collect();
+            for name in moved {
+                let bytes = files.remove(&(mv.src.volume.clone(), name.clone())).unwrap();
+                let tail = name.strip_prefix(&source).unwrap();
+                files.insert((mv.dst.volume.clone(), format!("{}/{tail}", mv.dst.path)), bytes);
+            }
+        }
         self.store_version(mv.dst, file_info);
         if let Some((name, ctx)) = &self.cancel_after_rename
             && name == &path
         {
             ctx.cancel();
         }
-        Ok(RenameDataResp::default())
+        Ok(RenameDataResp { old_data_dir, ..Default::default() })
     }
 
     async fn list_dir(&self, _: &Ctx, _: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
@@ -533,15 +569,21 @@ impl StorageAPI for TestDrive {
         let present = records
             .iter()
             .filter(|(_, versions)| !versions.is_empty())
-            .map(|((volume, name), _)| (volume, name.as_str()));
+            .map(|((volume, name), _)| (volume, name.as_str(), false));
         let files = self.files.lock();
         let raw = files
             .keys()
-            .filter_map(|(volume, path)| path.strip_suffix("/xl.meta").map(|name| (volume, name)));
+            .filter_map(|(volume, path)| path.strip_suffix("/xl.meta").map(|name| (volume, name, false)));
         let corrupt = self
             .corrupt_object_metadata
             .iter()
-            .map(|(volume, name)| (volume, name.as_str()));
+            .map(|(volume, name)| (volume, name.as_str(), false));
+        // A part of an upload is a plain file of the upload directory, not an object:
+        // it is listed by its own name, without the trailing slash of a directory.
+        let plain = files
+            .keys()
+            .filter(|(_, path)| !path.ends_with("/xl.meta"))
+            .map(|(volume, path)| (volume, path.as_str(), true));
         let path = directory.path.trim_end_matches('/');
         let prefix = if path.is_empty() {
             String::new()
@@ -549,15 +591,21 @@ impl StorageAPI for TestDrive {
             format!("{path}/")
         };
         let mut entries = BTreeSet::new();
-        for (volume, name) in present.chain(raw).chain(corrupt) {
+        for (volume, name, is_file) in present.chain(raw).chain(corrupt).chain(plain) {
             if volume != &directory.volume {
                 continue;
             }
             if name == path {
-                entries.insert("xl.meta".to_string());
+                if !is_file {
+                    entries.insert("xl.meta".to_string());
+                }
             } else if let Some(tail) = name.strip_prefix(&prefix) {
-                let first = tail.split('/').next().unwrap();
-                entries.insert(format!("{first}/"));
+                if is_file && !tail.contains('/') {
+                    entries.insert(tail.to_string());
+                } else {
+                    let first = tail.split('/').next().unwrap();
+                    entries.insert(format!("{first}/"));
+                }
             }
         }
         if entries.is_empty() && !directory.path.is_empty() {
@@ -570,35 +618,73 @@ impl StorageAPI for TestDrive {
     async fn read_file(
         &self,
         _ctx: &Ctx,
-        _path: StoragePath,
-        _destination: FileSlice<'_>,
+        path: StoragePath,
+        destination: FileSlice<'_>,
         _verifier: Option<&mut BitrotVerifier>,
     ) -> Result<i64> {
-        panic!("unexpected operation on a test disk")
+        let files = self.files.lock();
+        let stored = files.get(&(path.volume, path.path)).ok_or(StorageError::FileNotFound)?;
+        let offset = usize::try_from(destination.offset.max(0)).unwrap_or(usize::MAX);
+        if offset >= stored.len() {
+            return Ok(0);
+        }
+        let end = stored.len().min(offset + destination.buf.len());
+        let read = end - offset;
+        destination.buf[..read].copy_from_slice(&stored[offset..end]);
+        Ok(read as i64)
     }
 
     async fn append_file(&self, _ctx: &Ctx, _volume: String, _path: String, _buffer: Vec<u8>) -> Result<()> {
-        panic!("unexpected operation on a test disk")
+        panic!("unexpected operation on a test disk: append_file")
     }
 
     async fn create_file(
         &self,
         _ctx: &Ctx,
         _origvolume: String,
-        _path: StoragePath,
-        _source: FileSource<'_>,
+        path: StoragePath,
+        source: FileSource<'_>,
     ) -> Result<()> {
-        panic!("unexpected operation on a test disk")
+        if let Some(error) = self.file_write_failure {
+            return Err(error.into());
+        }
+        let want = usize::try_from(source.size.max(0)).unwrap_or(usize::MAX);
+        let mut bytes = Vec::new();
+        let mut buffer = vec![0u8; 8 * 1024];
+        while bytes.len() < want {
+            let read = source.reader.read(&mut buffer).await?;
+            if read == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&buffer[..read]);
+        }
+        self.files.lock().insert((path.volume, path.path), bytes);
+        Ok(())
     }
 
     async fn read_file_stream(
         &self,
         _ctx: &Ctx,
-        _path: StoragePath,
-        _offset: i64,
-        _length: i64,
+        path: StoragePath,
+        offset: i64,
+        length: i64,
     ) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-        panic!("unexpected operation on a test disk")
+        if offset < 0 {
+            return Err(RequestError::InvalidArgument.into());
+        }
+        let stored = self
+            .files
+            .lock()
+            .get(&(path.volume, path.path))
+            .cloned()
+            .ok_or(StorageError::FileNotFound)?;
+        let start = usize::try_from(offset).unwrap_or(usize::MAX).min(stored.len());
+        let end = if length < 0 {
+            stored.len()
+        } else {
+            start + usize::try_from(length).unwrap_or(usize::MAX).min(stored.len() - start)
+        };
+        Ok(Box::new(std::io::Cursor::new(stored[start..end].to_vec())))
     }
 
     async fn rename_file(&self, _: &Ctx, mv: RenameMove) -> Result<()> {
@@ -610,8 +696,12 @@ impl StorageAPI for TestDrive {
         Ok(())
     }
 
-    async fn rename_part(&self, _ctx: &Ctx, _mv: RenameMove, _metadata: Vec<u8>, _skip_parent: String) -> Result<()> {
-        panic!("unexpected operation on a test disk")
+    async fn rename_part(&self, _ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, _skip_parent: String) -> Result<()> {
+        let mut files = self.files.lock();
+        let payload = files.remove(&(mv.src.volume, mv.src.path)).ok_or(StorageError::FileNotFound)?;
+        files.insert((mv.dst.volume.clone(), format!("{mv_dst}.meta", mv_dst = mv.dst.path)), metadata);
+        files.insert((mv.dst.volume, mv.dst.path), payload);
+        Ok(())
     }
 
     async fn check_parts(
@@ -621,14 +711,30 @@ impl StorageAPI for TestDrive {
         _path: String,
         _file_info: FileInfo,
     ) -> Result<Box<CheckPartsResp>> {
-        panic!("unexpected operation on a test disk")
+        panic!("unexpected operation on a test disk: check_parts")
     }
 
-    async fn delete(&self, _: &Ctx, volume: String, path: String, _: DeleteOptions) -> Result<()> {
-        self.files
-            .lock()
-            .remove(&(volume, path))
-            .ok_or(StorageError::FileNotFound)?;
+    async fn delete(&self, _: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
+        // A directory delete takes the entry itself and, when it is recursive, everything
+        // stored under it: the upload directory of an aborted upload is such a directory.
+        let prefix = format!("{path}/");
+        let keep = |candidate_volume: &str, candidate_path: &str| {
+            candidate_volume != volume
+                || (candidate_path != path && (!options.recursive || !candidate_path.starts_with(&prefix)))
+        };
+        let mut removed = false;
+        let mut files = self.files.lock();
+        let before = files.len();
+        files.retain(|(volume, path), _| keep(volume, path));
+        removed |= before != files.len();
+        drop(files);
+        let mut records = self.versions.lock();
+        let before = records.len();
+        records.retain(|(volume, path), _| keep(volume, path));
+        removed |= before != records.len();
+        if !removed {
+            return Err(StorageError::FileNotFound.into());
+        }
         Ok(())
     }
 
@@ -639,24 +745,33 @@ impl StorageAPI for TestDrive {
         _path: String,
         _file_info: FileInfo,
     ) -> Result<Box<CheckPartsResp>> {
-        panic!("unexpected operation on a test disk")
+        panic!("unexpected operation on a test disk: verify_file")
     }
 
     async fn stat_info_file(&self, _ctx: &Ctx, _volume: String, _path: String, _glob: bool) -> Result<Vec<StatInfo>> {
-        panic!("unexpected operation on a test disk")
+        panic!("unexpected operation on a test disk: stat_info_file")
     }
 
     async fn read_parts(
         &self,
         _ctx: &Ctx,
-        _bucket: String,
-        _part_meta_paths: Vec<String>,
+        volume: String,
+        part_meta_paths: Vec<String>,
     ) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
-        panic!("unexpected operation on a test disk")
+        let files = self.files.lock();
+        Ok(part_meta_paths
+            .into_iter()
+            .map(|path| {
+                let bytes = files.get(&(volume.clone(), path))?;
+                let mut info = Box::<ObjectPartInfo>::default();
+                info.unmarshal_msg(bytes).ok()?;
+                Some(info)
+            })
+            .collect())
     }
 
     async fn clean_abandoned_data(&self, _ctx: &Ctx, _volume: String, _path: String) -> Result<()> {
-        panic!("unexpected operation on a test disk")
+        panic!("unexpected operation on a test disk: clean_abandoned_data")
     }
 
     async fn write_all(&self, _: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {

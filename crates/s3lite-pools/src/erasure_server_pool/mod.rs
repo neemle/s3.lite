@@ -29,6 +29,8 @@ mod pool_rules_tests;
 mod walk_rules_tests;
 #[cfg(test)]
 mod health_report_tests;
+#[cfg(test)]
+mod multipart_paths_tests;
 mod erasure_server_pools;
 mod erasure_server_pools_get_pool;
 mod erasure_server_pools_pool_info;
