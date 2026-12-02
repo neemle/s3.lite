@@ -4,6 +4,8 @@
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod error_object_rules_tests;
 
 mod error_object;
 mod data_movement_check;
