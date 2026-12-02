@@ -13,7 +13,7 @@ pub(crate) fn install_with_lock(set: &ErasureObjects, lifecycle: Option<lifecycl
     let buckets = set.deps.buckets;
     buckets
         .bucket_metadata_sys
-        .svc_set(Some(Arc::new(BucketRules(lifecycle))));
+        .svc_set(Some(Arc::new(BucketRules { lifecycle, failure: None })));
     buckets
         .bucket_object_lock_sys
         .svc_set(Some(Arc::new(BucketRetention(lock_enabled))));
@@ -21,7 +21,24 @@ pub(crate) fn install_with_lock(set: &ErasureObjects, lifecycle: Option<lifecycl
     set.deps.ilm.set_lifecycle_sys(Arc::from(system));
 }
 
-struct BucketRules(Option<lifecycle::Lifecycle>);
+/// The lifecycle lookup of the bucket answers with this storage reason instead of any rules.
+pub(crate) fn install_failing(set: &ErasureObjects, failure: StorageError) {
+    let buckets = set.deps.buckets;
+    buckets
+        .bucket_metadata_sys
+        .svc_set(Some(Arc::new(BucketRules { lifecycle: None, failure: Some(failure) })));
+    buckets
+        .bucket_object_lock_sys
+        .svc_set(Some(Arc::new(BucketRetention(false))));
+    let system = new_lifecycle_sys_over(&buckets.bucket_metadata_sys, set.deps.tele, set.deps.host);
+    set.deps.ilm.set_lifecycle_sys(Arc::from(system));
+}
+
+struct BucketRules {
+    lifecycle: Option<lifecycle::Lifecycle>,
+    // A storage outage while the bucket configuration is read, reported as it is.
+    failure: Option<StorageError>,
+}
 struct BucketRetention(bool);
 
 s3lite_service_core::impl_hub_any!(BucketRules, BucketRetention);
@@ -41,7 +58,10 @@ impl BucketObjectLockQueries for BucketRetention {
 impl BucketConfigRules for BucketRules {
     async fn get_lifecycle_config(&self, bucket: &str) -> Result<(Arc<lifecycle::Lifecycle>, Timestamp)> {
         assert_eq!(bucket, "reports");
-        let rules = self.0.clone().ok_or_else(|| BucketLifecycleNotFound {
+        if let Some(failure) = self.failure {
+            return Err(failure.into());
+        }
+        let rules = self.lifecycle.clone().ok_or_else(|| BucketLifecycleNotFound {
             bucket: bucket.to_string(),
             ..Default::default()
         })?;

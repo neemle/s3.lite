@@ -121,7 +121,7 @@ pub(super) async fn delete_prefix(&self) -> Result<ObjectInfo> {
         let action = rules.evaluate(&info).await.action;
         // opts.DeletePrefix is used only in the lifecycle Expiration actions of all versions;
         // otherwise the object has been modified since lifecycle action was previously evaluated.
-        if action == lifecycle::DELETE_ALL_VERSIONS_ACTION || action == lifecycle::DEL_MARKER_DELETE_ALL_VERSIONS_ACTION {
+        if action == lifecycle::DELETE_ALL_VERSIONS_ACTION {
             return Ok(());
         }
         Err(self.refused_expiry(&info.version_id))
@@ -193,7 +193,7 @@ pub(super) async fn look_up(&self) -> Result<DeleteTarget> {
         }
         // A queued null restore may now address a replacement delete marker.
         // Such errors carry ObjectInfo, but never authorize cache cleanup.
-        if target.error.is_some() || target.info.delete_marker {
+        if target.error.is_some() {
             return Err(VersionNotFound { bucket: self.bucket.to_string(), object: self.object.to_string(), version_id: options.version_id.clone(), ..Default::default() }.into());
         }
         let generation = match self.erasure_objects.read_restore_generation(&GLOBAL_CONTEXT, VersionRef { bucket: self.bucket, object: self.object, version_id: &options.version_id }).await {
