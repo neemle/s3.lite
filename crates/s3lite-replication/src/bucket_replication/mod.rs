@@ -18,6 +18,8 @@ mod target_workflow_tests;
 pub(super) mod bucket_config_doubles_tests;
 #[cfg(test)]
 mod proxy_read_tests;
+#[cfg(test)]
+mod pool_worker_tests;
 
 mod constants;
 mod replication_replicate;
