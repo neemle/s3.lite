@@ -790,3 +790,109 @@ fn only_the_two_filesystems_that_keep_names_as_given_are_not_legacy() {
     assert!(!legacy_fs_of(EXT4), "ext4 stores every name exactly as it was given");
     assert!(legacy_fs_of("overlayfs"), "any other filesystem of a drive needs the legacy names");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_base_directory_whose_xl_meta_is_a_folder_is_not_taken_for_an_object() {
+    let (directory, drive) = LocalDirectory::drive();
+    let bucket = directory.0.join(BUCKET);
+    std::fs::create_dir_all(bucket.join("year").join(XL_STORAGE_FORMAT_FILE)).unwrap();
+    directory.write_object("year/2026.csv");
+
+    let entries = listing(&drive, WalkDirOptions { bucket: BUCKET.into(), base_dir: "year/".into(), ..Default::default() }).await;
+
+    let [entry] = entries.as_slice() else { panic!("the base is listed as a folder, not sent as an object") };
+    assert_eq!(entry.name, "year/2026.csv");
+    assert!(!entry.metadata.is_empty(), "the object below the base is read as usual");
+}
+
+#[tokio::test]
+async fn a_listing_counts_only_indexed_metadata_that_shows_a_version() {
+    let (_directory, drive) = LocalDirectory::drive();
+    let ctx = Ctx::background();
+    let options = WalkDirOptions { bucket: BUCKET.into(), limit: 3, ..Default::default() };
+    let (mut walker, _out) = walk_state(&drive, &ctx, &options);
+
+    walker.count_returned(b"not an xl.meta at all");
+    assert_eq!(walker.objects_returned, 0, "a name whose metadata is not indexed v2 is not an object of the listing");
+
+    let hidden = XlMetaV2::default().append_to(Vec::new()).unwrap();
+    assert!(
+        s3lite_types::cmd::is_indexed_meta_v2(&hidden).unwrap().0.is_some_and(|versions| versions.all_hidden(true)),
+        "a metadata that holds no version shows nothing of the object"
+    );
+    walker.count_returned(&hidden);
+    assert_eq!(walker.objects_returned, 0, "an object with no version to show is not counted against the limit");
+
+    let mut stored = XlMetaV2::default();
+    stored.add_version(object_info()).unwrap();
+    walker.count_returned(&stored.append_to(Vec::new()).unwrap());
+    assert_eq!(walker.objects_returned, 1, "a stored version is one object of the listing");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_walker_stops_at_the_limit_before_the_next_listed_name() {
+    let (directory, drive) = LocalDirectory::drive();
+    for key in ["year/2026.csv", "year/2027.csv"] {
+        directory.write_object(key);
+    }
+    let ctx = Ctx::background();
+    let options = WalkDirOptions { bucket: BUCKET.into(), base_dir: "year/".into(), limit: 1, ..Default::default() };
+    let (send, mut receive) = tokio::sync::mpsc::channel(4);
+    let volume = drive.get_vol_dir(BUCKET).unwrap();
+    let mut walker = super::WalkDirState::new(&drive, &ctx, &options, send, volume);
+
+    walker.scan_directory("year/".to_string()).await.unwrap();
+
+    assert_eq!(walker.objects_returned, 1, "the first object of the folder filled the limit of one");
+    assert_eq!(receive.try_recv().unwrap().name, "year/2026.csv", "the object that filled the limit is still returned");
+    assert!(receive.try_recv().is_err(), "the walk leaves before the next listed name once the limit is reached");
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_walk_on_a_drive_in_the_current_format_skips_the_leftover_old_metadata_name() {
+    let (directory, drive) = LocalDirectory::drive();
+    directory.write_object("report.csv");
+    std::fs::write(directory.0.join(BUCKET).join(crate::XL_STORAGE_FORMAT_FILE_V1), br#"{"version":"1.0.1","format":"xl"}"#).unwrap();
+
+    let entries = listing(&drive, WalkDirOptions { bucket: BUCKET.into(), ..Default::default() }).await;
+
+    let [entry] = entries.as_slice() else { panic!("only the stored object is listed") };
+    assert_eq!(entry.name, "report.csv", "the old name of an unmigrated object is not an object on a drive that is not legacy");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_legacy_drive_that_cannot_read_the_old_metadata_keeps_the_name_as_a_folder() {
+    let (directory, drive) = LocalDirectory::drive_with_distribution("CRCMOD");
+    let bucket = directory.0.join(BUCKET);
+    // An unmigrated object whose old metadata could not be read: the name stays a folder of the listing.
+    std::fs::create_dir_all(bucket.join("old.csv").join(crate::XL_STORAGE_FORMAT_FILE_V1)).unwrap();
+
+    let entries = listing(&drive, WalkDirOptions { bucket: BUCKET.into(), recursive: true, ..Default::default() }).await;
+
+    let [entry] = entries.as_slice() else { panic!("the unreadable name is kept as a folder") };
+    assert_eq!(entry.name, "old.csv/");
+    assert!(entry.metadata.is_empty(), "a folder carries no metadata");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_whose_scan_the_client_canceled_ends_the_walk() {
+    let (directory, drive) = LocalDirectory::drive();
+    directory.write_object("year/2026.csv");
+    let volume = directory.0.join(BUCKET).into_os_string().into_string().unwrap();
+    let options = WalkDirOptions { bucket: BUCKET.into(), recursive: true, ..Default::default() };
+    let ctx = Ctx::background();
+    let (send, mut receive) = tokio::sync::mpsc::channel(1);
+    let mut walker = super::WalkDirState::new(&drive, &ctx, &options, send, volume);
+
+    let mut visit = std::pin::pin!(walker.visit_directory_logging_scan_error("year/".to_string()));
+    let wait_for_the_folder = std::future::poll_fn(|task| {
+        assert!(visit.as_mut().poll(task).is_pending(), "the object inside the folder has nowhere to go");
+        if receive.is_empty() { std::task::Poll::Pending } else { std::task::Poll::Ready(()) }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(2), wait_for_the_folder).await.unwrap();
+    ctx.cancel();
+
+    let error = visit.await.unwrap_err();
+    assert!(s3lite_ctx::is_canceled(&error), "the canceled scan of a folder ends the walk instead of being logged away: {error:#}");
+    assert_eq!(receive.try_recv().unwrap().name, "year/", "the folder itself reached the caller before its scan was canceled");
+    assert!(receive.try_recv().is_err(), "the object inside the folder never reaches the caller");
+}
