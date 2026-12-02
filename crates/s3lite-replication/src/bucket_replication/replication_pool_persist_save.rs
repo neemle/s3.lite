@@ -67,16 +67,22 @@ impl ReplicationPool {
     }
 
     pub fn queue_mrf_save(&self, entry: MRFReplicateEntry) {
+        self.queue_mrf_save_with_ctx(&GLOBAL_CONTEXT, entry)
+    }
+
+    /// queue_mrf_save under the context the failed object was collected under: an entry collected
+    /// after that context is gone is dropped, which is what the node-wide context means for the pool.
+    pub(super) fn queue_mrf_save_with_ctx(&self, ctx: &Ctx, entry: MRFReplicateEntry) {
         if entry.retry_count > MRF_RETRY_LIMIT {
             // let scanner catch up if retry count exceeded
             self.stats.mrf_stats.total_dropped_count.fetch_add(1, Ordering::SeqCst);
             self.stats.mrf_stats.total_dropped_bytes.fetch_add(entry.sz as u64, Ordering::SeqCst);
-            repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Replication MRF retry limit reached; further repair is deferred to the scanner"), "replication-mrf-retry-limit", &[logger::WARNING_KIND]);
+            repl_log_once_if(ctx, anyhow!("Replication MRF retry limit reached; further repair is deferred to the scanner"), "replication-mrf-retry-limit", &[logger::WARNING_KIND]);
             return;
         }
 
-        // select { case <-GlobalContext.Done(): return; case <-p.mrfStopCh: return; default: ... }
-        if GLOBAL_CONTEXT.err().is_some() {
+        // select { case <-ctx.Done(): return; case <-p.mrfStopCh: return; default: ... }
+        if ctx.err().is_some() {
             return;
         }
         if let Ok(mut receiver) = self.mrf_stop.receiver.try_lock()
@@ -86,7 +92,7 @@ impl ReplicationPool {
         if self.mrf_save.sender.try_send(entry.clone()).is_err() {
             self.stats.mrf_stats.total_dropped_count.fetch_add(1, Ordering::SeqCst);
             self.stats.mrf_stats.total_dropped_bytes.fetch_add(entry.sz as u64, Ordering::SeqCst);
-            repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Replication MRF queue is full; dropped entries will need scanner repair"), "replication-mrf-queue-full", &[logger::WARNING_KIND]);
+            repl_log_once_if(ctx, anyhow!("Replication MRF queue is full; dropped entries will need scanner repair"), "replication-mrf-queue-full", &[logger::WARNING_KIND]);
         }
     }
 
