@@ -114,6 +114,57 @@ impl TestDrive {
         versions.push(file_info);
     }
 
+    // Removes one version of one name, or adds the delete marker the request carries. A name is held
+    // either as the xl.meta bytes a multipart completion left behind, where the real metadata answers,
+    // or as the records of the versions written to it.
+    fn remove_version(&self, volume: &str, path: &str, file_info: FileInfo, force_del_marker: bool) -> Result<()> {
+        if let Some(failure) = self.delete_failures.lock().pop_front() {
+            return Err(failure.into());
+        }
+        if force_del_marker {
+            self.allow_object_write(path)?;
+        }
+        let raw_path = (volume.to_string(), format!("{path}/xl.meta"));
+        {
+            let mut files = self.files.lock();
+            if let Some(bytes) = files.get_mut(&raw_path) {
+                let mut metadata = crate::XlMetaV2::default();
+                metadata.load_or_convert(bytes)?;
+                metadata.delete_version(file_info)?;
+                if metadata.versions.is_empty() {
+                    files.remove(&raw_path);
+                } else {
+                    *bytes = metadata.append_to(Vec::new())?;
+                }
+                return Ok(());
+            }
+        }
+        let mut records = self.versions.lock();
+        // A delete marker is a new version of the name: as the real drive adds the marker to
+        // xl.meta beside the versions it holds, the record is appended and the older ones stay.
+        if force_del_marker || file_info.deleted {
+            let versions = records.entry((volume.to_string(), path.to_string())).or_default();
+            versions.retain(|version| version_key(&version.version_id) != version_key(&file_info.version_id));
+            versions.push(file_info);
+            return Ok(());
+        }
+        let Some(versions) = records
+            .get_mut(&(volume.to_string(), path.to_string()))
+            .filter(|versions| !versions.is_empty())
+        else {
+            return Err(StorageError::FileNotFound.into());
+        };
+        let index = versions
+            .iter()
+            .position(|version| version_key(&version.version_id) == version_key(&file_info.version_id));
+        let Some(index) = index else {
+            return Err(StorageError::FileVersionNotFound.into());
+        };
+        versions.remove(index);
+        self.deleted_versions.lock().push(file_info.version_id);
+        Ok(())
+    }
+
     fn xl_metadata(versions: &[FileInfo]) -> Result<Vec<u8>> {
         let mut metadata = crate::XlMetaV2::default();
         for version in versions {
@@ -353,61 +404,32 @@ impl StorageAPI for TestDrive {
         file_info: FileInfo,
         options: DeleteVersionOpts,
     ) -> Result<()> {
-        if let Some(failure) = self.delete_failures.lock().pop_front() {
-            return Err(failure.into());
-        }
-        if options.force_del_marker {
-            self.allow_object_write(&path.path)?;
-        }
-        let raw_path = (path.volume.clone(), format!("{}/xl.meta", path.path));
-        {
-            let mut files = self.files.lock();
-            if let Some(bytes) = files.get_mut(&raw_path) {
-                let mut metadata = crate::XlMetaV2::default();
-                metadata.load_or_convert(bytes)?;
-                metadata.delete_version(file_info)?;
-                if metadata.versions.is_empty() {
-                    files.remove(&raw_path);
-                } else {
-                    *bytes = metadata.append_to(Vec::new())?;
-                }
-                return Ok(());
-            }
-        }
-        let mut records = self.versions.lock();
-        // A delete marker is a new version of the name: as the real drive adds the marker to
-        // xl.meta beside the versions it holds, the record is appended and the older ones stay.
-        if options.force_del_marker || file_info.deleted {
-            let versions = records.entry((path.volume, path.path)).or_default();
-            versions.retain(|version| version_key(&version.version_id) != version_key(&file_info.version_id));
-            versions.push(file_info);
-            return Ok(());
-        }
-        let Some(versions) = records
-            .get_mut(&(path.volume, path.path))
-            .filter(|versions| !versions.is_empty())
-        else {
-            return Err(StorageError::FileNotFound.into());
-        };
-        let index = versions
-            .iter()
-            .position(|version| version_key(&version.version_id) == version_key(&file_info.version_id));
-        let Some(index) = index else {
-            return Err(StorageError::FileVersionNotFound.into());
-        };
-        versions.remove(index);
-        self.deleted_versions.lock().push(file_info.version_id);
-        Ok(())
+        self.remove_version(&path.volume, &path.path, file_info, options.force_del_marker)
     }
 
     async fn delete_versions(
         &self,
-        _ctx: &Ctx,
-        _volume: String,
-        _versions: Vec<FileInfoVersions>,
+        ctx: &Ctx,
+        volume: String,
+        versions: Vec<FileInfoVersions>,
         _options: DeleteOptions,
     ) -> Vec<Option<anyhow::Error>> {
-        panic!("unexpected operation on a test disk: delete_versions")
+        // The real drive applies every version of one entry to the xl.meta of the name in one write,
+        // and answers one error per entry; the entry keeps the index of each object for the caller.
+        versions
+            .into_iter()
+            .map(|entry| {
+                if let Some(canceled) = ctx.err() {
+                    return Some(canceled.into());
+                }
+                for version in entry.versions {
+                    if let Err(error) = self.remove_version(&volume, &entry.name, version, false) {
+                        return Some(error);
+                    }
+                }
+                None
+            })
+            .collect()
     }
 
     async fn delete_bulk(&self, _ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
