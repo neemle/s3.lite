@@ -8,6 +8,10 @@ use crate::erasure_object::info_version::g14_ignored_targets;
 use crate::erasure_object::disk_renames::DiskRenames;
 use crate::erasure_object::disks::Disks;
 
+#[cfg(test)]
+#[path = "delete_version_tests.rs"]
+mod delete_version_tests;
+
 // Similar to rename but renames data from srcEntry to dstEntry at dataDir
 pub async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &RenameMove, metadata: &Vec<FileInfo>, write_quorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
     let write_quorum = write_quorum as i64;
