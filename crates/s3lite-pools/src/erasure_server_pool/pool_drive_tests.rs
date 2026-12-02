@@ -876,10 +876,14 @@ impl StorageAPI for TestDrive {
     async fn delete(&self, _: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
         // A directory delete takes the entry itself and, when it is recursive, everything
         // stored under it: the upload directory of an aborted upload is such a directory.
-        let prefix = format!("{path}/");
+        // A caller that names a directory keeps its trailing slash on purpose (the real drive
+        // retains the suffix, see XlStorage::delete), and on a real drive "dir/" and "dir"
+        // name the same entry, so the slash is trimmed before the entry is looked for.
+        let directory = path.trim_end_matches('/');
+        let prefix = format!("{directory}/");
         let keep = |candidate_volume: &str, candidate_path: &str| {
             candidate_volume != volume
-                || (candidate_path != path && (!options.recursive || !candidate_path.starts_with(&prefix)))
+                || (candidate_path != path && candidate_path != directory && (!options.recursive || !candidate_path.starts_with(&prefix)))
         };
         let mut removed = false;
         let mut files = self.files.lock();

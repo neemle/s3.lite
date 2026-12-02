@@ -107,6 +107,21 @@ async fn a_delete_of_a_prefix_takes_every_name_under_it_from_every_pool_of_the_n
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_of_a_prefix_named_with_its_trailing_slash_takes_the_same_names() {
+    let (pools, drives) = writable_pools(2, 4);
+    write(&pools, "trash/one.txt").await;
+    write(&pools, "trash/two.txt").await;
+    write(&pools, "keep/three.txt").await;
+
+    let answer = delete(&pools, "trash/", ObjectOptions { delete_prefix: true, ..Default::default() }).await.expect("the delete of a prefix named with its slash is answered, not refused");
+
+    assert_eq!(answer.name, "", "the delete of a prefix answers no object of its own: {answer:?}");
+    assert!(!anywhere_holds(&drives, "trash/one.txt"), "a drive is asked for the directory with its slash kept, and on a real drive that names the very same directory");
+    assert!(!anywhere_holds(&drives, "trash/two.txt"), "everything under the named directory leaves the drives with it");
+    assert!(anywhere_holds(&drives, "keep/three.txt"), "a name outside the named directory stays on the drives");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_replication_delete_takes_the_copy_of_the_pool_that_holds_the_name() {
     let (pools, drives) = writable_pools(2, 4);
     write(&pools, WRITABLE_OBJECT).await;
