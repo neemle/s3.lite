@@ -106,6 +106,36 @@ fn divergent_walk_snapshots_request_a_fresh_read_only_for_a_qualified_latest_lis
     assert!(set.resolve_list_entry(&mut MetaCacheEntries::default(), &[None, None], &mut params).is_none());
 }
 
+#[test]
+fn a_directory_copy_in_a_group_of_divergent_snapshots_is_never_counted_as_a_copy_of_the_object() {
+    use crate::object_version_revision_tests::object_info;
+    use crate::restore_generation_tests::erasure_set;
+
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(object_info()).unwrap();
+    let object = MetaCacheEntry {
+        name: "report.csv".into(),
+        metadata: metadata.append_to(Vec::new()).unwrap(),
+        ..Default::default()
+    };
+    let directory = MetaCacheEntry {
+        name: "report.csv/".into(),
+        ..Default::default()
+    };
+
+    let set = Arc::new(erasure_set(vec![None; 4]));
+    let mut params = MetadataResolutionParams {
+        bucket: "reports".into(), dir_quorum: 2, obj_quorum: 2, requested_versions: 1, ..Default::default()
+    };
+
+    assert!(
+        set
+            .resolve_list_entry(&mut MetaCacheEntries(vec![directory, object]), &[None, None], &mut params)
+            .is_none(),
+        "one drive listed a directory and only one listed the object, which is below the object quorum"
+    );
+}
+
 #[tokio::test]
 async fn automatic_listing_reports_unavailable_when_every_drive_is_offline() {
     use crate::restore_generation_tests::erasure_set;
