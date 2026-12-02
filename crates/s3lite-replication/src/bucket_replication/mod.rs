@@ -26,6 +26,9 @@ mod pool_mrf_backlog_tests;
 #[path = "resyncer_status_tests.rs"]
 mod resyncer_status_tests;
 #[cfg(test)]
+#[path = "delete_replication_tests.rs"]
+mod delete_replication_tests;
+#[cfg(test)]
 #[path = "pool_port_tests.rs"]
 mod pool_port_tests;
 #[cfg(test)]
