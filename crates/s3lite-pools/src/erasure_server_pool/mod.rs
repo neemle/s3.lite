@@ -31,6 +31,10 @@ mod walk_rules_tests;
 mod health_report_tests;
 #[cfg(test)]
 mod multipart_paths_tests;
+#[cfg(test)]
+mod listing_paths_tests;
+#[cfg(test)]
+pub(crate) mod pool_engine_tests;
 mod erasure_server_pools;
 mod erasure_server_pools_get_pool;
 mod erasure_server_pools_pool_info;

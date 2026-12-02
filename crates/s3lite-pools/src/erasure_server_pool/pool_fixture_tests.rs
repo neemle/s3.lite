@@ -103,6 +103,7 @@ pub(crate) fn offline_pools(pool_count: usize, drives_per_pool: usize) -> Arc<Er
     pools_with_drives(ObjectLayerDeps::standalone(), vec![vec![None; drives_per_pool]; pool_count])
 }
 use crate::erasure_server_pool::pool_drive_tests::TestDrive;
+use crate::erasure_server_pool::pool_engine_tests::TestEngine;
 use s3lite_types::reloc::readers::{PutObjReader, new_put_obj_reader};
 
 pub(crate) const WRITABLE_BUCKET: &str = "photos";
@@ -151,6 +152,7 @@ pub(crate) fn configured_writable_pools(
         .svc_set(Some(Arc::new(s3lite_bucket_meta::new_bucket_versioning_sys_over(&deps.buckets.bucket_metadata_sys, deps.host))));
     deps.ilm.set_lifecycle_sys(s3lite_ilm::new_lifecycle_sys_over(&deps.buckets.bucket_metadata_sys, deps.tele, deps.host).into());
     let pools = pools_with_drives(deps, groups);
+    TestEngine::install(&pools);
     pools.deps.app.infra.objects.svc_set(Some(pools.clone()));
     (pools, handles)
 }

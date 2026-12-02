@@ -148,6 +148,32 @@ impl TestDrive {
                 ordered.insert(object.to_owned(), metadata.clone());
             }
         }
+        // A walk that does not descend reports the directories it stops at, which is what a drive answers;
+        // such an entry carries no metadata, only the name with its trailing slash.
+        if !options.recursive {
+            let records = self.versions.lock();
+            let files = self.files.lock();
+            let mut directories: BTreeSet<String> = BTreeSet::new();
+            for (bucket, object) in records.keys().chain(files.keys()) {
+                if bucket != &options.bucket {
+                    continue;
+                }
+                let Some(relative) = object.strip_prefix(prefix.as_str()) else { continue };
+                if !relative.starts_with(options.filter_prefix.as_str()) {
+                    continue;
+                }
+                let Some(first) = relative.split('/').next() else { continue };
+                if relative.len() == first.len() {
+                    continue;
+                }
+                directories.insert(format!("{prefix}{first}/"));
+            }
+            for directory in directories {
+                if directory.as_str() >= options.forward_to.as_str() {
+                    ordered.entry(directory).or_default();
+                }
+            }
+        }
         let limit = if options.limit > 0 {
             options.limit as usize
         } else {
@@ -349,7 +375,9 @@ impl StorageAPI for TestDrive {
             }
         }
         let mut records = self.versions.lock();
-        if options.force_del_marker {
+        // A delete marker is a new version of the name: as the real drive adds the marker to
+        // xl.meta beside the versions it holds, the record is appended and the older ones stay.
+        if options.force_del_marker || file_info.deleted {
             let versions = records.entry((path.volume, path.path)).or_default();
             versions.retain(|version| version_key(&version.version_id) != version_key(&file_info.version_id));
             versions.push(file_info);
