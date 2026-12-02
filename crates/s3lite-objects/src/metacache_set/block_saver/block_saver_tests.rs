@@ -98,3 +98,51 @@ async fn a_writer_that_never_reaches_the_write_quorum_gives_up_after_five_retrie
 
     assert!(s3lite_errkit::has(&error, &ErasureError::WriteQuorum), "{error:#}");
 }
+
+#[tokio::test]
+async fn a_first_block_that_no_drive_will_take_the_metadata_of_is_reported_at_once() {
+    let (writer, drives) = listing_writer(true);
+    for drive in &drives {
+        drive.refuse_metadata_updates_with(move || ObjectNotFound { bucket: "reports".into(), object: ".metacache/monthly-listing.0".into(), ..Default::default() }.into());
+    }
+    let mut second = block(1, b"index");
+
+    let error = writer.save_block(&mut second).await.unwrap_err();
+
+    assert!(s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some(), "the object of the first block is gone: {error:#}");
+    for drive in &drives {
+        assert_eq!(drive.update_attempts(), 1, "a missing object is not retried, the listing is cancelled");
+    }
+}
+
+#[tokio::test]
+async fn a_first_block_on_a_broken_backend_is_reported_without_retrying_the_update() {
+    let (writer, drives) = listing_writer(true);
+    for drive in &drives {
+        drive.refuse_metadata_updates(StorageError::CorruptedBackend);
+    }
+    let mut second = block(1, b"index");
+
+    let error = writer.save_block(&mut second).await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&error, &StorageError::CorruptedBackend), "{error:#}");
+    for drive in &drives {
+        assert_eq!(drive.update_attempts(), 1, "every drive answered the same failure, so the answer is the failure");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_first_block_that_cannot_be_read_back_is_updated_again_and_again() {
+    let (writer, drives) = listing_writer(true);
+    for drive in &drives {
+        drive.refuse_metadata_updates_with(move || InsufficientReadQuorum { bucket: "reports".into(), object: ".metacache/monthly-listing.0".into(), ..Default::default() }.into());
+    }
+    let mut second = block(1, b"index");
+
+    let error = writer.save_block(&mut second).await.unwrap_err();
+
+    assert!(s3lite_errkit::find::<_, InsufficientReadQuorum>(&error).is_some(), "the quorum could not read the block back: {error:#}");
+    for drive in &drives {
+        assert_eq!(drive.update_attempts(), 6, "a read quorum failure is retried five times before giving up");
+    }
+}

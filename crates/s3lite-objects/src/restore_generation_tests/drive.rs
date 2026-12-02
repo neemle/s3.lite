@@ -37,7 +37,8 @@ pub(crate) struct MetadataDrive {
     list_entries: Mutex<Option<Vec<String>>>,
     make_vol_failure: Mutex<Option<StorageError>>,
     list_failure: Mutex<Option<StorageError>>,
-    update_failure: Mutex<Option<StorageError>>,
+    update_failure: Mutex<Option<Box<dyn Fn() -> Error + Send + Sync>>>,
+    update_attempts: AtomicUsize,
 }
 
 impl MetadataDrive {
@@ -73,6 +74,7 @@ impl MetadataDrive {
             make_vol_failure: Mutex::new(None),
             list_failure: Mutex::new(None),
             update_failure: Mutex::new(None),
+    update_attempts: AtomicUsize::new(0),
         }
     }
 
@@ -150,7 +152,17 @@ impl MetadataDrive {
 
     /// Every metadata update of this drive answers with this reason.
     pub(crate) fn refuse_metadata_updates(&self, reason: StorageError) {
-        *self.update_failure.lock().unwrap() = Some(reason);
+        *self.update_failure.lock().unwrap() = Some(Box::new(move || reason.into()));
+    }
+
+    /// Every metadata update of this drive answers with a fresh answer built by this factory.
+    pub(crate) fn refuse_metadata_updates_with(&self, reason: impl Fn() -> Error + Send + Sync + 'static) {
+        *self.update_failure.lock().unwrap() = Some(Box::new(reason));
+    }
+
+    /// How many times this drive was asked to update the metadata of an object.
+    pub(crate) fn update_attempts(&self) -> usize {
+        self.update_attempts.load(Ordering::Relaxed)
     }
 
     pub(super) fn fail_next_metadata_read(&self) {
@@ -357,8 +369,9 @@ impl StorageAPI for MetadataDrive {
         self.change_metadata(path, true, |metadata| metadata.add_version(info))
     }
     async fn update_metadata(&self, _: &Ctx, path: StoragePath, info: FileInfo, _: UpdateMetadataOpts) -> Result<()> {
-        if let Some(reason) = self.update_failure.lock().unwrap().clone() {
-            return Err(reason.into());
+        self.update_attempts.fetch_add(1, Ordering::Relaxed);
+        if let Some(answer) = &*self.update_failure.lock().unwrap() {
+            return Err(answer());
         }
         if self.fail_update.swap(false, Ordering::Relaxed) {
             return Err(StorageError::FaultyDisk.into());

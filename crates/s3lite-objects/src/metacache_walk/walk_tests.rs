@@ -1,4 +1,6 @@
 use super::{WalkDirOptions, xl_storage_walk_dir};
+use super::constants::{EXT4, XFS};
+use super::walk_dir_state::legacy_fs_of;
 use super::directory_listing::DirectoryListing;
 use crate::cmd::{ListPathOptions, StorageAPI, StorageError, XL_STORAGE_FORMAT_FILE, XlMetaV2};
 use crate::object_version_revision_tests::object_info;
@@ -780,4 +782,11 @@ async fn a_canceled_request_stops_classifying_the_listed_names() {
     let done = walker.classify_entry(&mut listing, "report.csv".to_string()).await;
 
     assert!(matches!(done, ControlFlow::Break(Err(_))), "the walk ends with the reason the request is done");
+}
+
+#[test]
+fn only_the_two_filesystems_that_keep_names_as_given_are_not_legacy() {
+    assert!(!legacy_fs_of(XFS), "XFS stores every name exactly as it was given");
+    assert!(!legacy_fs_of(EXT4), "ext4 stores every name exactly as it was given");
+    assert!(legacy_fs_of("overlayfs"), "any other filesystem of a drive needs the legacy names");
 }

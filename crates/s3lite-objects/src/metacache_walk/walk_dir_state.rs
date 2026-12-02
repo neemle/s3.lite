@@ -21,6 +21,12 @@ use crate::metacache_walk::constants::{EXT4, XFS};
 use crate::metacache_walk::walk_ctx::{root_object_name, walk_ctx_err};
 use crate::metacache_walk::directory_listing::DirectoryListing;
 
+// Whether a filesystem needs the legacy names of a listing: only the two that store a name exactly as it was
+// given (the ones the nlink readdir optimisation is used on) do not.
+pub(super) fn legacy_fs_of(fs_type: &str) -> bool {
+    fs_type != XFS && fs_type != EXT4
+}
+
 // walkDirState holds the variables captured by the closures (objReturned, send, scanDir) in Go's xlStorage.WalkDir.
 pub struct WalkDirState<'a> {
     pub(super) storage: &'a XlStorage,
@@ -44,7 +50,7 @@ pub fn new(storage: &'a XlStorage, ctx: &'a Ctx, options: &'a WalkDirOptions, ou
             objects_returned: 0,
             prefix: options.filter_prefix.clone(),
             legacy: storage.r_lock().format_legacy,
-            legacy_fs: storage.fs_type != XFS && storage.fs_type != EXT4,
+            legacy_fs: legacy_fs_of(&storage.fs_type),
             volume_dir,
         }
     }
