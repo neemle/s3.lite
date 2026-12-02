@@ -48,12 +48,12 @@ fn erasure_objects(deps: Arc<ObjectLayerDeps>, pool: usize, endpoints: &PoolEndp
     })
 }
 
-fn erasure_pool(deps: Arc<ObjectLayerDeps>, pool: usize, endpoints: PoolEndpoints, drives: Drives) -> Arc<ErasureSets> {
+fn erasure_pool(deps: Arc<ObjectLayerDeps>, pool: usize, endpoints: PoolEndpoints, drives: Drives, format: FormatErasureV3) -> Arc<ErasureSets> {
     let set = erasure_objects(deps.clone(), pool, &endpoints, drives.clone());
     let endpoint_strings = endpoints.endpoints.iter().map(|endpoint| endpoint.string()).collect();
     Arc::new(ErasureSets {
         sets: vec![set],
-        format: FormatErasureV3::default(),
+        format,
         erasure_disks_mu: Default::default(),
         erasure_disks: parking_lot::RwLock::new(vec![drives]),
         erasure_lockers: Default::default(),
@@ -72,6 +72,12 @@ fn erasure_pool(deps: Arc<ObjectLayerDeps>, pool: usize, endpoints: PoolEndpoint
 }
 
 pub(crate) fn pools_with_drives(deps: Arc<ObjectLayerDeps>, groups: Vec<Drives>) -> Arc<ErasureServerPools> {
+    pools_with_drives_formatted(deps, groups, Vec::new())
+}
+
+/// The same node whose pools carry the erasure format of a node that reached formatted drives: the set of a
+/// pool names the id of every drive of that pool, which is how a node finds the pool, the set and the disk of a drive.
+pub(crate) fn pools_with_drives_formatted(deps: Arc<ObjectLayerDeps>, groups: Vec<Drives>, formats: Vec<FormatErasureV3>) -> Arc<ErasureServerPools> {
     let topology = EndpointServerPools(
         groups
             .iter()
@@ -93,7 +99,7 @@ pub(crate) fn pools_with_drives(deps: Arc<ObjectLayerDeps>, groups: Vec<Drives>)
     let server_pools = groups
         .into_iter()
         .enumerate()
-        .map(|(index, drives)| erasure_pool(deps.clone(), index, topology[index].clone(), drives))
+        .map(|(index, drives)| erasure_pool(deps.clone(), index, topology[index].clone(), drives, formats.get(index).cloned().unwrap_or_default()))
         .collect();
     ErasureServerPools::assemble(server_pools, [0; 16], Arc::new(new_s3_peer_sys(&topology, &deps)), deps)
 }
@@ -117,6 +123,21 @@ pub(crate) fn configured_writable_pools(
     pool_count: usize,
     drives_per_pool: usize,
     configure: impl Fn(usize, usize, &mut TestDrive),
+) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
+    writable_node(pool_count, drives_per_pool, &configure, false)
+}
+
+/// The node of `configured_writable_pools` whose pools also carry the erasure format of a formatted node: the one
+/// set of a pool names the id of each of its drives, in the order of the disks.
+pub(crate) fn formatted_writable_pools(pool_count: usize, drives_per_pool: usize) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
+    writable_node(pool_count, drives_per_pool, &|_, _, _| {}, true)
+}
+
+fn writable_node(
+    pool_count: usize,
+    drives_per_pool: usize,
+    configure: &impl Fn(usize, usize, &mut TestDrive),
+    formatted: bool,
 ) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
     let deps = ObjectLayerDeps::standalone();
     let created = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
@@ -151,7 +172,20 @@ pub(crate) fn configured_writable_pools(
         .bucket_versioning_sys
         .svc_set(Some(Arc::new(s3lite_bucket_meta::new_bucket_versioning_sys_over(&deps.buckets.bucket_metadata_sys, deps.host))));
     deps.ilm.set_lifecycle_sys(s3lite_ilm::new_lifecycle_sys_over(&deps.buckets.bucket_metadata_sys, deps.tele, deps.host).into());
-    let pools = pools_with_drives(deps, groups);
+    let formats = if formatted {
+        groups
+            .iter()
+            .map(|group| {
+                let ids = group.iter().flatten().map(|drive| drive.get_disk_id().expect("a test drive has an id")).collect();
+                let mut format = FormatErasureV3::default();
+                format.erasure.sets = vec![ids];
+                format
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let pools = pools_with_drives_formatted(deps, groups, formats);
     TestEngine::install(&pools);
     pools.deps.app.infra.objects.svc_set(Some(pools.clone()));
     (pools, handles)

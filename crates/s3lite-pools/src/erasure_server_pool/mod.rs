@@ -34,6 +34,8 @@ mod multipart_paths_tests;
 #[cfg(test)]
 mod listing_paths_tests;
 #[cfg(test)]
+mod walk_listing_tests;
+#[cfg(test)]
 pub(crate) mod pool_engine_tests;
 #[cfg(test)]
 mod bulk_delete_tests;
