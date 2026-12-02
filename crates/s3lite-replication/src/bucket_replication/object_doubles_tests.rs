@@ -15,7 +15,7 @@ use s3lite_ports::cmd::object_api_interface::{BucketOptions, DeleteBucketOptions
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::object::{BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs, ListVersionsArgs, ObjectLayer, ObjectRef, PartsPage, PartRef, ReadRequest, UploadRef};
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::{BucketInfo, CompletePart, DataUsageInfo, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MethodNotAllowed, MultipartInfo, NewMultipartUploadResult, ObjectInfo, ObjectNotFound, PartInfo, StorageInfo, VersionNotFound};
+use s3lite_types::cmd::{BucketInfo, CompletePart, DataUsageInfo, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MethodNotAllowed, MultipartInfo, NewMultipartUploadResult, ObjectInfo, ObjectNotFound, PartInfo, StorageInfo, StorageError, VersionNotFound};
 use s3lite_types::reloc::erasure::{CopyObjectPlan, HealObjectFn, HealthOptions, HealthResult, ObjectLockRequest};
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
@@ -43,6 +43,8 @@ pub(super) struct SourceObjects {
     /// Every delete this node performed: bucket, object, version.
     pub(super) deletes: Mutex<Vec<(String, String, String)>>,
     pub(super) unreadable: Mutex<HashSet<String>>,
+    /// The objects whose volume is gone: reading them fails with the storage error of a missing volume.
+    pub(super) missing_volumes: Mutex<HashSet<String>>,
     pub(super) missing_versions: Mutex<HashSet<String>>,
     /// The objects whose versioning is suspended: a read of their version is refused, not answered.
     pub(super) suspended_versions: Mutex<HashSet<String>>,
@@ -228,6 +230,9 @@ impl ObjectLayer for SourceObjects {
         }
         if self.missing_versions.lock().unwrap().contains(object.object) {
             return Err(VersionNotFound { bucket: object.bucket.into(), object: object.object.into(), version_id: options.version_id.clone(), ..Default::default() }.into());
+        }
+        if self.missing_volumes.lock().unwrap().contains(object.object) {
+            return Err(StorageError::VolumeNotFound.into());
         }
         let info = self.info_of(object.object)?;
         let body = self.documents.lock().unwrap().get(object.object).cloned().unwrap_or_default();

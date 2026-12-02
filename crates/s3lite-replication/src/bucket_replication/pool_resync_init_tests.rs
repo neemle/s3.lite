@@ -195,6 +195,21 @@ async fn a_bucket_whose_resync_file_cannot_be_read_is_left_out_of_the_resync_of_
     node.lock_ctx.cancel();
 }
 
+/// A volume that is simply not there is an expected state of a node: the bucket is left out of the
+/// resync of the load like any unreadable status, and the load goes on with the other buckets.
+#[tokio::test]
+async fn a_bucket_whose_resync_file_is_on_a_volume_that_is_gone_is_left_out_of_the_resync_of_the_node() {
+    let node = node(BucketConfigs::with_replication(BUCKET, config_to(&[ARN])), Some(target(RESET, after())));
+    node.objects.missing_volumes.lock().unwrap().insert(resync_file(BUCKET));
+
+    node.load(&[BUCKET, OTHER]).await;
+
+    assert!(!node.tracked(BUCKET), "the volume that holds the resync file of the bucket is gone, so the bucket is not resynced");
+    assert!(node.tracked(OTHER), "a bucket whose volume the node has is still loaded");
+    assert!(node.walks().is_empty(), "a bucket that was not loaded is never listed");
+    node.lock_ctx.cancel();
+}
+
 #[tokio::test]
 async fn the_resync_this_node_keeps_in_memory_is_newer_than_the_one_on_its_drive() {
     let node = node(BucketConfigs::with_replication(BUCKET, config_to(&[ARN])), Some(target(RESET, after())));
