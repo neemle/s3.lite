@@ -40,6 +40,7 @@ pub(crate) struct MetadataDrive {
     rename_failure: Mutex<Option<StorageError>>,
     update_failure: Mutex<Option<Box<dyn Fn() -> Error + Send + Sync>>>,
     update_attempts: AtomicUsize,
+    scan_cancels: AtomicBool,
 }
 
 impl MetadataDrive {
@@ -77,6 +78,7 @@ impl MetadataDrive {
             rename_failure: Mutex::new(None),
             update_failure: Mutex::new(None),
     update_attempts: AtomicUsize::new(0),
+            scan_cancels: AtomicBool::new(false),
         }
     }
 
@@ -101,6 +103,11 @@ impl MetadataDrive {
 
     pub(super) fn report_usage(&self, bucket: &str, result: std::result::Result<DataUsageEntry, StorageError>) {
         self.scan_results.lock().unwrap().insert(bucket.into(), result);
+    }
+
+    /// Arms the double so that the next namespace scan cancels the context of the scan and stops.
+    pub(super) fn cancel_context_on_scan(&self) {
+        self.scan_cancels.store(true, Ordering::Relaxed);
     }
 
     pub(super) fn scanned(&self) -> Vec<(String, u32, bool)> {
@@ -297,9 +304,13 @@ impl StorageAPI for MetadataDrive {
         self.metrics_requests.lock().unwrap().push(options.metrics);
         self.probe.clone().expect("unexpected disk info lookup").map_err(Error::new)
     }
-    async fn ns_scanner(&self, _: &Ctx, mut cache: DataUsageCache, options: NSScannerOpts) -> Result<DataUsageCache> {
+    async fn ns_scanner(&self, ctx: &Ctx, mut cache: DataUsageCache, options: NSScannerOpts) -> Result<DataUsageCache> {
         let name = cache.info.name.clone();
         self.scanned.lock().unwrap().push((name.clone(), cache.info.next_cycle, cache.info.skip_healing));
+        if self.scan_cancels.load(Ordering::Relaxed) {
+            ctx.cancel();
+            return Err(StorageError::FaultyDisk.into());
+        }
         let result = self.scan_results.lock().unwrap().get(&name).cloned().expect("unexpected namespace scan");
         let usage = result?;
         assert!(!(options.should_sleep)());

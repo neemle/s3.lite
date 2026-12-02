@@ -70,3 +70,51 @@ async fn scanning_a_set_without_buckets_closes_the_updates_channel() {
     set.ns_scanner(&ctx, Vec::new(), updates, cycle).await.unwrap();
     assert!(receiver.recv().await.is_none());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_longer_than_the_cache_save_period_publishes_the_totals_it_holds() {
+    use std::sync::atomic::Ordering;
+
+    let disks: Vec<_> = (0..4).map(|_| {
+        let disk = drive::MetadataDrive::new(Err(StorageError::FileNotFound)).with_probe(Ok(DiskInfo::default()));
+        Arc::new(disk)
+    }).collect();
+    let set = erasure_set(disks.iter().cloned().map(|disk| Some(disk as Arc<dyn StorageAPI>)).collect());
+    for disk in &disks {
+        disk.report_usage("billing", Ok(DataUsageEntry { objects: 1, size: 1024, ..Default::default() }));
+        disk.report_usage("reports", Ok(DataUsageEntry { objects: 2, size: 4096, ..Default::default() }));
+    }
+    set.deps.scanner.cache_save_period.store(1, Ordering::SeqCst);
+    let cache = scan(&set, &Ctx::background(), 4).await;
+    set.deps.scanner.cache_save_period.store(30_000_000_000, Ordering::SeqCst);
+
+    assert_eq!(cache.find("billing").unwrap().size, 1024);
+    assert_eq!(cache.find("reports").unwrap().size, 4096);
+    assert_eq!(cache.info.next_cycle, 4);
+}
+
+#[tokio::test]
+async fn a_scanner_takes_no_further_bucket_once_the_scan_is_canceled() {
+    let disks: Vec<_> = (0..4).map(|_| {
+        let disk = drive::MetadataDrive::new(Err(StorageError::FileNotFound)).with_probe(Ok(DiskInfo::default()));
+        disk.cancel_context_on_scan();
+        Arc::new(disk)
+    }).collect();
+    let set = erasure_set(disks.iter().cloned().map(|disk| Some(disk as Arc<dyn StorageAPI>)).collect());
+    let ctx = Ctx::background();
+    let buckets = vec![BucketInfo { name: "billing".into(), ..Default::default() }];
+    let (updates, mut receiver) = mpsc::channel(1);
+
+    set.ns_scanner(&ctx, buckets, updates, ScanCycle { want_cycle: 6, heal_scan_mode: HEAL_NORMAL_SCAN }).await.unwrap();
+
+    assert!(ctx.err().is_some(), "the drive canceled the scan of the set");
+    let scanned: Vec<_> = disks.iter().flat_map(|disk| disk.scanned()).collect();
+    assert_eq!(scanned.len(), 1, "the scanner that scanned the bucket leaves the queue to the others");
+    let mut latest = None;
+    while let Some(next) = receiver.recv().await {
+        latest = Some(next);
+    }
+    let cache = latest.expect("the saver still publishes the totals of a canceled scan");
+    assert_eq!(cache.info.next_cycle, 6);
+    assert!(cache.cache.is_empty(), "the canceled scan counted no bucket");
+}

@@ -114,3 +114,15 @@ async fn metadata_the_drives_disagree_about_is_absent_to_a_read_and_never_serves
     };
     assert!(is_err_object_not_found(&metadata), "a copy source the quorum cannot agree on is absent, not half-read: {metadata:?}");
 }
+
+#[tokio::test]
+async fn a_file_info_lookup_of_metadata_the_drives_disagree_about_is_absent_to_its_caller() {
+    let set = erasure_set((0..4).map(|position| Some(drive_holding(stored_version(4 * (position as i64 + 1), 2, 2), position))).collect());
+    let options = ObjectOptions { versioned: true, ..Default::default() };
+
+    let error = match set.get_object_file_info(BUCKET, KEY, &options, false).await {
+        Ok(found) => panic!("four drives describing four different versions agree on no file info: {:?}", found.0.version_id),
+        Err(error) => error,
+    };
+    assert!(is_err_object_not_found(&error), "the caller of a file info lookup learns that the name is absent, not that the drives disagree: {error:?}");
+}
