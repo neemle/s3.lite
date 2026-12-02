@@ -1,0 +1,859 @@
+use anyhow::Result;
+use parking_lot::Mutex;
+use s3lite_ctx::Ctx;
+use s3lite_ports::{
+    cmd::healing_tracker::HealingTracker,
+    ports::storage::{
+        DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath, VersionLoc,
+    },
+};
+use s3lite_time::Timestamp;
+use s3lite_types::{
+    cmd::{
+        CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, Endpoint, FileInfo, FileInfoOpts, FileInfoVersions,
+        ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, StorageError, UpdateMetadataOpts,
+        VolInfo, get_file_info, new_endpoint,
+    },
+    domain::types::typed_errors::RequestError,
+    reloc::{
+        erasure::{BitrotVerifier, WalkDirOptions},
+        usage_cache::DataUsageCache,
+        xl_consts::{NULL_VERSION_ID, ReadOptions},
+    },
+};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+/// The capacity a test drive reports: large enough that a write whose size the object layer does
+/// not know yet still fits, which is how a real disk answers.
+const DISK_TOTAL: u64 = 1 << 40;
+const DISK_USED: u64 = 1 << 30;
+
+pub(crate) struct TestDrive {
+    pub(crate) endpoint: Endpoint,
+    disk_id: Mutex<String>,
+    pub(crate) failure: Option<StorageError>,
+    lost_by_the_node: AtomicBool,
+    pub(crate) disk_probe_wait: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
+    pub(crate) tracker: Option<HealingTracker>,
+    volumes: Mutex<Vec<VolInfo>>,
+    pub(crate) volume_creation_failure: Option<StorageError>,
+    pub(crate) volume_listing_failure: Option<StorageError>,
+    pub(crate) file_write_failure: Option<StorageError>,
+    pub(crate) object_write_failure: Option<(String, StorageError)>,
+    pub(crate) cancel_after_rename: Option<(String, Ctx)>,
+    pub(crate) version_read_failure: Option<(String, StorageError)>,
+    pub(crate) initial_version_read: Mutex<Option<FileInfo>>,
+    pub(crate) raw_read_failure: Option<(String, StorageError)>,
+    pub(crate) raw_read_delay: Option<(String, std::time::Duration)>,
+    pub(crate) initial_raw_versions: Mutex<Option<(String, Vec<FileInfo>)>>,
+    pub(crate) corrupt_object_metadata: Vec<(String, String)>,
+    versions: Mutex<HashMap<(String, String), Vec<FileInfo>>>,
+    files: Mutex<HashMap<(String, String), Vec<u8>>>,
+    pub(crate) delete_failures: Mutex<VecDeque<StorageError>>,
+    pub(crate) walk_failures: Mutex<VecDeque<StorageError>>,
+    pub(crate) listing_wait: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
+    pub(crate) initial_walk_entries: Mutex<Option<Vec<crate::MetaCacheEntry>>>,
+    pub(crate) deleted_versions: Mutex<Vec<String>>,
+}
+
+impl TestDrive {
+    /// Stops answering as a drive the node can no longer reach, after it already holds what a test wrote.
+    pub(crate) fn go_offline(&self) {
+        self.lost_by_the_node.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn new(path: &str) -> Self {
+        Self {
+            endpoint: new_endpoint(path).unwrap(),
+            disk_id: Mutex::new(crate::must_get_uuid()),
+            failure: None,
+            lost_by_the_node: AtomicBool::new(false),
+            disk_probe_wait: None,
+            tracker: None,
+            volumes: Mutex::new(Vec::new()),
+            volume_creation_failure: None,
+            volume_listing_failure: None,
+            file_write_failure: None,
+            object_write_failure: None,
+            cancel_after_rename: None,
+            version_read_failure: None,
+            initial_version_read: Mutex::new(None),
+            raw_read_failure: None,
+            raw_read_delay: None,
+            initial_raw_versions: Mutex::new(None),
+            corrupt_object_metadata: Vec::new(),
+            versions: Mutex::new(HashMap::new()),
+            files: Mutex::new(HashMap::new()),
+            delete_failures: Mutex::new(VecDeque::new()),
+            walk_failures: Mutex::new(VecDeque::new()),
+            listing_wait: None,
+            initial_walk_entries: Mutex::new(None),
+            deleted_versions: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Whether this drive still holds the metadata of any version of the object.
+    pub(crate) fn holds_object(&self, bucket: &str, object: &str) -> bool {
+        let key = (bucket.to_string(), object.to_string());
+        self.versions.lock().get(&key).map_or(false, |versions| !versions.is_empty())
+    }
+
+    pub(crate) fn seed_volumes(&self, volumes: &[VolInfo]) {
+        self.volumes.lock().extend_from_slice(volumes);
+    }
+
+    fn allow_object_write(&self, object: &str) -> Result<()> {
+        if let Some((name, error)) = &self.object_write_failure
+            && name == object
+        {
+            return Err((*error).into());
+        }
+        Ok(())
+    }
+
+    fn store_version(&self, path: StoragePath, mut file_info: FileInfo) {
+        file_info.volume.clone_from(&path.volume);
+        file_info.name.clone_from(&path.path);
+        let mut records = self.versions.lock();
+        let versions = records.entry((path.volume, path.path)).or_default();
+        versions.retain(|version| version_key(&version.version_id) != version_key(&file_info.version_id));
+        versions.push(file_info);
+    }
+
+    // Removes one version of one name, or adds the delete marker the request carries. A name is held
+    // either as the xl.meta bytes a multipart completion left behind, where the real metadata answers,
+    // or as the records of the versions written to it.
+    fn remove_version(&self, volume: &str, path: &str, file_info: FileInfo, force_del_marker: bool) -> Result<()> {
+        if let Some(failure) = self.delete_failures.lock().pop_front() {
+            return Err(failure.into());
+        }
+        if force_del_marker {
+            self.allow_object_write(path)?;
+        }
+        let raw_path = (volume.to_string(), format!("{path}/xl.meta"));
+        {
+            let mut files = self.files.lock();
+            if let Some(bytes) = files.get_mut(&raw_path) {
+                let mut metadata = crate::XlMetaV2::default();
+                metadata.load_or_convert(bytes)?;
+                metadata.delete_version(file_info)?;
+                if metadata.versions.is_empty() {
+                    files.remove(&raw_path);
+                } else {
+                    *bytes = metadata.append_to(Vec::new())?;
+                }
+                return Ok(());
+            }
+        }
+        let mut records = self.versions.lock();
+        // A delete marker is a new version of the name: as the real drive adds the marker to
+        // xl.meta beside the versions it holds, the record is appended and the older ones stay.
+        if force_del_marker || file_info.deleted {
+            let versions = records.entry((volume.to_string(), path.to_string())).or_default();
+            versions.retain(|version| version_key(&version.version_id) != version_key(&file_info.version_id));
+            versions.push(file_info);
+            return Ok(());
+        }
+        let Some(versions) = records
+            .get_mut(&(volume.to_string(), path.to_string()))
+            .filter(|versions| !versions.is_empty())
+        else {
+            return Err(StorageError::FileNotFound.into());
+        };
+        let index = versions
+            .iter()
+            .position(|version| version_key(&version.version_id) == version_key(&file_info.version_id));
+        let Some(index) = index else {
+            return Err(StorageError::FileVersionNotFound.into());
+        };
+        versions.remove(index);
+        self.deleted_versions.lock().push(file_info.version_id);
+        Ok(())
+    }
+
+    fn xl_metadata(versions: &[FileInfo]) -> Result<Vec<u8>> {
+        let mut metadata = crate::XlMetaV2::default();
+        for version in versions {
+            metadata.add_version(version.clone())?;
+        }
+        metadata.append_to(Vec::new())
+    }
+
+    fn scan_entries(&self, options: &WalkDirOptions) -> Result<Vec<crate::MetaCacheEntry>> {
+        let prefix = if options.base_dir.is_empty() {
+            String::new()
+        } else {
+            format!("{}/", options.base_dir.trim_end_matches('/'))
+        };
+        let matches = |bucket: &str, object: &str| {
+            bucket == options.bucket
+                && object >= options.forward_to.as_str()
+                && object.strip_prefix(&prefix).is_some_and(|relative| {
+                    relative.starts_with(&options.filter_prefix) && (options.recursive || !relative.contains('/'))
+                })
+        };
+        let mut ordered = BTreeMap::new();
+        for ((bucket, object), versions) in self.versions.lock().iter() {
+            if matches(bucket, object) && !versions.is_empty() {
+                ordered.insert(object.clone(), Self::xl_metadata(versions)?);
+            }
+        }
+        for ((bucket, path), metadata) in self.files.lock().iter() {
+            if let Some(object) = path.strip_suffix("/xl.meta")
+                && matches(bucket, object)
+            {
+                ordered.insert(object.to_owned(), metadata.clone());
+            }
+        }
+        // A walk that does not descend reports the directories it stops at, which is what a drive answers;
+        // such an entry carries no metadata, only the name with its trailing slash.
+        if !options.recursive {
+            let records = self.versions.lock();
+            let files = self.files.lock();
+            let mut directories: BTreeSet<String> = BTreeSet::new();
+            for (bucket, object) in records.keys().chain(files.keys()) {
+                if bucket != &options.bucket {
+                    continue;
+                }
+                let Some(relative) = object.strip_prefix(prefix.as_str()) else { continue };
+                if !relative.starts_with(options.filter_prefix.as_str()) {
+                    continue;
+                }
+                let Some(first) = relative.split('/').next() else { continue };
+                if relative.len() == first.len() {
+                    continue;
+                }
+                directories.insert(format!("{prefix}{first}/"));
+            }
+            for directory in directories {
+                if directory.as_str() >= options.forward_to.as_str() {
+                    ordered.entry(directory).or_default();
+                }
+            }
+        }
+        let limit = if options.limit > 0 {
+            options.limit as usize
+        } else {
+            usize::MAX
+        };
+        Ok(ordered
+            .into_iter()
+            .take(limit)
+            .map(|(name, metadata)| crate::MetaCacheEntry {
+                name,
+                metadata,
+                ..Default::default()
+            })
+            .collect())
+    }
+}
+
+fn version_key(id: &str) -> &str {
+    if id.is_empty() { NULL_VERSION_ID } else { id }
+}
+
+#[async_trait::async_trait]
+impl StorageAPI for TestDrive {
+    fn string(&self) -> String {
+        self.endpoint.string()
+    }
+
+    fn is_online(&self) -> bool {
+        !self.lost_by_the_node.load(Ordering::SeqCst)
+            && !matches!(
+                self.failure,
+                Some(StorageError::DiskNotFound | StorageError::FaultyDisk)
+            )
+    }
+
+    fn last_conn(&self) -> Timestamp {
+        Timestamp::now()
+    }
+
+    fn is_local(&self) -> bool {
+        self.endpoint.is_local
+    }
+
+    fn hostname(&self) -> String {
+        self.endpoint.host.clone()
+    }
+
+    fn endpoint(&self) -> Endpoint {
+        self.endpoint.clone()
+    }
+
+    fn close(&self) -> Result<()> {
+        Ok(())
+    }
+
+    fn get_disk_id(&self) -> Result<String> {
+        Ok(self.disk_id.lock().clone())
+    }
+
+    fn set_disk_id(&self, id: &str) {
+        id.clone_into(&mut self.disk_id.lock());
+    }
+
+    fn healing(&self) -> Option<HealingTracker> {
+        self.tracker.clone()
+    }
+
+    async fn disk_info(&self, _: &Ctx, _: DiskInfoOptions) -> Result<DiskInfo> {
+        if let Some((started, resume)) = &self.disk_probe_wait {
+            started.notify_one();
+            resume.notified().await;
+        }
+        if let Some(error) = self.failure {
+            return Err(error.into());
+        }
+        Ok(DiskInfo {
+            endpoint: self.endpoint.string(),
+            id: self.get_disk_id()?,
+            total: DISK_TOTAL,
+            used: DISK_USED,
+            free: DISK_TOTAL - DISK_USED,
+            healing: self.tracker.as_ref().is_some_and(|tracker| !tracker.finished),
+            ..Default::default()
+        })
+    }
+
+    async fn ns_scanner(&self, _ctx: &Ctx, _cache: DataUsageCache, _options: NSScannerOpts) -> Result<DataUsageCache> {
+        panic!("unexpected operation on a test disk: ns_scanner")
+    }
+
+    async fn make_vol(&self, _: &Ctx, volume: String) -> Result<()> {
+        if let Some(error) = self.volume_creation_failure {
+            return Err(error.into());
+        }
+        let mut volumes = self.volumes.lock();
+        if volumes.iter().any(|known| known.name == volume) {
+            return Err(StorageError::VolumeExists.into());
+        }
+        volumes.push(VolInfo {
+            name: volume,
+            created: Timestamp::now(),
+            ..Default::default()
+        });
+        Ok(())
+    }
+
+    async fn make_vol_bulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
+        for volume in volumes {
+            match self.make_vol(ctx, volume).await {
+                Err(error) if !s3lite_errkit::has(&error, &StorageError::VolumeExists) => return Err(error),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    async fn list_vols(&self, _ctx: &Ctx) -> Result<Vec<VolInfo>> {
+        if let Some(error) = self.volume_listing_failure {
+            return Err(error.into());
+        }
+        Ok(self.volumes.lock().clone())
+    }
+
+    async fn stat_vol(&self, _: &Ctx, volume: String) -> Result<VolInfo> {
+        self.volumes
+            .lock()
+            .iter()
+            .find(|vol| vol.name == volume)
+            .cloned()
+            .ok_or_else(|| StorageError::VolumeNotFound.into())
+    }
+
+    async fn delete_vol(&self, _ctx: &Ctx, _volume: String, _force_delete: bool) -> Result<()> {
+        panic!("unexpected operation on a test disk: delete_vol")
+    }
+
+    async fn walk_dir(
+        &self,
+        ctx: &Ctx,
+        options: WalkDirOptions,
+        output: &mut (dyn AsyncWrite + Unpin + Send),
+    ) -> Result<()> {
+        if let Some((started, resume)) = &self.listing_wait {
+            started.notify_one();
+            resume.notified().await;
+        }
+        if let Some(error) = ctx.err() {
+            return Err(error.into());
+        }
+        if let Some(error) = self.walk_failures.lock().pop_front() {
+            return Err(error.into());
+        }
+        if let Some(error) = self.failure {
+            return Err(error.into());
+        }
+        let initial_entries = self.initial_walk_entries.lock().take();
+        let entries = match initial_entries {
+            Some(entries) => entries,
+            None => self.scan_entries(&options)?,
+        };
+        let buffer = s3lite_metacache::cmd::BytesBufferWriter::default();
+        let mut writer = s3lite_metacache::cmd::new_metacache_writer(Box::new(buffer.clone()), 0);
+        let sent = writer.stream().await?;
+        for entry in entries {
+            sent.send(entry).await?;
+        }
+        drop(sent);
+        writer.close().await?;
+        let bytes = std::mem::take(&mut *buffer.0.lock().unwrap());
+        output.write_all(&bytes).await?;
+        Ok(())
+    }
+
+    async fn delete_version(
+        &self,
+        _: &Ctx,
+        path: StoragePath,
+        file_info: FileInfo,
+        options: DeleteVersionOpts,
+    ) -> Result<()> {
+        self.remove_version(&path.volume, &path.path, file_info, options.force_del_marker)
+    }
+
+    async fn delete_versions(
+        &self,
+        ctx: &Ctx,
+        volume: String,
+        versions: Vec<FileInfoVersions>,
+        _options: DeleteOptions,
+    ) -> Vec<Option<anyhow::Error>> {
+        // The real drive applies every version of one entry to the xl.meta of the name in one write,
+        // and answers one error per entry; the entry keeps the index of each object for the caller.
+        versions
+            .into_iter()
+            .map(|entry| {
+                if let Some(canceled) = ctx.err() {
+                    return Some(canceled.into());
+                }
+                for version in entry.versions {
+                    if let Err(error) = self.remove_version(&volume, &entry.name, version, false) {
+                        return Some(error);
+                    }
+                }
+                None
+            })
+            .collect()
+    }
+
+    async fn delete_bulk(&self, _ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
+        let mut files = self.files.lock();
+        for path in paths {
+            files.remove(&(volume.clone(), path));
+        }
+        Ok(())
+    }
+
+    async fn write_metadata(&self, _: &Ctx, _: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
+        if let Some(failure) = self.file_write_failure {
+            return Err(failure.into());
+        }
+        self.allow_object_write(&path.path)?;
+        self.store_version(path, file_info);
+        Ok(())
+    }
+
+    async fn update_metadata(
+        &self,
+        _ctx: &Ctx,
+        _path: StoragePath,
+        _file_info: FileInfo,
+        _options: UpdateMetadataOpts,
+    ) -> Result<()> {
+        panic!("unexpected operation on a test disk: update_metadata")
+    }
+
+    async fn read_version(&self, _: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
+        let VersionLoc {
+            path: StoragePath { volume, path },
+            version_id,
+            ..
+        } = loc;
+        if let Some((name, error)) = &self.version_read_failure
+            && name == &path
+        {
+            return Err((*error).into());
+        }
+        {
+            let mut initial = self.initial_version_read.lock();
+            if initial.as_ref().is_some_and(|version| {
+                version.volume == volume && version.name == path && version.version_id == version_id
+            }) {
+                return Ok(initial.take().unwrap());
+            }
+        }
+        let raw_path = (volume.clone(), format!("{path}/xl.meta"));
+        let serialized = self.files.lock().get(&raw_path).cloned();
+        let records = self.versions.lock();
+        let missing = if version_id.is_empty() {
+            StorageError::FileNotFound
+        } else {
+            StorageError::FileVersionNotFound
+        };
+        let metadata = if let Some(serialized) = serialized {
+            serialized
+        } else {
+            let versions = records
+                .get(&(volume.clone(), path.clone()))
+                .filter(|versions| !versions.is_empty())
+                .ok_or(missing)?;
+            Self::xl_metadata(versions)?
+        };
+        get_file_info(
+            &metadata,
+            &volume,
+            &path,
+            &version_id,
+            FileInfoOpts {
+                data: options.read_data,
+                incl_free_versions: options.incl_free_versions,
+                ..Default::default()
+            },
+        )
+    }
+
+    async fn read_xl(&self, _: &Ctx, volume: String, path: String, _: bool) -> Result<RawFileInfo> {
+        if let Some((name, delay)) = &self.raw_read_delay
+            && name == &path
+        {
+            tokio::time::sleep(*delay).await;
+        }
+        if let Some((name, error)) = &self.raw_read_failure
+            && name == &path
+        {
+            return Err((*error).into());
+        }
+        {
+            let mut initial = self.initial_raw_versions.lock();
+            if initial.as_ref().is_some_and(|(object, _)| object == &path) {
+                let (_, versions) = initial.take().unwrap();
+                return Ok(RawFileInfo {
+                    buf: Some(Self::xl_metadata(&versions)?),
+                });
+            }
+        }
+        if self.corrupt_object_metadata.contains(&(volume.clone(), path.clone())) {
+            return Ok(RawFileInfo { buf: Some(vec![0xc1]) });
+        }
+        if let Some(bytes) = self
+            .files
+            .lock()
+            .get(&(volume.clone(), format!("{path}/xl.meta")))
+            .cloned()
+        {
+            return Ok(RawFileInfo { buf: Some(bytes) });
+        }
+        let records = self.versions.lock();
+        let Some(versions) = records.get(&(volume, path)).filter(|versions| !versions.is_empty()) else {
+            return Err(StorageError::FileNotFound.into());
+        };
+        Ok(RawFileInfo {
+            buf: Some(Self::xl_metadata(versions)?),
+        })
+    }
+
+    async fn rename_data(
+        &self,
+        _ctx: &Ctx,
+        mv: RenameMove,
+        file_info: FileInfo,
+        _options: RenameOptions,
+    ) -> Result<RenameDataResp> {
+        if let Some(error) = self.file_write_failure {
+            return Err(error.into());
+        }
+        self.allow_object_write(&mv.dst.path)?;
+        let path = mv.dst.path.clone();
+        let mut old_data_dir = String::new();
+        if file_info.data.is_none() {
+            // The completion of an upload renames the upload directory into the object: the
+            // staged metadata must be there for the rename to happen, the metadata of the
+            // object replaces it, and the part files keep their layout under the new name.
+            let staged = (mv.src.volume.clone(), mv.src.path.clone());
+            let replacing = {
+                let records = self.versions.lock();
+                records.contains_key(&staged)
+                    && records.get(&staged).is_some_and(|versions| !versions.is_empty())
+            };
+            if !replacing {
+                return Err(StorageError::FileNotFound.into());
+            }
+            let previous = {
+                let records = self.versions.lock();
+                records
+                    .get(&(mv.dst.volume.clone(), mv.dst.path.clone()))
+                    .and_then(|versions| versions.first())
+                    .cloned()
+            };
+            self.versions.lock().remove(&staged);
+            old_data_dir = previous
+                .filter(|previous| previous.version_id == file_info.version_id)
+                .map_or_else(String::new, |previous| previous.data_dir.clone());
+            let source = format!("{}/", mv.src.path);
+            let mut files = self.files.lock();
+            let moved: Vec<String> = files
+                .keys()
+                .filter(|(volume, name)| volume == &mv.src.volume && name.starts_with(&source))
+                .map(|(_, name)| name.clone())
+                .collect();
+            for name in moved {
+                let bytes = files.remove(&(mv.src.volume.clone(), name.clone())).unwrap();
+                let tail = name.strip_prefix(&source).unwrap();
+                files.insert((mv.dst.volume.clone(), format!("{}/{tail}", mv.dst.path)), bytes);
+            }
+        }
+        self.store_version(mv.dst, file_info);
+        if let Some((name, ctx)) = &self.cancel_after_rename
+            && name == &path
+        {
+            ctx.cancel();
+        }
+        Ok(RenameDataResp { old_data_dir, ..Default::default() })
+    }
+
+    async fn list_dir(&self, _: &Ctx, _: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
+        if let Some((started, resume)) = &self.listing_wait {
+            started.notify_one();
+            resume.notified().await;
+        }
+        if let Some(error) = self.failure {
+            return Err(error.into());
+        }
+        let records = self.versions.lock();
+        let present = records
+            .iter()
+            .filter(|(_, versions)| !versions.is_empty())
+            .map(|((volume, name), _)| (volume, name.as_str(), false));
+        let files = self.files.lock();
+        let raw = files
+            .keys()
+            .filter_map(|(volume, path)| path.strip_suffix("/xl.meta").map(|name| (volume, name, false)));
+        let corrupt = self
+            .corrupt_object_metadata
+            .iter()
+            .map(|(volume, name)| (volume, name.as_str(), false));
+        // A part of an upload is a plain file of the upload directory, not an object:
+        // it is listed by its own name, without the trailing slash of a directory.
+        let plain = files
+            .keys()
+            .filter(|(_, path)| !path.ends_with("/xl.meta"))
+            .map(|(volume, path)| (volume, path.as_str(), true));
+        let path = directory.path.trim_end_matches('/');
+        let prefix = if path.is_empty() {
+            String::new()
+        } else {
+            format!("{path}/")
+        };
+        let mut entries = BTreeSet::new();
+        for (volume, name, is_file) in present.chain(raw).chain(corrupt).chain(plain) {
+            if volume != &directory.volume {
+                continue;
+            }
+            if name == path {
+                if !is_file {
+                    entries.insert("xl.meta".to_string());
+                }
+            } else if let Some(tail) = name.strip_prefix(&prefix) {
+                if is_file && !tail.contains('/') {
+                    entries.insert(tail.to_string());
+                } else {
+                    let first = tail.split('/').next().unwrap();
+                    entries.insert(format!("{first}/"));
+                }
+            }
+        }
+        if entries.is_empty() && !directory.path.is_empty() {
+            return Err(StorageError::FileNotFound.into());
+        }
+        let count = usize::try_from(count).unwrap_or(usize::MAX);
+        Ok(entries.into_iter().take(count).collect())
+    }
+
+    async fn read_file(
+        &self,
+        _ctx: &Ctx,
+        path: StoragePath,
+        destination: FileSlice<'_>,
+        _verifier: Option<&mut BitrotVerifier>,
+    ) -> Result<i64> {
+        let files = self.files.lock();
+        let stored = files.get(&(path.volume, path.path)).ok_or(StorageError::FileNotFound)?;
+        let offset = usize::try_from(destination.offset.max(0)).unwrap_or(usize::MAX);
+        if offset >= stored.len() {
+            return Ok(0);
+        }
+        let end = stored.len().min(offset + destination.buf.len());
+        let read = end - offset;
+        destination.buf[..read].copy_from_slice(&stored[offset..end]);
+        Ok(read as i64)
+    }
+
+    async fn append_file(&self, _ctx: &Ctx, _volume: String, _path: String, _buffer: Vec<u8>) -> Result<()> {
+        panic!("unexpected operation on a test disk: append_file")
+    }
+
+    async fn create_file(
+        &self,
+        _ctx: &Ctx,
+        _origvolume: String,
+        path: StoragePath,
+        source: FileSource<'_>,
+    ) -> Result<()> {
+        if let Some(error) = self.file_write_failure {
+            return Err(error.into());
+        }
+        let want = usize::try_from(source.size.max(0)).unwrap_or(usize::MAX);
+        let mut bytes = Vec::new();
+        let mut buffer = vec![0u8; 8 * 1024];
+        while bytes.len() < want {
+            let read = source.reader.read(&mut buffer).await?;
+            if read == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&buffer[..read]);
+        }
+        self.files.lock().insert((path.volume, path.path), bytes);
+        Ok(())
+    }
+
+    async fn read_file_stream(
+        &self,
+        _ctx: &Ctx,
+        path: StoragePath,
+        offset: i64,
+        length: i64,
+    ) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+        if offset < 0 {
+            return Err(RequestError::InvalidArgument.into());
+        }
+        let stored = self
+            .files
+            .lock()
+            .get(&(path.volume, path.path))
+            .cloned()
+            .ok_or(StorageError::FileNotFound)?;
+        let start = usize::try_from(offset).unwrap_or(usize::MAX).min(stored.len());
+        let end = if length < 0 {
+            stored.len()
+        } else {
+            start + usize::try_from(length).unwrap_or(usize::MAX).min(stored.len() - start)
+        };
+        Ok(Box::new(std::io::Cursor::new(stored[start..end].to_vec())))
+    }
+
+    async fn rename_file(&self, _: &Ctx, mv: RenameMove) -> Result<()> {
+        let mut files = self.files.lock();
+        let payload = files
+            .remove(&(mv.src.volume, mv.src.path))
+            .ok_or(StorageError::FileNotFound)?;
+        files.insert((mv.dst.volume, mv.dst.path), payload);
+        Ok(())
+    }
+
+    async fn rename_part(&self, _ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, _skip_parent: String) -> Result<()> {
+        let mut files = self.files.lock();
+        let payload = files.remove(&(mv.src.volume, mv.src.path)).ok_or(StorageError::FileNotFound)?;
+        files.insert((mv.dst.volume.clone(), format!("{mv_dst}.meta", mv_dst = mv.dst.path)), metadata);
+        files.insert((mv.dst.volume, mv.dst.path), payload);
+        Ok(())
+    }
+
+    async fn check_parts(
+        &self,
+        _ctx: &Ctx,
+        _volume: String,
+        _path: String,
+        _file_info: FileInfo,
+    ) -> Result<Box<CheckPartsResp>> {
+        panic!("unexpected operation on a test disk: check_parts")
+    }
+
+    async fn delete(&self, _: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
+        // A directory delete takes the entry itself and, when it is recursive, everything
+        // stored under it: the upload directory of an aborted upload is such a directory.
+        let prefix = format!("{path}/");
+        let keep = |candidate_volume: &str, candidate_path: &str| {
+            candidate_volume != volume
+                || (candidate_path != path && (!options.recursive || !candidate_path.starts_with(&prefix)))
+        };
+        let mut removed = false;
+        let mut files = self.files.lock();
+        let before = files.len();
+        files.retain(|(volume, path), _| keep(volume, path));
+        removed |= before != files.len();
+        drop(files);
+        let mut records = self.versions.lock();
+        let before = records.len();
+        records.retain(|(volume, path), _| keep(volume, path));
+        removed |= before != records.len();
+        if !removed {
+            return Err(StorageError::FileNotFound.into());
+        }
+        Ok(())
+    }
+
+    async fn verify_file(
+        &self,
+        _ctx: &Ctx,
+        _volume: String,
+        _path: String,
+        _file_info: FileInfo,
+    ) -> Result<Box<CheckPartsResp>> {
+        panic!("unexpected operation on a test disk: verify_file")
+    }
+
+    async fn stat_info_file(&self, _ctx: &Ctx, _volume: String, _path: String, _glob: bool) -> Result<Vec<StatInfo>> {
+        panic!("unexpected operation on a test disk: stat_info_file")
+    }
+
+    async fn read_parts(
+        &self,
+        _ctx: &Ctx,
+        volume: String,
+        part_meta_paths: Vec<String>,
+    ) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
+        let files = self.files.lock();
+        Ok(part_meta_paths
+            .into_iter()
+            .map(|path| {
+                let bytes = files.get(&(volume.clone(), path))?;
+                let mut info = Box::<ObjectPartInfo>::default();
+                info.unmarshal_msg(bytes).ok()?;
+                Some(info)
+            })
+            .collect())
+    }
+
+    async fn clean_abandoned_data(&self, _ctx: &Ctx, _volume: String, _path: String) -> Result<()> {
+        panic!("unexpected operation on a test disk: clean_abandoned_data")
+    }
+
+    async fn write_all(&self, _: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {
+        if let Some(error) = self.file_write_failure {
+            return Err(error.into());
+        }
+        self.files.lock().insert((volume, path), bytes);
+        Ok(())
+    }
+
+    async fn read_all(&self, _: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
+        self.files
+            .lock()
+            .get(&(volume, path))
+            .cloned()
+            .ok_or_else(|| StorageError::FileNotFound.into())
+    }
+
+    fn get_disk_loc(&self) -> (isize, isize, isize) {
+        (
+            self.endpoint.pool_idx as isize,
+            self.endpoint.set_idx as isize,
+            self.endpoint.disk_idx as isize,
+        )
+    }
+}

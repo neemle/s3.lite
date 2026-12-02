@@ -616,6 +616,7 @@ async fn a_listing_can_use_dot_dot_as_its_delimiter() {
     let (template, objects, _) = request_with_metadata(
         "ListObjectsV2", ("records", ""), Method::GET, URI, http::HeaderMap::new(), (),
         ScriptedObjects {
+            bucket: Some(s3lite_types::cmd::BucketInfo::default()),
             listing_v2: ListObjectsV2Info { prefixes: vec!["archive..".into()], ..Default::default() },
             ..Default::default()
         },
@@ -628,7 +629,7 @@ async fn a_listing_can_use_dot_dot_as_its_delimiter() {
     assert_eq!(response.status, StatusCode::OK, "{body}");
     assert!(body.contains("<Delimiter>..</Delimiter>"), "{body}");
     assert!(body.contains("<CommonPrefixes><Prefix>archive..</Prefix></CommonPrefixes>"), "{body}");
-    assert_eq!(objects.asked().len(), 1);
+    assert_eq!(objects.asked().len(), 2, "the bucket is checked before its keys are listed");
 }
 
 #[tokio::test]

@@ -3,6 +3,8 @@
 #![warn(unused_must_use)]
 
 mod rebalance_stats;
+#[cfg(test)]
+mod rebalance_wire_and_meta_tests;
 mod rstats;
 mod constants;
 mod rebalance_info;

@@ -3,6 +3,8 @@
 #![warn(unused_must_use)]
 
 #[cfg(test)]
+mod pool_meta_tests;
+#[cfg(test)]
 mod pool_order_tests;
 
 mod pool_meta;

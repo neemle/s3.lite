@@ -7,7 +7,7 @@ use crate::doubles_tests::{ScriptedObjects, headers, request};
 use crate::errors::from_code;
 use s3lite_services::cmd::{GLOBAL_SRV_DEFAULT_OWNER_ID, GLOBAL_SRV_DEFAULT_STORAGE_CLASS, MAX_OBJECT_LIST};
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::cmd::{BucketInfo, ObjectInfo};
 use s3lite_types::reloc::api_errors::{ERR_INVALID_MAX_KEYS, ERR_NOT_IMPLEMENTED};
 use s3s::dto::EncodingType;
 use s3s::{S3ErrorCode, S3Result};
@@ -60,7 +60,7 @@ fn list(i: ListObjectsInput, script: ScriptedObjects) -> (S3Result<ListObjectsOu
 }
 
 fn scripted() -> ScriptedObjects {
-    ScriptedObjects { listing: page(), ..Default::default() }
+    ScriptedObjects { bucket: Some(BucketInfo::default()), listing: page(), ..Default::default() }
 }
 
 #[test]
@@ -88,14 +88,14 @@ fn a_plain_page_shows_the_keys_the_owner_and_the_next_marker() {
 
 #[test]
 fn the_marker_and_the_limit_of_the_request_reach_the_object_layer() {
-    let mut script = ScriptedObjects::default();
+    let mut script = ScriptedObjects { bucket: Some(BucketInfo::default()), ..Default::default() };
     script.listing.next_marker = String::new();
     let (answer, layer) = list(input(Some("a/"), Some("a/1"), Some("/"), Some(5)), script);
     let out = answer.expect("a paged listing is a valid request");
     assert_eq!((out.prefix.as_deref(), out.marker.as_deref(), out.delimiter.as_deref()), (Some("a/"), Some("a/1"), Some("/")));
     assert_eq!(out.max_keys, Some(5));
     assert_eq!(out.next_marker, None, "a page with no next marker does not answer one");
-    assert_eq!(layer.asked(), vec!["list_objects a/ a/1 5"], "the layer gets the marker and the limit as the client sent them");
+    assert_eq!(layer.asked(), vec!["get_bucket_info bucket", "list_objects a/ a/1 5"], "the layer gets the marker and the limit as the client sent them");
 }
 
 #[test]
@@ -130,11 +130,27 @@ fn a_negative_limit_is_refused_before_the_layer_is_asked() {
 
 #[test]
 fn a_failure_of_the_object_layer_is_answered_as_an_s3_error_and_names_the_request() {
-    let mut script = ScriptedObjects::default();
+    let mut script = scripted();
     script.listing_fail = Some("the drives are down".to_string());
     let (answer, layer) = list(input(None, None, None, None), script);
     let error = answer.expect_err("the layer refused the listing");
     assert_eq!(error.code(), &S3ErrorCode::InternalError);
     assert_eq!(error.request_id().as_deref(), Some("req-9"), "the answer carries the id of the request the context was built with");
-    assert_eq!(layer.asked(), vec!["list_objects   1000"], "the layer was asked with no prefix, no marker and the default limit");
+    assert_eq!(layer.asked(), vec!["get_bucket_info bucket", "list_objects   1000"], "the layer was asked with no prefix, no marker and the default limit");
+}
+
+#[test]
+fn a_listing_of_a_bucket_that_is_not_there_answers_no_such_bucket() {
+    use s3lite_types::cmd::BucketNotFound;
+
+    let missing = ScriptedObjects {
+        bucket_info_error: parking_lot::Mutex::new(Some(BucketNotFound { bucket: "bucket".into(), ..Default::default() }.into())),
+        listing: page(),
+        ..Default::default()
+    };
+    let (answer, layer) = list(input(None, None, None, None), missing);
+
+    let error = answer.expect_err("a bucket that is not there is not an empty page");
+    assert_eq!(error.code(), &S3ErrorCode::NoSuchBucket);
+    assert_eq!(layer.asked(), ["get_bucket_info bucket"], "the keys of a bucket that is not there were never asked for");
 }
