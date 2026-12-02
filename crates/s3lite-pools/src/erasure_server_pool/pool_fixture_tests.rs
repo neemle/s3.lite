@@ -102,3 +102,72 @@ pub(crate) fn pools_with_drives(deps: Arc<ObjectLayerDeps>, groups: Vec<Drives>)
 pub(crate) fn offline_pools(pool_count: usize, drives_per_pool: usize) -> Arc<ErasureServerPools> {
     pools_with_drives(ObjectLayerDeps::standalone(), vec![vec![None; drives_per_pool]; pool_count])
 }
+use crate::erasure_server_pool::pool_drive_tests::TestDrive;
+use s3lite_types::reloc::readers::{PutObjReader, new_put_obj_reader};
+
+pub(crate) const WRITABLE_BUCKET: &str = "photos";
+pub(crate) const WRITABLE_OBJECT: &str = "archive/image.jpg";
+pub(crate) const WRITABLE_BYTES: &[u8] = b"the bytes a client wrote";
+
+/// The object layer of a node whose drives are all in memory and whose bucket metadata is loaded:
+/// the same pools, sets and bucket services a node assembles at boot, so the write and the read of
+/// an object run in a unit test without a server and without a disk.
+pub(crate) fn configured_writable_pools(
+    pool_count: usize,
+    drives_per_pool: usize,
+    configure: impl Fn(usize, usize, &mut TestDrive),
+) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
+    let deps = ObjectLayerDeps::standalone();
+    let created = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
+    let volumes = vec![VolInfo { name: WRITABLE_BUCKET.into(), created, ..Default::default() }];
+    let mut handles: Vec<Arc<TestDrive>> = Vec::new();
+    let groups: Vec<Drives> = (0..pool_count)
+        .map(|pool| {
+            (0..drives_per_pool)
+                .map(|disk| {
+                    let mut drive = TestDrive::new(&format!("/data/pool-{pool}/disk-{disk}"));
+                    drive.endpoint.pool_idx = pool as i64;
+                    drive.endpoint.set_idx = 0;
+                    drive.endpoint.disk_idx = disk as i64;
+                    drive.seed_volumes(&volumes);
+                    configure(pool, disk, &mut drive);
+                    let drive = Arc::new(drive);
+                    handles.push(drive.clone());
+                    Some(drive as Arc<dyn StorageAPI>)
+                })
+                .collect()
+        })
+        .collect();
+    let metadata = Arc::new(s3lite_bucket_meta::new_bucket_metadata_sys(deps.app));
+    for volume in &volumes {
+        metadata.set(&volume.name, BucketMetadata { name: volume.name.clone(), created, ..Default::default() });
+    }
+    deps.buckets.bucket_metadata_sys.svc_set(Some(metadata));
+    deps.buckets
+        .bucket_object_lock_sys
+        .svc_set(Some(Arc::new(s3lite_bucket_meta::new_bucket_object_lock_sys_over(&deps.buckets.bucket_metadata_sys))));
+    deps.buckets
+        .bucket_versioning_sys
+        .svc_set(Some(Arc::new(s3lite_bucket_meta::new_bucket_versioning_sys_over(&deps.buckets.bucket_metadata_sys, deps.host))));
+    deps.ilm.set_lifecycle_sys(s3lite_ilm::new_lifecycle_sys_over(&deps.buckets.bucket_metadata_sys, deps.tele, deps.host).into());
+    let pools = pools_with_drives(deps, groups);
+    pools.deps.app.infra.objects.svc_set(Some(pools.clone()));
+    (pools, handles)
+}
+
+/// The same node with every drive healthy.
+pub(crate) fn writable_pools(pool_count: usize, drives_per_pool: usize) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
+    configured_writable_pools(pool_count, drives_per_pool, |_, _, _| {})
+}
+
+/// The body of a PUT as the object layer receives it: a sized hash reader over the bytes.
+pub(crate) fn body_of(bytes: &'static [u8]) -> PutObjReader {
+    let size = bytes.len() as i64;
+    let reader = crate::internal::hash::new_reader(
+        &Ctx::background(),
+        Box::new(crate::internal::hash::PlainReader(Box::new(std::io::Cursor::new(bytes)))),
+        crate::internal::hash::Options { size, actual_size: size, ..Default::default() },
+    )
+    .unwrap();
+    new_put_obj_reader(Arc::new(reader))
+}
