@@ -47,7 +47,7 @@ fn writes_of(objects: &SourceObjects, bucket: &str) -> usize {
 }
 
 /// The resync metrics of the process, so a folded result has somewhere to be counted.
-fn with_resync_metrics(app: &'static AppState) {
+pub(super) fn with_resync_metrics(app: &'static AppState) {
     app.repl.site_resync_metrics.svc_set(Some(Arc::new(SiteResyncMetrics {
         rw_mutex: parking_lot::RwLock::new(SiteResyncMetricsState::default()),
         repl: &app.repl,

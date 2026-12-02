@@ -333,3 +333,28 @@ async fn a_delete_of_a_pool_without_workers_is_saved_for_a_retry() {
     assert_eq!(entry.object, "year/report.csv");
     pool.ctx.cancel();
 }
+
+#[tokio::test]
+async fn the_automatic_priority_grows_the_workers_only_up_to_the_default_of_the_node() {
+    let pool = pool("auto", 100, 1);
+    {
+        let mut workers = pool.workers.write();
+        for _ in 0..WORKER_AUTO_DEFAULT {
+            let queue = SharedQueue::new(1);
+            workers.push(queue.sender.clone());
+        }
+    }
+    pool.mrf_worker_size.store(MRF_WORKER_AUTO_DEFAULT, Ordering::SeqCst);
+    assert_eq!(pool.workers_of_priority("auto", 100), (WORKER_AUTO_DEFAULT, MRF_WORKER_AUTO_DEFAULT), "a pool that already runs the default number of workers of the node does not grow them further");
+    pool.ctx.cancel();
+}
+
+#[tokio::test]
+async fn the_node_lets_go_the_workers_of_the_failed_objects_it_no_longer_needs() {
+    let pool = pool("fast", 4, 1);
+    pool.resize_failed_workers(2);
+    assert_eq!(pool.mrf_worker_size.load(Ordering::SeqCst), 2, "the node takes on two workers for the objects that failed");
+    pool.resize_failed_workers(0);
+    assert_eq!(pool.mrf_worker_size.load(Ordering::SeqCst), 0, "and lets both of them go when it no longer needs them");
+    pool.ctx.cancel();
+}
