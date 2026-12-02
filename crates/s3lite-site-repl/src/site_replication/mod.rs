@@ -11,6 +11,8 @@ macro_rules! sentinel {
 #[cfg(test)]
 mod err_sr_tests;
 #[cfg(test)]
+mod sys_adapter_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod bucket_heal_tests;

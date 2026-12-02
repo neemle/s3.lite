@@ -23,14 +23,14 @@ use std::{
 };
 use tokio::io::AsyncReadExt;
 
-pub(super) struct ConfigObjects {
+pub(in crate::site_replication) struct ConfigObjects {
     sys: SysDirs,
     pub(super) files: Mutex<HashMap<String, Vec<u8>>>,
     pub(super) fail_read: AtomicBool,
 }
 
 impl ConfigObjects {
-    pub(super) fn new() -> Self {
+    pub(in crate::site_replication) fn new() -> Self {
         Self {
             sys: SysDirs::new(".test-site-config.sys").unwrap(),
             files: Mutex::new(HashMap::new()),

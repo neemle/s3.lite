@@ -9,7 +9,7 @@ use std::{
 };
 
 mod config_objects;
-use config_objects::ConfigObjects;
+pub(super) use config_objects::ConfigObjects;
 
 fn configured_site() -> (SiteReplicationSys, Arc<ConfigObjects>) {
     let app = Box::leak(Box::new(AppState::new()));
