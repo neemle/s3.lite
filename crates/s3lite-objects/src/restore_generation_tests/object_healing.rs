@@ -529,3 +529,133 @@ async fn the_heal_audit_names_the_damage_it_could_not_repair() {
     assert!(events.iter().all(|event| event.event == "HealObject"));
     assert!(events.iter().all(|event| event.tags["healObject"] == "name=audit-report.csv,pool=1,set=1"));
 }
+
+/// A set over these drives that reports one endpoint per drive, as a real set does.
+fn set_over(drives: &[Arc<drive::MetadataDrive>]) -> ErasureObjects {
+    let endpoints: Vec<_> = (0..drives.len())
+        .map(|index| new_endpoint(&format!("/disks/{index}")).unwrap())
+        .collect();
+    let mut set = erasure_set(
+        drives
+            .iter()
+            .map(|drive| Some(drive.clone() as Arc<dyn StorageAPI>))
+            .collect(),
+    );
+    set.get_endpoints = Arc::new(move || endpoints.clone());
+    set
+}
+
+/// A set whose every drive answers a metadata read with a corrupt xl.meta.
+fn unreadable_set() -> ErasureObjects {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileCorrupt))))
+        .collect();
+    set_over(&drives)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_heal_that_cannot_take_the_namespace_lock_reports_the_lock_failure() {
+    let (set, _) = set_with_endpoints();
+    let uploaded = upload(&set).await;
+    let object = ObjectRef::new("reports", "report.csv");
+
+    let lock = set.new_ns_lock(object.bucket, object.object);
+    let held = lock.get_lock(&Ctx::background(), &set.deps.operation_timeout).await.unwrap();
+
+    // The heal waits a blink for the namespace lock instead of the default ten minutes.
+    let mut deps = (*set.deps).clone();
+    deps.operation_timeout = new_dynamic_timeout(std::time::Duration::from_millis(20), std::time::Duration::from_millis(10));
+    let set = ErasureObjects { deps: Arc::new(deps), ..set };
+
+    let (result, error) = set
+        .heal_object(&Ctx::background(), object, &uploaded.version_id, HealOpts::default())
+        .await;
+    let error = error.expect("another writer holds the namespace lock");
+    assert!(error.downcast_ref::<OperationTimedOut>().is_some(), "{error}");
+    assert_eq!(result.bucket, "reports");
+    assert!(result.before.drives.is_empty(), "the heal never reached a drive: {result:?}");
+    lock.unlock_exclusive(held);
+}
+
+#[tokio::test]
+async fn a_dry_run_reports_a_lost_metadata_quorum_without_deleting_anything() {
+    let set = unreadable_set();
+    let options = HealOpts {
+        dry_run: true,
+        ..Default::default()
+    };
+
+    let (result, error) = set
+        .heal_object(&Ctx::background(), ObjectRef::new("reports", "report.csv"), &object_info().version_id, options)
+        .await;
+    let error = error.expect("no two drives agree on the metadata");
+    assert!(s3lite_errkit::has(&error, &StorageError::FileCorrupt), "every drive answered with a corrupt xl.meta: {error}");
+    assert_eq!(result.bucket, "reports");
+}
+
+#[tokio::test]
+async fn a_lost_metadata_quorum_keeps_a_copy_that_is_not_dangling() {
+    let set = unreadable_set();
+
+    let (result, error) = set
+        .heal_object(&Ctx::background(), ObjectRef::new("reports", "report.csv"), &object_info().version_id, HealOpts::default())
+        .await;
+    let error = error.expect("no two drives agree on the metadata");
+    assert!(s3lite_errkit::has(&error, &StorageError::FileCorrupt), "every drive answered with a corrupt xl.meta: {error}");
+    assert_eq!(result.bucket, "reports");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_intact_object_leaves_a_heal_nothing_to_repair() {
+    let (set, _) = set_with_endpoints();
+    let uploaded = upload(&set).await;
+
+    let (result, error) = set
+        .heal_object(&Ctx::background(), ObjectRef::new("reports", "report.csv"), &uploaded.version_id, HealOpts::default())
+        .await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(result.after.drives.len(), 4);
+    assert!(result.after.drives.iter().all(|drive| drive.state == DRIVE_STATE_OK));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn healing_a_delete_marker_rewrites_it_without_an_erasure_codec() {
+    let (set, drives) = set_with_endpoints();
+    upload(&set).await;
+    let marker = set
+        .delete_object("reports", "report.csv", ObjectOptions { versioned: true, ..Default::default() })
+        .await
+        .unwrap();
+    drives[2].lose_object("reports", "report.csv");
+
+    let (result, error) = set
+        .heal_object(&Ctx::background(), ObjectRef::new("reports", "report.csv"), &marker.version_id, HealOpts::default())
+        .await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(result.before.drives[2].state, DRIVE_STATE_MISSING);
+    let healed = shard(&drives[2], &marker.version_id).await.unwrap();
+    assert!(healed.deleted, "the marker was rewritten on the drive that lost it");
+}
+
+#[tokio::test]
+async fn a_heal_refuses_an_object_whose_metadata_lost_the_block_size_quorum() {
+    let version = object_info().version_id;
+    let drives: Vec<_> = (0..4)
+        .map(|position| {
+            let mut info = object_info();
+            info.data = Some(b"abcd".to_vec());
+            if position > 0 {
+                info.erasure.block_size += 1024;
+            }
+            drive_with(info, position)
+        })
+        .collect();
+    let set = set_over(&drives);
+
+    let (result, error) = set
+        .heal_object(&Ctx::background(), ObjectRef::new("reports", "report.csv"), &version, HealOpts::default())
+        .await;
+    let error = error.expect("three of the four drives disagree about the block size");
+    assert!(is_err_read_quorum(&error), "{error}");
+    assert_eq!(result.bucket, "reports");
+}
