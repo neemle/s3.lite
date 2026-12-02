@@ -76,7 +76,7 @@ async fn delete_from_primary(&self) -> Result<ObjectInfo> {
     }
 
 fn is_unqualified_unversioned(&self) -> bool {
-        !self.options.versioned && self.options.version_id.is_empty()
+        !self.options.versioned && !self.options.delete_marker && self.options.version_id.is_empty()
     }
 
 // The version the callbacks judge, and the failure of looking it up that they are handed with it.
@@ -86,14 +86,14 @@ fn is_unqualified_unversioned(&self) -> bool {
         if primary.delete_marker {
             // Markers can be deleted by version ID. Match the set layer's
             // callback inputs instead of rejecting them as metadata updates.
-            let failure = if self.options.version_id.is_empty() { anyhow::Error::new(StorageError::FileNotFound) } else { anyhow::Error::new(RequestError::MethodNotAllowed) };
+            let failure = if self.options.version_id.is_empty() || self.options.delete_marker { anyhow::Error::new(StorageError::FileNotFound) } else { anyhow::Error::new(RequestError::MethodNotAllowed) };
             return Ok((primary.clone(), Some(to_object_err(failure, &[bucket, object]))));
         }
         if !self.options.version_id.is_empty() {
             // An addressed version already resolved every copy above.
             return Ok((merged_pool_object_info(&self.copies), None));
         }
-        if !self.options.versioned {
+        if !self.options.versioned && !self.options.delete_marker {
             return self.null_version().await;
         }
         let versions = self.pools.metadata_pool_infos(self.ctx, bucket, object, self.options.clone()).await?;
