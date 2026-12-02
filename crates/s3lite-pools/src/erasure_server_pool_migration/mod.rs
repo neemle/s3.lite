@@ -3,6 +3,8 @@
 #![warn(unused_must_use)]
 
 mod context_migration;
+#[cfg(test)]
+mod context_migration_tests;
 mod moved_versions;
 mod drive_reading;
 mod drive_version_reader;

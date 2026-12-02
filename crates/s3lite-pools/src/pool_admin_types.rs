@@ -108,3 +108,5 @@ fn rebalance_trace(runtime: HostPorts<'_>, step: RebalanceStep<'_>) -> admin_typ
 }
 
 unsafe impl Send for RebalanceSrcReader {}
+#[cfg(test)]
+mod pool_admin_types_tests;
