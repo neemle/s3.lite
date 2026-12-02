@@ -49,11 +49,26 @@ pub(super) struct SourceObjects {
     pub(super) refused_deletes: Mutex<HashSet<String>>,
     /// Set once the reader of a version was closed, which is how a replication ends its read.
     pub(super) closed: Arc<std::sync::atomic::AtomicBool>,
+    /// The versions the walk of each bucket hands out, in listing order.
+    pub(super) walk_versions: Mutex<HashMap<String, Vec<ObjectInfo>>>,
+    /// The buckets whose walk cannot be listed at all.
+    pub(super) walk_failing: Mutex<HashSet<String>>,
+    /// The buckets whose walk stops with an error after the versions it did hand out.
+    pub(super) walk_errors: Mutex<HashSet<String>>,
+    /// The buckets whose walk cancels the run and keeps the listing open.
+    pub(super) walk_stalls: Mutex<HashSet<String>>,
+    /// Every listing this node was asked for, as `bucket|prefix`.
+    pub(super) walks: Mutex<Vec<String>>,
 }
 
 impl SourceObjects {
     fn unused(&self) -> ! {
         panic!("replication called an unrelated object-layer operation")
+    }
+
+    /// The versions a walk of `bucket` hands out, in the order the listing yields them.
+    pub(super) fn walk_over(&self, bucket: &str, versions: Vec<ObjectInfo>) {
+        self.walk_versions.lock().unwrap().insert(bucket.to_string(), versions);
     }
 
     /// Stores one version with its body.
@@ -164,12 +179,38 @@ impl ObjectLayer for SourceObjects {
 
     async fn walk(
         &self,
-        _ctx: &Ctx,
-        _scope: BucketPrefix<'_>,
-        _results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,
+        ctx: &Ctx,
+        scope: BucketPrefix<'_>,
+        results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,
         _options: WalkOptions,
     ) -> Result<()> {
-        self.unused()
+        self.walks.lock().unwrap().push(format!("{}|{}", scope.bucket, scope.prefix));
+        if self.walk_failing.lock().unwrap().contains(scope.bucket) {
+            return Err(anyhow::anyhow!("the listing of {} cannot be read", scope.bucket));
+        }
+        let versions: Vec<ObjectInfo> = self.walk_versions.lock().unwrap().get(scope.bucket).map(|held| held.iter().filter(|info| info.name.starts_with(scope.prefix)).cloned().collect()).unwrap_or_default();
+        let stopped = self.walk_errors.lock().unwrap().contains(scope.bucket).then(|| anyhow::anyhow!("the listing of {} stopped", scope.bucket));
+        if self.walk_stalls.lock().unwrap().contains(scope.bucket) {
+            let ctx = ctx.clone();
+            tokio::spawn(async move {
+                // The run is canceled while the object layer is still listing the bucket.
+                ctx.cancel();
+                let _listing_open = results;
+                std::future::pending::<()>().await;
+            });
+            return Ok(());
+        }
+        tokio::spawn(async move {
+            for info in versions {
+                if results.send(ItemOrErr { item: info, err: None }).await.is_err() {
+                    return;
+                }
+            }
+            if let Some(error) = stopped {
+                let _ = results.send(ItemOrErr { item: ObjectInfo::default(), err: Some(error) }).await;
+            }
+        });
+        Ok(())
     }
 
     async fn get_object_n_info(
