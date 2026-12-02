@@ -492,3 +492,99 @@ async fn the_null_marker_another_pool_holds_is_the_version_the_callbacks_judge_o
     let kept = info_in_pool(&pools, 0, ObjectOptions { versioned: true, version_id: newest.version_id.clone(), ..Default::default() }).await;
     assert_eq!(kept.version_id, newest.version_id, "the version the marker hides is kept as history");
 }
+
+/// The metadata callback of a delete the bucket replicates: it decides that one target must take it.
+fn replicating_metadata_callback(seen: Judged, arn: &'static str) -> EvalMetadataFn {
+    eval_metadata_fn_sync(move |info: &mut ObjectInfo, failure: Option<Error>| {
+        judge(&seen, info, failure.as_ref(), "metadata");
+        let mut decision = ReplicateDecision::default();
+        decision.set(ReplicateTargetDecision { replicate: true, arn: arn.to_string(), id: "replica-rule".to_string(), ..Default::default() });
+        (decision, None)
+    })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_callbacks_of_a_purge_judge_the_addressed_version_itself() {
+    let (pools, _) = writable_pools(2, 4);
+    let written = write(&pools, FIRST, versioned()).await;
+    let seen = judged();
+
+    delete(&pools, ObjectOptions {
+        versioned: true,
+        version_id: written.version_id.clone(),
+        eval_metadata_fn: Some(metadata_callback(seen.clone(), false)),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(answers_of(&seen), vec![format!("metadata:{}:read", written.version_id)], "the version the caller named is the version the callbacks judge, merged from the pools that answered it");
+    let err = read_failure(&pools, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await;
+    assert!(is_err_object_not_found(&err) || is_err_version_not_found(&err), "the purged version is gone: {err:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_copy_whose_pool_answers_that_the_object_is_gone_is_still_retired() {
+    let (pools, drives) = writable_pools(2, 4);
+    write_into_pool_with(&pools, 0, FIRST, ObjectOptions { m_time: at(1_700_000_000), ..Default::default() }).await;
+    write_into_pool_with(&pools, 1, SECOND, ObjectOptions { m_time: at(1_700_000_100), ..Default::default() }).await;
+    for drive in drives_of(&drives, 0) {
+        drive.delete_failures.lock().push_back(StorageError::FileNotFound);
+    }
+
+    delete(&pools, ObjectOptions { check_precond_fn: Some(condition(false, judged())), ..Default::default() }).await.unwrap();
+
+    assert!(!holds(&drives, 1), "the authoritative copy was removed after the other pool answered");
+    assert!(pools.server_pools[1].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, Default::default()).await.is_err(), "a pool that answers that the name is gone already has agreed: the delete is acknowledged and the authoritative copy went with it");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_copy_whose_pool_answers_that_the_version_is_gone_is_still_retired() {
+    let (pools, drives) = writable_pools(2, 4);
+    write_into_pool_with(&pools, 0, FIRST, ObjectOptions { m_time: at(1_700_000_000), ..Default::default() }).await;
+    write_into_pool_with(&pools, 1, SECOND, ObjectOptions { m_time: at(1_700_000_100), ..Default::default() }).await;
+    for drive in drives_of(&drives, 0) {
+        drive.delete_failures.lock().push_back(StorageError::FileVersionNotFound);
+    }
+
+    delete(&pools, ObjectOptions { check_precond_fn: Some(condition(false, judged())), ..Default::default() }).await.unwrap();
+
+    assert!(!holds(&drives, 1), "the authoritative copy was removed after the other pool answered");
+    assert!(pools.server_pools[1].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, Default::default()).await.is_err(), "a pool that no longer holds that version has agreed too: the delete is acknowledged and the authoritative copy went with it");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_retention_gate_of_an_unversioned_key_alone_decides_the_delete() {
+    let (pools, _) = writable_pools(2, 4);
+    write(&pools, FIRST, Default::default()).await;
+    let seen = judged();
+
+    delete(&pools, ObjectOptions {
+        refuse_locked_overwrite: true,
+        eval_retention_bypass_fn: Some(retention_gate(seen.clone(), false)),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(answers_of(&seen), vec!["gate::read".to_string()], "the gate judged the null version of the key, and no metadata callback was there to judge it again");
+    assert!(is_err_object_not_found(&read_failure(&pools, Default::default()).await), "the gate allowed the delete, so the key is gone and its marker replacement needs no second refusal");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_replication_decision_of_the_metadata_callback_travels_with_the_delete() {
+    let (pools, _) = writable_pools(2, 4);
+    write(&pools, FIRST, Default::default()).await;
+    let seen = judged();
+
+    let removed = delete(&pools, ObjectOptions {
+        check_precond_fn: Some(condition(false, judged())),
+        eval_metadata_fn: Some(replicating_metadata_callback(seen.clone(), "arn:aws:s3:::replica")),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(answers_of(&seen), vec!["metadata::read".to_string()], "the callback judged the null version of the key once, and the condition that came before it judged the same name");
+    assert_eq!(removed.replication_decision, "arn:aws:s3:::replica=true;false;arn:aws:s3:::replica;replica-rule", "the decision the callback made for the delete is the decision the delete reports to the caller");
+}
