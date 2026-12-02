@@ -29,18 +29,18 @@ pub fn publish(&self, deps: &ObjectLayerDeps, err: Option<&Error>, result: Optio
             path: path_join(&[self.object.bucket, &decode_dir_object(self.object.object)]),
             ..Default::default()
         };
+        let mut custom: HashMap<String, String> = HashMap::new();
         if let Some(options) = self.options {
-            let mut custom: HashMap<String, String> = HashMap::new();
             custom.insert("dry".to_string(), format!("{}", options.dry_run));
             custom.insert("remove".to_string(), format!("{}", options.remove));
             custom.insert("mode".to_string(), format!("{}", options.scan_mode));
-            trace.custom = custom;
-            if let Some(result) = result {
-                trace.custom.insert("version-id".to_string(), result.version_id.clone());
-                trace.custom.insert("disks".to_string(), (result.disk_count as i64).to_string());
-                trace.bytes = result.object_size;
-            }
         }
+        if let Some(result) = result {
+            custom.insert("version-id".to_string(), result.version_id.clone());
+            custom.insert("disks".to_string(), (result.disk_count as i64).to_string());
+            trace.bytes = result.object_size;
+        }
+        trace.custom = custom;
         if let Some(err) = err {
             trace.error = err.to_string();
         }
