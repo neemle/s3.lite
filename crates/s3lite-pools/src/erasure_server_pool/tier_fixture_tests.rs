@@ -9,6 +9,7 @@ use s3lite_ctx::Ctx;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_time::Timestamp;
 use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::io::AsyncReadExt;
 
@@ -32,12 +33,18 @@ pub(crate) struct TierObject {
 #[derive(Default)]
 pub(crate) struct MemoryTier {
     objects: Mutex<Vec<TierObject>>,
+    refusing: AtomicBool,
 }
 
 impl MemoryTier {
     /// What the tier holds now, in the order the uploads arrived.
     pub(crate) fn uploads(&self) -> Vec<TierObject> {
         self.objects.lock().unwrap().clone()
+    }
+
+    /// Tells the tier to refuse a read, so a test can tell which copy of a restored version served it.
+    pub(crate) fn refuse_reads(&self) {
+        self.refusing.store(true, Ordering::SeqCst);
     }
 
     /// The bytes the tier holds under `key`.
@@ -67,6 +74,9 @@ impl WarmBackend for MemoryTier {
     }
 
     async fn get_value(&self, key: &str, version: RemoteVersionID, options: WarmBackendGetOpts) -> Result<TierReader> {
+        if self.refusing.load(Ordering::SeqCst) {
+            return Err(anyhow!("the tier refuses to give its bytes back in this test"));
+        }
         assert_eq!(version.0, REMOTE_VERSION, "the version the tier answered at upload is the one a restore reads back");
         let stored = self.objects.lock().unwrap();
         let object = stored.iter().find(|object| object.key == key).expect("the tiered object");

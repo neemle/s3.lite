@@ -10,6 +10,7 @@ use s3lite_ports::{
 use s3lite_time::Timestamp;
 use s3lite_types::{
     cmd::{
+        CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN,
         CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, Endpoint, FileInfo, FileInfoOpts, FileInfoVersions,
         ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, StorageError, UpdateMetadataOpts,
         VolInfo, get_file_info, new_endpoint,
@@ -611,16 +612,25 @@ impl StorageAPI for TestDrive {
         let path = mv.dst.path.clone();
         let mut old_data_dir = String::new();
         if file_info.data.is_none() {
-            // The completion of an upload renames the upload directory into the object: the
-            // staged metadata must be there for the rename to happen, the metadata of the
-            // object replaces it, and the part files keep their layout under the new name.
+            // The completion of an upload and the commit of a staged restore both rename a directory that
+            // holds the data of a new version: the real drive moves that directory under the object name and
+            // rewrites the metadata of the object there. It never asks for metadata of the source, which the
+            // staged copy of a restore in the tmp volume does not have.
             let staged = (mv.src.volume.clone(), mv.src.path.clone());
-            let replacing = {
-                let records = self.versions.lock();
-                records.contains_key(&staged)
-                    && records.get(&staged).is_some_and(|versions| !versions.is_empty())
+            let source = format!("{}/", mv.src.path);
+            let staged_files = {
+                let files = self.files.lock();
+                files
+                    .keys()
+                    .filter(|(volume, name)| volume == &mv.src.volume && name.starts_with(&source))
+                    .map(|(_, name)| name.clone())
+                    .collect::<Vec<String>>()
             };
-            if !replacing {
+            let staged_meta = {
+                let records = self.versions.lock();
+                records.get(&staged).is_some_and(|versions| !versions.is_empty())
+            };
+            if !staged_meta && staged_files.is_empty() {
                 return Err(StorageError::FileNotFound.into());
             }
             let previous = {
@@ -634,14 +644,8 @@ impl StorageAPI for TestDrive {
             old_data_dir = previous
                 .filter(|previous| previous.version_id == file_info.version_id)
                 .map_or_else(String::new, |previous| previous.data_dir.clone());
-            let source = format!("{}/", mv.src.path);
             let mut files = self.files.lock();
-            let moved: Vec<String> = files
-                .keys()
-                .filter(|(volume, name)| volume == &mv.src.volume && name.starts_with(&source))
-                .map(|(_, name)| name.clone())
-                .collect();
-            for name in moved {
+            for name in staged_files {
                 let bytes = files.remove(&(mv.src.volume.clone(), name.clone())).unwrap();
                 let tail = name.strip_prefix(&source).unwrap();
                 files.insert((mv.dst.volume.clone(), format!("{}/{tail}", mv.dst.path)), bytes);
@@ -806,11 +810,28 @@ impl StorageAPI for TestDrive {
     async fn check_parts(
         &self,
         _ctx: &Ctx,
-        _volume: String,
-        _path: String,
-        _file_info: FileInfo,
+        volume: String,
+        path: String,
+        file_info: FileInfo,
     ) -> Result<Box<CheckPartsResp>> {
-        panic!("unexpected operation on a test disk: check_parts")
+        // The real drive stats part.{n} below path/data_dir of the volume and reports a shard file
+        // shorter than the erasure stream of the part as corrupt. A staged part is the payload a
+        // create_file of the staging left at exactly that name.
+        if file_info.has_negative_part_size() {
+            return Err(StorageError::FileCorrupt.into());
+        }
+        let files = self.files.lock();
+        let mut response = CheckPartsResp { results: vec![CHECK_PART_UNKNOWN; file_info.parts.len()] };
+        for (index, part) in file_info.parts.iter().enumerate() {
+            let part_path = format!("{path}/{}/part.{}", file_info.data_dir, part.number);
+            let expected = file_info.erasure.shard_file_size(part.size);
+            response.results[index] = match files.get(&(volume.clone(), part_path)) {
+                None => CHECK_PART_FILE_NOT_FOUND,
+                Some(bytes) if (bytes.len() as i64) < expected => CHECK_PART_FILE_CORRUPT,
+                Some(_) => CHECK_PART_SUCCESS,
+            };
+        }
+        Ok(Box::new(response))
     }
 
     async fn delete(&self, _: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
