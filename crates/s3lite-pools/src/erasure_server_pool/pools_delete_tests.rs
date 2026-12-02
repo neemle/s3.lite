@@ -94,6 +94,19 @@ async fn a_delete_of_a_name_a_marker_already_hides_answers_that_marker_and_write
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_of_a_prefix_takes_every_name_under_it_from_every_pool_of_the_node() {
+    let (pools, drives) = writable_pools(2, 4);
+    write(&pools, "trash/one.txt").await;
+    write(&pools, "trash/two.txt").await;
+
+    let answer = delete(&pools, "trash", ObjectOptions { delete_prefix: true, ..Default::default() }).await.expect("the delete of a prefix is answered, not refused");
+
+    assert_eq!(answer.name, "", "the delete of a prefix answers no object of its own: {answer:?}");
+    assert!(!anywhere_holds(&drives, "trash/one.txt"), "the first name under the prefix is gone from every drive of every pool");
+    assert!(!anywhere_holds(&drives, "trash/two.txt"), "the second name under the prefix is gone as well");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_replication_delete_takes_the_copy_of_the_pool_that_holds_the_name() {
     let (pools, drives) = writable_pools(2, 4);
     write(&pools, WRITABLE_OBJECT).await;
