@@ -45,6 +45,9 @@ mod pool_resync_init_tests;
 #[cfg(test)]
 #[path = "bucket_diff_tests.rs"]
 mod bucket_diff_tests;
+#[cfg(test)]
+#[path = "resync_worker_tests.rs"]
+mod resync_worker_tests;
 
 mod constants;
 mod replication_replicate;

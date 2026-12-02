@@ -1,4 +1,5 @@
 use super::*;
+use crate::bucket_replication::object_doubles_tests::with_replication_state;
 use crate::{DeleteMarkerMTime, DeletedObject, ReplicationState};
 use http::Method;
 use s3lite_time::Timestamp;
@@ -143,4 +144,53 @@ async fn a_refused_version_purge_records_a_failed_purge_without_a_creation_statu
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].method(), Method::DELETE);
     assert_version_address(&requests[0]);
+}
+
+#[tokio::test]
+async fn a_marker_the_source_already_replicated_is_not_sent_to_the_replica_again() {
+    let (app, notices) = app_with_events();
+    let (target, wire) = remote(Vec::new());
+    let mut task = delete_marker();
+    task.deleted_object.replication_state.targets = HashMap::from([(ARN.into(), replication::COMPLETED.clone())]);
+
+    let result = TargetDeletion::new(app, &Ctx::background(), &task, &target).run().await;
+
+    assert_eq!(result.replication_status, *replication::COMPLETED, "the source already recorded this marker as replicated at the replica");
+    assert!(result.err.is_none(), "a delete that needs nothing is not a failure");
+    assert!(wire.take_requests().is_empty(), "the replica is not asked about a marker it already has");
+    assert!(notices.0.lock().unwrap().is_empty(), "nothing is reported for a delete that was not tried");
+}
+
+#[tokio::test]
+async fn a_replica_marked_offline_is_not_asked_for_a_delete() {
+    let (app, notices) = app_with_events();
+    with_replication_state(app);
+    let (target, wire) = remote(Vec::new());
+    app.repl.bucket_target_sys.is_offline(&target.endpoint_url());
+    tokio::task::yield_now().await;
+    app.repl.bucket_target_sys.mark_offline(&target.endpoint_url());
+
+    let result = TargetDeletion::new(app, &Ctx::background(), &delete_marker(), &target).run().await;
+
+    assert_eq!(result.replication_status, *replication::FAILED, "a delete that cannot be sent is a failure for the target");
+    assert!(result.err.is_some(), "and the reason is kept for the caller");
+    assert!(wire.take_requests().is_empty(), "a replica this node holds for offline is never asked");
+    assert_eq!(notices.0.lock().unwrap().iter().map(|args| args.event_name).collect::<Vec<_>>(), [event::OBJECT_REPLICATION_NOT_TRACKED], "the owner is told the delete is not tracked");
+}
+
+#[tokio::test]
+async fn a_replica_that_is_ready_for_the_marker_gets_the_delete_after_all() {
+    let (app, _) = app_with_events();
+    let (target, wire) = remote(vec![
+        reply(StatusCode::FORBIDDEN, &[("x-minio-error-code", "AccessDenied"), ("x-minio-replication-ready", "true")], ""),
+        reply(StatusCode::NO_CONTENT, &[], ""),
+    ]);
+
+    let result = TargetDeletion::new(app, &Ctx::background(), &delete_marker(), &target).run().await;
+
+    assert_eq!(result.replication_status, *replication::COMPLETED, "the replica says it is ready for the marker, so the refusal of the probe does not stop the delete");
+    let requests = wire.take_requests();
+    assert_eq!(requests.len(), 2, "the probe is answered with a refusal and the delete is sent all the same");
+    assert_eq!(requests[0].method(), Method::HEAD);
+    assert_eq!(requests[1].method(), Method::DELETE);
 }

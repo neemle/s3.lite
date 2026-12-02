@@ -262,3 +262,16 @@ async fn a_source_that_refuses_the_delete_still_reports_the_event_it_reached() {
     assert_eq!(infos.replication_status(), *replication::COMPLETED, "the replica did delete the marker");
     assert_eq!(node.events(), [event::OBJECT_REPLICATION_COMPLETE], "the source still reports the event it reached, without the object it could not write");
 }
+#[tokio::test]
+async fn the_purge_of_a_version_the_replica_already_purged_is_not_sent_again() {
+    let node = replicated_node(Vec::new());
+    let mut queued = purge();
+    queued.deleted_object.replication_state.purge_targets = HashMap::from([(ARN.into(), replication::VERSION_PURGE_COMPLETE.clone())]);
+
+    let mut task = DeleteReplication::new(node.app, &Ctx::background(), queued, node.objects.clone() as Arc<dyn ObjectLayer>);
+    let infos = task.replicate().await;
+
+    assert!(node.wire.take_requests().is_empty(), "the replica purged the version already, so it is not asked again");
+    assert_eq!(infos.targets[0].version_purge_status, *replication::VERSION_PURGE_COMPLETE, "the purge of the source is still reported complete");
+    assert_eq!(task.status, *replication::COMPLETED, "and the audit reports the purge it did not have to repeat");
+}

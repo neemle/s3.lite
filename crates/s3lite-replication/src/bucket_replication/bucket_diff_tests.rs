@@ -67,8 +67,8 @@ fn version(name: &str, aggregate: &str, internal: &str) -> ObjectInfo {
 /// The versioning of the bucket of these tests: every prefix is versioned except the ones a test names,
 /// which the bucket versioning extension keeps out of versioning.
 #[derive(Default)]
-struct Prefixes {
-    suspended: Vec<String>,
+pub(super) struct Prefixes {
+    pub(super) suspended: Vec<String>,
 }
 
 s3lite_service_core::impl_hub_any!(Prefixes);
