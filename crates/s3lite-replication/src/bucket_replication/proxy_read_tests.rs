@@ -34,6 +34,11 @@ fn head_reply(extra: &[(&str, &str)]) -> Response<ReqBody> {
     reply(StatusCode::OK, &headers, "")
 }
 
+/// The answer of a replica that does not hold the version at all.
+fn missing_head() -> Response<ReqBody> {
+    reply(StatusCode::NOT_FOUND, &[("x-minio-error-code", "NoSuchVersion")], "")
+}
+
 fn registered_target() -> admin_types::BucketTarget {
     admin_types::BucketTarget { arn: ARN.into(), endpoint: "replica.example.test".into(), target_bucket: "replica-bucket".into(), credentials: admin_types::Credentials { access_key: "repl-access".into(), secret_key: "repl-secret".into(), ..Default::default() }, ..Default::default() }
 }
@@ -250,4 +255,36 @@ async fn a_bucket_without_a_replication_config_has_no_proxy_targets() {
     let unreadable = BucketConfigs { unreadable: vec!["broken".to_string()], ..Default::default() };
     with_bucket_configs(app, unreadable);
     assert!(get_proxy_targets(app, &ctx, "broken", OBJECT, &ObjectOptions::default()).await.targets.is_empty(), "an unreadable config is no config");
+}
+#[tokio::test]
+async fn a_read_of_a_replica_that_holds_nothing_is_answered_by_this_node() {
+    let app = Box::leak(Box::new(AppState::new()));
+    with_bucket_configs(app, BucketConfigs::default());
+    let (target, wire) = remote(vec![missing_head()]);
+    target_registry(app, target);
+    let ctx = Ctx::background();
+    let (options, targets) = (ObjectOptions::default(), one_target());
+
+    let (reader, result, error) = proxy_get_to_replication_target(app.host_ports(), &app.repl, &request(&ctx, &options, &targets), None, HeaderMap::new()).await;
+    assert!(reader.is_none());
+    assert!(!result.proxy, "no replica holds the version, so this node answers the read itself");
+    assert!(error.is_none(), "the absence of the version is not an error of the proxying");
+    assert_eq!(wire.take_requests().len(), 1, "the replicas were probed once each");
+}
+
+#[tokio::test]
+async fn a_range_that_cannot_be_phrased_as_a_header_skips_the_target_it_was_meant_for() {
+    let app = Box::leak(Box::new(AppState::new()));
+    with_bucket_configs(app, BucketConfigs::default());
+    let (target, wire) = remote(vec![]);
+    target_registry(app, target);
+    let ctx = Ctx::background();
+    let (options, targets) = (ObjectOptions::default(), one_target());
+    let range = HTTPRangeSpec { is_suffix_length: false, start: 40, end: 10 };
+
+    let (info, result) = proxy_head_to_replication_target(&app.repl, &request(&ctx, &options, &targets), Some(&range)).await;
+    assert!(!result.proxy);
+    assert!(result.err.is_none(), "a range this node cannot write down is not a fault of the replica");
+    assert!(info.name.is_empty());
+    assert!(wire.take_requests().is_empty(), "the replica is never asked with a range that has no end before its start");
 }

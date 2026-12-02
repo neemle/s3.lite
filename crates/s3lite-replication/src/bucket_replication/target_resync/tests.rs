@@ -206,3 +206,114 @@ async fn finishing_resync_applies_queued_worker_outcomes_before_returning() {
     assert!(workers[0].is_none() && handles.is_empty());
     assert!(results.ch.is_none() && results.wg.is_none());
 }
+
+/// What the scheduling of a version does: it either replicates now, or hands the version to a worker.
+use crate::bucket_replication::bucket_config_doubles_tests::{with_bucket_configs, BucketConfigs};
+use crate::bucket_replication::object_doubles_tests::{SourceObjects, with_replication_state};
+use crate::bucket_replication::pool_sizing::PoolSizing;
+use crate::bucket_replication::replication_pool::ReplicationPool;
+use crate::bucket_replication::replication_worker_operation::ReplicationWorkerOperation;
+use crate::bucket_replication::target_workflow_tests::{app_with_events, Notices};
+use crate::internal::event;
+use s3lite_ports::ports::object::ObjectLayer;
+
+/// The bucket whose version is scheduled.
+const BUCKET: &str = "reports";
+/// The version of that bucket the write has just produced.
+const OBJECT: &str = "november.csv";
+const VERSION: &str = "00000000-0000-4000-8000-000000000001";
+
+fn version() -> ObjectInfo {
+    ObjectInfo { bucket: BUCKET.to_string(), name: OBJECT.to_string(), version_id: VERSION.to_string(), size: 128, ..Default::default() }
+}
+
+/// The decision of the write: `ARN` is a target it replicates to, and `synchronous` says whether the
+/// write itself waits for that replica.
+fn decision(synchronous: bool) -> ReplicateDecision {
+    let mut decision = ReplicateDecision::default();
+    decision.set(s3lite_types::reloc::replication::new_replicate_target_decision(ARN, true, synchronous));
+    decision
+}
+
+/// A node that schedules replication: `BUCKET` replicates to `ARN`, its pool has exactly one worker
+/// queue that the test watches, and `object_layer` says whether the object layer of the node is up.
+struct Scheduler {
+    app: &'static AppState,
+    notices: Arc<Notices>,
+    worker: SharedQueue<Box<dyn ReplicationWorkerOperation>>,
+}
+
+fn scheduler(object_layer: bool) -> Scheduler {
+    let (app, notices) = app_with_events();
+    let rule = replication::Rule {
+        id: "rule-0".to_string(),
+        status: replication::ENABLED.into(),
+        priority: 1,
+        destination: replication::Destination { bucket: "replica-bucket".to_string(), arn: ARN.to_string(), ..Default::default() },
+        ..Default::default()
+    };
+    with_bucket_configs(app, BucketConfigs::with_replication(BUCKET, replication::Config { rules: vec![rule], ..Default::default() }));
+    let objects = Arc::new(SourceObjects::default());
+    if object_layer {
+        app.infra.objects.svc_set(Some(objects.clone() as Arc<dyn ObjectLayer>));
+    }
+    with_replication_state(app);
+    let stats_ctx = Ctx::background().child();
+    stats_ctx.cancel();
+    let stats = new_replication_stats(app, &stats_ctx, objects.clone() as Arc<dyn ObjectLayer>);
+    app.repl.replication_stats.svc_set(Some(stats.clone() as Arc<dyn ReplicationStatsHandle>));
+    let sizing = PoolSizing { workers: 0, failed_workers: 0, max_workers: 4, max_l_workers: 1, priority: "auto".into() };
+    let pool = Arc::new_cyclic(|me| ReplicationPool::new(Ctx::background(), objects as Arc<dyn ObjectLayer>, &sizing, stats, app, me.clone()));
+    app.repl.replication_pool.set(Some(pool.clone() as Arc<dyn ReplicationPoolHandle>));
+    let worker = SharedQueue::new(4);
+    pool.workers.write().push(worker.sender.clone());
+    Scheduler { app, notices, worker }
+}
+
+impl Scheduler {
+    /// The version this node handed to its worker, if any.
+    async fn queued(&self) -> Option<ReplicateObjectInfo> {
+        let task = self.worker.receiver.lock().await.try_recv().ok()?;
+        task.as_any().downcast_ref::<ReplicateObjectInfo>().cloned()
+    }
+
+    /// What the node reported about the attempt.
+    fn events(&self) -> Vec<event::Name> {
+        self.notices.0.lock().unwrap().iter().map(|args| args.event_name).collect()
+    }
+}
+
+#[tokio::test]
+async fn a_version_that_is_not_replicated_synchronously_waits_for_a_worker() {
+    let node = scheduler(true);
+
+    schedule_replication(node.app, &Ctx::background(), version(), decision(false), replication::OBJECT_REPLICATION_TYPE).await;
+
+    let queued = node.queued().await.expect("the version is handed to a worker of the pool");
+    assert_eq!((queued.bucket.as_str(), queued.name.as_str(), queued.version_id.as_str()), (BUCKET, OBJECT, VERSION));
+    assert_eq!(queued.size, 128);
+    assert_eq!(queued.op_type, replication::OBJECT_REPLICATION_TYPE);
+    assert!(queued.dsc.targets_map[ARN].replicate);
+    assert!(node.events().is_empty(), "queueing a version reports nothing yet; the worker reports its outcome");
+}
+
+#[tokio::test]
+async fn a_version_of_a_synchronous_target_is_replicated_before_the_write_continues() {
+    let node = scheduler(true);
+
+    schedule_replication(node.app, &Ctx::background(), version(), decision(true), replication::OBJECT_REPLICATION_TYPE).await;
+
+    assert!(node.queued().await.is_none(), "the write replicated the version itself; a worker must not do it twice");
+    assert!(node.events().contains(&event::OBJECT_REPLICATION_NOT_TRACKED), "the node has no client for the target of the bucket, and that is reported rather than kept quiet");
+}
+
+#[tokio::test]
+async fn a_synchronous_target_is_queued_while_the_node_has_no_object_layer() {
+    let node = scheduler(false);
+
+    schedule_replication(node.app, &Ctx::background(), version(), decision(true), replication::METADATA_REPLICATION_TYPE).await;
+
+    let queued = node.queued().await.expect("a node that cannot read its own drives cannot replicate now");
+    assert_eq!(queued.op_type, replication::METADATA_REPLICATION_TYPE);
+    assert!(node.events().is_empty());
+}

@@ -44,6 +44,8 @@ pub(super) struct SourceObjects {
     pub(super) deletes: Mutex<Vec<(String, String, String)>>,
     pub(super) unreadable: Mutex<HashSet<String>>,
     pub(super) missing_versions: Mutex<HashSet<String>>,
+    /// The objects whose versioning is suspended: a read of their version is refused, not answered.
+    pub(super) suspended_versions: Mutex<HashSet<String>>,
     pub(super) refused_uploads: Mutex<HashSet<String>>,
     pub(super) refused_metadata: Mutex<HashSet<String>>,
     pub(super) refused_deletes: Mutex<HashSet<String>>,
@@ -243,6 +245,9 @@ impl ObjectLayer for SourceObjects {
         self.lookups.lock().unwrap().push(format!("{}|{}|{}", bucket, object, options.version_id));
         if self.missing_versions.lock().unwrap().contains(object) {
             return Err(VersionNotFound { bucket: bucket.into(), object: object.into(), version_id: options.version_id.clone(), ..Default::default() }.into());
+        }
+        if self.suspended_versions.lock().unwrap().contains(object) {
+            return Err(MethodNotAllowed { bucket: bucket.into(), object: object.into(), ..Default::default() }.into());
         }
         if self.unreadable.lock().unwrap().contains(object) {
             return Err(anyhow::anyhow!("the metadata of the object cannot be read"));
