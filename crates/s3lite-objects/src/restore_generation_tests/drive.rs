@@ -41,6 +41,7 @@ pub(crate) struct MetadataDrive {
     update_failure: Mutex<Option<Box<dyn Fn() -> Error + Send + Sync>>>,
     update_attempts: AtomicUsize,
     scan_cancels: AtomicBool,
+    crash_stream: AtomicBool,
 }
 
 impl MetadataDrive {
@@ -79,6 +80,7 @@ impl MetadataDrive {
             update_failure: Mutex::new(None),
     update_attempts: AtomicUsize::new(0),
             scan_cancels: AtomicBool::new(false),
+            crash_stream: AtomicBool::new(false),
         }
     }
 
@@ -185,6 +187,11 @@ impl MetadataDrive {
 
     pub(super) fn fail_next_shard_write(&self) {
         self.fail_shard.store(true, Ordering::Relaxed);
+    }
+
+    /// Every streamed shard read of this drive crashes the reading task instead of answering.
+    pub(crate) fn crash_stream_reads(&self) {
+        self.crash_stream.store(true, Ordering::Relaxed);
     }
 
     pub(super) fn close_count(&self) -> usize {
@@ -499,6 +506,9 @@ impl StorageAPI for MetadataDrive {
         offset: i64,
         length: i64,
     ) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+        if self.crash_stream.load(Ordering::Relaxed) {
+            panic!("the shard reader of {} crashed while reading", path.path);
+        }
         let files = self.files.lock().unwrap();
         let bytes = files.get(&(path.volume, path.path)).ok_or(StorageError::FileNotFound)?;
         let mut reader = Cursor::new(bytes.clone());

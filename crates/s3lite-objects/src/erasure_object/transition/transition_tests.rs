@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 mod outcomes;
+mod upload_failures;
 
 type Reader = Box<dyn AsyncRead + Unpin + Send>;
 
@@ -21,6 +22,8 @@ struct UploadedObject {
 #[derive(Default)]
 struct MemoryTier {
     refuse_upload: bool,
+    // A tier whose stream breaks mid-body keeps the bytes it actually received.
+    partial_upload: bool,
     objects: Mutex<Vec<UploadedObject>>,
 }
 
@@ -33,7 +36,9 @@ impl WarmBackend for MemoryTier {
     async fn put_with_meta(&self, object: &str, mut reader: Reader, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).await?;
-        assert_eq!(bytes.len() as i64, length);
+        if !self.partial_upload {
+            assert_eq!(bytes.len() as i64, length);
+        }
         if self.refuse_upload {
             return Err(anyhow!("the remote tier cannot accept writes"));
         }
