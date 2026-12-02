@@ -98,12 +98,17 @@ pub(super) fn reply(status: StatusCode, headers: &[(&str, &str)], body: &'static
 }
 
 pub(super) fn planned(replies: Vec<Result<Response<ReqBody>>>) -> (TargetClient, Arc<Wire>) {
+    planned_at("replica.example.test", ARN, replies)
+}
+
+/// A replica at another endpoint and under another ARN, answering from its own planned wire.
+pub(super) fn planned_at(endpoint: &str, arn: &str, replies: Vec<Result<Response<ReqBody>>>) -> (TargetClient, Arc<Wire>) {
     let wire = Arc::new(Wire {
         replies: Mutex::new(replies.into()),
         requests: Mutex::new(Vec::new()),
     });
     let client = s3c::new(
-        "replica.example.test",
+        endpoint,
         s3c::Options {
             transport: Some(wire.clone() as Arc<dyn RoundTripper>),
             secure: true,
@@ -121,9 +126,9 @@ pub(super) fn planned(replies: Vec<Result<Response<ReqBody>>>) -> (TargetClient,
         replicate_sync: false,
         storage_class: String::new(),
         disable_proxy: false,
-        arn: ARN.into(),
+        arn: arn.into(),
         reset_id: String::new(),
-        endpoint: "replica.example.test".into(),
+        endpoint: endpoint.into(),
         secure: true,
     };
     (target, wire)

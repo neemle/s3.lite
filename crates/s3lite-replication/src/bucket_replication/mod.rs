@@ -19,6 +19,8 @@ pub(super) mod bucket_config_doubles_tests;
 #[cfg(test)]
 mod proxy_read_tests;
 #[cfg(test)]
+mod tagging_proxy_tests;
+#[cfg(test)]
 mod pool_worker_tests;
 #[cfg(test)]
 mod pool_mrf_backlog_tests;
