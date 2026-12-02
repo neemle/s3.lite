@@ -37,6 +37,8 @@ mod listing_paths_tests;
 pub(crate) mod pool_engine_tests;
 #[cfg(test)]
 mod bulk_delete_tests;
+#[cfg(test)]
+mod reconciled_delete_tests;
 mod erasure_server_pools;
 mod erasure_server_pools_get_pool;
 mod erasure_server_pools_pool_info;
