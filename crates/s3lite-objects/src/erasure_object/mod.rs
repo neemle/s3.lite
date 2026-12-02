@@ -66,6 +66,8 @@ mod version_deletion_tests;
 mod disk_renames_tests;
 #[cfg(test)]
 mod dangling_evidence_tests;
+#[cfg(test)]
+mod dangling_purge_tests;
 mod object_deletion_delete;
 mod transition;
 

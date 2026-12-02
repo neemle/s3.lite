@@ -467,3 +467,82 @@ async fn a_copy_that_cannot_commit_a_new_reference_reports_write_quorum_loss() {
     assert_eq!(retained.mod_time, info.mod_time);
     assert_eq!(retained.version_id, info.version_id);
 }
+
+#[tokio::test]
+async fn copy_object_refuses_a_request_that_asks_to_move_the_data() {
+    let info = object_info();
+    let set = erasure_set_with_version(&info);
+    let source = address(&info);
+    let options = ObjectOptions {
+        versioned: true,
+        ..Default::default()
+    };
+    let src_info = set
+        .get_object_info(source.bucket, source.object, options.clone())
+        .await
+        .unwrap();
+    let error = set
+        .copy_object(CopySpec {
+            src_bucket: source.bucket,
+            src_object: source.object,
+            dst_bucket: source.bucket,
+            dst_object: source.object,
+            src_info,
+            src_opts: options.clone(),
+            dst_opts: options,
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        error.downcast_ref::<NotImplemented>().is_some(),
+        "CopyObject only ever writes metadata: {error:#}"
+    );
+}
+
+#[tokio::test]
+async fn a_quiet_metadata_copy_replaces_a_null_version_without_the_lock_or_the_audit() {
+    let mut info = object_info();
+    info.version_id = NULL_VERSION_ID.into();
+    info.metadata.insert("content-type".into(), "text/csv".into());
+    let set = erasure_set_with_version(&info);
+    lifecycle_policy::install_with_lock(&set, None, false);
+    let source = address(&info);
+    let options = ObjectOptions {
+        version_id: NULL_VERSION_ID.into(),
+        no_audit_log: true,
+        no_lock: true,
+        ..Default::default()
+    };
+    let mut src_info = set
+        .get_object_info(source.bucket, source.object, options.clone())
+        .await
+        .unwrap();
+    src_info.metadata_only = true;
+    src_info
+        .user_defined
+        .insert("content-type".into(), "application/csv".into());
+    let copied = set
+        .copy_object(CopySpec {
+            src_bucket: source.bucket,
+            src_object: source.object,
+            dst_bucket: source.bucket,
+            dst_object: source.object,
+            src_info,
+            src_opts: options.clone(),
+            dst_opts: options.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(
+        copied.version_id.is_empty(),
+        "a non-versioned bucket answers no version id: {:?}",
+        copied.version_id
+    );
+    assert_eq!(copied.content_type, "application/csv");
+    let stored = set
+        .get_object_info(source.bucket, source.object, options)
+        .await
+        .unwrap();
+    assert_eq!(stored.content_type, "application/csv");
+    assert!(stored.mod_time > info.mod_time, "a copy without a stated mtime stamps the present");
+}

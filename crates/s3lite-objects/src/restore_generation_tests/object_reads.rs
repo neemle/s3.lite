@@ -370,3 +370,50 @@ async fn a_named_read_cleans_up_a_failed_write_after_all_other_drives_confirm_ab
         "{deleted:#}"
     );
 }
+
+#[tokio::test]
+async fn a_listing_read_refuses_a_set_that_does_not_hand_out_its_configured_drives() {
+    let info = object_info();
+    let short = ErasureObjects {
+        set_drive_count: 5,
+        ..erasure_set_with_version(&info)
+    };
+    let error = short
+        .read_listing_file_info("reports", "report.csv")
+        .await
+        .unwrap_err();
+    assert!(
+        is_err_read_quorum(&error),
+        "four slots cannot answer for a set configured with five: {error:#}"
+    );
+
+    let empty = ErasureObjects {
+        set_drive_count: 0,
+        ..erasure_set(Vec::new())
+    };
+    let error = empty
+        .read_listing_file_info("reports", "report.csv")
+        .await
+        .unwrap_err();
+    assert!(is_err_read_quorum(&error), "a set without drives proves nothing: {error:#}");
+}
+
+#[tokio::test]
+async fn a_listing_read_refuses_metadata_that_names_another_number_of_drives() {
+    let info = object_info();
+    let set = erasure_set(vec![
+        Some(drive_with(info.clone(), 0)),
+        Some(drive_with(info.clone(), 1)),
+        Some(drive_with(info.clone(), 2)),
+        Some(drive_with(info.clone(), 3)),
+        missing_version(),
+    ]);
+    let error = set
+        .read_listing_file_info("reports", "report.csv")
+        .await
+        .unwrap_err();
+    assert!(
+        is_err_read_quorum(&error),
+        "the object names a four-drive layout, this set has five slots: {error:#}"
+    );
+}
