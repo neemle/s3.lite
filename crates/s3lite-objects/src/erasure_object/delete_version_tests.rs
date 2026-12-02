@@ -3,6 +3,7 @@
 //! and which failed replies still prove the bytes were really removed.
 use super::*;
 use crate::internal::bucket::replication;
+use crate::restore_generation_tests::drive;
 
 fn to_delete(name: &str, version_id: &str) -> ObjectToDelete {
     ObjectToDelete { object_v: ObjectV { object_name: name.into(), version_id: version_id.into() }, ..Default::default() }
@@ -88,6 +89,32 @@ fn a_plain_stream_reports_the_bytes_that_were_written() {
 #[tokio::test]
 async fn a_drive_that_is_gone_is_not_a_failure_of_the_tree_removal() {
     delete_tree(None, "bkt".into(), "photo.jpg".into(), true).await.expect("an absent drive removed nothing, which is the goal");
+}
+
+#[tokio::test]
+async fn a_rename_whose_committed_metadata_vanished_on_a_quorum_of_drives_is_a_write_quorum_failure() {
+    let sys = SysDirs::standard();
+    let mut file_info = new_file_info("reports/report.csv", 2, 2);
+    file_info.volume = "reports".into();
+    file_info.data_dir = "22222222-2222-4222-8222-222222222222".into();
+    file_info.size = 4;
+    file_info.set_inline_data();
+    let drives: Vec<Arc<drive::MetadataDrive>> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    for disk in drives.iter().take(3) {
+        disk.refuse_renames(StorageError::CommitMetaMissing);
+    }
+    let disks: Vec<Option<Arc<dyn StorageAPI>>> = drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect();
+    let rename = RenameMove { src: StoragePath::new(sys.tmp(), "staged/report.csv"), dst: StoragePath::new("reports", "report.csv") };
+
+    let outcome = rename_data(&disks, &rename, &vec![file_info; 4], 3).await;
+    let error = match outcome {
+        Ok(_) => panic!("three of four drives lost the staged xl.meta, so the rename cannot commit"),
+        Err(error) => error,
+    };
+    assert!(s3lite_errkit::has(&error, &ErasureError::WriteQuorum), "a vanished commit metadata is retried by the client, not answered as an absent object: {error}");
+    assert_eq!(drives[3].renamed_infos().len(), 1, "the drive that took the rename is the one the rollback is asked of");
 }
 
 #[test]

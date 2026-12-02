@@ -37,6 +37,7 @@ pub(crate) struct MetadataDrive {
     list_entries: Mutex<Option<Vec<String>>>,
     make_vol_failure: Mutex<Option<StorageError>>,
     list_failure: Mutex<Option<StorageError>>,
+    rename_failure: Mutex<Option<StorageError>>,
     update_failure: Mutex<Option<Box<dyn Fn() -> Error + Send + Sync>>>,
     update_attempts: AtomicUsize,
 }
@@ -73,6 +74,7 @@ impl MetadataDrive {
             list_entries: Mutex::new(None),
             make_vol_failure: Mutex::new(None),
             list_failure: Mutex::new(None),
+            rename_failure: Mutex::new(None),
             update_failure: Mutex::new(None),
     update_attempts: AtomicUsize::new(0),
         }
@@ -113,6 +115,11 @@ impl MetadataDrive {
     /// The next request to create a directory on this drive fails with this reason.
     pub(crate) fn fail_next_make_vol(&self, error: StorageError) {
         *self.make_vol_failure.lock().unwrap() = Some(error);
+    }
+
+    /// Every rename of data onto this drive answers with this reason.
+    pub(crate) fn refuse_renames(&self, reason: StorageError) {
+        *self.rename_failure.lock().unwrap() = Some(reason);
     }
 
     /// Every directory listing of this drive answers with exactly these entries.
@@ -406,6 +413,9 @@ impl StorageAPI for MetadataDrive {
         _: RenameOptions,
     ) -> Result<RenameDataResp> {
         assert_eq!(paths.src.volume, SysDirs::standard().tmp());
+        if let Some(error) = self.rename_failure.lock().unwrap().as_ref() {
+            return Err(error.clone().into());
+        }
         self.renamed.lock().unwrap().push(info.clone());
         if info.inline_data() {
             self.change_metadata(paths.dst, true, |metadata| metadata.add_version(info))?;
