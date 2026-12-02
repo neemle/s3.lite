@@ -588,3 +588,77 @@ async fn the_replication_decision_of_the_metadata_callback_travels_with_the_dele
     assert_eq!(answers_of(&seen), vec!["metadata::read".to_string()], "the callback judged the null version of the key once, and the condition that came before it judged the same name");
     assert_eq!(removed.replication_decision, "arn:aws:s3:::replica=true;false;arn:aws:s3:::replica;replica-rule", "the decision the callback made for the delete is the decision the delete reports to the caller");
 }
+
+/// The options a replicated DELETE of a delete marker brings: the source says with
+/// `x-minio-source-deletemarker` that the version it names is a marker, and the
+/// If-Match header of the same request keeps the delete on the reconciled path.
+fn replicated_marker_delete(version_id: String) -> ObjectOptions {
+    ObjectOptions {
+        versioned: true,
+        version_id,
+        delete_marker: true,
+        replication_request: true,
+        ..Default::default()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_marker_a_replicated_delete_names_with_its_header_is_judged_as_an_absent_version() {
+    let (pools, _) = writable_pools(2, 4);
+    let written = write(&pools, FIRST, versioned()).await;
+    let marker = delete(&pools, versioned()).await.unwrap();
+    let seen = judged();
+
+    let removed = delete(&pools, ObjectOptions {
+        check_precond_fn: Some(condition(false, judged())),
+        eval_metadata_fn: Some(metadata_callback(seen.clone(), false)),
+        ..replicated_marker_delete(marker.version_id.clone())
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(
+        answers_of(&seen),
+        vec![format!("metadata:{}:absent", marker.version_id)],
+        "the caller said the version it names is a marker, so the callback is handed the failure of reading a marker as data, not the refusal a metadata update of it would get"
+    );
+    assert_eq!((removed.version_id, removed.delete_marker), (marker.version_id.clone(), true), "the marker the header names is the version the delete answers");
+    assert!(is_err_object_not_found(&read_failure(&pools, versioned()).await), "the name stays hidden: the target applies the marker the source replicated, it does not uncover the version under it");
+    let kept = info_of(&pools, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await;
+    assert_eq!(kept.version_id, written.version_id, "the version the marker hides is still history");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_replicated_marker_of_a_suspended_key_is_judged_on_the_versions_of_the_name() {
+    // The same header on a request with no versionId: the marker this site has to
+    // write is not a version it holds, so the callbacks judge the versions of the
+    // name instead of the null version an unversioned key would stand for.
+    let (pools, _) = writable_pools(2, 4);
+    let written = write(&pools, FIRST, versioned()).await;
+    let seen = judged();
+
+    let answered = delete(&pools, ObjectOptions {
+        versioned: false,
+        version_suspended: true,
+        version_id: String::new(),
+        delete_marker: true,
+        replication_request: true,
+        refuse_locked_overwrite: true,
+        check_precond_fn: Some(condition(false, judged())),
+        eval_retention_bypass_fn: Some(retention_gate(seen.clone(), false)),
+        eval_metadata_fn: Some(metadata_callback(seen.clone(), false)),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(
+        answers_of(&seen),
+        vec![format!("gate:{}:read", written.version_id), format!("metadata:{}:read", written.version_id)],
+        "a marker delete is not the unqualified delete of a null version: the gate judged the versions of the name and left the locked-overwrite refusal standing, and the callback judged the same versions"
+    );
+    assert!(answered.delete_marker, "the suspended bucket answers with the marker the request describes");
+    assert!(is_err_object_not_found(&read_failure(&pools, versioned()).await), "the name now reads as absent");
+    let kept = info_of(&pools, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await;
+    assert_eq!(kept.version_id, written.version_id, "the version written while the bucket was versioned is still history");
+}
