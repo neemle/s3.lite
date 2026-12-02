@@ -25,6 +25,8 @@ mod pool_worker_tests;
 #[cfg(test)]
 mod pool_mrf_backlog_tests;
 #[cfg(test)]
+mod pool_mrf_drive_tests;
+#[cfg(test)]
 #[path = "resyncer_status_tests.rs"]
 mod resyncer_status_tests;
 #[cfg(test)]

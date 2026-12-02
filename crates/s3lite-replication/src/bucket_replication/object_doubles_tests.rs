@@ -15,7 +15,7 @@ use s3lite_ports::cmd::object_api_interface::{BucketOptions, DeleteBucketOptions
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::object::{BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs, ListVersionsArgs, ObjectLayer, ObjectRef, PartsPage, PartRef, ReadRequest, UploadRef};
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::{BucketInfo, CompletePart, DataUsageInfo, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MethodNotAllowed, MultipartInfo, NewMultipartUploadResult, ObjectInfo, ObjectNotFound, PartInfo, StorageInfo, StorageError, VersionNotFound};
+use s3lite_types::cmd::{BucketInfo, CompletePart, DataUsageInfo, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MethodNotAllowed, MultipartInfo, NewMultipartUploadResult, ObjectInfo, ObjectNotFound, PartInfo, StorageInfo, StorageError, VersionNotFound, with_object_info};
 use s3lite_types::reloc::erasure::{CopyObjectPlan, HealObjectFn, HealthOptions, HealthResult, ObjectLockRequest};
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
@@ -48,6 +48,8 @@ pub(super) struct SourceObjects {
     pub(super) missing_versions: Mutex<HashSet<String>>,
     /// The objects whose versioning is suspended: a read of their version is refused, not answered.
     pub(super) suspended_versions: Mutex<HashSet<String>>,
+    /// The objects whose version is refused with the delete marker the source still holds: a 405 that carries it.
+    pub(super) refused_markers: Mutex<HashSet<String>>,
     pub(super) refused_uploads: Mutex<HashSet<String>>,
     pub(super) refused_metadata: Mutex<HashSet<String>>,
     pub(super) refused_deletes: Mutex<HashSet<String>>,
@@ -253,6 +255,10 @@ impl ObjectLayer for SourceObjects {
         }
         if self.suspended_versions.lock().unwrap().contains(object) {
             return Err(MethodNotAllowed { bucket: bucket.into(), object: object.into(), ..Default::default() }.into());
+        }
+        if self.refused_markers.lock().unwrap().contains(object) {
+            let marker = self.objects.lock().unwrap().get(object).cloned().expect("a refused marker is still held by the source");
+            return Err(with_object_info(marker, MethodNotAllowed { bucket: bucket.into(), object: object.into(), ..Default::default() }.into()));
         }
         if self.unreadable.lock().unwrap().contains(object) {
             return Err(anyhow::anyhow!("the metadata of the object cannot be read"));
