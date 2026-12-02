@@ -363,3 +363,76 @@ async fn publishing_a_later_cache_block_retries_an_update_of_the_first_blocks_in
         assert!(final_block.eos);
     }
 }
+
+#[tokio::test]
+async fn a_cache_reader_canceled_before_it_begins_answers_the_cancellation() {
+    let set = listing_set();
+    let ctx = Ctx::background();
+    ctx.cancel();
+
+    let (entries, error) = set.stream_metadata_parts(&ctx, options()).await;
+    assert!(entries.entries.0.is_empty(), "a canceled reader reads no block");
+    assert_eq!(
+        error.unwrap().downcast_ref::<s3lite_ctx::CtxError>(),
+        Some(&s3lite_ctx::CtxError::Canceled),
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cache_reader_canceled_while_a_block_is_read_gives_up_instead_of_waiting_to_retry() {
+    let (set, drives) = listing_set_with_drives();
+    let blocked_read = drives[0].pause_next_read();
+    let ctx = Ctx::background();
+
+    let (listed, ()) = tokio::join!(
+        set.stream_metadata_parts(&ctx, options()),
+        async {
+            tokio::task::yield_now().await;
+            ctx.cancel();
+            blocked_read.notify_one();
+        },
+    );
+    let (entries, error) = listed;
+    assert!(entries.entries.0.is_empty());
+    assert_eq!(
+        error.unwrap().downcast_ref::<s3lite_ctx::CtxError>(),
+        Some(&s3lite_ctx::CtxError::Canceled),
+        "the reader was already reading a block, so the cancellation is found in the retry wait",
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_drive_that_refuses_the_probe_of_a_missing_block_keeps_the_reader_in_its_wait() {
+    use std::time::Duration;
+
+    let drives: Vec<Arc<drive::MetadataDrive>> = std::iter::once(drive::MetadataDrive::new(Err(StorageError::FileAccessDenied)))
+        .chain((0..3).map(|_| drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .map(Arc::new)
+        .collect();
+    let set = Arc::new(erasure_set(drives.iter().map(|drive| Some(drive.clone() as Arc<dyn StorageAPI>)).collect()));
+    set.deps.notify.notification_sys.svc_set(Some(Arc::new(NoPeers)));
+    let options = options();
+    let ctx = Ctx::background().with_timeout(Duration::from_millis(150));
+    set.deps.metacache.local_peer().get_metacache_listing(&ctx, options.clone()).await.unwrap();
+
+    let (entries, error) = set.stream_metadata_parts(&ctx, options).await;
+    assert!(entries.entries.0.is_empty());
+    assert_eq!(
+        error.unwrap().downcast_ref::<s3lite_ctx::CtxError>(),
+        Some(&s3lite_ctx::CtxError::DeadlineExceeded),
+        "a drive refusing the probe neither proves the block missing nor ends the wait: only the deadline does",
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cached_listing_cut_by_the_limit_stops_in_the_middle_of_a_block() {
+    let set = listing_set();
+    let mut options = options();
+    store_listing(&set, &options, &["year/2024/", "year/2025/", "year/2026/", "year/2027/"], 2).await;
+
+    options.limit = 3;
+    let (entries, error) = set.stream_metadata_parts(&Ctx::background(), options).await;
+    assert!(error.is_none(), "the limit ends the listing without an error");
+    let names: Vec<_> = entries.entries.0.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, ["year/2024/", "year/2025/", "year/2026/"], "the entries past the limit are dropped");
+}
