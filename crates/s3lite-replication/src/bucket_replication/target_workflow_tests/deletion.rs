@@ -194,3 +194,23 @@ async fn a_replica_that_is_ready_for_the_marker_gets_the_delete_after_all() {
     assert_eq!(requests[0].method(), Method::HEAD);
     assert_eq!(requests[1].method(), Method::DELETE);
 }
+
+#[tokio::test]
+async fn a_delete_that_names_no_marker_version_is_sent_as_it_is_and_records_no_reset_stamp() {
+    let (app, _) = app_with_events();
+    let (mut target, wire) = remote(vec![reply(StatusCode::NO_CONTENT, &[], "")]);
+    target.reset_id = "reset-replica".into();
+    let mut task = delete_marker();
+    task.deleted_object.delete_marker_version_id.clear();
+
+    let result = TargetDeletion::new(app, &Ctx::background(), &task, &target).run().await;
+
+    assert_eq!(result.replication_status, *replication::COMPLETED);
+    assert!(result.resync_timestamp.is_empty(), "a delete the rule queued on its own is not a resync, even at a replica in the middle of one");
+    let requests = wire.take_requests();
+    assert_eq!(requests.len(), 1, "a delete that names no marker version is not probed first: there is no marker for the replica to wait on");
+    assert_eq!(requests[0].method(), Method::DELETE);
+    assert_eq!(requests[0].uri().path(), TARGET_PATH);
+    assert!(!requests[0].uri().query().unwrap_or_default().contains("versionId"), "nothing names a version, so the delete is addressed to the object itself");
+    assert!(!requests[0].headers().contains_key("x-minio-source-deletemarker"), "with no marker version there is no marker creation to ask for");
+}

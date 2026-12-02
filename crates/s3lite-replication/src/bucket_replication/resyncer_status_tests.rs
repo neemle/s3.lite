@@ -398,3 +398,43 @@ async fn a_resync_is_refused_when_the_resync_file_of_the_bucket_cannot_be_read()
     assert!(!resyncer.status_map.lock().contains_key(BUCKET), "a refused start tracks nothing for the bucket");
     assert_eq!(writes_of(&objects, BUCKET), 0, "a refused start writes no resync file");
 }
+
+#[tokio::test]
+async fn canceling_a_reset_leaves_a_resync_that_already_finished_where_it_stands() {
+    let (_app, resyncer) = resyncer();
+    seed_one(&resyncer, BUCKET, ARN, RESET, RESYNC_COMPLETED);
+    let before = state_of(&resyncer, BUCKET, ARN);
+
+    resyncer.cancel_resync_id(RESET).await;
+
+    let state = state_of(&resyncer, BUCKET, ARN);
+    assert_eq!(state.resync_status, RESYNC_COMPLETED, "a resync that finished has nothing left to cancel, even when it carries the reset being canceled");
+    assert_eq!(state.last_update, before.last_update, "the record of a finished resync is not stamped by a cancel that did not apply to it");
+}
+
+#[tokio::test]
+async fn a_status_marked_under_another_reset_is_refused_for_a_target_this_node_tracks() {
+    let (_app, resyncer) = resyncer();
+    let objects = Arc::new(SourceObjects::default());
+    seed_one(&resyncer, BUCKET, ARN, "reset-0", RESYNC_STARTED);
+
+    assert_eq!(resyncer.mark_status(RESYNC_STARTED, &opts(RESET), objects.clone() as Arc<dyn ObjectLayer>).await, NO_RESYNC, "the run of a new reset cannot mark the status the resync of an older reset still owns");
+    assert_eq!(state_of(&resyncer, BUCKET, ARN).resync_status, RESYNC_STARTED, "the status of the older reset is left exactly as it was");
+    assert_eq!(writes_of(&objects, BUCKET), 0, "a refused mark writes no resync file");
+}
+
+#[tokio::test]
+async fn a_resync_that_finished_is_started_again_under_a_new_reset() {
+    let (app, resyncer) = resyncer();
+    with_bucket_configs(app, BucketConfigs::with_replication(BUCKET, config_for(ARN, replication::ENABLED)));
+    with_resync_metrics(app);
+    let objects = Arc::new(SourceObjects::default());
+    seed_one(&resyncer, BUCKET, ARN, "reset-0", RESYNC_COMPLETED);
+
+    resyncer.clone().start(&Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, opts(RESET)).await.expect("a target whose resync finished can be resynced again");
+
+    let state = state_of(&resyncer, BUCKET, ARN);
+    assert_eq!(state.resync_status, RESYNC_PENDING, "the new resync waits for its run instead of leaning on the finished one");
+    assert_eq!((state.resync_id.as_str(), state.bucket.as_str()), (RESET, BUCKET), "the new reset owns the status of this target now");
+    assert_eq!(state_of(&resyncer, BUCKET, ARN).resync_before_date, stamp(), "the new resync copies what was written before the date of its own request");
+}

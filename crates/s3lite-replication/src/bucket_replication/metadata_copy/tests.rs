@@ -115,3 +115,12 @@ async fn an_unreadable_tag_stamp_refuses_the_copy_before_a_single_request_leaves
     assert_eq!(failure.to_string(), error.to_string(), "the refusal says exactly why the options could not be built");
     assert!(fixture.wire.take_requests().is_empty(), "nothing was asked of the target");
 }
+
+#[test]
+fn a_hold_stamp_that_is_not_a_date_leaves_the_hold_at_the_time_of_the_version() {
+    let fixture = Fixture::with(version(&[(&reserved(OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP), "yesterday"), (xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD, "ON")], ""));
+    let options = fixture.copy().options().unwrap();
+
+    assert_eq!(options.destination.internal.legalhold_timestamp, Timestamp::from_secs_nanos(MOD_TIME, 0), "a hold stamp this node cannot read does not erase the modification time it already fell back to");
+    assert_eq!(options.destination.internal.retention_timestamp, Timestamp::default(), "the unreadable stamp says nothing about a retention");
+}
