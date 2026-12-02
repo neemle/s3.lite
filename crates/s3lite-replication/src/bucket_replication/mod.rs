@@ -22,6 +22,9 @@ mod proxy_read_tests;
 mod pool_worker_tests;
 #[cfg(test)]
 mod pool_mrf_backlog_tests;
+#[cfg(test)]
+#[path = "resyncer_status_tests.rs"]
+mod resyncer_status_tests;
 
 mod constants;
 mod replication_replicate;
