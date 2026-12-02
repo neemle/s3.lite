@@ -142,5 +142,5 @@ async fn without_an_object_layer_nothing_is_loaded_and_nothing_is_saved() {
     for handle in handles {
         handle.await.unwrap();
     }
-    assert!(metrics.start_pending_saves().is_empty(), "saved, and not changed since");
+    assert_eq!(metrics.start_pending_saves().len(), 1, "a save that cannot run leaves the status eligible for the next one");
 }
