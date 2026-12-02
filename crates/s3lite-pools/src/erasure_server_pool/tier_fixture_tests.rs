@@ -8,6 +8,7 @@ use crate::*;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_time::Timestamp;
+use s3lite_types::cmd::StorageError;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -33,13 +34,25 @@ pub(crate) struct TierObject {
 #[derive(Default)]
 pub(crate) struct MemoryTier {
     objects: Mutex<Vec<TierObject>>,
+    removed: Mutex<Vec<(String, String)>>,
     refusing: AtomicBool,
+    refusing_removals: AtomicBool,
 }
 
 impl MemoryTier {
     /// What the tier holds now, in the order the uploads arrived.
     pub(crate) fn uploads(&self) -> Vec<TierObject> {
         self.objects.lock().unwrap().clone()
+    }
+
+    /// The copies a caller removed, in the order the removals arrived: the key and the version it named.
+    pub(crate) fn removals(&self) -> Vec<(String, String)> {
+        self.removed.lock().unwrap().clone()
+    }
+
+    /// Tells the tier to refuse to give a copy up, as a tier whose backend is unreachable does.
+    pub(crate) fn refuse_removals(&self) {
+        self.refusing_removals.store(true, Ordering::SeqCst);
     }
 
     /// Tells the tier to refuse a read, so a test can tell which copy of a restored version served it.
@@ -85,8 +98,17 @@ impl WarmBackend for MemoryTier {
         Ok(Box::new(Cursor::new(object.bytes[start..end].to_vec())))
     }
 
-    async fn remove_entries(&self, _: &str, _: RemoteVersionID) -> Result<()> {
-        panic!("this test does not remove a tiered object from its tier")
+    async fn remove_entries(&self, key: &str, version: RemoteVersionID) -> Result<()> {
+        if self.refusing_removals.load(Ordering::SeqCst) {
+            return Err(anyhow!("the tier refuses to give a copy up in this test"));
+        }
+        let mut stored = self.objects.lock().unwrap();
+        let Some(position) = stored.iter().position(|object| object.key == key) else {
+            return Err(StorageError::FileNotFound.into());
+        };
+        stored.remove(position);
+        self.removed.lock().unwrap().push((key.to_string(), version.0));
+        Ok(())
     }
 
     async fn in_use(&self) -> Result<bool> {
