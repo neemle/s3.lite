@@ -35,6 +35,8 @@ pub(crate) struct MetadataDrive {
     cleanup_calls: Mutex<Vec<(String, String)>>,
     renamed: Mutex<Vec<FileInfo>>,
     list_entries: Mutex<Option<Vec<String>>>,
+    make_vol_failure: Mutex<Option<StorageError>>,
+    list_failure: Mutex<Option<StorageError>>,
 }
 
 impl MetadataDrive {
@@ -67,6 +69,8 @@ impl MetadataDrive {
             cleanup_calls: Mutex::new(Vec::new()),
             renamed: Mutex::new(Vec::new()),
             list_entries: Mutex::new(None),
+            make_vol_failure: Mutex::new(None),
+            list_failure: Mutex::new(None),
         }
     }
 
@@ -95,6 +99,16 @@ impl MetadataDrive {
 
     pub(super) fn scanned(&self) -> Vec<(String, u32, bool)> {
         self.scanned.lock().unwrap().clone()
+    }
+
+    /// The next directory listing of this drive answers with this reason.
+    pub(crate) fn list_fails_with(&self, error: StorageError) {
+        *self.list_failure.lock().unwrap() = Some(error);
+    }
+
+    /// The next request to create a directory on this drive fails with this reason.
+    pub(crate) fn fail_next_make_vol(&self, error: StorageError) {
+        *self.make_vol_failure.lock().unwrap() = Some(error);
     }
 
     /// Every directory listing of this drive answers with exactly these entries.
@@ -268,6 +282,9 @@ impl StorageAPI for MetadataDrive {
         Ok(cache)
     }
     async fn make_vol(&self, _: &Ctx, volume: String) -> Result<()> {
+        if let Some(error) = self.make_vol_failure.lock().unwrap().take() {
+            return Err(error.into());
+        }
         let mut directories = self.directories.lock().unwrap();
         let directories = directories.as_mut().expect("unexpected volume creation");
         if directories.insert(volume.trim_end_matches('/').to_owned()) {
@@ -390,6 +407,9 @@ impl StorageAPI for MetadataDrive {
         Ok(RenameDataResp::default())
     }
     async fn list_dir(&self, _: &Ctx, _: String, path: StoragePath, _: isize) -> Result<Vec<String>> {
+        if let Some(error) = self.list_failure.lock().unwrap().take() {
+            return Err(error.into());
+        }
         if let Some(entries) = self.list_entries.lock().unwrap().as_ref() {
             return Ok(entries.clone());
         }

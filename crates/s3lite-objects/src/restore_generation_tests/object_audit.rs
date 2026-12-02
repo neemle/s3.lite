@@ -6,9 +6,20 @@ use crate::prelude::Result;
 use s3lite_ports::ports::object::ObjectRef;
 use std::{any::Any, sync::Mutex};
 
-struct AuditSink {
-    version_id: String,
-    entries: Mutex<Vec<Entry>>,
+pub(super) struct AuditSink {
+    pub(super) version_id: String,
+    pub(super) entries: Mutex<Vec<Entry>>,
+}
+
+impl AuditSink {
+    pub(super) fn recording(version_id: String) -> Self {
+        Self { version_id, entries: Mutex::new(Vec::new()) }
+    }
+
+    /// The audit events this sink kept, in the order they arrived.
+    pub(super) fn recorded(&self) -> Vec<Entry> {
+        self.entries.lock().unwrap().clone()
+    }
 }
 
 #[async_trait::async_trait]
