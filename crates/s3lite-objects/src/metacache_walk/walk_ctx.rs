@@ -42,13 +42,9 @@ pub async fn xl_storage_walk_dir(storage: &XlStorage, ctx: &Ctx, options: WalkDi
     let mut cache_writer = new_metacache_writer(writer, 16 << 10);
     cache_writer.reuse_blocks = true; // We are not sharing results, so reuse buffers.
     // defer w.Close()
-    let out = match cache_writer.stream().await {
-        Ok(out) => out,
-        Err(err) => {
-            let _ = cache_writer.close().await;
-            return Err(err);
-        }
-    };
+    // stream() answers an error only for a writer that was already closed, and this one was built a line
+    // above, so there is nothing to unwind here: the writer is still the fresh one.
+    let out = cache_writer.stream().await?;
     // defer xioutil.SafeClose(out) -- out is closed when the walk state is dropped.
     let walked = WalkDirState::new(storage, ctx, &options, out, volume_dir).walk().await;
     // A stream that could not be delivered is an error of the walk, whatever the walk itself found.

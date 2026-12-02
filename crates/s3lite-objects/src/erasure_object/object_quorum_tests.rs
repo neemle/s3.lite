@@ -261,6 +261,9 @@ fn range_planning_keeps_offsets_across_part_boundaries_and_rejects_ranges_past_t
     assert_eq!(open.part_at(&file, 2).unwrap(), (0, 2));
     assert_eq!(open.part_at(&file, 3).unwrap(), (1, 0));
     assert_eq!(open.part_at(&file, open.end_offset()).unwrap(), (1, 4));
+    let past_end = open.part_at(&file, 8).err().unwrap();
+    let range = past_end.downcast_ref::<InvalidRange>().unwrap();
+    assert_eq!((range.offset_begin, range.offset_end, range.resource_size), (2, 6, 8), "an offset with no part behind it is the window that has no part");
 
     let eof = ReadWindow {
         start_offset: 8,
