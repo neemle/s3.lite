@@ -94,7 +94,7 @@ impl ErasureObjects {
 // HealObject - heal the given object, automatically deletes the object if stale/corrupted if `remove` is true.
     pub async fn heal_object(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let mut options = options;
-        let heal_ctx = Self::heal_context(&self.deps.node.deployment_id(), ctx, object, options.no_lock);
+        let heal_ctx = Self::heal_context(ctx, object, options.no_lock);
 
         // Healing directories handle it separately.
         if has_suffix(object.object, SLASH_SEPARATOR) {
@@ -128,11 +128,9 @@ impl ErasureObjects {
 
 /// The context of a heal call that also carries information about the object and bucket.
     /// The top level handler might not have this information.
-    fn heal_context(deployment_id: &str, ctx: &Ctx, object: ObjectRef<'_>, no_lock: bool) -> Ctx {
-        let request_info = match logger::get_req_info(ctx) {
-            Some(known) => logger::new_req_info(&logger::RequestOrigin { remote_host: &known.remote_host, user_agent: &known.user_agent, deployment_id: &known.deployment_id, request_id: &known.request_id, api: &known.api }, object.bucket, object.object),
-            None => logger::new_req_info(&logger::RequestOrigin { deployment_id, api: "Heal", ..Default::default() }, object.bucket, object.object),
-        };
+    fn heal_context(ctx: &Ctx, object: ObjectRef<'_>, no_lock: bool) -> Ctx {
+        let known = logger::request_info(ctx);
+        let request_info = logger::new_req_info(&logger::RequestOrigin { remote_host: &known.remote_host, user_agent: &known.user_agent, deployment_id: &known.deployment_id, request_id: &known.request_id, api: &known.api }, object.bucket, object.object);
         if no_lock {
             // The caller owns the namespace lock. Stop if that lock's context is
             // canceled instead of continuing metadata writes after losing it.
