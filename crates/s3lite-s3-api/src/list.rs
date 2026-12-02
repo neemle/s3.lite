@@ -4,6 +4,7 @@ use crate::ctx::Cx;
 use crate::errors::from_code;
 use crate::list_common::{named, object_of, owner, reveal_etags, View};
 use base64::Engine as _;
+use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_ports::ports::object::ListObjectsV2Args;
 use s3lite_types::cmd::ListObjectsV2Info;
 use s3lite_types::reloc::api_errors::ERR_INCORRECT_CONTINUATION_TOKEN;
@@ -63,6 +64,8 @@ fn encode_token(token: &str) -> Option<String> {
 pub(crate) async fn list_objects_v2(request: S3Request<ListObjectsV2Input>) -> S3Result<S3Response<ListObjectsV2Output>> {
     let context = Cx::of(&request);
     let query = Query::of(&request.input)?;
+    // The bucket must exist: a listing of a bucket that is not there is NoSuchBucket, not an empty page.
+    context.objects.get_bucket_info(&context.ctx, &query.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let mut info = context.objects.list_objects_v2(&context.ctx, query.args()).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
     Ok(S3Response::new(output(&context, &query, &info)))

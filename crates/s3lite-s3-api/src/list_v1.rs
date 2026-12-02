@@ -1,6 +1,7 @@
 //! ListObjects (version 1): the marker pages the listing, the owner is always shown, `NextMarker` is always returned.
 use crate::ctx::Cx;
 use crate::list_common::{named, object_of, owner, reveal_etags, View};
+use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_ports::ports::object::ListObjectsArgs;
 use s3lite_types::cmd::ListObjectsInfo;
 use s3s::dto::{ListObjectsInput, ListObjectsOutput};
@@ -13,6 +14,8 @@ pub(crate) async fn list_objects(request: S3Request<ListObjectsInput>) -> S3Resu
     let marker = i.marker.clone().unwrap_or_default();
     view.check(&marker)?;
     let args = ListObjectsArgs { bucket: &i.bucket, prefix: &view.prefix, marker: &marker, delimiter: &view.delimiter, max_keys: view.max_keys };
+    // The bucket must exist: a listing of a bucket that is not there is NoSuchBucket, not an empty page.
+    context.objects.get_bucket_info(&context.ctx, &i.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let mut info = context.objects.list_objects(&context.ctx, args).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
     Ok(S3Response::new(output(&context, (&i.bucket, &marker), &view, &info)))

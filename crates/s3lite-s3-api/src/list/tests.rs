@@ -7,7 +7,7 @@ use crate::doubles_tests::{ScriptedObjects, headers, request};
 use crate::errors::from_code;
 use s3lite_services::cmd::{GLOBAL_SRV_DEFAULT_OWNER_ID, GLOBAL_SRV_DEFAULT_STORAGE_CLASS, MAX_OBJECT_LIST};
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::cmd::{BucketInfo, ObjectInfo};
 use s3lite_types::reloc::api_errors::{ERR_INCORRECT_CONTINUATION_TOKEN, ERR_INVALID_MAX_KEYS, ERR_NOT_IMPLEMENTED};
 use s3s::dto::EncodingType;
 use s3s::{S3ErrorCode, S3Result};
@@ -47,7 +47,7 @@ fn page() -> ListObjectsV2Info {
 }
 
 fn scripted() -> ScriptedObjects {
-    ScriptedObjects { listing_v2: page(), ..Default::default() }
+    ScriptedObjects { bucket: Some(BucketInfo::default()), listing_v2: page(), ..Default::default() }
 }
 
 /// The answer of the handler plus the layer it talked to, so a test can check both the document and the call.
@@ -86,7 +86,7 @@ fn fetch_owner_shows_the_owner_of_the_deployment_on_every_entry() {
 fn the_continuation_token_is_decoded_for_the_layer_and_echoed_back_encoded() {
     let (answer, layer) = list(input(Some("a/"), Some("/"), Some("YS8x"), Some("a/2"), Some(false), Some(5)), scripted());
     let out = answer.expect("a paged listing is a valid request");
-    assert_eq!(layer.asked(), vec!["list_objects_v2 a/ a/1 5"], "the layer sees the decoded token, not the base64 the client sent");
+    assert_eq!(layer.asked(), vec!["get_bucket_info bucket", "list_objects_v2 a/ a/1 5"], "the layer sees the decoded token, not the base64 the client sent");
     assert_eq!(out.continuation_token.as_deref(), Some("YS8x"), "the token of this page comes back unchanged");
     assert_eq!(out.start_after.as_deref(), Some("a/2"));
     assert_eq!(out.max_keys, Some(5));
@@ -137,13 +137,13 @@ fn a_url_listing_encodes_the_names_and_reports_the_encoding_it_used() {
 
 #[test]
 fn a_failure_of_the_object_layer_is_answered_as_an_s3_error_and_names_the_request() {
-    let mut script = ScriptedObjects::default();
+    let mut script = scripted();
     script.listing_fail = Some("the drives are down".to_string());
     let (answer, layer) = list(input(None, None, None, None, None, None), script);
     let error = answer.expect_err("the layer refused the listing");
     assert_eq!(error.code(), &S3ErrorCode::InternalError);
     assert_eq!(error.request_id().as_deref(), Some("req-9"));
-    assert_eq!(layer.asked(), vec!["list_objects_v2   1000"], "the layer was asked with no prefix, no token and the default limit");
+    assert_eq!(layer.asked(), vec!["get_bucket_info bucket", "list_objects_v2   1000"], "the layer was asked with no prefix, no token and the default limit");
 }
 
 fn kms_sealed_object() -> ObjectInfo {
@@ -168,13 +168,13 @@ fn kms_sealed_object() -> ObjectInfo {
 fn a_listing_reports_an_unavailable_kms_when_an_etag_needs_unsealing() {
     let (result, objects) = list(
         input(None, None, None, None, None, None),
-        ScriptedObjects { listing_v2: ListObjectsV2Info { objects: vec![kms_sealed_object()], ..Default::default() }, ..Default::default() },
+        ScriptedObjects { bucket: Some(BucketInfo::default()), listing_v2: ListObjectsV2Info { objects: vec![kms_sealed_object()], ..Default::default() }, ..Default::default() },
     );
 
     let error = result.unwrap_err();
 
     assert_eq!(error.code().as_str(), "XMinioEncryptionError");
-    assert_eq!(objects.asked().len(), 1);
+    assert_eq!(objects.asked(), ["get_bucket_info bucket", "list_objects_v2   1000"]);
 }
 
 #[test]
@@ -186,12 +186,12 @@ fn legacy_and_version_listings_report_an_unavailable_kms() {
     let (legacy, objects) = request(
         "ListObjects", ("bucket", ""), http::Method::GET, "/bucket", headers(&[]),
         ListObjectsInput { bucket: "bucket".into(), ..Default::default() },
-        ScriptedObjects { listing: ListObjectsInfo { objects: vec![stored.clone()], ..Default::default() }, ..Default::default() },
+        ScriptedObjects { bucket: Some(BucketInfo::default()), listing: ListObjectsInfo { objects: vec![stored.clone()], ..Default::default() }, ..Default::default() },
     );
     let (versions, versioned_objects) = request(
         "ListObjectVersions", ("bucket", ""), http::Method::GET, "/bucket?versions", headers(&[]),
         ListObjectVersionsInput { bucket: "bucket".into(), ..Default::default() },
-        ScriptedObjects { versions: ListObjectVersionsInfo { objects: vec![stored], ..Default::default() }, ..Default::default() },
+        ScriptedObjects { bucket: Some(BucketInfo::default()), versions: ListObjectVersionsInfo { objects: vec![stored], ..Default::default() }, ..Default::default() },
     );
 
     let (legacy_error, versions_error) = s3lite_rt::block_on(async {
@@ -200,6 +200,22 @@ fn legacy_and_version_listings_report_an_unavailable_kms() {
 
     assert_eq!(legacy_error.code().as_str(), "XMinioEncryptionError");
     assert_eq!(versions_error.code().as_str(), "XMinioEncryptionError");
-    assert_eq!(objects.asked(), ["list_objects   1000"]);
-    assert_eq!(versioned_objects.asked(), ["list_object_versions    1000"]);
+    assert_eq!(objects.asked(), ["get_bucket_info bucket", "list_objects   1000"]);
+    assert_eq!(versioned_objects.asked(), ["get_bucket_info bucket", "list_object_versions    1000"]);
+}
+
+#[test]
+fn a_listing_of_a_bucket_that_is_not_there_answers_no_such_bucket() {
+    use s3lite_types::cmd::BucketNotFound;
+
+    let missing = ScriptedObjects {
+        bucket_info_error: parking_lot::Mutex::new(Some(BucketNotFound { bucket: "bucket".into(), ..Default::default() }.into())),
+        listing_v2: page(),
+        ..Default::default()
+    };
+    let (answer, layer) = list(input(None, None, None, None, None, None), missing);
+
+    let error = answer.expect_err("a bucket that is not there is not an empty page");
+    assert_eq!(error.code(), &S3ErrorCode::NoSuchBucket);
+    assert_eq!(layer.asked(), ["get_bucket_info bucket"], "the keys of a bucket that is not there were never asked for");
 }

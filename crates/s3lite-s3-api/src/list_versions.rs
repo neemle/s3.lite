@@ -3,6 +3,7 @@
 use crate::convert::{etag, non_empty, ts};
 use crate::ctx::Cx;
 use crate::list_common::{named, owner, reveal_etags, storage_class, View};
+use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_ports::ports::object::ListVersionsArgs;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_types::cmd::{ListObjectVersionsInfo, ObjectInfo};
@@ -36,6 +37,8 @@ pub(crate) async fn list_object_versions(
         delimiter: &page.view.delimiter,
         max_keys: page.view.max_keys,
     };
+    // The bucket must exist: a listing of a bucket that is not there is NoSuchBucket, not an empty page.
+    context.objects.get_bucket_info(&context.ctx, &i.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let mut info = context.objects.list_object_versions(&context.ctx, args).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
     Ok(S3Response::new(output(&context, &i.bucket, &page, &info)))

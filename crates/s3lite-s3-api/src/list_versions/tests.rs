@@ -46,7 +46,7 @@ fn a_delete_marker_of_an_unversioned_bucket_shows_the_null_version() {
 use crate::doubles_tests::{ScriptedObjects, headers, request};
 use crate::errors::from_code;
 use s3lite_services::cmd::{GLOBAL_SRV_DEFAULT_OWNER_ID, GLOBAL_SRV_DEFAULT_STORAGE_CLASS, MAX_OBJECT_LIST};
-use s3lite_types::cmd::ListObjectVersionsInfo;
+use s3lite_types::cmd::{BucketInfo, ListObjectVersionsInfo};
 use s3lite_types::reloc::api_errors::{ERR_INVALID_MAX_KEYS, ERR_NOT_IMPLEMENTED};
 use s3s::S3ErrorCode;
 use std::sync::Arc;
@@ -86,7 +86,7 @@ fn listed(i: ListObjectVersionsInput, script: ScriptedObjects) -> (S3Result<List
 }
 
 fn scripted() -> ScriptedObjects {
-    ScriptedObjects { versions: page(), ..Default::default() }
+    ScriptedObjects { bucket: Some(BucketInfo::default()), versions: page(), ..Default::default() }
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn a_page_splits_versions_and_delete_markers_and_pages_by_both_markers() {
     assert_eq!(markers[0].key.as_deref(), Some("a/2"));
     let prefixes = out.common_prefixes.expect("the prefixes are there");
     assert_eq!(prefixes.iter().map(|group| group.prefix.as_deref().unwrap_or_default()).collect::<Vec<_>>(), vec!["b/"]);
-    assert_eq!(layer.asked(), vec!["list_object_versions  a/1 v-1 1000"], "both markers and the limit reach the layer");
+    assert_eq!(layer.asked(), vec!["get_bucket_info bucket", "list_object_versions  a/1 v-1 1000"], "both markers and the limit reach the layer");
 }
 
 #[test]
@@ -143,11 +143,27 @@ fn a_negative_limit_is_refused_before_the_layer_is_asked() {
 
 #[test]
 fn a_failure_of_the_object_layer_is_answered_as_an_s3_error() {
-    let mut script = ScriptedObjects::default();
+    let mut script = scripted();
     script.listing_fail = Some("the drives are down".to_string());
     let (answer, layer) = listed(input(None, None, None, None), script);
     let error = answer.expect_err("the layer refused the listing");
     assert_eq!(error.code(), &S3ErrorCode::InternalError);
     assert_eq!(error.request_id().as_deref(), Some("req-9"));
-    assert_eq!(layer.asked(), vec!["list_object_versions    1000"], "the layer was asked with no prefix and both markers empty");
+    assert_eq!(layer.asked(), vec!["get_bucket_info bucket", "list_object_versions    1000"], "the layer was asked with no prefix and both markers empty");
+}
+
+#[test]
+fn the_versions_of_a_bucket_that_is_not_there_answer_no_such_bucket() {
+    use s3lite_types::cmd::BucketNotFound;
+
+    let missing = ScriptedObjects {
+        bucket_info_error: parking_lot::Mutex::new(Some(BucketNotFound { bucket: "bucket".into(), ..Default::default() }.into())),
+        versions: page(),
+        ..Default::default()
+    };
+    let (answer, layer) = listed(input(None, None, None, None), missing);
+
+    let error = answer.expect_err("a bucket that is not there has no versions");
+    assert_eq!(error.code(), &S3ErrorCode::NoSuchBucket);
+    assert_eq!(layer.asked(), ["get_bucket_info bucket"], "the versions of a bucket that is not there were never asked for");
 }
