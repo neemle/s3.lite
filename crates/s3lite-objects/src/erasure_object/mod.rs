@@ -17,6 +17,8 @@ mod erasure_objects_metadata;
 mod read_window;
 mod object_snapshot;
 mod object_decoder;
+#[cfg(test)]
+mod object_decoder_tests;
 mod dangling_evidence;
 mod disk_slots;
 mod disk_responses;

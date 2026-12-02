@@ -11,6 +11,8 @@ mod heal_plan;
 mod object_heal;
 mod object_heal_heal_part;
 mod object_heal_functions;
+#[cfg(test)]
+mod object_heal_heal_part_tests;
 
 pub use heal_subject::HealSubject;
 pub use heal_trace::HealTrace;
