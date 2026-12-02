@@ -238,6 +238,23 @@ impl MetadataDrive {
         }).unwrap();
     }
 
+    /// Replaces the file info one drive stored for an object, keeping its inline data: the way a
+    /// peer or a damaged drive leaves a version whose erasure layout no coder can be built from.
+    pub(crate) fn rewrite_stored_file_info(
+        &self,
+        path: StoragePath,
+        change: impl FnOnce(&mut FileInfo),
+    ) -> Result<()> {
+        let key = (path.volume.clone(), path.path.clone());
+        let Some(stored) = self.raw.lock().unwrap().get(&key).cloned() else {
+            return Err(self.missing.clone().into());
+        };
+        let null_version = String::new();
+        let mut info = get_file_info(&stored, &key.0, &key.1, &null_version, FileInfoOpts { data: true, ..Default::default() })?;
+        change(&mut info);
+        self.change_metadata(path, false, |metadata| metadata.add_version(info))
+    }
+
     pub(super) fn staged_file_count(&self) -> usize {
         let sys = SysDirs::standard();
         self.files.lock().unwrap().keys().filter(|(volume, _)| volume == sys.tmp()).count()

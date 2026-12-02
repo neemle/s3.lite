@@ -3,6 +3,7 @@ use super::constants::{EXT4, XFS};
 use super::walk_dir_state::legacy_fs_of;
 use super::directory_listing::DirectoryListing;
 use crate::cmd::{ListPathOptions, StorageAPI, StorageError, XL_STORAGE_FORMAT_FILE, XlMetaV2};
+use crate::ErasureObjects;
 use crate::object_version_revision_tests::object_info;
 use crate::restore_generation_tests::erasure_set;
 use crate::metacache_walk::WalkDirState;
@@ -907,4 +908,47 @@ async fn an_entry_cannot_be_handed_on_when_the_reader_of_the_walk_has_gone() {
     let error = walker.send(MetaCacheEntry { name: "year/2025/report.csv".into(), ..Default::default() }).await.unwrap_err();
 
     assert_eq!(error.to_string(), "metacache stream closed", "the walk names the closed stream instead of waiting for a reader that is gone");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_listing_limit_cuts_each_drive_only_when_the_caller_asks_for_it() {
+    async fn listed(set: &Arc<ErasureObjects>, stop_disk_at_limit: bool) -> Vec<String> {
+        let options = ListPathOptions {
+            bucket: BUCKET.into(),
+            base_dir: "2025/".into(),
+            ask_disks: "auto".into(),
+            recursive: true,
+            versioned: true,
+            limit: 2,
+            stop_disk_at_limit,
+            ..Default::default()
+        };
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(32);
+        let status = set.list_path(&Ctx::background(), options, &sender).await;
+        assert!(status.as_ref().is_ok() || status.as_ref().is_err_and(|error| s3lite_errkit::is_stream_end(error)), "{status:?}");
+        drop(sender);
+        let mut names = Vec::new();
+        while let Some(entry) = receiver.recv().await {
+            names.push(entry.name);
+        }
+        names
+    }
+
+    let mut directories = Vec::new();
+    let mut disks = Vec::new();
+    for _ in 0..4 {
+        let (directory, disk) = LocalDirectory::online_drive();
+        for entry in 0..10 {
+            directory.write_object(&format!("2025/report{entry:02}.csv"));
+        }
+        directories.push(directory);
+        disks.push(Some(disk));
+    }
+    let set = Arc::new(erasure_set(disks));
+
+    let uncapped = listed(&set, false).await;
+    assert_eq!(uncapped.len(), 10, "without stop_disk_at_limit every drive lists all it holds and the caller cuts the list: {uncapped:?}");
+    let capped = listed(&set, true).await;
+    assert_eq!(capped.len(), 6, "with stop_disk_at_limit each drive stops after the limit plus the over-read the resolver needs: {capped:?}");
+    assert!(capped.iter().all(|name| uncapped.contains(name)), "the capped listing is a subset of the uncapped one: {capped:?}");
 }

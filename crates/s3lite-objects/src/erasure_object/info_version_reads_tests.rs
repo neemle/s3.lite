@@ -1,6 +1,6 @@
 //! What a metadata read answers when nothing is there, and what a per-disk rename refuses to write.
 use crate::erasure_object::info_version::rename_on_disk;
-use crate::erasure_object::{join_errs, missing_version_error, pick_latest_quorum_files_info};
+use crate::erasure_object::{has_version, join_errs, missing_version_error, pick_latest_quorum_files_info};
 use crate::object_version_revision_tests::object_info;
 use crate::prelude::*;
 use crate::restore_generation_tests::drive::MetadataDrive;
@@ -67,4 +67,21 @@ async fn a_rename_for_a_disk_that_is_gone_reports_the_disk() {
     let error = rename_on_disk(None, staged_rename(), object_info(), 0).await.err().unwrap();
 
     assert!(s3lite_errkit::has(&error, &StorageError::DiskNotFound), "{error:#}");
+}
+
+#[test]
+fn a_drive_whose_only_version_is_the_free_version_of_a_transition_holds_nothing_a_read_can_return() {
+    let mut tiered = object_info();
+    tiered.transition_status = crate::internal::bucket::lifecycle::TRANSITION_COMPLETE.into();
+    tiered.set_tier_free_version_id(&uuid::Uuid::new_v4().to_string());
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(tiered.clone()).unwrap();
+    metadata.add_free_version(tiered).unwrap();
+    let retired: Vec<_> = metadata.versions.iter().filter(|version| version.header.free_version()).cloned().collect();
+    assert_eq!(retired.len(), 1, "the completed transition recorded exactly one free-version");
+    let retired_only = XlMetaV2 { versions: retired, ..Default::default() };
+
+    assert!(!has_version(Some(&retired_only), false), "a free-version left by a transition is not a version a read can return, so the drive counts as unanswered");
+    assert!(has_version(Some(&retired_only), true), "a caller that asks for free versions sees it, which is what schedules its cleanup");
+    assert!(!has_version(None, true), "a drive with no metadata at all holds no version either way");
 }

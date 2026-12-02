@@ -438,5 +438,29 @@ async fn a_cached_listing_cut_by_the_limit_stops_in_the_middle_of_a_block() {
     let (entries, error) = set.stream_metadata_parts(&Ctx::background(), options).await;
     assert!(error.is_none(), "the limit ends the listing without an error");
     let names: Vec<_> = entries.entries.0.iter().map(|entry| entry.name.as_str()).collect();
-    assert_eq!(names, ["year/2024/", "year/2025/", "year/2026/"], "the entries past the limit are dropped");
+    assert_eq!(names, ["year/2024/", "year/2025/", "year/2026/"], "the limit cuts the cached listing inside the second block and keeps the first three names");
+}
+
+// A cached block whose xl.meta names an erasure layout no coder can be built from (a peer or a damaged
+// drive wrote it): the read of the block fails where the coder would be built, and the listing reports it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cached_block_that_names_an_impossible_erasure_layout_reports_the_read_failure() {
+    use s3lite_ports::ports::storage::StoragePath;
+
+    let (set, drives) = listing_set_with_drives();
+    let options = options();
+    store_listing(&set, &options, &["year/2024/", "year/2025/"], 2).await;
+
+    let block = StoragePath::new(set.sys().meta(), options.object_path(0));
+    for drive in &drives {
+        drive.rewrite_stored_file_info(block.clone(), |info| info.erasure.block_size = 0).unwrap();
+    }
+
+    let (entries, error) = set.stream_metadata_parts(&Ctx::background(), options).await;
+    assert!(entries.entries.0.is_empty(), "a block whose coder cannot be built lists no entry");
+    let error = error.unwrap();
+    assert!(
+        s3lite_errkit::has(&error, &RequestError::InvalidArgument),
+        "the cached block is refused where its coder would be built: {error:#}",
+    );
 }

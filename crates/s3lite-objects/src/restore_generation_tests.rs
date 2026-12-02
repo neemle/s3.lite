@@ -492,3 +492,34 @@ async fn a_restore_status_update_writes_only_to_the_drives_that_hold_the_generat
     let after = set.read_restore_generation(&ctx, version).await.unwrap();
     assert_eq!(after.fi.metadata.get("x-restore-attempt").map(String::as_str), Some("first"), "the drives that hold the generation took the new status");
 }
+
+#[tokio::test]
+async fn a_split_restore_generation_carries_the_attempts_the_drives_recorded() {
+    let base = object_info();
+    let mut marked = base.clone();
+    marked.metadata.insert(xhttp::AMZ_RESTORE.into(), r#"ongoing-request="true""#.into());
+    marked.metadata.insert(RESTORE_ATTEMPT_KEY.into(), "request-1".into());
+    let set = erasure_set(vec![
+        Some(drive_with(base.clone(), 0)),
+        Some(drive_with(marked, 1)),
+        None,
+        Some(drive_with(base.clone(), 3)),
+    ]);
+    let ctx = Ctx::background();
+    let version = address(&base);
+
+    let seen = std::sync::Mutex::new(Vec::new());
+    let (status, error) = set
+        .update_restore_status(&ctx, version, &mut |_, _, ongoing| {
+            *seen.lock().unwrap() = ongoing.iter().map(|(attempt, running)| (attempt.clone(), *running)).collect();
+            Ok(())
+        })
+        .await;
+    assert!(error.is_none(), "the three drives that hold the generation take the update: {error:?}");
+    assert_eq!(status.version_id, base.version_id);
+    assert_eq!(
+        seen.lock().unwrap().as_slice(),
+        [("request-1".to_string(), true)],
+        "the drives disagree about the restore status, so the attempts they recorded govern: the agreed copy knows of none"
+    );
+}

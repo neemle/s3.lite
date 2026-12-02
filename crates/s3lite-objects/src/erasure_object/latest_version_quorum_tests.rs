@@ -151,3 +151,24 @@ async fn metadata_whose_copies_disagree_about_the_erasure_distribution_is_absent
         assert_eq!(disk.write_attempts(), 0, "a version every drive holds is never deleted as dangling");
     }
 }
+
+#[tokio::test]
+async fn metadata_the_online_drives_disagree_about_stays_a_quorum_loss_while_a_drive_is_offline() {
+    let set = erasure_set(
+        (0..3)
+            .map(|position| Some(drive_holding(stored_version(4 * (position as i64 + 1), 2, 2), position)))
+            .chain([None])
+            .collect(),
+    );
+    let options = ObjectOptions { versioned: true, ..Default::default() };
+
+    let error = match set.get_object_file_info(BUCKET, KEY, &options, false).await {
+        Ok(found) => panic!("three drives describing three different versions agree on no file info: {:?}", found.0.version_id),
+        Err(error) => error,
+    };
+    assert!(
+        is_err_read_quorum(&error),
+        "the offline drive may still hold the copy that makes the quorum, so the disagreement is not answered as an absent object: {error:?}"
+    );
+    assert!(!is_err_object_not_found(&error), "answering 404 here would hide a live object that the reconnecting drive can still serve: {error:?}");
+}
