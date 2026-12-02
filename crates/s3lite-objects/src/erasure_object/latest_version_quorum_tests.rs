@@ -126,3 +126,28 @@ async fn a_file_info_lookup_of_metadata_the_drives_disagree_about_is_absent_to_i
     };
     assert!(is_err_object_not_found(&error), "the caller of a file info lookup learns that the name is absent, not that the drives disagree: {error:?}");
 }
+
+#[tokio::test]
+async fn metadata_whose_copies_disagree_about_the_erasure_distribution_is_absent_and_deletes_nothing() {
+    let agreed = stored_version(4, 2, 2);
+    let holding: Vec<Arc<drive::MetadataDrive>> = (0..4)
+        .map(|position| {
+            let mut version = agreed.clone();
+            version.erasure.distribution.rotate_left(position);
+            version.erasure.index = version.erasure.distribution[position];
+            let mut metadata = XlMetaV2::default();
+            metadata.add_version(version).expect("the version is stored");
+            Arc::new(drive::MetadataDrive::new(Ok(metadata.append_to(Vec::new()).expect("xl.meta is written"))))
+        })
+        .collect();
+    let set = erasure_set(holding.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect());
+    let options = ObjectOptions { versioned: true, ..Default::default() };
+
+    let error = set.get_object_info(BUCKET, KEY, options).await.unwrap_err();
+
+    assert!(is_err_object_not_found(&error), "four copies that disagree about where the shards of one version live answer no readable object: {error:?}");
+    assert!(!is_err_read_quorum(&error), "a copy set that disagrees on the layout is not made readable by waiting for a drive: {error:?}");
+    for disk in &holding {
+        assert_eq!(disk.write_attempts(), 0, "a version every drive holds is never deleted as dangling");
+    }
+}

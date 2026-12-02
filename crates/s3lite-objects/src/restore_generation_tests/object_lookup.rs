@@ -1,4 +1,5 @@
 use super::*;
+use crate::internal::bucket::replication;
 use s3lite_ports::ports::object::{CopySpec, ObjectRef};
 use s3lite_time::Timestamp;
 use tokio::io::AsyncReadExt;
@@ -242,4 +243,42 @@ async fn a_configured_parity_as_large_as_the_set_keeps_the_split_of_the_set() {
         .await
         .unwrap_err();
     assert!(is_err_object_not_found(&error), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_purge_no_target_has_confirmed_hides_a_marker_only_from_the_reader_that_names_it() {
+    let mut marker = object_info();
+    marker.deleted = true;
+    marker.replication_state.version_purge_status_internal = replication::VERSION_PURGE_PENDING.to_string();
+    let set = erasure_set_with_version(&marker);
+    let address = address(&marker);
+
+    let named = ObjectOptions {
+        versioned: true,
+        version_id: marker.version_id.clone(),
+        ..Default::default()
+    };
+    let (hidden, _, error) = set
+        .get_object_info_and_quorum(address.bucket, address.object, &named)
+        .await;
+    assert!(
+        is_err_method_not_allowed(error.as_ref().unwrap()),
+        "a version whose purge no target confirmed is not readable by name: {error:?}"
+    );
+    assert_eq!(hidden.version_purge_status, *replication::VERSION_PURGE_PENDING);
+    assert_eq!(hidden.version_id, marker.version_id);
+
+    let current = ObjectOptions {
+        versioned: true,
+        ..Default::default()
+    };
+    let (hidden, quorum, error) = set
+        .get_object_info_and_quorum(address.bucket, address.object, &current)
+        .await;
+    assert!(
+        is_err_object_not_found(error.as_ref().unwrap()),
+        "the read that names no version is answered by the marker itself, not by the purge guard: {error:?}"
+    );
+    assert_eq!(hidden.version_id, marker.version_id);
+    assert_eq!(quorum, 3);
 }

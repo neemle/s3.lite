@@ -763,7 +763,7 @@ async fn an_empty_directory_ends_the_walk_of_that_directory() {
     std::fs::create_dir(directory.0.join(BUCKET).join("empty")).unwrap();
     let ctx = Ctx::background();
     let options = WalkDirOptions { bucket: BUCKET.into(), base_dir: "empty/".into(), ..Default::default() };
-    let (mut walker, _out) = walk_state(&drive, &ctx, &options);
+    let (walker, _out) = walk_state(&drive, &ctx, &options);
 
     let listed = walker.list_entries("empty/").await;
 
@@ -895,4 +895,16 @@ async fn a_folder_whose_scan_the_client_canceled_ends_the_walk() {
     assert!(s3lite_ctx::is_canceled(&error), "the canceled scan of a folder ends the walk instead of being logged away: {error:#}");
     assert_eq!(receive.try_recv().unwrap().name, "year/", "the folder itself reached the caller before its scan was canceled");
     assert!(receive.try_recv().is_err(), "the object inside the folder never reaches the caller");
+}
+
+#[tokio::test]
+async fn an_entry_cannot_be_handed_on_when_the_reader_of_the_walk_has_gone() {
+    let (_directory, drive) = LocalDirectory::drive();
+    let ctx = Ctx::background();
+    let options = WalkDirOptions { bucket: BUCKET.into(), ..Default::default() };
+    let (mut walker, _out) = walk_state(&drive, &ctx, &options);
+
+    let error = walker.send(MetaCacheEntry { name: "year/2025/report.csv".into(), ..Default::default() }).await.unwrap_err();
+
+    assert_eq!(error.to_string(), "metacache stream closed", "the walk names the closed stream instead of waiting for a reader that is gone");
 }

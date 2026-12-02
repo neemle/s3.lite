@@ -21,14 +21,7 @@ fn counted_opener(reads: Arc<AtomicUsize>) -> ReplicaContentOpenFn {
 
 /// The guard of one replica over `set`, with how often it opened the incoming content.
 async fn guard(set: &ErasureObjects, incoming: ObjectInfo) -> (Result<()>, usize) {
-    let reads = Arc::new(AtomicUsize::new(0));
-    let outcome = set
-        .guard_replica_content(
-            &Ctx::background(),
-            IncomingReplica { bucket: "photos".into(), object: "reports/monthly".into(), info: incoming, open_content: counted_opener(reads.clone()) },
-        )
-        .await;
-    (outcome, reads.load(Ordering::SeqCst))
+    guard_at(set, "photos", "reports/monthly", incoming).await
 }
 
 fn replica(version_id: &str) -> ObjectInfo {
@@ -75,4 +68,32 @@ async fn a_lookup_that_failed_for_another_reason_is_reported_instead_of_being_ta
 
     assert!(s3lite_errkit::has(&error, &StorageError::CorruptedBackend), "the lookup failure reaches the caller as it is: {error:#}");
     assert_eq!(reads, 0, "the guard reports the failure instead of opening content");
+}
+
+/// The guard of one replica at an explicit address, with how often it opened the incoming content.
+async fn guard_at(set: &ErasureObjects, bucket: &str, object: &str, incoming: ObjectInfo) -> (Result<()>, usize) {
+    let reads = Arc::new(AtomicUsize::new(0));
+    let outcome = set
+        .guard_replica_content(
+            &Ctx::background(),
+            IncomingReplica { bucket: bucket.into(), object: object.into(), info: incoming, open_content: counted_opener(reads.clone()) },
+        )
+        .await;
+    (outcome, reads.load(Ordering::SeqCst))
+}
+
+#[tokio::test]
+async fn a_replica_that_repeats_a_null_delete_marker_is_answered_by_the_lookup_alone() {
+    let mut marker = object_info();
+    marker.version_id.clear();
+    marker.deleted = true;
+    let set = erasure_set_with_version(&marker);
+
+    let mut incoming = replica("");
+    incoming.bucket = "reports".into();
+    incoming.name = "report.csv".into();
+    let (outcome, reads) = guard_at(&set, "reports", "report.csv", incoming).await;
+
+    outcome.expect("the marker answers the lookup, so there is no protected content left to compare");
+    assert_eq!(reads, 0, "the marker is answered from the lookup alone");
 }
