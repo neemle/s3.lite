@@ -1,6 +1,13 @@
+use super::conn_stream::ConnStream;
 use super::tls_dial::{connect_any, split_url, tls_server_name};
-use super::{Conn, Error, LDAP_RESULT_CONNECT_ERROR, compile_filter, get_ldap_error};
+use super::{
+    Conn, DialOpt, Error, ERROR_NETWORK, LDAP_RESULT_CONNECT_ERROR, LDAP_RESULT_INVALID_CREDENTIALS, compile_filter, dial, dial_tls, dial_url,
+    get_ldap_error, is_error_with_code,
+};
 use s3lite_testkit::ldap_server::ber::hex;
+use s3lite_testkit::ldap_server::{fake, standard_directory, tls};
+use std::net::TcpListener;
+use std::time::Duration;
 
 #[test]
 fn filter_compile() {
@@ -70,4 +77,74 @@ fn ldap_errors_display_known_and_unassigned_result_codes() {
     assert_eq!(error.to_string(), "LDAP Result Code 49 \"Invalid Credentials\": bad");
     let error = Error { result_code: 999, ..Default::default() };
     assert_eq!(error.to_string(), "LDAP Result Code 999 \"\"");
+}
+
+#[test]
+fn the_plain_dial_keeps_the_real_socket_plain_and_authenticates() {
+    let directory = fake::Server::dir(standard_directory::standard());
+
+    let mut connection = dial("tcp", &directory.addr()).unwrap();
+
+    assert!(matches!(connection.stream, Some(ConnStream::Plain(_))), "a plain dial keeps a plain socket");
+    assert!(!connection.is_tls);
+    assert_eq!(connection.host, "127.0.0.1");
+    connection.bind(standard_directory::SVC_DN, standard_directory::SVC_PW).unwrap();
+    let error = connection.bind(standard_directory::ALICE, "wrong").unwrap_err();
+    assert!(is_error_with_code(&error, LDAP_RESULT_INVALID_CREDENTIALS), "{error}");
+    assert_eq!(
+        directory.binds(),
+        [
+            (standard_directory::SVC_DN.to_string(), standard_directory::SVC_PW.to_string()),
+            (standard_directory::ALICE.to_string(), "wrong".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn a_tls_dial_wraps_the_real_socket_with_the_trust_store_it_is_given() {
+    let directory = fake::Server::dir_ldaps(standard_directory::standard());
+
+    let mut connection = dial_tls("tcp", &directory.addr(), tls::client_config()).unwrap();
+
+    assert!(matches!(connection.stream, Some(ConnStream::Tls(_))), "a TLS dial wraps the socket");
+    assert!(connection.is_tls);
+    assert_eq!(connection.host, "127.0.0.1");
+    connection.bind(standard_directory::SVC_DN, standard_directory::SVC_PW).unwrap();
+    assert_eq!(directory.binds(), [(standard_directory::SVC_DN.to_string(), standard_directory::SVC_PW.to_string())]);
+}
+
+#[test]
+fn a_url_dial_without_a_trust_store_loads_the_system_one_and_refuses_the_test_certificate() {
+    let directory = fake::Server::dir_ldaps(standard_directory::standard());
+
+    let error = dial_url(&format!("ldaps://{}", directory.addr()), Vec::new()).unwrap_err();
+
+    let message = error.to_string();
+    assert!(is_error_with_code(&error, ERROR_NETWORK), "{message}");
+    assert!(message.contains("ldap: TLS handshake failed"), "the socket is reached and the system store rejects the test CA: {message}");
+}
+
+#[test]
+fn a_url_dial_with_a_deadline_reports_the_address_that_refused_the_connection() {
+    let refused = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let deadline = DialOpt::Timeout(Duration::from_millis(500));
+
+    let error = dial_url(&format!("ldap://127.0.0.1:{refused}"), vec![deadline]).unwrap_err();
+
+    assert!(is_error_with_code(&error, LDAP_RESULT_CONNECT_ERROR), "{error}");
+    assert!(error.to_string().contains("refused"), "{error}");
+}
+
+#[test]
+fn a_url_dial_with_a_deadline_authenticates_over_a_real_socket() {
+    let directory = fake::Server::dir(standard_directory::standard());
+
+    let mut connection = dial_url(&directory.url(), vec![DialOpt::Timeout(Duration::from_secs(5))]).unwrap();
+
+    assert!(matches!(connection.stream, Some(ConnStream::Plain(_))), "an ldap:// URL dials plain");
+    assert_eq!(connection.host, "127.0.0.1");
+    // The deadline of the dial does not become the timeout of the operations: the caller sets that one.
+    assert_eq!(connection.timeout, Duration::ZERO);
+    connection.bind(standard_directory::SVC_DN, standard_directory::SVC_PW).unwrap();
+    assert_eq!(directory.binds(), [(standard_directory::SVC_DN.to_string(), standard_directory::SVC_PW.to_string())]);
 }
