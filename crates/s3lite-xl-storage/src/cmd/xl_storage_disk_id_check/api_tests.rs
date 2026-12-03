@@ -11,7 +11,7 @@ use s3lite_ports::cmd::storage_interface::StorageAPI;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StoragePath, VersionLoc};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::cmd::{new_file_info, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
-use s3lite_types::cmd::{CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, DeleteOptions, RenameOptions, UpdateMetadataOpts};
+use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, DeleteOptions, RenameOptions, UpdateMetadataOpts};
 use s3lite_types::reloc::erasure::{BitrotVerifier, SHA256, WalkDirOptions};
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
@@ -54,6 +54,8 @@ struct ApiHost {
     os: OsMetrics,
     hooks: Hooks,
     inline_block: i64,
+    odirect: bool,
+    erasure_sd: bool,
 }
 
 #[async_trait::async_trait]
@@ -74,6 +76,14 @@ impl XlStorageHost for ApiHost {
     /// 128 KiB while the storage class is not initialized.
     fn inline_block(&self) -> i64 {
         self.inline_block
+    }
+    /// `globalAPIConfig.odirectEnabled()`: a deployment that keeps direct I/O on for its drives.
+    fn odirect_enabled(&self) -> bool {
+        self.odirect
+    }
+    /// `globalIsErasureSD`: the drive stands in a set of SD cards, where the drive itself must not use direct I/O.
+    fn is_erasure_sd(&self) -> bool {
+        self.erasure_sd
     }
     async fn walk_dir(&self, _disk: &XlStorage, _ctx: &Ctx, options: WalkDirOptions, mut wr: crate::host::WalkDirWriter) -> Result<()> {
         use tokio::io::AsyncWriteExt;
@@ -114,12 +124,12 @@ fn drive(tag: &str, formatted: bool) -> Drive {
 /// The same drive with a chosen `format.json` (an empty name formats nothing) and, with `clean_up`, the cleaner of an
 /// immediate purge that the server starts when it opens a drive.
 fn drive_with(tag: &str, format: &str, clean_up: bool) -> Drive {
-    drive_with_inline(tag, format, clean_up, 128 * 1024)
+    drive_with_inline(tag, format, clean_up, 128 * 1024, false, false)
 }
 
 /// The same drive with the inline block of its host answered as `inline_block` (zero or less means the server has
 /// no inline block configured at all).
-fn drive_with_inline(tag: &str, format: &str, clean_up: bool, inline_block: i64) -> Drive {
+fn drive_with_inline(tag: &str, format: &str, clean_up: bool, inline_block: i64, odirect: bool, erasure_sd: bool) -> Drive {
     let directory = std::env::temp_dir().join(format!("s3lite-xl-api-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     if format != "" {
@@ -131,11 +141,23 @@ fn drive_with_inline(tag: &str, format: &str, clean_up: bool, inline_block: i64)
         os: OsMetrics::default(),
         hooks: Hooks::default(),
         inline_block,
+        odirect,
+        erasure_sd,
     });
     let mut endpoint = new_endpoint(directory.to_str().unwrap()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
     let storage = new_xl_storage(endpoint, clean_up, host.clone(), SysDirs::new(".minio.sys").unwrap()).unwrap();
     Drive { host, directory, storage: storage.clone(), disk: new_xl_storage_disk_id_check(storage, false) }
+}
+
+/// A formatted drive of a deployment that keeps direct I/O on: its writes go through the aligned pool of the drive.
+fn drive_odirect(tag: &str) -> Drive {
+    drive_with_inline(tag, FORMAT, false, 128 * 1024, true, false)
+}
+
+/// A drive of a set of SD cards in a deployment that keeps direct I/O on: the host asks for it, the drive refuses it.
+fn drive_sd(tag: &str) -> Drive {
+    drive_with_inline(tag, FORMAT, false, 128 * 1024, true, true)
 }
 
 /// A version of an object stored inline: no data directory, so its whole content lives in `xl.meta`.
@@ -1224,7 +1246,7 @@ async fn a_part_bigger_than_the_inline_block_of_the_host_is_not_read_along() {
 
 #[tokio::test]
 async fn a_host_without_an_inline_block_falls_back_to_one_hundred_twenty_eight_kibibytes() {
-    let drive = drive_with_inline("read-inline-block", FORMAT, false, 0);
+    let drive = drive_with_inline("read-inline-block", FORMAT, false, 0, false, false);
     let storage = drive.storage.clone();
     let ctx = Ctx::background();
     storage.make_vol(&ctx, "photos").await.unwrap();
@@ -1557,4 +1579,298 @@ async fn the_metadata_backup_of_a_rename_that_is_undone_comes_back() {
     assert!(!drive.directory.join(format!("photos/obj/{DATA_DIR}/xl.meta.bkp")).exists(), "the backup is moved back, not copied");
     let read = read_one(&disk, &ctx, "photos", "obj", "").await;
     assert_eq!(read.data_dir, DATA_DIR, "the object that answers after the undo is the one that was replaced");
+}
+
+/// A body that breaks while it is read: the network of a PUT that dies in the middle of an upload.
+struct BrokenReader;
+
+impl std::io::Read for BrokenReader {
+    fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::from_raw_os_error(libc::EIO))
+    }
+}
+
+#[tokio::test]
+async fn a_drive_refuses_to_stream_a_file_it_cannot_open() {
+    let drive = drive("stream-refuse", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "notes.txt".to_string(), b"abcdefgh".to_vec()).await.unwrap();
+    std::fs::create_dir(drive.directory.join("photos/adir")).unwrap();
+    std::os::unix::fs::symlink("loop", drive.directory.join("photos/loop")).unwrap();
+
+    // A volume that names nothing is answered before the path of the stream is joined.
+    let error = disk.read_file_stream(&ctx, StoragePath::new("..", "notes.txt"), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A name no file system can hold is refused before the file is opened.
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", &"x".repeat(256)), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // The answers of an open that failed are told apart: a missing file below a volume that is there, a path that
+    // cannot be walked because one of its parents is a file, and an error of the file system that is neither.
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", "gone.txt"), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", "notes.txt/inner"), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::FileAccessDenied), "a parent that is a file refuses the access: {error:#}");
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", "loop"), 0, 4).await.err().unwrap();
+    assert_eq!(
+        s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error),
+        Some(libc::ELOOP),
+        "a symbolic link pointing at itself is neither missing nor a wrong parent: {error:#}"
+    );
+
+    // A directory opens, but no range of it can be read: it is no regular file.
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", "adir"), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::IsNotRegular), "{error:#}");
+
+    // A range that starts where the file starts is streamed without seeking it at all.
+    let mut stream = disk.read_file_stream(&ctx, StoragePath::new("photos", "notes.txt"), 0, 4).await.unwrap();
+    let mut bytes = Vec::new();
+    tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut bytes).await.unwrap();
+    assert_eq!(bytes, b"abcd", "a range from the start of the file streams its first bytes");
+}
+
+#[tokio::test]
+async fn a_drive_that_keeps_direct_io_on_writes_a_big_file_in_aligned_blocks() {
+    let drive = drive_odirect("odirect-write");
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    assert!(drive.storage.o_direct, "the drive probed direct I/O when it was opened");
+
+    // A payload above the small block goes through the large aligned buffer of the pool and lands whole on disk.
+    let payload: Vec<u8> = (0..70_000_usize).map(|index| (index % 251) as u8).collect();
+    disk.write_all(&ctx, "photos".to_string(), "big.bin".to_string(), payload.clone()).await.unwrap();
+    assert_eq!(disk.read_all(&ctx, "photos".to_string(), "big.bin".to_string()).await.unwrap(), payload, "an aligned write lands every byte");
+    assert_eq!(std::fs::metadata(drive.directory.join("photos/big.bin")).unwrap().len(), 70_000, "the file on disk has the size that was written");
+
+    // A CreateFile that announces no size never pays for direct I/O: it makes an empty file the ordinary way.
+    let mut nothing: &[u8] = b"";
+    drive.storage.create_file(&ctx, "", &StoragePath::new("photos", "zero.bin"), SyncFileSource { size: 0, reader: &mut nothing }).await.unwrap();
+    assert_eq!(std::fs::metadata(drive.directory.join("photos/zero.bin")).unwrap().len(), 0, "an announced size of zero writes nothing");
+
+    // A body that breaks in the middle of an aligned upload is answered by the error of the reader itself.
+    let mut broken = BrokenReader;
+    let error = drive.storage.create_file(&ctx, "", &StoragePath::new("photos", "cut.bin"), SyncFileSource { size: 10, reader: &mut broken }).await.unwrap_err();
+    assert_eq!(
+        s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error),
+        Some(libc::EIO),
+        "the aligned copy reports the failure of the body: {error:#}"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_create_file_leaves_no_directory_behind_in_the_temporary_volume() {
+    let drive = drive("create-refuse", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    // A volume that names nothing is answered before the file of the new object is joined.
+    let mut body: &[u8] = b"x";
+    let error = disk.create_file(&ctx, String::new(), StoragePath::new("..", "late.txt"), FileSource { size: 1, reader: &mut body }).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A name no file system can hold is refused before anything is opened.
+    let mut body: &[u8] = b"x";
+    let error = disk.create_file(&ctx, String::new(), StoragePath::new("photos", &"y".repeat(256)), FileSource { size: 1, reader: &mut body }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // A body shorter than the announced size is refused; when the volume is the temporary one, the directories the
+    // refused write made are taken away with it.
+    let mut short: &[u8] = b"abc";
+    let error = disk.create_file(&ctx, String::new(), StoragePath::new(".minio.sys/tmp", "upload/deep.txt"), FileSource { size: 10, reader: &mut short }).await.unwrap_err();
+    assert!(is(&error, StorageError::LessData), "{error:#}");
+    assert!(!drive.directory.join(".minio.sys/tmp/upload").exists(), "the directory the refused upload made is gone");
+
+    // A reader that breaks in the middle of an upload is answered by the error of the reader itself.
+    let mut broken = BrokenReader;
+    let error = drive.storage.create_file(&ctx, "", &StoragePath::new("photos", "broken.txt"), SyncFileSource { size: 10, reader: &mut broken }).await.unwrap_err();
+    assert_eq!(
+        s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error),
+        Some(libc::EIO),
+        "the failure of the body passes through: {error:#}"
+    );
+}
+
+#[tokio::test]
+async fn the_staged_metadata_of_a_refused_write_is_removed_from_the_temporary_volume() {
+    let drive = drive("meta-stage", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "notes.txt".to_string(), b"not a directory".to_vec()).await.unwrap();
+
+    let staged = drive.directory.join(".minio.sys/tmp");
+    let left = |staged: &std::path::Path| std::fs::read_dir(staged).map(|entries| entries.count()).unwrap_or(0);
+
+    // A volume that names nothing is answered before the metadata is staged.
+    let error = drive.storage.write_all_meta(&ctx, "..", "obj/xl.meta", WriteSpec { data: b"meta", sync: true, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A name no file system can hold is answered before the temporary file is made.
+    let error = drive.storage.write_all_meta(&ctx, "photos", &"z".repeat(256), WriteSpec { data: b"meta", sync: true, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // The staged file is written, but it cannot be linked below a file: the staged file is removed again.
+    let before = left(&staged);
+    let error = drive.storage.write_all_meta(&ctx, "photos", "notes.txt/inner/xl.meta", WriteSpec { data: b"meta", sync: true, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a parent that is a file refuses the link: {error:#}");
+    assert_eq!(left(&staged), before, "nothing of the refused write is left in the temporary volume");
+}
+
+#[tokio::test]
+async fn a_whole_file_write_is_refused_for_a_call_that_is_over_and_for_a_volume_that_names_nothing() {
+    let drive = drive("whole-write", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let canceled = Ctx::background().child();
+    canceled.cancel();
+    let error = drive.storage.write_whole_file(&canceled, "photos", "one.txt", WriteSpec { data: b"a", sync: false, skip_parent: "" }).await.unwrap_err();
+    assert!(error.to_string().contains("canceled"), "a call that is over writes nothing: {error:#}");
+
+    let error = drive.storage.write_whole_file(&ctx, "..", "one.txt", WriteSpec { data: b"a", sync: false, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A volume that names nothing is answered the same way by the public write of a whole file.
+    let error = disk.write_all(&ctx, "..".to_string(), "one.txt".to_string(), b"a".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A whole-file write that asks for no sync is refused the same way when a parent of the name is a file.
+    disk.write_all(&ctx, "photos".to_string(), "notes.txt".to_string(), b"first".to_vec()).await.unwrap();
+    let error = drive.storage.write_whole_file(&ctx, "photos", "notes.txt/inner", WriteSpec { data: b"a", sync: false, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a parent that is a file cannot hold the file: {error:#}");
+
+    // A drive whose temporary volume directory is gone cannot stage metadata at all: the write of the staged file
+    // names the missing directory and nothing is left behind.
+    std::fs::remove_dir_all(drive.directory.join(".minio.sys/tmp")).unwrap();
+    let error = drive.storage.write_all_meta(&ctx, "photos", "obj/xl.meta", WriteSpec { data: b"meta", sync: true, skip_parent: "" }).await.unwrap_err();
+    assert_eq!(
+        s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error),
+        Some(libc::ENOENT),
+        "the staging of the metadata names the missing temporary directory: {error:#}"
+    );
+}
+
+#[tokio::test]
+async fn the_first_metadata_of_an_upload_is_written_with_the_drive_as_its_topmost_parent() {
+    let drive = drive("fresh-multipart", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+
+    // The first metadata of an upload names no parent to skip, so the drive itself is the topmost directory the write
+    // may create in. The metadata is bigger than the direct-I/O size, so the write goes through the direct-write path
+    // of the drive, which here copies the ordinary way because this host keeps direct I/O off.
+    let mut version = inline_version(".minio.sys/multipart", "upload/obj", V1, b"hello");
+    version.metadata = (0..40).map(|index| (format!("key-{index}"), "v".repeat(200))).collect();
+    version.fresh = true;
+    disk.write_metadata(&ctx, String::new(), StoragePath::new(".minio.sys/multipart", "upload/obj"), version).await.unwrap();
+
+    let on_disk = std::fs::read(drive.directory.join(".minio.sys/multipart/upload/obj/xl.meta")).unwrap();
+    assert!(on_disk.len() > 4096, "the metadata of the upload is big enough for the aligned write: {}", on_disk.len());
+    let read = disk.read_xl(&ctx, ".minio.sys/multipart".to_string(), "upload/obj".to_string(), true).await.unwrap();
+    assert_eq!(read.buf.unwrap(), on_disk, "the upload of the multipart volume reads back byte for byte, inline payload included");
+    let stripped = disk.read_xl(&ctx, ".minio.sys/multipart".to_string(), "upload/obj".to_string(), false).await.unwrap();
+    assert!(stripped.buf.unwrap().len() < on_disk.len(), "the same read without the payload answers the metadata alone");
+}
+
+#[tokio::test]
+async fn a_drive_that_writes_its_own_format_remembers_it_without_reading_the_disk_again() {
+    let drive = drive("format-cache", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    let rewritten = br#"{"version":"1","format":"xl","id":"d","xl":{"version":"3","this":"disk-a","sets":[["disk-a"]],"distributionAlgo":"CRCMOD"}}"#;
+
+    disk.write_all(&ctx, ".minio.sys".to_string(), "format.json".to_string(), rewritten.to_vec()).await.unwrap();
+
+    assert_eq!(drive.storage.r_lock().format_data, rewritten.to_vec(), "the drive keeps the format it was given");
+    assert_eq!(disk.read_all(&ctx, ".minio.sys".to_string(), "format.json".to_string()).await.unwrap(), rewritten.to_vec(), "a read of the format answers what the drive remembers");
+    assert_eq!(std::fs::read(drive.directory.join(".minio.sys/format.json")).unwrap(), rewritten.to_vec(), "and the file on disk holds it as well");
+
+    // Another file of the system bucket is no format: it is written like any other file and changes nothing cached.
+    let policy = br#"{"Version":"2012-10-17"}"#;
+    disk.write_all(&ctx, ".minio.sys".to_string(), "buckets/photos/policy.json".to_string(), policy.to_vec()).await.unwrap();
+    assert_eq!(std::fs::read(drive.directory.join(".minio.sys/buckets/photos/policy.json")).unwrap(), policy.to_vec(), "the file of the system bucket lands where it was named");
+    assert_eq!(drive.storage.r_lock().format_data, rewritten.to_vec(), "a write below the system bucket is never taken for the format of the drive");
+}
+
+#[tokio::test]
+async fn a_refused_append_names_the_volume_the_name_or_the_parent_that_is_in_the_way() {
+    let drive = drive("append-refuse", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "notes.txt".to_string(), b"first".to_vec()).await.unwrap();
+
+    let error = disk.append_file(&ctx, "..".to_string(), "notes.txt".to_string(), b"x".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    let error = disk.append_file(&ctx, "photos".to_string(), "x".repeat(256), b"x".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    let error = disk.append_file(&ctx, "photos".to_string(), "notes.txt/inner".to_string(), b"x".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a parent that is a file cannot hold the appended file: {error:#}");
+    assert_eq!(disk.read_all(&ctx, "photos".to_string(), "notes.txt".to_string()).await.unwrap(), b"first".to_vec(), "the file that was in the way kept its content");
+
+    // A volume that was made and whose directory was then removed: the append asks the file system about the volume
+    // before it opens anything, and the answer is that the volume is gone.
+    disk.make_vol(&ctx, "gone".to_string()).await.unwrap();
+    std::fs::remove_dir_all(drive.directory.join("gone")).unwrap();
+    let error = disk.append_file(&ctx, "gone".to_string(), "notes.txt".to_string(), b"x".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "an append to a volume whose directory is gone names the volume: {error:#}");
+}
+
+#[tokio::test]
+async fn a_drive_of_a_set_of_sd_cards_writes_big_files_without_direct_io_although_the_deployment_keeps_it_on() {
+    let drive = drive_sd("sd-write");
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    assert!(drive.host.odirect_enabled(), "the deployment keeps direct I/O on");
+    assert!(!drive.storage.o_direct, "a drive of a set of SD cards refuses direct I/O for itself");
+
+    // The same payload size as the direct-I/O drive: above the small block, so it takes the large buffer of the pool,
+    // but it is copied the ordinary way because the drive does not do aligned writes.
+    let payload: Vec<u8> = (0..70_000_usize).map(|index| (index % 251) as u8).collect();
+    disk.write_all(&ctx, "photos".to_string(), "big.bin".to_string(), payload.clone()).await.unwrap();
+    assert_eq!(disk.read_all(&ctx, "photos".to_string(), "big.bin".to_string()).await.unwrap(), payload, "an ordinary copy of a big payload lands every byte");
+    assert_eq!(std::fs::metadata(drive.directory.join("photos/big.bin")).unwrap().len(), 70_000, "the file on disk has the size that was written");
+}
+
+#[tokio::test]
+async fn a_part_that_is_a_directory_or_shorter_than_announced_is_reported_as_it_is() {
+    let drive = drive("part-check", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let version = inline_version("photos", "obj", V1, b"hello");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), version.clone()).await.unwrap();
+    let mut on_disk = version.clone();
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+    on_disk.parts[0].size = 4096;
+
+    // A part name that is a directory is no part at all: the shard of a part is a file.
+    std::fs::create_dir_all(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1"))).unwrap();
+    assert_eq!(disk.check_parts(&ctx, "photos".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap().results, vec![CHECK_PART_FILE_NOT_FOUND]);
+
+    // A shard that is shorter than the metadata announces is a corrupt part.
+    std::fs::remove_dir(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1"))).unwrap();
+    std::fs::write(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1")), vec![b'x'; 10]).unwrap();
+    assert_eq!(disk.check_parts(&ctx, "photos".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap().results, vec![CHECK_PART_FILE_CORRUPT]);
 }
