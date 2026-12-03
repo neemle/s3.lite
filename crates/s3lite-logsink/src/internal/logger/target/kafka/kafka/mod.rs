@@ -25,4 +25,7 @@ pub use entry_value::new;
 #[cfg(test)]
 #[path = "cancel_tests.rs"]
 mod cancel_tests;
+#[cfg(test)]
+#[path = "producer_tests.rs"]
+mod producer_tests;
 

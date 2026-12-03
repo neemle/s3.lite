@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-logsink",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 1315,
+  "covered": 1320,
   "total": 1320,
-  "percent": 99.6212,
-  "uncovered": 5
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 213,
+  "covered": 215,
   "total": 215,
-  "percent": 99.0698,
-  "uncovered": 2
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 1800,
+  "covered": 1808,
   "total": 1808,
-  "percent": 99.5575,
-  "uncovered": 8
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 228,
@@ -28,118 +28,334 @@
  },
  "files": {
   "crates/s3lite-logsink/src/internal/logger/config/config_sub.rs": {
-   "lines": [25, 25],
-   "functions": [3, 3],
-   "regions": [40, 40],
-   "branches": [8, 8]
+   "lines": [
+    25,
+    25
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "regions": [
+    40,
+    40
+   ],
+   "branches": [
+    8,
+    8
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/config/config_webhook.rs": {
-   "lines": [203, 203],
-   "functions": [24, 24],
-   "regions": [333, 333],
-   "branches": [26, 26]
+   "lines": [
+    203,
+    203
+   ],
+   "functions": [
+    24,
+    24
+   ],
+   "regions": [
+    333,
+    333
+   ],
+   "branches": [
+    26,
+    26
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/config/constants.rs": {
-   "lines": [50, 50],
-   "functions": [3, 3],
-   "regions": [87, 87],
-   "branches": [0, 0]
+   "lines": [
+    50,
+    50
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "regions": [
+    87,
+    87
+   ],
+   "branches": [
+    0,
+    0
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/help.rs": {
-   "lines": [61, 61],
-   "functions": [4, 4],
-   "regions": [169, 169],
-   "branches": [0, 0]
+   "lines": [
+    61,
+    61
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "regions": [
+    169,
+    169
+   ],
+   "branches": [
+    0,
+    0
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/legacy.rs": {
-   "lines": [50, 50],
-   "functions": [2, 2],
-   "regions": [28, 28],
-   "branches": [4, 4]
+   "lines": [
+    50,
+    50
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "regions": [
+    28,
+    28
+   ],
+   "branches": [
+    4,
+    4
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/console/console.rs": {
-   "lines": [85, 85],
-   "functions": [14, 14],
-   "regions": [123, 123],
-   "branches": [22, 22]
+   "lines": [
+    85,
+    85
+   ],
+   "functions": [
+    14,
+    14
+   ],
+   "regions": [
+    123,
+    123
+   ],
+   "branches": [
+    22,
+    22
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/block_batch.rs": {
-   "lines": [82, 82],
-   "functions": [10, 10],
-   "regions": [92, 92],
-   "branches": [18, 18]
+   "lines": [
+    82,
+    82
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "regions": [
+    92,
+    92
+   ],
+   "branches": [
+    18,
+    18
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/constants.rs": {
-   "lines": [2, 2],
-   "functions": [2, 2],
-   "regions": [4, 4],
-   "branches": [0, 0]
+   "lines": [
+    2,
+    2
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "regions": [
+    4,
+    4
+   ],
+   "branches": [
+    0,
+    0
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/queue_worker.rs": {
-   "lines": [156, 156],
-   "functions": [16, 16],
-   "regions": [186, 186],
-   "branches": [58, 58]
+   "lines": [
+    156,
+    156
+   ],
+   "functions": [
+    16,
+    16
+   ],
+   "regions": [
+    186,
+    186
+   ],
+   "branches": [
+    58,
+    58
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/target.rs": {
-   "lines": [77, 77],
-   "functions": [26, 26],
-   "regions": [94, 94],
-   "branches": [2, 2]
+   "lines": [
+    77,
+    77
+   ],
+   "functions": [
+    26,
+    26
+   ],
+   "regions": [
+    94,
+    94
+   ],
+   "branches": [
+    2,
+    2
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/target_start_log.rs": {
-   "lines": [89, 89],
-   "functions": [15, 15],
-   "regions": [110, 110],
-   "branches": [22, 22]
+   "lines": [
+    89,
+    89
+   ],
+   "functions": [
+    15,
+    15
+   ],
+   "regions": [
+    110,
+    110
+   ],
+   "branches": [
+    22,
+    22
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/target_stores.rs": {
-   "lines": [101, 101],
-   "functions": [19, 19],
-   "regions": [130, 130],
-   "branches": [16, 16]
+   "lines": [
+    101,
+    101
+   ],
+   "functions": [
+    19,
+    19
+   ],
+   "regions": [
+    130,
+    130
+   ],
+   "branches": [
+    16,
+    16
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/kafka/kafka/entry_value.rs": {
-   "lines": [33, 33],
-   "functions": [4, 4],
-   "regions": [37, 37],
-   "branches": [6, 6]
+   "lines": [
+    33,
+    33
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "regions": [
+    37,
+    37
+   ],
+   "branches": [
+    6,
+    6
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/kafka/kafka/producer.rs": {
-   "lines": [0, 5],
-   "functions": [0, 2],
-   "regions": [0, 8],
-   "branches": [0, 0]
+   "lines": [
+    5,
+    5
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "regions": [
+    8,
+    8
+   ],
+   "branches": [
+    0,
+    0
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/kafka/kafka/target.rs": {
-   "lines": [34, 34],
-   "functions": [13, 13],
-   "regions": [44, 44],
-   "branches": [0, 0]
+   "lines": [
+    34,
+    34
+   ],
+   "functions": [
+    13,
+    13
+   ],
+   "regions": [
+    44,
+    44
+   ],
+   "branches": [
+    0,
+    0
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/kafka/kafka/target_init_send.rs": {
-   "lines": [183, 183],
-   "functions": [38, 38],
-   "regions": [221, 221],
-   "branches": [34, 34]
+   "lines": [
+    183,
+    183
+   ],
+   "functions": [
+    38,
+    38
+   ],
+   "regions": [
+    221,
+    221
+   ],
+   "branches": [
+    34,
+    34
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/target/stored.rs": {
-   "lines": [7, 7],
-   "functions": [2, 2],
-   "regions": [9, 9],
-   "branches": [2, 2]
+   "lines": [
+    7,
+    7
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "regions": [
+    9,
+    9
+   ],
+   "branches": [
+    2,
+    2
+   ]
   },
   "crates/s3lite-logsink/src/internal/logger/targets.rs": {
-   "lines": [77, 77],
-   "functions": [18, 18],
-   "regions": [93, 93],
-   "branches": [10, 10]
+   "lines": [
+    77,
+    77
+   ],
+   "functions": [
+    18,
+    18
+   ],
+   "regions": [
+    93,
+    93
+   ],
+   "branches": [
+    10,
+    10
+   ]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 3,
- "tool": "cargo-llvm-cov (Rust 1.100.0)",
- "mode": "unit",
- "measured": "2026-12-01"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
+ "measured": "2026-12-03"
 }
