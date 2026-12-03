@@ -11,7 +11,8 @@ use s3lite_ports::cmd::storage_interface::StorageAPI;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StoragePath, VersionLoc};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::cmd::{new_file_info, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
-use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, DeleteOptions, RenameOptions, UpdateMetadataOpts};
+use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND};
+use s3lite_types::cmd::{DeleteOptions, RenameOptions, UpdateMetadataOpts};
 use s3lite_types::reloc::erasure::{BitrotVerifier, SHA256, WalkDirOptions};
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
@@ -1873,4 +1874,151 @@ async fn a_part_that_is_a_directory_or_shorter_than_announced_is_reported_as_it_
     std::fs::remove_dir(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1"))).unwrap();
     std::fs::write(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1")), vec![b'x'; 10]).unwrap();
     assert_eq!(disk.check_parts(&ctx, "photos".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap().results, vec![CHECK_PART_FILE_CORRUPT]);
+}#[tokio::test]
+async fn a_part_check_of_a_volume_that_is_gone_names_the_volume_and_not_the_file() {
+    let drive = drive("parts-gone", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "gone".to_string()).await.unwrap();
+
+    let version = inline_version("gone", "obj", V1, b"hello");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("gone", "obj"), version.clone()).await.unwrap();
+    let mut on_disk = version;
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+
+    // The directory of the volume is taken away while the drive stays open: every part of the object is gone
+    // with it, and the answer names the volume instead of reporting a missing file.
+    std::fs::remove_dir_all(drive.directory.join("gone")).unwrap();
+    assert_eq!(disk.check_parts(&ctx, "gone".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap().results, vec![CHECK_PART_VOLUME_NOT_FOUND]);
+
+    // A volume the drive never held answers the same way.
+    assert_eq!(disk.check_parts(&ctx, "never".to_string(), "obj".to_string(), on_disk).await.unwrap().results, vec![CHECK_PART_VOLUME_NOT_FOUND]);
+}
+
+#[tokio::test]
+async fn a_part_check_below_the_system_directory_skips_the_access_check_of_the_volume() {
+    let drive = drive("parts-meta", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+
+    // Nothing below the system directory is ever a missing volume: the drive never stats the directory of such a
+    // volume, so a staged upload that is not there answers a missing part and nothing else.
+    let staged = inline_version(".minio.sys", "multipart/upload/obj", V1, b"hello");
+    let mut on_disk = staged;
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+    let checked = disk.check_parts(&ctx, ".minio.sys".to_string(), "multipart/upload/obj".to_string(), on_disk).await.unwrap();
+    assert_eq!(checked.results, vec![CHECK_PART_FILE_NOT_FOUND]);
+}
+
+#[tokio::test]
+async fn a_part_that_cannot_be_stat_ed_for_a_reason_other_than_missing_is_answered_as_it_is() {
+    let drive = drive("part-stat", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let version = inline_version("photos", "obj", V1, b"hello");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), version.clone()).await.unwrap();
+    let mut on_disk = version;
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+
+    // A parent that is a file cannot be walked into: the part is missing, the volume is not.
+    std::fs::write(drive.directory.join(format!("photos/obj/{DATA_DIR}")), b"x").unwrap();
+    assert_eq!(disk.check_parts(&ctx, "photos".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap().results, vec![CHECK_PART_FILE_NOT_FOUND]);
+
+    // A symbolic link that names itself is neither a missing file nor a wrong parent: the drive has no mapping
+    // for the answer of the file system and reports the part as unknown.
+    std::fs::remove_file(drive.directory.join(format!("photos/obj/{DATA_DIR}"))).unwrap();
+    std::os::unix::fs::symlink(DATA_DIR, drive.directory.join(format!("photos/obj/{DATA_DIR}"))).unwrap();
+    assert_eq!(disk.check_parts(&ctx, "photos".to_string(), "obj".to_string(), on_disk).await.unwrap().results, vec![CHECK_PART_UNKNOWN]);
+}
+
+#[tokio::test]
+async fn a_part_check_refuses_a_volume_that_names_nothing_and_a_name_no_file_system_can_hold() {
+    let drive = drive("parts-names", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let version = inline_version("photos", "obj", V1, b"hello");
+    let mut on_disk = version;
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+
+    let error = disk.check_parts(&ctx, "".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "a volume that names nothing names no directory: {error:#}");
+    let error = disk.check_parts(&ctx, "photos".to_string(), "x".repeat(256), on_disk).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "a name longer than any file system is refused before a part is stat'ed: {error:#}");
+}
+
+#[tokio::test]
+async fn a_delete_names_the_volume_that_is_gone_and_the_name_that_is_too_long() {
+    let drive = drive("delete-names", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let error = disk.delete(&ctx, "".to_string(), "obj".to_string(), DeleteOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    disk.make_vol(&ctx, "gone".to_string()).await.unwrap();
+    std::fs::remove_dir_all(drive.directory.join("gone")).unwrap();
+    let error = disk.delete(&ctx, "gone".to_string(), "obj".to_string(), DeleteOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "the access check of the volume answers before the path is joined: {error:#}");
+
+    let error = disk.delete(&ctx, "photos".to_string(), "x".repeat(256), DeleteOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_bulk_delete_stops_at_the_first_path_it_cannot_move_to_the_trash() {
+    let drive = drive("bulk-stop", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "m/one".to_string(), b"1".to_vec()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "m/two".to_string(), b"2".to_vec()).await.unwrap();
+
+    let error = disk.delete_bulk(&ctx, "".to_string(), vec!["m/one".to_string()]).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+    let error = disk.delete_bulk(&ctx, "photos".to_string(), vec!["x".repeat(256)]).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // A path another node has already taken away is the answer of the bulk delete: the paths before it are
+    // already in the trash and the ones after it are never touched.
+    let paths = vec!["m/one".to_string(), "m/gone".to_string(), "m/two".to_string()];
+    let error = disk.delete_bulk(&ctx, "photos".to_string(), paths).await.unwrap_err();
+    assert_eq!(s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error), Some(libc::ENOENT), "the rename into the trash keeps the answer of the file system: {error:#}");
+    assert!(!drive.directory.join("photos/m/one").exists(), "the path before the failure was moved to the trash");
+    assert!(drive.directory.join("photos/m/two").exists(), "the path after the failure stays where it is");
+}
+
+#[tokio::test]
+async fn a_delete_never_leaves_the_volume_it_was_given() {
+    let drive = drive("delete-escape", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "a/b/c.txt".to_string(), b"x".to_vec()).await.unwrap();
+    std::fs::write(drive.directory.join("outside.txt"), b"keep").unwrap();
+
+    // An object name that walks out of the volume is refused: the delete stops at the base of the volume and
+    // nothing else below the drive root is touched.
+    disk.delete(&ctx, "photos".to_string(), "../outside.txt".to_string(), DeleteOptions::default()).await.unwrap();
+    assert_eq!(std::fs::read(drive.directory.join("outside.txt")).unwrap(), b"keep", "a name walking up deletes nothing outside the volume");
+    assert!(drive.directory.join("photos/a/b/c.txt").exists(), "the object of the refused delete stays where it is");
+
+    // The volume itself is the base of the delete: the empty name names the base, and the base is never removed.
+    disk.delete(&ctx, "photos".to_string(), "".to_string(), DeleteOptions::default()).await.unwrap();
+    assert!(drive.directory.join("photos").exists(), "a delete never removes the volume it was given");
 }
