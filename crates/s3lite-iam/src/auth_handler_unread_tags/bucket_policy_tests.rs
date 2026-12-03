@@ -343,7 +343,7 @@ async fn an_unloaded_identity_store_and_an_authorization_plugin_guess_no_object_
         "the authorization plugin decides the request, so local policies are never searched for tags");
 }
 
-struct UnreachableAuthorizationEndpoint;
+pub(super) struct UnreachableAuthorizationEndpoint;
 
 impl Resolve for UnreachableAuthorizationEndpoint {
     fn resolve(&self, name: Name) -> Resolving {

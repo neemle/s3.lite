@@ -9,7 +9,7 @@ use crate::{AppState, AuthCtx, AuthPorts, ReqHead, TagCtx};
 use http::{HeaderMap, Method};
 use reqwest::dns::{Name, Resolve, Resolving};
 use s3lite_ctx::Ctx;
-use std::future::{Ready, ready};
+use std::future::ready;
 use std::sync::Arc;
 
 struct UnreachablePolicyEndpoint;

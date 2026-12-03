@@ -155,7 +155,6 @@ async fn batch_policies_for_a_regular_user_read_their_own_policy_assignments() {
 #[tokio::test]
 async fn authorization_refuses_to_combine_an_unreadable_named_policy() {
     let iam = reader_with_reports_policy().await;
-    let ctx = Ctx::background();
     let path = get_policy_doc_path("corrupt");
     stored_client(&iam).put(&path, b"{", None).await.unwrap();
     let args = get_report("report-reader", "reports");

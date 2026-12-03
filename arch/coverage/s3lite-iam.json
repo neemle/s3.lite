@@ -1,7 +1,7 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-iam",
- "gate": null,
+ "gate": 100,
  "lines": {
   "covered": 2640,
   "total": 2640,
@@ -21,17 +21,17 @@
   "uncovered": 0
  },
  "branches": {
-  "covered": 694,
+  "covered": 696,
   "total": 696,
-  "percent": 99.7126,
-  "uncovered": 2
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-iam/src/auth_handler_unread_tags/authorize_versioned.rs": {
    "lines": [188, 188],
    "functions": [32, 32],
    "regions": [296, 296],
-   "branches": [48, 50]
+   "branches": [50, 50]
   },
   "crates/s3lite-iam/src/auth_handler_unread_tags/explicit_deny_check.rs": {
    "lines": [56, 56],
@@ -225,5 +225,5 @@
  "unwrap_expect": 13,
  "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
  "mode": "pkg",
- "measured": "2026-12-02"
+ "measured": "2026-12-03"
 }

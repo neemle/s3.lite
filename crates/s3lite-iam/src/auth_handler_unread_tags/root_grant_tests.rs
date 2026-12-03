@@ -4,8 +4,17 @@ use crate::internal::logger::{ReqInfo, request_info, set_req_info};
 use crate::pkg::policy;
 use crate::{AuthCtx, AuthPorts, IAMSys, ObjRef, ReqHead};
 use crate::iam_sys::NewServiceAccountOpts;
+use crate::auth_handler_unread_tags::bucket_policy_tests::UnreachableAuthorizationEndpoint;
+use crate::internal::auth;
+use crate::{PARENT_CLAIM, SESSION_POLICY_NAME_EXTRACTED};
+use crate::internal::config::policy::plugin;
+use crate::pkg::net::parse_httpurl;
 use http::{HeaderMap, Method};
 use s3lite_ctx::Ctx;
+use s3lite_time::Timestamp;
+use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;
+use serde_json::{Map, json};
+use std::sync::Arc;
 
 fn report_request() -> (Ctx, ReqHead) {
     let request = ReqHead::new(
@@ -77,4 +86,74 @@ async fn an_unassigned_caller_that_owns_the_object_is_never_told_that_nothing_co
     request_info(&ctx).set_owner(true);
     assert!(can_potentially_allow_action_with(&auth, &ctx, &request, policy::GET_OBJECT_ACTION, target).await,
         "the owner of the object is never told that no policy could allow the action");
+}
+
+// A session policy that grants the read only for an object carrying one tag.
+const TAGGED_DAILY_JSON: &str = r#"{"Version":"2012-10-17","Statement":[{
+    "Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::reports/daily.csv",
+    "Condition":{"StringEquals":{"s3:ExistingObjectTag/team":"audit"}}
+}]}"#;
+
+// A temporary session as the request layer holds it: the claims of its session token, with the
+// session policy decoded once by the request authentication.
+fn session_of_the_root_account(access_key: &str, session_policy: &str) -> auth::Credentials {
+    let mut claims = Map::from_iter([
+        (SESSION_POLICY_NAME_EXTRACTED.to_string(), json!(session_policy)),
+        (PARENT_CLAIM.to_owned(), json!("unit-root")),
+        ("exp".to_owned(), json!(Timestamp::now().unix() + 900)),
+    ]);
+    let mut credential = auth::create_new_credentials_with_metadata(
+        access_key, "unit-root-session-key", &mut claims, "unit-iam-signing-key",
+    ).unwrap();
+    credential.parent_user = "unit-root".to_owned();
+    credential.claims = claims.into_iter().collect();
+    credential
+}
+
+#[tokio::test]
+async fn a_session_of_the_root_account_keeps_the_grant_its_parent_never_stored() {
+    let (app, iam) = app_with_memory_iam().await;
+    let auth = AuthCtx::of(app);
+    let setup = Ctx::background();
+    let session = session_of_the_root_account("reports-session", TAGGED_DAILY_JSON);
+    iam.set_temp_user(&setup, &session.access_key, session.clone(), "").await.unwrap();
+
+    let (ctx, request) = report_request();
+    request_info(&ctx).set_cred(session);
+    let target = ObjRef { bucket: "reports", object: "daily.csv" };
+    let action = policy::GET_OBJECT_ACTION;
+    assert_eq!(authorize_versioned_request_with_existing_tags(&auth, &ctx, &request, (action, ""), "").await,
+        ERR_ACCESS_DENIED, "the session policy grants the read only for an object tagged for audit");
+
+    assert!(can_potentially_allow_action_with(&auth, &ctx, &request, action, target).await,
+        "the tag is still to be read, and the empty policy set of the root account is no denial for a session born of it");
+}
+
+#[tokio::test]
+async fn the_owner_of_an_object_is_never_told_that_nothing_could_allow_even_when_a_plugin_decides() {
+    let (app, iam) = app_with_memory_iam().await;
+    let auth = AuthCtx::of(app);
+    reader_of_nothing(&iam, "report-reader", "unit-plugin-reader-key").await;
+    let (identity, valid) = iam.check_key(&Ctx::background(), "report-reader").await.unwrap();
+    assert!(valid);
+
+    let transport = reqwest::Client::builder().no_proxy()
+        .dns_resolver(Arc::new(UnreachableAuthorizationEndpoint)).build().unwrap();
+    let endpoint = plugin::new(plugin::Args {
+        url: Some(parse_httpurl("http://authorization.invalid/decide").unwrap()),
+        transport: Some(transport),
+        ..Default::default()
+    }).unwrap();
+    auth.iam.set_authz_plugin(Some(Arc::new(endpoint)));
+
+    let (ctx, request) = report_request();
+    request_info(&ctx).set_cred(identity.credentials);
+    let target = ObjRef { bucket: "reports", object: "daily.csv" };
+    let action = policy::GET_OBJECT_ACTION;
+    assert!(can_potentially_allow_action_with(&auth, &ctx, &request, action, target).await,
+        "the grants live in the plugin, so the local store cannot claim there is none");
+
+    request_info(&ctx).set_owner(true);
+    assert!(can_potentially_allow_action_with(&auth, &ctx, &request, action, target).await,
+        "the owner of the object is never told that nothing could allow, whatever the plugin answers");
 }
