@@ -59,6 +59,20 @@ pub(super) fn erasure_set_with_version(info: &FileInfo) -> ErasureObjects {
     erasure_set(disks)
 }
 
+// Four drives holding the same version whose copies disagree about the size of the part they hold.
+// The parity quorum is reached; the content hash of the copies never is.
+pub(super) fn diverging_part_copies(info: &FileInfo) -> ErasureObjects {
+    let disks = (0..4)
+        .map(|position| {
+            let mut copy = info.clone();
+            copy.parts[0].size = info.size + position as i64;
+            let drive: Arc<dyn StorageAPI> = drive_with(copy, position);
+            Some(drive)
+        })
+        .collect();
+    erasure_set(disks)
+}
+
 pub(crate) fn erasure_set_with_storage_class(disks: Vec<Option<Arc<dyn StorageAPI>>>, parity: i32) -> ErasureObjects {
     let set = erasure_set(disks);
     let mut deps = (*set.deps).clone();

@@ -401,3 +401,31 @@ async fn multipart_customer_key_objects_are_the_same_only_with_the_same_parts() 
     renumbered.parts[1].number = 5;
     assert!(is_locked(&verify(&renumbered, &stored, b"c", b"c").await.0.unwrap_err()));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_staged_copy_sealed_for_a_key_this_site_cannot_unseal_never_opens_its_stage() {
+    // A replica of an SSE-S3 object: the stage is readable, but its content is sealed with the site key,
+    // and this deployment has no KMS to unseal it. The reader of the stage is therefore never built, and
+    // the pipe that was already started for it has to be closed again.
+    let mut staged = staged_metadata(ObjectInfo {
+        bucket: "bucket".to_owned(),
+        name: "object".to_owned(),
+        version_id: "11111111-1111-4111-8111-111111111111".to_owned(),
+        size: 120,
+        parts: vec![ObjectPartInfo { number: 1, size: 120, actual_size: 88, ..Default::default() }],
+        user_defined: metadata(&[(crypto::META_SEALED_KEY_S3.to_string(), "sealed-for-the-site-key")]),
+        ..Default::default()
+    });
+    staged.options.replica_lock_reconcile = true;
+    staged.file_info = FileInfo {
+        size: 120,
+        parts: vec![ObjectPartInfo { number: 1, size: 120, ..Default::default() }],
+        ..Default::default()
+    };
+
+    let error = staged.open().await.err().expect("the stage holds an SSE-S3 object and this site has no KMS to read it");
+    assert!(
+        s3lite_errkit::has(&error, &s3lite_service_core::cmd::EncryptionError::KMSNotConfigured),
+        "the replica is refused where its content is opened, not by a forged reader: {error:#}"
+    );
+}

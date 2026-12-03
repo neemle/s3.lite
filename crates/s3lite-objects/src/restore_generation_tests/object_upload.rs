@@ -338,3 +338,78 @@ async fn a_metacache_block_leaves_the_slot_of_an_absent_drive_without_a_shard() 
         assert_eq!(stored.size, 5, "every drive that is there holds a copy of the block");
     }
 }
+
+#[tokio::test]
+async fn an_uploaded_object_keeps_the_index_its_writer_supplied() {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set(drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect());
+    let index: Arc<dyn Fn() -> Vec<u8> + Send + Sync> = Arc::new(|| b"the-index-of-the-uploaded-part".to_vec());
+
+    let options = ObjectOptions {
+        versioned: true,
+        index_cb: Some(index),
+        ..Default::default()
+    };
+    set.put_object("reports", "report.csv", &mut hello_body(), options)
+        .await
+        .unwrap();
+
+    let stored = drives[0]
+        .read_version(
+            &Ctx::background(),
+            VersionLoc {
+                path: StoragePath::new("reports", "report.csv"),
+                ..Default::default()
+            },
+            ReadOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stored.parts[0].index, b"the-index-of-the-uploaded-part", "every drive records the part index the writer of the upload handed the put");
+}
+
+#[tokio::test]
+async fn a_metacache_block_that_loses_its_write_quorum_reports_the_coding_failure() {
+    let drives: Vec<_> = (0..2)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set(vec![Some(drives[0].clone() as Arc<dyn StorageAPI>), None, Some(drives[1].clone() as Arc<dyn StorageAPI>), None]);
+
+    let error = set
+        .put_metacache_object("blocks/0", &mut hello_body(), ObjectOptions::default())
+        .await
+        .unwrap_err();
+
+    assert!(is_err_write_quorum(&error), "two of four drives cannot carry the parity of a metacache block: {error:#}");
+    assert_eq!(drives[0].staged_file_count(), 0, "the block is not written anywhere once the coding gives up");
+}
+
+#[tokio::test]
+async fn a_put_that_cannot_remove_the_revision_it_replaced_does_not_report_success() {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    for drive in &drives {
+        drive.reports_replaced_data_dir("the-replaced-revision");
+        drive.refuse_replaced_data_dir_removal(StorageError::FaultyDisk);
+    }
+    let set = erasure_set(drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect());
+
+    let error = set
+        .put_object(
+            "reports",
+            "report.csv",
+            &mut hello_body(),
+            ObjectOptions {
+                versioned: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+
+    assert!(is_err_write_quorum(&error), "the version landed, but removing the revision it replaced lost its quorum on every drive: {error:#}");
+    assert_eq!(drives[0].renamed_infos().len(), 1, "the new version was renamed into place before the cleanup gave up");
+}

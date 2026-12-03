@@ -707,3 +707,34 @@ impl BucketObjectLockQueries for LockOfTheBucket {
         })
     }
 }
+
+#[tokio::test]
+async fn a_metadata_copy_refuses_a_source_whose_copies_disagree_about_the_part() {
+    let info = object_info();
+    let options = ObjectOptions {
+        versioned: true,
+        ..Default::default()
+    };
+    let mut src_info = erasure_set_with_version(&info)
+        .get_object_info("reports", "report.csv", options.clone())
+        .await
+        .unwrap();
+    src_info.metadata_only = true;
+    src_info.user_defined.insert("content-type".into(), "text/csv".into());
+    let error = diverging_part_copies(&info)
+        .copy_object(CopySpec {
+            src_bucket: "reports",
+            src_object: "report.csv",
+            dst_bucket: "reports",
+            dst_object: "report.csv",
+            src_info,
+            src_opts: options.clone(),
+            dst_opts: options,
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        is_err_read_quorum(&error),
+        "the source of the copy holds no metadata quorum: {error:#}"
+    );
+}

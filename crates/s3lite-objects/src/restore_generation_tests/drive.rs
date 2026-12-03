@@ -38,11 +38,14 @@ pub(crate) struct MetadataDrive {
     make_vol_failure: Mutex<Option<StorageError>>,
     list_failure: Mutex<Option<StorageError>>,
     rename_failure: Mutex<Option<StorageError>>,
+    delete_failure: Mutex<Option<StorageError>>,
+    replaced_data_dir: Mutex<Option<String>>,
     update_failure: Mutex<Option<Box<dyn Fn() -> Error + Send + Sync>>>,
     update_attempts: AtomicUsize,
     write_failure: Mutex<Option<StorageError>>,
     write_attempts: AtomicUsize,
     scan_cancels: AtomicBool,
+    first_scan_paused: AtomicBool,
     crash_stream: AtomicBool,
 }
 
@@ -79,11 +82,14 @@ impl MetadataDrive {
             make_vol_failure: Mutex::new(None),
             list_failure: Mutex::new(None),
             rename_failure: Mutex::new(None),
+            delete_failure: Mutex::new(None),
+            replaced_data_dir: Mutex::new(None),
             update_failure: Mutex::new(None),
             update_attempts: AtomicUsize::new(0),
             write_failure: Mutex::new(None),
             write_attempts: AtomicUsize::new(0),
             scan_cancels: AtomicBool::new(false),
+            first_scan_paused: AtomicBool::new(false),
             crash_stream: AtomicBool::new(false),
         }
     }
@@ -116,6 +122,12 @@ impl MetadataDrive {
         self.scan_cancels.store(true, Ordering::Relaxed);
     }
 
+    /// The first namespace scan of this drive pauses. The saver of the set parks inside its own
+    /// publish while the drive is quiet, so it no longer drains the reports of the scan.
+    pub(crate) fn pause_first_scan(&self) {
+        self.first_scan_paused.store(true, Ordering::Relaxed);
+    }
+
     pub(super) fn scanned(&self) -> Vec<(String, u32, bool)> {
         self.scanned.lock().unwrap().clone()
     }
@@ -133,6 +145,16 @@ impl MetadataDrive {
     /// Every rename of data onto this drive answers with this reason.
     pub(crate) fn refuse_renames(&self, reason: StorageError) {
         *self.rename_failure.lock().unwrap() = Some(reason);
+    }
+
+    /// The data directory of the revision this drive replaces, as `rename_data` reports it.
+    pub(crate) fn reports_replaced_data_dir(&self, data_dir: &str) {
+        *self.replaced_data_dir.lock().unwrap() = Some(data_dir.to_string());
+    }
+
+    /// This drive refuses to remove the data directory of the revision a put replaces.
+    pub(crate) fn refuse_replaced_data_dir_removal(&self, reason: StorageError) {
+        *self.delete_failure.lock().unwrap() = Some(reason);
     }
 
     /// Every directory listing of this drive answers with exactly these entries.
@@ -183,6 +205,14 @@ impl MetadataDrive {
     /// Every metadata write of this drive answers with this reason.
     pub(crate) fn refuse_writes(&self, reason: StorageError) {
         *self.write_failure.lock().unwrap() = Some(reason);
+    }
+
+    // What this drive answers a rename of a staged version: the directory of the revision it replaced.
+    fn rename_response(&self) -> RenameDataResp {
+        RenameDataResp {
+            old_data_dir: self.replaced_data_dir.lock().unwrap().clone().unwrap_or_default(),
+            ..Default::default()
+        }
     }
 
     /// How many times this drive was asked to write the metadata of an object.
@@ -349,6 +379,9 @@ impl StorageAPI for MetadataDrive {
     async fn ns_scanner(&self, ctx: &Ctx, mut cache: DataUsageCache, options: NSScannerOpts) -> Result<DataUsageCache> {
         let name = cache.info.name.clone();
         self.scanned.lock().unwrap().push((name.clone(), cache.info.next_cycle, cache.info.skip_healing));
+        if self.first_scan_paused.swap(false, Ordering::Relaxed) {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
         if self.scan_cancels.load(Ordering::Relaxed) {
             ctx.cancel();
             return Err(StorageError::FaultyDisk.into());
@@ -472,7 +505,7 @@ impl StorageAPI for MetadataDrive {
         self.renamed.lock().unwrap().push(info.clone());
         if info.inline_data() {
             self.change_metadata(paths.dst, true, |metadata| metadata.add_version(info))?;
-            return Ok(RenameDataResp::default());
+            return Ok(self.rename_response());
         }
 
         let mut files = self.files.lock().unwrap();
@@ -573,6 +606,9 @@ impl StorageAPI for MetadataDrive {
         Ok(Box::new(CheckPartsResp { results }))
     }
     async fn delete(&self, _: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
+        if !options.immediate && let Some(error) = self.delete_failure.lock().unwrap().as_ref() {
+            return Err(error.clone().into());
+        }
         if !options.recursive {
             let mut directories = self.directories.lock().unwrap();
             let name = format!("{}/{}", volume, path.trim_end_matches('/'));

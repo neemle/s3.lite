@@ -172,3 +172,33 @@ async fn metadata_the_online_drives_disagree_about_stays_a_quorum_loss_while_a_d
     );
     assert!(!is_err_object_not_found(&error), "answering 404 here would hide a live object that the reconnecting drive can still serve: {error:?}");
 }
+
+#[tokio::test]
+async fn a_named_version_the_answering_drives_disagree_about_stays_a_quorum_loss_while_one_drive_keeps_failing() {
+    let version = stored_version(4, 2, 2);
+    let mut other_copy = version.clone();
+    other_copy.size = 8;
+    other_copy.parts[0].size = 8;
+    let set = erasure_set(
+        [drive_holding(version.clone(), 0), drive_holding(other_copy, 1)]
+            .into_iter()
+            .chain([
+                Arc::new(drive::MetadataDrive::new(Err(StorageError::CorruptedBackend))) as Arc<dyn StorageAPI>,
+                Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))) as Arc<dyn StorageAPI>,
+            ])
+            .map(Some)
+            .collect(),
+    );
+    let options = ObjectOptions { versioned: true, version_id: version.version_id.clone(), ..Default::default() };
+
+    let error = match set.get_object_file_info(BUCKET, KEY, &options, false).await {
+        Ok(found) => panic!("two copies of one version disagreeing about the part size agree on no file info: {:?}", found.0.version_id),
+        Err(error) => error,
+    };
+    let quorum = s3lite_errkit::find::<_, s3lite_types::cmd::InsufficientReadQuorum>(&error).expect("copies that differ are a read quorum loss");
+    assert_eq!(quorum.type_, s3lite_types::cmd::RQ_INCONSISTENT_META, "the drives name the same version, only its copies differ: {error:?}");
+    assert!(
+        !is_err_object_not_found(&error),
+        "a drive that answered with a failure it may yet recover from can still hold the copy that makes the quorum, so this is not a missing version: {error:?}"
+    );
+}

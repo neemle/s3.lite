@@ -128,9 +128,7 @@ pub(super) async fn commit_locked(&self, mut staged: StagedObject) -> Result<Obj
         let versions = self.rename_into_place(&mut staged).await?;
         // Object info is the same in all disks, so we can pick
         // the first meta from online disk
-        if let Some(index) = staged.online_disks.iter().position(|disk| disk.as_ref().is_some_and(|disk| disk.is_online())) {
-            staged.file_info = staged.parts_metadata[index].clone();
-        }
+        staged.file_info = staged.parts_metadata[first_online_disk(&staged.online_disks)].clone();
         self.queue_heal(versions, &staged);
         let mut file_info = staged.file_info;
         file_info.replication_state = self.options.put_replication_state();
@@ -199,4 +197,10 @@ pub(super) fn rename_error(&self, error: Error) -> Error {
             ..Default::default()
         });
     }
+}
+
+// The first drive that is still online after the rename; `rename_data` keeps a drive in the slice
+// only where its rename answered without an error, and it only returns Ok when a quorum of them did.
+fn first_online_disk(disks: &[Option<Arc<dyn StorageAPI>>]) -> usize {
+    disks.iter().position(|disk| disk.as_ref().is_some_and(|disk| disk.is_online())).unwrap_or_default()
 }

@@ -523,3 +523,16 @@ async fn a_get_decodes_around_a_drive_that_lost_its_metadata_copy() {
     stream.reader.read_to_end(&mut body).await.unwrap();
     assert_eq!(body, b"hello", "the parity of the three remaining copies rebuilds the body");
 }
+
+#[tokio::test]
+async fn a_listing_read_refuses_copies_that_disagree_about_the_part_they_hold() {
+    let info = object_info();
+    let error = diverging_part_copies(&info)
+        .read_listing_file_info("reports", "report.csv")
+        .await
+        .unwrap_err();
+    assert!(
+        is_err_read_quorum(&error),
+        "four drives agree on the parity, no two agree on the part: {error:#}"
+    );
+}

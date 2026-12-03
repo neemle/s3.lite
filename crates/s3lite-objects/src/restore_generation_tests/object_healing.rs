@@ -716,3 +716,18 @@ async fn a_heal_that_no_target_drive_will_write_gives_up_instead_of_reporting_th
         "the healthy copies are left alone"
     );
 }
+
+#[tokio::test]
+async fn a_deep_scan_heal_reports_the_corruption_once_instead_of_healing_again() {
+    use crate::admin_types::HEAL_DEEP_SCAN;
+
+    let set = unreadable_set();
+    let options = HealOpts { scan_mode: HEAL_DEEP_SCAN, ..Default::default() };
+
+    let (result, error) = set
+        .heal_object(&Ctx::background(), ObjectRef::new("reports", "report.csv"), &object_info().version_id, options)
+        .await;
+    let error = error.expect("a deep scan heal cannot repair a set whose every xl.meta is torn");
+    assert!(s3lite_errkit::has(&error, &StorageError::FileCorrupt), "the deep scan is itself the retry of a bitrot failure, so it reports the damage: {error}");
+    assert_eq!(result.bucket, "reports");
+}

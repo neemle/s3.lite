@@ -182,3 +182,52 @@ async fn a_scanner_that_finds_the_scan_canceled_takes_no_further_bucket() {
     assert_eq!(cache.info.next_cycle, 7);
     assert!(cache.cache.is_empty(), "the buckets left in the queue were never scanned: {:?}", cache.cache.keys().collect::<Vec<_>>());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_that_cannot_deliver_its_totals_stops_when_the_request_is_canceled() {
+    use std::sync::atomic::Ordering;
+
+    const BUCKETS: [&str; 8] = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"];
+    let usable = drive::MetadataDrive::new(Err(StorageError::FileNotFound)).with_probe(Ok(DiskInfo::default()));
+    for bucket in BUCKETS {
+        usable.report_usage(bucket, Ok(DataUsageEntry { objects: 1, size: 1024, ..Default::default() }));
+    }
+    usable.pause_first_scan();
+    let usable = Arc::new(usable);
+    let offline = Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound)).with_probe(Err(StorageError::DiskNotFound)));
+    let set = erasure_set(vec![
+        Some(usable.clone() as Arc<dyn StorageAPI>),
+        Some(offline.clone() as Arc<dyn StorageAPI>),
+        Some(offline.clone() as Arc<dyn StorageAPI>),
+        Some(offline as Arc<dyn StorageAPI>),
+    ]);
+
+    // The saver owns the totals of the set and hands them to a caller that must read them. The one
+    // publication this test is given is never read, so the saver parks inside that publish and stops
+    // draining the reports of the scan. The scanner of the one usable drive parks handing the report
+    // of its first bucket to that saver, and the canceled request is the only way out of it.
+    set.deps.scanner.cache_save_period.store(1, Ordering::SeqCst);
+    let (updates, mut published) = mpsc::channel(1);
+    updates.send(DataUsageCache::default()).await.unwrap();
+    let ctx = Ctx::background();
+    let buckets: Vec<_> = BUCKETS.iter().map(|name| BucketInfo { name: (*name).into(), ..Default::default() }).collect();
+
+    let scan = {
+        let (scanned_set, scan_ctx) = (set.clone(), ctx.clone());
+        tokio::spawn(async move { scanned_set.ns_scanner(&scan_ctx, buckets, updates, ScanCycle { want_cycle: 7, heal_scan_mode: HEAL_NORMAL_SCAN }).await })
+    };
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    ctx.cancel();
+
+    let mut totals = None;
+    while let Some(next) = published.recv().await {
+        totals = Some(next);
+    }
+    scan.await.unwrap().unwrap();
+
+    assert!(ctx.err().is_some(), "the request of the scan was canceled");
+    let scanned = usable.scanned();
+    assert_eq!(scanned.len(), 1, "the scanner leaves where it handed over the totals of a bucket instead of taking the next one: {scanned:?}");
+    let cache = totals.expect("the saver still publishes the totals of the set it holds");
+    assert_eq!(cache.info.next_cycle, 7);
+}

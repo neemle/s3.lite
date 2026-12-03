@@ -458,3 +458,23 @@ async fn a_metadata_update_of_torn_copies_neither_purges_nor_reports_the_version
         .unwrap();
     assert!(!kept.buf.unwrap().is_empty(), "unreadable metadata is not proof that the object is dangling");
 }
+
+#[tokio::test]
+async fn a_metadata_update_refuses_copies_that_disagree_about_the_part_they_hold() {
+    let info = object_info();
+    let error = diverging_part_copies(&info)
+        .put_object_metadata(
+            "reports",
+            "report.csv",
+            ObjectOptions {
+                versioned: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        is_err_read_quorum(&error),
+        "the parity quorum is there, the metadata quorum is not: {error:#}"
+    );
+}

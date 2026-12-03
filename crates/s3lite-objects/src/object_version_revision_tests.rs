@@ -344,4 +344,16 @@ fn the_revision_of_a_delete_marker_follows_the_marker_it_carries() {
     assert!(written == version_revision(&marker(&|_| {}), XL_META_VERSION), "the same marker revises the same way");
     assert_ne!(written.digest, version_revision(&marker(&|content| content.mod_time = 1_800_000_000), XL_META_VERSION).digest, "the time the marker was written is part of the revision");
     assert_ne!(written.digest, version_revision(&marker(&|content| content.version_id = [7; 16]), XL_META_VERSION).digest, "and so is the version id of the marker itself");
+
+    // A marker written by a peer carries system metadata (the replica status fields), and that
+    // map is a section of the revision of its own.
+    let shared = |status: &str| {
+        marker(&|content| {
+            content.meta_sys.insert("x-amz-replication-status".into(), status.as_bytes().to_vec());
+        })
+    };
+    let completed = version_revision(&shared("COMPLETED"), XL_META_VERSION);
+    assert!(completed == version_revision(&shared("COMPLETED"), XL_META_VERSION), "the same marker metadata revises the same way");
+    assert_ne!(written.digest, completed.digest, "a marker that carries replica metadata is another revision");
+    assert_ne!(completed.digest, version_revision(&shared("PENDING"), XL_META_VERSION).digest, "the metadata itself is compared, not only its presence");
 }
