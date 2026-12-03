@@ -121,7 +121,7 @@ impl ErasureObjects {
         let options = lookup_options(&incoming.info);
         let stored = match self.read_object_info(&incoming.bucket, &incoming.object, &options).await {
             Ok(stored) => stored,
-            Err(error) if is_err_object_not_found(&error) || is_err_version_not_found(&error) || is_err_method_not_allowed(&error) => return Ok(()),
+            Err(error) if is_err_version_not_found(&error) || is_err_method_not_allowed(&error) => return Ok(()),
             Err(error) => return Err(error),
         };
         let open_stored = self.open_stored_replica(&incoming, options);
