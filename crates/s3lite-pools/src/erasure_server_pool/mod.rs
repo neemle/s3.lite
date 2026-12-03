@@ -50,6 +50,8 @@ mod copy_list_tests;
 mod pools_delete_tests;
 #[cfg(test)]
 mod heal_listing_tests;
+#[cfg(test)]
+mod object_layer_surface_tests;
 mod erasure_server_pools;
 mod erasure_server_pools_get_pool;
 mod erasure_server_pools_pool_info;
