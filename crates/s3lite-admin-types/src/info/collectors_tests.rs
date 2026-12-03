@@ -326,3 +326,52 @@ struct FakeEthtool {
     channels: bool,
     drv: bool,
 }
+
+#[test]
+fn the_report_of_a_real_interface_opens_a_socket_and_asks_the_kernel() {
+    // The socket and the ioctl of the entry point are the real ones: an interface the kernel does
+    // not know answers with its own error, and the loopback interface answers for itself.
+    let missing = get_net_info("node:9000", "does-not-exist0");
+    assert_eq!((missing.node_common.addr.as_str(), missing.interface.as_str()), ("node:9000", "does-not-exist0"));
+    assert_eq!(missing.node_common.error, "Error getting driver info for does-not-exist0: no such device");
+    assert!(missing.settings.is_none());
+
+    let loopback = get_net_info("node:9000", "lo");
+    assert_eq!((loopback.node_common.addr.as_str(), loopback.interface.as_str()), ("node:9000", "lo"));
+    // Some kernels answer the driver query for loopback, this one refuses it; both answers come from the driver.
+    assert!(loopback.node_common.error.is_empty() || loopback.node_common.error.starts_with("Error getting driver info for lo: "), "{loopback:?}");
+}
+
+#[test]
+fn a_process_at_its_descriptor_limit_reports_the_socket_error_of_the_interface() {
+    const CHILD: &str = "S3LITE_ADMIN_TYPES_ETHTOOL_LIMIT_CHILD";
+    const TEST: &str = "info::ioctl_socket_net_info::tests::a_process_at_its_descriptor_limit_reports_the_socket_error_of_the_interface";
+
+    if std::env::var_os(CHILD).is_some() {
+        // The child lowers the soft limit of its own descriptor table: the socket call can only answer EMFILE.
+        let mut limits = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limits) }, 0, "the child reads its own limit");
+        let raised = limits.rlim_cur;
+        limits.rlim_cur = 1;
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limits) }, 0, "the child lowers its own soft limit");
+
+        let report = get_net_info("node:9000", "eth0");
+        assert_eq!((report.node_common.addr.as_str(), report.interface.as_str()), ("node:9000", "eth0"));
+        assert_eq!(report.node_common.error, "too many open files");
+        assert!(report.settings.is_none());
+
+        // The limit goes back before the child ends: it still has to write its own coverage profile.
+        limits.rlim_cur = raised;
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limits) }, 0, "the child puts its own soft limit back");
+        return;
+    }
+
+    // The descriptor table of the test process itself is left alone: the limit is lowered in a child.
+    let result = std::process::Command::new(std::env::current_exe().unwrap())
+        .env(CHILD, "1")
+        .args(["--exact", TEST, "--test-threads=1"])
+        .output()
+        .unwrap();
+    let output = String::from_utf8_lossy(&result.stdout);
+    assert!(result.status.success() && output.contains("1 passed"), "{output}");
+}

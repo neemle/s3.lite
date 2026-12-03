@@ -192,3 +192,37 @@ fn fatal_if_only_exits_for_an_error_and_uses_the_registered_renderer() {
     assert_eq!(entries[0].message, "true: opening log: disk failure");
     assert_eq!(*console.exits.lock(), [1]);
 }
+
+// The exit callback a real process starts with is the one EXIT_FUNC holds at startup, so a fatal log ends the
+// process. The child re-runs this test binary with the crate globals untouched and its console output pointed at
+// a file, which survives the exit; the parent reads that banner and the exit code the process delivered.
+#[test]
+fn the_default_exit_callback_ends_a_real_process_after_printing_the_fatal_banner() {
+    const CHILD: &str = "S3LITE_LOGGER_DEFAULT_EXIT_CHILD";
+    const BANNER_PATH: &str = "S3LITE_LOGGER_DEFAULT_EXIT_BANNER";
+
+    if std::env::var_os(CHILD).is_some() {
+        // Nothing in this process replaces EXIT_FUNC: the fatal log runs the callback the crate registers.
+        let banner = std::env::var(BANNER_PATH).expect("the parent names the banner file");
+        *OUTPUT.lock() = Box::new(std::fs::File::create(banner).expect("the banner file is writable"));
+        log_fatal(Some(&anyhow::anyhow!("the queue is gone")), "cannot continue", &[]);
+        panic!("the default exit callback let the process continue");
+    }
+
+    let directory = std::env::temp_dir().join(format!("s3lite-logger-default-exit-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&directory).expect("a scratch directory for the banner of the child");
+    let banner = directory.join("fatal.log");
+    let reply = std::process::Command::new(std::env::current_exe().expect("the path of this test binary"))
+        .arg("the_default_exit_callback_ends_a_real_process_after_printing_the_fatal_banner")
+        .env(CHILD, "1")
+        .env(BANNER_PATH, &banner)
+        .output()
+        .expect("the child test binary runs");
+    let printed = std::fs::read_to_string(&banner).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&directory);
+
+    assert_eq!(reply.status.code(), Some(1), "a fatal log must end the process with the code the console hands the exit callback; the child printed {printed:?} and said {}", String::from_utf8_lossy(&reply.stderr));
+    assert!(printed.contains("FATAL"), "the banner is printed before the process exits: {printed:?}");
+    assert!(printed.contains("msg: cannot continue"), "the message reaches the banner: {printed:?}");
+    assert!(printed.contains("err:the queue is gone"), "the error reaches the banner: {printed:?}");
+}

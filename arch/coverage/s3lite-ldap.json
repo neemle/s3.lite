@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-ldap",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 2144,
-  "total": 2155,
-  "percent": 99.4896,
-  "uncovered": 11
+  "covered": 2160,
+  "total": 2160,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 318,
-  "total": 323,
-  "percent": 98.452,
-  "uncovered": 5
+  "covered": 324,
+  "total": 324,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 3034,
-  "total": 3054,
-  "percent": 99.3451,
-  "uncovered": 20
+  "covered": 3060,
+  "total": 3060,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 548,
@@ -100,9 +100,9 @@
    "branches": [60, 60]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/ldap_result.rs": {
-   "lines": [16, 16],
-   "functions": [2, 2],
-   "regions": [23, 23],
+   "lines": [21, 21],
+   "functions": [3, 3],
+   "regions": [29, 29],
    "branches": [6, 6]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/no_verify.rs": {
@@ -136,9 +136,9 @@
    "branches": [22, 22]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/tls_dial.rs": {
-   "lines": [268, 279],
-   "functions": [39, 44],
-   "regions": [341, 361],
+   "lines": [279, 279],
+   "functions": [44, 44],
+   "regions": [361, 361],
    "branches": [36, 36]
   },
   "crates/s3lite-ldap/src/pkg/ldap/config.rs": {
@@ -223,7 +223,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 8,
- "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0)",
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
  "mode": "pkg",
- "measured": "2026-12-01"
+ "measured": "2026-12-03"
 }

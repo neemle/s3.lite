@@ -272,3 +272,16 @@ fn a_tls_request_setup_failure_falls_back_to_the_cached_value() {
     let output = String::from_utf8_lossy(&result.stdout);
     assert!(result.status.success() && output.contains("1 passed"), "{output}");
 }
+
+#[tokio::test]
+async fn an_endpoint_that_never_answers_is_a_connect_error_of_the_request() {
+    let closed = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+
+    let error = fetch_remote(format!("http://127.0.0.1:{closed}/lookup"), "signed-token".to_string(), None).await.unwrap_err();
+
+    let request = error.downcast_ref::<reqwest::Error>().unwrap();
+    assert!(request.is_connect(), "{request}");
+}
