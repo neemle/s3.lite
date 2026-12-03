@@ -15,10 +15,10 @@
   "uncovered": 27
  },
  "regions": {
-  "covered": 5452,
+  "covered": 5453,
   "total": 5661,
-  "percent": 96.3081,
-  "uncovered": 209
+  "percent": 96.3257,
+  "uncovered": 208
  },
  "branches": {
   "covered": 655,
@@ -90,7 +90,7 @@
   "crates/s3lite-notify/src/internal/config/notify/parse/targets_kafka.rs": {
    "lines": [198, 198],
    "functions": [32, 32],
-   "regions": [289, 300],
+   "regions": [290, 300],
    "branches": [16, 16]
   },
   "crates/s3lite-notify/src/internal/event/target/amqp/amqp_args.rs": {
@@ -355,7 +355,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 82,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-12-01"
+ "tool": "cargo-llvm-cov 0.9.1 --branch --workspace --lib (unit only)",
+ "mode": "pkg-unit-workspace-lib",
+ "measured": "2026-12-03"
 }
