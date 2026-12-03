@@ -873,3 +873,187 @@ async fn the_host_of_library_use_answers_with_the_pre_start_defaults() {
     let error = host.walk_dir(&drive.storage, &Ctx::background(), WalkDirOptions::default(), Box::new(tokio::io::sink())).await.unwrap_err();
     assert_eq!(error.to_string(), "directory walker is not installed", "without the server a listing is refused");
 }
+
+// --- RenameData: the drive writes the new metadata of an object and moves it into its final place -------
+
+/// A rename inside one volume: `from` is the name the object layer staged the object under.
+fn rename_within(volume: &str, from: &str, to: &str) -> RenameMove {
+    RenameMove { src: StoragePath::new(volume, from), dst: StoragePath::new(volume, to) }
+}
+
+/// A version whose payload lives in a data directory of its own instead of inline in `xl.meta`.
+fn staged_version(volume: &str, name: &str, version_id: &str, data_dir: &str) -> FileInfo {
+    let mut info = inline_version(volume, name, version_id, b"");
+    info.data = None;
+    info.data_dir = data_dir.to_string();
+    info.size = 4;
+    info.parts = vec![ObjectPartInfo { number: 1, size: 4, actual_size: 4, mod_time: info.mod_time, ..Default::default() }];
+    info
+}
+
+/// One version of an object as the drive answers it; an empty `version_id` asks for the current one.
+async fn read_one(disk: &XlStorageDiskIDCheck, ctx: &Ctx, volume: &str, name: &str, version_id: &str) -> FileInfo {
+    disk.read_version(ctx, VersionLoc { path: StoragePath::new(volume, name), version_id: version_id.to_string(), ..Default::default() }, ReadOptions::default()).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_rename_writes_the_metadata_of_an_object_under_its_final_name() {
+    let drive = drive("rename-new", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let staged = inline_version("photos", ".tmp/one", V1, b"hello");
+    disk.write_metadata(&ctx, "photos".to_string(), StoragePath::new("photos", ".tmp/one"), staged.clone()).await.unwrap();
+
+    let res = disk.rename_data(&ctx, rename_within("photos", ".tmp/one", "a/b.txt"), staged, RenameOptions::default()).await.unwrap();
+    assert_eq!(res.old_data_dir, "", "nothing was replaced, so the caller has nothing to purge");
+    assert!(res.sign.is_empty(), "the answer of a rename carries no signature");
+
+    let read = read_one(&disk, &ctx, "photos", "a/b.txt", "").await;
+    assert_eq!(read.name, "a/b.txt", "the object answers under its final name");
+    assert_eq!(read.version_id, V1);
+    assert_eq!(read.size, 5);
+    assert!(drive.directory.join("photos/a/b.txt/xl.meta").is_file(), "the metadata now lives under the final name");
+    assert!(!drive.directory.join("photos/.tmp/one").exists(), "the emptied directory of the staged name is taken away");
+}
+
+#[tokio::test]
+async fn a_rename_that_replaces_a_version_keeps_the_metadata_of_the_replaced_one_as_a_backup() {
+    let drive = drive("rename-overwrite", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let replaced = staged_version("photos", "obj", "", DATA_DIR);
+    disk.write_metadata(&ctx, "photos".to_string(), StoragePath::new("photos", "obj"), replaced).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), format!("obj/{DATA_DIR}/part.1"), b"data".to_vec()).await.unwrap();
+
+    let fresh = inline_version("photos", "obj", "", b"fresh");
+    let res = disk.rename_data(&ctx, rename_within("photos", ".tmp/two", "obj"), fresh, RenameOptions::default()).await.unwrap();
+    assert_eq!(res.old_data_dir, DATA_DIR, "the caller is told which data directory it has to purge");
+
+    assert!(drive.directory.join(format!("photos/obj/{DATA_DIR}/xl.meta.bkp")).is_file(), "the metadata of the replaced version is kept inside its own data directory");
+    assert!(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1")).is_file(), "its payload stays until the caller purges it");
+    let read = read_one(&disk, &ctx, "photos", "obj", "").await;
+    assert_eq!(read.size, 5, "the object now answers with the version that replaced the old one");
+}
+
+#[tokio::test]
+async fn a_rename_moves_the_data_directory_of_an_object_that_is_not_inline() {
+    let drive = drive("rename-data", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    // A healed object keeps its payload in a data directory: the rename moves the directory, not the bytes.
+    let mut healed = staged_version("photos", "obj", V1, DATA_DIR);
+    healed.set_healing();
+    disk.write_all(&ctx, "photos".to_string(), format!(".tmp/three/{DATA_DIR}/part.1"), b"data".to_vec()).await.unwrap();
+
+    let res = disk.rename_data(&ctx, rename_within("photos", ".tmp/three", "obj"), healed, RenameOptions::default()).await.unwrap();
+    assert_eq!(res.old_data_dir, "", "healing replaces the object where it stands, so nothing of it is purged");
+
+    assert!(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1")).is_file(), "the payload moved with the metadata into the object directory");
+    assert!(!drive.directory.join(format!("photos/.tmp/three/{DATA_DIR}")).exists(), "the staged data directory is gone");
+    let read = read_one(&disk, &ctx, "photos", "obj", V1).await;
+    assert_eq!(read.data_dir, DATA_DIR, "the version names the data directory that holds its payload");
+    assert_eq!(read.size, 4);
+}
+
+#[tokio::test]
+async fn a_rename_into_a_name_that_is_already_a_file_of_the_bucket_is_refused() {
+    let drive = drive("rename-not-dir", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    std::fs::write(drive.directory.join("photos/loose"), b"x").unwrap();
+
+    let staged = inline_version("photos", "loose", V1, b"hello");
+    let error = disk.rename_data(&ctx, rename_within("photos", ".tmp/four", "loose"), staged, RenameOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "{error:#}");
+    assert!(drive.directory.join("photos/loose").is_file(), "the file that was in the way is left alone");
+    assert!(!drive.directory.join("photos/.tmp/four").exists(), "nothing was staged for a rename that was refused");
+}
+
+#[tokio::test]
+async fn a_rename_onto_a_legacy_object_moves_its_old_payload_into_the_legacy_directory() {
+    let drive = drive_with("rename-legacy-parts", FORMAT_LEGACY, false);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    std::fs::create_dir_all(drive.directory.join("photos/old")).unwrap();
+    std::fs::write(drive.directory.join("photos/old/part.1"), b"legacy payload").unwrap();
+    std::fs::write(drive.directory.join("photos/old/keep.txt"), b"other").unwrap();
+
+    let staged = inline_version("photos", "old", V1, b"new");
+    let res = disk.rename_data(&ctx, rename_within("photos", ".tmp/five", "old"), staged, RenameOptions::default()).await.unwrap();
+    assert_eq!(res.old_data_dir, "", "a legacy object has no data directory of its own to purge");
+
+    assert!(drive.directory.join("photos/old/legacy/part.1").is_file(), "the payload of the older format is kept under the legacy directory");
+    assert!(drive.directory.join("photos/old/legacy/keep.txt").is_file(), "every entry of the object directory is moved, not only the parts");
+    assert!(drive.directory.join("photos/old/xl.meta").is_file(), "the object answers with xl.meta from now on");
+    assert_eq!(read_one(&disk, &ctx, "photos", "old", V1).await.size, 3, "the version that was renamed in is the current one");
+}
+
+#[tokio::test]
+async fn a_rename_onto_a_legacy_xl_json_object_keeps_it_as_a_legacy_version() {
+    let drive = drive_with("rename-legacy-json", FORMAT_LEGACY, false);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "old2/xl.json".to_string(), br#"{"version":"1.0.1","format":"xl","metadata":{"dataDir":"legacy"}}"#.to_vec()).await.unwrap();
+
+    let staged = inline_version("photos", "old2", V1, b"new");
+    let res = disk.rename_data(&ctx, rename_within("photos", ".tmp/six", "old2"), staged, RenameOptions::default()).await.unwrap();
+    assert_eq!(res.old_data_dir, "", "the legacy content is preserved, never purged by the rename");
+
+    assert!(!drive.directory.join("photos/old2/xl.json").exists(), "xl.json is renamed into xl.meta and then replaced by the new metadata");
+    assert!(!drive.directory.join("photos/old2/legacy").exists(), "there is no old payload to move, so no legacy directory is made");
+    assert_eq!(read_one(&disk, &ctx, "photos", "old2", V1).await.size, 3, "the version that was renamed in is the current one");
+}
+
+#[tokio::test]
+async fn a_rename_onto_an_object_with_many_versions_keeps_every_one_of_them() {
+    let drive = drive("rename-many", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    for i in 0..12u32 {
+        let id = format!("{i:08x}-1111-4111-8111-111111111111");
+        let version = inline_version("photos", "many", &id, b"x");
+        disk.write_metadata(&ctx, "photos".to_string(), StoragePath::new("photos", "many"), version).await.unwrap();
+    }
+
+    let staged = inline_version("photos", "many", V3, b"new");
+    let res = disk.rename_data(&ctx, rename_within("photos", ".tmp/seven", "many"), staged, RenameOptions::default()).await.unwrap();
+    assert_eq!(res.old_data_dir, "", "a version with an id of its own replaces nothing");
+
+    assert_eq!(read_one(&disk, &ctx, "photos", "many", V3).await.size, 3, "the renamed version is there");
+    assert_eq!(read_one(&disk, &ctx, "photos", "many", "00000000-1111-4111-8111-111111111111").await.size, 1, "the versions written before it are all kept");
+}
+
+#[tokio::test]
+async fn a_rename_out_of_the_multipart_volume_removes_the_directory_it_staged_in() {
+    let drive = drive("rename-multipart", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    let staged_volume = drive.storage.sys.multipart().to_string();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let staged = inline_version(&staged_volume, "photos/upload-1", V1, b"hello");
+    let mv = RenameMove { src: StoragePath::new(staged_volume.as_str(), "photos/upload-1"), dst: StoragePath::new("photos", "obj-nine") };
+    disk.rename_data(&ctx, mv, staged, RenameOptions::default()).await.unwrap();
+
+    assert!(drive.directory.join("photos/obj-nine/xl.meta").is_file(), "the part of an upload becomes an object of the bucket");
+    assert!(!drive.directory.join(format!("{staged_volume}/photos/upload-1")).exists(), "the directory the upload staged in is removed with the metadata that moved out of it");
+}
