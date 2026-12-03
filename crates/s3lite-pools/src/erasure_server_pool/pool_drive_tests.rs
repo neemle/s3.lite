@@ -28,8 +28,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// The capacity a test drive reports: large enough that a write whose size the object layer does
 /// not know yet still fits, which is how a real disk answers.
-const DISK_TOTAL: u64 = 1 << 40;
-const DISK_USED: u64 = 1 << 30;
+pub(crate) const DISK_TOTAL: u64 = 1 << 40;
+pub(crate) const DISK_USED: u64 = 1 << 30;
 
 pub(crate) struct TestDrive {
     pub(crate) endpoint: Endpoint,
@@ -53,6 +53,11 @@ pub(crate) struct TestDrive {
     pub(crate) version_read_failure: Option<(String, StorageError)>,
     pub(crate) initial_version_read: Mutex<Option<FileInfo>>,
     pub(crate) raw_read_failure: Option<(String, StorageError)>,
+    /// The refusals of a raw read that a test wants only the first times it happens: each entry is answered once,
+    /// on the next read of that path, and the read after it is answered normally.
+    pub(crate) raw_read_refusals: Mutex<VecDeque<(String, StorageError)>>,
+    /// The path of every raw read this drive was asked for, in order, so that a test can see how often a read was tried.
+    pub(crate) raw_reads: Mutex<Vec<String>>,
     pub(crate) raw_read_delay: Option<(String, std::time::Duration)>,
     pub(crate) initial_raw_versions: Mutex<Option<(String, Vec<FileInfo>)>>,
     pub(crate) corrupt_object_metadata: Vec<(String, String)>,
@@ -108,6 +113,8 @@ impl TestDrive {
             version_read_failure: None,
             initial_version_read: Mutex::new(None),
             raw_read_failure: None,
+            raw_read_refusals: Mutex::new(VecDeque::new()),
+            raw_reads: Mutex::new(Vec::new()),
             raw_read_delay: None,
             initial_raw_versions: Mutex::new(None),
             corrupt_object_metadata: Vec::new(),
@@ -660,6 +667,18 @@ impl StorageAPI for TestDrive {
     }
 
     async fn read_xl(&self, _: &Ctx, volume: String, path: String, _: bool) -> Result<RawFileInfo> {
+        self.raw_reads.lock().push(path.clone());
+        let refusal = {
+            let mut queued = self.raw_read_refusals.lock();
+            if queued.front().is_some_and(|(name, _)| name == &path) {
+                queued.pop_front()
+            } else {
+                None
+            }
+        };
+        if let Some((_, error)) = refusal {
+            return Err(error.into());
+        }
         if let Some((name, delay)) = &self.raw_read_delay
             && name == &path
         {

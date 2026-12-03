@@ -73,6 +73,8 @@ mod pool_errs;
 mod scan_shared;
 #[cfg(test)]
 mod scan_shared_tests;
+#[cfg(test)]
+mod get_pool_tests;
 mod pool_read;
 mod pools_delete;
 mod data_deletes;
