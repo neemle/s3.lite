@@ -41,6 +41,14 @@ fn is(err: &Error, want: StorageError) -> bool {
     s3lite_errkit::has(err, &want)
 }
 
+/// The error of a call whose answer is not `Debug` (the plan of a rename borrows the rename itself).
+fn err_of<T, E>(result: Result<T, E>) -> E {
+    match result {
+        Ok(_) => panic!("the call was expected to fail"),
+        Err(error) => error,
+    }
+}
+
 #[test]
 fn reading_the_drive_format_reports_a_permission_error_as_disk_access_denied() {
     let drive = unopened_drive();
@@ -886,6 +894,7 @@ struct ConfigHost {
     erasure_sd: bool,
     testing: bool,
     root_disk_threshold: u64,
+    fs_sync: bool,
 }
 
 impl ConfigHost {
@@ -897,6 +906,7 @@ impl ConfigHost {
             erasure_sd: false,
             testing: false,
             root_disk_threshold: 0,
+            fs_sync: false,
         }
     }
 }
@@ -913,6 +923,9 @@ impl XlStorageHost for ConfigHost {
     }
     fn root_disk_threshold(&self) -> u64 {
         self.root_disk_threshold
+    }
+    fn fs_osync(&self) -> bool {
+        self.fs_sync
     }
     fn trace(&self) -> crate::host::TraceBus {
         self.bus.clone()
@@ -947,6 +960,12 @@ fn try_open_drive(tag: &str, format: Option<&str>, host: ConfigHost, sys_dir: &s
 /// The usual case: a formatted drive of a server that runs in CI.
 fn open_drive(tag: &str, format: &str) -> (Arc<XlStorage>, UnitDir) {
     let (opened, dir) = try_open_drive(tag, Some(format), ConfigHost::new(), ".minio.sys");
+    (opened.unwrap(), dir)
+}
+
+/// The same drive for a server whose knobs the test has chosen (`fs_osync` and friends).
+fn open_drive_with(tag: &str, format: &str, host: ConfigHost) -> (Arc<XlStorage>, UnitDir) {
+    let (opened, dir) = try_open_drive(tag, Some(format), host, ".minio.sys");
     (opened.unwrap(), dir)
 }
 
@@ -2017,4 +2036,230 @@ async fn a_rename_whose_final_name_the_file_system_cannot_walk_into_keeps_its_ow
     assert!(!is(&error, StorageError::CommitMetaMissing), "the staged metadata is on the drive, so this is not a lost commit");
     assert!(std::path::Path::new(&dir.child("photos/loop/loop")).is_symlink(), "the symbolic link in the way is left alone");
     assert!(std::path::Path::new(&dir.child("photos/.tmp/fourteen/xl.meta")).is_file(), "the metadata the commit staged under the old name stays there for the caller");
+}
+
+// ---------------------------------------------------------------------------------------------
+// What `plan_rename` refuses before it resolves a single path, what it decides about the payload
+// of the rename, and what the metadata already sitting at the destination decides about the whole
+// rename - including a drive of the old format, whose `xl.json` is moved into place first.
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_rename_whose_volume_names_no_directory_is_refused_before_any_path_is_resolved() {
+    let (drive, _dir) = open_drive("plan-no-volume", FORMAT);
+    let staged = inline_upload("photos", ".tmp/one", VERSION_A, b"hello");
+
+    let error = err_of(drive.plan_rename(&RenameMove { src: StoragePath::new("", ".tmp/one"), dst: StoragePath::new("photos", "obj") }, &staged));
+    assert!(is(&error, StorageError::VolumeNotFound), "the source of a rename must name a volume of the drive: {error:#}");
+
+    let error = err_of(drive.plan_rename(&RenameMove { src: StoragePath::new("photos", ".tmp/one"), dst: StoragePath::new("", "obj") }, &staged));
+    assert!(is(&error, StorageError::VolumeNotFound), "so must the destination: {error:#}");
+}
+
+#[test]
+fn a_rename_of_a_volume_that_is_not_a_directory_of_the_drive_names_the_volume() {
+    let (drive, dir) = open_drive("plan-volume-access", FORMAT);
+    std::fs::create_dir(dir.child("photos")).unwrap();
+    let staged = inline_upload("photos", ".tmp/two", VERSION_A, b"hello");
+
+    let error = err_of(drive.plan_rename(&RenameMove { src: StoragePath::new("absent", ".tmp/two"), dst: StoragePath::new("photos", "obj") }, &staged));
+    assert!(is(&error, StorageError::VolumeNotFound), "the drive never held the volume the rename reads from: {error:#}");
+
+    let error = err_of(drive.plan_rename(&RenameMove { src: StoragePath::new("photos", ".tmp/two"), dst: StoragePath::new("absent", "obj") }, &staged));
+    assert!(is(&error, StorageError::VolumeNotFound), "nor the volume it would write to: {error:#}");
+}
+
+#[test]
+fn a_rename_of_a_name_no_file_system_can_hold_is_refused_on_the_side_that_carries_it() {
+    let (drive, dir) = open_drive("plan-name-length", FORMAT);
+    std::fs::create_dir(dir.child("photos")).unwrap();
+    let long = "l".repeat(256);
+    let staged = inline_upload("photos", &long, VERSION_A, b"hello");
+
+    let error = err_of(drive.plan_rename(&rename_within("photos", &long, "obj"), &staged));
+    assert!(is(&error, StorageError::FileNameTooLong), "the name the rename reads from is longer than any file system: {error:#}");
+
+    let error = err_of(drive.plan_rename(&rename_within("photos", ".tmp/three", &long), &staged));
+    assert!(is(&error, StorageError::FileNameTooLong), "so is the name it would write to: {error:#}");
+}
+
+#[test]
+fn the_payload_of_a_rename_has_to_be_moved_only_when_it_names_a_data_directory_and_carries_no_bytes() {
+    let (drive, dir) = open_drive("plan-inline-state", FORMAT);
+    std::fs::create_dir(dir.child("photos")).unwrap();
+    let mv = rename_within("photos", ".tmp/four", "obj");
+
+    let state = drive.plan_rename(&mv, &staged_upload("photos", "obj", VERSION_A, DATA_A)).unwrap();
+    assert!(state.data_not_inline, "a version whose payload lives in a data directory and is not in the request has to have that directory moved");
+
+    let mut both = inline_upload("photos", "obj", VERSION_A, b"hello");
+    both.data_dir = DATA_A.to_string();
+    let state = drive.plan_rename(&mv, &both).unwrap();
+    assert!(!state.data_not_inline, "a version that names a data directory and still carries its bytes keeps them in the metadata");
+
+    let state = drive.plan_rename(&mv, &inline_upload("photos", "obj", VERSION_A, b"hello")).unwrap();
+    assert!(!state.data_not_inline, "a version with no data directory at all has no payload to move");
+}
+
+#[test]
+fn the_metadata_of_a_destination_the_file_system_cannot_read_keeps_its_own_answer() {
+    let (drive, dir) = open_drive("dst-meta-unreadable", FORMAT);
+    std::fs::create_dir_all(dir.child("photos/loop")).unwrap();
+    std::os::unix::fs::symlink("loop", dir.child("photos/loop/loop")).unwrap();
+
+    // The destination name walks through a symbolic link that names itself.
+    let mv = rename_within("photos", ".tmp/five", "loop/loop/obj");
+    let state = drive.plan_rename(&mv, &inline_upload("photos", ".tmp/five", VERSION_A, b"hello")).unwrap();
+    let error = drive.read_dst_meta(&state, false).unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ELOOP), "a destination the file system cannot walk into is neither a missing metadata nor a wrong parent: {error:#}");
+
+    // The metadata of the destination is a directory: reading it is the answer of the file system as well.
+    std::fs::create_dir_all(dir.child("photos/obj/xl.meta")).unwrap();
+    let mv = rename_within("photos", ".tmp/six", "obj");
+    let state = drive.plan_rename(&mv, &inline_upload("photos", ".tmp/six", VERSION_A, b"hello")).unwrap();
+    let error = drive.read_dst_meta(&state, false).unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "a metadata that is a directory is a missing file, not a destination that is free: {error:#}");
+}
+
+#[tokio::test]
+async fn a_legacy_rename_that_cannot_move_the_legacy_data_of_the_destination_rolls_the_move_back() {
+    let (drive, dir) = open_drive("legacy-move-fail", LEGACY_FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    // An object of the old layout sits at the destination: a part file of its payload in the object directory,
+    // and a legacy data directory that already holds a directory of that part's name. There is no xl.meta and no
+    // xl.json, so the drive has to look at the entries of the directory to learn that legacy data is there.
+    std::fs::create_dir_all(dir.child("photos/obj/legacy/part.1")).unwrap();
+    std::fs::write(dir.child("photos/obj/part.1"), b"legacy payload").unwrap();
+
+    let error = drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/seven", "obj"), inline_upload("photos", ".tmp/seven", VERSION_A, b"hello"), s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "a part that is a file cannot be moved into a directory of the same name: {error:#}");
+    assert!(!std::path::Path::new(&dir.child("photos/obj/legacy")).exists(), "the legacy data directory of the failed transaction is taken back by the roll-back");
+    assert!(std::path::Path::new(&dir.child("photos/obj/part.1")).is_file(), "the part the rename could not move stays where it was");
+    assert!(!std::path::Path::new(&dir.child("photos/obj/xl.meta")).exists(), "nothing of the refused version ever reached the metadata name");
+}
+
+#[tokio::test]
+async fn a_legacy_rename_of_a_destination_directory_it_cannot_list_keeps_the_answer_of_the_file_system() {
+    let (drive, dir) = open_drive("legacy-list-fail", LEGACY_FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    std::fs::create_dir_all(dir.child("photos/obj")).unwrap();
+    // An entry of the object directory whose target is longer than any path the file system can name: the
+    // listing cannot tell what it is, and the drive must not read that as "there is no legacy data here".
+    std::os::unix::fs::symlink("x".repeat(300), dir.child("photos/obj/too-long")).unwrap();
+
+    let error = drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/eight", "obj"), inline_upload("photos", ".tmp/eight", VERSION_A, b"hello"), s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENAMETOOLONG), "the listing of the destination directory failed with its own answer: {error:#}");
+    assert!(!holds(&dir, "photos/obj/xl.meta"), "a rename that could not look at the destination writes nothing");
+}
+
+#[tokio::test]
+async fn a_legacy_rename_that_moved_a_directory_named_xl_json_into_place_cannot_read_it_back() {
+    let (drive, dir) = open_drive("legacy-json-dir", LEGACY_FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    // The drive moves xl.json to xl.meta without asking what it is: a directory of that name lands in the
+    // metadata name and then cannot be read as metadata.
+    std::fs::create_dir_all(dir.child("photos/obj/xl.json")).unwrap();
+
+    let error = drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/nine", "obj"), inline_upload("photos", ".tmp/nine", VERSION_A, b"hello"), s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "the metadata the drive has just moved is not something it can read: {error:#}");
+    assert!(std::path::Path::new(&dir.child("photos/obj/xl.meta")).is_dir(), "the directory really was moved into the metadata name");
+}
+
+#[tokio::test]
+async fn a_rename_that_would_write_a_version_with_a_negative_part_size_is_refused_before_anything_is_committed() {
+    let (drive, dir) = open_drive("rename-negative-part", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    let mut staged = inline_upload("photos", ".tmp/ten", VERSION_A, b"hello");
+    staged.parts[0].size = -1;
+    let error = drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/ten", "obj"), staged, s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap_err();
+    assert!(is(&error, StorageError::FileCorrupt), "no shard size can be derived from a negative part size, so the version never reaches the drive: {error:#}");
+    assert!(!holds(&dir, "photos/obj"), "nothing of the refused version is written");
+}
+
+#[tokio::test]
+async fn a_drive_of_a_server_that_syncs_the_file_system_syncs_after_a_rename_it_could_not_finish() {
+    let mut host = ConfigHost::new();
+    host.fs_sync = true; // globalFSOSync: this server syncs the file system around a rename
+    let (drive, _dir) = open_drive_with("rename-global-sync", FORMAT, host);
+    let ctx = Ctx::background();
+
+    let error = drive
+        .rename_data(&ctx, &rename_within("absent", ".tmp/eleven", "obj"), inline_upload("absent", ".tmp/eleven", VERSION_A, b"hello"), s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "the body of the rename was refused before it resolved a single path: {error:#}");
+
+    let counted = drive.host.os_metrics().report().life_time_ops.expect("a drive that syncs counts the sync like any other call");
+    assert_eq!(counted.get("Sync").copied(), Some(1), "the sync of rename_data runs whatever the answer of its body was");
+}
+
+#[test]
+fn the_metadata_moved_out_of_the_old_format_is_synced_to_the_drive_only_when_the_move_worked() {
+    let mut host = ConfigHost::new();
+    host.fs_sync = true;
+    let (drive, dir) = open_drive_with("legacy-meta-sync", LEGACY_FORMAT, host);
+    std::fs::create_dir_all(dir.child("photos/obj")).unwrap();
+    std::fs::write(dir.child("photos/obj/xl.json"), br#"{"version":"1.0.1"}"#).unwrap();
+
+    drive.rename_legacy_metadata(&drive.get_vol_dir("photos").unwrap(), "obj").unwrap();
+    assert_eq!(std::fs::read(dir.child("photos/obj/xl.meta")).unwrap(), br#"{"version":"1.0.1"}"#, "xl.json became xl.meta");
+    let counted = drive.host.os_metrics().report().life_time_ops.expect("a sync is an OS call like any other");
+    assert_eq!(counted.get("Sync").copied(), Some(1), "the sync follows a move that succeeded");
+}
+#[tokio::test]
+async fn the_parts_of_a_destination_of_the_old_format_are_moved_aside_before_the_new_version_lands() {
+    let (drive, dir) = open_drive("legacy-move-done", LEGACY_FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    // An object of the old layout: its part files sit in the object directory, and the legacy data directory
+    // that is to receive them is already there.
+    std::fs::create_dir_all(dir.child("photos/obj/legacy")).unwrap();
+    std::fs::write(dir.child("photos/obj/part.1"), b"first").unwrap();
+    std::fs::write(dir.child("photos/obj/part.2"), b"second").unwrap();
+
+    drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/fourteen", "obj"), inline_upload("photos", ".tmp/fourteen", VERSION_A, b"hello"), s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap();
+
+    assert_eq!(std::fs::read(dir.child("photos/obj/legacy/part.1")).unwrap(), b"first", "the part of the old version moved into the legacy data directory");
+    assert_eq!(std::fs::read(dir.child("photos/obj/legacy/part.2")).unwrap(), b"second", "and so did the next part of it");
+    assert!(!holds(&dir, "photos/obj/part.1"), "the object directory does not hold the old payload any more");
+    assert!(std::path::Path::new(&dir.child("photos/obj/xl.meta")).is_file(), "the new version was committed over the object of the old format");
+}
+
+#[tokio::test]
+async fn a_destination_of_the_old_format_that_holds_no_part_needs_no_legacy_data_directory() {
+    let (drive, dir) = open_drive("legacy-absent", LEGACY_FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    std::fs::create_dir_all(dir.child("photos/obj")).unwrap();
+    std::fs::write(dir.child("photos/obj/note.txt"), b"not a part of the old format").unwrap();
+
+    drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/fifteen", "obj"), inline_upload("photos", ".tmp/fifteen", VERSION_A, b"hello"), s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap();
+
+    assert!(!holds(&dir, "photos/obj/legacy"), "a destination with no part.N of the old format has no legacy data to preserve, so none is made");
+    assert!(holds(&dir, "photos/obj/note.txt"), "the file that is not a part of the old format is left where it is");
+    assert!(std::path::Path::new(&dir.child("photos/obj/xl.meta")).is_file(), "the new version landed in the object directory");
 }
