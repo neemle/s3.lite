@@ -1389,3 +1389,172 @@ async fn reading_a_slice_refuses_a_path_the_drive_cannot_open() {
     let error = storage.read_file(&ctx, &StoragePath::new("photos", &"z".repeat(256)), FileSlice { offset: 0, buf: &mut head }, None).await.unwrap_err();
     assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
 }
+
+#[tokio::test]
+async fn an_update_of_the_metadata_names_the_version_that_is_not_there() {
+    let drive = drive("update-meta", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    let user = HashMap::from([("author".to_string(), "pavel".to_string())]);
+
+    // An object with no metadata at all: the current version misses a file, a version named by its id misses a version.
+    let error = disk.update_metadata(&ctx, StoragePath::new("photos", "none"), FileInfo { metadata: user.clone(), ..Default::default() }, UpdateMetadataOpts::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "an object without metadata has no current version to update: {error:#}");
+    let error = disk.update_metadata(&ctx, StoragePath::new("photos", "none"), FileInfo { version_id: V1.to_string(), metadata: user.clone(), ..Default::default() }, UpdateMetadataOpts::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileVersionNotFound), "{error:#}");
+
+    // A metadata file that is not an xl.meta of the format this drive writes cannot be updated either.
+    put_file(&drive.directory, "photos", "junk/xl.meta", b"not an xl.meta at all");
+    let error = disk.update_metadata(&ctx, StoragePath::new("photos", "junk"), FileInfo { version_id: V1.to_string(), metadata: user.clone(), ..Default::default() }, UpdateMetadataOpts::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileVersionNotFound), "a metadata file of another format holds no version of this drive: {error:#}");
+
+    // A version that is there is updated; a caller that does not want the persistence of the drive gets a plain write.
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), inline_version("photos", "obj", V1, b"body")).await.unwrap();
+    let updated = FileInfo { volume: "photos".to_string(), name: "obj".to_string(), version_id: V1.to_string(), metadata: user, ..Default::default() };
+    disk.update_metadata(&ctx, StoragePath::new("photos", "obj"), updated, UpdateMetadataOpts { no_persistence: true, ..Default::default() }).await.unwrap();
+    let read = read_one(&disk, &ctx, "photos", "obj", V1).await;
+    assert_eq!(read.metadata.get("author").map(String::as_str), Some("pavel"), "an update without persistence still reaches the disk");
+    assert_eq!((read.version_id.as_str(), read.size), (V1, 4), "the update changed the metadata of the version and nothing else");
+}
+
+#[tokio::test]
+async fn the_first_metadata_of_an_object_is_written_on_its_own() {
+    let drive = drive("fresh-meta", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.make_vol(&ctx, "copies".to_string()).await.unwrap();
+
+    // A fresh version writes its xl.meta without reading an old one: the object starts with exactly that version.
+    let mut first = inline_version("photos", "first", V1, b"first");
+    first.fresh = true;
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "first"), first).await.unwrap();
+    let read = read_one(&disk, &ctx, "photos", "first", V1).await;
+    assert_eq!((read.version_id.as_str(), read.size), (V1, 5), "the fresh version is the whole object: {read:?}");
+
+    // The original volume of the request is checked when it is named: it has to be a volume of this drive.
+    let mut with_orig = inline_version("photos", "orig", V1, b"orig");
+    with_orig.fresh = true;
+    disk.write_metadata(&ctx, "copies".to_string(), StoragePath::new("photos", "orig"), with_orig.clone()).await.unwrap();
+    let error = disk.write_metadata(&ctx, "no-such-volume".to_string(), StoragePath::new("photos", "orig"), with_orig).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "a fresh write cannot name an original volume the drive does not hold: {error:#}");
+
+    // The multipart volume of the deployment is written to stable storage: an upload that has started must survive.
+    let upload_volume = drive.storage.sys.multipart().to_string();
+    let mut upload = inline_version(&upload_volume, "up", V1, b"upload");
+    upload.fresh = true;
+    disk.write_metadata(&ctx, String::new(), StoragePath::new(&upload_volume, "up"), upload).await.unwrap();
+    assert!(drive.directory.join(format!("{upload_volume}/up/xl.meta")).is_file(), "the metadata of an upload is written where the multipart engine reads it");
+}
+
+#[tokio::test]
+async fn a_corrupted_metadata_of_the_current_format_starts_a_new_one() {
+    let drive = drive("broken-meta", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    // An xl.meta with the header of this format and unreadable content is replaced, not repaired.
+    put_file(&drive.directory, "photos", "broken/xl.meta", b"XL2 1   \0\0\0\0garbage");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "broken"), inline_version("photos", "broken", V1, b"new")).await.unwrap();
+    let read = read_one(&disk, &ctx, "photos", "broken", V1).await;
+    assert_eq!((read.version_id.as_str(), read.size), (V1, 3), "a corrupted xl.meta starts a new one holding only the version that was written");
+
+    // A metadata file of another format is not corrupted: it is simply no metadata, and the new object starts fresh.
+    put_file(&drive.directory, "photos", "other/xl.meta", b"some other format entirely");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "other"), inline_version("photos", "other", V2, b"second")).await.unwrap();
+    let read = read_one(&disk, &ctx, "photos", "other", V2).await;
+    assert_eq!((read.version_id.as_str(), read.size), (V2, 6), "an unreadable metadata file is replaced by the version being written");
+
+    // A write of metadata that fails for a reason other than a missing object says why instead of starting a new one.
+    let error = disk.write_metadata(&ctx, String::new(), StoragePath::new("..", "obj"), inline_version("..", "obj", V1, b"x")).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+    let long = "x".repeat(256);
+    let error = disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", &long), inline_version("photos", &long, V1, b"x")).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_delete_of_a_version_that_cannot_read_its_metadata_says_why() {
+    let drive = drive("delete-why", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    let plain = DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() };
+
+    // An empty xl.meta is the metadata of nothing: the current version misses a file, a named id misses a version.
+    put_file(&drive.directory, "photos", "empty/xl.meta", b"");
+    let error = disk.delete_version(&ctx, StoragePath::new("photos", "empty"), FileInfo::default(), DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "an empty metadata file is no version at all: {error:#}");
+    let error = disk.delete_version(&ctx, StoragePath::new("photos", "empty"), FileInfo { version_id: V1.to_string(), ..Default::default() }, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileVersionNotFound), "{error:#}");
+
+    // A volume the drive does not hold: the read of the metadata fails for a reason that is not a missing file.
+    let error = disk.delete_version(&ctx, StoragePath::new("no-such-volume", "obj"), FileInfo::default(), DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A name ending in a slash is a directory: the delete of the object runs, not the delete of a version.
+    std::fs::create_dir_all(drive.directory.join("photos/an-empty-dir")).unwrap();
+    disk.delete_version(&ctx, StoragePath::new("photos", "an-empty-dir/"), FileInfo::default(), plain).await.unwrap();
+    assert!(!drive.directory.join("photos/an-empty-dir").exists(), "a version delete of a name ending in a slash removes the directory");
+}
+
+#[tokio::test]
+async fn a_delete_of_one_version_keeps_the_metadata_for_the_other_versions() {
+    let drive = drive("delete-two", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    let plain = DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() };
+
+    // Two versions of one object: one with its payload in a data directory, one inline.
+    let kept = inline_version("photos", "obj", V1, b"kept");
+    let moved = staged_version("photos", "obj", V2, DATA_DIR);
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), kept.clone()).await.unwrap();
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), moved.clone()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), format!("obj/{DATA_DIR}/part.1"), b"payload".to_vec()).await.unwrap();
+
+    // The version with a payload on disk: its data directory goes, the xl.meta stays for the version left behind.
+    disk.delete_version(&ctx, StoragePath::new("photos", "obj"), moved, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap();
+    assert!(drive.directory.join("photos/obj/xl.meta").is_file(), "the metadata stays while another version is left");
+    assert!(!drive.directory.join(format!("photos/obj/{DATA_DIR}")).exists(), "the data directory of the removed version is not left behind");
+    let read = read_one(&disk, &ctx, "photos", "obj", V1).await;
+    assert_eq!((read.version_id.as_str(), read.size), (V1, 4), "the version that was not asked for is still there");
+
+    // The inline version names no data directory: removing it needs no trashing, and it is the last one.
+    disk.delete_version(&ctx, StoragePath::new("photos", "obj"), kept, plain).await.unwrap();
+    assert!(!drive.directory.join("photos/obj/xl.meta").exists(), "with no version left the object itself is removed");
+}
+
+#[tokio::test]
+async fn the_metadata_backup_of_a_rename_that_is_undone_comes_back() {
+    let drive = drive("undo-backup", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    // A rename that replaces an object keeps the metadata of the replaced version inside its own data directory.
+    let replaced = staged_version("photos", "obj", "", DATA_DIR);
+    disk.write_metadata(&ctx, "photos".to_string(), StoragePath::new("photos", "obj"), replaced).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), format!("obj/{DATA_DIR}/part.1"), b"data".to_vec()).await.unwrap();
+    let fresh = inline_version("photos", "obj", "", b"fresh");
+    disk.rename_data(&ctx, rename_within("photos", ".tmp/undo", "obj"), fresh, RenameOptions::default()).await.unwrap();
+    assert!(drive.directory.join(format!("photos/obj/{DATA_DIR}/xl.meta.bkp")).is_file(), "the replaced version waits in its backup");
+
+    // Undoing the write of that rename: the version that replaced the object is removed and the backup becomes xl.meta.
+    let written = read_one(&disk, &ctx, "photos", "obj", "").await;
+    let undo = DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions { undo_write: true, old_data_dir: DATA_DIR.to_string(), ..Default::default() } };
+    disk.delete_version(&ctx, StoragePath::new("photos", "obj"), written, undo).await.unwrap();
+
+    assert!(drive.directory.join("photos/obj/xl.meta").is_file(), "the undo puts a metadata file back");
+    assert!(!drive.directory.join(format!("photos/obj/{DATA_DIR}/xl.meta.bkp")).exists(), "the backup is moved back, not copied");
+    let read = read_one(&disk, &ctx, "photos", "obj", "").await;
+    assert_eq!(read.data_dir, DATA_DIR, "the object that answers after the undo is the one that was replaced");
+}
