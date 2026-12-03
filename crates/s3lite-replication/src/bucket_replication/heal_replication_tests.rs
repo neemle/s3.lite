@@ -304,6 +304,20 @@ async fn a_heal_without_the_targets_of_the_bucket_is_not_started_at_all() {
     node.nothing_is_queued().await;
 }
 
+/// The rule of a bucket is configured while the remote targets of the bucket cannot be listed: the
+/// heal still describes the version, but it has no target to resync and asks for nothing.
+#[tokio::test]
+async fn a_version_of_a_bucket_whose_remote_targets_are_unknown_resyncs_no_target() {
+    let node = heal(rule(replication::ENABLED, ""));
+    let without_targets = ReplicationConfig { config: Some(rule(replication::ENABLED, "")), remotes: None };
+    let info = get_heal_replicate_object_info(node.app, version("FAILED", &format!("{ARN}=FAILED;")), &without_targets).await;
+    assert_eq!(info.name, OBJECT, "the version of the bucket is still described by the heal");
+    let targets = info.existing_obj_resync.targets.as_ref().expect("the resync decision was made for the version, it simply holds no target");
+    assert!(targets.is_empty(), "a bucket whose targets cannot be listed resyncs nothing, it does not invent one: {targets:?}");
+    assert!(!info.existing_obj_resync.must_resync_target(ARN), "the target of the rule is not among them");
+    node.nothing_is_queued().await;
+}
+
 #[tokio::test]
 async fn the_report_objects_of_the_veeam_sos_api_are_never_healed() {
     let node = heal(rule(replication::ENABLED, ""));
