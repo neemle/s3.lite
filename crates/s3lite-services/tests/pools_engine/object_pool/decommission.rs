@@ -120,24 +120,24 @@ async fn the_pools_on_the_command_line_are_compared_with_the_remembered_ones() {
     let server = TestServer::start_pools("decommission-validate", 2).await;
     let pools = server.pools();
     let remembered = pool_meta_of(&pools);
-    assert!(!remembered.validate(&pools.server_pools).unwrap(), "the same pools in the same order need no update");
+    assert!(!remembered.validate(&pools.server_pools), "the same pools in the same order need no update");
 
     let mut added = pool_meta_of(&pools);
     added.pools.pop();
-    assert!(added.validate(&pools.server_pools).unwrap(), "a pool that is new on the command line");
+    assert!(added.validate(&pools.server_pools), "a pool that is new on the command line");
 
     let mut removed = pool_meta_of(&pools);
     removed.pools.push(PoolStatus { id: 2, cmd_line: "an old pool".to_string(), ..Default::default() });
-    assert!(removed.validate(&pools.server_pools).unwrap(), "a pool that is gone from the command line");
+    assert!(removed.validate(&pools.server_pools), "a pool that is gone from the command line");
 
     let mut swapped = pool_meta_of(&pools);
     swapped.pools.swap(0, 1);
-    assert!(swapped.validate(&pools.server_pools).unwrap(), "the pools changed their order");
+    assert!(swapped.validate(&pools.server_pools), "the pools changed their order");
 
     let mut done = pool_meta_of(&pools);
     done.decommission(0, PoolSpaceInfo { free: 1, total: 2, used: 1 }).unwrap();
     assert!(done.decommission_complete(0));
-    assert!(!done.validate(&pools.server_pools).unwrap(), "a decommissioned pool that is still named is only reported");
+    assert!(!done.validate(&pools.server_pools), "a decommissioned pool that is still named is only reported");
 }
 
 #[tokio::test(flavor = "multi_thread")]
