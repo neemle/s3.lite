@@ -248,3 +248,20 @@ async fn the_heal_of_a_name_with_remove_in_a_dry_run_touches_no_drive() {
     let cleaned: usize = drives.iter().map(|drive| drive.abandoned_cleanups.lock().len()).sum();
     assert_eq!(cleaned, 0, "a dry run removes nothing, so no drive is asked to drop data");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_heal_of_a_name_with_remove_whose_caller_is_gone_heals_the_version_and_asks_no_drive_to_drop_data() {
+    let (pools, drives) = writable_pools(1, 4);
+    write(&pools, "notes.txt").await;
+    let entry = drives[0].entry_for(WRITABLE_BUCKET, "notes.txt").expect("the drive of the pool holds the name it was written to");
+    let (heal_object, record) = healing();
+    let ctx = Ctx::background();
+    ctx.cancel();
+    let healer = EntryHealer { pools: pools.clone(), ctx, options: admin_types::HealOpts { recursive: true, remove: true, ..Default::default() }, heal_object_fn: heal_object };
+
+    healer.heal(WRITABLE_BUCKET.to_string(), entry, admin_types::HEAL_NORMAL_SCAN).await.expect("a healer whose caller is gone still heals the version of the entry");
+
+    assert_eq!(names_of(&record), ["notes.txt"], "the version of the entry is healed even though the removal of abandoned data was refused");
+    let cleaned: usize = drives.iter().map(|drive| drive.abandoned_cleanups.lock().len()).sum();
+    assert_eq!(cleaned, 0, "the healer that cannot take the lock of the name never asks a drive to drop data");
+}

@@ -43,6 +43,7 @@ pub(crate) struct TestDrive {
     pub(crate) volume_listing_failure: Option<StorageError>,
     pub(crate) file_write_failure: Option<StorageError>,
     pub(crate) object_write_failure: Option<(String, StorageError)>,
+    pub(crate) part_write_failure: Option<StorageError>,
     pub(crate) cancel_after_rename: Option<(String, Ctx)>,
     pub(crate) version_read_failure: Option<(String, StorageError)>,
     pub(crate) initial_version_read: Mutex<Option<FileInfo>>,
@@ -79,6 +80,7 @@ impl TestDrive {
             volume_listing_failure: None,
             file_write_failure: None,
             object_write_failure: None,
+            part_write_failure: None,
             cancel_after_rename: None,
             version_read_failure: None,
             initial_version_read: Mutex::new(None),
@@ -225,6 +227,13 @@ impl TestDrive {
             metadata.add_version(version.clone())?;
         }
         metadata.append_to(Vec::new())
+    }
+
+    /// The metacache entry this drive answers for one name it holds: the name and the metadata of every
+    /// version of it, exactly as the walk of the drive streams it.
+    pub(crate) fn entry_for(&self, bucket: &str, object: &str) -> Option<crate::MetaCacheEntry> {
+        let versions = self.versions.lock().get(&(bucket.to_string(), object.to_string()))?.clone();
+        Some(crate::MetaCacheEntry { name: object.to_string(), metadata: Self::xl_metadata(&versions).ok()?, ..Default::default() })
     }
 
     fn scan_entries(&self, options: &WalkDirOptions) -> Result<Vec<crate::MetaCacheEntry>> {
@@ -839,6 +848,9 @@ impl StorageAPI for TestDrive {
     }
 
     async fn rename_part(&self, _ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, _skip_parent: String) -> Result<()> {
+        if let Some(error) = self.part_write_failure {
+            return Err(error.into());
+        }
         let mut files = self.files.lock();
         let payload = files.remove(&(mv.src.volume, mv.src.path)).ok_or(StorageError::FileNotFound)?;
         files.insert((mv.dst.volume.clone(), format!("{mv_dst}.meta", mv_dst = mv.dst.path)), metadata);
