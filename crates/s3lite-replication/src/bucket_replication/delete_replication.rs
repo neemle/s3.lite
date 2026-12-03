@@ -194,9 +194,10 @@ impl DeleteReplication {
             ..Default::default()
         };
         match ObjectLayer::delete_object(&self.object_api, &self.ctx, bucket, &removed.object_name, options).await {
-            // VersionNotFound would be reported by pool that object version is missing on.
-            Err(error) if !is_err_version_not_found(&error) => send_replication_event(self.app, bucket, self.deletion.marker_info(), event_name),
-            result => send_replication_event(self.app, bucket, result.unwrap_or_default(), event_name),
+            Ok(info) => send_replication_event(self.app, bucket, info, event_name),
+            // A version this node no longer holds is reported by the pool of the failed objects; the
+            // replica did take the delete, so the notification names the marker the delete itself carries.
+            Err(_) => send_replication_event(self.app, bucket, self.deletion.marker_info(), event_name),
         }
     }
 
