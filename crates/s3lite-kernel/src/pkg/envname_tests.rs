@@ -213,3 +213,30 @@ fn clearing_all_overrides_restores_inherited_environment_values() {
     let output = String::from_utf8_lossy(&result.stdout);
     assert!(result.status.success() && output.contains("1 passed"), "{output}");
 }
+
+#[test]
+fn the_adapters_of_the_process_environment_write_and_clear_a_real_variable() {
+    const CHILD: &str = "S3LITE_KERNEL_TEST_PROCESS_ADAPTER_CHILD";
+    const NAME: &str = "S3LITE_KERNEL_TEST_PROCESS_ADAPTER";
+    const TEST: &str = "pkg::envname::tests::the_adapters_of_the_process_environment_write_and_clear_a_real_variable";
+
+    if std::env::var_os(CHILD).is_some() {
+        assert!(std::env::var_os(NAME).is_none(), "the child starts without the variable");
+        set_var(NAME, "written");
+        assert_eq!(std::env::var_os(NAME).as_deref(), Some(OsStr::new("written")), "the write adapter ran");
+        assert_eq!(var(NAME).as_deref(), Some("written"));
+        remove_var(NAME);
+        assert!(std::env::var_os(NAME).is_none(), "the remove adapter ran");
+        assert_eq!(var_os(NAME), None);
+        return;
+    }
+
+    // The process environment is changed only in a process of its own.
+    let result = std::process::Command::new(std::env::current_exe().unwrap())
+        .env(CHILD, "1")
+        .args(["--exact", TEST, "--test-threads=1"])
+        .output()
+        .unwrap();
+    let output = String::from_utf8_lossy(&result.stdout);
+    assert!(result.status.success() && output.contains("1 passed"), "{output}");
+}

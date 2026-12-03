@@ -120,3 +120,11 @@ fn sort_ips_orders_native_ipv6_addresses_by_last_byte_instead_of_panicking() {
     let got = sort_i_ps(vec!["2001:db8::1".into(), "2001:db8::2".into(), "::1".into()]);
     assert_eq!(got, vec!["2001:db8::2", "2001:db8::1", "::1"]);
 }
+
+#[tokio::test]
+async fn a_cache_of_the_system_resolver_answers_for_a_name_the_operating_system_knows() {
+    let addresses = DnsCache::new(Duration::from_secs(5)).lookup_host("localhost").await.unwrap();
+
+    assert!(addresses.iter().all(|address| address.parse::<IpAddr>().is_ok()), "{addresses:?}");
+    assert!(addresses.iter().any(|address| address.parse::<IpAddr>().unwrap().is_loopback()), "{addresses:?}");
+}
