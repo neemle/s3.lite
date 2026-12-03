@@ -3,6 +3,7 @@ use crate::*;
 use crate::ErasureObjects;
 use crate::prelude::Arc;
 use crate::prelude::Mutex;
+use s3lite_ctx::Ctx;
 use crate::erasure_object::info_version::g14_ignored_targets;
 use crate::erasure_object::disk_slots::DiskSlots;
 use crate::erasure_object::inline_encoding::InlineEncoding;
@@ -39,7 +40,7 @@ pub(super) fn error(&self, error: Error) -> Error {
     }
 
 // Erasure codes the data of the reader into one in-memory shard per online disk.
-    pub(super) async fn encode(&self, reader: &mut PutObjReader, online_disks: &DiskSlots) -> Result<InlineEncoding> {
+    pub(super) async fn encode(&self, ctx: &Ctx, reader: &mut PutObjReader, online_disks: &DiskSlots) -> Result<InlineEncoding> {
         let data = &mut reader.reader;
         let capacity = self.erasure.shard_file_size(data.size()) as usize + 64;
         let shards: Vec<Option<Arc<Mutex<Vec<u8>>>>> = online_disks.iter().map(|disk| disk.as_ref().filter(|disk| disk.is_online()).map(|_| Arc::new(Mutex::new(Vec::with_capacity(capacity))))).collect();
@@ -47,10 +48,14 @@ pub(super) fn error(&self, error: Error) -> Error {
 
         let mut buffer = self.io_buffer(data.size());
         let mut to_encode = data.clone_reader();
-        let encoded = self.erasure.encode_value(&GLOBAL_CONTEXT, &mut to_encode, EncodeSink { writers: &mut writers, quorum: self.write_quorum }, &mut buffer).await;
-        let mut close_errs = close_bitrot_writers(&mut writers).await;
+        let encoded = self.erasure.encode_value(ctx, &mut to_encode, EncodeSink { writers: &mut writers, quorum: self.write_quorum }, &mut buffer).await;
         let size = encoded.map_err(|error| self.error(error))?;
-        if let Some(close_error) = reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut close_errs, &g14_ignored_targets(), self.write_quorum) {
+        let mut close_errs = close_bitrot_writers(&mut writers).await;
+        // The shards of an inline put are in-memory buffers, so the only close failures are
+        // DiskNotFound for the slots of offline drives; encode_value answered Ok only with
+        // write_quorum writers, which is more than half the set, so those slots are outvoted.
+        // The reduce answers Some only when the write was cancelled after its last block.
+        if let Some(close_error) = reduce_write_quorum_errs(ctx, &mut close_errs, &g14_ignored_targets(), self.write_quorum) {
             return Err(self.error(close_error));
         }
         // Should return IncompleteBody{} error when reader has fewer bytes

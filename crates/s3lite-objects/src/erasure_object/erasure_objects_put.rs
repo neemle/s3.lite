@@ -51,7 +51,7 @@ pub async fn put_metacache_object(&self, key: &str, reader: &mut PutObjReader, o
         let write_quorum = (data_drives + isize::from(data_drives == parity_drives)) as i64;
         let erasure = self.pooled_erasure(&file_info).map_err(|error| to_object_err(error, &[self.sys().meta(), key]))?;
         let write = MetacacheWrite { objects: self, key, erasure, block_size: file_info.erasure.block_size, write_quorum };
-        let encoding = write.encode(reader, &online_disks).await?;
+        let encoding = write.encode(&GLOBAL_CONTEXT, reader, &online_disks).await?;
         let index = options.index_cb.as_ref().map(|callback| callback()).unwrap_or_default();
 
         let mod_time = self.deps.clock.now();

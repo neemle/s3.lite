@@ -33,6 +33,8 @@ mod disk_renames;
 mod inline_encoding;
 mod pooled_buffer;
 mod metacache_write;
+#[cfg(test)]
+mod metacache_encode_tests;
 mod disk_set;
 mod inline_buffers;
 mod lock_handle;
