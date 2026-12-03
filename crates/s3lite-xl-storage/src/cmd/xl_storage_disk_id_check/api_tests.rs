@@ -10,7 +10,7 @@ use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::cmd::storage_interface::StorageAPI;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StoragePath, VersionLoc};
 use s3lite_types::domain::types::typed_errors::RequestError;
-use s3lite_types::cmd::{new_file_info, DiskInfoOptions, FileInfo, ObjectPartInfo};
+use s3lite_types::cmd::{new_file_info, DiskInfoOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
 use s3lite_types::cmd::{CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, DeleteOptions, RenameOptions, UpdateMetadataOpts};
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_time::Timestamp;
@@ -26,9 +26,16 @@ const V1: &str = "11111111-1111-4111-8111-111111111111";
 const V2: &str = "22222222-2222-4222-8222-222222222222";
 const DATA_DIR: &str = "33333333-3333-4333-8333-333333333333";
 const OTHER_DIR: &str = "44444444-4444-4444-8444-444444444444";
+const V3: &str = "55555555-5555-4555-8555-555555555555";
 const FORMAT: &str = concat!(
     r#"{"version":"1","format":"xl","id":"d","#,
     r#""xl":{"version":"3","this":"disk-a","sets":[["disk-a"]],"distributionAlgo":"SIPMOD+PARITY"}}"#
+);
+
+/// The same layout with the legacy CRCMOD distribution: such a drive still holds xl.json objects of an older format.
+const FORMAT_LEGACY: &str = concat!(
+    r#"{"version":"1","format":"xl","id":"d","#,
+    r#""xl":{"version":"3","this":"disk-a","sets":[["disk-a"]],"distributionAlgo":"CRCMOD"}}"#
 );
 
 fn is(err: &Error, want: StorageError) -> bool {
@@ -79,12 +86,14 @@ impl XlStorageHost for ApiHost {
 
 struct Drive {
     directory: std::path::PathBuf,
+    storage: Arc<XlStorage>,
     disk: Arc<XlStorageDiskIDCheck>,
 }
 
 impl Drop for Drive {
     fn drop(&mut self) {
         self.disk.disk_ctx.cancel();
+        let _ = self.storage.close();
         let _ = std::fs::remove_dir_all(&self.directory);
     }
 }
@@ -92,11 +101,17 @@ impl Drop for Drive {
 /// A drive in a temporary directory. `formatted` writes `format.json` before the drive is opened, which is what makes
 /// it a member of a set with an ID the wrapper can remember.
 fn drive(tag: &str, formatted: bool) -> Drive {
+    drive_with(tag, if formatted { FORMAT } else { "" }, false)
+}
+
+/// The same drive with a chosen `format.json` (an empty name formats nothing) and, with `clean_up`, the cleaner of an
+/// immediate purge that the server starts when it opens a drive.
+fn drive_with(tag: &str, format: &str, clean_up: bool) -> Drive {
     let directory = std::env::temp_dir().join(format!("s3lite-xl-api-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    if formatted {
+    if format != "" {
         std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
-        std::fs::write(directory.join(".minio.sys/format.json"), FORMAT).unwrap();
+        std::fs::write(directory.join(".minio.sys/format.json"), format).unwrap();
     }
     let host = Arc::new(ApiHost {
         bus: s3lite_kernel::domain::kernel::pubsub::new(8),
@@ -105,8 +120,8 @@ fn drive(tag: &str, formatted: bool) -> Drive {
     });
     let mut endpoint = new_endpoint(directory.to_str().unwrap()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
-    let storage = new_xl_storage(endpoint, false, host, SysDirs::new(".minio.sys").unwrap()).unwrap();
-    Drive { directory, disk: new_xl_storage_disk_id_check(storage, false) }
+    let storage = new_xl_storage(endpoint, clean_up, host, SysDirs::new(".minio.sys").unwrap()).unwrap();
+    Drive { directory, storage: storage.clone(), disk: new_xl_storage_disk_id_check(storage, false) }
 }
 
 /// A version of an object stored inline: no data directory, so its whole content lives in `xl.meta`.
@@ -520,4 +535,190 @@ async fn a_drive_deletes_and_moves_the_files_and_versions_of_a_bucket() {
     let writes = disk.total_writes.load(Ordering::SeqCst);
     disk.delete_version(&ctx, StoragePath::new("photos", "undo/obj"), staged_again, undo).await.unwrap();
     assert_eq!(disk.total_writes.load(Ordering::SeqCst), writes - 1, "an undone write gives one write back");
+}
+
+#[tokio::test]
+async fn the_versions_of_an_object_are_removed_one_at_a_time() {
+    let drive = drive("versions", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let first = inline_version("photos", "obj", V1, b"first");
+    let second = inline_version("photos", "obj", V2, b"second");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), first.clone()).await.unwrap();
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), second.clone()).await.unwrap();
+    let at = |version: &str| VersionLoc { path: StoragePath::new("photos", "obj"), version_id: version.to_string(), ..Default::default() };
+    assert_eq!(disk.read_version(&ctx, at(V1), ReadOptions::default()).await.unwrap().size, 5, "the drive holds the first version");
+    assert_eq!(disk.read_version(&ctx, at(V2), ReadOptions::default()).await.unwrap().size, 6, "and the second one");
+
+    // DeleteVersions answers one entry per object it was given: the named version goes, the other stays.
+    let errors = disk.delete_versions(&ctx, "photos".to_string(), vec![FileInfoVersions { name: "obj".to_string(), versions: vec![first.clone()], ..Default::default() }], DeleteOptions::default()).await;
+    assert_eq!(errors.len(), 1, "one answer per object");
+    assert!(errors[0].is_none(), "the named version is removed: {:?}", errors[0]);
+    let error = disk.read_version(&ctx, at(V1), ReadOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileVersionNotFound), "the removed version is not there anymore: {error:#}");
+    assert_eq!(disk.read_version(&ctx, at(V2), ReadOptions::default()).await.unwrap().size, 6, "the version that was not named stays");
+    assert!(drive.directory.join("photos").join("obj").join("xl.meta").exists(), "xl.meta stays while a version is left");
+
+    // A version the metadata does not name is ignored: the call answers no error.
+    let ghost = inline_version("photos", "obj", V3, b"ghost");
+    let errors = disk.delete_versions(&ctx, "photos".to_string(), vec![FileInfoVersions { name: "obj".to_string(), versions: vec![ghost], ..Default::default() }], DeleteOptions::default()).await;
+    assert!(errors[0].is_none(), "a version that is not in the metadata is not an error: {:?}", errors[0]);
+    assert_eq!(disk.read_version(&ctx, at(V2), ReadOptions::default()).await.unwrap().size, 6, "and it removed nothing");
+
+    // The last version takes xl.meta and the directory of the object with it.
+    let errors = disk.delete_versions(&ctx, "photos".to_string(), vec![FileInfoVersions { name: "obj".to_string(), versions: vec![second], ..Default::default() }], DeleteOptions::default()).await;
+    assert!(errors[0].is_none(), "{:?}", errors[0]);
+    assert!(!drive.directory.join("photos").join("obj").exists(), "the object of the last removed version is gone");
+
+    // An object without metadata is answered once per requested object.
+    let errors = disk.delete_versions(&ctx, "photos".to_string(), vec![
+        FileInfoVersions { name: "missing".to_string(), ..Default::default() },
+        FileInfoVersions { name: "also-missing".to_string(), ..Default::default() },
+    ], DeleteOptions::default()).await;
+    assert_eq!(errors.len(), 2, "one answer per object");
+    for error in errors {
+        let error = error.unwrap();
+        assert!(is(&error, StorageError::FileNotFound), "an object that is not on the drive: {error:#}");
+    }
+}
+
+#[tokio::test]
+async fn the_data_directory_of_a_removed_version_leaves_the_object() {
+    let drive = drive("datadir", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    // One version keeps its payload in a data directory of its own, the other is inline.
+    let mut staged = inline_version("photos", "obj", V1, b"");
+    staged.data = None;
+    staged.data_dir = DATA_DIR.to_string();
+    staged.size = 4;
+    staged.parts = vec![ObjectPartInfo { number: 1, size: 4, actual_size: 4, mod_time: staged.mod_time, ..Default::default() }];
+    let kept = inline_version("photos", "obj", V2, b"kept");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), staged.clone()).await.unwrap();
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), kept.clone()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), format!("obj/{DATA_DIR}/part.1"), b"data".to_vec()).await.unwrap();
+    assert!(drive.directory.join("photos").join("obj").join(DATA_DIR).is_dir(), "the payload of the version lives in its data directory");
+
+    let errors = disk.delete_versions(&ctx, "photos".to_string(), vec![FileInfoVersions { name: "obj".to_string(), versions: vec![staged], ..Default::default() }], DeleteOptions::default()).await;
+    assert!(errors[0].is_none(), "{:?}", errors[0]);
+    assert!(!drive.directory.join("photos").join("obj").join(DATA_DIR).exists(), "the data directory of the removed version goes with it");
+    assert!(drive.directory.join("photos").join("obj").join("xl.meta").exists(), "the object stays for the version that is left");
+    assert_eq!(disk.read_version(&ctx, VersionLoc { path: StoragePath::new("photos", "obj"), version_id: V2.to_string(), ..Default::default() }, ReadOptions::default()).await.unwrap().size, 4);
+}
+
+#[tokio::test]
+async fn an_object_of_a_legacy_drive_is_removed_with_its_xl_json() {
+    let drive = drive_with("legacy", FORMAT_LEGACY, false);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "old/xl.json".to_string(), br#"{"version":"1.0.1","format":"xl"}"#.to_vec()).await.unwrap();
+
+    let errors = disk.delete_versions(&ctx, "photos".to_string(), vec![FileInfoVersions { name: "old".to_string(), ..Default::default() }], DeleteOptions::default()).await;
+    assert!(errors[0].is_none(), "the metadata of a legacy object is read from xl.json: {:?}", errors[0]);
+    assert!(!drive.directory.join("photos").join("old").exists(), "the whole directory of a legacy object goes, its xl.json with it");
+
+    // DeleteVersion of a legacy object asks nothing of a transition a legacy object cannot hold, and otherwise removes the file.
+    disk.write_all(&ctx, "photos".to_string(), "old2/xl.json".to_string(), br#"{"version":"1.0.1","format":"xl"}"#.to_vec()).await.unwrap();
+    let mut expiring = inline_version("photos", "old2", V1, b"x");
+    expiring.expire_restored = true;
+    disk.delete_version(&ctx, StoragePath::new("photos", "old2"), expiring, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap();
+    assert!(drive.directory.join("photos").join("old2").join("xl.json").exists(), "a legacy object holds no finished transition, so nothing is removed");
+
+    let gone = inline_version("photos", "old2", V1, b"x");
+    disk.delete_version(&ctx, StoragePath::new("photos", "old2"), gone, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap();
+    assert!(!drive.directory.join("photos").join("old2").exists(), "without the transition the legacy metadata is deleted");
+}
+
+#[tokio::test]
+async fn a_directory_of_the_drive_is_listed_with_the_limit_it_was_given() {
+    let drive = drive("listing", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    for name in ["tree/a", "tree/b", "tree/c"] {
+        disk.write_all(&ctx, "photos".to_string(), name.to_string(), b"x".to_vec()).await.unwrap();
+    }
+    disk.write_all(&ctx, "photos".to_string(), "tree/nested/deep".to_string(), b"x".to_vec()).await.unwrap();
+
+    let mut all = disk.list_dir(&ctx, String::new(), StoragePath::new("photos", "tree"), -1).await.unwrap();
+    all.sort();
+    assert_eq!(all, vec!["a".to_string(), "b".to_string(), "c".to_string(), "nested/".to_string()], "a directory entry is named with a trailing slash");
+
+    let limited = disk.list_dir(&ctx, String::new(), StoragePath::new("photos", "tree"), 2).await.unwrap();
+    assert_eq!(limited.len(), 2, "the count limits the listing");
+
+    // The original volume of the request has to be accessible before anything is read.
+    assert_eq!(disk.list_dir(&ctx, "photos".to_string(), StoragePath::new("photos", "tree"), -1).await.unwrap().len(), 4);
+    let error = disk.list_dir(&ctx, "nowhere".to_string(), StoragePath::new("photos", "tree"), -1).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "the request names an original volume that is not there: {error:#}");
+
+    // A directory that is not there in a volume that is: the read error stands as it is.
+    let error = disk.list_dir(&ctx, String::new(), StoragePath::new("photos", "not-here"), -1).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+    // A directory of a volume that is not there is told by the volume instead.
+    let error = disk.list_dir(&ctx, String::new(), StoragePath::new("nowhere", "tree"), -1).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A canceled context asks the drive for nothing.
+    let canceled = Ctx::background().child();
+    canceled.cancel();
+    let error = disk.list_dir(&canceled, String::new(), StoragePath::new("photos", "tree"), -1).await.unwrap_err();
+    assert!(error.to_string().contains("canceled"), "{error:#}");
+
+    // A volume that is not there cannot be removed, forced or not.
+    let error = disk.delete_vol(&ctx, "nowhere".to_string(), false).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+    let error = disk.delete_vol(&ctx, "nowhere".to_string(), true).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+}
+
+#[tokio::test]
+async fn the_cleaner_of_an_immediate_purge_takes_what_it_is_handed_and_stops_with_the_drive() {
+    let drive = drive("purge", true);
+    let stale = drive.directory.join("purge-me");
+    std::fs::create_dir_all(stale.join("inner")).unwrap();
+    std::fs::write(stale.join("inner/file"), b"x").unwrap();
+
+    let ctx = Ctx::background().child();
+    let storage = drive.storage.clone();
+    let running = ctx.clone();
+    let cleaner = tokio::spawn(async move { storage.cleanup_trash_immediate_callers(&running).await });
+
+    drive.storage.immediate_purge.send(stale.to_str().unwrap().to_string()).await.unwrap();
+    for _ in 0..100 {
+        if !stale.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!stale.exists(), "the cleaner removes the directory it was handed, with everything inside it");
+
+    // The cleaner ends with the context of the drive; a second one finds no queue to take.
+    ctx.cancel();
+    tokio::time::timeout(Duration::from_secs(10), cleaner).await.unwrap().unwrap();
+    let storage = drive.storage.clone();
+    let idle = Ctx::background();
+    tokio::time::timeout(Duration::from_secs(10), storage.cleanup_trash_immediate_callers(&idle)).await.unwrap();
+
+    // A drive opened with the cleaner of the server removes the same way without being asked for it.
+    let started = drive_with("purge-started", FORMAT, true);
+    let stale = started.directory.join("purge-too");
+    std::fs::create_dir_all(&stale).unwrap();
+    started.storage.immediate_purge.send(stale.to_str().unwrap().to_string()).await.unwrap();
+    for _ in 0..100 {
+        if !stale.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!stale.exists(), "the cleaner the drive started itself takes the directory");
 }
