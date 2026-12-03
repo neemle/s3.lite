@@ -288,3 +288,6 @@ impl<'a> TargetReplication<'a> {
         self.result
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -72,3 +72,5 @@ impl<'a> MetadataCopy<'a> {
         Ok(destination)
     }
 }
+#[cfg(test)]
+mod tests;

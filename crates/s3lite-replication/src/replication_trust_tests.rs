@@ -2,6 +2,9 @@
 //! the trust, and which headers a signature has to cover.
 use super::*;
 use ::http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
+use crate::internal::logger::{ReqInfo, request_info, set_req_info};
+use s3lite_iam::new_iam_sys_with;
+use std::sync::Arc;
 
 fn headers_of(entries: &[(&str, &str)]) -> HeaderMap {
     let mut headers = HeaderMap::new();
@@ -126,4 +129,84 @@ fn the_signature_has_to_cover_every_internal_header_the_request_carries() {
 
     let other_scheme = head_of("/bucket/object", &[(AUTHORIZATION, "AWS peer:c2lnbmF0dXJl"), (marker, "true")]);
     assert!(!replication_headers_signed(&other_scheme), "SigV2 cannot confer the trust of a peer");
+}
+
+/// The bucket and the object a replication request of these tests is about.
+const SOURCE: &str = "photos";
+const OBJECT: &str = "year/report.csv";
+
+/// The node of these tests: an IAM system with no accounts loaded, so the only principal the authorization of a
+/// replication action lets through is the owner of the site.
+fn peer_node() -> &'static AppState {
+    let app = Box::leak(Box::new(AppState::new()));
+    let iam = new_iam_sys_with(AuthCtx::of(app));
+    app.iam.iam_sys.svc_set(Some(Arc::new(iam) as Arc<dyn crate::IamHandle>));
+    app
+}
+
+/// The caller of a replication request: the authenticated principal `access_key`, the owner of the site when `owner`.
+fn peer_caller(access_key: &str, owner: bool) -> Ctx {
+    let ctx = set_req_info(&Ctx::background(), ReqInfo::default());
+    let info = request_info(&ctx);
+    info.cred.set(crate::domain::auth::auth::Credentials { access_key: access_key.to_string(), ..Default::default() });
+    info.owner.set(owner);
+    ctx
+}
+
+/// The PUT of the object of these tests: a signature over `host` plus every header named by `signed`, and the
+/// internal headers of `internal` on the request.
+fn peer_request(signed: &[&str], internal: &[(&str, &str)]) -> ReqHead {
+    let mut names = vec!["host".to_string()];
+    names.extend(signed.iter().map(|name| name.to_lowercase()));
+    let grant = authorization(&names.join(";"));
+    let mut entries: Vec<(&str, &str)> = vec![(AUTHORIZATION, grant.as_str())];
+    entries.extend_from_slice(internal);
+    head_of(&format!("/{SOURCE}/{OBJECT}"), &entries)
+}
+
+fn target() -> ObjRef<'static> {
+    ObjRef { bucket: SOURCE, object: OBJECT }
+}
+
+#[tokio::test]
+async fn the_permission_of_a_replication_needs_a_signed_in_principal_and_the_action_of_the_replication() {
+    let app = peer_node();
+    let auth = AuthCtx::of(app);
+    let marker = xhttp::SRV_SOURCE_REPLICATION_REQUEST;
+    let head = peer_request(&[marker], &[(marker, "true")]);
+
+    let anonymous = peer_caller("", true);
+    assert!(!replication_permission_allowed(&auth, &anonymous, &head, target(), policy::REPLICATE_OBJECT_ACTION).await, "an anonymous caller is never a replication peer, even one the site owns");
+
+    let peer = peer_caller("peer", true);
+    let unsigned = peer_request(&[], &[(marker, "true")]);
+    assert!(!replication_permission_allowed(&auth, &peer, &unsigned, target(), policy::REPLICATE_OBJECT_ACTION).await, "a marker added after the signature is no permission");
+
+    assert!(replication_permission_allowed(&auth, &peer, &head, target(), policy::REPLICATE_OBJECT_ACTION).await, "the owner of the site may replicate an object to it");
+    assert!(replication_permission_allowed(&auth, &peer, &head, target(), policy::REPLICATE_DELETE_ACTION).await, "and may replicate a delete of it");
+    assert!(!replication_permission_allowed(&auth, &peer_caller("peer", false), &head, target(), policy::REPLICATE_OBJECT_ACTION).await, "an account the node knows nothing about may not");
+}
+
+#[tokio::test]
+async fn a_request_is_trusted_only_when_its_marker_is_signed_and_its_principal_may_replicate() {
+    let app = peer_node();
+    let auth = AuthCtx::of(app);
+    let (marker, status) = (xhttp::SRV_SOURCE_REPLICATION_REQUEST, xhttp::AMZ_BUCKET_REPLICATION_STATUS);
+    let owner = peer_caller("peer", true);
+    let stranger = peer_caller("peer", false);
+
+    let plain = peer_request(&[], &[]);
+    assert_eq!(evaluate_replication_trust(&auth, &owner, &plain, target(), policy::REPLICATE_OBJECT_ACTION).await, (false, false, ERR_NONE), "a request with no replication control is an ordinary request");
+
+    let signed_marker = peer_request(&[marker], &[(marker, "true")]);
+    assert_eq!(evaluate_replication_trust(&auth, &owner, &signed_marker, target(), policy::REPLICATE_OBJECT_ACTION).await, (true, false, ERR_NONE), "the marker of a permitted principal carries the trust of a replication");
+
+    let replica = peer_request(&[marker, status], &[(marker, "true"), (status, "REPLICA")]);
+    assert_eq!(evaluate_replication_trust(&auth, &owner, &replica, target(), policy::REPLICATE_OBJECT_ACTION).await, (true, true, ERR_NONE), "and the replica status makes it a replica write");
+
+    assert_eq!(evaluate_replication_trust(&auth, &stranger, &replica, target(), policy::REPLICATE_OBJECT_ACTION).await, (false, false, ERR_ACCESS_DENIED), "a request that declares itself a replica without the permission to replicate is refused");
+    assert_eq!(evaluate_replication_trust(&auth, &stranger, &signed_marker, target(), policy::REPLICATE_OBJECT_ACTION).await, (false, false, ERR_NONE), "a marker that is not permitted is simply not trusted");
+
+    let late_marker = peer_request(&[], &[(marker, "true")]);
+    assert_eq!(evaluate_replication_trust(&auth, &owner, &late_marker, target(), policy::REPLICATE_OBJECT_ACTION).await, (false, false, ERR_NONE), "a marker the signature does not cover is not trusted even for the owner of the site");
 }

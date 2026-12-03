@@ -1,4 +1,8 @@
 use super::*;
+use crate::bucket_replication::bucket_config_doubles_tests::{with_bucket_configs, BucketConfigs};
+use crate::bucket_replication::object_doubles_tests::{SourceObjects, with_replication_state};
+use crate::bucket_replication::target_workflow_tests::app_with_events;
+use s3lite_types::reloc::usage::DeletedObject;
 
 fn with(entries: &[(&str, &str)]) -> ObjectInfo {
     ObjectInfo { user_defined: entries.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect(), ..Default::default() }
@@ -92,4 +96,122 @@ async fn a_head_without_a_proxy_target_returns_an_empty_response() {
         assert!(!result.proxy);
         assert!(result.err.is_none());
     }
+}
+
+/// The queued creation of a delete marker at a replica, aimed at the version `version` of the source.
+fn queued_creation(version: &str) -> DeletedObjectReplicationInfo {
+    DeletedObjectReplicationInfo {
+        bucket: "reports".into(),
+        deleted_object: DeletedObject { object_name: "november.csv".into(), delete_marker_version_id: version.into(), ..Default::default() },
+        ..Default::default()
+    }
+}
+
+/// A node whose source holds `info` under the name the queued creation refers to.
+fn creation_node(objects: &Arc<SourceObjects>) -> &'static AppState {
+    let (app, _) = app_with_events();
+    with_bucket_configs(app, BucketConfigs::default());
+    with_replication_state(app);
+    objects.store(ObjectInfo { bucket: "reports".into(), name: "november.csv".into(), ..Default::default() }, b"");
+    app
+}
+
+#[tokio::test]
+async fn a_queued_creation_is_stale_when_the_source_no_longer_holds_the_marker_it_offers() {
+    let objects = Arc::new(SourceObjects::default());
+    objects.missing_versions.lock().unwrap().insert("november.csv".to_string());
+    let app = creation_node(&objects);
+
+    let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
+    assert_eq!(state, CREATION_STALE, "the version is not there at all: the replica must not be given a marker the source dropped");
+}
+
+#[tokio::test]
+async fn a_queued_creation_is_stale_when_the_version_at_the_source_is_no_longer_a_marker() {
+    let objects = Arc::new(SourceObjects::default());
+    let app = creation_node(&objects);
+
+    let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
+    assert_eq!(state, CREATION_STALE, "a plain version is not a marker: creating one at the replica would invent it there");
+}
+
+/// The object the queued marker belonged to is gone from the source altogether, which is a different
+/// answer of the object layer than a single missing version: the creation is stale either way.
+#[tokio::test]
+async fn a_queued_creation_is_stale_when_the_object_of_the_marker_is_gone_from_the_source() {
+    let objects = Arc::new(SourceObjects::default());
+    let app = creation_node(&objects);
+    objects.objects.lock().unwrap().remove("november.csv");
+
+    let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
+    assert_eq!(state, CREATION_STALE, "nothing here holds the object any more, so the replica is not given a marker for it");
+}
+
+#[tokio::test]
+async fn a_marker_the_source_is_already_purging_is_not_created_at_a_replica_again() {
+    let objects = Arc::new(SourceObjects::default());
+    let app = creation_node(&objects);
+    objects.objects.lock().unwrap().get_mut("november.csv").unwrap().delete_marker = true;
+    objects.objects.lock().unwrap().get_mut("november.csv").unwrap().version_purge_status = replication::VERSION_PURGE_PENDING.clone();
+
+    let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
+    assert_eq!(state, CREATION_STALE, "the purge of the marker is already on its way to the replica; a creation after it would undo the purge");
+}
+
+#[tokio::test]
+async fn a_marker_the_source_holds_and_has_not_purged_is_still_current() {
+    let objects = Arc::new(SourceObjects::default());
+    let app = creation_node(&objects);
+    objects.objects.lock().unwrap().get_mut("november.csv").unwrap().delete_marker = true;
+
+    let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
+    assert_eq!(state, CREATION_CURRENT);
+}
+
+#[tokio::test]
+async fn a_version_the_source_refuses_to_read_because_its_versioning_is_suspended_is_no_marker() {
+    let objects = Arc::new(SourceObjects::default());
+    objects.suspended_versions.lock().unwrap().insert("november.csv".to_string());
+    let app = creation_node(&objects);
+
+    let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
+    assert_eq!(state, CREATION_STALE, "a suspended version is not a marker the replica is missing, and a refusal to read it is not a reason to retry forever");
+}
+
+#[tokio::test]
+async fn a_source_that_cannot_answer_is_no_proof_that_the_marker_is_gone() {
+    let objects = Arc::new(SourceObjects::default());
+    objects.unreadable.lock().unwrap().insert("november.csv".to_string());
+    let app = creation_node(&objects);
+
+    let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
+    assert_eq!(state, CREATION_UNVERIFIED, "the caller has to try again instead of dropping a creation that may still be wanted");
+}
+
+/// The replication background of a node that is already going down while it starts: the pool and the
+/// statistics are installed, every routine the startup spawned ends with the context it was given, and
+/// the node does no work on the drives at all.
+#[tokio::test]
+async fn a_node_that_starts_replication_while_it_is_already_going_down_ends_every_routine_it_spawned() {
+    let (app, _notices) = app_with_events();
+    with_bucket_configs(app, BucketConfigs::default());
+    let objects = Arc::new(SourceObjects::default());
+    let ctx = Ctx::background();
+    ctx.cancel();
+
+    init_background_replication(app, ctx, objects.clone() as Arc<dyn ObjectLayer>);
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+
+    assert!(app.repl.scheduling.clone().is_some(), "the startup installs the ILM and heal hooks of the replication");
+    let pool = app.repl.pool_now().expect("the startup installs the pool of the replication workers");
+    assert!(!pool.workers.read().is_empty(), "the pool came up with the workers of the configured priority");
+    assert!(!pool.lrgworkers.read().is_empty(), "and with a worker for the large transfers");
+    assert!(pool.mrf_save.sender.is_closed(), "the routine that saves the failed objects closed its queue when the context ended");
+    assert!(pool.mrf_stop.receiver.lock().await.try_recv().is_ok(), "and told the workers of the failed objects to stop");
+    assert!(
+        objects.reads.lock().unwrap().is_empty() && objects.uploads.lock().unwrap().is_empty() && objects.written.lock().unwrap().is_empty() && objects.deletes.lock().unwrap().is_empty() && objects.walks.lock().unwrap().is_empty(),
+        "a node that is already going down does no replication work on the drives"
+    );
 }

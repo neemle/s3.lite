@@ -75,6 +75,9 @@ pub const RESYNC_WORKER_CNT: usize = 10;
 /// number of parallel resync ops per bucket
 pub const RESYNC_PARALLEL_ROUTINES: usize = 10;
 
+/// The versions one resync worker may have waiting for it before the resync has to wait.
+pub const RESYNC_WORKER_INBOX: usize = 100;
+
 pub const MRF_SAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 pub const MRF_QUEUE_INTERVAL: Duration = Duration::from_secs(5 * 60 + 60);

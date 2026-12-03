@@ -8,6 +8,7 @@
 
 
 use crate::cmd::xl_storage::error_glob::rename_part_error;
+use crate::cmd::xl_storage::error_glob::glob_star;
 use crate::cmd::xl_storage::err_error::delete_file_error;
 use crate::cmd::xl_storage::err_error::write_open_error;
 use crate::cmd::xl_storage::err_error::read_file_open_error;
@@ -577,4 +578,288 @@ fn strict_unit_get_disk_info_rejects_a_nul_path_before_filesystem_access() {
     let error = crate::cmd::xl_storage::err_error::get_disk_info(&host, "invalid\0path").unwrap_err();
     let io_error = s3lite_errkit::find::<_, std::io::Error>(&error).expect("the OS path conversion rejects NUL");
     assert_eq!(io_error.kind(), std::io::ErrorKind::InvalidInput);
+}
+
+/// A directory this test makes for itself, taken away again when the test ends.
+struct UnitDir {
+    path: std::path::PathBuf,
+}
+
+impl UnitDir {
+    fn new(tag: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("s3lite-xl-unit-dir-{}-{}", tag, std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self { path }
+    }
+
+    fn path(&self) -> String {
+        self.path.to_str().unwrap().to_string()
+    }
+
+    fn child(&self, name: &str) -> String {
+        self.path.join(name).to_str().unwrap().to_string()
+    }
+}
+
+impl Drop for UnitDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+#[test]
+fn a_directory_of_the_drive_is_empty_only_when_it_holds_nothing() {
+    let drive = unopened_drive();
+    let empty = UnitDir::new("empty");
+    let full = UnitDir::new("full");
+    std::fs::write(full.child("part.1"), b"x").unwrap();
+    std::fs::create_dir(full.child("prefix")).unwrap();
+    let absent = empty.child("absent");
+    let host = &*drive.host;
+
+    assert!(is_dir_empty(host, &empty.path(), true), "the listing of the directory answers with nothing");
+    assert!(!is_dir_empty(host, &full.path(), true), "the listing of the directory answers with its object");
+    assert!(!is_dir_empty(host, &absent, true), "a directory that is not here is not reported empty");
+
+    assert!(is_dir_empty(host, &empty.path(), false), "a directory with no entry carries only its own two links");
+    assert!(!is_dir_empty(host, &full.path(), false), "an entry inside the directory raises its link count");
+    assert!(!is_dir_empty(host, &absent, false), "a directory that is not here cannot be measured");
+
+    let file = empty.child("a-file");
+    std::fs::write(&file, b"x").unwrap();
+    assert!(!is_dir_empty(host, &file, false), "a file is not a directory, however empty it is");
+}
+
+#[test]
+fn the_metadata_of_a_destination_is_read_as_v2_and_dropped_when_it_cannot_be_read() {
+    let drive = unopened_drive();
+    let ctx = Ctx::background();
+    let settings = drive.host.xl_meta_settings();
+    let (_, meta_buf) = XlMetaV2::encode_file_info(settings, strict_unit_version("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", 1_000)).unwrap();
+
+    let (meta, preserved) = drive.parse_dst_meta(&ctx, &meta_buf, "/drive/bucket/obj/xl.meta");
+    assert!(!preserved, "a v2 meta is not legacy data");
+    assert_eq!(meta.versions.len(), 1, "the version the destination already holds is read back");
+
+    let mut broken = meta_buf[..8].to_vec();
+    broken.extend_from_slice(b"this is not a meta at all");
+    let (meta, preserved) = drive.parse_dst_meta(&ctx, &broken, "/drive/bucket/obj/xl.meta");
+    assert!(!preserved, "a corrupt meta does not become legacy data");
+    assert!(meta.versions.is_empty(), "a v2 meta that cannot be decoded is dropped");
+
+    let (meta, preserved) = drive.parse_dst_meta(&ctx, b"hello", "/drive/bucket/obj/xl.meta");
+    assert!(!preserved, "content of no known format is dropped");
+    assert!(meta.versions.is_empty(), "nothing is carried over from content of no known format");
+}
+
+#[test]
+fn a_legacy_xl_json_at_the_destination_is_kept_as_a_legacy_version() {
+    let drive = unopened_drive();
+    let ctx = Ctx::background();
+    let legacy = s3lite_types::cmd::XlMetaV1Object {
+        version: "1.0.1".to_string(),
+        format: "xl".to_string(),
+        erasure: s3lite_types::cmd::ErasureInfo { data_blocks: 4, parity_blocks: 2, ..Default::default() },
+        data_dir: "an-old-data-dir".to_string(),
+        ..Default::default()
+    };
+    let buf = serde_json::to_vec(&legacy).unwrap();
+
+    let (meta, preserved) = drive.parse_dst_meta(&ctx, &buf, "/drive/bucket/obj/xl.json");
+    assert!(preserved, "the data an xl.json describes has to survive the rename");
+    assert_eq!(meta.versions.len(), 1, "the xl.json becomes one legacy version");
+    let kept = &meta.versions[0];
+    assert_eq!(kept.header.type_, s3lite_types::cmd::LEGACY_TYPE, "the xl.json becomes a legacy version of the object");
+    assert!(!kept.meta.is_empty(), "the content of the xl.json is kept with the version");
+}
+
+#[test]
+fn a_legacy_xl_json_that_is_not_a_usable_object_is_dropped() {
+    let drive = unopened_drive();
+    let ctx = Ctx::background();
+    let unusable = s3lite_types::cmd::XlMetaV1Object {
+        version: "1.0.1".to_string(),
+        format: "xl".to_string(),
+        erasure: s3lite_types::cmd::ErasureInfo { data_blocks: 0, parity_blocks: 0, ..Default::default() },
+        ..Default::default()
+    };
+    let buf = serde_json::to_vec(&unusable).unwrap();
+
+    let (meta, preserved) = drive.parse_dst_meta(&ctx, &buf, "/drive/bucket/obj/xl.json");
+    assert!(preserved, "the destination still says it was a legacy file");
+    assert!(meta.versions.is_empty(), "an xl.json without a usable erasure layout adds no version");
+}
+
+#[test]
+fn the_entries_of_an_object_directory_are_kept_only_when_it_holds_legacy_part_files() {
+    let drive = unopened_drive();
+    let absent = UnitDir::new("parts-absent");
+    let plain = UnitDir::new("parts-plain");
+    let parts = UnitDir::new("parts-here");
+
+    assert_eq!(drive.legacy_part_entries(&absent.child("absent")).unwrap(), Vec::<String>::new(), "a directory that is not here holds no legacy part");
+
+    std::fs::write(plain.child("xl.meta"), b"meta").unwrap();
+    std::fs::create_dir(plain.child("prefix")).unwrap();
+    assert_eq!(drive.legacy_part_entries(&plain.path()).unwrap(), Vec::<String>::new(), "a directory without a part.N file keeps nothing");
+
+    std::fs::write(parts.child("xl.meta"), b"meta").unwrap();
+    std::fs::write(parts.child("part.1"), b"x").unwrap();
+    let mut entries = drive.legacy_part_entries(&parts.path()).unwrap();
+    entries.sort();
+    assert_eq!(entries, vec!["part.1".to_string(), "xl.meta".to_string()], "the whole listing is kept once a part.N file is there");
+
+    let error = drive.legacy_part_entries("/parts\0absent").unwrap_err();
+    assert!(!is(&error, StorageError::FileNotFound), "a read error that is not a missing directory is reported as it is: {error:#}");
+}
+
+#[test]
+fn the_parent_below_which_no_directory_has_to_be_made_is_the_volume_for_a_new_object_and_the_object_directory_for_an_overwrite() {
+    let movement = RenameMove {
+        src: StoragePath::new("bucket", "old/object"),
+        dst: StoragePath::new("bucket", "new/object"),
+    };
+    let mut state = rename_state::RenameState {
+        mv: &movement,
+        src_volume_dir: "/drive/src-vol".to_string(),
+        dst_volume_dir: "/drive/dst-vol".to_string(),
+        src_file_path: "/drive/src-vol/old/object/xl.meta".to_string(),
+        dst_file_path: "/drive/dst-vol/new/object/xl.meta".to_string(),
+        src_data_path: String::new(),
+        dst_data_path: String::new(),
+        dst_object_dir: String::new(),
+        dst_buf: Vec::new(),
+        skip_parent: String::new(),
+        legacy_data_path: String::new(),
+        legacy_entries: Vec::new(),
+        legacy_preserved: false,
+        healing: false,
+        data_not_inline: false,
+        old_data_dir: String::new(),
+    };
+
+    state.set_dst_buf(Vec::new());
+    assert_eq!(state.skip_parent, "/drive/dst-vol", "a new object starts making directories at the volume");
+
+    state.set_dst_buf(b"an existing meta".to_vec());
+    assert_eq!(state.skip_parent, "/drive/dst-vol/new/object", "an overwrite starts below the directory of the object it replaces");
+    assert_eq!(state.dst_buf, b"an existing meta".to_vec(), "the meta of the destination is kept with it");
+}
+#[test]
+fn the_tree_of_a_directory_goes_away_and_a_path_that_leads_nowhere_is_refused() {
+    let drive = unopened_drive();
+    let host = &*drive.host;
+    let root = UnitDir::new("remove-tree");
+    let deep = root.child("a/b/c");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::write(std::path::Path::new(&deep).join("part.1"), b"x").unwrap();
+    let file = root.child("a-file");
+    std::fs::write(&file, b"x").unwrap();
+
+    assert!(remove_directory_tree(host, &deep).is_ok(), "the tree of the directory is taken away");
+    assert!(!std::path::Path::new(&deep).exists(), "nothing of the tree is left behind");
+
+    assert!(remove_directory_tree(host, &root.child("absent")).is_ok(), "a tree that is not there is already gone");
+
+    let error = remove_directory_tree(host, "").unwrap_err();
+    assert!(s3lite_errkit::has(&error, &s3lite_types::domain::types::typed_errors::RequestError::InvalidArgument), "an empty path names no tree: {error:#}");
+
+    let error = remove_directory_tree(host, "..").unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a path that names the drive itself names no tree: {error:#}");
+
+    let error = remove_directory_tree(host, &format!("{}/{}", root.path(), "x".repeat(256))).unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "a name no file system can hold is refused before the drive is asked: {error:#}");
+
+    let error = remove_directory_tree(host, &format!("{}/child", file)).unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a path below a file leads nowhere, and that is said plainly: {error:#}");
+}
+
+#[test]
+fn the_directories_a_write_needs_are_made_before_the_file_is_opened() {
+    let drive = unopened_drive();
+    let host = &*drive.host;
+    let root = UnitDir::new("open-all");
+    std::fs::write(root.child("a-file"), b"x").unwrap();
+
+    let file = format!("{}/a/b/c/object", root.path());
+    let opened = open_file_all(host, &file, libc::O_CREAT | libc::O_WRONLY, false, &root.path()).unwrap();
+    drop(opened);
+    assert!(std::path::Path::new(&file).exists(), "every directory of the path was made on the way to the file");
+
+    let error = open_file_all(host, &format!("{}/child/xl.meta", root.child("a-file")), libc::O_CREAT | libc::O_WRONLY, false, &root.path()).unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "the parent of the file is a file, so no directory can be made for it: {error:#}");
+
+    let error = make_all_directories(host, "", s3lite_sysio::fsmode::FileMode(0o777), &root.path()).unwrap_err();
+    assert!(s3lite_errkit::has(&error, &s3lite_types::domain::types::typed_errors::RequestError::InvalidArgument), "an empty path names no directory: {error:#}");
+
+    let nested = format!("{}/d/e/f", root.path());
+    make_all_directories(host, &nested, s3lite_sysio::fsmode::FileMode(0o777), &root.path()).unwrap();
+    assert!(std::path::Path::new(&nested).is_dir(), "the directories below the base of the drive are made as needed");
+
+    make_all_directories(host, &root.path(), s3lite_sysio::fsmode::FileMode(0o777), &nested).unwrap();
+    assert!(std::path::Path::new(&root.path()).is_dir(), "a base inside the directory asks the drive to make nothing");
+
+    let error = make_all_directories(host, &format!("{}/child", root.child("a-file")), s3lite_sysio::fsmode::FileMode(0o777), &root.path()).unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a directory below a file cannot be made: {error:#}");
+}
+
+#[test]
+fn a_rename_makes_the_directories_of_its_destination_and_names_what_is_gone() {
+    let drive = unopened_drive();
+    let host = &*drive.host;
+    let root = UnitDir::new("rename-all");
+    let source = root.child("source");
+    std::fs::write(&source, b"payload").unwrap();
+
+    let destination = format!("{}/deep/nested/level/object", root.path());
+    rename_all(host, &source, &destination, &root.path()).unwrap();
+    assert!(!std::path::Path::new(&source).exists(), "the source is no longer where it was");
+    assert_eq!(std::fs::read(&destination).unwrap(), b"payload", "the destination holds the payload and its directories came with it");
+
+    let error = rename_all(host, "", &destination, &root.path()).unwrap_err();
+    assert!(s3lite_errkit::has(&error, &s3lite_types::domain::types::typed_errors::RequestError::InvalidArgument), "a rename without a source renames nothing: {error:#}");
+
+    let error = rename_all(host, &root.child("absent"), &format!("{}/other/object", root.path()), &root.path()).unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "a source that is not here is reported as a missing file: {error:#}");
+
+    let file = root.child("a-file");
+    std::fs::write(&file, b"x").unwrap();
+    let error = rename_all(host, &file, &format!("{}/child/object", file), &root.path()).unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a destination below a file leads nowhere: {error:#}");
+}
+
+#[test]
+fn a_globbed_path_without_double_star_lists_the_entries_of_a_directory() {
+    let dir = UnitDir::new("glob-plain");
+    std::fs::create_dir_all(dir.child("obj/nested")).unwrap();
+    std::fs::write(dir.child("obj/xl.meta"), b"x").unwrap();
+    std::fs::write(dir.child("obj/nested/part.1"), b"y").unwrap();
+
+    let entries = glob_star(&format!("{}/obj/*", dir.path())).unwrap();
+    assert_eq!(entries, vec![dir.child("obj/nested"), dir.child("obj/xl.meta")], "the entries of the directory in lexical order, and nothing below them");
+    let deeper = glob_star(&format!("{}/obj/*/*", dir.path())).unwrap();
+    assert_eq!(deeper, vec![dir.child("obj/nested/part.1")], "one more level of the pattern reaches the file inside it");
+
+    let error = glob_star(&format!("{}/obj/[a", dir.path())).unwrap_err();
+    assert!(error.to_string().starts_with("syntax error in pattern"), "{error:#}");
+    assert!(glob_star(&format!("{}/obj/[z-a]", dir.path())).unwrap().is_empty(), "a range no character can match simply answers with nothing");
+}
+
+#[test]
+fn a_globbed_path_with_double_star_brings_in_the_whole_tree_below_a_match() {
+    let dir = UnitDir::new("glob-star");
+    std::fs::create_dir_all(dir.child("obj/nested")).unwrap();
+    std::fs::write(dir.child("obj/xl.meta"), b"x").unwrap();
+    std::fs::write(dir.child("obj/nested/part.1"), b"y").unwrap();
+    std::os::unix::fs::symlink(dir.child("obj"), dir.child("link")).unwrap();
+
+    let tree = glob_star(&format!("{}/obj/**", dir.path())).unwrap();
+    assert_eq!(tree, vec![dir.child("obj"), dir.child("obj/nested"), dir.child("obj/nested/part.1"), dir.child("obj/xl.meta")], "the matched directory itself, then everything below it in lexical order");
+
+    let link = glob_star(&format!("{}/link/**", dir.path())).unwrap();
+    assert_eq!(link, vec![dir.child("link")], "a symbolic link is named but never followed");
+
+    let every = glob_star(&format!("{}/*/**", dir.path())).unwrap();
+    assert_eq!(every, vec![dir.child("link"), dir.child("obj"), dir.child("obj/nested"), dir.child("obj/nested/part.1"), dir.child("obj/xl.meta")], "each entry brings in its own tree, and a link brings in only itself");
 }

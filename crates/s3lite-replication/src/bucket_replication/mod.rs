@@ -5,6 +5,8 @@
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+pub(super) mod object_doubles_tests;
+#[cfg(test)]
 #[path = "pool_resync_tests.rs"]
 mod pool_resync_tests;
 #[cfg(test)]
@@ -12,6 +14,42 @@ mod pool_resync_tests;
 mod pool_mrf_tests;
 #[cfg(test)]
 mod target_workflow_tests;
+#[cfg(test)]
+pub(super) mod bucket_config_doubles_tests;
+#[cfg(test)]
+mod proxy_read_tests;
+#[cfg(test)]
+mod tagging_proxy_tests;
+#[cfg(test)]
+mod pool_worker_tests;
+#[cfg(test)]
+mod pool_mrf_backlog_tests;
+#[cfg(test)]
+mod pool_mrf_drive_tests;
+#[cfg(test)]
+#[path = "resyncer_status_tests.rs"]
+mod resyncer_status_tests;
+#[cfg(test)]
+#[path = "delete_replication_tests.rs"]
+mod delete_replication_tests;
+#[cfg(test)]
+#[path = "pool_port_tests.rs"]
+mod pool_port_tests;
+#[cfg(test)]
+#[path = "heal_replication_tests.rs"]
+mod heal_replication_tests;
+#[cfg(test)]
+#[path = "resync_run_tests.rs"]
+mod resync_run_tests;
+#[cfg(test)]
+#[path = "pool_resync_init_tests.rs"]
+mod pool_resync_init_tests;
+#[cfg(test)]
+#[path = "bucket_diff_tests.rs"]
+mod bucket_diff_tests;
+#[cfg(test)]
+#[path = "resync_worker_tests.rs"]
+mod resync_worker_tests;
 
 mod constants;
 mod replication_replicate;

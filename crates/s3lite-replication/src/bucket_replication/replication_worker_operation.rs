@@ -22,3 +22,5 @@ impl ReplicationWorkerOperation for ReplicateObjectInfo {
         self
     }
 }
+#[cfg(test)]
+mod tests;
