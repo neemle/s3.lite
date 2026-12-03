@@ -3,6 +3,7 @@
 use crate::prelude::*;
 use crate::*;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::locking::NetLocker;
 use s3lite_types::cmd::{EndpointServerPools, Endpoints, PoolEndpoints, new_endpoint};
 use std::sync::atomic::Ordering;
 
@@ -133,13 +134,17 @@ fn lock_sets_as_a_distributed_node(server_pools: &mut [Arc<ErasureSets>], deps: 
     let lock_map = new_ns_lock(true);
     for (pool_index, pool) in server_pools.iter_mut().enumerate() {
         let pool = Arc::get_mut(pool).expect("the pool of a node that was just assembled");
+        let mut lockers_of_pool: SetsDsyncLockers = Vec::new();
         for (set_index, set) in pool.sets.iter_mut().enumerate() {
             let set = Arc::get_mut(set).expect("the set of a pool that was just assembled");
             let name = format!("/data/pool-{pool_index}/set-{set_index}");
-            let locker = Arc::new(LocalLocker::new(deps.host, Box::new(move || name.clone())));
+            let locker: Arc<dyn NetLocker> = Arc::new(LocalLocker::new(deps.host, Box::new(move || name.clone())));
+            let held = locker.clone();
             set.ns_mutex = lock_map.clone();
             set.get_lockers = Arc::new(move || (vec![locker.clone()], "test-node".to_string()));
+            lockers_of_pool.push(vec![held]);
         }
+        pool.erasure_lockers = lockers_of_pool;
     }
 }
 
@@ -279,4 +284,33 @@ pub(crate) fn body_of(bytes: &[u8]) -> PutObjReader {
     )
     .unwrap();
     new_put_obj_reader(Arc::new(reader))
+}
+
+/// The same node whose `WRITABLE_BUCKET` carries an enabled Object Lock, exactly as a bucket made for WORM does
+/// (erasure_server_pools_make_ns.rs:124-126 writes this very document into the bucket metadata). The lock rules of
+/// the node are read from the bucket metadata store (pool_fixture_tests.rs:238-240), so a test that needs a WORM
+/// bucket replaces the record of the bucket it writes into.
+pub(crate) fn object_lock_writable_pools(pool_count: usize, drives_per_pool: usize) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
+    let (pools, drives) = writable_pools(pool_count, drives_per_pool);
+    let stamp = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
+    // The store parses the lock document out of the XML when it reads a record from a drive
+    // (bucket_metadata_parse_targets.rs:58) or when a configuration change is applied (update_and_parse), but `set`
+    // keeps the record exactly as it is handed to it, so the parsed half of a WORM bucket is handed to it here.
+    let document = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
+    let config = crate::internal::bucket::object::lock::parse_object_lock_config(&mut std::io::Cursor::new(document.clone()))
+        .expect("the enabled lock document is the one a WORM bucket carries");
+    let metadata = Arc::new(s3lite_bucket_meta::new_bucket_metadata_sys(pools.deps.app));
+    metadata.set(
+        WRITABLE_BUCKET,
+        BucketMetadata {
+            name: WRITABLE_BUCKET.into(),
+            created: stamp,
+            object_lock_config_xml: document,
+            object_lock_config: Some(Arc::new(config)),
+            object_lock_config_updated_at: stamp,
+            ..Default::default()
+        },
+    );
+    pools.deps.buckets.bucket_metadata_sys.svc_set(Some(metadata));
+    (pools, drives)
 }

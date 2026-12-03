@@ -35,3 +35,6 @@ impl PoolTopology for dyn ObjectLayer + '_ {
         pools_of(self).server_pools.get(pool).map(|sets| sets.erasure_lockers.iter().flat_map(|lockers| lockers.iter().cloned()).collect()).unwrap_or_default()
     }
 }
+
+#[cfg(test)]
+mod pool_admin_reads_topology_tests;

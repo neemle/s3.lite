@@ -70,3 +70,6 @@ const POOL_SPACE_INFO_FIELDS: &[msgp::FieldDecoder<PoolSpaceInfo>] = &[
     msgp::FieldDecoder { name: "Total", bit: 0, decode: PoolSpaceInfo::decode_field_total },
     msgp::FieldDecoder { name: "Used", bit: 0, decode: PoolSpaceInfo::decode_field_used },
 ];
+
+#[cfg(test)]
+mod erasure_server_pool_decom_gen_tests;
