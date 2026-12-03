@@ -10,7 +10,7 @@ use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::cmd::storage_interface::StorageAPI;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StoragePath, VersionLoc};
 use s3lite_types::domain::types::typed_errors::RequestError;
-use s3lite_types::cmd::{new_file_info, DiskInfoOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
+use s3lite_types::cmd::{new_file_info, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
 use s3lite_types::cmd::{CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, DeleteOptions, RenameOptions, UpdateMetadataOpts};
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_time::Timestamp;
@@ -85,6 +85,7 @@ impl XlStorageHost for ApiHost {
 }
 
 struct Drive {
+    host: Arc<ApiHost>,
     directory: std::path::PathBuf,
     storage: Arc<XlStorage>,
     disk: Arc<XlStorageDiskIDCheck>,
@@ -120,8 +121,8 @@ fn drive_with(tag: &str, format: &str, clean_up: bool) -> Drive {
     });
     let mut endpoint = new_endpoint(directory.to_str().unwrap()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
-    let storage = new_xl_storage(endpoint, clean_up, host, SysDirs::new(".minio.sys").unwrap()).unwrap();
-    Drive { directory, storage: storage.clone(), disk: new_xl_storage_disk_id_check(storage, false) }
+    let storage = new_xl_storage(endpoint, clean_up, host.clone(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    Drive { host, directory, storage: storage.clone(), disk: new_xl_storage_disk_id_check(storage, false) }
 }
 
 /// A version of an object stored inline: no data directory, so its whole content lives in `xl.meta`.
@@ -721,4 +722,154 @@ async fn the_cleaner_of_an_immediate_purge_takes_what_it_is_handed_and_stops_wit
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(!stale.exists(), "the cleaner the drive started itself takes the directory");
+}
+
+// --- what the wrapper counts, reports and traces about the calls it lets through ---------------------
+
+#[tokio::test]
+async fn the_calls_of_a_drive_are_counted_timed_and_reported_as_its_metrics() {
+    let drive = drive("metrics", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+
+    disk.begin(&ctx, StorageMetric::ReadAll, &["bucket", "obj"]).unwrap().finish(7, Ok(())).unwrap();
+
+    let metrics = disk.get_metrics();
+    assert_eq!(metrics.api_calls.get("ReadAll").copied(), Some(1), "the call of the drive is counted");
+    assert_eq!(metrics.last_minute.len(), STORAGE_METRIC_NAMES.len(), "every counted call reports a latency");
+    assert_eq!(metrics.last_minute["ReadAll"].n, 1, "the call of the drive is timed once");
+    assert_eq!((metrics.total_errors_availability, metrics.total_errors_timeout), (0, 0), "a call that answered is no error");
+
+    // A faulty answer is counted at once: only the per-call part of the report is cached.
+    let faulty: Error = StorageError::FaultyDisk.into();
+    disk.update_storage_metrics(StorageMetric::ReadAll, &[])(0, Some(&faulty));
+    let cached = disk.get_metrics();
+    assert_eq!(cached.api_calls.get("ReadAll").copied(), Some(1), "the report is refreshed at most every five seconds");
+    assert_eq!(cached.total_errors_availability, 1, "the error counters are read live, never cached");
+
+    let mut info = DiskInfo::default();
+    disk.fill_metrics(&mut info, false);
+    assert!(info.metrics.api_calls.is_empty(), "the per-call metrics are only taken when they are asked for");
+    assert_eq!(info.metrics.total_errors_availability, 1, "the counters of the drive are always set");
+
+    disk.add_writes(2);
+    disk.add_deletes(1);
+    disk.fill_metrics(&mut info, true);
+    assert_eq!(info.metrics.api_calls.get("ReadAll").copied(), Some(1), "the cached report is filled in when it is asked for");
+    assert_eq!((info.metrics.total_writes, info.metrics.total_deletes), (2, 1), "what the drive wrote and deleted is counted");
+}
+
+#[tokio::test]
+async fn the_disk_info_of_a_drive_must_come_from_the_drive_whose_id_is_remembered() {
+    let drive = drive("disk-info", true);
+    let disk = drive.disk.clone();
+    let ctx = Ctx::background();
+
+    // Nothing is remembered yet: whatever the drive reports about itself is accepted.
+    let mut info = DiskInfo::default();
+    disk.disk_info_outcome(&ctx, DiskInfoOptions::default(), &mut info).await.unwrap();
+    assert_eq!(info.id, DISK_ID, "format.json names this drive");
+    assert_eq!(info.mount_path, drive.directory.to_str().unwrap(), "the drive reports the directory it is in");
+    assert!(!info.healing, "a formatted drive heals nothing");
+
+    // A drive that is not the one remembered is refused.
+    disk.set_disk_id("disk-b");
+    let error = disk.disk_info_outcome(&ctx, DiskInfoOptions::default(), &mut info).await.unwrap_err();
+    assert!(is(&error, StorageError::DiskNotFound), "the drive is not the one remembered: {error:#}");
+
+    disk.set_disk_id(DISK_ID);
+    disk.disk_info_outcome(&ctx, DiskInfoOptions::default(), &mut info).await.unwrap();
+    assert_eq!(info.id, DISK_ID, "the remembered ID is the one the drive reports");
+
+    // A call that asks for nothing gets nothing.
+    let mut asked_for_nothing = DiskInfo::default();
+    disk.disk_info_outcome(&ctx, DiskInfoOptions { no_op: true, ..Default::default() }, &mut asked_for_nothing).await.unwrap();
+    assert_eq!(asked_for_nothing.id, "", "no_op does not ask the drive at all");
+
+    // A faulty drive is reported as faulty, without being asked.
+    disk.health.faulty.store(true, Ordering::SeqCst);
+    let error = disk.disk_info_outcome(&ctx, DiskInfoOptions::default(), &mut asked_for_nothing).await.unwrap_err();
+    assert!(is(&error, StorageError::FaultyDisk), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_call_made_inside_a_tracked_call_is_counted_but_not_tracked_again() {
+    let drive = drive("nested-call", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+
+    let outer = disk.begin(&ctx, StorageMetric::Delete, &["bucket"]).unwrap();
+    assert_eq!(disk.waiting_calls(), 1, "the call of the server is tracked");
+    assert!(outer.ctx.value::<Arc<HealthDiskCtxValue>>().is_some(), "the tracked context carries the health of the drive");
+
+    let inner = disk.begin(&outer.ctx, StorageMetric::ReadAll, &["bucket"]).unwrap();
+    assert_eq!(disk.waiting_calls(), 1, "a call made while a tracked call is on the way is not tracked again");
+    assert_eq!(inner.timeout, Duration::from_secs(30), "the deadline of the drive still applies to it");
+    inner.finish(0, Ok(())).unwrap();
+    assert_eq!(disk.waiting_calls(), 1, "ending the inner call takes nothing from the wait");
+
+    outer.finish(0, Ok(())).unwrap();
+    assert_eq!(disk.waiting_calls(), 0, "the tracked call ends the wait");
+    assert_eq!(disk.api_calls[StorageMetric::ReadAll as usize].load(Ordering::SeqCst), 1, "the inner call is counted all the same");
+}
+
+#[tokio::test]
+async fn a_finished_call_of_a_drive_is_published_to_the_storage_trace() {
+    let drive = drive("trace", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(8);
+    let done = tokio_util::sync::CancellationToken::new().drop_guard();
+    drive.host.trace().subscribe(crate::admin_types::TRACE_STORAGE, sender, done.token().clone(), None).unwrap();
+
+    let missing: Error = StorageError::FileNotFound.into();
+    disk.update_storage_metrics(StorageMetric::ReadXL, &["bucket", "obj/one"])(7, Some(&missing));
+    disk.update_storage_metrics(StorageMetric::ReadAll, &[])(3, None);
+
+    let event = receiver.recv().await.unwrap();
+    assert_eq!(event.func_name, "storage.ReadXL", "the trace names the counted call of the drive");
+    assert_eq!(event.path, format!("{} bucket obj/one", drive.directory.to_str().unwrap()), "the drive and the paths of the call travel with it");
+    assert_eq!(event.bytes, 7, "the call moved seven bytes");
+    assert_eq!(event.error, missing.to_string(), "the error of the call is told as it is");
+    assert_eq!(event.custom.get("total-errs-availability").map(String::as_str), Some("0"), "the error counters of the drive go with the event");
+
+    let event = receiver.recv().await.unwrap();
+    assert_eq!(event.func_name, "storage.ReadAll", "a call of another kind is named by its own metric");
+    assert_eq!(event.error, "", "a call that answered carries no error");
+    assert_eq!(event.path, drive.directory.to_str().unwrap(), "a call without paths names only the drive");
+    assert_eq!(event.bytes, 3);
+}
+
+#[tokio::test]
+async fn the_host_of_library_use_answers_with_the_pre_start_defaults() {
+    let drive = drive("host-defaults", true);
+    let host = crate::host::DefaultXlStorageHost::default();
+
+    assert_eq!(host.drive_max_timeout(), Duration::from_secs(30), "the pre-start timeout of a call of a drive");
+    assert_eq!(host.inline_block(), 128 * 1024, "an object up to 128 KiB is stored inline");
+    assert_eq!(host.root_disk_threshold(), 0, "the device check decides what a root disk is");
+    assert!(host.scanner_should_sleep(), "the scanner throttles between folders");
+    assert_eq!(host.local_node_name(), "", "the library host names no node");
+    assert!(!host.is_testing() && !host.is_cicd() && !host.is_erasure_sd(), "the library host is neither a test nor a CI run");
+    assert!(!host.fs_osync() && !host.odirect_enabled(), "no extra durability is asked for by default");
+    assert!(host.get_byte_buffer(16).is_empty(), "a buffer is handed out empty");
+    assert_eq!(host.trace().subscribers(), 0, "nobody listens to the trace of a library host");
+    assert!(host.os_metrics().report().life_time_ops.is_none(), "no OS call of this host is counted yet");
+
+    let (updates, mut received) = tokio::sync::mpsc::channel(1);
+    let request = crate::host::NsScanRequest {
+        cache: s3lite_types::reloc::usage_cache::DataUsageCache::default(),
+        updates: Some(updates),
+        scan_mode: crate::admin_types::HEAL_NORMAL_SCAN,
+        we_sleep: Arc::new(|| true),
+    };
+    let error = host.ns_scanner(&drive.storage, &Ctx::background(), request).await.unwrap_err();
+    assert_eq!(error.to_string(), "data scanner is not installed", "without the server a scan is refused");
+    assert!(received.recv().await.is_none(), "the entries channel of a refused scan is closed");
+
+    let error = host.walk_dir(&drive.storage, &Ctx::background(), WalkDirOptions::default(), Box::new(tokio::io::sink())).await.unwrap_err();
+    assert_eq!(error.to_string(), "directory walker is not installed", "without the server a listing is refused");
 }
