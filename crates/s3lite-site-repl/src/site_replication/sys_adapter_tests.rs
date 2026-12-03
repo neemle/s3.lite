@@ -4,11 +4,13 @@
 use super::*;
 use crate::admin_types;
 use crate::{
-    ERR_SR_NOT_ENABLED, MakeBucketOptions, ObjectLayer, SiteIamRevisionMetrics, SitePeerCredentialHandlers,
-    SitePeerIamHandlers, SitePeerReplicationOperations, SitePeerRpcOperations, SiteReplicationAdministration,
-    SiteReplicationDiagnostics, SiteReplicationHooks, SiteReplicationStartup, SiteReplicationState,
-    SiteReplicationWiring, SiteResyncControl,
+    ERR_SR_NOT_ENABLED, HealSchedule, MakeBucketOptions, ObjectLayer, SiteIamRevisionMetrics,
+    SitePeerCredentialHandlers, SitePeerIamHandlers, SitePeerReplicationOperations, SitePeerRpcOperations,
+    SiteReplicationAdministration, SiteReplicationDiagnostics, SiteReplicationHealing, SiteReplicationHooks,
+    SiteReplicationStartup, SiteReplicationState, SiteReplicationWiring, SiteResyncControl,
 };
+use s3lite_ctx::Ctx;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -104,4 +106,43 @@ async fn a_replicated_item_that_names_nothing_is_refused() {
     assert!(rpc.peer_edit_req(admin_types::PeerInfo::default()).await.is_err(), "the peers are rewritten to the drive, which a joined nothing site does not have");
     assert!(rpc.internal_remove_req(repl, &objects, admin_types::SRRemoveReq::default()).await.is_err());
     assert!(rpc.site_replication_meta_info(repl, &objects, admin_types::SRStatusOptions::default()).await.is_ok(), "a site that joined nothing describes nothing rather than failing");
+}
+
+fn ended_ctx() -> Ctx {
+    let token = tokio_util::sync::CancellationToken::new();
+    token.cancel();
+    Ctx::from(token)
+}
+
+#[tokio::test]
+async fn the_healing_adapters_of_a_site_that_joined_nothing_end_without_reaching_a_peer() {
+    let system = wired();
+    let healing: &dyn SiteReplicationHealing = &*system;
+    let ctx = ended_ctx();
+
+    assert!(healing.heal_iam_deletions(&ctx).await.is_ok(), "with no peers there is no revision left to replay");
+    let metrics = SiteIamRevisionMetrics::iam_revision_metrics(&*system);
+    assert_ne!(metrics.heal_last_success.load(std::sync::atomic::Ordering::SeqCst), 0, "a heal that found nothing to replay is still a heal that succeeded");
+    assert_eq!(metrics.heal_failures.load(std::sync::atomic::Ordering::SeqCst), 0, "and it is not counted as a failure");
+
+    healing.heal_with_leadership(system.deps().repl, &ctx, Arc::new(super::state_workflow_tests::ConfigObjects::new()), HealSchedule::default()).await;
+    assert!(!system.is_enabled(), "healing a site that joined nothing leaves it joined to nothing");
+}
+
+#[tokio::test]
+async fn a_site_with_no_state_on_disk_initializes_as_a_site_that_joined_nothing() {
+    let system = wired();
+    let objects: Arc<dyn ObjectLayer> = Arc::new(super::state_workflow_tests::ConfigObjects::new());
+    assert!(SiteReplicationStartup::initialize(system.clone(), &ended_ctx(), objects).await.is_ok(), "no state file is a site that never joined, not a failure");
+    assert!(!system.is_enabled());
+}
+
+#[tokio::test]
+async fn a_join_request_that_does_not_name_this_site_is_refused_as_naming_nothing() {
+    let system = wired();
+    let rpc: &dyn SitePeerRpcOperations = &*system;
+    let dublin = admin_types::PeerInfo { deployment_id: "west".into(), name: "Dublin".into(), ..Default::default() };
+    let arg = admin_types::SRPeerJoinReq { peers: HashMap::from([("west".to_string(), dublin)]), ..Default::default() };
+    let error = rpc.peer_join_req(system.deps().repl, arg).await.unwrap_err();
+    assert_eq!(error.to_string(), "none of the given sites correspond to the current one", "a join request that carries no peer with our deployment id is not meant for us");
 }

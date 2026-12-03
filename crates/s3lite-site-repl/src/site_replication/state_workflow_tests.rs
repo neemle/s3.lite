@@ -9,7 +9,7 @@ use std::{
 };
 
 mod config_objects;
-pub(super) use config_objects::ConfigObjects;
+pub(crate) use config_objects::ConfigObjects;
 
 fn configured_site() -> (SiteReplicationSys, Arc<ConfigObjects>) {
     let app = Box::leak(Box::new(AppState::new()));
@@ -150,4 +150,33 @@ async fn newer_expiry_state_updates_the_flag_and_preserves_the_configured_endpoi
     let bytes = objects.files.lock().unwrap()[&get_sr_state_file_path()].clone();
     let saved: SrStateData = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(saved.sr_state.peers, state.peers);
+}
+
+#[tokio::test]
+async fn a_resync_is_refused_when_it_names_the_site_itself_or_a_peer_that_never_joined() {
+    let (site, _objects) = configured_site();
+    site.save_to_disk(peer_state()).await.unwrap();
+    let (state, enabled) = site.state_snapshot();
+    assert!(enabled);
+
+    let ourselves = admin_types::PeerInfo { deployment_id: "local".into(), ..Default::default() };
+    let error = site.check_resync_peer(&state, &ourselves).unwrap_err();
+    assert_eq!(error.to_string(), "invalid peer specified - cannot resync to self", "a site is never the target of its own resync");
+
+    let stranger = admin_types::PeerInfo { deployment_id: "nowhere".into(), ..Default::default() };
+    let error = site.check_resync_peer(&state, &stranger).unwrap_err();
+    assert_eq!(error.to_string(), "peer not found", "a resync cannot name a site that is not part of the setup");
+
+    let dublin = admin_types::PeerInfo { deployment_id: "west".into(), ..Default::default() };
+    assert!(site.check_resync_peer(&state, &dublin).is_ok(), "a peer of the setup is a resync target");
+}
+
+#[tokio::test]
+async fn an_unlink_asked_by_a_site_that_is_no_part_of_the_setup_is_refused() {
+    let (site, objects) = configured_site();
+    site.save_to_disk(peer_state()).await.unwrap();
+    let layer: Arc<dyn ObjectLayer> = objects;
+    let request = admin_types::SRRemoveReq { requesting_dep_id: "nowhere".into(), ..Default::default() };
+    let error = site.internal_remove_req(site.deps().repl, &layer, request).await.unwrap_err();
+    assert_eq!(error.to_string(), "requesting site not found in site replication config", "only a site that is still part of the setup may ask to leave it");
 }

@@ -646,3 +646,25 @@ async fn the_iam_heal_loop_records_a_successful_noop_while_site_replication_is_d
     assert_eq!(system.iam_revision_metrics.heal_failures.load(Ordering::SeqCst), 0);
     assert!(system.iam_revision_progress.lock().is_empty());
 }
+
+#[test]
+fn the_wrapper_of_a_replicated_item_reads_through_to_the_document_it_carries() {
+    let user = SrUserInfo {
+        user_info: admin_types::UserInfo { policy_name: "read-only".into(), ..Default::default() },
+        deployment_id: "west".into(),
+    };
+    assert_eq!(user.policy_name, "read-only", "the wrapper derefs to the user document it came with");
+    assert_eq!(user.deployment_id, "west", "the site the document arrived from stays on the wrapper");
+
+    let group = SrGroupDesc {
+        group_desc: admin_types::GroupDesc { name: "team".into(), ..Default::default() },
+        deployment_id: "west".into(),
+    };
+    assert_eq!(group.name, "team", "the same holds for a group description");
+
+    let policy = SrPolicy { sriam_policy: admin_types::SRIAMPolicy { policy: b"<Policy/>".to_vec(), updated_at: at(20) }, deployment_id: "west".into() };
+    let mut stats = SrPolicyStatsSummary { policy, ..Default::default() };
+    assert_eq!(stats.policy.updated_at, at(20), "the document of a summarized policy is reached through its own wrapper");
+    stats.policy_mismatch = true;
+    assert!(stats.sr_policy_stats_summary.policy_mismatch, "writing a summary field goes through the mutable deref to the summary itself");
+}
