@@ -320,3 +320,28 @@ fn a_part_size_list_with_no_entries_revises_as_the_version_that_has_none() {
     let one_size = version_revision(&stored(object(Some(vec![4]))), XL_META_VERSION);
     assert!(one_size.digest != no_list.digest, "a version that did record a part size is another revision");
 }
+
+#[test]
+fn the_revision_of_a_delete_marker_follows_the_marker_it_carries() {
+    let marker = |change: &dyn Fn(&mut XlMetaV2DeleteMarker)| {
+        let mut content = XlMetaV2DeleteMarker::default();
+        change(&mut content);
+        let version = XlMetaV2Version {
+            type_: DELETE_TYPE,
+            delete_marker: Some(Box::new(content)),
+            ..Default::default()
+        };
+        XlMetaV2ShallowVersion {
+            header: XlMetaV2VersionHeader {
+                type_: DELETE_TYPE,
+                mod_time: 1_700_000_000,
+                ..Default::default()
+            },
+            meta: version.marshal_msg(Vec::new()).unwrap(),
+        }
+    };
+    let written = version_revision(&marker(&|_| {}), XL_META_VERSION);
+    assert!(written == version_revision(&marker(&|_| {}), XL_META_VERSION), "the same marker revises the same way");
+    assert_ne!(written.digest, version_revision(&marker(&|content| content.mod_time = 1_800_000_000), XL_META_VERSION).digest, "the time the marker was written is part of the revision");
+    assert_ne!(written.digest, version_revision(&marker(&|content| content.version_id = [7; 16]), XL_META_VERSION).digest, "and so is the version id of the marker itself");
+}

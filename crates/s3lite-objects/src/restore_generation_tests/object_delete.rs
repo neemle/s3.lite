@@ -618,3 +618,20 @@ async fn a_delete_that_keeps_the_audit_log_quiet_still_removes_the_object() {
         .unwrap_err();
     assert!(is_err_object_not_found(&error), "{error:#}");
 }
+
+#[tokio::test]
+async fn a_delete_that_no_drive_will_record_reports_the_failure_and_keeps_the_object() {
+    let mut info = object_info();
+    info.version_id.clear();
+    let drives: Vec<_> = (0..4).map(|index| drive_with(info.clone(), index)).collect();
+    let set = erasure_set(drives.iter().map(|drive| Some(drive.clone() as Arc<dyn StorageAPI>)).collect());
+    for drive in &drives {
+        drive.refuse_writes(StorageError::FaultyDisk);
+    }
+
+    let error = set.delete_object("reports", "report.csv", ObjectOptions::default()).await.unwrap_err();
+    assert!(!is_err_object_not_found(&error), "the drives refused the removal, they did not report an absent object: {error:#}");
+
+    let stored = set.get_object_info("reports", "report.csv", ObjectOptions::default()).await.unwrap();
+    assert_eq!(stored.mod_time, info.mod_time, "the refused delete leaves the stored copy alone");
+}
