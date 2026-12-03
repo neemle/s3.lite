@@ -659,3 +659,60 @@ async fn a_heal_refuses_an_object_whose_metadata_lost_the_block_size_quorum() {
     assert!(is_err_read_quorum(&error), "{error}");
     assert_eq!(result.bucket, "reports");
 }
+
+/// An upload too large to be kept inline, so a heal writes real shard files.
+async fn upload_shards(set: &ErasureObjects) -> ObjectInfo {
+    use crate::internal::hash;
+    use s3lite_types::reloc::readers::new_put_obj_reader;
+    use std::io::Cursor;
+
+    let body = vec![7u8; 64 * 1024];
+    let promised = body.len() as i64;
+    let reader = hash::new_reader(
+        &Ctx::background(),
+        Box::new(hash::PlainReader(Box::new(Cursor::new(body)))),
+        hash::Options {
+            size: promised,
+            actual_size: promised,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    set.put_object(
+        "reports",
+        "report.csv",
+        &mut new_put_obj_reader(Arc::new(reader)),
+        ObjectOptions {
+            versioned: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_heal_that_no_target_drive_will_write_gives_up_instead_of_reporting_the_part_healed() {
+    let (set, drives) = set_with_endpoints();
+    let uploaded = upload_shards(&set).await;
+    drives[1].lose_object("reports", "report.csv");
+    drives[1].fail_next_shard_write();
+    let object = ObjectRef::new("reports", "report.csv");
+
+    let (_, error) = set
+        .heal_object(&Ctx::background(), object, &uploaded.version_id, HealOpts::default())
+        .await;
+    let error = error.expect("a heal whose only target drive refuses every write cannot claim success");
+    assert!(
+        error.to_string().contains("all drives had write errors"),
+        "the heal gives up on the part: {error}"
+    );
+    assert!(
+        shard(&drives[1], &uploaded.version_id).await.is_err(),
+        "the refused drive keeps no copy of the version"
+    );
+    assert!(
+        shard(&drives[0], &uploaded.version_id).await.is_ok(),
+        "the healthy copies are left alone"
+    );
+}

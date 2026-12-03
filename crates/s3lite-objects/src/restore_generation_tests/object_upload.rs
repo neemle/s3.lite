@@ -172,6 +172,54 @@ async fn a_metacache_object_follows_the_parity_of_the_configured_storage_class()
     assert_eq!(stored.erasure.parity_blocks, 1, "the storage class of the configuration decides");
 }
 
+#[tokio::test]
+async fn a_metacache_block_keeps_the_index_its_writer_supplied() {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set(drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect());
+    let index: Arc<dyn Fn() -> Vec<u8> + Send + Sync> = Arc::new(|| b"the-index-of-the-sealed-part".to_vec());
+
+    set.put_metacache_object("blocks/0", &mut hello_body(), ObjectOptions { index_cb: Some(index), ..Default::default() })
+        .await
+        .unwrap();
+
+    let stored = drives[0]
+        .read_version(
+            &Ctx::background(),
+            VersionLoc {
+                path: StoragePath::new(set.sys().meta(), "blocks/0"),
+                ..Default::default()
+            },
+            ReadOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stored.parts[0].index, b"the-index-of-the-sealed-part", "the block carries the index the writer of the object handed the put");
+}
+
+#[tokio::test]
+async fn a_metacache_block_of_a_class_whose_parity_leaves_no_data_drive_is_refused() {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set_with_storage_class(drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect(), 4);
+
+    let Err(error) = set
+        .put_metacache_object("blocks/0", &mut hello_body(), ObjectOptions::default())
+        .await
+    else {
+        panic!("a layout with no data drive cannot be coded and must not be written");
+    };
+    assert!(s3lite_errkit::has(&error, &s3lite_erasure::cmd::ShardError::InvShardNum), "the split of the storage class leaves nothing to code: {error:#}");
+
+    let error = drives[0]
+        .read_xl(&Ctx::background(), set.sys().meta().to_string(), "blocks/0".to_string(), false)
+        .await
+        .unwrap_err();
+    assert!(s3lite_errkit::has(&error, &StorageError::FileNotFound), "the block was refused before the drives: {error:#}");
+}
+
 fn block_body(data: Vec<u8>, promised: i64) -> PutObjReader {
     let reader = hash::new_reader(
         &Ctx::background(),

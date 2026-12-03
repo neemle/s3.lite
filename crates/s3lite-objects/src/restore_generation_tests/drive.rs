@@ -556,8 +556,21 @@ impl StorageAPI for MetadataDrive {
     async fn rename_part(&self, _: &Ctx, _: RenameMove, _: Vec<u8>, _: String) -> Result<()> {
         panic!("unexpected part rename")
     }
-    async fn check_parts(&self, _: &Ctx, _: String, _: String, _: FileInfo) -> Result<Box<CheckPartsResp>> {
-        panic!("unexpected part check")
+    async fn check_parts(&self, _: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+        let files = self.files.lock().unwrap();
+        let results = file_info
+            .parts
+            .iter()
+            .map(|part| {
+                let key = (volume.clone(), format!("{}/{}/part.{}", path, file_info.data_dir, part.number));
+                match files.get(&key) {
+                    Some(bytes) if bytes.is_empty() => CHECK_PART_FILE_CORRUPT,
+                    Some(_) => CHECK_PART_SUCCESS,
+                    None => CHECK_PART_FILE_NOT_FOUND,
+                }
+            })
+            .collect();
+        Ok(Box::new(CheckPartsResp { results }))
     }
     async fn delete(&self, _: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
         if !options.recursive {
