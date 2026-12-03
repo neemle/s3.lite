@@ -140,7 +140,7 @@ pub fn is_suspended(&self, index: usize) -> bool {
         self.pools[index].decommission.is_some()
     }
 
-pub fn validate(&self, pools: &[Arc<ErasureSets>]) -> Result<bool> {
+pub fn validate(&self, pools: &[Arc<ErasureSets>]) -> bool {
         let remembered_pools: HashMap<&str, RememberedPool> = self.pools.iter().enumerate().map(|(position, pool)| {
             let completed = pool.decommission.as_ref().is_some_and(|decommission| decommission.complete);
             (pool.cmd_line.as_str(), RememberedPool { position, completed })
@@ -170,7 +170,7 @@ pub fn validate(&self, pools: &[Arc<ErasureSets>]) -> Result<bool> {
             update = specified_pools.len() != remembered_pools.len();
         }
 
-        Ok(update)
+        update
     }
 
 pub async fn load(&mut self, ctx: &Ctx, pool: &Arc<ErasureSets>, _pools: &[Arc<ErasureSets>]) -> Result<()> {

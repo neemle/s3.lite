@@ -124,13 +124,25 @@ pub(crate) fn configured_writable_pools(
     drives_per_pool: usize,
     configure: impl Fn(usize, usize, &mut TestDrive),
 ) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
+    let (pools, drives, _) = writable_node(pool_count, drives_per_pool, &configure, false);
+    (pools, drives)
+}
+
+/// The same node together with the administration it was given, so a test can answer the calls the pool layer
+/// makes to it and watch the ones it made.
+pub(crate) fn configured_writable_pools_with_engine(
+    pool_count: usize,
+    drives_per_pool: usize,
+    configure: impl Fn(usize, usize, &mut TestDrive),
+) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>, Arc<TestEngine>) {
     writable_node(pool_count, drives_per_pool, &configure, false)
 }
 
 /// The node of `configured_writable_pools` whose pools also carry the erasure format of a formatted node: the one
 /// set of a pool names the id of each of its drives, in the order of the disks.
 pub(crate) fn formatted_writable_pools(pool_count: usize, drives_per_pool: usize) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
-    writable_node(pool_count, drives_per_pool, &|_, _, _| {}, true)
+    let (pools, drives, _) = writable_node(pool_count, drives_per_pool, &|_, _, _| {}, true);
+    (pools, drives)
 }
 
 fn writable_node(
@@ -138,7 +150,7 @@ fn writable_node(
     drives_per_pool: usize,
     configure: &impl Fn(usize, usize, &mut TestDrive),
     formatted: bool,
-) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
+) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>, Arc<TestEngine>) {
     let deps = ObjectLayerDeps::standalone();
     let created = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
     let volumes = vec![VolInfo { name: WRITABLE_BUCKET.into(), created, ..Default::default() }];
@@ -186,9 +198,9 @@ fn writable_node(
         Vec::new()
     };
     let pools = pools_with_drives_formatted(deps, groups, formats);
-    TestEngine::install(&pools);
+    let engine = TestEngine::install(&pools);
     pools.deps.app.infra.objects.svc_set(Some(pools.clone()));
-    (pools, handles)
+    (pools, handles, engine)
 }
 
 /// The same node with every drive healthy.
