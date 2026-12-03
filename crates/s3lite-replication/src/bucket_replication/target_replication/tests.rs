@@ -215,3 +215,18 @@ async fn a_node_that_starts_replication_while_it_is_already_going_down_ends_ever
         "a node that is already going down does no replication work on the drives"
     );
 }
+
+/// The statistics routine of the replication must end with the context it was started with: a node
+/// that stops its replication stops tracking the moving averages of its transfers.
+#[tokio::test]
+async fn the_statistics_routine_of_the_replication_ends_with_the_context_it_was_started_with() {
+    let (app, _notices) = app_with_events();
+    let objects = Arc::new(SourceObjects::default());
+    let ctx = Ctx::background();
+    let stats = new_replication_stats(app, &ctx, objects as Arc<dyn ObjectLayer>);
+    ctx.cancel();
+
+    tokio::time::timeout(std::time::Duration::from_secs(5), track_replication_stats(stats, ctx))
+        .await
+        .expect("the routine ends when its context ends; the moving averages of a node that stopped are not tracked forever");
+}

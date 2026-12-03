@@ -177,6 +177,15 @@ fn spawn_pool_routines(pool: &Arc<ReplicationPool>, ctx: &Ctx, object_layer: Arc
     spawn_supervised("replication persistMRF", ctx.to_token(), move || routine_pool.clone().persist_mrf());
 }
 
+/// The statistics routine of a node: it keeps the moving averages of the transfers up to date until
+/// the context it was started with ends, like the routines of the pool next to it.
+async fn track_replication_stats(stats: Arc<ReplicationStats>, ctx: Ctx) {
+    tokio::select! {
+        _ = stats.track_ewma() => {}
+        _ = ctx.cancelled() => {}
+    }
+}
+
 pub fn queue_replicate_deletes_wrapper(replication: &ReplState, mut doi: DeletedObjectReplicationInfo, existing_object_resync: ResyncDecision) {
     let Some(targets) = &existing_object_resync.targets else {
         return;
@@ -198,10 +207,7 @@ pub fn init_background_replication(app: &'static AppState, ctx: Ctx, object_api:
     let pool: Arc<dyn ReplicationPoolHandle> = new_replication_pool(ctx.clone(), object_api, app.host_ports().api.snapshot().get_replication_opts(), stats.clone(), app);
     replication.replication_pool.set(Some(pool));
     replication.replication_stats.svc_set(Some(stats.clone() as Arc<dyn ReplicationStatsHandle>));
-    spawn_supervised("replication stats EWMA", ctx.to_token(), move || {
-        let stats = stats.clone();
-        async move { stats.track_ewma().await }
-    });
+    spawn_supervised("replication stats EWMA", ctx.to_token(), move || track_replication_stats(stats.clone(), ctx.clone()));
 }
 
 /// get Reader from replication target if active-active replication is in place and
