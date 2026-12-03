@@ -17,6 +17,7 @@ macro_rules! method_value {
 #[cfg(test)]
 mod small_pure_tests;
 #[cfg(test)] pub(crate) mod pool_fixture_tests;
+#[cfg(test)] pub(crate) mod tier_fixture_tests;
 #[cfg(test)]
 pub(crate) mod pool_drive_tests;
 #[cfg(test)]
@@ -34,11 +35,21 @@ mod multipart_paths_tests;
 #[cfg(test)]
 mod listing_paths_tests;
 #[cfg(test)]
+mod walk_listing_tests;
+#[cfg(test)]
 pub(crate) mod pool_engine_tests;
 #[cfg(test)]
 mod bulk_delete_tests;
 #[cfg(test)]
 mod reconciled_delete_tests;
+#[cfg(test)]
+mod make_ns_tests;
+#[cfg(test)]
+mod copy_list_tests;
+#[cfg(test)]
+mod pools_delete_tests;
+#[cfg(test)]
+mod heal_listing_tests;
 mod erasure_server_pools;
 mod erasure_server_pools_get_pool;
 mod erasure_server_pools_pool_info;
@@ -90,3 +101,5 @@ pub use s3lite_types::reloc::erasure::HealthOptions;
 pub use s3lite_types::reloc::erasure::HealthResult;
 pub use s3lite_types::reloc::erasure::HealthResultESHealth;
 
+#[cfg(test)]
+mod put_transition_tests;

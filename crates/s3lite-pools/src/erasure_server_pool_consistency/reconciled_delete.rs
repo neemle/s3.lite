@@ -64,7 +64,7 @@ async fn delete_from_primary(&self) -> Result<ObjectInfo> {
     async fn retire_other_copies(&self) -> Result<()> {
         for (position, candidate) in self.copies.iter().enumerate().skip(1) {
             let mut delete_options = self.options.clone();
-            delete_options.skip_free_version = self.options.skip_free_version || shares_tier_object(&candidate.obj_info, &self.copies[..1]) || shares_tier_object(&candidate.obj_info, &self.copies[position + 1..]);
+            delete_options.skip_free_version = shares_tier_object(&candidate.obj_info, &self.copies[..1]) || shares_tier_object(&candidate.obj_info, &self.copies[position + 1..]);
             let result = self.pools.server_pools[candidate.index].delete_object(self.ctx, self.object.bucket, self.object.object, delete_options).await;
             if let Err(err) = result
                 && !is_err_object_not_found(&err) && !is_err_version_not_found(&err)

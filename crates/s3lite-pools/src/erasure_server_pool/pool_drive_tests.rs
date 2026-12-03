@@ -10,6 +10,7 @@ use s3lite_ports::{
 use s3lite_time::Timestamp;
 use s3lite_types::{
     cmd::{
+        CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN,
         CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, Endpoint, FileInfo, FileInfoOpts, FileInfoVersions,
         ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, StorageError, UpdateMetadataOpts,
         VolInfo, get_file_info, new_endpoint,
@@ -35,6 +36,9 @@ pub(crate) struct TestDrive {
     disk_id: Mutex<String>,
     pub(crate) failure: Option<StorageError>,
     lost_by_the_node: AtomicBool,
+    /// The capacity this drive reports, so that a test can give the pools of a node different amounts of free space.
+    pub(crate) total_space: u64,
+    pub(crate) free_space: u64,
     pub(crate) disk_probe_wait: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
     pub(crate) tracker: Option<HealingTracker>,
     volumes: Mutex<Vec<VolInfo>>,
@@ -42,6 +46,7 @@ pub(crate) struct TestDrive {
     pub(crate) volume_listing_failure: Option<StorageError>,
     pub(crate) file_write_failure: Option<StorageError>,
     pub(crate) object_write_failure: Option<(String, StorageError)>,
+    pub(crate) part_write_failure: Option<StorageError>,
     pub(crate) cancel_after_rename: Option<(String, Ctx)>,
     pub(crate) version_read_failure: Option<(String, StorageError)>,
     pub(crate) initial_version_read: Mutex<Option<FileInfo>>,
@@ -56,6 +61,7 @@ pub(crate) struct TestDrive {
     pub(crate) listing_wait: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
     pub(crate) initial_walk_entries: Mutex<Option<Vec<crate::MetaCacheEntry>>>,
     pub(crate) deleted_versions: Mutex<Vec<String>>,
+    pub(crate) abandoned_cleanups: Mutex<Vec<(String, String)>>,
 }
 
 impl TestDrive {
@@ -70,6 +76,8 @@ impl TestDrive {
             disk_id: Mutex::new(crate::must_get_uuid()),
             failure: None,
             lost_by_the_node: AtomicBool::new(false),
+            total_space: DISK_TOTAL,
+            free_space: DISK_TOTAL - DISK_USED,
             disk_probe_wait: None,
             tracker: None,
             volumes: Mutex::new(Vec::new()),
@@ -77,6 +85,7 @@ impl TestDrive {
             volume_listing_failure: None,
             file_write_failure: None,
             object_write_failure: None,
+            part_write_failure: None,
             cancel_after_rename: None,
             version_read_failure: None,
             initial_version_read: Mutex::new(None),
@@ -91,6 +100,7 @@ impl TestDrive {
             listing_wait: None,
             initial_walk_entries: Mutex::new(None),
             deleted_versions: Mutex::new(Vec::new()),
+            abandoned_cleanups: Mutex::new(Vec::new()),
         }
     }
 
@@ -122,6 +132,35 @@ impl TestDrive {
         versions.push(file_info);
     }
 
+    /// The xl.meta a drive is left with when a write replaced a tiered version of the name: the entry of the new
+    /// version, and the free-version record of the remote copy the replaced version pointed at. The record is
+    /// written by XlMetaV2::add_free_version, the very rule a real drive applies to a rename that replaces the
+    /// null version of a bucket (s3lite-xl-storage/src/cmd/xl_storage/error_glob.rs:31), so the bytes on the drive
+    /// are the bytes a real drive holds after such a write.
+    pub(crate) fn record_freed_tier_version(&self, bucket: &str, object: &str) -> Result<()> {
+        let held = {
+            let records = self.versions.lock();
+            records.get(&(bucket.to_string(), object.to_string())).cloned().unwrap_or_default()
+        };
+        let replaced = held.first().cloned().ok_or(StorageError::FileNotFound)?;
+        let mut metadata = crate::XlMetaV2::default();
+        for version in held {
+            metadata.add_version(version)?;
+        }
+        let mut freed = replaced.clone();
+        freed.set_tier_free_version_id(&crate::must_get_uuid());
+        metadata.add_free_version(freed)?;
+        // The write that replaced the tiered version carries no transition fields of its own.
+        let mut replacing = replaced;
+        replacing.transition_status.clear();
+        replacing.transition_tier.clear();
+        replacing.transitioned_obj_name.clear();
+        replacing.transition_version_id.clear();
+        metadata.add_version(replacing)?;
+        self.files.lock().insert((bucket.to_string(), format!("{object}/xl.meta")), metadata.append_to(Vec::new())?);
+        Ok(())
+    }
+
     // Removes one version of one name, or adds the delete marker the request carries. A name is held
     // either as the xl.meta bytes a multipart completion left behind, where the real metadata answers,
     // or as the records of the versions written to it.
@@ -150,7 +189,10 @@ impl TestDrive {
         let mut records = self.versions.lock();
         // A delete marker is a new version of the name: as the real drive adds the marker to
         // xl.meta beside the versions it holds, the record is appended and the older ones stay.
-        if force_del_marker || file_info.deleted {
+        // force_del_marker only lets the real drive create the xl.meta of a name it holds none
+        // of (s3lite-xl-storage/src/cmd/xl_storage/xl_storage_write_read.rs:48); a request that
+        // carries no marker removes the version it names, with the flag or without it.
+        if file_info.deleted {
             let versions = records.entry((volume.to_string(), path.to_string())).or_default();
             versions.retain(|version| version_key(&version.version_id) != version_key(&file_info.version_id));
             versions.push(file_info);
@@ -168,6 +210,17 @@ impl TestDrive {
         let Some(index) = index else {
             return Err(StorageError::FileVersionNotFound.into());
         };
+        // A transitioned version stays on the drive: as the real xl.meta rewrites the entry with the tier
+        // fields and drops only the data of the version, the record keeps the name and the tier tells where
+        // its bytes went.
+        if file_info.transition_status == s3lite_bucket_rules::internal::bucket::lifecycle::TRANSITION_COMPLETE {
+            versions[index] = file_info.clone();
+            if !file_info.data_dir.is_empty() {
+                let prefix = format!("{path}/{}/", file_info.data_dir);
+                self.files.lock().retain(|(volume_of, path_of), _| !(volume_of == volume && path_of.starts_with(&prefix)));
+            }
+            return Ok(());
+        }
         versions.remove(index);
         self.deleted_versions.lock().push(file_info.version_id);
         Ok(())
@@ -179,6 +232,13 @@ impl TestDrive {
             metadata.add_version(version.clone())?;
         }
         metadata.append_to(Vec::new())
+    }
+
+    /// The metacache entry this drive answers for one name it holds: the name and the metadata of every
+    /// version of it, exactly as the walk of the drive streams it.
+    pub(crate) fn entry_for(&self, bucket: &str, object: &str) -> Option<crate::MetaCacheEntry> {
+        let versions = self.versions.lock().get(&(bucket.to_string(), object.to_string()))?.clone();
+        Some(crate::MetaCacheEntry { name: object.to_string(), metadata: Self::xl_metadata(&versions).ok()?, ..Default::default() })
     }
 
     fn scan_entries(&self, options: &WalkDirOptions) -> Result<Vec<crate::MetaCacheEntry>> {
@@ -311,9 +371,9 @@ impl StorageAPI for TestDrive {
         Ok(DiskInfo {
             endpoint: self.endpoint.string(),
             id: self.get_disk_id()?,
-            total: DISK_TOTAL,
-            used: DISK_USED,
-            free: DISK_TOTAL - DISK_USED,
+            total: self.total_space,
+            used: self.total_space - self.free_space,
+            free: self.free_space,
             healing: self.tracker.as_ref().is_some_and(|tracker| !tracker.finished),
             ..Default::default()
         })
@@ -365,8 +425,15 @@ impl StorageAPI for TestDrive {
             .ok_or_else(|| StorageError::VolumeNotFound.into())
     }
 
-    async fn delete_vol(&self, _ctx: &Ctx, _volume: String, _force_delete: bool) -> Result<()> {
-        panic!("unexpected operation on a test disk: delete_vol")
+    async fn delete_vol(&self, _ctx: &Ctx, volume: String, _force_delete: bool) -> Result<()> {
+        let mut volumes = self.volumes.lock();
+        match volumes.iter().position(|known| known.name == volume) {
+            Some(index) => {
+                volumes.remove(index);
+                Ok(())
+            }
+            None => Err(StorageError::VolumeNotFound.into()),
+        }
     }
 
     async fn walk_dir(
@@ -458,14 +525,41 @@ impl StorageAPI for TestDrive {
         Ok(())
     }
 
-    async fn update_metadata(
-        &self,
-        _ctx: &Ctx,
-        _path: StoragePath,
-        _file_info: FileInfo,
-        _options: UpdateMetadataOpts,
-    ) -> Result<()> {
-        panic!("unexpected operation on a test disk: update_metadata")
+    async fn update_metadata(&self, _: &Ctx, path: StoragePath, mut file_info: FileInfo, _: UpdateMetadataOpts) -> Result<()> {
+        // The real drive rewrites only the version of xl.meta that the request names, and refuses a
+        // request that carries no metadata at all.
+        if file_info.metadata.is_empty() {
+            return Err(RequestError::InvalidArgument.into());
+        }
+        let raw_path = (path.volume.clone(), format!("{}/xl.meta", path.path));
+        {
+            let mut files = self.files.lock();
+            if let Some(bytes) = files.get_mut(&raw_path) {
+                let mut metadata = crate::XlMetaV2::default();
+                metadata.load_or_convert(bytes)?;
+                metadata.update_object_version(file_info)?;
+                *bytes = metadata.append_to(Vec::new())?;
+                return Ok(());
+            }
+        }
+        file_info.volume.clone_from(&path.volume);
+        file_info.name.clone_from(&path.path);
+        let missing = if file_info.version_id.is_empty() {
+            StorageError::FileNotFound
+        } else {
+            StorageError::FileVersionNotFound
+        };
+        let mut records = self.versions.lock();
+        let versions = records
+            .get_mut(&(path.volume.clone(), path.path.clone()))
+            .filter(|versions| !versions.is_empty())
+            .ok_or(missing)?;
+        let position = versions
+            .iter()
+            .position(|version| version_key(&version.version_id) == version_key(&file_info.version_id))
+            .ok_or(StorageError::FileVersionNotFound)?;
+        versions[position] = file_info;
+        Ok(())
     }
 
     async fn read_version(&self, _: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
@@ -571,16 +665,25 @@ impl StorageAPI for TestDrive {
         let path = mv.dst.path.clone();
         let mut old_data_dir = String::new();
         if file_info.data.is_none() {
-            // The completion of an upload renames the upload directory into the object: the
-            // staged metadata must be there for the rename to happen, the metadata of the
-            // object replaces it, and the part files keep their layout under the new name.
+            // The completion of an upload and the commit of a staged restore both rename a directory that
+            // holds the data of a new version: the real drive moves that directory under the object name and
+            // rewrites the metadata of the object there. It never asks for metadata of the source, which the
+            // staged copy of a restore in the tmp volume does not have.
             let staged = (mv.src.volume.clone(), mv.src.path.clone());
-            let replacing = {
-                let records = self.versions.lock();
-                records.contains_key(&staged)
-                    && records.get(&staged).is_some_and(|versions| !versions.is_empty())
+            let source = format!("{}/", mv.src.path);
+            let staged_files = {
+                let files = self.files.lock();
+                files
+                    .keys()
+                    .filter(|(volume, name)| volume == &mv.src.volume && name.starts_with(&source))
+                    .map(|(_, name)| name.clone())
+                    .collect::<Vec<String>>()
             };
-            if !replacing {
+            let staged_meta = {
+                let records = self.versions.lock();
+                records.get(&staged).is_some_and(|versions| !versions.is_empty())
+            };
+            if !staged_meta && staged_files.is_empty() {
                 return Err(StorageError::FileNotFound.into());
             }
             let previous = {
@@ -594,14 +697,8 @@ impl StorageAPI for TestDrive {
             old_data_dir = previous
                 .filter(|previous| previous.version_id == file_info.version_id)
                 .map_or_else(String::new, |previous| previous.data_dir.clone());
-            let source = format!("{}/", mv.src.path);
             let mut files = self.files.lock();
-            let moved: Vec<String> = files
-                .keys()
-                .filter(|(volume, name)| volume == &mv.src.volume && name.starts_with(&source))
-                .map(|(_, name)| name.clone())
-                .collect();
-            for name in moved {
+            for name in staged_files {
                 let bytes = files.remove(&(mv.src.volume.clone(), name.clone())).unwrap();
                 let tail = name.strip_prefix(&source).unwrap();
                 files.insert((mv.dst.volume.clone(), format!("{}/{tail}", mv.dst.path)), bytes);
@@ -756,6 +853,9 @@ impl StorageAPI for TestDrive {
     }
 
     async fn rename_part(&self, _ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, _skip_parent: String) -> Result<()> {
+        if let Some(error) = self.part_write_failure {
+            return Err(error.into());
+        }
         let mut files = self.files.lock();
         let payload = files.remove(&(mv.src.volume, mv.src.path)).ok_or(StorageError::FileNotFound)?;
         files.insert((mv.dst.volume.clone(), format!("{mv_dst}.meta", mv_dst = mv.dst.path)), metadata);
@@ -766,20 +866,41 @@ impl StorageAPI for TestDrive {
     async fn check_parts(
         &self,
         _ctx: &Ctx,
-        _volume: String,
-        _path: String,
-        _file_info: FileInfo,
+        volume: String,
+        path: String,
+        file_info: FileInfo,
     ) -> Result<Box<CheckPartsResp>> {
-        panic!("unexpected operation on a test disk: check_parts")
+        // The real drive stats part.{n} below path/data_dir of the volume and reports a shard file
+        // shorter than the erasure stream of the part as corrupt. A staged part is the payload a
+        // create_file of the staging left at exactly that name.
+        if file_info.has_negative_part_size() {
+            return Err(StorageError::FileCorrupt.into());
+        }
+        let files = self.files.lock();
+        let mut response = CheckPartsResp { results: vec![CHECK_PART_UNKNOWN; file_info.parts.len()] };
+        for (index, part) in file_info.parts.iter().enumerate() {
+            let part_path = format!("{path}/{}/part.{}", file_info.data_dir, part.number);
+            let expected = file_info.erasure.shard_file_size(part.size);
+            response.results[index] = match files.get(&(volume.clone(), part_path)) {
+                None => CHECK_PART_FILE_NOT_FOUND,
+                Some(bytes) if (bytes.len() as i64) < expected => CHECK_PART_FILE_CORRUPT,
+                Some(_) => CHECK_PART_SUCCESS,
+            };
+        }
+        Ok(Box::new(response))
     }
 
     async fn delete(&self, _: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
         // A directory delete takes the entry itself and, when it is recursive, everything
         // stored under it: the upload directory of an aborted upload is such a directory.
-        let prefix = format!("{path}/");
+        // A caller that names a directory keeps its trailing slash on purpose (the real drive
+        // retains the suffix, see XlStorage::delete), and on a real drive "dir/" and "dir"
+        // name the same entry, so the slash is trimmed before the entry is looked for.
+        let directory = path.trim_end_matches('/');
+        let prefix = format!("{directory}/");
         let keep = |candidate_volume: &str, candidate_path: &str| {
             candidate_volume != volume
-                || (candidate_path != path && (!options.recursive || !candidate_path.starts_with(&prefix)))
+                || (candidate_path != path && candidate_path != directory && (!options.recursive || !candidate_path.starts_with(&prefix)))
         };
         let mut removed = false;
         let mut files = self.files.lock();
@@ -829,8 +950,11 @@ impl StorageAPI for TestDrive {
             .collect())
     }
 
-    async fn clean_abandoned_data(&self, _ctx: &Ctx, _volume: String, _path: String) -> Result<()> {
-        panic!("unexpected operation on a test disk: clean_abandoned_data")
+    async fn clean_abandoned_data(&self, _ctx: &Ctx, volume: String, path: String) -> Result<()> {
+        // The real drive drops the data directories of the name that no xl.meta version refers to
+        // any more; what a test wrote is always referred to, so nothing is dropped.
+        self.abandoned_cleanups.lock().push((volume, path));
+        Ok(())
     }
 
     async fn write_all(&self, _: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {

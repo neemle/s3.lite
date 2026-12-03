@@ -146,3 +146,6 @@ impl ErasureServerPools {
         set.restore_version(&owner.as_ref().unwrap().ctx, obj, options.clone(), hooks).await
     }
 }
+
+#[cfg(test)]
+mod restore_stage_tests;

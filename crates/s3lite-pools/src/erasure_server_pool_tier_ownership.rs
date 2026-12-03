@@ -215,3 +215,6 @@ pub async fn delete_tier_remote(tiers: &TiersState, ctx: &Ctx, tuple: TierRemote
     }
 }
 
+#[cfg(test)]
+mod tier_ownership_tests;
+

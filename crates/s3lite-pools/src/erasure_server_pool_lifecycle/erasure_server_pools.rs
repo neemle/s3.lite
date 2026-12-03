@@ -6,6 +6,10 @@ use crate::erasure_server_pool_lifecycle::version_lock::{group_copies_by_version
 use crate::erasure_server_pool_lifecycle::lifecycle_all_pools::LifecycleAllPools;
 use crate::erasure_server_pool_lifecycle::migration_history::MigrationHistory;
 
+#[cfg(test)]
+#[path = "pools_lifecycle_tests.rs"]
+mod pools_lifecycle_tests;
+
 impl ErasureServerPools {
 // lifecycleEventsAllPools returns the versions of object in all pools,
     // newest first, and the lifecycle event of each as the scanner evaluates it
@@ -41,7 +45,7 @@ async fn evaluate_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str) -> Res
             object_opts.push(object_info.to_lifecycle_opts());
             object_infos.push(object_info);
         }
-        let events = evaluator.evaluate(&object_opts)?;
+        let events = evaluator.eval(&object_opts, s3lite_time::Timestamp::now());
         Ok((object_infos, events))
     }
 

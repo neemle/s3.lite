@@ -5,17 +5,45 @@ use crate::prelude::*;
 use crate::*;
 use s3lite_ctx::Ctx;
 use std::sync::Weak;
+use std::collections::VecDeque;
 use crate::erasure_server_pool::listing_merge::ListingMerge;
 use crate::erasure_server_pool::walk_cancel::WalkCancel;
 
 pub(crate) struct TestEngine {
     pools: Weak<ErasureServerPools>,
+    // What the decommission calls of the pool layer are answered with, in order, and what they asked for.
+    decommission_answers: parking_lot::Mutex<VecDeque<Result<()>>>,
+    decommission_calls: parking_lot::Mutex<Vec<i32>>,
+    restart_calls: parking_lot::Mutex<Vec<usize>>,
 }
 
 impl TestEngine {
     /// Gives the pools the administration they ask for; once per pools instance, as in a node.
-    pub(crate) fn install(pools: &Arc<ErasureServerPools>) {
-        pools.install_engine(Arc::new(Self { pools: Arc::downgrade(pools) }));
+    pub(crate) fn install(pools: &Arc<ErasureServerPools>) -> Arc<TestEngine> {
+        let engine = Arc::new(Self {
+            pools: Arc::downgrade(pools),
+            decommission_answers: Default::default(),
+            decommission_calls: Default::default(),
+            restart_calls: Default::default(),
+        });
+        pools.install_engine(engine.clone());
+        engine
+    }
+
+    /// Answers the next decommission calls of the pool layer in order; when the answers run out the
+    /// administration says again that no pool of a test is being decommissioned.
+    pub(crate) fn answer_decommission(&self, answers: Vec<Result<()>>) {
+        *self.decommission_answers.lock() = answers.into();
+    }
+
+    /// The pools the pool layer asked to decommission, in the order it asked.
+    pub(crate) fn decommission_calls(&self) -> Vec<i32> {
+        self.decommission_calls.lock().clone()
+    }
+
+    /// The pools whose interrupted decommission the pool layer asked to restart.
+    pub(crate) fn restart_calls(&self) -> Vec<usize> {
+        self.restart_calls.lock().clone()
     }
 
     fn pools(&self) -> Arc<ErasureServerPools> {
@@ -130,8 +158,9 @@ impl PoolBackground for TestEngine {
         // No test replaces a drive of a pool, so there is nothing to heal in the background.
     }
 
-    async fn restart_decommission(&self, _ctx: &Ctx, _pool_index: usize) {
-        // No test restarts a decommission that a node interrupted.
+    async fn restart_decommission(&self, _ctx: &Ctx, pool_index: usize) {
+        // The routine of a decommission a node interrupted is restarted; a test watches which pools got asked.
+        self.restart_calls.lock().push(pool_index);
     }
 }
 
@@ -145,7 +174,11 @@ impl PoolDeleteAllVersions for TestEngine {
 #[async_trait::async_trait]
 impl PoolDecommissionControl for TestEngine {
     async fn decommission(&self, _ctx: &Ctx, indices: &[i32]) -> Result<()> {
-        Err(anyhow!("no pool of a test is decommissioned: {:?}", indices))
+        self.decommission_calls.lock().extend(indices.iter().copied());
+        match self.decommission_answers.lock().pop_front() {
+            Some(answer) => answer,
+            None => Err(anyhow!("no pool of a test is decommissioned: {:?}", indices)),
+        }
     }
 
     async fn decommission_cancel(&self, _ctx: &Ctx, index: i32) -> Result<()> {

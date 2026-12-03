@@ -7,6 +7,10 @@ use crate::erasure_server_pool_decom::pool_order::new_pool_meta;
 use crate::erasure_server_pool_decom::constants::DECOMMISSION_RESUME_SETTLE;
 use crate::erasure_server_pool_decom::pool_meta_corrupt::PoolMetaCorrupt;
 
+#[cfg(test)]
+#[path = "erasure_server_pools_tests.rs"]
+mod erasure_server_pools_tests;
+
 impl ErasureServerPools {
 // Init() initializes pools and saves additional information about them
     // in 'pool.bin', this is eventually used for decommissioning the pool.
@@ -16,11 +20,11 @@ impl ErasureServerPools {
 
 // Initializes the pools; a decommission that was running resumes after `settle`.
     pub async fn initialize_resuming_after(&self, ctx: &Ctx, settle: Duration) -> Result<()> {
-        // Load rebalance metadata if present
-        if self.load_rebalance_meta(ctx).await.is_ok() {
-            // Start rebalance routine if we can reload rebalance metadata.
-            self.arc().start_rebalance();
-        }
+        // Load the rebalance record of the drives if they hold one. The load answers for every drive: a record
+        // it cannot read is logged there and the node goes on without one, so the rebalance routine starts here
+        // in every case.
+        self.load_rebalance_meta(ctx).await.ok();
+        self.arc().start_rebalance();
 
         let (metadata, degraded) = self.load_pool_meta(ctx).await?;
         self.adopt_pool_meta(ctx, &metadata, degraded).await?;
@@ -61,7 +65,7 @@ impl ErasureServerPools {
 // Makes the loaded pool metadata the one of this layer; a changed set of pools writes it fresh.
     async fn adopt_pool_meta(&self, ctx: &Ctx, metadata: &PoolMeta, degraded: bool) -> Result<()> {
         // if no update is needed return right away.
-        if !metadata.validate(&self.server_pools)? {
+        if !metadata.validate(&self.server_pools) {
             let _guard = self.pool_meta_mutex.write().await;
             *self.pool_meta.write() = metadata.clone();
             return Ok(());

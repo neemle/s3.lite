@@ -11,6 +11,8 @@ mod drive_version_reader;
 mod erasure_objects_erasure_server_pool_migration1;
 mod erasure_server_pools;
 mod object_copy;
+#[cfg(test)]
+mod object_copy_tests;
 mod meta_cache_entry_callback;
 mod bucket_policy;
 mod evaluated_version;
