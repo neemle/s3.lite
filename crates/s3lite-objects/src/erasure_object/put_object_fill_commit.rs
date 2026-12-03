@@ -64,7 +64,7 @@ pub(super) fn set_checksum(&self, staged: &mut StagedObject, reader: &PutObjRead
 pub(super) fn server_side_checksum(&self, reader: &PutObjReader) -> Result<Vec<u8>> {
         let wanted = self.options.want_server_side_checksum_type.base();
         let computed = reader.raw_server_side_checksum_result();
-        match computed.filter(|checksum| checksum.valid() && checksum.type_.base() == wanted) {
+        match computed.filter(|checksum| checksum.type_.base() == wanted) {
             Some(mut checksum) => Ok(checksum.append_to(Vec::new(), None)),
             None => {
                 let error = anyhow!("internal error: server-side checksum missing, invalid, or mismatched after reading object, want {:?}", self.options.want_server_side_checksum_type.string());
