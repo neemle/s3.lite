@@ -178,6 +178,19 @@ async fn a_version_the_source_refuses_to_read_because_its_versioning_is_suspende
     assert_eq!(state, CREATION_STALE, "a suspended version is not a marker the replica is missing, and a refusal to read it is not a reason to retry forever");
 }
 
+/// The source refuses the read of the version and still describes it: the description names a
+/// marker that is not being purged, so the queued creation addresses a marker that is current here.
+#[tokio::test]
+async fn a_marker_the_source_describes_although_it_refuses_the_read_is_still_current() {
+    let objects = Arc::new(SourceObjects::default());
+    let app = creation_node(&objects);
+    objects.objects.lock().unwrap().get_mut("november.csv").unwrap().delete_marker = true;
+    objects.refused_markers.lock().unwrap().insert("november.csv".to_string());
+
+    let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
+    assert_eq!(state, CREATION_CURRENT, "the refusal still names the marker of the queue, and a refusal is not an absence");
+}
+
 #[tokio::test]
 async fn a_source_that_cannot_answer_is_no_proof_that_the_marker_is_gone() {
     let objects = Arc::new(SourceObjects::default());

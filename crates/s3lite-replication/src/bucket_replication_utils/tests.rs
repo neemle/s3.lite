@@ -310,6 +310,47 @@ async fn a_marker_resync_uses_current_rules_and_only_admits_matching_configured_
     assert!(not_scheduled.targets.unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn a_configuration_that_never_resolved_its_targets_admits_no_resync_target() {
+    use crate::bucket_replication::ReplicationConfigResync;
+    use std::collections::HashMap;
+
+    const PRIMARY: &str = "arn:minio:replication::11111111-1111-4111-8111-111111111111:archive-a";
+    let xml = format!(r#"<ReplicationConfiguration>
+        <Rule><ID>primary</ID><Priority>2</Priority><Status>Enabled</Status><Filter><Prefix>daily/</Prefix></Filter>
+          <ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication>
+          <DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication>
+          <Destination><Bucket>{PRIMARY}</Bucket></Destination>
+        </Rule>
+    </ReplicationConfiguration>"#);
+    let app = Box::leak(Box::new(AppState::new()));
+    let configuration = ReplicationConfig {
+        config: Some(replication::parse_config(&mut xml.as_bytes()).unwrap()),
+        remotes: None,
+    };
+    let mut recorded = ReplicateDecision::default();
+    recorded.set(new_replicate_target_decision(PRIMARY, true, false));
+    let marker = ObjectInfo {
+        bucket: "archive".into(),
+        name: "daily/report.csv".into(),
+        version_id: "00000000-0000-0000-0000-000000000001".into(),
+        delete_marker: true,
+        mod_time: Timestamp::from_secs_nanos(199, 0),
+        ..Default::default()
+    };
+    let statuses = HashMap::new();
+
+    let decision = configuration.resync_with_state(app, &marker, &recorded, &statuses).await;
+    assert_eq!(decision.targets.as_ref().unwrap().len(), 0,
+        "a rule that matches the marker admits no target while the configuration has none");
+    assert!(!decision.must_resync() && !decision.must_resync_target(PRIMARY));
+    assert!(!decision.empty(), "the question was answered, the answer simply names no target");
+
+    let without_state = configuration.resync(&marker, &recorded, &statuses);
+    assert_eq!(without_state.targets.as_ref().unwrap().len(), 0,
+        "the same decision is taken without the application state");
+}
+
 #[test]
 fn pending_lifecycle_expiry_projects_marker_replication_and_version_purge_separately() {
     use crate::bucket_replication::ilm_expiry_replication_task;

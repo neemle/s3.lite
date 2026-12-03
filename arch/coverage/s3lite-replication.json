@@ -15,16 +15,16 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 5017,
+  "covered": 5018,
   "total": 5019,
-  "percent": 99.9602,
-  "uncovered": 2
+  "percent": 99.9801,
+  "uncovered": 1
  },
  "branches": {
-  "covered": 879,
+  "covered": 880,
   "total": 880,
-  "percent": 99.8864,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-replication/src/bucket_replication/as_std_url.rs": {
@@ -108,8 +108,8 @@
   "crates/s3lite-replication/src/bucket_replication/replication_config_resync.rs": {
    "lines": [44, 44],
    "functions": [3, 3],
-   "regions": [63, 64],
-   "branches": [11, 12]
+   "regions": [64, 64],
+   "branches": [12, 12]
   },
   "crates/s3lite-replication/src/bucket_replication/replication_diff.rs": {
    "lines": [61, 61],
@@ -307,7 +307,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 16,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
  "measured": "2026-12-03"
 }
