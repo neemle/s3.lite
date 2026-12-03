@@ -237,3 +237,7 @@ impl DiskScanner {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "namespace_scan_tests.rs"]
+mod namespace_scan_tests;
