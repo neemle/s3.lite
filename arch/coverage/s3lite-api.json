@@ -1,7 +1,7 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-api",
- "gate": null,
+ "gate": 100,
  "lines": {
   "covered": 10003,
   "total": 10003,
