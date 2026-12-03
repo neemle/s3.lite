@@ -8,6 +8,7 @@
 
 
 use crate::cmd::xl_storage::error_glob::rename_part_error;
+use crate::cmd::xl_storage::error_glob::glob_star;
 use crate::cmd::xl_storage::err_error::delete_file_error;
 use crate::cmd::xl_storage::err_error::write_open_error;
 use crate::cmd::xl_storage::err_error::read_file_open_error;
@@ -826,4 +827,39 @@ fn a_rename_makes_the_directories_of_its_destination_and_names_what_is_gone() {
     std::fs::write(&file, b"x").unwrap();
     let error = rename_all(host, &file, &format!("{}/child/object", file), &root.path()).unwrap_err();
     assert!(is(&error, StorageError::FileAccessDenied), "a destination below a file leads nowhere: {error:#}");
+}
+
+#[test]
+fn a_globbed_path_without_double_star_lists_the_entries_of_a_directory() {
+    let dir = UnitDir::new("glob-plain");
+    std::fs::create_dir_all(dir.child("obj/nested")).unwrap();
+    std::fs::write(dir.child("obj/xl.meta"), b"x").unwrap();
+    std::fs::write(dir.child("obj/nested/part.1"), b"y").unwrap();
+
+    let entries = glob_star(&format!("{}/obj/*", dir.path())).unwrap();
+    assert_eq!(entries, vec![dir.child("obj/nested"), dir.child("obj/xl.meta")], "the entries of the directory in lexical order, and nothing below them");
+    let deeper = glob_star(&format!("{}/obj/*/*", dir.path())).unwrap();
+    assert_eq!(deeper, vec![dir.child("obj/nested/part.1")], "one more level of the pattern reaches the file inside it");
+
+    let error = glob_star(&format!("{}/obj/[a", dir.path())).unwrap_err();
+    assert!(error.to_string().starts_with("syntax error in pattern"), "{error:#}");
+    assert!(glob_star(&format!("{}/obj/[z-a]", dir.path())).unwrap().is_empty(), "a range no character can match simply answers with nothing");
+}
+
+#[test]
+fn a_globbed_path_with_double_star_brings_in_the_whole_tree_below_a_match() {
+    let dir = UnitDir::new("glob-star");
+    std::fs::create_dir_all(dir.child("obj/nested")).unwrap();
+    std::fs::write(dir.child("obj/xl.meta"), b"x").unwrap();
+    std::fs::write(dir.child("obj/nested/part.1"), b"y").unwrap();
+    std::os::unix::fs::symlink(dir.child("obj"), dir.child("link")).unwrap();
+
+    let tree = glob_star(&format!("{}/obj/**", dir.path())).unwrap();
+    assert_eq!(tree, vec![dir.child("obj"), dir.child("obj/nested"), dir.child("obj/nested/part.1"), dir.child("obj/xl.meta")], "the matched directory itself, then everything below it in lexical order");
+
+    let link = glob_star(&format!("{}/link/**", dir.path())).unwrap();
+    assert_eq!(link, vec![dir.child("link")], "a symbolic link is named but never followed");
+
+    let every = glob_star(&format!("{}/*/**", dir.path())).unwrap();
+    assert_eq!(every, vec![dir.child("link"), dir.child("obj"), dir.child("obj/nested"), dir.child("obj/nested/part.1"), dir.child("obj/xl.meta")], "each entry brings in its own tree, and a link brings in only itself");
 }
