@@ -30,6 +30,8 @@ pub(crate) mod xl_storage_noatime_supported;
 #[cfg(test)]
 mod os_instrumented_tests;
 #[cfg(test)]
+mod os_reliable_tests;
+#[cfg(test)]
 mod os_unix_tests;
 
 pub use is_dir_empty_linux::*;
