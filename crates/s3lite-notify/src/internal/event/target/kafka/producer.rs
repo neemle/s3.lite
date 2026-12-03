@@ -31,3 +31,7 @@ pub(super) fn connect_producer(config: &KafkaConfig) -> std::result::Result<Conn
 #[cfg(all(test, feature = "kafka"))]
 #[path = "producer_connect_tests.rs"]
 mod connect_tests;
+
+#[cfg(all(test, feature = "kafka"))]
+#[path = "producer_broker_tests.rs"]
+mod broker_tests;
