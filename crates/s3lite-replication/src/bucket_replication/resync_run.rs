@@ -3,7 +3,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::replication;
 use s3lite_types::reloc::usage_cache::ReplicationConfig;
-use crate::bucket_replication::constants::RESYNC_PARALLEL_ROUTINES;
+use crate::bucket_replication::constants::{RESYNC_PARALLEL_ROUTINES, RESYNC_WORKER_INBOX};
 use crate::bucket_replication::target_resync::final_resync_status;
 use crate::bucket_replication::resync_replication::object_needs_resync_for_arn;
 use crate::bucket_replication::err_resync_canceled::ErrResyncCanceled;
@@ -128,7 +128,7 @@ impl ResyncRun {
 
     fn spawn_workers(&self, progress: &mut ResyncProgress, client: &Arc<TargetClient>, results_ch: &tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>) {
         for _ in 0..RESYNC_PARALLEL_ROUTINES {
-            let (worker_tx, worker_rx) = tokio::sync::mpsc::channel::<ReplicateObjectInfo>(100);
+            let (worker_tx, worker_rx) = tokio::sync::mpsc::channel::<ReplicateObjectInfo>(RESYNC_WORKER_INBOX);
             progress.workers.push(Some(worker_tx));
             let worker = ResyncWorker {
                 resyncer: self.resyncer.clone(),
