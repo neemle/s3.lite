@@ -36,6 +36,9 @@ pub(crate) struct TestDrive {
     disk_id: Mutex<String>,
     pub(crate) failure: Option<StorageError>,
     lost_by_the_node: AtomicBool,
+    /// The capacity this drive reports, so that a test can give the pools of a node different amounts of free space.
+    pub(crate) total_space: u64,
+    pub(crate) free_space: u64,
     pub(crate) disk_probe_wait: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
     pub(crate) tracker: Option<HealingTracker>,
     volumes: Mutex<Vec<VolInfo>>,
@@ -73,6 +76,8 @@ impl TestDrive {
             disk_id: Mutex::new(crate::must_get_uuid()),
             failure: None,
             lost_by_the_node: AtomicBool::new(false),
+            total_space: DISK_TOTAL,
+            free_space: DISK_TOTAL - DISK_USED,
             disk_probe_wait: None,
             tracker: None,
             volumes: Mutex::new(Vec::new()),
@@ -366,9 +371,9 @@ impl StorageAPI for TestDrive {
         Ok(DiskInfo {
             endpoint: self.endpoint.string(),
             id: self.get_disk_id()?,
-            total: DISK_TOTAL,
-            used: DISK_USED,
-            free: DISK_TOTAL - DISK_USED,
+            total: self.total_space,
+            used: self.total_space - self.free_space,
+            free: self.free_space,
             healing: self.tracker.as_ref().is_some_and(|tracker| !tracker.finished),
             ..Default::default()
         })

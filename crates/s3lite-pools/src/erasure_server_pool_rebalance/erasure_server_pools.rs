@@ -8,6 +8,10 @@ use crate::erasure_server_pool_rebalance::rebalance_meta::RebalanceMeta;
 use crate::erasure_server_pool_rebalance::pool_space::PoolSpace;
 use crate::erasure_server_pool_rebalance::initial_pool::initial_pool_stats;
 
+#[cfg(test)]
+#[path = "erasure_server_pools_tests.rs"]
+mod erasure_server_pools_tests;
+
 impl ErasureServerPools {
 pub async fn load_rebalance_meta(&self, ctx: &Ctx) -> Result<()> {
         let mut meta = RebalanceMeta::default();
@@ -33,29 +37,27 @@ pub async fn load_rebalance_meta(&self, ctx: &Ctx) -> Result<()> {
     // since we do not explicitly disallow it, but it is okay for them
     // expand and then we continue to rebalance.
     pub async fn update_rebalance_stats(&self, ctx: &Ctx) -> Result<()> {
+        let mut guard = self.rebal_meta.write();
+        let Some(meta) = guard.as_mut() else {
+            return Ok(()); // no rebalance is running, so there is no record to bring up to date
+        };
+
+        // find_index answers -1 for a pool only while a record is loaded and holds no statistics for it, and
+        // every such pool got exactly one statistics entry: the record is up to date as soon as it names every
+        // pool of this node. A pool that joins in the middle of a rebalance gets default statistics, which is
+        // what lets it receive rebalanced data.
         let mut updated = false;
-        for pool_idx in 0..self.server_pools.len() {
-            if self.find_index(pool_idx as i32) == -1 {
-                self.add_pool_stats();
-                updated = true;
-            }
-        }
-        if updated {
-            let snapshot = self.rebal_meta.read().clone();
-            return match snapshot {
-                Some(meta) => meta.save(ctx, self.server_pools[0].as_ref()).await,
-                None => Ok(()), // nil receiver save is a no-op
-            };
-        }
-
-        Ok(())
-    }
-
-// Also ensure to initialize rebalanceStats to indicate its a new pool that can receive rebalanced data.
-    fn add_pool_stats(&self) {
-        if let Some(meta) = self.rebal_meta.write().as_mut() {
+        while meta.pool_stats.len() < self.server_pools.len() {
             meta.pool_stats.push(Some(RebalanceStats::default()));
+            updated = true;
         }
+        if !updated {
+            return Ok(());
+        }
+
+        let snapshot = meta.clone();
+        drop(guard);
+        snapshot.save(ctx, self.server_pools[0].as_ref()).await
     }
 
 pub fn find_index(&self, index: i32) -> i32 {
