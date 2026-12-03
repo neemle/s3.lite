@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-logger",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 1257,
+  "covered": 1259,
   "total": 1259,
-  "percent": 99.8411,
-  "uncovered": 2
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 253,
+  "covered": 254,
   "total": 254,
-  "percent": 99.6063,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 1607,
+  "covered": 1609,
   "total": 1609,
-  "percent": 99.8757,
-  "uncovered": 2
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 204,
@@ -34,9 +34,9 @@
    "branches": [8, 8]
   },
   "crates/s3lite-logger/src/internal/logger/console.rs": {
-   "lines": [123, 125],
-   "functions": [23, 24],
-   "regions": [174, 176],
+   "lines": [125, 125],
+   "functions": [24, 24],
+   "regions": [176, 176],
    "branches": [36, 36]
   },
   "crates/s3lite-logger/src/internal/logger/hooks.rs": {
@@ -157,7 +157,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov (Rust 1.100.0)",
- "mode": "unit",
- "measured": "2026-12-01"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
+ "measured": "2026-12-03"
 }
