@@ -58,7 +58,10 @@ pub(crate) struct TestDrive {
     files: Mutex<HashMap<(String, String), Vec<u8>>>,
     pub(crate) delete_failures: Mutex<VecDeque<StorageError>>,
     pub(crate) walk_failures: Mutex<VecDeque<StorageError>>,
-    pub(crate) listing_wait: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
+    /// The gate a test holds on the listing of a directory: every drive of the set says that it reached the
+    /// listing and waits until the test opens the gate. A watch and not a Notify: the drives of a set are walked
+    /// at the same time, and a Notify releases one of them and leaves the rest of the set waiting forever.
+    pub(crate) listing_wait: Option<(std::sync::Arc<tokio::sync::watch::Sender<bool>>, std::sync::Arc<tokio::sync::watch::Sender<bool>>)>,
     pub(crate) initial_walk_entries: Mutex<Option<Vec<crate::MetaCacheEntry>>>,
     pub(crate) deleted_versions: Mutex<Vec<String>>,
     pub(crate) abandoned_cleanups: Mutex<Vec<(String, String)>>,
@@ -68,6 +71,18 @@ impl TestDrive {
     /// Stops answering as a drive the node can no longer reach, after it already holds what a test wrote.
     pub(crate) fn go_offline(&self) {
         self.lost_by_the_node.store(true, Ordering::SeqCst);
+    }
+
+    /// The pause of a listing: say that this drive reached it, and wait until the test opens the gate.
+    async fn hold_listing(&self) {
+        let Some((arrived, open)) = &self.listing_wait else { return };
+        let _ = arrived.send(true);
+        let mut gate = open.subscribe();
+        while !*gate.borrow_and_update() {
+            if gate.changed().await.is_err() {
+                break;
+            }
+        }
     }
 
     pub(crate) fn new(path: &str) -> Self {
@@ -442,10 +457,7 @@ impl StorageAPI for TestDrive {
         options: WalkDirOptions,
         output: &mut (dyn AsyncWrite + Unpin + Send),
     ) -> Result<()> {
-        if let Some((started, resume)) = &self.listing_wait {
-            started.notify_one();
-            resume.notified().await;
-        }
+        self.hold_listing().await;
         if let Some(error) = ctx.err() {
             return Err(error.into());
         }
@@ -714,10 +726,7 @@ impl StorageAPI for TestDrive {
     }
 
     async fn list_dir(&self, _: &Ctx, _: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
-        if let Some((started, resume)) = &self.listing_wait {
-            started.notify_one();
-            resume.notified().await;
-        }
+        self.hold_listing().await;
         if let Some(error) = self.failure {
             return Err(error.into());
         }
