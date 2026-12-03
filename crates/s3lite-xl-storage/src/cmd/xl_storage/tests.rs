@@ -745,3 +745,85 @@ fn the_parent_below_which_no_directory_has_to_be_made_is_the_volume_for_a_new_ob
     assert_eq!(state.skip_parent, "/drive/dst-vol/new/object", "an overwrite starts below the directory of the object it replaces");
     assert_eq!(state.dst_buf, b"an existing meta".to_vec(), "the meta of the destination is kept with it");
 }
+#[test]
+fn the_tree_of_a_directory_goes_away_and_a_path_that_leads_nowhere_is_refused() {
+    let drive = unopened_drive();
+    let host = &*drive.host;
+    let root = UnitDir::new("remove-tree");
+    let deep = root.child("a/b/c");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::write(std::path::Path::new(&deep).join("part.1"), b"x").unwrap();
+    let file = root.child("a-file");
+    std::fs::write(&file, b"x").unwrap();
+
+    assert!(remove_directory_tree(host, &deep).is_ok(), "the tree of the directory is taken away");
+    assert!(!std::path::Path::new(&deep).exists(), "nothing of the tree is left behind");
+
+    assert!(remove_directory_tree(host, &root.child("absent")).is_ok(), "a tree that is not there is already gone");
+
+    let error = remove_directory_tree(host, "").unwrap_err();
+    assert!(s3lite_errkit::has(&error, &s3lite_types::domain::types::typed_errors::RequestError::InvalidArgument), "an empty path names no tree: {error:#}");
+
+    let error = remove_directory_tree(host, "..").unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a path that names the drive itself names no tree: {error:#}");
+
+    let error = remove_directory_tree(host, &format!("{}/{}", root.path(), "x".repeat(256))).unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "a name no file system can hold is refused before the drive is asked: {error:#}");
+
+    let error = remove_directory_tree(host, &format!("{}/child", file)).unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a path below a file leads nowhere, and that is said plainly: {error:#}");
+}
+
+#[test]
+fn the_directories_a_write_needs_are_made_before_the_file_is_opened() {
+    let drive = unopened_drive();
+    let host = &*drive.host;
+    let root = UnitDir::new("open-all");
+    std::fs::write(root.child("a-file"), b"x").unwrap();
+
+    let file = format!("{}/a/b/c/object", root.path());
+    let opened = open_file_all(host, &file, libc::O_CREAT | libc::O_WRONLY, false, &root.path()).unwrap();
+    drop(opened);
+    assert!(std::path::Path::new(&file).exists(), "every directory of the path was made on the way to the file");
+
+    let error = open_file_all(host, &format!("{}/child/xl.meta", root.child("a-file")), libc::O_CREAT | libc::O_WRONLY, false, &root.path()).unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "the parent of the file is a file, so no directory can be made for it: {error:#}");
+
+    let error = make_all_directories(host, "", s3lite_sysio::fsmode::FileMode(0o777), &root.path()).unwrap_err();
+    assert!(s3lite_errkit::has(&error, &s3lite_types::domain::types::typed_errors::RequestError::InvalidArgument), "an empty path names no directory: {error:#}");
+
+    let nested = format!("{}/d/e/f", root.path());
+    make_all_directories(host, &nested, s3lite_sysio::fsmode::FileMode(0o777), &root.path()).unwrap();
+    assert!(std::path::Path::new(&nested).is_dir(), "the directories below the base of the drive are made as needed");
+
+    make_all_directories(host, &root.path(), s3lite_sysio::fsmode::FileMode(0o777), &nested).unwrap();
+    assert!(std::path::Path::new(&root.path()).is_dir(), "a base inside the directory asks the drive to make nothing");
+
+    let error = make_all_directories(host, &format!("{}/child", root.child("a-file")), s3lite_sysio::fsmode::FileMode(0o777), &root.path()).unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a directory below a file cannot be made: {error:#}");
+}
+
+#[test]
+fn a_rename_makes_the_directories_of_its_destination_and_names_what_is_gone() {
+    let drive = unopened_drive();
+    let host = &*drive.host;
+    let root = UnitDir::new("rename-all");
+    let source = root.child("source");
+    std::fs::write(&source, b"payload").unwrap();
+
+    let destination = format!("{}/deep/nested/level/object", root.path());
+    rename_all(host, &source, &destination, &root.path()).unwrap();
+    assert!(!std::path::Path::new(&source).exists(), "the source is no longer where it was");
+    assert_eq!(std::fs::read(&destination).unwrap(), b"payload", "the destination holds the payload and its directories came with it");
+
+    let error = rename_all(host, "", &destination, &root.path()).unwrap_err();
+    assert!(s3lite_errkit::has(&error, &s3lite_types::domain::types::typed_errors::RequestError::InvalidArgument), "a rename without a source renames nothing: {error:#}");
+
+    let error = rename_all(host, &root.child("absent"), &format!("{}/other/object", root.path()), &root.path()).unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "a source that is not here is reported as a missing file: {error:#}");
+
+    let file = root.child("a-file");
+    std::fs::write(&file, b"x").unwrap();
+    let error = rename_all(host, &file, &format!("{}/child/object", file), &root.path()).unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a destination below a file leads nowhere: {error:#}");
+}
