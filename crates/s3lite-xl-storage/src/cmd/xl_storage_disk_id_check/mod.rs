@@ -16,6 +16,8 @@ macro_rules! storage_metrics {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod api_tests;
 
 mod storage_metric_impls;
 mod done_func;
