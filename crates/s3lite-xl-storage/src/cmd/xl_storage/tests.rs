@@ -1854,3 +1854,167 @@ async fn the_metadata_a_delete_reads_for_a_version_is_read_the_way_the_delete_se
     let error = storage.delete_file_versions(&ctx, "photos", "broken", &[new_file_info("broken", 4, 2)]).await.unwrap_err();
     assert!(!is(&error, StorageError::FileNotFound), "unreadable metadata is reported as such, not taken for a missing object: {error:#}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// The stages of a rename: what a drive does when one step of committing a staged object fails.
+// ---------------------------------------------------------------------------------------------
+
+/// A staged version whose payload is inline in its xl.meta, as RenameData receives it.
+fn inline_upload(volume: &str, name: &str, version_id: &str, payload: &[u8]) -> FileInfo {
+    let mut info = new_file_info(name, 2, 2);
+    info.volume = volume.to_string();
+    info.name = name.to_string();
+    info.version_id = version_id.to_string();
+    info.size = payload.len() as i64;
+    info.mod_time = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
+    info.data = Some(payload.to_vec());
+    info.parts = vec![ObjectPartInfo {
+        number: 1,
+        size: payload.len() as i64,
+        actual_size: payload.len() as i64,
+        mod_time: info.mod_time,
+        ..Default::default()
+    }];
+    info
+}
+
+/// A staged version whose payload lives in a data directory of its own.
+fn staged_upload(volume: &str, name: &str, version_id: &str, data_dir: &str) -> FileInfo {
+    let mut info = inline_upload(volume, name, version_id, b"");
+    info.data = None;
+    info.data_dir = data_dir.to_string();
+    info.size = 4;
+    info.parts = vec![ObjectPartInfo { number: 1, size: 4, actual_size: 4, mod_time: info.mod_time, ..Default::default() }];
+    info
+}
+
+/// A rename inside one volume, from the name an object was staged under to its final name.
+fn rename_within(volume: &str, from: &str, to: &str) -> RenameMove {
+    RenameMove { src: StoragePath::new(volume, from), dst: StoragePath::new(volume, to) }
+}
+
+/// True when the directory of this drive holds `name`.
+fn holds(dir: &UnitDir, name: &str) -> bool {
+    std::path::Path::new(&dir.child(name)).exists()
+}
+
+const VERSION_A: &str = "11111111-1111-4111-8111-111111111111";
+const DATA_A: &str = "33333333-3333-4333-8333-333333333333";
+
+#[tokio::test]
+async fn a_rename_of_a_call_that_is_already_over_is_refused_before_anything_is_staged() {
+    let (drive, dir) = open_drive("rename-canceled", FORMAT);
+    let live = Ctx::background();
+    drive.make_vol(&live, "photos").await.unwrap();
+
+    let canceled = Ctx::background().child();
+    canceled.cancel();
+
+    let error = drive
+        .rename_data(&canceled, &rename_within("photos", ".tmp/ten", "gone"), inline_upload("photos", ".tmp/ten", VERSION_A, b"hello"), s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(error.to_string(), "context canceled", "the drive refuses to commit the rename of a call that is over: {error:#}");
+
+    assert!(!holds(&dir, "photos/gone"), "nothing of a refused rename is written");
+    assert!(!holds(&dir, "photos/.tmp"), "not even the metadata it would have staged");
+}
+
+#[tokio::test]
+async fn a_rename_that_cannot_write_the_metadata_it_stages_keeps_the_answer_of_the_file_system() {
+    let (drive, dir) = open_drive("rename-stage", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    std::fs::create_dir_all(dir.child("photos/.tmp/staged")).unwrap();
+    std::os::unix::fs::symlink("xl.meta", dir.child("photos/.tmp/staged/xl.meta")).unwrap();
+
+    let error = drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/staged", "final"), inline_upload("photos", ".tmp/staged", VERSION_A, b"hello"), s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ELOOP), "the staged name is a symbolic link naming itself, so its metadata cannot be written: {error:#}");
+    assert!(!holds(&dir, "photos/final"), "the object of a rename that could not stage its metadata is not made");
+}
+
+#[tokio::test]
+async fn a_rename_of_an_object_whose_data_directory_is_not_on_the_drive_leaves_no_empty_prefix() {
+    let (drive, dir) = open_drive("rename-data-gone", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    // A version whose payload lives in a data directory of its own; that directory is not on this drive.
+    let error = drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/eleven", "obj"), staged_upload("photos", "obj", VERSION_A, DATA_A), s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "the payload that has to move is not on the drive: {error:#}");
+
+    assert!(std::path::Path::new(&dir.child("photos/.tmp/eleven/xl.meta")).is_file(), "the metadata staged under the staged name stays for the caller");
+    assert!(!holds(&dir, &format!("photos/obj/{DATA_A}")), "the data directory the rename was asked to make is not left behind");
+    assert!(!holds(&dir, "photos/obj"), "and the empty object directory the rename made is taken back with it");
+}
+
+#[tokio::test]
+async fn a_rename_that_cannot_keep_the_metadata_of_the_version_it_replaces_says_why() {
+    let (drive, dir) = open_drive("rename-backup", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    let replaced = staged_upload("photos", "obj", "", DATA_A);
+    drive.write_metadata(&ctx, MetaTarget { origvolume: "", volume: "photos", path: "obj" }, replaced).await.unwrap();
+    // The data directory the replaced version names is a plain file: the backup of its metadata has nowhere to go.
+    std::fs::write(dir.child(format!("photos/obj/{DATA_A}").as_str()), b"not a directory").unwrap();
+
+    let fresh = inline_upload("photos", "obj", "", b"fresh");
+    let error = drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/twelve", "obj"), fresh, s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "the parent the backup has to be written into is not a directory: {error:#}");
+
+    assert!(!holds(&dir, &format!("photos/obj/{DATA_A}/xl.meta.bkp")), "no backup of the replaced metadata was written");
+    let read = drive.read_version(&ctx, &s3lite_ports::ports::storage::VersionLoc { path: StoragePath::new("photos", "obj"), ..Default::default() }, ReadOptions::default()).await.unwrap();
+    assert_eq!(read.size, 4, "the object still answers with the version that was there before the refused rename");
+}
+
+#[tokio::test]
+async fn a_rename_that_lost_the_metadata_it_staged_reports_a_failed_commit_and_not_a_missing_object() {
+    let (drive, dir) = open_drive("commit-missing", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    let mv = rename_within("photos", ".tmp/thirteen", "obj");
+    let staged = inline_upload("photos", ".tmp/thirteen", VERSION_A, b"hello");
+    // The state of a rename between the stage and the commit with the staged xl.meta gone: the paths are resolved,
+    // the destination is not made yet, and the file the commit has to move is not on the drive.
+    let mut state = drive.plan_rename(&mv, &staged).unwrap();
+    state.set_dst_buf(Vec::new());
+    let error = drive.commit_meta_file(&state).await.unwrap_err();
+    assert!(is(&error, StorageError::CommitMetaMissing), "a metadata lost between the stage and the commit is a write failure, not a missing object: {error:#}");
+    assert!(!holds(&dir, "photos/obj"), "the object directory the failed commit made is taken back with it");
+}
+
+#[tokio::test]
+async fn a_rename_whose_final_name_the_file_system_cannot_walk_into_keeps_its_own_answer() {
+    let (drive, dir) = open_drive("commit-loop", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    std::fs::create_dir_all(dir.child("photos/loop")).unwrap();
+    std::os::unix::fs::symlink("loop", dir.child("photos/loop/loop")).unwrap();
+
+    let mv = rename_within("photos", ".tmp/fourteen", "loop/loop/obj");
+    let staged = inline_upload("photos", ".tmp/fourteen", VERSION_A, b"hello");
+    // The commit of a rename whose final name passes through a symbolic link that names itself: the metadata is
+    // staged under the staged name, and the destination can never be reached.
+    let mut state = drive.plan_rename(&mv, &staged).unwrap();
+    state.set_dst_buf(Vec::new());
+    let mut meta = XlMetaV2::with_settings(drive.host.xl_meta_settings());
+    meta.add_version(staged.clone()).unwrap();
+    let new_dst_buf = meta.append_to(s3lite_types::cmd::meta_data_pool_get()).unwrap();
+
+    let error = drive.commit_rename(&ctx, &state, &new_dst_buf).await.unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ELOOP), "a final name the file system cannot walk into is not a missing metadata: {error:#}");
+    assert!(!is(&error, StorageError::CommitMetaMissing), "the staged metadata is on the drive, so this is not a lost commit");
+    assert!(std::path::Path::new(&dir.child("photos/loop/loop")).is_symlink(), "the symbolic link in the way is left alone");
+    assert!(std::path::Path::new(&dir.child("photos/.tmp/fourteen/xl.meta")).is_file(), "the metadata the commit staged under the old name stays there for the caller");
+}
