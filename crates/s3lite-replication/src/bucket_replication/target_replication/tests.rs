@@ -2,6 +2,7 @@ use super::*;
 use crate::bucket_replication::bucket_config_doubles_tests::{with_bucket_configs, BucketConfigs};
 use crate::bucket_replication::object_doubles_tests::{SourceObjects, with_replication_state};
 use crate::bucket_replication::target_workflow_tests::app_with_events;
+use s3lite_kernel::domain::kernel::global_context::cancel_global_context;
 use s3lite_types::reloc::usage::DeletedObject;
 
 fn with(entries: &[(&str, &str)]) -> ObjectInfo {
@@ -227,4 +228,37 @@ async fn a_node_that_starts_replication_while_it_is_already_going_down_ends_ever
         objects.reads.lock().unwrap().is_empty() && objects.uploads.lock().unwrap().is_empty() && objects.written.lock().unwrap().is_empty() && objects.deletes.lock().unwrap().is_empty() && objects.walks.lock().unwrap().is_empty(),
         "a node that is already going down does no replication work on the drives"
     );
+}
+
+/// The routine that tracks the moving averages of the transfer rates is a loop: it is not stopped by
+/// the context it was started with but ends by itself when the server is asked to shut down. Cancelling
+/// the process-wide context is a side effect for every other test of this binary, so the case runs in a
+/// child process that re-invokes exactly this test.
+#[tokio::test]
+async fn the_statistics_routine_of_the_replication_ends_when_the_server_is_asked_to_shut_down() {
+    const CHILD: &str = "S3LITE_REPLICATION_UNIT_TEST_SHUTDOWN";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "bucket_replication::target_replication::tests::the_statistics_routine_of_the_replication_ends_when_the_server_is_asked_to_shut_down", "--nocapture"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        assert!(output.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+        assert!(stdout.contains("1 passed"), "{stdout}");
+        return;
+    }
+
+    let (app, _notices) = app_with_events();
+    with_bucket_configs(app, BucketConfigs::default());
+    let objects = Arc::new(SourceObjects::default());
+
+    let stats_routine = init_background_replication(app, GLOBAL_CONTEXT.clone(), objects.clone() as Arc<dyn ObjectLayer>);
+    assert!(!GLOBAL_CONTEXT.is_cancelled(), "the server is still up when the replication starts");
+
+    cancel_global_context();
+    tokio::time::timeout(std::time::Duration::from_secs(10), stats_routine)
+        .await
+        .expect("the statistics routine returns by itself once the server is asked to shut down")
+        .expect("the statistics routine ends without a panic");
 }

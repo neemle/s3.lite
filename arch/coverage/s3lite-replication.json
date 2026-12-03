@@ -1,7 +1,7 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-replication",
- "gate": null,
+ "gate": 100,
  "lines": {
   "covered": 3377,
   "total": 3377,
@@ -15,10 +15,10 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 5018,
+  "covered": 5019,
   "total": 5019,
-  "percent": 99.9801,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 880,
@@ -222,7 +222,7 @@
   "crates/s3lite-replication/src/bucket_replication/target_replication.rs": {
    "lines": [171, 171],
    "functions": [33, 33],
-   "regions": [261, 262],
+   "regions": [262, 262],
    "branches": [40, 40]
   },
   "crates/s3lite-replication/src/bucket_replication/target_replication_task.rs": {
@@ -307,7 +307,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 16,
- "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
  "mode": "pkg",
  "measured": "2026-12-03"
 }

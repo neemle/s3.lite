@@ -191,7 +191,10 @@ pub fn queue_replicate_deletes_wrapper(replication: &ReplState, mut doi: Deleted
     }
 }
 
-pub fn init_background_replication(app: &'static AppState, ctx: Ctx, object_api: Arc<dyn ObjectLayer>) {
+/// Starts the background of the replication and hands back the routine that tracks the moving averages
+/// of the transfer rates, so that a caller can wait for it: it ends by itself when the server is asked
+/// to shut down.
+pub fn init_background_replication(app: &'static AppState, ctx: Ctx, object_api: Arc<dyn ObjectLayer>) -> tokio::task::JoinHandle<()> {
     let stats = new_replication_stats(app, &ctx, object_api.clone());
     install_replication_scheduling(app);
     let replication = &app.repl;
@@ -201,7 +204,7 @@ pub fn init_background_replication(app: &'static AppState, ctx: Ctx, object_api:
     spawn_supervised("replication stats EWMA", ctx.to_token(), move || {
         let stats = stats.clone();
         async move { stats.track_ewma().await }
-    });
+    })
 }
 
 /// get Reader from replication target if active-active replication is in place and
