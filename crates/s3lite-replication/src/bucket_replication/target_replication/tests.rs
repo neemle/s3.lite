@@ -187,3 +187,31 @@ async fn a_source_that_cannot_answer_is_no_proof_that_the_marker_is_gone() {
     let state = delete_marker_creation_state(&app.buckets, &Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, &queued_creation("v-1")).await;
     assert_eq!(state, CREATION_UNVERIFIED, "the caller has to try again instead of dropping a creation that may still be wanted");
 }
+
+/// The replication background of a node that is already going down while it starts: the pool and the
+/// statistics are installed, every routine the startup spawned ends with the context it was given, and
+/// the node does no work on the drives at all.
+#[tokio::test]
+async fn a_node_that_starts_replication_while_it_is_already_going_down_ends_every_routine_it_spawned() {
+    let (app, _notices) = app_with_events();
+    with_bucket_configs(app, BucketConfigs::default());
+    let objects = Arc::new(SourceObjects::default());
+    let ctx = Ctx::background();
+    ctx.cancel();
+
+    init_background_replication(app, ctx, objects.clone() as Arc<dyn ObjectLayer>);
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+
+    assert!(app.repl.scheduling.clone().is_some(), "the startup installs the ILM and heal hooks of the replication");
+    let pool = app.repl.pool_now().expect("the startup installs the pool of the replication workers");
+    assert!(!pool.workers.read().is_empty(), "the pool came up with the workers of the configured priority");
+    assert!(!pool.lrgworkers.read().is_empty(), "and with a worker for the large transfers");
+    assert!(pool.mrf_save.sender.is_closed(), "the routine that saves the failed objects closed its queue when the context ended");
+    assert!(pool.mrf_stop.receiver.lock().await.try_recv().is_ok(), "and told the workers of the failed objects to stop");
+    assert!(
+        objects.reads.lock().unwrap().is_empty() && objects.uploads.lock().unwrap().is_empty() && objects.written.lock().unwrap().is_empty() && objects.deletes.lock().unwrap().is_empty() && objects.walks.lock().unwrap().is_empty(),
+        "a node that is already going down does no replication work on the drives"
+    );
+}

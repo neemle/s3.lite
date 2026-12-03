@@ -53,6 +53,8 @@ pub(super) struct SourceObjects {
     pub(super) refused_uploads: Mutex<HashSet<String>>,
     pub(super) refused_metadata: Mutex<HashSet<String>>,
     pub(super) refused_deletes: Mutex<HashSet<String>>,
+    /// The objects whose version the source no longer holds: the delete is refused because the version is gone.
+    pub(super) gone_deletes: Mutex<HashSet<String>>,
     /// Set once the reader of a version was closed, which is how a replication ends its read.
     pub(super) closed: Arc<std::sync::atomic::AtomicBool>,
     /// The versions the walk of each bucket hands out, in listing order.
@@ -63,6 +65,10 @@ pub(super) struct SourceObjects {
     pub(super) walk_errors: Mutex<HashSet<String>>,
     /// The buckets whose walk cancels the run and keeps the listing open.
     pub(super) walk_stalls: Mutex<HashSet<String>>,
+    /// The objects whose version the source holds but never finishes reading: the read waits until the run ends.
+    pub(super) stalled_reads: Mutex<HashSet<String>>,
+    /// The listing tells the test once it has handed out this many versions; the gate is used up by the first walk.
+    pub(super) walk_gate: Mutex<Option<(usize, tokio::sync::oneshot::Sender<()>)>>,
     /// Every listing this node was asked for, as `bucket|prefix`.
     pub(super) walks: Mutex<Vec<String>>,
 }
@@ -75,6 +81,14 @@ impl SourceObjects {
     /// The versions a walk of `bucket` hands out, in the order the listing yields them.
     pub(super) fn walk_over(&self, bucket: &str, versions: Vec<ObjectInfo>) {
         self.walk_versions.lock().unwrap().insert(bucket.to_string(), versions);
+    }
+
+    /// The listing tells the test once it has handed out `at` versions: the moment the reader of the listing
+    /// holds everything it can hold and is itself waiting for the next one.
+    pub(super) fn walk_gate(&self, at: usize) -> tokio::sync::oneshot::Receiver<()> {
+        let (sent, told) = tokio::sync::oneshot::channel();
+        *self.walk_gate.lock().unwrap() = Some((at, sent));
+        told
     }
 
     /// Stores one version with its body.
@@ -206,10 +220,20 @@ impl ObjectLayer for SourceObjects {
             });
             return Ok(());
         }
+        let mut gate = self.walk_gate.lock().unwrap().take();
+        let mut handed_out = 0usize;
         tokio::spawn(async move {
             for info in versions {
                 if results.send(ItemOrErr { item: info, err: None }).await.is_err() {
                     return;
+                }
+                handed_out += 1;
+                if let Some((at, told)) = gate.take() {
+                    if handed_out >= at {
+                        let _ = told.send(());
+                    } else {
+                        gate = Some((at, told));
+                    }
                 }
             }
             if let Some(error) = stopped {
@@ -221,12 +245,17 @@ impl ObjectLayer for SourceObjects {
 
     async fn get_object_n_info(
         &self,
-        _ctx: &Ctx,
+        ctx: &Ctx,
         object: ObjectRef<'_>,
         _request: ReadRequest,
         options: ObjectOptions,
     ) -> Result<GetObjectReader> {
         self.reads.lock().unwrap().push(format!("{}|{}|{}", object.bucket, object.object, options.version_id));
+        if self.stalled_reads.lock().unwrap().contains(object.object) {
+            // The version is here and is being read, but the read never comes to an end on its own.
+            ctx.cancelled().await;
+            return Err(anyhow::anyhow!("the read of {} ended with the run", object.object));
+        }
         if self.unreadable.lock().unwrap().contains(object.object) {
             return Err(anyhow::anyhow!("the source version cannot be read"));
         }
@@ -294,6 +323,9 @@ impl ObjectLayer for SourceObjects {
         self.deletes.lock().unwrap().push((bucket.into(), object.into(), options.version_id.clone()));
         if self.refused_deletes.lock().unwrap().contains(object) {
             return Err(MethodNotAllowed { bucket: bucket.into(), object: object.into(), ..Default::default() }.into());
+        }
+        if self.gone_deletes.lock().unwrap().contains(object) {
+            return Err(VersionNotFound { bucket: bucket.into(), object: object.into(), version_id: options.version_id.clone(), ..Default::default() }.into());
         }
         self.info_of(object)
     }

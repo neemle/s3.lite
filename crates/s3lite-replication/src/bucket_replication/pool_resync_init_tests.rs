@@ -252,3 +252,39 @@ async fn a_resync_that_ended_on_the_drive_is_not_resumed_by_the_node() {
     assert!(node.walks().is_empty(), "the bucket of a completed resync is not listed again");
     node.lock_ctx.cancel();
 }
+
+/// A resync file that is there but is not a resync status at all: the node reads it, cannot make
+/// sense of it, and leaves the bucket out of its resync like any status it cannot load.
+#[tokio::test]
+async fn a_bucket_whose_resync_file_is_not_a_resync_status_is_left_out_of_the_resync_of_the_node() {
+    let node = node(BucketConfigs::with_replication(BUCKET, config_to(&[ARN])), Some(target(RESET, after())));
+    node.objects.store(ObjectInfo { name: resync_file(BUCKET), ..Default::default() }, b"this is not a resync status at all");
+
+    node.load(&[BUCKET, OTHER]).await;
+
+    assert!(!node.tracked(BUCKET), "the resync file of the bucket is not a status the node reads, so the bucket is not resynced");
+    assert!(node.tracked(OTHER), "the other bucket of the load is still loaded");
+    assert!(node.walks().is_empty(), "a bucket whose status cannot be read is never listed");
+    node.lock_ctx.cancel();
+}
+
+/// The routine of a node whose context had already ended when it was started: it still loads the
+/// resync of every bucket it was given once, and then stops on its own instead of staying alive.
+#[tokio::test]
+async fn the_resync_routine_of_a_node_whose_context_already_ended_loads_its_buckets_once_and_stops() {
+    let node = node(BucketConfigs::with_replication(BUCKET, config_to(&[ARN])), Some(target(RESET, after())));
+    let ctx = Ctx::background();
+    ctx.cancel();
+
+    node.pool.init_resync(&ctx, vec![BUCKET.to_string(), OTHER.to_string()], Some(node.objects.clone() as Arc<dyn ObjectLayer>)).expect("a node with an object layer starts the resync routine of its buckets");
+    assert!(node.wait_until_tracked(BUCKET).await, "the routine loaded the resync of the first bucket it was given");
+    assert!(node.wait_until_tracked(OTHER).await, "the routine loaded the resync of the second bucket it was given");
+    // The routine has nothing left to wait for: the context it was given was already over when it
+    // started, so it ends by itself. These yields are the scheduler passes it needs to get there,
+    // and the test runtime must not outlive it.
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert!(node.walks().is_empty(), "neither bucket holds a resync to resume, so neither is ever listed");
+    node.lock_ctx.cancel();
+}

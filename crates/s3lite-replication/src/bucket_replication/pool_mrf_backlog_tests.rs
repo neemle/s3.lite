@@ -93,6 +93,17 @@ async fn a_failed_object_is_kept_until_the_saving_routine_stops() {
 }
 
 #[tokio::test]
+async fn a_failed_object_collected_after_its_context_is_gone_is_never_queued() {
+    let pool = pool();
+    let ctx = Ctx::background();
+    ctx.cancel();
+    pool.queue_mrf_save_with_ctx(&ctx, entry("bucket", "year/report.csv", VERSION, 1));
+    assert!(pool.mrf_save.receiver.lock().await.try_recv().is_err(), "a node that is already stopping takes no new entry into its backlog");
+    assert_eq!(pool.stats.mrf_stats.total_dropped_count.load(Ordering::SeqCst), 0, "a node that is stopping is not a dropped entry");
+    pool.ctx.cancel();
+}
+
+#[tokio::test]
 async fn a_backlog_that_is_full_drops_the_failed_object() {
     let pool = pool();
     let mut kept = 0;

@@ -101,6 +101,22 @@ fn only_the_headers_the_replication_keeps_in_sync_are_compared_and_an_empty_lock
     assert_eq!(action(&locked, &replica()), REPLICATE_METADATA);
 }
 
+/// The same rule seen from the other side: a replica that answers a HEAD with an empty header value.
+/// An empty lock header is as absent as the removed retention it echoes, an empty user metadata value
+/// is an entry of its own.
+#[test]
+fn a_replica_that_reports_an_empty_header_is_only_equal_for_the_lock_keys() {
+    let (mut source, mut replica) = (source(), replica());
+    source.user_defined.insert("X-Amz-Object-Lock-Mode".to_string(), String::new());
+    replica.metadata.insert("x-amz-object-lock-mode".to_string(), vec![String::new()]);
+    replica.metadata.insert("X-Amz-Meta-Color".to_string(), vec![String::new()]);
+    assert_eq!(action(&source, &replica), REPLICATE_METADATA, "the replica holds a user metadata entry the source does not, even with an empty value");
+
+    let mut echo = replica.clone();
+    echo.metadata.remove("X-Amz-Meta-Color");
+    assert_eq!(action(&source, &echo), REPLICATE_NONE, "a replica that reports the removed retention back as an empty lock header is as in sync as one that says nothing");
+}
+
 #[test]
 fn a_null_version_that_the_source_changed_after_the_target_is_left_alone_by_a_resync() {
     let newer = ObjectInfo { version_id: NULL_VERSION_ID.to_string(), mod_time: at(1_700_000_500), e_tag: "changed".to_string(), ..source() };

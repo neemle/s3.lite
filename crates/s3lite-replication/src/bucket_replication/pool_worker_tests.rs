@@ -380,3 +380,22 @@ async fn the_node_lets_go_the_workers_of_the_failed_objects_it_no_longer_needs()
     assert_eq!(pool.mrf_worker_size.load(Ordering::SeqCst), 0, "and lets both of them go when it no longer needs them");
     pool.ctx.cancel();
 }
+
+#[tokio::test]
+async fn shrinking_the_workers_of_the_failed_objects_tells_the_surplus_of_them_to_stop() {
+    let pool = pool("auto", 4, 1);
+    pool.resize_failed_workers(1);
+    assert_eq!(pool.mrf_worker_size.load(Ordering::SeqCst), 1, "the pool counts one worker of the failed objects");
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert!(pool.mrf_replica.receiver.try_lock().is_err(), "the worker the pool started has taken the queue of the failed objects");
+
+    pool.resize_failed_workers(0);
+    assert_eq!(pool.mrf_worker_size.load(Ordering::SeqCst), 0, "the node asked for no worker of the failed objects");
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert!(pool.mrf_replica.receiver.try_lock().is_ok(), "the surplus worker took the order to stop and let the queue of the failed objects go");
+    pool.ctx.cancel();
+}

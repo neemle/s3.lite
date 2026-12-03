@@ -1,6 +1,6 @@
 use super::*;
 use crate::bucket_replication::bucket_config_doubles_tests::{BucketConfigs, with_bucket_configs};
-use crate::bucket_replication::target_workflow_tests::app_with_events;
+use crate::bucket_replication::target_workflow_tests::{app_with_events, planned_at, remote};
 use crate::internal::bucket::replication;
 use crate::bucket_replication::bucket_diff_tests::Prefixes;
 use crate::bucket_replication::object_doubles_tests::{with_replication_state, SourceObjects};
@@ -247,4 +247,27 @@ async fn a_new_version_is_replicated_to_the_target_of_the_rule_and_only_a_regist
     let registered = must_replicate(app, &Ctx::background(), BUCKET, "year/report.csv", write_of(replication::OBJECT_REPLICATION_TYPE, "", false)).await;
     let target = registered.targets_map.get(ARN).expect("the rule still names the same replica");
     assert!(target.replicate && target.synchronous, "the registered replica is a synchronous one, so the write waits for it");
+}
+
+#[tokio::test]
+async fn a_down_answer_marks_an_online_endpoint_offline_and_leaves_one_that_is_offline_alone() {
+    let (app, _) = app_with_events();
+    with_replication_state(app);
+    let (online, _) = remote(Vec::new());
+    let (already, _) = planned_at("silent.example.test", "arn:disabled", Vec::new());
+    let down = anyhow::anyhow!("dial tcp: replica.example.test:443: connection refused");
+    let health = &app.repl.bucket_target_sys;
+
+    // The registry learns an endpoint from its first probe; only after that can a failure hold it offline.
+    health.is_offline(&online.endpoint_url());
+    health.is_offline(&already.endpoint_url());
+    tokio::task::yield_now().await;
+    health.mark_offline(&already.endpoint_url());
+    assert!(health.is_offline(&already.endpoint_url()), "this endpoint is already held offline");
+    assert!(!health.is_offline(&online.endpoint_url()), "and this one is still online");
+
+    mark_offline_when_down(&app.repl, &already, &down);
+    assert!(health.is_offline(&already.endpoint_url()), "an endpoint that is offline already is not marked offline again");
+    mark_offline_when_down(&app.repl, &online, &down);
+    assert!(health.is_offline(&online.endpoint_url()), "the first down answer for an online endpoint marks it offline");
 }

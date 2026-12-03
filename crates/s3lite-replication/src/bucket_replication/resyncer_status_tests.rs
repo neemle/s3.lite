@@ -400,6 +400,35 @@ async fn a_resync_is_refused_when_the_resync_file_of_the_bucket_cannot_be_read()
 }
 
 #[tokio::test]
+async fn a_resync_is_refused_when_its_status_cannot_be_written_to_the_drive() {
+    let (app, resyncer) = resyncer();
+    with_bucket_configs(app, BucketConfigs::with_replication(BUCKET, config_for(ARN, replication::ENABLED)));
+    with_resync_metrics(app);
+    let objects = Arc::new(SourceObjects::default());
+    objects.refused_uploads.lock().unwrap().insert(resync_file(BUCKET));
+
+    let error = resyncer.clone().start(&Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, opts(RESET)).await.expect_err("a node that cannot record the resync it is starting does not start it");
+    assert_eq!(error.to_string(), "the target refused the upload", "the caller learns what the drive answered to the status of the new resync");
+    assert_eq!(writes_of(&objects, BUCKET), 1, "the drive was asked exactly once for the status of the new resync");
+    assert!(objects.body_of(&resync_file(BUCKET)).is_none(), "a status the drive refused leaves nothing behind");
+    assert!(!resyncer.status_map.lock().contains_key(BUCKET), "a start whose status was refused tracks nothing for the bucket");
+    assert!(resyncer.cancel_resyncs.lock().is_empty(), "a start whose status was refused spawns no resync run");
+}
+
+#[tokio::test]
+async fn a_resync_is_refused_when_the_replication_config_of_the_bucket_cannot_be_read() {
+    let (app, resyncer) = resyncer();
+    with_bucket_configs(app, BucketConfigs { unreadable: vec![BUCKET.into()], ..Default::default() });
+    let objects = Arc::new(SourceObjects::default());
+
+    let error = resyncer.clone().start(&Ctx::background(), objects.clone() as Arc<dyn ObjectLayer>, opts(RESET)).await.expect_err("a node that cannot read the replication config of a bucket cannot resync it");
+    assert!(s3lite_errkit::has(&error, &StorageError::FileCorrupt), "the failure of the drive is what the caller learns, not a bucket without a config: {error}");
+    assert!(objects.uploads.lock().unwrap().is_empty(), "a bucket whose config cannot be read never gets a resync file");
+    assert!(!resyncer.status_map.lock().contains_key(BUCKET), "nothing is tracked for a bucket whose config cannot be read");
+    assert!(resyncer.cancel_resyncs.lock().is_empty(), "a bucket whose config cannot be read spawns no resync run");
+}
+
+#[tokio::test]
 async fn canceling_a_reset_leaves_a_resync_that_already_finished_where_it_stands() {
     let (_app, resyncer) = resyncer();
     seed_one(&resyncer, BUCKET, ARN, RESET, RESYNC_COMPLETED);
