@@ -18,7 +18,7 @@ use s3lite_types::{
     domain::types::typed_errors::RequestError,
     reloc::{
         erasure::{BitrotVerifier, WalkDirOptions},
-        usage_cache::DataUsageCache,
+        usage_cache::{DataUsageCache, DataUsageEntry},
         xl_consts::{NULL_VERSION_ID, ReadOptions},
     },
 };
@@ -47,6 +47,8 @@ pub(crate) struct TestDrive {
     pub(crate) file_write_failure: Option<StorageError>,
     pub(crate) object_write_failure: Option<(String, StorageError)>,
     pub(crate) part_write_failure: Option<StorageError>,
+    /// The error this drive answers a namespace scan of a bucket with, so that a test can have the scan of every bucket fail.
+    pub(crate) scan_failure: Option<StorageError>,
     pub(crate) cancel_after_rename: Option<(String, Ctx)>,
     pub(crate) version_read_failure: Option<(String, StorageError)>,
     pub(crate) initial_version_read: Mutex<Option<FileInfo>>,
@@ -101,6 +103,7 @@ impl TestDrive {
             file_write_failure: None,
             object_write_failure: None,
             part_write_failure: None,
+            scan_failure: None,
             cancel_after_rename: None,
             version_read_failure: None,
             initial_version_read: Mutex::new(None),
@@ -394,8 +397,41 @@ impl StorageAPI for TestDrive {
         })
     }
 
-    async fn ns_scanner(&self, _ctx: &Ctx, _cache: DataUsageCache, _options: NSScannerOpts) -> Result<DataUsageCache> {
-        panic!("unexpected operation on a test disk: ns_scanner")
+    /// The data scan of the bucket the cache names: the totals of the versions this drive holds for it. A real drive
+    /// walks the directory of the bucket on its own disk and sizes every object it finds there
+    /// (crates/s3lite-scanner/src/xl_storage.rs:224); the names of that directory are exactly the versions this drive
+    /// was given, so the in-memory drive counts them and reports the bucket itself as the root of the cache, which is
+    /// what the walk of a bucket whose names sit at its root answers: no partial update goes out on the updates
+    /// channel of the scan, and the scan closes it by returning, as the real drive does before it answers.
+    async fn ns_scanner(&self, ctx: &Ctx, mut cache: DataUsageCache, _options: NSScannerOpts) -> Result<DataUsageCache> {
+        if let Some(error) = self.scan_failure {
+            return Err(error.into());
+        }
+        if let Some(error) = ctx.err() {
+            return Err(error.into());
+        }
+        let bucket = cache.info.name.clone();
+        let mut entry = DataUsageEntry::default();
+        let mut names: BTreeSet<&str> = BTreeSet::new();
+        let held = self.versions.lock();
+        for ((name, object), versions) in held.iter() {
+            if name != &bucket {
+                continue;
+            }
+            names.insert(object);
+            for version in versions {
+                if version.deleted {
+                    entry.delete_markers += 1;
+                } else {
+                    entry.versions += 1;
+                    entry.size += version.size;
+                }
+            }
+        }
+        entry.objects = names.len() as u64;
+        cache.replace(&bucket, "", entry);
+        cache.info.last_update = Timestamp::now();
+        Ok(cache)
     }
 
     async fn make_vol(&self, _: &Ctx, volume: String) -> Result<()> {

@@ -71,6 +71,8 @@ mod pool_available_space;
 mod server_pools_available_space;
 mod pool_errs;
 mod scan_shared;
+#[cfg(test)]
+mod scan_shared_tests;
 mod pool_read;
 mod pools_delete;
 mod data_deletes;
