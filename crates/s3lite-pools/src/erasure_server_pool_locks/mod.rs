@@ -13,6 +13,8 @@ mod attempt_failure;
 mod ns_lock_acquisition;
 #[cfg(test)]
 mod ns_lock_acquisition_tests;
+#[cfg(test)]
+mod set_group_delete_tests;
 mod erasure_sets_erasure_server_pool_locks1;
 mod shared_delete_results;
 mod set_group_delete;

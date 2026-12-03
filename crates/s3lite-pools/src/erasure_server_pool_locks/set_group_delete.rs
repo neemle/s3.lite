@@ -34,7 +34,7 @@ pub(super) async fn run(self) {
         let request = NsLockRequest {
             new_lock: Box::new(|| self.erasure_objects.new_ns_lock(self.bucket, &resources)), // TODO(port): variadic NewNSLock(bucket, resources...)
             write: true,
-            atomic: self.erasure_objects.ns_mutex.is_dist_erasure || resources.len() == 1,
+            atomic: true,
         };
         let unlock = match get_ns_locks(self.ctx, vec![request], self.timeout).await {
             Ok((_lock_context, unlock)) => unlock,
