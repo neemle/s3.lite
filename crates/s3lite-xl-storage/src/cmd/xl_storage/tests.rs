@@ -1521,7 +1521,6 @@ async fn a_globbed_stat_lists_what_the_pattern_matches_and_a_missing_name_is_rep
 // ---------------------------------------------------------------------------------------------
 
 use crate::cmd::xl_storage::err_error::get_disk_info;
-use s3lite_types::domain::types::typed_errors::PeerError;
 
 #[tokio::test]
 async fn a_rename_of_a_name_the_file_system_cannot_hold_moves_nothing() {
@@ -1741,4 +1740,117 @@ fn a_format_json_that_links_to_a_file_that_is_gone_is_an_unformatted_drive() {
     // it as a drive with no format at all, not as a corrupted one.
     let error = storage.get_disk_id().unwrap_err();
     assert!(is(&error, StorageError::UnformattedDisk), "{error:#}");
+}
+// ---------------------------------------------------------------------------------------------
+// What a drive answers for a volume it is asked to stat, delete or list, and for a call whose
+// context is already over.
+// ---------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_volume_that_is_not_there_and_a_volume_that_leads_below_a_file_are_answered_apart() {
+    let (storage, dir) = open_drive("vol-stat-delete", FORMAT);
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    std::fs::write(dir.child("blocker"), b"not a directory").unwrap();
+
+    // StatVol of a name that is no volume at all.
+    let error = storage.stat_vol(&ctx, "").await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // StatVol of a name whose parents cannot be walked: the answer of the file system is kept.
+    let error = storage.stat_vol(&ctx, "blocker/sub").await.unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENOTDIR), "a volume below a file is not a missing volume: {error:#}");
+
+    // DeleteVol of a name that is no volume, and of a name that leads below a file: the second is not
+    // a missing volume and not a full one either.
+    let error = storage.delete_vol(&ctx, "", false).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+    let error = storage.delete_vol(&ctx, "blocker/sub", false).await.unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENOTDIR), "{error:#}");
+
+    // A volume that holds something is refused as a bucket delete; an empty one goes away.
+    std::fs::create_dir_all(dir.child("photos/obj")).unwrap();
+    let error = storage.delete_vol(&ctx, "photos", false).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotEmpty), "{error:#}");
+    std::fs::remove_dir_all(dir.child("photos/obj")).unwrap();
+    storage.delete_vol(&ctx, "photos", false).await.unwrap();
+    assert!(!std::path::Path::new(&dir.child("photos")).exists(), "the empty volume is gone");
+}
+
+#[tokio::test]
+async fn a_listing_of_a_call_that_is_already_over_answers_before_the_drive_looks() {
+    let (storage, dir) = open_drive("list-dir-canceled", FORMAT);
+    storage.make_vol(&Ctx::background(), "photos").await.unwrap();
+    std::fs::write(dir.child("photos/x"), b"x").unwrap();
+
+    let canceled = Ctx::background().child();
+    canceled.cancel();
+    let error = storage.list_dir(&canceled, "", &StoragePath::new("photos", ""), -1).await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &s3lite_ctx::CtxError::Canceled), "the drive does not read a directory for a call nobody waits for: {error:#}");
+
+    // The volume of the listing itself is resolved after the original volume of the request.
+    let ctx = Ctx::background();
+    let error = storage.list_dir(&ctx, "", &StoragePath::new("", ""), -1).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // The original volume of a request may be the system bucket (never access-checked) or a name that
+    // is no volume at all.
+    storage.check_orig_volume_access(".minio.sys").unwrap();
+    let error = storage.check_orig_volume_access(".").unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "a dot names no volume: {error:#}");
+
+    // A missing directory of the system bucket is a missing directory: the volume of a system call is
+    // not asked for, so the answer is not turned into a volume error.
+    let error = storage.list_dir(&ctx, "", &StoragePath::new(".minio.sys", "absent"), -1).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+}
+#[tokio::test]
+async fn a_batch_of_version_deletions_of_a_call_that_is_over_names_every_version_it_did_not_delete() {
+    let (storage, _dir) = open_drive("delete-versions-canceled", FORMAT);
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+
+    let canceled = Ctx::background().child();
+    canceled.cancel();
+    let versions = vec![
+        s3lite_types::cmd::FileInfoVersions { volume: "photos".to_string(), name: "a".to_string(), versions: vec![new_file_info("a", 4, 2)], free_versions: Vec::new(), latest_mod_time: Default::default() },
+        s3lite_types::cmd::FileInfoVersions { volume: "photos".to_string(), name: "b".to_string(), versions: vec![new_file_info("b", 4, 2)], free_versions: Vec::new(), latest_mod_time: Default::default() },
+    ];
+    let errors = storage.delete_versions(&canceled, "photos", versions, s3lite_types::cmd::DeleteOptions::default()).await;
+    assert_eq!(errors.len(), 2, "the caller gets one answer per object it named");
+    for error in errors {
+        let error = error.expect("an object of a call that is over is answered, not left blank");
+        assert!(s3lite_errkit::has(&error, &s3lite_ctx::CtxError::Canceled), "the drive says the call is over instead of deleting: {error:#}");
+    }
+}
+
+#[tokio::test]
+async fn the_metadata_a_delete_reads_for_a_version_is_read_the_way_the_delete_sees_it() {
+    let (storage, dir) = open_drive("delete-meta", FORMAT);
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    let volume_dir = storage.get_vol_dir("photos").unwrap();
+
+    // The system bucket is never access-checked: an object of it that is not there is an empty metadata
+    // read, not a missing file, because there is nothing for the delete to remove.
+    let sys_dir = storage.get_vol_dir(".minio.sys").unwrap();
+    let (buffer, legacy) = storage.read_meta_for_delete_versions(&ctx, ".minio.sys", &sys_dir, "absent").unwrap();
+    assert!(buffer.is_empty() && !legacy, "a system object that is not there has no metadata to delete");
+
+    // A name no file system can hold is refused before the drive reads anything.
+    let error = storage.read_meta_for_delete_versions(&ctx, "photos", &volume_dir, &"m".repeat(256)).unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENAMETOOLONG), "a name the file system cannot hold is answered by the file system, and the delete does not mistake it for a missing object: {error:#}");
+
+    // The data directory of a removed version is refused by name before it is put in the trash.
+    let error = storage.trash_version_data_dir(&"n".repeat(256)).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // A volume the drive does not hold, and an object whose xl.meta is no metadata of this format.
+    let error = storage.delete_file_versions(&ctx, "", "obj", &[new_file_info("obj", 4, 2)]).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    std::fs::create_dir_all(dir.child("photos/broken")).unwrap();
+    std::fs::write(dir.child("photos/broken/xl.meta"), b"not xl metadata at all").unwrap();
+    let error = storage.delete_file_versions(&ctx, "photos", "broken", &[new_file_info("broken", 4, 2)]).await.unwrap_err();
+    assert!(!is(&error, StorageError::FileNotFound), "unreadable metadata is reported as such, not taken for a missing object: {error:#}");
 }
