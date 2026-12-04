@@ -63,6 +63,11 @@ struct PendingPublish {
 #[cfg(feature = "mqtt")]
 impl MqttSession {
     pub(super) fn submit(&self, qos: QoS, enqueue: impl FnOnce() -> std::result::Result<(), ClientError>) -> Result<mpsc::Receiver<()>> {
+        self.submit_boxed(qos, Box::new(enqueue))
+    }
+
+    // One instance for every enqueue closure, so the admission rules are measured and tested as one function.
+    fn submit_boxed(&self, qos: QoS, enqueue: Box<dyn FnOnce() -> std::result::Result<(), ClientError> + '_>) -> Result<mpsc::Receiver<()>> {
         let mut pending = self.pending.lock();
         if !self.connected.load(Ordering::SeqCst) || pending.is_some() {
             return Err(StoreError::NotConnected.into());

@@ -132,6 +132,11 @@ fn publish_batch(
     events: Vec<event::Event>,
     mut publish: impl FnMut(&[u8], Vec<u8>) -> Result<()>,
 ) -> Result<()> {
+    publish_messages(events, &mut publish)
+}
+
+// One instance for every publisher, so the batch rules are measured and tested as one function.
+fn publish_messages(events: Vec<event::Event>, publish: &mut dyn FnMut(&[u8], Vec<u8>) -> Result<()>) -> Result<()> {
     let messages = events.into_iter().map(log_message).collect::<Result<Vec<_>>>()?;
     messages.into_iter().try_for_each(|(key, data)| publish(key.as_bytes(), data))
 }
@@ -141,6 +146,16 @@ fn replay_queue(
     key: &store::Key,
     send: impl FnOnce(event::Event) -> Result<()>,
     send_batch: impl FnOnce(Vec<event::Event>) -> Result<()>,
+) -> Result<()> {
+    replay_entry(queue, key, Box::new(send), Box::new(send_batch))
+}
+
+// One instance for every sender, so the replay rules are measured and tested as one function.
+fn replay_entry(
+    queue: &dyn store::Store<event::Event>,
+    key: &store::Key,
+    send: Box<dyn FnOnce(event::Event) -> Result<()> + '_>,
+    send_batch: Box<dyn FnOnce(Vec<event::Event>) -> Result<()> + '_>,
 ) -> Result<()> {
     let delivery = if key.item_count == 1 {
         existing_only(queue.get_value(key))?.map(send)

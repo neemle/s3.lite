@@ -71,6 +71,12 @@ fn dial_redis(args: &RedisArgs) -> Result<RedisConn> {
 
 #[cfg(feature = "redis")]
 fn dial_redis_with(args: &RedisArgs, connect: impl FnOnce(&str) -> Result<RedisConn>) -> Result<RedisConn> {
+    dial_connection(args, Box::new(connect))
+}
+
+// One instance for every connect function, so the authentication rules are measured and tested as one function.
+#[cfg(feature = "redis")]
+fn dial_connection(args: &RedisArgs, connect: Box<dyn FnOnce(&str) -> Result<RedisConn> + '_>) -> Result<RedisConn> {
     let mut connection = connect(&args.addr.string())?;
     redis_auth(args, connection.as_mut())?;
     // Set the client name only after authentication.

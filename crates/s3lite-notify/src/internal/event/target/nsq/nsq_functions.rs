@@ -15,8 +15,15 @@ use crate::internal::event::target::nsq::NSQTarget;
 #[path = "nsq_reply_tests.rs"]
 mod tests;
 
+// Any connection of the producer; the exchange is one function for all of them, so it is measured and tested as one.
 #[cfg(feature = "nsq")]
-pub(super) fn publish_message(stream: &mut (impl Read + Write), topic: &str, body: &[u8]) -> std::io::Result<Result<()>> {
+pub(super) trait Wire: Read + Write {}
+
+#[cfg(feature = "nsq")]
+impl<T: Read + Write> Wire for T {}
+
+#[cfg(feature = "nsq")]
+pub(super) fn publish_message(stream: &mut dyn Wire, topic: &str, body: &[u8]) -> std::io::Result<Result<()>> {
     let mut buffer = format!("PUB {topic}\n").into_bytes();
     buffer.extend_from_slice(&(body.len() as u32).to_be_bytes());
     buffer.extend_from_slice(body);
@@ -27,7 +34,7 @@ pub(super) fn publish_message(stream: &mut (impl Read + Write), topic: &str, bod
 // The answer to a PUB: a frame of size(4) frameType(4) data. The outer error is the connection failing, the inner one the
 // error frame of the server.
 #[cfg(feature = "nsq")]
-pub(super) fn read_reply(stream: &mut (impl Read + Write)) -> std::io::Result<Result<()>> {
+pub(super) fn read_reply(stream: &mut dyn Wire) -> std::io::Result<Result<()>> {
     loop {
         let mut field = [0u8; 4];
         stream.read_exact(&mut field)?;

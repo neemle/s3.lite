@@ -84,6 +84,12 @@ fn drive_session(
 
 #[cfg(feature = "mqtt")]
 pub(super) fn drive_connection(quit: &CancellationToken, mut poll_connection: impl FnMut() -> bool) {
+    poll_until_quit(quit, &mut poll_connection);
+}
+
+// One instance for every poller, so the loop is measured and tested as one function.
+#[cfg(feature = "mqtt")]
+fn poll_until_quit(quit: &CancellationToken, poll_connection: &mut dyn FnMut() -> bool) {
     while !quit.is_cancelled() && poll_connection() {}
 }
 
