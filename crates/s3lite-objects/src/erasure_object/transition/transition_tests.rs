@@ -5,7 +5,10 @@ use s3lite_ctx::Ctx;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_time::Timestamp;
 use std::io::Cursor;
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 mod outcomes;
@@ -72,6 +75,8 @@ impl WarmBackend for MemoryTier {
 struct TransitionServices {
     tier: Arc<MemoryTier>,
     events: Mutex<Vec<EventArgs>>,
+    // Set once the archive configuration is removed while an archived object is still on the drive.
+    tier_removed: AtomicBool,
 }
 
 s3lite_service_core::impl_hub_any!(TransitionServices);
@@ -84,7 +89,9 @@ impl TierLookup for TransitionServices {
         "s3".into()
     }
     fn list_tiers(&self) -> Vec<admin_types::TierConfig> { panic!("unexpected tier listing") }
-    fn is_tier_valid(&self, name: &str) -> bool { name == "archive" }
+    fn is_tier_valid(&self, name: &str) -> bool {
+        name == "archive" && !self.tier_removed.load(Ordering::SeqCst)
+    }
     async fn get_driver(&self, _: &Ctx, name: &str) -> Result<Arc<dyn WarmBackend>> {
         if !self.is_tier_valid(name) {
             return Err(anyhow!("tier {name} does not exist"));
@@ -370,4 +377,26 @@ async fn transition_migrates_a_legacy_version_before_archiving_its_bytes() {
     let remote = services.tier.objects.lock().unwrap();
     let [stored] = remote.as_slice() else { panic!("one remote object") };
     assert_eq!(stored.bytes, content);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_archived_object_whose_tier_configuration_is_gone_cannot_be_read() {
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+    let services = Arc::new(TransitionServices::default());
+    install_services(&set, &services);
+    let versioned = ObjectOptions { versioned: true, ..Default::default() };
+    let stored = set.put_object("reports", "report.csv", &mut hello_body(), versioned.clone()).await.unwrap();
+    let mut read = ObjectOptions { version_id: stored.version_id, m_time: stored.mod_time, ..versioned };
+    read.transition.e_tag = stored.e_tag;
+    read.transition.tier = "archive".into();
+    set.transition_object("reports", "report.csv", read.clone()).await.unwrap();
+
+    // The owner removes the archive configuration; the version on the drive stays archived.
+    services.tier_removed.store(true, Ordering::SeqCst);
+
+    let error = match set.get_object_n_info(ObjectRef::new("reports", "report.csv"), None, &::http::HeaderMap::new(), read).await {
+        Ok(_) => panic!("the archived version must not be served"),
+        Err(error) => error,
+    };
+    assert_eq!(error.to_string(), "transition storage class not configured: tier archive does not exist", "the read names the tier that no longer exists instead of serving bytes it cannot reach");
 }

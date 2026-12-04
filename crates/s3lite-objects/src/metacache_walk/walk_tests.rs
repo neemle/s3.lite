@@ -961,3 +961,38 @@ async fn a_walk_refuses_a_volume_name_that_names_no_volume() {
         assert!(s3lite_errkit::has(&error, &StorageError::VolumeNotFound), "{name:?} is not a volume and must be refused before any access check");
     }
 }
+
+#[tokio::test]
+async fn a_queued_folder_that_cannot_be_handed_on_ends_the_name_that_finished_it() {
+    let (_directory, drive) = LocalDirectory::drive();
+    let ctx = Ctx::background();
+    let options = WalkDirOptions { bucket: BUCKET.into(), recursive: true, ..Default::default() };
+    let (send, receive) = tokio::sync::mpsc::channel(1);
+    drop(receive);
+    let volume = drive.get_vol_dir(BUCKET).unwrap();
+    let mut walker = super::WalkDirState::new(&drive, &ctx, &options, send, volume);
+    let listing = DirectoryListing::new("", String::new());
+    let mut stack = vec!["a/".to_string()];
+
+    let error = walker.process_entry(&listing, &mut stack, "zebra.csv").await.unwrap_err();
+
+    assert_eq!(error.to_string(), "metacache stream closed", "the folder queued before the listed name never reached the reader");
+    assert_eq!(stack, ["a/"], "a folder whose hand-off failed is not marked finished");
+}
+
+#[tokio::test]
+async fn the_last_queued_folder_that_cannot_be_handed_on_ends_the_walk() {
+    let (_directory, drive) = LocalDirectory::drive();
+    let ctx = Ctx::background();
+    let options = WalkDirOptions { bucket: BUCKET.into(), recursive: true, ..Default::default() };
+    let (send, receive) = tokio::sync::mpsc::channel(1);
+    drop(receive);
+    let volume = drive.get_vol_dir(BUCKET).unwrap();
+    let mut walker = super::WalkDirState::new(&drive, &ctx, &options, send, volume);
+    let mut stack = vec!["year/".to_string()];
+
+    let error = walker.flush_directories(&mut stack).await.unwrap_err();
+
+    assert_eq!(error.to_string(), "metacache stream closed", "the folder left on the stack never reached the reader");
+    assert_eq!(stack, ["year/"], "the folder stays queued: the walk did not finish it");
+}
