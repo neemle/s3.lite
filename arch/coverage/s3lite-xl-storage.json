@@ -1,30 +1,30 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-xl-storage",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 2702,
-  "total": 2885,
-  "percent": 93.6568,
-  "uncovered": 183
+  "covered": 2933,
+  "total": 2933,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 518,
-  "total": 532,
-  "percent": 97.3684,
-  "uncovered": 14
+  "covered": 546,
+  "total": 546,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 3937,
-  "total": 4409,
-  "percent": 89.2946,
-  "uncovered": 472
+  "covered": 4485,
+  "total": 4485,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 619,
-  "total": 780,
-  "percent": 79.359,
-  "uncovered": 161
+  "covered": 768,
+  "total": 768,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-xl-storage/src/cmd/is_dir_empty_linux.rs": {
@@ -34,9 +34,9 @@
    "branches": [8, 8]
   },
   "crates/s3lite-xl-storage/src/cmd/os_instrumented.rs": {
-   "lines": [95, 99],
-   "functions": [35, 37],
-   "regions": [151, 159],
+   "lines": [123, 123],
+   "functions": [41, 41],
+   "regions": [199, 199],
    "branches": [4, 4]
   },
   "crates/s3lite-xl-storage/src/cmd/os_readdir_common.rs": {
@@ -46,10 +46,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-xl-storage/src/cmd/os_reliable.rs": {
-   "lines": [91, 95],
-   "functions": [13, 13],
-   "regions": [142, 155],
-   "branches": [35, 42]
+   "lines": [99, 99],
+   "functions": [15, 15],
+   "regions": [159, 159],
+   "branches": [42, 42]
   },
   "crates/s3lite-xl-storage/src/cmd/os_rename_linux.rs": {
    "lines": [3, 3],
@@ -64,10 +64,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-xl-storage/src/cmd/os_unix.rs": {
-   "lines": [67, 87],
-   "functions": [14, 17],
-   "regions": [94, 121],
-   "branches": [23, 34]
+   "lines": [89, 89],
+   "functions": [16, 16],
+   "regions": [128, 128],
+   "branches": [34, 34]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/constants.rs": {
    "lines": [5, 5],
@@ -76,22 +76,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/err_error.rs": {
-   "lines": [168, 170],
-   "functions": [22, 23],
-   "regions": [208, 220],
-   "branches": [76, 78]
+   "lines": [172, 172],
+   "functions": [25, 25],
+   "regions": [227, 227],
+   "branches": [78, 78]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/error_glob.rs": {
-   "lines": [78, 78],
-   "functions": [13, 13],
-   "regions": [104, 105],
+   "lines": [81, 81],
+   "functions": [14, 14],
+   "regions": [108, 108],
    "branches": [28, 28]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/format_xl.rs": {
-   "lines": [171, 182],
-   "functions": [17, 17],
-   "regions": [215, 252],
-   "branches": [34, 42]
+   "lines": [185, 185],
+   "functions": [18, 18],
+   "regions": [258, 258],
+   "branches": [42, 42]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/rename_state.rs": {
    "lines": [4, 4],
@@ -100,46 +100,46 @@
    "branches": [2, 2]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage.rs": {
-   "lines": [128, 134],
-   "functions": [28, 28],
-   "regions": [177, 193],
-   "branches": [15, 22]
+   "lines": [136, 136],
+   "functions": [29, 29],
+   "regions": [201, 201],
+   "branches": [22, 22]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_check_make.rs": {
-   "lines": [72, 88],
-   "functions": [12, 14],
-   "regions": [96, 135],
-   "branches": [18, 24]
+   "lines": [88, 88],
+   "functions": [14, 14],
+   "regions": [135, 135],
+   "branches": [24, 24]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_clean.rs": {
-   "lines": [42, 51],
+   "lines": [52, 52],
    "functions": [5, 5],
-   "regions": [65, 86],
-   "branches": [9, 14]
+   "regions": [86, 86],
+   "branches": [12, 12]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_commit_stage.rs": {
-   "lines": [86, 89],
+   "lines": [89, 89],
    "functions": [14, 14],
-   "regions": [145, 152],
-   "branches": [21, 24]
+   "regions": [152, 152],
+   "branches": [24, 24]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_delete.rs": {
-   "lines": [65, 68],
+   "lines": [65, 65],
    "functions": [10, 10],
-   "regions": [100, 112],
-   "branches": [14, 22]
+   "regions": [106, 106],
+   "branches": [18, 18]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_delete_list.rs": {
-   "lines": [145, 151],
+   "lines": [150, 150],
    "functions": [25, 25],
-   "regions": [222, 247],
-   "branches": [37, 50]
+   "regions": [244, 244],
+   "branches": [48, 48]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_move.rs": {
-   "lines": [50, 51],
+   "lines": [51, 51],
    "functions": [9, 9],
-   "regions": [82, 87],
-   "branches": [17, 22]
+   "regions": [85, 85],
+   "branches": [20, 20]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_open.rs": {
    "lines": [7, 7],
@@ -148,40 +148,40 @@
    "branches": [2, 2]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_read.rs": {
-   "lines": [28, 29],
+   "lines": [29, 29],
    "functions": [5, 5],
-   "regions": [50, 53],
-   "branches": [7, 8]
+   "regions": [53, 53],
+   "branches": [8, 8]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_read_check.rs": {
-   "lines": [132, 155],
-   "functions": [18, 18],
-   "regions": [209, 257],
-   "branches": [49, 70]
+   "lines": [157, 157],
+   "functions": [20, 20],
+   "regions": [263, 263],
+   "branches": [68, 68]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_rename_parse.rs": {
-   "lines": [152, 166],
+   "lines": [166, 166],
    "functions": [16, 16],
-   "regions": [221, 254],
-   "branches": [39, 50]
+   "regions": [253, 253],
+   "branches": [50, 50]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_rename_verify.rs": {
-   "lines": [146, 176],
-   "functions": [24, 29],
-   "regions": [224, 294],
-   "branches": [19, 38]
+   "lines": [178, 178],
+   "functions": [28, 28],
+   "regions": [294, 294],
+   "branches": [38, 38]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_write.rs": {
-   "lines": [134, 147],
-   "functions": [19, 19],
-   "regions": [215, 258],
-   "branches": [35, 48]
+   "lines": [148, 148],
+   "functions": [20, 20],
+   "regions": [262, 262],
+   "branches": [48, 48]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_write_read.rs": {
-   "lines": [148, 164],
-   "functions": [16, 17],
-   "regions": [251, 296],
-   "branches": [44, 64]
+   "lines": [164, 164],
+   "functions": [17, 17],
+   "regions": [293, 293],
+   "branches": [64, 64]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check/async_read_to_read.rs": {
    "lines": [3, 3],
@@ -210,13 +210,13 @@
   "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check/health_reader.rs": {
    "lines": [7, 7],
    "functions": [1, 1],
-   "regions": [7, 8],
+   "regions": [8, 8],
    "branches": [2, 2]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check/health_writer.rs": {
    "lines": [10, 10],
    "functions": [2, 2],
-   "regions": [10, 11],
+   "regions": [11, 11],
    "branches": [2, 2]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check/locked_last_minute_latency.rs": {
@@ -250,10 +250,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check/xl_storage_disk_id_check_count_check.rs": {
-   "lines": [156, 157],
+   "lines": [157, 157],
    "functions": [21, 21],
-   "regions": [200, 205],
-   "branches": [39, 40]
+   "regions": [205, 205],
+   "branches": [40, 40]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check/xl_storage_disk_id_check_monitor_probe.rs": {
    "lines": [98, 98],
@@ -274,22 +274,22 @@
    "branches": [6, 6]
   },
   "crates/s3lite-xl-storage/src/host.rs": {
-   "lines": [62, 62],
-   "functions": [22, 22],
-   "regions": [65, 65],
+   "lines": [65, 65],
+   "functions": [23, 23],
+   "regions": [68, 68],
    "branches": [0, 0]
   },
   "crates/s3lite-xl-storage/src/support.rs": {
-   "lines": [35, 35],
-   "functions": [8, 8],
-   "regions": [41, 41],
+   "lines": [38, 38],
+   "functions": [9, 9],
+   "regions": [44, 44],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 18,
- "tool": "cargo-llvm-cov 0.9.1 --branch --workspace --lib (unit only)",
- "mode": "pkg-unit-workspace-lib",
- "measured": "2026-12-03"
+ "unwrap_expect": 5,
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
+ "measured": "2026-12-04"
 }
