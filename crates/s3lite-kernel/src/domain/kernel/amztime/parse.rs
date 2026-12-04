@@ -46,20 +46,48 @@ fn parse_layout(layout: &str, text: &str) -> Option<Timestamp> {
     if layout.contains("%Z") && !text.rsplit(' ').next().is_some_and(|z| !z.is_empty() && z.chars().all(|character| character.is_ascii_alphabetic())) {
         return None;
     }
+    // chrono cannot print a zone it read without one, so the printed form of a "%Z" layout is
+    // compared without the zone token, which the guard above has just checked.
+    let (print_layout, body) = match layout.strip_suffix(" %Z") {
+        Some(print_layout) => (print_layout, text.rsplit_once(' ').map_or(text, |(body, _)| body)),
+        None => (layout, text),
+    };
     // a naive parse reads (and then drops) a "%z" offset, which would keep the wall clock of a non-UTC time
     if !layout.contains("%z")
-        && let Ok(parsed) = NaiveDateTime::parse_from_str(text, layout) {
+        && let Ok(parsed) = NaiveDateTime::parse_from_str(text, layout)
+        && printed_as(print_layout, body, &parsed.format(print_layout).to_string()) {
             return Some(Timestamp(Utc.from_utc_datetime(&parsed)));
         }
-    if let Ok(parsed) = DateTime::parse_from_str(text, layout) {
-        return Some(Timestamp(parsed.with_timezone(&Utc)));
-    }
+    if !layout.contains("%Z")
+        && let Ok(parsed) = DateTime::parse_from_str(text, layout)
+        && printed_as(layout, text, &parsed.format(layout).to_string()) {
+            return Some(Timestamp(parsed.with_timezone(&Utc)));
+        }
     // chrono does not parse "%Z" names; fall back to RFC2822 for textual zones
     if layout.contains("%Z")
         && let Ok(parsed) = DateTime::parse_from_rfc2822(text) {
             return Some(Timestamp(parsed.with_timezone(&Utc)));
         }
     None
+}
+
+/// The text must be exactly what the layout prints for the value it produced. chrono reads a short
+/// field where the layout names a wide one, so "20150830T12360Z" was read as 12:36:00 and
+/// "Mon, 03 Aug 15 12:36:00 GMT" as the year 15, while Go's time.Parse takes exactly the digits its
+/// layout names. "%e" is the one field the text may print shorter than chrono does: that layout
+/// exists for the unpadded day aws-sdk-java sends, and chrono prints the day space padded.
+pub(super) fn printed_as(layout: &str, text: &str, printed: &str) -> bool {
+    printed == text || (layout.contains("%e") && printed == format!(" {text}"))
+}
+
+/// The two bytes the time.RFC3339 layout names literally must be written the way the layout writes
+/// them: the separator at byte 10 is an upper-case "T", and a zone that is not an offset is an
+/// upper-case "Z". chrono's RFC 3339 parser matches both case-insensitively and takes a space for the
+/// separator, so "2014-04-29t18:30:38.000z" and "2014-04-29 18:30:38.000Z" reached a timestamp while
+/// Go's time.Parse answers an error for them. Every other part of the shape (the width of each field,
+/// the colon of the zone, the trailing input) chrono already reads the way Go reads it.
+pub(super) fn separators_as_rfc3339_writes(text: &str) -> bool {
+    text.as_bytes().get(10) == Some(&b'T') && !text.ends_with('z')
 }
 
 /// Parse parses date string via supported amz date formats.
@@ -92,9 +120,10 @@ pub fn parse_header(time_str: &str) -> Result<Timestamp> {
     if let Some(rest) = strip_weekday(time_str) {
         for date_format in HTTP_TIME_FORMATS {
             let layout = date_format.strip_prefix("%a, ").unwrap_or(date_format);
-            if let Ok(parsed) = NaiveDateTime::parse_from_str(rest, layout) {
-                return Ok(Timestamp(Utc.from_utc_datetime(&parsed)));
-            }
+            if let Ok(parsed) = NaiveDateTime::parse_from_str(rest, layout)
+                && printed_as(layout, rest, &parsed.format(layout).to_string()) {
+                    return Ok(Timestamp(Utc.from_utc_datetime(&parsed)));
+                }
         }
     }
     Err(anyhow!("malformed date"))
@@ -103,12 +132,19 @@ pub fn parse_header(time_str: &str) -> Result<Timestamp> {
 /// ParseReplicationTS parse http.TimeFormat first
 /// will try time.RFC3339Nano when parse http.TimeFormat failed
 pub fn parse_replication_ts(str: &str) -> Result<Timestamp> {
-    let http = strip_weekday(str)
-        .and_then(|rest| NaiveDateTime::parse_from_str(rest, &HTTP_TIME_FORMAT["%a, ".len()..]).ok());
+    let layout = HTTP_TIME_FORMAT.strip_prefix("%a, ").unwrap_or(HTTP_TIME_FORMAT);
+    let http = strip_weekday(str).and_then(|rest| {
+        NaiveDateTime::parse_from_str(rest, layout)
+            .ok()
+            .filter(|parsed| parsed.format(layout).to_string() == rest)
+    });
     match http {
         Some(tm) => Ok(Timestamp(Utc.from_utc_datetime(&tm))),
         None => {
             let tm = DateTime::parse_from_rfc3339(str)?;
+            if !separators_as_rfc3339_writes(str) {
+                return Err(anyhow!("malformed date"));
+            }
             Ok(Timestamp(tm.with_timezone(&Utc)))
         }
     }

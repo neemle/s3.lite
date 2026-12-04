@@ -174,6 +174,16 @@ fn strict_parse_bounds_the_part_number() {
 }
 
 #[test]
+fn strict_parse_refuses_a_negative_part_number() {
+    // An AWS S3 ETag has a part number in 1..=10000: a leading '-' is not a part number.
+    // The strict parser is what get_value applies to the ETag header of a remote S3.
+    assert_eq!(parse(&format!("{HEX32}--1"), true).unwrap_err().to_string(), "etag: invalid part number -1");
+    assert_eq!(parse(&format!("{HEX32}--10001"), true).unwrap_err().to_string(), "etag: invalid part number -10001");
+    // The lenient parser keeps accepting whatever integer it is given.
+    assert_eq!(parse(&format!("{HEX32}--1"), false).unwrap().parts(), -1);
+}
+
+#[test]
 fn parse_text_is_the_lenient_form() {
     let long = "0".repeat(40);
     assert_eq!(parse_text(&long).unwrap(), ETag(vec![0u8; 20]));

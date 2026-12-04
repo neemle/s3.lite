@@ -193,3 +193,43 @@ fn a_redis_server_that_refuses_the_first_ping_keeps_the_target_offline() {
     assert_eq!(failure.downcast_ref(), Some(&store::StoreError::NotConnected));
     broker.assert_finished();
 }
+
+// A server that answers the connection but refuses the health query: the target is not active, and the answer of
+// the server reaches the caller instead of the offline error, because a refused query is not a lost connection.
+#[test]
+fn a_redis_server_that_answers_but_refuses_the_health_query_keeps_the_target_inactive() {
+    let mut target = target("");
+    let reset = ::redis::RedisError::from(io::Error::from(io::ErrorKind::ConnectionReset));
+    let broker = Script::expect([Exchange::rejects(&["PING"], reset)]);
+    let pool = &mut Arc::get_mut(&mut target).unwrap().pool;
+    let scripted = broker.clone();
+    Arc::get_mut(pool).unwrap().dial = Box::new(move || Ok(scripted.connect()));
+
+    let error = target.check_active().unwrap_err();
+
+    assert!(error.is::<::redis::RedisError>(), "the answer of the server is reported: {error}");
+    assert!(error.to_string().contains("connection reset"), "{error}");
+    broker.assert_finished();
+}
+
+// An idle connection that no longer answers the health check is dropped and the target dials a fresh one: the
+// health check of the pool runs on the connection type the target really keeps, before the query of the target.
+#[test]
+fn a_redis_connection_that_fails_the_health_check_when_borrowed_is_replaced_by_a_fresh_dial() {
+    let reset = ::redis::RedisError::from(io::Error::from(io::ErrorKind::ConnectionReset));
+    let broker = Script::expect([
+        Exchange::ping(),
+        Exchange::rejects(&["PING"], reset),
+        Exchange::ping(),
+    ]);
+    let mut target = target("");
+    let pool = &mut Arc::get_mut(&mut target).unwrap().pool;
+    let scripted = broker.clone();
+    Arc::get_mut(pool).unwrap().dial = Box::new(move || Ok(scripted.connect()));
+
+    target.check_active().unwrap();
+    target.check_active().unwrap();
+
+    assert_eq!(target.pool.idle.lock().unwrap().len(), 1, "the fresh connection is returned to the pool");
+    broker.assert_finished();
+}

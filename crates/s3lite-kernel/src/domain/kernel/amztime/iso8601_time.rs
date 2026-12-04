@@ -1,8 +1,9 @@
 //! PORT OF go-src/internal/amztime/iso8601_time.go (59 lines)
 #![warn(unused_must_use)]
+use anyhow::anyhow;
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
-use chrono::{DateTime, Utc, NaiveDateTime, TimeZone};
+use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 
 // Copyright (c) 2015-2022 MinIO, Inc.
 //
@@ -28,10 +29,16 @@ pub fn iso8601_format(timestamp: Timestamp) -> String {
 /// ISO8601Parse parses ISO8601 date string
 pub fn iso8601_parse(iso8601: &str) -> Result<Timestamp> {
     for layout in [ISO8601_TIME_FORMAT, ISO8601_TIME_FORMAT_LONG] {
-        if let Ok(parsed) = NaiveDateTime::parse_from_str(iso8601, layout) {
-            return Ok(Timestamp(Utc.from_utc_datetime(&parsed)));
-        }
+        if let Ok(parsed) = NaiveDateTime::parse_from_str(iso8601, layout)
+            && super::parse::printed_as(layout, iso8601, &parsed.format(layout).to_string()) {
+                return Ok(Timestamp(Utc.from_utc_datetime(&parsed)));
+            }
     }
-    // time.RFC3339
-    Ok(Timestamp(DateTime::parse_from_rfc3339(iso8601)?.with_timezone(&Utc)))
+    // time.RFC3339. chrono reads the "T" separator and the "Z" zone in a way the layout does not
+    // write them, so the fallback checks the two bytes the layout names literally.
+    let parsed = DateTime::parse_from_rfc3339(iso8601)?;
+    if !super::parse::separators_as_rfc3339_writes(iso8601) {
+        return Err(anyhow!("malformed date"));
+    }
+    Ok(Timestamp(parsed.with_timezone(&Utc)))
 }

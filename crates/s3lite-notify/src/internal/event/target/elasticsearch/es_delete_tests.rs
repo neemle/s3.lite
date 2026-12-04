@@ -83,3 +83,32 @@ fn elasticsearch_document_request_includes_basic_auth_and_the_event_record() {
     let body: serde_json::Value = serde_json::from_slice(bytes).unwrap();
     assert_eq!(body["Records"][0]["s3"]["object"]["key"], "daily.json");
 }
+
+// The existence probe can fail on its own: the server is gone and the request never answered. The delete is not
+// attempted, and the failure of the transport - not the "document is gone" answer - is what the caller learns.
+#[test]
+fn elasticsearch_delete_reports_an_existence_probe_the_transport_refuses() {
+    let error = remove_document("/archived-objects/_doc/key", |method, path| {
+        assert_eq!(method, Method::HEAD);
+        assert_eq!(path, "/archived-objects/_doc/key");
+        Err(anyhow::anyhow!("connection reset by peer"))
+    }).unwrap_err();
+
+    assert_eq!(error.to_string(), "connection reset by peer");
+}
+
+// The same for the removal itself: the document was there when it was probed and the delete never went out, so
+// the answer of the transport is reported instead of the accepted "already gone".
+#[test]
+fn elasticsearch_delete_reports_a_removal_the_transport_refuses() {
+    let mut expected = [Method::HEAD, Method::DELETE].into_iter();
+
+    let error = remove_document("/archived-objects/_doc/key", |method, _| {
+        let next = expected.next().unwrap();
+        assert_eq!(method, next);
+        if method == Method::HEAD { Ok(StatusCode::OK) } else { Err(anyhow::anyhow!("connection reset by peer")) }
+    }).unwrap_err();
+
+    assert_eq!(error.to_string(), "connection reset by peer");
+    assert!(expected.next().is_none(), "the delete was attempted before its failure was reported");
+}

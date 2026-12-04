@@ -215,3 +215,37 @@ fn prefix_index_keeps_unique_object_names_and_orders_shared_prefixes() {
     assert!(keys.prefix_match("backup/2027/").is_empty());
     assert_eq!(keys.walk(keys.root()).len(), keys.size());
 }
+
+#[test]
+fn amazon_and_http_dates_are_read_with_the_width_the_layout_prints() {
+    // Go's time.Parse takes exactly the digits its layout names. chrono reads a short field where
+    // the layout prints a wide one, and every input below used to reach a timestamp anyway.
+    for malformed in ["20150830T12360Z", "20150830T1236Z", "2015083T123600Z", "2015830T123600Z", "20150830123600Z", "20150830T123600"] {
+        assert!(amztime::parse_text(malformed).is_err(), "{malformed:?} is not what the layout prints");
+    }
+    for malformed in ["Mon, 03 Aug 2015 1:36:00 GMT", "Mon, 03 Aug 2015 12:6:00 GMT", "Mon, 03 Aug 2015 12:36:0 GMT", "Mon, 03 Aug 2015 12:36:00 GMTT"] {
+        assert!(amztime::parse_header(malformed).is_err(), "{malformed:?} is not what the layout prints");
+        assert!(amztime::parse_replication_ts(malformed).is_err(), "{malformed:?} is not what the layout prints");
+    }
+    // a two digit year was read as the year 15, so an If-Unmodified-Since precondition passed for a
+    // date no client means; Go rejects the header and the precondition fails.
+    assert!(amztime::parse_header("Mon, 03 Aug 15 12:36:00 GMT").is_err());
+    // a zone token that is the whole text has no body left to compare, and a doubled space is not
+    // the single space the layout prints, even though chrono reads both.
+    assert!(amztime::parse_text("GMT").is_err());
+    // the numeric zone is printed without a colon, as Go's RFC 1123Z layout names it
+    assert!(amztime::parse_text("Sun, 30 Aug 2015 12:36:00 +00:00").is_err());
+    assert!(amztime::parse_header("Mon, 3  Aug 2015 12:36:00 GMT").is_err());
+    assert!(amztime::parse_replication_ts("Mon, 03 Aug 15 12:36:00 GMT").is_err());
+
+    // the shapes the layouts really print keep their answer, including the padless day of the second
+    // http layout and the textual and numeric zones of the amazon layouts.
+    let expected = amztime::parse_text("20150830T123600Z").unwrap();
+    assert_eq!(amztime::parse_text("Sun, 30 Aug 2015 12:36:00 GMT").unwrap(), expected);
+    assert_eq!(amztime::parse_text("Sun, 30 Aug 2015 12:36:00 +0000").unwrap(), expected);
+    assert_eq!(amztime::parse_text("Sun, 30 Aug 2015 14:36:00 +0200").unwrap(), expected);
+    assert_eq!(amztime::parse_header("Sun, 30 Aug 2015 12:36:00 GMT").unwrap(), expected);
+    assert_eq!(amztime::parse_header("Sun, 3 Aug 2015 12:36:00 GMT").unwrap(), amztime::parse_header("Sun, 03 Aug 2015 12:36:00 GMT").unwrap(), "the padless day of the second http layout");
+    assert_eq!(amztime::parse_replication_ts("Sun, 30 Aug 2015 12:36:00 GMT").unwrap(), expected);
+    assert_eq!(amztime::parse_replication_ts("2015-08-30T12:36:00.123456789Z").unwrap().0.timestamp_subsec_nanos(), 123_456_789, "the RFC 3339 fallback keeps the nanoseconds");
+}

@@ -10,6 +10,7 @@ bitrot_algorithm_from_string, bitrot_shard_file_size, conv_part_err_to_int, hash
 multipart_marker_time, multipart_upload_time, new_bitrot_verifier,
 parse_internal_replication_state,
 };
+use s3lite_bucket_rules::internal::bucket::replication as status;
 use std::collections::HashMap;
 
 #[test]
@@ -94,8 +95,32 @@ fn the_internal_replication_state_is_read_from_the_reserved_metadata() {
     assert_eq!(state.reset_statuses_map.len(), 1);
 
     let replication_time = HashMap::from([(format!("{prefix}replication-timestamp"), "2024-01-02T03:04:05Z".to_string())]);
-    assert!(!parse_internal_replication_state(&replication_time).replica_time_stamp.is_zero());
+    assert!(!parse_internal_replication_state(&replication_time).replication_time_stamp.is_zero());
     assert!(parse_internal_replication_state(&HashMap::new()).replication_status_internal.is_empty());
+}
+
+#[test]
+fn the_replication_time_of_a_version_is_not_its_replica_time() {
+    let prefix = crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
+    let stamp = "2024-01-02T03:04:05Z";
+
+    let state = parse_internal_replication_state(&HashMap::from([(format!("{prefix}replication-timestamp"), stamp.to_string())]));
+    assert_eq!(state.replication_time_stamp.unix_nanos(), 1_704_164_645_000_000_000, "the replication time is kept in its own field");
+    assert!(state.replica_time_stamp.is_zero(), "a version that never received a replica mark has no replica time");
+
+    let state = parse_internal_replication_state(&HashMap::from([(format!("{prefix}replica-timestamp"), stamp.to_string())]));
+    assert_eq!(state.replica_time_stamp.unix_nanos(), 1_704_164_645_000_000_000, "the replica time is kept in its own field");
+    assert!(state.replication_time_stamp.is_zero(), "a replica mark alone is no replication activity");
+
+    // The two times decide the overall status of the object: when the replication time lands in the replica field,
+    // the replica time is newer than the (never set) replication time and a completed replication is reported with
+    // the empty replica status instead of COMPLETED.
+    let state = parse_internal_replication_state(&HashMap::from([
+        (format!("{prefix}replication-status"), "arn:one=COMPLETED;".to_string()),
+        (format!("{prefix}replication-timestamp"), stamp.to_string()),
+    ]));
+    assert_eq!(state.targets.len(), 1);
+    assert_eq!(state.composite_replication_status(), *status::COMPLETED, "a completed replication keeps the COMPLETED overall status");
 }
 
 #[test]

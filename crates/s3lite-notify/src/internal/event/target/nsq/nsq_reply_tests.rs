@@ -52,6 +52,8 @@ fn nsq_rejects_an_oversized_reply_before_reading_its_frame_type() {
 struct Exchange {
     incoming: Cursor<Vec<u8>>,
     outgoing: Vec<u8>,
+    // Set when the peer is expected to break the write of the frame instead of answering it.
+    refuse_write: bool,
 }
 
 impl Read for Exchange {
@@ -62,6 +64,9 @@ impl Read for Exchange {
 
 impl Write for Exchange {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if self.refuse_write {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
         self.outgoing.write(data)
     }
 
@@ -76,6 +81,7 @@ fn nsq_publish_writes_the_topic_and_length_prefixed_notification_before_reading_
     let mut exchange = Exchange {
         incoming: Cursor::new(frame(0, b"OK")),
         outgoing: Vec::new(),
+        refuse_write: false,
     };
 
     publish_message(&mut exchange, "objects-created", notification).unwrap().unwrap();
@@ -90,10 +96,43 @@ fn an_nsq_heartbeat_does_not_acknowledge_the_pending_publish() {
     let mut exchange = Exchange {
         incoming: Cursor::new([frame(0, b"_heartbeat_"), frame(1, b"E_PUB_FAILED")].concat()),
         outgoing: Vec::new(),
+        refuse_write: false,
     };
 
     let error = read_reply(&mut exchange).unwrap().unwrap_err();
 
     assert!(error.to_string().contains("E_PUB_FAILED"));
     assert_eq!(exchange.outgoing, b"NOP\n");
+}
+
+// The frame of a PUB is written before any answer is read: a peer that breaks the write never gets as far as
+// the reply reader, and the failure of the write is what the caller learns.
+#[test]
+fn an_nsq_publish_the_connection_breaks_on_write_never_reads_a_reply() {
+    let mut exchange = Exchange {
+        incoming: Cursor::new(frame(0, b"OK")),
+        outgoing: Vec::new(),
+        refuse_write: true,
+    };
+
+    let failure = publish_message(&mut exchange, "objects-created", b"payload").unwrap_err();
+
+    assert_eq!(failure.kind(), io::ErrorKind::BrokenPipe);
+    assert!(exchange.outgoing.is_empty(), "nothing of the frame reached the peer");
+}
+
+// The answer to a heartbeat is written before the next frame is read: a connection that cannot take that
+// answer ends the exchange with the failure of the write, and no reply is ever asked for.
+#[test]
+fn an_nsq_heartbeat_the_connection_cannot_answer_ends_the_exchange() {
+    let mut exchange = Exchange {
+        incoming: Cursor::new(frame(0, b"_heartbeat_")),
+        outgoing: Vec::new(),
+        refuse_write: true,
+    };
+
+    let failure = read_reply(&mut exchange).unwrap_err();
+
+    assert_eq!(failure.kind(), io::ErrorKind::BrokenPipe);
+    assert!(exchange.outgoing.is_empty(), "nothing of the answer reached the peer");
 }

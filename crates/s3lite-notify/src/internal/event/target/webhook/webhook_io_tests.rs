@@ -225,3 +225,20 @@ fn webhook_without_a_complete_identity_uses_the_shared_http_client() {
     assert!(destination.http_client.read().is_some());
     destination.close().unwrap();
 }
+
+// The resolver of the endpoint can fail on its own, before any address exists: the probe reports the target as
+// offline and no address is dialed.
+#[test]
+fn a_webhook_endpoint_the_resolver_refuses_keeps_the_target_offline() {
+    let mut target = target(args("https://events.example/notifications"));
+    let io = &mut Arc::get_mut(&mut target).unwrap().io;
+    io.resolve = Box::new(|address| {
+        assert_eq!(address, "events.example:443");
+        Err(io::Error::from(io::ErrorKind::AddrNotAvailable).into())
+    });
+    io.connect = Box::new(|_| panic!("an endpoint without an address must not be dialed"));
+
+    let error = target.check_active().unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}

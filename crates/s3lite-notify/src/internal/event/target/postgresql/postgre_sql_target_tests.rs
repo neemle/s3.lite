@@ -1,7 +1,7 @@
 use super::{PostgreSQLArgs, PostgreSQLTarget};
 use super::super::new_postgre_sql_target;
 use crate::internal::store;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 fn target(format: &str) -> Arc<PostgreSQLTarget> {
     let settings = PostgreSQLArgs {
@@ -15,18 +15,30 @@ fn target(format: &str) -> Arc<PostgreSQLTarget> {
     new_postgre_sql_target("archive", settings, Arc::new(|_, _, _, _| {})).unwrap()
 }
 
+
+// One recorder for every setup test. The closure type is the helper's, so the tests of the table setup drive a
+// single instantiation of execute_stmts_with instead of one per test, and together they reach every arm of it.
+fn recorder(calls: Arc<Mutex<Vec<String>>>, table_missing: bool, refuse_create: bool) -> impl FnMut(&str) -> anyhow::Result<()> {
+    move |sql: &str| {
+        let statement = sql.to_string();
+        calls.lock().unwrap().push(statement);
+        if sql.starts_with("SELECT") && table_missing {
+            anyhow::bail!("relation does not exist");
+        }
+        if sql.starts_with("CREATE") && refuse_create {
+            anyhow::bail!("permission denied for schema public");
+        }
+        Ok(())
+    }
+}
+
 #[test]
 fn postgres_initializes_an_access_table_with_timestamp_and_json_columns() {
     let target = target("access");
-    let mut statements = Vec::new();
-    target.execute_stmts_with(|sql| {
-        statements.push(sql.to_string());
-        if sql.starts_with("SELECT") {
-            anyhow::bail!("relation does not exist");
-        }
-        Ok(())
-    }).unwrap();
+    let statements = Arc::new(Mutex::new(Vec::new()));
+    target.execute_stmts_with(recorder(statements.clone(), true, false)).unwrap();
 
+    let statements = statements.lock().unwrap();
     assert_eq!(statements.len(), 2);
     assert_eq!(statements[0], r#"SELECT 1 FROM "Object Journal";"#);
     assert!(statements[1].starts_with(r#"CREATE TABLE "Object Journal""#));
@@ -42,12 +54,10 @@ fn postgres_initializes_an_access_table_with_timestamp_and_json_columns() {
 #[test]
 fn postgres_keeps_an_existing_namespace_table_and_prepares_keyed_changes() {
     let target = target("namespace");
-    let mut statements = Vec::new();
-    target.execute_stmts_with(|sql| {
-        statements.push(sql.to_string());
-        Ok(())
-    }).unwrap();
-    assert_eq!(statements, [r#"SELECT 1 FROM "Object Journal";"#]);
+    let statements = Arc::new(Mutex::new(Vec::new()));
+    target.execute_stmts_with(recorder(statements.clone(), false, false)).unwrap();
+
+    assert_eq!(*statements.lock().unwrap(), vec![r#"SELECT 1 FROM "Object Journal";"#.to_string()]);
     assert!(target.update_stmt.lock().unwrap().as_ref().unwrap().contains("ON CONFLICT (key)"));
     assert_eq!(
         target.delete_stmt.lock().unwrap().as_deref(),
@@ -74,4 +84,46 @@ fn postgres_save_reports_a_refused_initial_connection_as_offline() {
     notification.s3.object.key = "cat.jpg".into();
     let error = target.save(notification).unwrap_err();
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}
+
+// The namespace layout keys the row by the object, so a missing namespace table is created with the key column
+// and gets the two keyed statements, never the append one.
+#[test]
+fn postgres_creates_a_missing_namespace_table_and_prepares_the_keyed_statements() {
+    let target = target("namespace");
+    let statements = Arc::new(Mutex::new(Vec::new()));
+    target.execute_stmts_with(recorder(statements.clone(), true, false)).unwrap();
+
+    let statements = statements.lock().unwrap();
+    assert_eq!(statements.len(), 2);
+    assert!(statements[1].starts_with(r#"CREATE TABLE "Object Journal""#), "{}", statements[1]);
+    assert!(statements[1].contains("key"), "{}", statements[1]);
+    assert!(!statements[1].contains("TIMESTAMP WITH TIME ZONE"), "the namespace table stores no event time");
+    assert!(target.update_stmt.lock().unwrap().as_ref().unwrap().contains("ON CONFLICT (key)"));
+    assert!(target.delete_stmt.lock().unwrap().is_some());
+    assert!(target.insert_stmt.lock().unwrap().is_none());
+}
+
+// A create the server refuses ends the setup before any statement is prepared: the target reports the refusal
+// of the server and keeps no half-built statement.
+#[test]
+fn postgres_refuses_the_setup_when_the_missing_table_cannot_be_created() {
+    let target = target("access");
+    let statements = Arc::new(Mutex::new(Vec::new()));
+
+    let error = target.execute_stmts_with(recorder(statements.clone(), true, true)).unwrap_err();
+
+    assert_eq!(error.to_string(), "permission denied for schema public");
+    let statements = statements.lock().unwrap();
+    assert_eq!(statements.len(), 2, "the existence probe and the refused create");
+    assert!(statements[1].starts_with(r#"CREATE TABLE "Object Journal""#));
+    assert!(target.insert_stmt.lock().unwrap().is_none(), "no statement is prepared after a refused create");
+}
+
+// The table setup needs a live client: without one the target refuses before a single statement is built.
+#[test]
+fn postgres_refuses_the_table_setup_without_a_client() {
+    let error = target("access").execute_stmts().unwrap_err();
+
+    assert_eq!(error.to_string(), "sql: database is closed");
 }
