@@ -50,15 +50,8 @@ impl TierHistoryScan<'_> {
         tier_ownership_unavailable(self.bucket, self.object, err)
     }
 
-    fn unavailable_error(&self) -> Error {
-        self.unavailable(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable))
-    }
-
     async fn read_pool(&mut self, pool: &ErasureSets) -> Result<()> {
         let disks = pool.get_hashed_set(self.object).get_disks();
-        if disks.is_empty() {
-            return Err(self.unavailable_error());
-        }
         let (raws, errs) = read_all_raw_file_info(&disks, self.bucket, self.object, false).await;
         if self.ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
@@ -143,9 +136,6 @@ impl ErasureServerPools {
     // or a minority-drive revision cannot be discarded by a winner merge.
     pub async fn read_tier_history(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<TierHistory> {
         let mut scan = TierHistoryScan { ctx, bucket, object, history: TierHistory::default() };
-        if self.server_pools.is_empty() {
-            return Err(scan.unavailable_error());
-        }
         for pool in &self.server_pools {
             scan.read_pool(pool).await?;
         }

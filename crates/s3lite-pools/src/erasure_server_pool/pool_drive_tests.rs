@@ -761,6 +761,7 @@ impl StorageAPI for TestDrive {
     }
 
     async fn read_xl(&self, _: &Ctx, volume: String, path: String, _: bool) -> Result<RawFileInfo> {
+        self.require_volume(&volume)?;
         self.raw_reads.lock().push(path.clone());
         let refusal = {
             let mut queued = self.raw_read_refusals.lock();

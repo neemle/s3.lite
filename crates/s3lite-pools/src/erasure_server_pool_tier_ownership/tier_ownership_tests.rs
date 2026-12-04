@@ -327,3 +327,55 @@ async fn a_drive_that_no_longer_holds_the_record_of_a_freed_copy_is_not_a_failur
 
     assert_eq!(tier.removals().len(), 1, "the copy left the tier once, whatever the drives answered afterwards");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_version_no_reader_decodes_makes_the_history_unavailable() {
+    let (pools, drives) = writable_pools(2, 4);
+    let undecodable = XlMetaV2ShallowVersion { header: XlMetaV2VersionHeader { version_id: [7; 16], mod_time: 1_700_000_000_000_000_000, type_: OBJECT_TYPE, ..Default::default() }, meta: b"no version body".to_vec() };
+    let record = XlMetaV2 { versions: vec![undecodable], ..Default::default() }.append_to(Vec::new()).expect("a record of one version is a record");
+    drives[0].hold_xl_meta(WRITABLE_BUCKET, WRITABLE_OBJECT, record);
+
+    let Err(error) = pools.read_tier_history(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT).await else {
+        panic!("a version that cannot be read leaves the ownership of the name unknown");
+    };
+
+    assert!(error.to_string().contains("tier ownership history is unavailable"), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_drive_that_has_no_volume_for_the_bucket_holds_no_tier_evidence() {
+    let (pools, drives) = configured_writable_pools(2, 4, |_, _, drive| drive.strict_volumes = true);
+    write(&pools).await;
+    let empty = drives.iter().find(|drive| !drive.holds_object(WRITABLE_BUCKET, WRITABLE_OBJECT)).expect("one pool holds no copy");
+    empty.delete_vol(&Ctx::background(), WRITABLE_BUCKET.into(), true).await.expect("the drive loses the volume of the bucket");
+
+    let history = history_of(&pools, &Ctx::background()).await;
+
+    assert!(history.live_tuples.is_empty() && history.free.is_empty(), "the object was never tiered, and the drive without the volume is no failure");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cleanup_whose_remote_copy_is_named_by_no_tier_and_no_object_is_not_trusted_to_delete_anything() {
+    let (pools, drives) = writable_pools(2, 4);
+    install_tier_services(&pools);
+    write(&pools).await;
+    let holding: Vec<_> = drives.iter().filter(|drive| drive.holds_object(WRITABLE_BUCKET, WRITABLE_OBJECT)).collect();
+    // A transition that completed on the drives without its tier fields, and was then replaced by a write: the drives
+    // keep a freed copy that names neither a tier nor a remote object.
+    let path = StoragePath::new(WRITABLE_BUCKET.to_string(), WRITABLE_OBJECT.to_string());
+    let loc = VersionLoc { origvolume: WRITABLE_BUCKET.to_string(), path: path.clone(), version_id: String::new() };
+    let mut nameless = holding[0].read_version(&Ctx::background(), loc, ReadOptions::default()).await.unwrap();
+    nameless.transition_status = "complete".to_string();
+    nameless.transition_tier.clear();
+    nameless.transitioned_obj_name.clear();
+    nameless.transition_version_id.clear();
+    for drive in &holding {
+        drive.update_metadata(&Ctx::background(), path.clone(), nameless.clone(), UpdateMetadataOpts::default()).await.unwrap();
+        drive.record_freed_tier_version(WRITABLE_BUCKET, WRITABLE_OBJECT).expect("the drive records the copy it freed");
+    }
+    assert_eq!(history_of(&pools, &Ctx::background()).await.free[0].tuple, tuple("", "", ""), "the freed copy names no tier and no object");
+
+    let error = pools.delete_tier_tuple_locked(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, tuple("", "", "")).await.expect_err("a record that names no remote copy cannot say what to delete");
+
+    assert!(error.to_string().contains("tier ownership history is unavailable"), "{error:#}");
+}
