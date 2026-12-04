@@ -2022,3 +2022,76 @@ async fn a_delete_never_leaves_the_volume_it_was_given() {
     disk.delete(&ctx, "photos".to_string(), "".to_string(), DeleteOptions::default()).await.unwrap();
     assert!(drive.directory.join("photos").exists(), "a delete never removes the volume it was given");
 }
+
+// --- The disk ID gate: what a call must name, and what a drive that cannot say answers ---------------------------
+
+#[tokio::test]
+async fn a_call_that_names_the_id_of_the_drive_is_admitted_when_the_drive_reports_it() {
+    let formatted = drive("check-id", true);
+    let disk = formatted.disk.clone();
+
+    // The ID format.json holds is exactly the ID a call may name; an empty name asks for no check at all.
+    disk.check_id(DISK_ID).unwrap();
+    disk.check_id("").unwrap();
+
+    // A drive that reports no ID of its own answers that error, which is not a mismatch of IDs.
+    let unformatted = drive("check-id-unformatted", false);
+    let error = unformatted.disk.check_id(DISK_ID).unwrap_err();
+    assert!(is(&error, StorageError::UnformattedDisk), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_drive_that_stopped_reporting_an_id_is_stale_and_answers_the_error_of_reading_it() {
+    let drive = drive("stale-id", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+
+    // The format file of the drive is gone while an ID is remembered: the wrapper cannot compare anything, so the
+    // error of reading format.json is the answer of the call rather than DiskNotFound.
+    std::fs::remove_file(drive.directory.join(".minio.sys/format.json")).unwrap();
+    {
+        let mut state = drive.storage.lock_exclusive();
+        state.format_last_check = s3lite_time::Timestamp::default();
+    }
+    let error = disk.check_disk_stale().unwrap_err();
+    assert!(is(&error, StorageError::UnformattedDisk), "{error:#}");
+    assert!(!disk.is_online(), "a drive that reports nothing is not the drive that was remembered");
+}
+
+#[tokio::test]
+async fn the_disk_info_of_a_drive_whose_directory_is_gone_is_the_error_of_the_drive() {
+    let drive = drive("disk-info-gone", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+
+    // The directory of the drive was taken away from under the server: DiskInfo answers the error of the drive and
+    // leaves the caller's struct untouched instead of reporting zeroes for a disk that is not there.
+    std::fs::remove_dir_all(&drive.directory).unwrap();
+    let mut info = DiskInfo::default();
+    let error = disk.disk_info_outcome(&Ctx::background(), DiskInfoOptions::default(), &mut info).await.unwrap_err();
+    assert!(is(&error, StorageError::DiskNotFound), "{error:#}");
+    assert_eq!(info.id, "", "a DiskInfo that failed sets nothing");
+}
+
+#[tokio::test]
+async fn the_scanner_of_a_local_drive_throttles_as_the_host_of_the_drive_asked() {
+    let drive = drive("scanner", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let (updates, mut received) = tokio::sync::mpsc::channel(1);
+    let mut cache = s3lite_types::reloc::usage_cache::DataUsageCache::default();
+    cache.info.name = "photos".to_string();
+
+    let scanned = disk
+        .ns_scanner(
+            &Ctx::background(),
+            cache,
+            NSScannerOpts { updates: Some(updates), scan_mode: crate::admin_types::HEAL_NORMAL_SCAN, should_sleep: Box::new(|| false) },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(scanned.info.name, format!("photos:{}", crate::admin_types::HEAL_NORMAL_SCAN), "the scan ran on the drive whose ID is remembered");
+    assert!(drive.host.hooks.scanner_slept.load(Ordering::SeqCst), "the scan is asked to throttle as the host of the drive answers, not as the caller of the scan asked");
+    assert!(received.recv().await.is_none(), "the scan closed the channel it was handed for the entries it found");
+}
