@@ -506,3 +506,30 @@ async fn a_body_under_the_write_lock_of_the_object_waits_for_it() {
     );
     drop(release);
 }
+
+#[tokio::test]
+async fn an_upload_that_cannot_take_the_write_lock_when_it_commits_leaves_no_object() {
+    use s3lite_kernel::domain::kernel::dynamic_timeouts::new_dynamic_timeout;
+    use std::time::Duration;
+
+    let mut set = erasure_set((0..4).map(|_| missing_version()).collect());
+    Arc::get_mut(&mut set.deps).unwrap().operation_timeout =
+        new_dynamic_timeout(Duration::from_millis(25), Duration::from_millis(10));
+    let object = ObjectRef::new("reports", "report.csv");
+    let lock = set.new_ns_lock(object.bucket, object.object);
+    let held = lock.get_lock(&Ctx::background(), &set.deps.operation_timeout).await.unwrap();
+    let release = scopeguard::guard((lock, held), |(lock, held)| lock.unlock_exclusive(held));
+
+    let error = set
+        .put_object(object.bucket, object.object, &mut hello_body(), ObjectOptions::default())
+        .await
+        .unwrap_err();
+    assert!(
+        error.downcast_ref::<OperationTimedOut>().is_some(),
+        "the bytes were staged, but the commit may not write the object without its lock: {error:#}"
+    );
+    drop(release);
+
+    let absent = set.get_object_info(object.bucket, object.object, ObjectOptions::default()).await.unwrap_err();
+    assert!(is_err_object_not_found(&absent), "{absent:#}");
+}

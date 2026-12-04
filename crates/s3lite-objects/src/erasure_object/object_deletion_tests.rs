@@ -219,6 +219,38 @@ async fn an_expiry_over_a_bucket_whose_lifecycle_cannot_be_read_reports_the_outa
     );
 }
 
+#[tokio::test]
+async fn an_expiry_over_a_bucket_whose_retention_cannot_be_read_reports_the_outage() {
+    let set = erasure_set(Vec::new());
+    lifecycle_policy::install_failing_lock(&set, StorageError::DiskFull);
+    let mut options = ObjectOptions::default();
+    options.expiration.expire = true;
+
+    let Err(error) = ObjectDeletion::new(&set, "reports", "report.csv", options).await else {
+        panic!("the bucket could not answer for its retention");
+    };
+    assert!(
+        s3lite_errkit::has(&error, &StorageError::DiskFull),
+        "the expiry reads the retention of the bucket before it removes anything, and an outage is the answer: {error:#}"
+    );
+}
+
+#[tokio::test]
+async fn an_expiry_over_a_bucket_whose_replication_cannot_be_read_reports_the_outage() {
+    let set = erasure_set(Vec::new());
+    lifecycle_policy::install_failing_replication(&set, StorageError::DiskFull);
+    let mut options = ObjectOptions::default();
+    options.expiration.expire = true;
+
+    let Err(error) = ObjectDeletion::new(&set, "reports", "report.csv", options).await else {
+        panic!("the bucket could not answer for its replication");
+    };
+    assert!(
+        s3lite_errkit::has(&error, &StorageError::DiskFull),
+        "an expiry must not remove a replicated version on a guess about its replication: {error:#}"
+    );
+}
+
 // --- what the set may remove when it cannot read the object ---
 
 #[test]

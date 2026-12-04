@@ -13,10 +13,36 @@ pub(crate) fn install_with_lock(set: &ErasureObjects, lifecycle: Option<lifecycl
     let buckets = set.deps.buckets;
     buckets
         .bucket_metadata_sys
-        .svc_set(Some(Arc::new(BucketRules { lifecycle, failure: None })));
+        .svc_set(Some(Arc::new(BucketRules { lifecycle, failure: None, replication_failure: None })));
     buckets
         .bucket_object_lock_sys
-        .svc_set(Some(Arc::new(BucketRetention(lock_enabled))));
+        .svc_set(Some(Arc::new(BucketRetention { lock_enabled, failure: None })));
+    let system = new_lifecycle_sys_over(&buckets.bucket_metadata_sys, set.deps.tele, set.deps.host);
+    set.deps.ilm.set_lifecycle_sys(Arc::from(system));
+}
+
+/// The retention of the bucket cannot be read: the lock port answers with this storage reason.
+pub(crate) fn install_failing_lock(set: &ErasureObjects, failure: StorageError) {
+    let buckets = set.deps.buckets;
+    buckets
+        .bucket_metadata_sys
+        .svc_set(Some(Arc::new(BucketRules { lifecycle: None, failure: None, replication_failure: None })));
+    buckets
+        .bucket_object_lock_sys
+        .svc_set(Some(Arc::new(BucketRetention { lock_enabled: false, failure: Some(failure) })));
+    let system = new_lifecycle_sys_over(&buckets.bucket_metadata_sys, set.deps.tele, set.deps.host);
+    set.deps.ilm.set_lifecycle_sys(Arc::from(system));
+}
+
+/// The replication configuration of the bucket cannot be read: the bucket answers with this storage reason.
+pub(crate) fn install_failing_replication(set: &ErasureObjects, failure: StorageError) {
+    let buckets = set.deps.buckets;
+    buckets
+        .bucket_metadata_sys
+        .svc_set(Some(Arc::new(BucketRules { lifecycle: None, failure: None, replication_failure: Some(failure) })));
+    buckets
+        .bucket_object_lock_sys
+        .svc_set(Some(Arc::new(BucketRetention { lock_enabled: false, failure: None })));
     let system = new_lifecycle_sys_over(&buckets.bucket_metadata_sys, set.deps.tele, set.deps.host);
     set.deps.ilm.set_lifecycle_sys(Arc::from(system));
 }
@@ -26,10 +52,10 @@ pub(crate) fn install_failing(set: &ErasureObjects, failure: StorageError) {
     let buckets = set.deps.buckets;
     buckets
         .bucket_metadata_sys
-        .svc_set(Some(Arc::new(BucketRules { lifecycle: None, failure: Some(failure) })));
+        .svc_set(Some(Arc::new(BucketRules { lifecycle: None, failure: Some(failure), replication_failure: None })));
     buckets
         .bucket_object_lock_sys
-        .svc_set(Some(Arc::new(BucketRetention(false))));
+        .svc_set(Some(Arc::new(BucketRetention { lock_enabled: false, failure: None })));
     let system = new_lifecycle_sys_over(&buckets.bucket_metadata_sys, set.deps.tele, set.deps.host);
     set.deps.ilm.set_lifecycle_sys(Arc::from(system));
 }
@@ -38,8 +64,14 @@ struct BucketRules {
     lifecycle: Option<lifecycle::Lifecycle>,
     // A storage outage while the bucket configuration is read, reported as it is.
     failure: Option<StorageError>,
+    // The same outage for one configuration only: the replication of the bucket.
+    replication_failure: Option<StorageError>,
 }
-struct BucketRetention(bool);
+struct BucketRetention {
+    lock_enabled: bool,
+    // The bucket configuration store fails while the retention of the bucket is read.
+    failure: Option<StorageError>,
+}
 
 s3lite_service_core::impl_hub_any!(BucketRules, BucketRetention);
 
@@ -47,8 +79,11 @@ s3lite_service_core::impl_hub_any!(BucketRules, BucketRetention);
 impl BucketObjectLockQueries for BucketRetention {
     async fn get_value(&self, bucket: &str) -> Result<lock::Retention> {
         assert_eq!(bucket, "reports");
+        if let Some(failure) = self.failure {
+            return Err(failure.into());
+        }
         Ok(lock::Retention {
-            lock_enabled: self.0,
+            lock_enabled: self.lock_enabled,
             ..Default::default()
         })
     }
@@ -86,6 +121,9 @@ impl BucketConfigRules for BucketRules {
 impl BucketReplicationSources for BucketRules {
     async fn get_replication_config(&self, _: &Ctx, bucket: &str) -> Result<(Arc<replication::Config>, Timestamp)> {
         assert_eq!(bucket, "reports");
+        if let Some(failure) = self.replication_failure {
+            return Err(failure.into());
+        }
         Err(BucketReplicationConfigNotFound {
             bucket: bucket.into(),
             ..Default::default()

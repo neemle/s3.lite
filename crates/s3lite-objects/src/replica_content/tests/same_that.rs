@@ -145,6 +145,33 @@ async fn staged_replica_checks_declared_size_and_refuses_unreconciled_content() 
 }
 
 #[tokio::test]
+async fn a_staged_replica_compressed_with_a_scheme_this_server_does_not_know_is_never_read() {
+    let mut staged = staged_metadata(ObjectInfo {
+        version_id: "11111111-1111-4111-8111-111111111111".to_owned(),
+        size: 25,
+        parts: vec![
+            ObjectPartInfo { number: 1, actual_size: 40, ..Default::default() },
+            ObjectPartInfo { number: 2, actual_size: 60, ..Default::default() },
+        ],
+        user_defined: HashMap::from([
+            (format!("{RESERVED_METADATA_PREFIX}compression"), "gzip-v9".to_owned()),
+            (format!("{RESERVED_METADATA_PREFIX}actual-size"), "100".to_owned()),
+        ]),
+        ..Default::default()
+    });
+    staged.options.replica_lock_reconcile = true;
+    assert!(staged.incoming.is_compressed(), "the peer says the object is compressed");
+    staged.check_declared_size().unwrap();
+
+    let error = staged.open().await.err().expect("the stored form of the stage cannot be resolved");
+    assert_eq!(
+        error.to_string(),
+        "unknown compression scheme: gzip-v9",
+        "the reader names the scheme it cannot decode instead of reading the stored bytes as plain"
+    );
+}
+
+#[tokio::test]
 async fn local_and_data_movement_stages_do_not_call_the_replica_guard() {
     let set = replica_set_without_drives();
     let guard: ReplicaContentGuardFn = Arc::new(|_, _, _, _, _| panic!("a local stage does not use the replica guard"));
