@@ -13,6 +13,7 @@ use std::time::Duration;
 
 pub(crate) mod bucket_meta;
 pub(crate) mod dns;
+pub(crate) mod notification;
 pub(crate) mod peer;
 pub(crate) mod pools;
 pub(crate) mod replication_pool;
@@ -163,5 +164,14 @@ impl World {
         let metrics = s3lite_service_core::cmd::new_site_resync_metrics(&app.repl, &app.infra, &Ctx::background());
         self.app.repl.site_resync_metrics.svc_set(Some(metrics));
         pool
+    }
+}
+
+impl World {
+    /// Peers that answer what the test scripted instead of a cluster without peers.
+    pub(crate) fn install_notifications(&self) -> Arc<notification::ScriptedPeers> {
+        let peers = Arc::new(notification::ScriptedPeers::default());
+        self.app.notify.notification_sys.svc_set(Some(peers.clone()));
+        peers
     }
 }

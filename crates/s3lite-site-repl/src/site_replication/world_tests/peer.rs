@@ -33,8 +33,8 @@ pub(crate) enum Call {
 pub(crate) struct PeerState {
     pub(crate) deployment_id: String,
     pub(crate) calls: Mutex<Vec<Call>>,
-    /// The calls (`join`, `edit`, `edit_state`, `remove`, `bucket`, `bucket_meta`, `meta_info`, `revisions`, `info`, `idp`,
-    /// `net_perf`) that fail.
+    /// The calls (`join`, `edit`, `edit_state`, `remove`, `bucket`, `bucket_meta`, `meta_info`, `revisions`, `revisions_batch` (only the calls that carry items), `info`, `idp`,
+    /// `net_perf`, and `s3` for the S3 listing) that fail.
     refusing: Mutex<HashSet<&'static str>>,
     /// The IDP settings the peer reports.
     pub(crate) idp: Mutex<admin_types::IDPSettings>,
@@ -42,7 +42,7 @@ pub(crate) struct PeerState {
     pub(crate) meta_info: Mutex<admin_types::SRInfo>,
     /// The buckets the peer lists over S3.
     pub(crate) buckets: Mutex<Vec<String>>,
-    /// The errors the peer reports for a batch of IAM revisions.
+    /// The errors the peer reports for a batch of IAM revisions that carries items.
     pub(crate) revision_errors: Mutex<Vec<String>>,
     /// The accounts the peer accepts calls from (access key, secret key): the site replicator, the account of every join
     /// request it got, and the ones it was told to accept.
@@ -134,12 +134,16 @@ impl SiteBackend for Backend {
         };
         self.0.calls.lock().push(Call::Revisions(items));
         self.0.gate("revisions")?;
+        let carries_items = !request.batch_json.is_empty();
+        if carries_items {
+            self.0.gate("revisions_batch")?;
+        }
         Ok(pb::IamRevisionsReply {
             version: s3lite_iam::IAM_REVISION_PROTOCOL,
             node: "node-1".into(),
             instance: "instance-1".into(),
             digest: "digest-1".into(),
-            errors: self.0.revision_errors.lock().clone(),
+            errors: if carries_items { self.0.revision_errors.lock().clone() } else { Vec::new() },
         })
     }
 
@@ -181,6 +185,10 @@ fn s3_reply(state: &PeerState) -> Reply {
 async fn answer(mut routes: tonic::service::Routes, state: Arc<PeerState>, request: http::Request<hyper::body::Incoming>) -> Result<Reply, std::convert::Infallible> {
     let is_rpc = request.headers().get("content-type").and_then(|value| value.to_str().ok()).is_some_and(|value| value.starts_with("application/grpc"));
     if !is_rpc {
+        if state.gate("s3").is_err() {
+            let refused = http::Response::builder().status(500).header("content-type", "application/xml").body(tonic::body::Body::new(Full::new(Bytes::from("<Error><Code>InternalError</Code><Message>the listing is refused</Message></Error>")))).unwrap();
+            return Ok(refused);
+        }
         return Ok(s3_reply(&state));
     }
     routes.call(request).await.map(|response| response.map(tonic::body::Body::new))

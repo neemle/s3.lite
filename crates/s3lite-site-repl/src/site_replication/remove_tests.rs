@@ -211,3 +211,23 @@ async fn the_status_of_a_group_lists_what_differs_between_the_sites() {
     assert!(info.user_stats.contains_key("alice") && info.group_stats.contains_key("devs") && info.policy_stats.contains_key("readers"), "the entities the peer lacks are listed");
     assert!(!info.user_stats["alice"]["west"].has_user && info.user_stats["alice"]["local"].has_user);
 }
+
+#[tokio::test]
+async fn one_site_taken_out_of_three_leaves_a_group_of_the_two_that_remain() {
+    let (world, west, east) = world_with_two_peers().await;
+    let status = remove(&world, removal(&["Paris"], false)).await.unwrap();
+    assert_eq!(status.status, admin_types::REPLICATE_REMOVE_STATUS_SUCCESS, "{status:?}");
+    assert_eq!(removals(&east).len(), 1, "Paris is asked to unlink");
+    let mut names: Vec<String> = world.site.cluster_info().sites.into_iter().map(|site| site.name).collect();
+    names.sort();
+    assert_eq!(names, vec!["Dublin".to_string(), "London".to_string()]);
+    assert!(world.site.cluster_info().enabled);
+    assert_eq!(removals(&west).len(), 1, "Dublin is told as well, with the site that goes");
+}
+
+#[tokio::test]
+async fn a_removal_that_names_no_requesting_site_is_taken_as_the_administrator_asking() {
+    let (world, _peer) = replicating_group().await;
+    world.site.internal_remove_req(repl_of(&world), &world.layer, removal(&["Dublin"], false)).await.unwrap();
+    assert_eq!(world.site.cluster_info().sites.iter().map(|site| site.name.as_str()).collect::<Vec<_>>(), vec!["London"]);
+}

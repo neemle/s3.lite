@@ -141,3 +141,28 @@ async fn a_group_that_the_statuses_do_not_know_is_not_healed_and_a_site_in_no_se
     let stats = HashMap::from([(LOCAL_ID.to_string(), 5_i64)]);
     assert!(world.site.latest_held_by_this_site(&stats, |stamp| Timestamp::from_secs_nanos(*stamp, 0)).is_none(), "a site that is in no setup heals nothing");
 }
+
+#[tokio::test]
+async fn a_deletion_is_sent_again_after_a_peer_failed_the_batch_or_some_of_its_items() {
+    let (world, peer) = world_with_peer().await;
+    world.seed_iam().await;
+    world.iam.delete_user(&Ctx::background(), "alice", false).await.unwrap();
+    let deleted = |peer: &PeerState| peer.iam_items().into_iter().filter(|item| item.iam_user.as_ref().is_some_and(|user| user.access_key == "alice" && user.is_delete_req)).count();
+
+    // the peer answers the question of what it holds and fails the items
+    peer.refuse("revisions_batch");
+    let error = world.site.heal_iam_deletions(&Ctx::background()).await.unwrap_err();
+    assert!(error.to_string().contains("revisions_batch refused by the peer"), "{error}");
+
+    // the peer takes the batch and reports an item it could not apply
+    let (world, peer) = world_with_peer().await;
+    world.seed_iam().await;
+    world.iam.delete_user(&Ctx::background(), "alice", false).await.unwrap();
+    peer.revision_errors.lock().push("alice: could not be deleted".into());
+    let error = world.site.heal_iam_deletions(&Ctx::background()).await.unwrap_err();
+    assert!(error.to_string().contains("alice: could not be deleted"), "{error}");
+    assert_eq!(deleted(&peer), 1);
+    peer.revision_errors.lock().clear();
+    world.site.heal_iam_deletions(&Ctx::background()).await.unwrap();
+    assert_eq!(deleted(&peer), 2, "the deletion that was not acknowledged is sent again");
+}

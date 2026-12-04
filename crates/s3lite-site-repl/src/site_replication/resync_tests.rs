@@ -158,3 +158,17 @@ async fn a_cancel_that_cannot_release_a_target_or_save_the_status_says_so() {
     world.objects.fail("put");
     assert!(cancel(&world).await.is_err(), "the cancelled status is stored with the drives");
 }
+
+#[tokio::test]
+async fn a_cancel_leaves_the_buckets_that_already_ended_as_they_are() {
+    let (world, _pool) = replicating(&["photos", "logs"]).await;
+    start(&world).await.unwrap();
+    let metrics = &repl_of(&world).site_resync_metrics;
+    let mut running = metrics.status("west").unwrap();
+    running.bucket_statuses.insert("logs".into(), crate::RESYNC_COMPLETED);
+    metrics.update_state(&running).unwrap();
+    cancel(&world).await.unwrap();
+    let statuses = metrics.status("west").unwrap().bucket_statuses;
+    assert_eq!(statuses.get("logs"), Some(&crate::RESYNC_COMPLETED), "{statuses:?}");
+    assert_eq!(statuses.get("photos"), Some(&RESYNC_CANCELED), "{statuses:?}");
+}

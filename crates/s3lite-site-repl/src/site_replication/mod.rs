@@ -69,6 +69,20 @@ mod peer_make_edges_tests;
 #[cfg(test)]
 mod peer_service_edges_tests;
 #[cfg(test)]
+mod adapter_edges_tests;
+#[cfg(test)]
+mod state_edges_tests;
+#[cfg(test)]
+mod join_edges_tests;
+#[cfg(test)]
+mod edit_edges_tests;
+#[cfg(test)]
+mod repl_setup_edges_tests;
+#[cfg(test)]
+mod metadata_edges_tests;
+#[cfg(test)]
+mod status_edges_tests;
+#[cfg(test)]
 mod resync_tests;
 
 mod err_sr;
