@@ -1,3 +1,4 @@
+use crate::support::file_err;
 use crate::cmd::os_instrumented::{
     check_access,
     rename,
@@ -11,7 +12,7 @@ use s3lite_types::cmd::{
     FileInfo, UpdateMetadataOpts, XL_STORAGE_FORMAT_FILE_V1, XlMetaV2, is_xl2_v1_format, meta_data_pool_get,
     meta_data_pool_put, os_is_not_exist,
 };
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
@@ -267,6 +268,6 @@ impl XlStorage {
             && os_is_not_exist(&aerr) {
                 return StorageError::VolumeNotFound.into();
             }
-        os_err_to_file_err(err).unwrap()
+        file_err(err)
     }
 }

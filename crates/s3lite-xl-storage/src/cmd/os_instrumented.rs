@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use s3lite_sysio::fsops::{self, oflag};
 use crate::admin_types;
 use crate::internal::disk;
-use crate::host::XlStorageHost;
+use crate::host::{OsCall, XlStorageHost};
 
 /// Declares the OS calls that are counted and timed: the enum and the table of their names (the variant name is the
 /// name shown in the metrics and the traces), so that a metric and its name cannot drift apart.
@@ -106,6 +106,12 @@ fn timed<T>(host: &dyn XlStorageHost, metric: OsMetric, paths: &[&str], call: im
     result
 }
 
+/// The error the host makes the OS answer for `call` on `path` (the fault seam of [`XlStorageHost::os_fault`]; a
+/// server never injects one, so the call goes on).
+pub(crate) fn fault(host: &dyn XlStorageHost, call: OsCall, path: &str) -> Result<()> {
+    host.os_fault(call, path).map_or(Ok(()), |error| Err(error.into()))
+}
+
 // RemoveAll captures time taken to call the underlying os.RemoveAll
 pub fn remove_all(host: &dyn XlStorageHost, dir_path: &str) -> Result<()> {
     timed(host, OsMetric::RemoveAll, &[dir_path], || fsops::remove_all(dir_path).map_err(Into::into))
@@ -113,12 +119,18 @@ pub fn remove_all(host: &dyn XlStorageHost, dir_path: &str) -> Result<()> {
 
 // Mkdir captures time taken to call os.Mkdir
 pub fn mkdir(host: &dyn XlStorageHost, dir_path: &str, mode: FileMode) -> Result<()> {
-    timed(host, OsMetric::Mkdir, &[dir_path], || fsops::mkdir(dir_path, mode.0).map_err(Into::into))
+    timed(host, OsMetric::Mkdir, &[dir_path], || {
+        fault(host, OsCall::Mkdir, dir_path)?;
+        fsops::mkdir(dir_path, mode.0).map_err(Into::into)
+    })
 }
 
 // Rename captures time taken to call os.Rename
 pub fn rename(host: &dyn XlStorageHost, source: &str, destination: &str) -> Result<()> {
-    timed(host, OsMetric::Rename, &[source, destination], || rename_sys(source, destination))
+    timed(host, OsMetric::Rename, &[source, destination], || {
+        fault(host, OsCall::Rename, source)?;
+        rename_sys(source, destination)
+    })
 }
 
 // OpenFile captures time taken to call os.OpenFile
@@ -154,7 +166,10 @@ pub fn lstat(host: &dyn XlStorageHost, name: &str) -> Result<std::fs::Metadata> 
 
 // Remove captures time taken to call os.Remove
 pub fn remove_entries(host: &dyn XlStorageHost, delete_path: &str) -> Result<()> {
-    timed(host, OsMetric::Remove, &[delete_path], || fsops::remove(delete_path).map_err(Into::into))
+    timed(host, OsMetric::Remove, &[delete_path], || {
+        fault(host, OsCall::Remove, delete_path)?;
+        fsops::remove(delete_path).map_err(Into::into)
+    })
 }
 
 // Stat captures time taken to call os.Stat
@@ -164,5 +179,20 @@ pub fn fetch_stat(host: &dyn XlStorageHost, name: &str) -> Result<std::fs::Metad
 
 // Fdatasync captures time taken to call Fdatasync
 pub fn fdatasync(host: &dyn XlStorageHost, file: &std::fs::File, name: &str) -> Result<()> {
-    timed(host, OsMetric::Fdatasync, &[name], || disk::fdatasync(file))
+    timed(host, OsMetric::Fdatasync, &[name], || {
+        fault(host, OsCall::Fdatasync, name)?;
+        disk::fdatasync(file)
+    })
+}
+
+// Fstat is the stat of an opened file, `name` being the path it was opened by.
+pub(crate) fn file_metadata(host: &dyn XlStorageHost, file: &std::fs::File, name: &str) -> Result<std::fs::Metadata> {
+    fault(host, OsCall::Fstat, name)?;
+    file.metadata().map_err(Into::into)
+}
+
+// Dup is the second descriptor of an opened file, `name` being the path it was opened by.
+pub(crate) fn duplicate(host: &dyn XlStorageHost, file: &std::fs::File, name: &str) -> Result<std::fs::File> {
+    fault(host, OsCall::Dup, name)?;
+    file.try_clone().map_err(Into::into)
 }

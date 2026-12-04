@@ -1,8 +1,9 @@
+use crate::support::file_err;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
 use s3lite_types::cmd::{
     FileInfo, RenameDataResp, XlMetaV2, is_sys_err_io, meta_data_pool_get, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_too_many_files, os_is_not_exist, os_is_permission,
 };
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::PeerError;
 use crate::prelude::{Error, Result};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
@@ -41,7 +42,7 @@ pub(crate) fn rename_part_error(err: Error) -> Error {
     if is_sys_err_not_empty(&err) || is_sys_err_not_dir(&err) {
         return StorageError::FileAccessDenied.into();
     }
-    let err = os_err_to_file_err(Some(err)).unwrap();
+    let err = file_err(err);
     if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {
         return PeerError::UploadIDNotFound.into();
     }

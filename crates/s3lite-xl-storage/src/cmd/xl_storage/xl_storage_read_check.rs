@@ -1,6 +1,6 @@
 use s3lite_time::Timestamp;
 use crate::cmd::os_instrumented::{
-    check_access, lstat, mod_time, open_file, open_file_direct_io,
+    check_access, file_metadata, lstat, mod_time, open_file, open_file_direct_io,
 };
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
@@ -147,7 +147,7 @@ pub(crate) fn read_all_data_with_dm_time(&self, ctx: &Ctx, volume: &str, volume_
         // defer f.Close() -- closed on drop
 
         // Get size for precise allocation.
-        let stat = f.metadata()?;
+        let stat = file_metadata(&*self.host, &f, file_path)?;
         if stat.is_dir() {
             return Err(StorageError::FileNotFound.into());
         }
@@ -241,7 +241,7 @@ pub(crate) fn read_all_data_with_dm_time(&self, ctx: &Ctx, volume: &str, volume_
         // Close the file descriptor: defer file.Close() -- closed on drop
         let file = open_file(&*self.host, &file_path, READ_MODE, FileMode(0o666)).map_err(read_file_open_error)?;
 
-        let state = file.metadata()?;
+        let state = file_metadata(&*self.host, &file, &file_path)?;
 
         // Verify it is a regular file, otherwise subsequent Seek is
         // undefined.

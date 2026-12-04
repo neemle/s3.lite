@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/os-reliable.go (259 lines)
 #![warn(unused_must_use)]
+use crate::support::file_err;
 use crate::cmd::os_instrumented::{lstat, open_file, open_file_direct_io, remove_all, rename};
 use crate::cmd::os_unix::os_mkdir_all;
 use crate::cmd::xl_storage::check_path_length;
@@ -9,7 +10,7 @@ use s3lite_types::cmd::{
     is_sys_err_cross_device, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_path_not_found,
     os_is_not_exist,
 };
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
@@ -72,7 +73,7 @@ pub fn make_all_directories(host: &dyn XlStorageHost, dir_path: &str, mode: File
 fn mkdir_all_err(err: Error) -> Error {
     match denied_for_unreachable_path(err) {
         error if s3lite_errkit::has(&error, &StorageError::FileAccessDenied) => error,
-        error => os_err_to_file_err(error).unwrap(),
+        error => file_err(error),
     }
 }
 

@@ -1,12 +1,12 @@
 use crate::cmd::os_instrumented::remove_entries;
 use crate::cmd::os_reliable::rename_all;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
-use crate::support::{context_canceled, storage_log_once_if};
+use crate::support::{context_canceled, storage_log_once_if, file_err};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::anyhow;
 use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
@@ -55,7 +55,7 @@ impl XlStorage {
         let meta_path = path_join(&[&state.mv.src.path, XL_STORAGE_FORMAT_FILE]);
         if let Err(error) = self.write_all(ctx, &state.mv.src.volume, &meta_path, new_dst_buf.to_vec()).await {
             self.rollback_legacy(state).await;
-            return Err(os_err_to_file_err(Some(error)).unwrap());
+            return Err(file_err(error));
         }
         disk_health_check_ok(ctx, None);
         Ok(())
@@ -82,7 +82,7 @@ impl XlStorage {
             // otherwise they outlive the other objects there and are listed as an
             // empty prefix. The trailing slash removes only an empty directory.
             self.cleanup_failed_rename(state).await;
-            return Err(os_err_to_file_err(Some(error)).unwrap());
+            return Err(file_err(error));
         }
         disk_health_check_ok(ctx, None);
         Ok(())
@@ -94,7 +94,7 @@ impl XlStorage {
         let w = WriteSpec { data: &state.dst_buf, sync: true, skip_parent: &state.skip_parent };
         if let Err(error) = self.write_whole_file(ctx, &state.mv.dst.volume, &backup_path, w).await {
             self.rollback_legacy(state).await;
-            return Err(os_err_to_file_err(Some(error)).unwrap());
+            return Err(file_err(error));
         }
         disk_health_check_ok(ctx, None);
         Ok(())
@@ -110,7 +110,7 @@ impl XlStorage {
         // data directory keeps it, since the trailing slash removes only an
         // empty directory.
         self.cleanup_failed_rename(state).await;
-        let error = os_err_to_file_err(Some(error)).unwrap();
+        let error = file_err(error);
         if s3lite_errkit::has(&error, &StorageError::FileNotFound) {
             // The staged xl.meta disappeared between staging and commit.
             // This is a write-quorum failure, not a missing object; use a

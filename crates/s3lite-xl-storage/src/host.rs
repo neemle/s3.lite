@@ -52,6 +52,35 @@ pub struct NsScanRequest {
 /// The sink a directory walk streams its entries to (`WalkDirWriter`).
 pub type WalkDirWriter = Box<dyn tokio::io::AsyncWrite + Unpin + Send>;
 
+/// The calls of the drive to the operating system that a host can make fail (see [`XlStorageHost::os_fault`]): the
+/// calls on a file that was opened a moment ago, the reads of a directory and the probes of the volume. They are the
+/// places where the OS can answer an error although the call before it worked, which a unit test cannot wait for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OsCall {
+    /// `mkdir(2)` of the instrumented `mkdir`.
+    Mkdir,
+    /// `rename(2)` of the instrumented `rename`.
+    Rename,
+    /// `unlink(2)` / `rmdir(2)` of the instrumented `remove_entries`.
+    Remove,
+    /// `fdatasync(2)` of a file that was written.
+    Fdatasync,
+    /// `fstat(2)` of an opened file.
+    Fstat,
+    /// `dup(2)` of an opened file (`File::try_clone`).
+    Dup,
+    /// The `getdents(2)` that yields the next entry of a directory.
+    ReadDirEntry,
+    /// The type of a directory entry (`DirEntry::file_type`).
+    EntryType,
+    /// `statfs(2)` and `stat(2)` of the drive for its DiskInfo.
+    Statfs,
+    /// `stat(2)` of the drive and of `/` for the root-disk check.
+    RootDiskStat,
+    /// `write(2)` of the aligned buffer of the O_DIRECT probe.
+    DirectProbeWrite,
+}
+
 /// What the local drive needs from the running server. The methods with a body have the pre-start default documented
 /// in the module; the trace bus and the OS counters are state, so the implementation owns them.
 #[async_trait::async_trait]
@@ -137,6 +166,12 @@ pub trait XlStorageHost: Send + Sync + 'static {
     }
     /// Engine hook: moves the temporary area of the drive at `disk_path` aside on start-up (default: nothing).
     fn cleanup_tmp(&self, _disk_path: &str, _sys: &SysDirs) {}
+    /// Fault seam: the error the operating system answers for `call` on `path`, or `None` to let the real call run
+    /// (the default; a server never injects). A host that answers an error makes the drive meet, in a unit test, the
+    /// failure that the OS can really answer for a call that worked a moment before.
+    fn os_fault(&self, _call: OsCall, _path: &str) -> Option<std::io::Error> {
+        None
+    }
 }
 
 /// The host of library use and tests: the pre-start defaults, with a trace bus and OS counters of its own.
