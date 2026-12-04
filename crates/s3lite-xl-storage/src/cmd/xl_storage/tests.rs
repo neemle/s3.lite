@@ -2617,6 +2617,27 @@ async fn cleaning_an_object_whose_metadata_cannot_be_decoded_reports_the_broken_
 }
 
 #[tokio::test]
+async fn cleaning_an_object_whose_version_body_cannot_be_decoded_stops_before_it_touches_the_object() {
+    let (drive, dir) = open_drive("clean-rotten-version", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    // The file is of this format and the header of its version is intact; only the body of the version is not what
+    // the header promises, which is what a half-written or rotted version of an object looks like on a drive.
+    let mut xl = XlMetaV2::with_settings(drive.host.xl_meta_settings());
+    xl.add_version(inline_upload("photos", "obj", VERSION_A, b"hello")).unwrap();
+    xl.versions[0].meta = vec![0x90];
+    let meta = xl.append_to(vec![]).unwrap();
+    std::fs::create_dir_all(dir.child(&format!("photos/obj/{STRAY_DIR}"))).unwrap();
+    std::fs::write(dir.child("photos/obj/xl.meta"), &meta).unwrap();
+
+    let error = drive.clean_abandoned_data(&ctx, "photos", "obj").await.unwrap_err();
+
+    assert!(!is(&error, StorageError::FileNotFound), "the metadata itself loads, only the body of its version cannot be read: {error:#}");
+    assert!(holds(&dir, &format!("photos/obj/{STRAY_DIR}")), "the drive stops at the version it cannot read, before it removes a single directory of the object");
+    assert_eq!(std::fs::read(dir.child("photos/obj/xl.meta")).unwrap(), meta, "the metadata of an object whose version cannot be decoded is left for the operator to look at");
+}
+#[tokio::test]
 async fn cleaning_an_object_removes_the_data_directory_no_version_of_it_refers_to() {
     let (drive, dir) = open_drive("clean-stray-dir", FORMAT);
     let ctx = Ctx::background();
