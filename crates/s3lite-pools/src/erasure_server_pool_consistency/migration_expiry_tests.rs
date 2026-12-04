@@ -282,3 +282,17 @@ async fn a_version_that_is_gone_although_its_delete_reported_a_failure_lets_the_
     assert!(!holds(&pools, &older.version_id).await, "no pool answers the version of the name anymore");
     assert_eq!(drives.iter().map(|drive| drive.deleted_versions.lock().len()).sum::<usize>(), 4, "every drive of the set removed the version it refused to answer for");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_expiry_queued_under_a_rule_the_bucket_no_longer_carries_is_refused_before_a_pool_is_read() {
+    let (pools, _) = writable_pools(2, 4);
+    versioned_bucket(&pools, AGE_LATEST_AND_NONCURRENT);
+    let older = write_version(&pools, 0, at(1_700_000_000), HashMap::new()).await;
+    write_version(&pools, 0, at(1_700_000_100), HashMap::new()).await;
+    let expired = [MigrationExpiredVersion { lifecycle_updated_at: at(RULE_STAMP - 1), ..queued(&older.version_id, older.mod_time, lifecycle::DELETE_VERSION_ACTION) }];
+
+    let err = expiry(&pools, 0, &expired).await.unwrap_err();
+
+    assert!(s3lite_errkit::find::<_, PreConditionFailed>(&err).is_some(), "the walk judged a rule the bucket replaced: {err:#}");
+    assert!(holds(&pools, &older.version_id).await, "nothing was deleted");
+}

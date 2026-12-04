@@ -430,3 +430,32 @@ async fn a_bucket_whose_replication_set_cannot_be_read_stops_the_lifecycle_altho
     assert!(s3lite_errkit::find::<_, LifecycleError>(&err).is_none(), "this bucket does carry an ILM rule: {err:#}");
     assert!(versions.is_empty() && events.is_empty(), "the pools are never asked for the versions of the name");
 }
+/// The version a walk queued for the expiry, stamped with the moment the bucket got the rule the stub answers.
+fn queued_expiry(version_id: &str) -> crate::MigrationExpiredVersion {
+    crate::MigrationExpiredVersion {
+        version: FileInfo { version_id: version_id.into(), mod_time: at(1_700_000_000), ..Default::default() },
+        event: decided(lifecycle::DELETE_VERSION_ACTION),
+        lifecycle_updated_at: at(1_700_000_000),
+        source: LC_EVENT_SRC_SCANNER,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_expiry_of_a_walk_is_refused_when_the_object_lock_default_of_the_bucket_cannot_be_read() {
+    let (pools, _) = configured_writable_pools(2, 4, |_, _, _| {});
+    pools.deps.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(UnreadableDocument::Lock)));
+
+    let err = pools.apply_migration_expiry(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), 0, &[queued_expiry("one")]).await.expect_err("a retention that cannot be read cannot judge an expiry");
+
+    assert!(s3lite_errkit::has(&err, &StorageError::DiskNotFound), "the unreadable document is the reason: {err:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_expiry_of_a_walk_is_refused_when_the_replication_set_of_the_bucket_cannot_be_read() {
+    let (pools, _) = configured_writable_pools(2, 4, |_, _, _| {});
+    pools.deps.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(UnreadableDocument::Replication)));
+
+    let err = pools.apply_migration_expiry(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), 0, &[queued_expiry("one")]).await.expect_err("a replication set that cannot be read cannot judge an expiry");
+
+    assert!(s3lite_errkit::has(&err, &StorageError::DiskNotFound), "the unreadable document is the reason: {err:#}");
+}

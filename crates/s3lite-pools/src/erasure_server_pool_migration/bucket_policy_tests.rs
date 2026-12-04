@@ -3,7 +3,6 @@
 use super::bucket_policy::BucketPolicy;
 use crate::erasure_server_pool::pool_fixture_tests::*;
 use crate::internal::bucket::{lifecycle, replication, versioning};
-use crate::prelude::*;
 use crate::*;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
