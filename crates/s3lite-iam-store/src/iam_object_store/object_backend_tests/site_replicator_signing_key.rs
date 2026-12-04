@@ -701,7 +701,8 @@ async fn revoking_tokens_fails_when_the_site_replicator_key_cannot_be_read() {
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
 
-    let error = store.revoke_tokens(&ctx, "boss", "").await.unwrap_err();
+    let (_, error) = store.revoke_tokens(&ctx, "boss", "").await;
+    let error = error.expect("a revocation in a site group cannot run without the replicator key");
 
     assert!(
         s3lite_errkit::has(&error, &ReplicatorKeyUnavailable),

@@ -110,12 +110,15 @@ async fn a_failed_durable_delete_in_a_token_revocation_is_reported_and_keeps_the
 
     let target = format!("tenant/{}", get_user_identity_path("report-token", STS_USER)).into_bytes();
     *transport.write_failure.lock().unwrap() = Some((target, std::io::ErrorKind::ConnectionReset));
-    let error = store.revoke_tokens(&ctx, "reader", "").await.unwrap_err();
+    let (committed, error) = store.revoke_tokens(&ctx, "reader", "").await;
+    assert!(committed.is_empty(), "the only token of this parent is the one whose delete failed");
+    let error = error.expect("a durable delete that failed is reported");
     assert!(error.to_string().contains("connection reset"), "{error:#}");
     assert!(store.get_user("report-token").1);
 
-    let empty = store.revoke_tokens(&ctx, "", "").await.unwrap_err();
-    assert!(s3lite_errkit::has(&empty, &RequestError::InvalidArgument));
+    let (nothing, empty) = store.revoke_tokens(&ctx, "", "").await;
+    assert!(nothing.is_empty(), "a revocation that never started committed nothing");
+    assert!(s3lite_errkit::has(&empty.unwrap(), &RequestError::InvalidArgument));
 }
 
 #[tokio::test]

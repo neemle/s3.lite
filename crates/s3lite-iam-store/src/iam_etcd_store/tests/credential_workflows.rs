@@ -192,7 +192,8 @@ async fn revoking_one_token_kind_keeps_other_tokens_for_the_same_user() {
     let all = store.list_access_keys(&ctx).await.unwrap();
     assert_eq!(all.len(), 3);
     assert!(all.iter().all(|cred| cred.secret_key.is_empty() && cred.session_token.is_empty()));
-    let revoked = store.revoke_tokens(&ctx, "reader", "report-job").await.unwrap();
+    let (revoked, error) = store.revoke_tokens(&ctx, "reader", "report-job").await;
+    assert!(error.is_none(), "every token of the requested type was revoked: {error:?}");
     assert_eq!(revoked, ["report-job-key"]);
     assert!(store.revision_index().get(&get_user_identity_path("report-job-key", STS_USER)).deleted);
     let remaining = store.list_sts_accounts(&ctx, "reader").await.unwrap();

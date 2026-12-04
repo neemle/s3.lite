@@ -13,17 +13,27 @@ use crate::iam_store::stored_identity_key::StoredIdentityKey;
 impl IAMStoreSys {
     // RevokeTokens - revokes all temporary credentials, or those with matching type,
     // associated with the parent user.
-    pub async fn revoke_tokens(&self, ctx: &Ctx, parent_user: &str, token_revoke_type: &str) -> Result<Vec<String>> {
+    //
+    // The keys it committed and the error of the ones it could not commit come back separately:
+    // a revocation that failed for some tokens still committed tombstones for the others, and
+    // those have to be published even though the call as a whole failed.
+    pub async fn revoke_tokens(&self, ctx: &Ctx, parent_user: &str, token_revoke_type: &str) -> (Vec<String>, Option<Error>) {
         if parent_user.is_empty() {
-            return Err(anyhow::Error::new(RequestError::InvalidArgument));
+            return (Vec::new(), Some(anyhow::Error::new(RequestError::InvalidArgument)));
         }
         let before = utc_now();
         let mut cache = self.lock().await;
-        let secret = get_token_signing_key(&self.auth)?;
+        let secret = match get_token_signing_key(&self.auth) {
+            Ok(secret) => secret,
+            Err(error) => return (Vec::new(), Some(error)),
+        };
         // Another node may have issued a token whose notification was lost.
         // Enumerate durable identities, retaining cached entries for retrying a
         // partially propagated revocation. Do not hold up cached authentication.
-        let accounts = self.load_durable_sts_accounts(ctx, &mut cache).await?;
+        let accounts = match self.load_durable_sts_accounts(ctx, &mut cache).await {
+            Ok(accounts) => accounts,
+            Err(error) => return (Vec::new(), Some(error)),
+        };
         let mut revoked: Vec<String> = Vec::new();
         let mut failures: Vec<Option<Error>> = Vec::new();
         for (key, identity) in &accounts {
@@ -43,7 +53,7 @@ impl IAMStoreSys {
         if !revoked.is_empty() {
             cache.updated_at = Timestamp::now();
         }
-        s3lite_errkit::ErrorSet::join(failures).map_or(Ok(revoked), Err)
+        (revoked, s3lite_errkit::ErrorSet::join(failures))
     }
 
     // The cached STS accounts completed with the ones in storage.

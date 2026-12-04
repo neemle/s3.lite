@@ -248,11 +248,7 @@ impl IAMSys {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        // TODO(compile): store.RevokeTokens returns Result<Vec<String>>, so the committed keys of a partially failed revocation are not available.
-        let (keys, error) = match self.store().revoke_tokens(ctx, access_key, token_revoke_type).await {
-            Ok(keys) => (keys, None),
-            Err(error) => (Vec::new(), Some(error)),
-        };
+        let (keys, error) = self.store().revoke_tokens(ctx, access_key, token_revoke_type).await;
         // Publish every committed tombstone even if another token failed to save.
         for key in keys.iter() {
             self.notify_for_user(ctx, key, true).await;
