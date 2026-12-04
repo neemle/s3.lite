@@ -248,7 +248,7 @@ pub fn parse(text: &str, strict: bool) -> Result<ETag> {
 
     let mut etag = hex::decode(prefix)?;
     let part_number: isize = suffix[1..].parse()?; // suffix[0] == '-' Therefore, we start parsing at suffix[1]
-    if strict && (part_number == 0 || part_number > 10000) {
+    if strict && (part_number <= 0 || part_number > 10000) {
         return Err(anyhow!("etag: invalid part number {}", part_number));
     }
     etag.extend_from_slice(suffix.as_bytes());
