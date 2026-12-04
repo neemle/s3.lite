@@ -326,7 +326,7 @@ async fn an_expiry_of_a_restored_copy_judges_no_version_against_the_other_versio
 /// read one further document of the same bucket: the Object Lock default or the
 /// replication set. The lifecycle evaluation reads all three before it asks the
 /// pools for a single version, so a document that is not readable stops it there.
-enum UnreadableDocument {
+pub(crate) enum UnreadableDocument {
     /// The Object Lock default of the bucket cannot be read.
     Lock,
     /// The replication set of the bucket cannot be read.

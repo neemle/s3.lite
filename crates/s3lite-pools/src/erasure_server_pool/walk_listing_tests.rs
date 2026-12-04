@@ -176,6 +176,19 @@ async fn the_walk_of_a_set_that_asks_half_of_its_drives_keeps_the_rest_as_a_fall
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_walk_of_a_set_that_asks_every_drive_asks_the_ones_that_are_online_when_some_are_not() {
+    let (pools, drives) = writable_pools(1, 6);
+    write(&pools, WRITABLE_OBJECT, b"body").await;
+    drives[4].go_offline();
+    drives[5].go_offline();
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions::default()).await;
+
+    started.expect("the walk starts");
+    assert_eq!(names(&items), [WRITABLE_OBJECT], "the four drives that are online answer for the six the strict quorum names");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_walk_of_a_name_that_is_not_a_bucket_refuses_before_listing_anything() {
     let (pools, _) = writable_pools(1, 4);
     three_objects(&pools).await;

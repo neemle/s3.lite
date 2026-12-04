@@ -219,6 +219,23 @@ async fn a_callback_that_writes_the_tags_makes_them_the_tags_of_the_update() {
 }
 
 #[tokio::test]
+async fn an_update_that_carries_the_revision_of_the_tags_stores_it_in_a_copy_that_had_none() {
+    let options = ObjectOptions {
+        eval_metadata_fn: Some(eval_metadata_fn_sync(|info: &mut ObjectInfo, _| {
+            info.user_defined.insert(tagging_timestamp_key(), NEW.to_string());
+            (ReplicateDecision::default(), None)
+        })),
+        ..Default::default()
+    };
+    let change = MetadataChange::evaluate(&copies_for_update(), &options).await.unwrap();
+    let mut target = ObjectInfo { name: "obj".to_string(), ..Default::default() };
+
+    change.apply(&mut target);
+
+    assert_eq!(target.user_defined[&tagging_timestamp_key()], NEW, "the copy takes the revision the update carries");
+}
+
+#[tokio::test]
 async fn an_update_writes_its_changes_its_lock_and_its_tags_into_the_copy() {
     let options = ObjectOptions {
         eval_metadata_fn: Some(eval_metadata_fn_sync(|info: &mut ObjectInfo, _| {

@@ -64,6 +64,16 @@ async fn an_empty_bucket_is_deleted_and_its_marker_is_kept_for_the_sites_that_ha
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_forced_delete_of_a_bucket_no_drive_holds_is_a_delete_that_is_done_and_keeps_the_marker_for_the_sites() {
+    let (pools, _) = writable_pools(2, 4);
+
+    delete_bucket(&pools, "never-made", DeleteBucketOptions { force: true, sr_delete_op: MARK_DELETE, ..Default::default() }).await.expect("the peers answer a bucket that is not there as a bucket that is deleted");
+
+    let marker = path_join(&[pools.sys().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, "never-made"]);
+    assert!(exists(&pools, &marker).await, "a site that has not synchronized is told that the bucket is deleted all the same");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_delete_whose_bucket_name_lock_is_held_for_longer_than_it_waits_deletes_nothing() {
     let (pools, _) = writable_pools(2, 4);
     let name = format!("{WRITABLE_BUCKET}.lck");

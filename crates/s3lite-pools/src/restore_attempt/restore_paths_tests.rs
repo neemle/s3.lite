@@ -507,3 +507,46 @@ async fn a_reset_the_drives_refuse_keeps_the_marker_and_the_recovery_gives_up_af
     assert_eq!(refused(), 3 * per_try, "the recovery tried once for each delay it was given, and no more");
     assert!(info_of(&pools).await.restore_ongoing, "no try cleared the marker");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_restore_the_drives_each_mark_with_another_attempt_is_running() {
+    let (pools, drives) = tiered_node_and_drives(1).await;
+    for (position, drive) in drives.iter().enumerate() {
+        drive.alter_versions(WRITABLE_BUCKET, WRITABLE_OBJECT, |version| {
+            version.metadata.insert(xhttp::AMZ_RESTORE.to_string(), ongoing_restore_obj().string());
+            version.metadata.insert(RESTORE_ATTEMPT_KEY.to_string(), format!("attempt-{position}"));
+        });
+    }
+
+    let running = pools.restore_running(&Ctx::background(), version()).await.expect("the drives agree on the version, not on its restore");
+
+    assert!(running, "the markers of the attempts are the ones that are ongoing");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_post_whose_caller_is_gone_before_the_restore_lock_is_taken_answers_the_cancellation_and_not_a_retry() {
+    let pools = tiered_node(1).await;
+    let target = info_of(&pools).await;
+    let ctx = Ctx::background().child();
+    ctx.cancel();
+
+    let failure = ErasureServerPools::restore_request(&pools, &ctx, object_ref(), post(3, at(1_800_000_000)), &target).await.err().expect("the caller is gone");
+
+    assert!(s3lite_ctx::is_canceled(&failure) && s3lite_errkit::find::<_, OperationTimedOut>(&failure).is_none(), "{failure:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_post_of_a_version_whose_earlier_attempt_left_its_marker_takes_the_version_over_with_an_attempt_of_its_own() {
+    let pools = tiered_node(1).await;
+    let first = posted(&pools, post(3, at(1_800_000_000))).await;
+    let earlier = attempt_of(&first);
+    first.owner.clone().expect("the attempt holds the lock of the version").release();
+    assert!(info_of(&pools).await.restore_ongoing, "the earlier attempt left its marker on the version");
+
+    let second = posted(&pools, post(3, at(1_800_000_000))).await;
+    let later = attempt_of(&second);
+    second.owner.clone().expect("the attempt holds the lock of the version").release();
+
+    assert_ne!(later.id, earlier.id, "the POST made an attempt of its own");
+    assert_eq!(info_of(&pools).await.user_defined.get(RESTORE_ATTEMPT_KEY).map(String::as_str), Some(later.id.as_str()), "the marker names the new attempt alone");
+}

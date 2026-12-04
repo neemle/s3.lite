@@ -33,8 +33,10 @@ pub(super) fn verify(&self, copies: &[PoolObjInfo]) -> Result<()> {
         if copies.iter().any(|copy| !self.is_source(copy) && copy.obj_info.mod_time > self.options.m_time) {
             return Err(self.superseded());
         }
+        // The copies are ordered newest first and the source holds the version at the time of the move, so a winner that is
+        // not the source is no older than it, and no newer than it by the check above: it was written at that very time.
         let winner = &copies[0];
-        if !self.is_source(winner) && winner.obj_info.mod_time == self.options.m_time && copies.iter().any(|copy| self.is_source(copy) && Self::differs(copy, winner)) {
+        if !self.is_source(winner) && copies.iter().any(|copy| self.is_source(copy) && Self::differs(copy, winner)) {
             return Err(self.superseded());
         }
         Ok(())

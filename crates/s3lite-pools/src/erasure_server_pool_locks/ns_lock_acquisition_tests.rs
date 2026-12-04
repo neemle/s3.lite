@@ -183,6 +183,10 @@ fn timed_out() -> Error {
     Error::from(OperationTimedOut {})
 }
 
+fn canceled() -> Error {
+    s3lite_ctx::CtxError::Canceled.into()
+}
+
 fn disk_not_found() -> Error {
     StorageError::DiskNotFound.into()
 }
@@ -353,4 +357,27 @@ async fn the_context_of_a_granted_acquisition_can_be_cancelled_without_ending_th
     unlock();
 
     assert!(ctx.err().is_none(), "cancelling the context of the locks does not end the context of the caller");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_name_that_times_out_without_holding_the_others_to_it_is_not_waited_for_alone() {
+    let (first, first_asked) = scripted(vec![(Duration::ZERO, None)], None);
+    let (mut second, second_asked) = scripted(vec![(Duration::ZERO, Some(timed_out))], None);
+    second.atomic = false;
+
+    let error = refused(get_ns_locks(&Ctx::background(), vec![first, second], &budget(Duration::from_millis(200))).await);
+
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "{error:#}");
+    assert!(asked(&second_asked) >= 2, "the acquisition tried again until its budget was spent");
+    assert_eq!(asked(&first_asked), asked(&second_asked), "every attempt took both names together, and none waited for the second one alone");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_lock_whose_own_context_was_canceled_while_the_caller_is_still_there_is_tried_again() {
+    let (lock, lock_asked) = scripted(vec![(Duration::ZERO, Some(canceled)), (Duration::ZERO, None)], None);
+
+    let granted = get_ns_locks(&Ctx::background(), vec![lock], &budget(Duration::from_secs(8))).await;
+
+    assert!(granted.is_ok(), "a lost lease is not the end of the request");
+    assert_eq!(asked(&lock_asked), 2, "the lock was asked for again");
 }

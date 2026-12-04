@@ -292,6 +292,25 @@ async fn a_listing_of_a_client_that_is_no_hadoop_scala_client_is_not_given_the_h
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listing_of_the_spark_committer_that_is_not_its_probe_is_not_given_the_hadoop_page() {
+    let (pools, _) = writable_pools(1, 4);
+    for object in ["data/a/part-0001", "data/b/part-0001", "data/b/_SUCCESS"] {
+        write_at(&pools, object, true, at(1_700_000_000)).await;
+    }
+    delete_versioned(&pools, "data/b/_SUCCESS").await;
+    let api: &ErasureServerPools = &pools;
+    let ctx = hadoop_request();
+
+    let flat = api.list_objects(&ctx, ListObjectsArgs { bucket: WRITABLE_BUCKET, prefix: "data/", marker: "", delimiter: "", max_keys: 2 }).await.unwrap();
+    let wider = api.list_objects(&ctx, ListObjectsArgs { bucket: WRITABLE_BUCKET, prefix: "data/", marker: "", delimiter: "/", max_keys: 3 }).await.unwrap();
+    let continued = api.list_objects(&ctx, ListObjectsArgs { bucket: WRITABLE_BUCKET, prefix: "data/", marker: "data/a/", delimiter: "/", max_keys: 2 }).await.unwrap();
+
+    assert_eq!(names(&flat), ["data/a/part-0001", "data/b/part-0001"], "a flat listing is walked, not answered from the success marker of its prefix");
+    assert_eq!(wider.prefixes, ["data/a/", "data/b/"], "a page of another size is walked");
+    assert_eq!(continued.prefixes, ["data/b/"], "a page that continues from a marker is walked");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listing_of_one_name_that_continues_from_a_marker_is_listed_like_any_other() {
     let (pools, _) = writable_pools(1, 4);
     for object in ["data/part-1", "data/part-2", "data/part-3"] {

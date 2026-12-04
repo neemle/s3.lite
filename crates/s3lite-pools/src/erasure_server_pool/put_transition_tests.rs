@@ -94,6 +94,7 @@ fn the_drives_a_set_counts_are_the_placed_ones_that_answer_ok() {
         placed(0, 1, admin_types::DRIVE_STATE_OK, true),
         placed(0, 2, admin_types::DRIVE_STATE_OFFLINE, false),
         admin_types::Disk { endpoint: "/data/pool-0/disk-3".into(), state: admin_types::DRIVE_STATE_OK.into(), pool_index: -1, set_index: -1, ..Default::default() },
+        admin_types::Disk { endpoint: "/data/pool-0/disk-4".into(), state: admin_types::DRIVE_STATE_OK.into(), pool_index: 0, set_index: -1, ..Default::default() },
         placed(1, 0, admin_types::DRIVE_STATE_OK, false),
     ];
 
@@ -438,36 +439,9 @@ async fn the_tags_of_a_name_that_two_pools_hold_are_written_to_both_and_the_answ
 async fn a_tiered_version_of_a_pool_that_is_being_decommissioned_is_moved_to_the_pool_that_stays() {
     let (pools, _) = writable_pools(2, 4);
     install_tier_services(&pools);
-    let options = ObjectOptions { versioned: true, m_time: at(1_700_000_000), ..Default::default() };
-    let mut body = body_of(BODY);
-    let written = pools.server_pools[0].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options).await.unwrap();
-    tier_a_version(&pools, WRITABLE_BUCKET, WRITABLE_OBJECT, &written).await;
-    let tiered = pools.server_pools[0].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await.unwrap();
-    let file_info = FileInfo {
-        volume: WRITABLE_BUCKET.into(),
-        name: WRITABLE_OBJECT.into(),
-        version_id: written.version_id.clone(),
-        mod_time: written.mod_time,
-        size: written.size,
-        transition_status: tiered.transitioned_object.status.clone(),
-        transition_tier: tiered.transitioned_object.tier.clone(),
-        transitioned_obj_name: tiered.transitioned_object.name.clone(),
-        transition_version_id: tiered.transitioned_object.version_id.clone(),
-        ..Default::default()
-    };
-    let mut meta = pools.pool_meta.read().clone();
-    meta.dont_save = true;
-    while meta.pools.len() < 2 {
-        meta.pools.push(PoolStatus::default());
-    }
-    meta.pools[0].decommission = Some(PoolDecommissionInfo { start_size: 400, ..Default::default() });
-    *pools.pool_meta.write() = meta;
 
-    let moved = pools
-        .decom_tiered_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), file_info, ObjectOptions { data_movement: true, src_pool_idx: 0, versioned: true, version_id: written.version_id.clone(), m_time: written.mod_time, ..Default::default() })
-        .await;
+    let written = tiered_version_held_by_both_pools(&pools, BODY).await;
 
-    moved.expect("the version moves to the pool that stays");
     let arrived = pools.server_pools[1].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await.expect("the second pool holds the version");
     assert_eq!(arrived.transitioned_object.tier, TIER_NAME, "the version keeps its tier");
 }
@@ -584,6 +558,15 @@ async fn a_node_in_maintenance_counts_the_drive_of_another_node_that_heals_and_r
     let report = pools.health(&Ctx::background(), HealthOptions { maintenance: true, deployment_type: "VMWare".into(), no_logging: true, ..Default::default() }).await;
 
     assert_eq!(report.healing_drives, 1, "the drive this node does not hold is counted, and it is healing");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_node_in_maintenance_with_no_drive_to_heal_reports_none_for_vmware() {
+    let (pools, _) = writable_pools(2, 4);
+
+    let report = pools.health(&Ctx::background(), HealthOptions { maintenance: true, deployment_type: "VMWare".into(), no_logging: true, ..Default::default() }).await;
+
+    assert_eq!(report.healing_drives, 0, "no drive of the node heals, so there is nothing to log for the orchestrator of a VMware deployment");
 }
 
 fn without_room(_pool: usize, _disk: usize, drive: &mut TestDrive) {

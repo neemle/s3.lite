@@ -193,3 +193,14 @@ async fn a_bucket_without_a_lifecycle_evaluates_no_version_and_reads_no_history(
     assert!(evaluated.is_none());
     assert!(!history.tier_loaded, "nothing was decided, so nothing was read");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_policy_of_a_bucket_whose_replication_set_cannot_be_read_is_not_made_although_the_rest_of_it_is_readable() {
+    let (pools, _) = writable_pools(1, 4);
+    pools.deps.buckets.bucket_versioning_sys.svc_set(Some(Arc::new(Versioning(Some(versioning::Versioning::default())))));
+    pools.deps.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(crate::erasure_server_pool_lifecycle::UnreadableDocument::Replication)));
+
+    let refused = BucketPolicy::load(&pools, &Ctx::background(), WRITABLE_BUCKET).await.err().expect("the walk does not decide without the replication set of the bucket");
+
+    assert!(s3lite_errkit::has(&refused, &StorageError::DiskNotFound), "{refused:#}");
+}

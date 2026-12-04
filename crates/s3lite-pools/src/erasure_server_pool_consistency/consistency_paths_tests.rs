@@ -1,6 +1,7 @@
 //! What the pools layer answers about a name across its pools: which pool holds which copy, what a write
 //! condition is judged against, and whether a data movement may still retire the copy it moved.
 use crate::erasure_server_pool::pool_fixture_tests::*;
+use crate::erasure_server_pool::tier_fixture_tests::*;
 use crate::prelude::*;
 use crate::*;
 use futures::future::BoxFuture;
@@ -8,6 +9,7 @@ use s3lite_ctx::Ctx;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+const V_ABSENT: &str = "11111111-1111-4111-8111-111111111111";
 const FIRST: &[u8] = b"the bytes of the first pool";
 const SECOND: &[u8] = b"the bytes of the second pool, which is longer";
 
@@ -240,6 +242,20 @@ async fn the_resolver_of_a_move_answers_from_the_copies_the_walk_saw() {
         Ok(info) => panic!("the snapshot answered a name it is not about: {}", info.name),
         Err(err) => assert!(is_err_object_not_found(&err) || is_err_version_not_found(&err), "a name the snapshot is not about is read from the pools, which do not hold it: {err:#}"),
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_snapshot_is_not_the_answer_for_another_bucket_or_another_version_of_the_name() {
+    let (pools, _) = writable_pools(2, 4);
+    write_at(&pools, 0, FIRST, 1_700_000_000).await;
+    let resolver = movement_resolver(&pools, ObjectOptions { m_time: at(1_700_000_000), no_lock: true, src_pool_idx: 0, ..Default::default() }).await;
+
+    let elsewhere = resolver(Ctx::background(), "another-bucket".to_string(), WRITABLE_OBJECT.to_string(), ObjectOptions { version_id: NULL_VERSION_ID.to_string(), ..Default::default() }).await;
+    let other_version = answered(&resolver, WRITABLE_OBJECT, ObjectOptions { version_id: V_ABSENT.to_string(), ..Default::default() }).await;
+
+    assert!(elsewhere.is_err(), "the snapshot is about the bucket of the move");
+    let err = other_version.err().expect("the snapshot is about the version of the move");
+    assert!(is_err_version_not_found(&err), "{err:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -648,4 +664,36 @@ async fn a_purge_of_a_version_whose_copies_cannot_be_read_ends_with_that_failure
     let err = pools.delete_object_reconciled(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, purge).await.err().expect("the copies cannot be read");
 
     assert!(s3lite_errkit::find::<_, StorageFull>(&err).is_some(), "{err:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_copy_a_replica_retires_that_names_the_tier_object_of_the_one_it_keeps_goes_alone() {
+    let (pools, _) = writable_pools(2, 4);
+    let tier = install_tier_services(&pools);
+    let written = tiered_version_held_by_both_pools(&pools, FIRST).await;
+
+    pools.retire_replica_copies(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), 1, &written).await.expect("the copy of the first pool is retired");
+
+    let at_version = ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() };
+    let gone = pools.server_pools[0].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, at_version.clone()).await.err().expect("the first pool no longer holds the version");
+    assert!(is_err_version_not_found(&gone) || is_err_object_not_found(&gone), "{gone:#}");
+    let kept = pools.server_pools[1].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, at_version).await.expect("the pool that keeps the version still holds it");
+    assert_eq!(kept.transitioned_object.tier, TIER_NAME);
+    assert_eq!(tier.uploads().len(), 1, "the object of the tier is still there for the copy that stays");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_purge_of_a_tiered_version_two_pools_hold_takes_the_second_copy_that_names_the_object_of_the_first_without_its_tier_object() {
+    let (pools, _) = writable_pools(2, 4);
+    let tier = install_tier_services(&pools);
+    let written = tiered_version_held_by_both_pools(&pools, FIRST).await;
+    let purge = ObjectOptions { version_id: written.version_id.clone(), ..Default::default() };
+
+    pools.delete_object_reconciled(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, purge).await.expect("the version is purged from both pools");
+
+    for pool in 0..2 {
+        let gone = pools.server_pools[pool].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await.err().expect("the pool no longer holds the version");
+        assert!(is_err_version_not_found(&gone) || is_err_object_not_found(&gone), "pool {pool}: {gone:#}");
+    }
+    assert_eq!(tier.uploads().len(), 1, "the tier object is dropped by the ownership scan, not by the purge of a copy");
 }

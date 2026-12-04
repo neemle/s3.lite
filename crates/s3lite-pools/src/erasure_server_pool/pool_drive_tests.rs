@@ -60,6 +60,9 @@ pub(crate) struct TestDrive {
     pub(crate) part_write_failure: Option<StorageError>,
     /// The error this drive answers a namespace scan of a bucket with, so that a test can have the scan of every bucket fail.
     pub(crate) scan_failure: Option<StorageError>,
+    /// The error this drive answers the listing of a directory with, while it answers everything else: the drive that is
+    /// online and holds its directories, and cannot list one.
+    pub(crate) dir_listing_failure: Option<StorageError>,
     pub(crate) cancel_after_rename: Option<(String, Ctx)>,
     pub(crate) version_read_failure: Option<(String, StorageError)>,
     /// The error this drive answers the read of one name with when the read names a version: the latest version of the
@@ -154,6 +157,7 @@ impl TestDrive {
             refused_metadata_writes: Mutex::new(0),
             part_write_failure: None,
             scan_failure: None,
+            dir_listing_failure: None,
             cancel_after_rename: None,
             version_read_failure: None,
             named_version_read_failure: None,
@@ -188,6 +192,13 @@ impl TestDrive {
     /// something else or rotted on the disk does.
     pub(crate) fn hold_xl_meta(&self, bucket: &str, object: &str, bytes: Vec<u8>) {
         self.files.lock().insert((bucket.to_string(), format!("{object}/xl.meta")), bytes);
+    }
+
+    /// Rewrites the versions this drive holds of the object, as a metadata write only this drive saw does.
+    pub(crate) fn alter_versions(&self, bucket: &str, object: &str, change: impl Fn(&mut FileInfo)) {
+        if let Some(versions) = self.versions.lock().get_mut(&(bucket.to_string(), object.to_string())) {
+            versions.iter_mut().for_each(change);
+        }
     }
 
     /// A plain file of the directory of an object, such as the xl.json a drive of an older release left behind.
@@ -905,7 +916,7 @@ impl StorageAPI for TestDrive {
 
     async fn list_dir(&self, _: &Ctx, _: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
         self.hold_listing().await;
-        if let Some(error) = self.failure {
+        if let Some(error) = self.failure.or(self.dir_listing_failure) {
             return Err(error.into());
         }
         let records = self.versions.lock();

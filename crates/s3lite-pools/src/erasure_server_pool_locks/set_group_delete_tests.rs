@@ -196,6 +196,20 @@ async fn the_locks_of_one_name_asked_for_several_times_are_taken_once_and_a_writ
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_locks_of_a_node_of_two_pools_are_taken_in_one_domain() {
+    let (pools, _) = writable_pools(2, 4);
+    let requests: Vec<ObjectLockRequest> = ["a/one.txt", "b/two.txt"].iter().map(|object| ObjectLockRequest { bucket: WRITABLE_BUCKET.into(), object: (*object).into(), write: true }).collect();
+
+    let (_lock_ctx, unlock) = pools.lock_objects(&Ctx::background(), &requests).await.expect("the node takes the locks of both names");
+
+    for name in ["a/one.txt", "b/two.txt"] {
+        let blocked = pools.new_object_ns_lock(WRITABLE_BUCKET, name).get_lock(&Ctx::background(), &budget(Duration::from_millis(300))).await;
+        assert!(blocked.is_err(), "the write lock of {name} is held");
+    }
+    unlock();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_locks_of_a_distributed_node_are_taken_in_the_domain_of_the_set_each_name_hashes_to() {
     let (pools, _) = dist_writable_pools(2, 4);
     let sets = names_for_sets(&pools, 2, 1);

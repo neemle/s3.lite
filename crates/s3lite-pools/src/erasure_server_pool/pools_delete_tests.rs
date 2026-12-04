@@ -234,6 +234,29 @@ async fn a_delete_that_names_one_version_is_read_over_the_pools_and_judged_for_a
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_expiry_of_an_unversioned_name_the_lifecycle_no_longer_confirms_is_refused_and_removes_nothing() {
+    let (pools, drives) = writable_pools(2, 4);
+    write_into_pool(&pools, 0, WRITABLE_OBJECT, Default::default()).await;
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { refuse_locked_overwrite: true, expiration: ExpirationOptions { expire: true, ..Default::default() }, ..Default::default() }).await);
+
+    assert!(format!("{err}").contains("lifecycle"), "the set refuses the expiry the bucket rules do not confirm: {err:#}");
+    assert!(anywhere_holds(&drives, WRITABLE_OBJECT), "a refused expiry removes nothing");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_conditional_purge_of_a_version_the_drives_answer_that_the_file_is_not_there_is_answered_that_the_name_is_not_there() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| drive.named_version_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::FileNotFound)));
+    let written = write_into_pool(&pools, 0, WRITABLE_OBJECT, versioned()).await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { check_precond_fn: Some(condition(false, seen.clone())), ..at_version(&written.version_id) }).await);
+
+    assert!(is_err_object_not_found(&err), "{err:#}");
+    assert!(seen.lock().unwrap().is_empty(), "there was no version to judge the condition on");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_marker_that_would_replace_a_version_no_pool_holds_is_not_refused_by_the_lock_check() {
     let (pools, _) = writable_pools(2, 4);
 

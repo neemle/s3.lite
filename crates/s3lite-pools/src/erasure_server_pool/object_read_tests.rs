@@ -118,6 +118,25 @@ async fn a_bucket_whose_metadata_the_drives_refuse_to_take_is_refused_with_their
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_forced_make_of_a_bucket_whose_metadata_the_drives_cannot_read_is_refused_with_their_failure() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| drive.raw_read_failure = Some(("buckets/videos/.metadata.bin".to_string(), StorageError::FileCorrupt)));
+
+    let error = pools.make_bucket(&Ctx::background(), "videos", MakeBucketOptions { force_create: true, ..Default::default() }).await.expect_err("the metadata the drives hold cannot be told from none");
+
+    assert!(s3lite_errkit::find::<_, BucketExists>(&error).is_none(), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_read_of_a_name_in_a_bucket_that_cannot_be_one_is_refused_before_any_pool_is_asked() {
+    let (pools, _) = writable_pools(2, 4);
+    let pools: &ErasureServerPools = &pools;
+
+    let error = pools.get_object_n_info(&Ctx::background(), ObjectRef::new("Not_A_Bucket", WRITABLE_OBJECT), request(), ObjectOptions::default()).await.err().expect("no bucket has this name");
+
+    assert!(s3lite_errkit::find::<_, BucketNameInvalid>(&error).is_some(), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_scan_of_a_node_whose_drives_cannot_list_their_buckets_fails_with_that_failure() {
     let (pools, _) = configured_writable_pools(2, 4, |_, _, drive| drive.volume_listing_failure = Some(StorageError::FaultyDisk));
     let (updates, _received) = tokio::sync::mpsc::channel(8);

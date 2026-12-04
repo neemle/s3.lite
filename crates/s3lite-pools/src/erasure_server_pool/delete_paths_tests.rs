@@ -82,6 +82,18 @@ async fn an_older_copy_that_is_already_gone_does_not_stop_the_delete_of_the_late
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_older_pool_that_does_not_hold_the_named_version_does_not_stop_the_delete_of_the_latest_copy() {
+    let (pools, drives) = writable_pools(2, 4);
+    let written = write_into_pool(&pools, 1, 1_700_000_100, true).await;
+    let options = ObjectOptions { version_id: written.version_id.clone(), versioned: true, ..Default::default() };
+
+    let deleted = pools.delete_object_from_all_pools(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), options, &[holder(1), holder(0)]).await.expect("the pool that lacks the version has nothing to refuse");
+
+    assert_eq!(deleted.name, WRITABLE_OBJECT);
+    assert!(!holds(&drives, 1), "the version is purged from the pool that holds it");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_pool_that_lost_its_read_quorum_for_good_refuses_the_delete_before_any_copy_goes() {
     let (pools, drives) = writable_pools(2, 4);
     write_into_pool(&pools, 0, 1_700_000_000, false).await;

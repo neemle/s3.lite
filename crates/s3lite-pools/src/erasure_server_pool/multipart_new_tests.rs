@@ -250,3 +250,16 @@ async fn the_uploads_of_a_bucket_whose_drives_cannot_list_their_directories_are_
     }
     assert!(!is_err_bucket_not_found(&started), "{started:#}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_uploads_of_a_key_whose_directory_the_drives_cannot_list_are_refused_with_what_they_answered_and_no_upload_is_started() {
+    let (pools, _) = configured_writable_pools(2, 4, |_, _, drive| drive.dir_listing_failure = Some(StorageError::DiskFull));
+    let ctx = Ctx::background();
+
+    let started = start(&pools, Default::default()).await.expect_err("the uploads of the key cannot be listed");
+    let listed = pools.list_multipart_uploads(&ctx, ListUploadsArgs { bucket: WRITABLE_BUCKET, prefix: KEY, key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: 10 }).await;
+
+    assert!(s3lite_errkit::find::<_, StorageFull>(&started).is_some(), "{started:#}");
+    let refusal = listed.err().expect("the uploads of the key cannot be listed");
+    assert!(s3lite_errkit::find::<_, InsufficientReadQuorum>(&refusal).is_some(), "{refusal:#}");
+}

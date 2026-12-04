@@ -16,7 +16,8 @@ impl ErasureServerPools {
         let options = lookup_options(&incoming.info);
         let copies = match self.object_pool_infos(ctx, &incoming.bucket, &incoming.object, options.clone()).await {
             Ok(copies) => copies,
-            Err(error) if is_err_object_not_found(&error) || is_err_version_not_found(&error) => return Ok(()),
+            // The lookup always names a version (the null one for an unversioned replica), so what it does not find is a version.
+            Err(error) if is_err_version_not_found(&error) => return Ok(()),
             Err(error) => return Err(error),
         };
         for copy in copies.iter() {

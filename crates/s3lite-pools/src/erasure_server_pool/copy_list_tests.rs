@@ -318,6 +318,22 @@ async fn a_reconciled_copy_that_never_wrote_the_name_retires_no_copy_of_the_othe
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_metadata_copy_of_one_version_two_pools_hold_that_does_not_reconcile_the_replicas_changes_the_pool_it_chose_only() {
+    let (pools, drives) = writable_pools(2, 4);
+    let older = ObjectOptions { m_time: at(1_700_000_100), versioned: true, version_id: V_ONE.into(), ..tagged("a=1") };
+    let newer = ObjectOptions { m_time: at(1_700_000_300), versioned: true, version_id: V_ONE.into(), ..tagged("b=2") };
+    write_into_pool(&pools, 0, older).await;
+    write_into_pool(&pools, 1, newer).await;
+    let ids = at_version(V_ONE);
+    let info = source_info(&pools, ids.clone()).await;
+
+    let copied = copy(&pools, copy_of(WRITABLE_OBJECT, WRITABLE_OBJECT, copy_source(info, true), ids.clone(), ids.clone())).await.expect("a metadata copy that is not a reconciliation");
+
+    assert_eq!(copied.version_id, V_ONE);
+    assert!(pool_holds(&drives, 0, WRITABLE_OBJECT) && pool_holds(&drives, 1, WRITABLE_OBJECT), "only a reconciling copy retires the copies of the other pools");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_metadata_copy_of_one_version_two_pools_hold_merges_their_metadata_and_keeps_one_copy() {
     let (pools, drives) = writable_pools(2, 4);
     let older = ObjectOptions { m_time: at(1_700_000_100), versioned: true, version_id: V_ONE.into(), ..tagged("a=1") };
