@@ -83,6 +83,18 @@ pub(crate) fn erasure_set_with_storage_class(disks: Vec<Option<Arc<dyn StorageAP
     ErasureObjects { deps: Arc::new(deps), ..set }
 }
 
+// A capacity-optimized class uses the configured parity as it stands: no upgrade for offline drives
+// and no cap at half the set, so a parity of the whole set leaves no data drive.
+pub(crate) fn erasure_set_capacity_class(disks: Vec<Option<Arc<dyn StorageAPI>>>, parity: i32) -> ErasureObjects {
+    let set = erasure_set_with_storage_class(disks, parity);
+    let mut deps = (*set.deps).clone();
+    let mut configured = crate::internal::config::storageclass::Config::default();
+    configured.update(crate::internal::config::storageclass::Config::default());
+    configured.standard.parity = parity;
+    configured.optimize = "capacity".to_string();
+    deps.storage_class = s3lite_ports::hubs::runtime::ConfigView::fixed(configured);
+    ErasureObjects { deps: Arc::new(deps), ..set }
+}
 fn address(info: &FileInfo) -> VersionRef<'_> {
     VersionRef {
         bucket: "reports",
@@ -572,4 +584,33 @@ async fn a_version_whose_erasure_distribution_is_broken_never_becomes_a_generati
     };
 
     assert!(s3lite_errkit::has(&error, &ErasureError::ReadQuorum), "the set refuses the revision instead of assembling a generation it cannot use: {error:#}");
+}
+
+// Four drives agree on one revision whose copies carry an erasure index outside the distribution, the
+// way a copy carried over from a set of another size arrives. The revision key leaves the index out
+// (object_version_revision.rs:66), so the drives do agree - and the revision is still refused: the
+// quorum step asks FileInfo::is_valid (s3lite-types/cmd/storage_datatypes/file_info_impls.rs:76) for
+// every copy (object_quorum.rs:194 list_object_parities), which names an index outside 1..=data+parity
+// an invalid copy, so no parity is common and no revision reaches the assembly of a generation.
+fn drive_with_index_outside_the_layout(info: &FileInfo) -> Arc<drive::MetadataDrive> {
+    let mut stored = info.clone();
+    stored.erasure.index = stored.erasure.distribution.len() + 1;
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(stored).unwrap();
+    Arc::new(drive::MetadataDrive::new(Ok(metadata.append_to(Vec::new()).unwrap())))
+}
+
+#[tokio::test]
+async fn a_version_whose_drives_agree_on_a_layout_that_is_not_usable_is_refused() {
+    let agreed = object_info();
+    let set = erasure_set(
+        (0..4)
+            .map(|_| Some(drive_with_index_outside_the_layout(&agreed) as Arc<dyn StorageAPI>))
+            .collect(),
+    );
+
+    let Err(error) = set.read_restore_generation(&Ctx::background(), address(&agreed)).await else {
+        panic!("a version no read can be planned from must not be handed out");
+    };
+    assert!(s3lite_errkit::has(&error, &ErasureError::ReadQuorum), "the assembled generation is refused: {error:#}");
 }

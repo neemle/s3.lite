@@ -220,6 +220,26 @@ async fn a_metacache_block_of_a_class_whose_parity_leaves_no_data_drive_is_refus
     assert!(s3lite_errkit::has(&error, &StorageError::FileNotFound), "the block was refused before the drives: {error:#}");
 }
 
+// A capacity-optimized class uses the configured parity as it stands, without capping it at half the
+// set, so a parity of the whole set leaves no data drive: the put is refused where the coder of the
+// new version is built, before a single byte of it is staged on a drive.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_object_of_a_capacity_optimized_class_whose_parity_leaves_no_data_drive_is_refused_before_anything_is_staged() {
+    let drives: Vec<_> = (0..4)
+        .map(|_| Arc::new(drive::MetadataDrive::new(Err(StorageError::FileNotFound))))
+        .collect();
+    let set = erasure_set_capacity_class(drives.iter().map(|disk| Some(disk.clone() as Arc<dyn StorageAPI>)).collect(), 4);
+
+    let Err(error) = set
+        .put_object("reports", "report.csv", &mut hello_body(), ObjectOptions::default())
+        .await
+    else {
+        panic!("a layout with no data drive cannot be coded and must not be written");
+    };
+    assert!(s3lite_errkit::has(&error, &s3lite_erasure::cmd::ShardError::InvShardNum), "the split of the storage class leaves nothing to code: {error:#}");
+    assert_eq!(drives[0].staged_file_count(), 0, "the coder is needed before the first staged byte");
+}
+
 fn block_body(data: Vec<u8>, promised: i64) -> PutObjReader {
     let reader = hash::new_reader(
         &Ctx::background(),

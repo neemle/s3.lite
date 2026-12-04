@@ -502,3 +502,36 @@ async fn a_cached_block_whose_metadata_read_is_refused_is_read_again() {
     let names: Vec<_> = entries.entries.0.iter().map(|entry| entry.name.as_str()).collect();
     assert_eq!(names, ["year/2024/", "year/2025/", "year/2026/"], "the retry reads the block that was refused the first time");
 }
+
+// The blocks of a cached listing are objects of the set like any other, so a later one can be gone
+// while the reader works: the cache cleaned away, its drives replaced (metadata_part_stream.rs:96).
+// The reader keeps waiting to read that block again, and the deadline of the caller ends the stream
+// inside the wait rather than after another round.
+#[tokio::test(start_paused = true)]
+async fn a_cache_reader_that_loses_a_later_block_waits_for_it_until_the_caller_deadline() {
+    use s3lite_ports::ports::storage::{StoragePath, VersionLoc};
+    use std::time::Duration;
+
+    let (set, drives) = listing_set_with_drives();
+    let options = options();
+    store_listing(&set, &options, &["year/2024/", "year/2025/", "year/2026/", "year/2027/"], 2).await;
+
+    let ctx = Ctx::background();
+    let first_block = VersionLoc { path: StoragePath::new(set.sys().meta(), options.object_path(0)), ..Default::default() };
+    let version = drives[0].read_version(&ctx, first_block, ReadOptions::default()).await.unwrap();
+    assert!(!get_metacache_block_info(&version, 0).unwrap().eos, "the cached listing holds more than one block");
+
+    for drive in &drives {
+        drive.lose_object(set.sys().meta(), &options.object_path(1));
+    }
+
+    let ctx = Ctx::background().with_timeout(Duration::from_millis(40));
+    let (entries, error) = set.stream_metadata_parts(&ctx, options).await;
+    let names: Vec<_> = entries.entries.0.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, ["year/2024/"], "the block still on the drives is listed; every block of this cache holds one name");
+    assert_eq!(
+        error.unwrap().downcast_ref::<s3lite_ctx::CtxError>(),
+        Some(&s3lite_ctx::CtxError::DeadlineExceeded),
+        "the reader waits to read the lost block again and the deadline of the caller ends that wait",
+    );
+}
