@@ -7,16 +7,11 @@
   "crates/s3lite-iam-store/src/iam_etcd_store/iam_etcd_store.rs",
   "crates/s3lite-iam-store/src/iam_etcd_store/iam_etcd_store_load_identities.rs",
   "crates/s3lite-iam-store/src/iam_etcd_store/iam_etcd_store_watch.rs",
-  "crates/s3lite-iam-store/src/iam_etcd_store/mod.rs",
-  "crates/s3lite-iam-store/src/iam_etcd_store/user_key_space.rs",
-  "crates/s3lite-iam-store/src/iam_etcd_store/user_ref.rs",
   "crates/s3lite-iam-store/src/iam_object_store/config_item_lister.rs",
-  "crates/s3lite-iam-store/src/iam_object_store/constants.rs",
   "crates/s3lite-iam-store/src/iam_object_store/iam_config.rs",
   "crates/s3lite-iam-store/src/iam_object_store/iam_object_store.rs",
   "crates/s3lite-iam-store/src/iam_object_store/iam_object_store_identities.rs",
   "crates/s3lite-iam-store/src/iam_object_store/iam_object_store_load.rs",
-  "crates/s3lite-iam-store/src/iam_object_store/mod.rs",
   "crates/s3lite-iam-store/src/iam_object_store/object_store_load.rs"
  ],
  "lines": {
