@@ -130,6 +130,22 @@ async fn a_pool_record_that_names_a_pool_the_node_does_not_have_ends_the_node_in
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_started_node_forgets_the_open_uploads_that_went_stale_without_being_asked_to() {
+    let (pools, _drives) = writable_pools(1, 4);
+    let interval = pools.deps.api_config.get_stale_uploads_cleanup_interval();
+    let expiry = pools.deps.api_config.get_stale_uploads_expiry();
+    let ctx = Ctx::background();
+    pools.clone().start(&ctx, &pools.deps).await;
+    let stale = Timestamp::from_secs_nanos(Timestamp::now().unix() - expiry.as_secs() as i64 - 3600, 0);
+    pools.mp_cache.insert("upload-stale".to_string(), upload(WRITABLE_BUCKET, FIRST_NAME, "upload-stale", stale));
+
+    tokio::time::sleep(interval + Duration::from_secs(1)).await;
+
+    assert!(pools.mp_cache.is_empty(), "the start of the node set its cleanup of stale uploads going");
+    ctx.cancel();
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_cache_of_open_uploads_of_a_node_forgets_the_ones_older_than_the_expiry_of_the_node() {
     let (pools, _drives) = writable_pools(1, 4);
     let interval = pools.deps.api_config.get_stale_uploads_cleanup_interval();

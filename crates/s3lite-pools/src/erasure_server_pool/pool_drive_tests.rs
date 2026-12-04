@@ -60,8 +60,8 @@ pub(crate) struct TestDrive {
     pub(crate) part_write_failure: Option<StorageError>,
     /// The error this drive answers a namespace scan of a bucket with, so that a test can have the scan of every bucket fail.
     pub(crate) scan_failure: Option<StorageError>,
-    /// The error this drive answers the listing of a directory with, while it answers everything else: the drive that is
-    /// online and holds its directories, and cannot list one.
+    /// The error this drive answers the unbounded listing of a directory with (the listing of the uploads of one name),
+    /// while it answers everything else, the bounded scans of the uploads included.
     pub(crate) dir_listing_failure: Option<StorageError>,
     pub(crate) cancel_after_rename: Option<(String, Ctx)>,
     pub(crate) version_read_failure: Option<(String, StorageError)>,
@@ -916,7 +916,10 @@ impl StorageAPI for TestDrive {
 
     async fn list_dir(&self, _: &Ctx, _: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
         self.hold_listing().await;
-        if let Some(error) = self.failure.or(self.dir_listing_failure) {
+        if let Some(error) = self.failure {
+            return Err(error.into());
+        }
+        if count < 0 && let Some(error) = self.dir_listing_failure {
             return Err(error.into());
         }
         let records = self.versions.lock();

@@ -261,5 +261,5 @@ async fn the_uploads_of_a_key_whose_directory_the_drives_cannot_list_are_refused
 
     assert!(s3lite_errkit::find::<_, StorageFull>(&started).is_some(), "{started:#}");
     let refusal = listed.err().expect("the uploads of the key cannot be listed");
-    assert!(s3lite_errkit::find::<_, InsufficientReadQuorum>(&refusal).is_some(), "{refusal:#}");
+    assert!(s3lite_errkit::find::<_, StorageFull>(&refusal).is_some(), "{refusal:#}");
 }

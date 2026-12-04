@@ -146,6 +146,16 @@ async fn a_hadoop_request_for_a_directory_object_the_bucket_rule_has_expired_ans
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hadoop_listing_of_a_directory_whose_drives_refuse_the_walk_is_refused_with_their_failure() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| drive.walk_failures.lock().push_back(StorageError::DiskFull));
+    write_at(&pools, "data/a/part-0001", true, at(1_700_000_000)).await;
+
+    let error = hadoop_list(&pools, &hadoop_request(), "data/").await.err().expect("the drives cannot list the directory");
+
+    assert!(format!("{error:#}").contains("drive path full"), "the refusal of the walk reaches the client, not an empty directory: {error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_page_that_continues_a_listing_stops_at_the_names_the_caller_asked_for_and_says_that_more_follow() {
     let (pools, _) = writable_pools(1, 4);
     for object in ["a.txt", "b.txt", "c.txt"] {
