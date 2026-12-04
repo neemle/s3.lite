@@ -272,3 +272,117 @@ async fn a_caller_without_a_timeout_takes_the_restore_lock_when_its_holder_relea
 
     waiting.await.expect("the waiting caller is still running").expect("it takes the lock when the holder releases it").release();
 }
+
+/// The node whose drives are handed back too, so a test can damage what they hold.
+async fn tiered_node_and_drives(pool_count: usize) -> (Arc<ErasureServerPools>, Vec<Arc<crate::erasure_server_pool::pool_drive_tests::TestDrive>>) {
+    let (pools, drives) = writable_pools(pool_count, 4);
+    install_tier_services(&pools);
+    let written = write(&pools).await;
+    tier_a_version(&pools, WRITABLE_BUCKET, WRITABLE_OBJECT, &written).await;
+    (pools, drives)
+}
+
+/// The record of the writable name is no valid record on any drive, so no pool can say what it holds.
+fn damage_every_record(drives: &[Arc<crate::erasure_server_pool::pool_drive_tests::TestDrive>]) {
+    for drive in drives {
+        drive.hold_xl_meta(WRITABLE_BUCKET, WRITABLE_OBJECT, b"this is no xl.meta".to_vec());
+    }
+}
+
+async fn wait_until_the_marker_is_gone(pools: &ErasureServerPools) {
+    for _ in 0..40 {
+        if !info_of(pools).await.restore_ongoing {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the marker of the attempt was not cleared");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restore_that_waits_for_the_capability_check_longer_than_the_check_may_take_is_refused_and_clears_its_marker() {
+    let (pools, _) = tiered_node(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let turn = pools.deps.ilm.restore_capability.turn.acquire().await.expect("nobody checks the capability yet");
+
+    let failure = pools.restore_transitioned_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, worker_options(&status, true)).await.expect_err("the check of the capability never got its turn");
+    drop(turn);
+
+    assert!(format!("{failure:#}").contains("native restore is unavailable"), "{failure:#}");
+    wait_until_the_marker_is_gone(&pools).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_marker_the_drives_refuse_to_clear_is_retried_by_the_hook_once_for_each_recovery_delay() {
+    let (pools, drives) = tiered_node_and_drives(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let options = attempt_options(&status);
+    release(&status);
+    for drive in &drives {
+        drive.refuse_metadata_writes(StorageError::DiskFull);
+    }
+    let refused = || drives.iter().map(|drive| *drive.refused_metadata_writes.lock()).sum::<usize>();
+    let failure = pools.reset_restore_status_with_context(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, &options).await.expect_err("the drives refuse to clear the marker");
+    let per_try = refused();
+    *pools.deps.ilm.restore_recovery_delays.write() = vec![Duration::from_millis(5), Duration::from_millis(5)];
+
+    (pools.pools_clear_marker(object(), &options))();
+    for _ in 0..200 {
+        if refused() >= 4 * per_try {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+
+    assert!(per_try > 0, "{failure:#}");
+    assert_eq!(refused(), 4 * per_try, "the hook reset once and the recovery tried once for each delay it was given");
+    assert!(info_of(&pools).await.restore_ongoing, "no try cleared the marker");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_restore_of_a_version_whose_records_no_drive_can_read_ends_with_that_damage() {
+    let (pools, drives) = tiered_node_and_drives(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let options = attempt_options(&status);
+    release(&status);
+    damage_every_record(&drives);
+
+    let by_attempt = pools.restore_transitioned_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, worker_options(&status, false)).await.expect_err("the pool of the attempt cannot be read");
+    let by_lookup = pools.restore_transitioned_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, own_options(3, NULL_VERSION)).await.expect_err("the pools cannot say where the version is");
+    let placed_by_attempt = pools.check_placed(&Ctx::background(), object(), &options, 0).await.expect_err("the pool of the attempt cannot be read");
+    let placed_by_lookup = pools.check_placed(&Ctx::background(), object(), &own_options(3, NULL_VERSION), 0).await.expect_err("the pools cannot say where the version is");
+
+    for (label, failure) in [("by attempt", by_attempt), ("placed by attempt", placed_by_attempt)] {
+        assert!(s3lite_errkit::find::<_, InsufficientReadQuorum>(&failure).is_some(), "{label}: the drives of the attempt's pool cannot answer: {failure:#}");
+    }
+    for (label, failure) in [("by lookup", by_lookup), ("placed by lookup", placed_by_lookup)] {
+        assert!(s3lite_errkit::has(&failure, &StorageError::FileCorrupt), "{label}: the lookup reads the damage itself: {failure:#}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_owner_of_the_latest_version_cannot_be_taken_when_no_drive_can_say_which_version_that_is() {
+    let (pools, drives) = tiered_node_and_drives(2).await;
+    let (index, _) = pools.restore_pool_idx(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, &Default::default()).await;
+    let set = pools.server_pools[index as usize].get_hashed_set(WRITABLE_OBJECT);
+    damage_every_record(&drives);
+    let mut options = ObjectOptions::default();
+
+    let failure = pools.take_owner_of_latest(&Ctx::background(), object(), &mut options, &set).await.err().expect("the latest version cannot be read");
+
+    assert!(options.version_id.is_empty(), "no version was named");
+    assert!(s3lite_errkit::has(&failure, &StorageError::FileCorrupt), "{failure:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_caller_whose_deadline_passes_while_it_waits_for_the_restore_lock_stops_waiting() {
+    let (pools, _) = tiered_node(2).await;
+    let held = pools.take_restore_owner(&Ctx::background(), version(), None).await.expect("the restore lock of the version is free");
+    let ctx = Ctx::background().with_timeout(Duration::from_millis(300));
+
+    let failure = pools.restore_transitioned_object(&ctx, WRITABLE_BUCKET, WRITABLE_OBJECT, own_options(3, NULL_VERSION)).await.expect_err("the lock never comes free");
+    held.release();
+
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&failure).is_some(), "{failure:#}");
+    assert_eq!(read_back(&pools).await, BODY, "the version was not touched");
+}

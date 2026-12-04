@@ -14,7 +14,7 @@ impl ErasureServerPools {
             let wait = timeout.clone().unwrap_or_else(|| self.deps.ilm.restore_lock_timeout.read().clone());
             let lock_context = match lock.get_lock(ctx, &wait).await {
                 Ok(lock_context) => lock_context,
-                Err(error) if timeout.is_none() && s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some() => continue,
+                Err(error) if timeout.is_none() && !ctx.is_cancelled() && s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some() => continue,
                 Err(error) => return Err(error),
             };
             let owner_ctx = lock_context.context().child(); let cancel = owner_ctx.clone();
