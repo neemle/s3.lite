@@ -62,11 +62,11 @@ fn fuzz_one<F: Fn(&[u8]) -> bool>(name: &str, valid: &[u8], dec: F, failures: &m
 }
 
 macro_rules! fuzz_types {
-    ($failures:ident; $($t:ty),* $(,)?) => {{
+    ($failures:ident, $encode:ident; $($t:ty),* $(,)?) => {{
         let mut n = 0;
         $(
             {
-                let valid = <$t>::default().marshal_msg(Vec::new()).into_result().unwrap();
+                let valid = <$t>::default().$encode(Vec::new()).into_result().unwrap();
                 fuzz_one(stringify!($t), &valid, |input| { let mut decoded = <$t>::default(); let _ = decoded.unmarshal_msg(input); true }, &mut $failures);
                 n += 1;
             }
@@ -78,13 +78,14 @@ macro_rules! fuzz_types {
 #[test]
 fn decoders_do_not_panic_on_damaged_input() {
     let mut failures: Vec<String> = Vec::new();
-    let n = fuzz_types!(failures;
+    // the pool and rebalance state encodes into memory and returns the bytes under the name `encode_msg`
+    let n = fuzz_types!(failures, encode_msg; PoolMeta, PoolStatus, RebalanceMeta, RebalanceStats) + fuzz_types!(failures, marshal_msg;
         BucketMetadata, BucketInfo, BucketOptions, DiskInfo, FileInfo, FileInfoVersions, RawFileInfo, VolInfo, ReadPartsReq,
         ReadPartsResp, CheckPartsResp, DeleteBulkReq, DeleteVersionsErrsResp, StatInfo, RenameDataResp, UpdateMetadataOpts,
         ObjectInfo, ListObjectsInfo, ListObjectsV2Info, ListMultipartsInfo, ListPartsInfo, MultipartInfo, PartInfo,
         HealingTracker, BatchJobRequest, BatchJobInfo, MRFReplicateEntries, MRFReplicateEntry, ReplicationState,
-        ResyncTargetsInfo, TargetReplicationResyncStatus, SiteResyncStatus, PoolMeta, PoolStatus, RebalanceMeta,
-        RebalanceStats, LockRequesterInfo, ListPathOptions, WalkDirOptions, WalkOptions, DataUsageCache, DataUsageEntry,
+        ResyncTargetsInfo, TargetReplicationResyncStatus, SiteResyncStatus,
+        LockRequesterInfo, ListPathOptions, WalkDirOptions, WalkOptions, DataUsageCache, DataUsageEntry,
         DataUsageCacheInfo, AllTierStats, ObjectPartInfo, ErasureInfo, ChecksumInfo, XlMetaV1Object, XlMetaV2Object,
         XlMetaV2Version, XlMetaV2DeleteMarker, XlMetaV2VersionHeader, BucketReplicationStat, BucketReplicationStats,
         BucketStats, BucketStatsMap, SRMetric, SRMetricsSummary, MetricDescription, MetricV2, MetricsGroupV2,

@@ -69,7 +69,7 @@ impl ErasureServerPoolsPoolDecommission5 for ErasureServerPools {
     async fn reload_decommission_meta(&self, ctx: &Ctx) -> Result<()> {
         let mut metadata = PoolMeta::default();
 
-        metadata.load(ctx, &self.server_pools[0], &self.server_pools).await?;
+        metadata.load(ctx, self.server_pools[0].as_ref(), &self.server_pools).await?;
 
         let _g = self.pool_meta_mutex.write().await;
 

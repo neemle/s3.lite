@@ -4,9 +4,14 @@ use super::constants::{POOL_META_FORMAT, POOL_META_NAME, POOL_META_VERSION, POOL
 use crate::erasure_server_pool::pool_fixture_tests::*;
 use super::pool_meta::PoolMeta;
 use crate::*;
+use async_trait::async_trait;
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
 use s3lite_time::Timestamp;
+use std::task::Poll;
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 
 fn header() -> Vec<u8> {
     let mut data = vec![0u8; 4];
@@ -195,7 +200,7 @@ fn a_pool_record_with_no_body_or_another_header_is_refused_as_corrupt() {
 
 #[test]
 fn a_pool_record_of_the_node_is_written_and_read_back_with_its_one_version() {
-    let written = record(vec![pool("http://a1", Some(running())), pool("http://b1", None)]).marshal_msg(header()).unwrap();
+    let written = record(vec![pool("http://a1", Some(running())), pool("http://b1", None)]).encode_msg(header());
 
     let mut read = PoolMeta::default();
     read.decode(&written).unwrap();
@@ -209,7 +214,7 @@ fn a_pool_record_of_the_node_is_written_and_read_back_with_its_one_version() {
 
     let mut stale = record(vec![pool("http://a1", None)]);
     stale.version = POOL_META_VERSION_V1 + 1;
-    let error = PoolMeta::default().decode(&stale.marshal_msg(header()).unwrap()).unwrap_err();
+    let error = PoolMeta::default().decode(&stale.encode_msg(header())).unwrap_err();
     assert_eq!(s3lite_errkit::find::<_, PoolMetaCorrupt>(&error).unwrap().0, "unexpected pool meta version: 2");
 }
 
@@ -271,9 +276,65 @@ async fn a_pool_record_with_no_bytes_loads_as_a_node_that_never_decommissioned()
     save_config(&Ctx::background(), pools.server_pools[0].as_ref(), POOL_META_NAME, &[]).await.expect("the pool takes an empty record");
     let mut loaded = PoolMeta::default();
 
-    loaded.load(&Ctx::background(), &pools.server_pools[0], &pools.server_pools).await.expect("an empty record is a fresh one");
+    loaded.load(&Ctx::background(), pools.server_pools[0].as_ref(), &pools.server_pools).await.expect("an empty record is a fresh one");
 
     assert!(loaded.pools.is_empty(), "nothing was recorded");
+}
+
+/// A body that starts and then fails, as a read does when the drives lose the record under it.
+struct BrokenBody(Option<anyhow::Error>);
+
+impl tokio::io::AsyncRead for BrokenBody {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>, _: &mut tokio::io::ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Err(s3lite_errkit::Shared::into_io(self.0.take().expect("the body is read once"))))
+    }
+}
+
+/// A store whose record opens and then fails with `failure` while it is being read.
+struct FailingStore {
+    dirs: SysDirs,
+    failure: std::sync::Mutex<Option<anyhow::Error>>,
+}
+
+#[async_trait]
+impl ObjectIO for FailingStore {
+    fn store_sys_dirs(&self) -> &SysDirs {
+        &self.dirs
+    }
+
+    async fn get_object_n_info(&self, _: &CancellationToken, object: ObjectRef<'_>, _: ReadRequest, _: ObjectOptions) -> anyhow::Result<GetObjectReader> {
+        assert_eq!((object.bucket, object.object), (self.dirs.meta(), POOL_META_NAME));
+        let failure = self.failure.lock().unwrap().take().expect("the record is read once");
+        Ok(GetObjectReader { reader: Box::new(BrokenBody(Some(failure))), obj_info: ObjectInfo::default(), clean_up_fns: Vec::new(), once: std::sync::Once::new() })
+    }
+
+    async fn put_object(&self, _: &CancellationToken, _: ObjectRef<'_>, _: &mut PutObjReader, _: ObjectOptions) -> anyhow::Result<ObjectInfo> {
+        panic!("a load writes nothing")
+    }
+}
+
+fn failing_store(failure: anyhow::Error) -> FailingStore {
+    FailingStore { dirs: SysDirs::standard(), failure: std::sync::Mutex::new(Some(failure)) }
+}
+
+#[tokio::test]
+async fn a_pool_record_that_is_lost_while_it_is_read_loads_as_a_node_that_never_decommissioned() {
+    let store = failing_store(ObjectNotFound { bucket: ".s3lite.sys".to_string(), object: POOL_META_NAME.to_string(), ..Default::default() }.into());
+    let mut loaded = PoolMeta::default();
+
+    loaded.load(&Ctx::background(), &store, &[]).await.expect("a record that is gone is a fresh one");
+
+    assert!(loaded.pools.is_empty(), "nothing was recorded");
+}
+
+#[tokio::test]
+async fn a_pool_record_that_the_drives_fail_to_read_is_not_taken_for_a_fresh_one() {
+    let store = failing_store(anyhow::anyhow!("the drives do not answer"));
+    let mut loaded = PoolMeta::default();
+
+    let error = loaded.load(&Ctx::background(), &store, &[]).await.expect_err("a read that failed says nothing about the record");
+
+    assert!(error.to_string().contains("the drives do not answer"), "{error:#}");
 }
 
 #[tokio::test]

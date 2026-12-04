@@ -618,7 +618,7 @@ async fn a_decommission_of_an_empty_pool_completes_and_persists_its_final_status
         loop {
             let mut persisted = crate::PoolMeta::default();
             persisted
-                .load(&ctx, &pools.server_pools[0], &pools.server_pools)
+                .load(&ctx, pools.server_pools[0].as_ref(), &pools.server_pools)
                 .await
                 .unwrap();
             if persisted.pools[0].decommission.as_ref().unwrap().complete {
@@ -722,7 +722,7 @@ async fn a_resumed_decommission_saves_the_key_after_the_checkpoint_interval() {
 
     let mut saved = crate::PoolMeta::default();
     saved
-        .load(&ctx, &pools.server_pools[0], &pools.server_pools)
+        .load(&ctx, pools.server_pools[0].as_ref(), &pools.server_pools)
         .await
         .unwrap();
     assert!(saved.pools[0].last_update > previous);

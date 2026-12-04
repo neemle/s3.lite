@@ -73,7 +73,9 @@ CANNOT_FAIL_FILES = 'crates/s3lite-types/'
 # Model flags: a struct of the set has the `marshal_msg` wrapper unless `no_marshal_msg` (nothing calls it); a scalar has it
 # only with `marshal_msg` (the callers use `encode_msg`).
 # the site replication statistics of s3lite-admin-types encode the same way (their `encode_msg` is hand written)
-CANNOT_FAIL_ENCODERS = {'madmin.RStat', 'madmin.TimedErrStats', 'madmin.LatencyStat', 'ProxyMetric', 'BucketMetadata', 'metacache', 'listPathOptions', 'healingTracker', 'MetricDescription', 'MetricV2', 'MetricsGroupOpts', 'MetricsGroupV2'}
+CANNOT_FAIL_ENCODERS = {'madmin.RStat', 'madmin.TimedErrStats', 'madmin.LatencyStat', 'ProxyMetric', 'BucketMetadata', 'metacache', 'listPathOptions', 'healingTracker', 'MetricDescription', 'MetricV2', 'MetricsGroupOpts', 'MetricsGroupV2',
+                       # the pool decommission and rebalance records of s3lite-pools (and the hand written PoolStatus / RebalStatus they hold)
+                       'PoolStatus', 'poolMeta', 'poolSpaceInfo', 'rebalStatus', 'rebalanceInfo', 'rebalanceMeta', 'rebalanceMetrics', 'rebalanceStats', 'rstats'}
 INFALLIBLE_ENCODERS = {'allTierStats', 'currentScannerCycle', 'dataUsageCache', 'dataUsageCacheInfo', 'dataUsageEntry',
                        'dataUsageHash', 'sizeHistogram', 'tierStats', 'versionsHistogram'}
 
@@ -706,10 +708,14 @@ def emit_alias(gen, spec):
     rust, under = spec['rust'], spec['under']
     prefix = snake(rust)
     expr, fallible = gen.enc(under, spec['rust_inner'], Val.reference('value'))
-    marshal = ['let output = bytes;', expr if fallible else 'Ok(%s)' % expr]
     unmarshal = ['msgp::wrap(%s, &["%s"])' % (gen.dec(under, spec['rust_inner'], Slot.reference('value')), spec['go'])]
-    return (fn_text('pub fn %s_marshal_msg(value: &%s, bytes: Vec<u8>) -> Result<Vec<u8>>' % (prefix, rust), marshal, 0) + '\n' +
-            fn_text("pub fn %s_unmarshal_msg<'a>(value: &mut %s, bytes: &'a [u8]) -> Result<&'a [u8]>" % (prefix, rust), unmarshal, 0))
+    decode = fn_text("pub fn %s_unmarshal_msg<'a>(value: &mut %s, bytes: &'a [u8]) -> Result<&'a [u8]>" % (prefix, rust), unmarshal, 0)
+    if spec['go'] in CANNOT_FAIL_ENCODERS:
+        assert not fallible, '%s is listed as an encoder that cannot fail but its value can fail' % spec['go']
+        encode = fn_text('pub fn %s_encode_msg(value: &%s, bytes: Vec<u8>) -> Vec<u8>' % (prefix, rust), ['let output = bytes;', expr], 0, doc='EncodeMsg appends the encoding (it cannot fail)')
+        return encode + '\n' + decode
+    marshal = ['let output = bytes;', expr if fallible else 'Ok(%s)' % expr]
+    return fn_text('pub fn %s_marshal_msg(value: &%s, bytes: Vec<u8>) -> Result<Vec<u8>>' % (prefix, rust), marshal, 0) + '\n' + decode
 
 
 def emit_type(gen, spec):

@@ -28,7 +28,7 @@ fn a_saved_pool_keeps_the_scope_and_progress_needed_to_resume_drainage() {
         }),
     };
 
-    let serialized = pool.marshal_msg(Vec::new()).unwrap();
+    let serialized = pool.encode_msg(Vec::new());
     let mut decoded = PoolStatus::default();
     assert!(decoded.unmarshal_msg(&serialized).unwrap().is_empty());
     assert_eq!(decoded.id, 3);
@@ -50,7 +50,7 @@ fn a_saved_pool_keeps_the_scope_and_progress_needed_to_resume_drainage() {
     assert_eq!(decoded.decommission.as_ref().unwrap().queued_buckets, ["photos"]);
 
     let untouched = PoolStatus { decommission: None, ..pool };
-    let encoded = untouched.marshal_msg(Vec::new()).unwrap();
+    let encoded = untouched.encode_msg(Vec::new());
     assert!(decoded.unmarshal_msg(&encoded).unwrap().is_empty());
     assert!(decoded.decommission.is_none());
 }

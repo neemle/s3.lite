@@ -173,8 +173,8 @@ pub fn validate(&self, pools: &[Arc<ErasureSets>]) -> bool {
         update
     }
 
-pub async fn load(&mut self, ctx: &Ctx, pool: &Arc<ErasureSets>, _pools: &[Arc<ErasureSets>]) -> Result<()> {
-        let data = match read_config(ctx, pool.as_ref(), POOL_META_NAME).await {
+pub async fn load(&mut self, ctx: &Ctx, store: &dyn ObjectIO, _pools: &[Arc<ErasureSets>]) -> Result<()> {
+        let data = match read_config(ctx, store, POOL_META_NAME).await {
             Ok(data) => data,
             Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) || is_err_object_not_found(&error) => return Ok(()),
             Err(error) => return Err(error),
@@ -245,7 +245,7 @@ pub async fn save(&self, ctx: &Ctx, pools: &[Arc<ErasureSets>]) -> Result<()> {
         data[0..2].copy_from_slice(&(POOL_META_FORMAT as u16).to_le_bytes());
         data[2..4].copy_from_slice(&(POOL_META_VERSION as u16).to_le_bytes());
 
-        let buffer = self.marshal_msg(data).expect("a pool record encodes into memory and PoolStatus::marshal_msg never fails");
+        let buffer = self.encode_msg(data);
 
         // Saves on all pools to make sure decommissioning of first pool is allowed.
         for (index, pool) in pools.iter().enumerate() {
