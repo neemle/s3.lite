@@ -80,6 +80,16 @@ pub(super) fn printed_as(layout: &str, text: &str, printed: &str) -> bool {
     printed == text || (layout.contains("%e") && printed == format!(" {text}"))
 }
 
+/// The two bytes the time.RFC3339 layout names literally must be written the way the layout writes
+/// them: the separator at byte 10 is an upper-case "T", and a zone that is not an offset is an
+/// upper-case "Z". chrono's RFC 3339 parser matches both case-insensitively and takes a space for the
+/// separator, so "2014-04-29t18:30:38.000z" and "2014-04-29 18:30:38.000Z" reached a timestamp while
+/// Go's time.Parse answers an error for them. Every other part of the shape (the width of each field,
+/// the colon of the zone, the trailing input) chrono already reads the way Go reads it.
+pub(super) fn separators_as_rfc3339_writes(text: &str) -> bool {
+    text.as_bytes().get(10) == Some(&b'T') && !text.ends_with('z')
+}
+
 /// Parse parses date string via supported amz date formats.
 pub fn parse_text(amz_date_str: &str) -> Result<Timestamp> {
     for date_format in AMZ_DATE_FORMATS {
@@ -132,6 +142,9 @@ pub fn parse_replication_ts(str: &str) -> Result<Timestamp> {
         Some(tm) => Ok(Timestamp(Utc.from_utc_datetime(&tm))),
         None => {
             let tm = DateTime::parse_from_rfc3339(str)?;
+            if !separators_as_rfc3339_writes(str) {
+                return Err(anyhow!("malformed date"));
+            }
             Ok(Timestamp(tm.with_timezone(&Utc)))
         }
     }

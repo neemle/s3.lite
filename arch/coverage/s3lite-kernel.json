@@ -3,41 +3,41 @@
  "crate": "s3lite-kernel",
  "gate": 100,
  "lines": {
-  "covered": 4597,
-  "total": 4597,
+  "covered": 4607,
+  "total": 4607,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 840,
-  "total": 840,
+  "covered": 841,
+  "total": 841,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 5794,
-  "total": 5794,
+  "covered": 5804,
+  "total": 5804,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 1022,
-  "total": 1022,
+  "covered": 1028,
+  "total": 1028,
   "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-kernel/src/domain/kernel/amztime/iso8601_time.rs": {
-   "lines": [11, 11],
+   "lines": [15, 15],
    "functions": [2, 2],
-   "regions": [17, 17],
-   "branches": [4, 4]
+   "regions": [20, 20],
+   "branches": [6, 6]
   },
   "crates/s3lite-kernel/src/domain/kernel/amztime/parse.rs": {
-   "lines": [70, 70],
-   "functions": [10, 10],
-   "regions": [95, 95],
-   "branches": [36, 36]
+   "lines": [76, 76],
+   "functions": [11, 11],
+   "regions": [102, 102],
+   "branches": [40, 40]
   },
   "crates/s3lite-kernel/src/domain/kernel/arn/arn.rs": {
    "lines": [59, 59],
