@@ -1,4 +1,5 @@
-use crate::host::XlStorageHost;
+use crate::cmd::os_instrumented::fault;
+use crate::host::{OsCall, XlStorageHost};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::objnames::{
     SLASH_SEPARATOR, has_suffix,
@@ -51,7 +52,7 @@ fn is_root_drive(host: &dyn XlStorageHost, drive_path: &str, total: u64) -> Resu
         // size less than or equal to the threshold as rootDrives.
         return Ok(total <= host.root_disk_threshold());
     }
-    disk::is_root_disk(drive_path, SLASH_SEPARATOR)
+    fault(host, OsCall::RootDiskStat, drive_path).and_then(|()| disk::is_root_disk(drive_path, SLASH_SEPARATOR))
 }
 
 // The storage error of an error of getDiskInfo.
@@ -70,7 +71,7 @@ pub(crate) fn disk_info_err(error: Error) -> Error {
 // getDiskInfo returns given disk information and whether the drive is a root drive.
 pub(crate) fn get_disk_info(host: &dyn XlStorageHost, drive_path: &str) -> Result<(disk::Info, bool)> {
     check_path_length(drive_path)?;
-    let info = disk::get_info(drive_path).map_err(disk_info_err)?;
+    let info = fault(host, OsCall::Statfs, drive_path).and_then(|()| disk::get_info(drive_path)).map_err(disk_info_err)?;
     let root_drive = !host.is_cicd() && !host.is_erasure_sd() && is_root_drive(host, drive_path, info.total).map_err(disk_info_err)?;
     Ok((info, root_drive))
 }

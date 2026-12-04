@@ -3,6 +3,7 @@
 //! `WalkDir` parameter. Crate-private; the stems find them through the private `use` lines of [`crate::cmd`].
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
+use s3lite_types::cmd::storage_errors::os_err_to_file_err;
 use s3lite_logger::internal::logger::{self, Subsys};
 use tokio::sync::mpsc;
 
@@ -54,4 +55,10 @@ pub(crate) fn erase_writer_lifetime<'a>(
     let boxed: Box<dyn tokio::io::AsyncWrite + Unpin + Send + 'a> = Box::new(w);
     // SAFETY(port): the box does not outlive the awaited call, see above.
     unsafe { std::mem::transmute(boxed) }
+}
+
+/// osErrToFileErr of an error that is there: the storage error the drive reports for an OS error. The mapping answers
+/// nothing only when it is given no error, so for an error it always answers one.
+pub(crate) fn file_err(error: anyhow::Error) -> anyhow::Error {
+    os_err_to_file_err(Some(error)).expect("the mapping of an OS error always answers an error")
 }

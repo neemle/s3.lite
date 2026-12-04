@@ -1,5 +1,5 @@
 use crate::cmd::os_instrumented::{
-    check_access, lstat, mod_time, open_file, remove_entries,
+    check_access, file_metadata, lstat, mod_time, open_file, remove_entries,
 };
 use crate::cmd::os_reliable::rename_all;
 use s3lite_kernel::domain::kernel::objnames::{
@@ -11,13 +11,13 @@ use s3lite_types::cmd::{
     FileInfo,
     ObjectPartInfo, StatInfo, is_sys_err_not_dir, is_sys_err_not_empty, os_is_not_exist,
 };
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use crate::internal::logger;
 use crate::cmd::xl_storage_noatime_supported::READ_MODE;
-use crate::support::{context_canceled, storage_log_once_if};
+use crate::support::{context_canceled, storage_log_once_if, file_err};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::erasure::{
     BitrotStreamSpec, bitrot_verify,
@@ -56,7 +56,7 @@ impl XlStorage {
         rename_all(&*self.host, &src_file_path, &dst_file_path, &dest_base_dir).map_err(rename_part_error)?;
 
         if let Err(error) = self.write_all(ctx, &mv.dst.volume, &(dst_path.to_string() + ".meta"), metadata).await {
-            return Err(os_err_to_file_err(Some(error)).unwrap());
+            return Err(file_err(error));
         }
 
         self.remove_empty_src_parent(&src_volume_dir, &src_file_path).await;
@@ -86,7 +86,7 @@ impl XlStorage {
             if is_sys_err_not_empty(&error) | is_sys_err_not_dir(&error) {
                 return Err(StorageError::FileAccessDenied.into());
             }
-            return Err(os_err_to_file_err(Some(error)).unwrap());
+            return Err(file_err(error));
         }
 
         self.remove_empty_src_parent(&src_volume_dir, &src_file_path).await;
@@ -139,11 +139,11 @@ impl XlStorage {
 
 pub(crate) async fn bitrot_verify(&self, ctx: &Ctx, part_path: &str, spec: BitrotSpec<'_>) -> Result<()> {
         // Open the file for reading.
-        let file = open_file(&*self.host, part_path, READ_MODE, FileMode(0o666)).map_err(|error| os_err_to_file_err(Some(error)).unwrap())?;
+        let file = open_file(&*self.host, part_path, READ_MODE, FileMode(0o666)).map_err(file_err)?;
 
         // Close the file descriptor.
         // defer file.Close() -- closed on drop
-        let size = file.metadata()?.len() as i64;
+        let size = file_metadata(&*self.host, &file, part_path)?.len() as i64;
         // bitrotVerify reads asynchronously; the (health-tracked) std reader is read inline.
         let mut reader = s3lite_rt::io::BlockingRead(disk_health_reader(ctx, Box::new(file)));
         let stream = BitrotStreamSpec { want_size: size, part_size: spec.part_size, shard_size: spec.shard_size, algo: spec.algo };

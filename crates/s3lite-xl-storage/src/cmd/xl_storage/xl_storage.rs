@@ -1,9 +1,9 @@
 use s3lite_time::Timestamp;
 use crate::cmd::os_instrumented::{
-    mod_time, open_file,
+    fault, file_metadata, mod_time, open_file,
 };
 use crate::cmd::os_reliable::make_all_directories;
-use crate::host::{NsScanRequest, WalkDirWriter, XlStorageHost};
+use crate::host::{NsScanRequest, OsCall, WalkDirWriter, XlStorageHost};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::objnames::has_bad_path_component;
 use s3lite_sysio::fsmode::FileMode;
@@ -158,7 +158,8 @@ pub fn healing(&self) -> Option<HealingTracker> {
         let _ = make_all_directories(&*self.host, &pathx::dir(&file_path), FileMode(0o777), &self.drive_path); // don't need to fail here
 
         let mut w = self.open_file_direct(&file_path, oflag::CREATE | oflag::WRONLY | oflag::EXCL)?;
-        let mut err = std::io::Write::write_all(&mut w, &ALIGNED_BUF).map_err(Error::from);
+        let mut err = fault(&*self.host, OsCall::DirectProbeWrite, &file_path)
+            .and_then(|()| std::io::Write::write_all(&mut w, &ALIGNED_BUF).map_err(Error::from));
         let _ = fsops::close(w);
         if let Err(error) = &err
             && is_sys_err_invalid_arg(error) {
@@ -183,7 +184,7 @@ pub fn healing(&self) -> Option<HealingTracker> {
 
         let mut f = open_file(&*self.host, item_path, READ_MODE, FileMode(0o666))?;
         // defer f.Close()
-        let stat = f.metadata()?;
+        let stat = file_metadata(&*self.host, &f, item_path)?;
         if stat.is_dir() {
             return Err(anyhow::Error::from(std::io::Error::from_raw_os_error(libc::EISDIR)).context(format!("open {item_path}")));
         }

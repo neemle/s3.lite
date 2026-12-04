@@ -1,20 +1,20 @@
 use crate::internal::ioutil as xioutil;
 use crate::cmd::os_instrumented::{
-    fdatasync, lstat, open_file, remove_entries,
+    duplicate, fdatasync, file_metadata, lstat, open_file, remove_entries,
 };
 use crate::cmd::os_reliable::{open_file_all, remove_directory_tree, rename_all};
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
     CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, is_sys_err_not_dir, os_is_not_exist,
 };
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use crate::internal::disk;
 use crate::cmd::xl_storage_noatime_supported::READ_MODE;
-use crate::support::context_canceled;
+use crate::support::{context_canceled, file_err};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
 use s3lite_types::reloc::misc::must_get_uuid;
@@ -52,7 +52,7 @@ impl XlStorage {
             return Ok(Box::new(file));
         }
 
-        let state = file.metadata()?;
+        let state = file_metadata(&*self.host, &file, &file_path)?;
 
         // Verify it is a regular file, otherwise subsequent Seek is
         // undefined.
@@ -118,7 +118,7 @@ pub(crate) fn write_all_direct(&self, ctx: &Ctx, target: DirectWrite<'_>, source
         // Create top level directories if they don't exist, then open the file.
         let w = match open_file_all(&*self.host, target.file_path, target.flags, odirect_enabled, skip_parent) {
             Ok(w) => w,
-            Err(err) => return Err(os_err_to_file_err(Some(err)).unwrap()),
+            Err(err) => return Err(file_err(err)),
         };
 
         let small = file_size <= xioutil::SMALL_BLOCK as i64;
@@ -126,7 +126,7 @@ pub(crate) fn write_all_direct(&self, ctx: &Ctx, target: DirectWrite<'_>, source
 
         let res: Result<()> = (|| {
             // diskHealthWriter takes ownership of a writer, so hand it a dup of the descriptor.
-            let mut hw = disk_health_writer(ctx, Box::new(w.try_clone()?));
+            let mut hw = disk_health_writer(ctx, Box::new(duplicate(&*self.host, &w, target.file_path)?));
             let written = if odirect_enabled {
                 xioutil::copy_aligned(&mut hw, source, &mut bufp[..], file_size, &w)?
             } else {

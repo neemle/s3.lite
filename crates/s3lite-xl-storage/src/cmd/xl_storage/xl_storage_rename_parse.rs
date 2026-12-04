@@ -7,12 +7,12 @@ use s3lite_types::cmd::{
     FileInfo, LEGACY_DATA_DIR, RenameDataResp, RenameOptions, XlMetaV1Object, XlMetaV2, is_sys_err_not_dir, is_xl2_v1_format,
     meta_data_pool_put, os_is_not_exist,
 };
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
-use crate::support::storage_log_once_if;
+use crate::support::{storage_log_once_if, file_err};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::cmd::os_readdir_common::read_dir;
 use crate::cmd::os_unix::global_sync;
@@ -134,7 +134,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
             return Err(StorageError::FileAccessDenied.into());
         }
         if !os_is_not_exist(&error) {
-            return Err(os_err_to_file_err(Some(error)).unwrap());
+            return Err(file_err(error));
         }
         if !format_legacy {
             return Ok(Vec::new());
@@ -148,7 +148,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
         match xioutil::read_file(&state.dst_file_path) {
             Ok(bytes) => Ok(bytes),
             Err(error) if os_is_not_exist(&error) => Ok(Vec::new()),
-            Err(error) => Err(os_err_to_file_err(Some(error)).unwrap()),
+            Err(error) => Err(file_err(error)),
         }
     }
 
@@ -219,7 +219,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
         let entries = match read_dir(&*self.host, object_dir) {
             Ok(entries) => entries,
             Err(error) if s3lite_errkit::has(&error, &StorageError::FileNotFound) => Vec::new(),
-            Err(error) => return Err(os_err_to_file_err(Some(error)).unwrap()),
+            Err(error) => return Err(file_err(error)),
         };
         let has_legacy_part = entries.iter().any(|entry| {
             (entry != XL_STORAGE_FORMAT_FILE) & !entry.ends_with(SLASH_PATH_SEPARATOR) & entry.starts_with("part.")
@@ -236,7 +236,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
         if let Err(error) = make_all_directories(&*self.host, &state.legacy_data_path, FileMode(0o777), &state.dst_volume_dir) {
             // any failed mkdir-calls delete them.
             self.rollback_legacy(state).await;
-            return Err(os_err_to_file_err(Some(error)).unwrap());
+            return Err(file_err(error));
         }
         for entry in state.legacy_entries.iter() {
             // Skip xl.meta renames further, also ignore any directories such as `legacyDataDir`
@@ -249,7 +249,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
                 // Any failed rename calls un-roll previous transaction.
                 self.rollback_legacy(state).await;
 
-                return Err(os_err_to_file_err(Some(error)).unwrap());
+                return Err(file_err(error));
             }
         }
         Ok(())

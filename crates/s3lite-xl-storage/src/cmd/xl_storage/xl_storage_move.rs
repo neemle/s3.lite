@@ -11,7 +11,6 @@ use s3lite_kernel::domain::kernel::objnames::{
     SLASH_SEPARATOR, encode_dir_object, has_suffix,
 };
 use s3lite_types::cmd::{DiskInfo, is_sys_err_no_space};
-use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
@@ -47,9 +46,11 @@ impl Trash {
             let _ = rename_all(&*self.host, &encode_dir_object(file_path), &target_path2, &self.meta_dir);
         }
 
-        // ENOSPC is a valid error from rename(); remove instead of rename in that case
+        // ENOSPC is a valid error from rename(); remove instead of rename in that case. It reaches this point as the raw
+        // error of the OS (rename and the directory creation of renameAll answer no storage error for it), so no
+        // storage error DiskFull is told apart here.
         if let Err(err) = &error
-            && (s3lite_errkit::has(err, &StorageError::DiskFull) || is_sys_err_no_space(err)) {
+            && is_sys_err_no_space(err) {
                 // Avoid the immediate purge since not needed
                 return if recursive { remove_directory_tree(&*self.host, file_path) } else { remove_entries(&*self.host, file_path) };
             }

@@ -4,7 +4,8 @@
 use anyhow::anyhow;
 use crate::cmd::os_unix::{global_sync, list_entries, os_mkdir_all, read_dir_fn};
 use crate::prelude::Error;
-use crate::host::DefaultXlStorageHost;
+use crate::host::{DefaultXlStorageHost, OsCall};
+use crate::host_faults_tests::{FaultPlan, FaultyHost};
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::storage_errors::StorageError;
 use std::path::PathBuf;
@@ -224,4 +225,44 @@ fn a_walk_goes_on_after_a_failing_visit_and_stops_when_a_visit_is_done_for_now()
     let (outcome, seen) = walk_scripted(&host, &temp.child(&"x".repeat(300)), &script);
     assert_eq!(carried_errno(&outcome.unwrap_err()), Some(libc::ENAMETOOLONG), "any other answer of the file system is the answer of the walk");
     assert!(seen.is_empty(), "and nothing was visited");
+}
+
+#[test]
+fn a_directory_whose_next_entry_cannot_be_read_is_a_failing_disk_for_a_walk_and_for_a_listing() {
+    let temp = UnitDir::new("getdents-eio");
+    let plan = FaultPlan::new();
+    let host = FaultyHost::in_ci(&plan);
+    std::fs::write(temp.child("plain"), b"x").unwrap();
+    plan.fail(OsCall::ReadDirEntry, &temp.path(), libc::EIO);
+
+    let mut visited = 0;
+    let walked = read_dir_fn(&host, &temp.path(), |_name, _mode| { visited += 1; Ok(()) }).unwrap_err();
+    let listed = list_entries(&host, &temp.path(), None).unwrap_err();
+
+    assert!(s3lite_errkit::has(&walked, &StorageError::FaultyDisk), "the EIO of a directory read is a faulty disk for the walk: {walked:#}");
+    assert!(s3lite_errkit::has(&listed, &StorageError::FaultyDisk), "and for the listing: {listed:#}");
+    assert_eq!(visited, 0, "the entry that could not be read was not visited");
+
+    plan.heal();
+    assert_eq!(list_entries(&host, &temp.path(), None).unwrap(), vec!["plain".to_string()], "the same directory lists once the disk answers again");
+}
+
+#[test]
+fn an_entry_whose_type_the_directory_cannot_tell_takes_the_type_of_what_it_stands_for() {
+    let temp = UnitDir::new("entry-type-unknown");
+    let plan = FaultPlan::new();
+    let host = FaultyHost::in_ci(&plan);
+    std::fs::write(temp.child("plain"), b"x").unwrap();
+    std::fs::create_dir(temp.child("sub")).unwrap();
+    // The file system does not say what an entry is, and asking for it fails: the entry is told by its own stat.
+    plan.fail(OsCall::EntryType, &temp.path(), libc::EIO);
+
+    let mut walked = Vec::new();
+    read_dir_fn(&host, &temp.path(), |name, mode| { walked.push((name, mode.is_dir())); Ok(()) }).unwrap();
+    walked.sort();
+
+    assert_eq!(walked, vec![("plain".to_string(), false), ("sub".to_string(), true)], "the file is a file and the directory a directory, as their stat tells");
+    let mut listed = list_entries(&host, &temp.path(), None).unwrap();
+    listed.sort();
+    assert_eq!(listed, vec!["plain".to_string(), "sub/".to_string()], "the listing names them the same way");
 }

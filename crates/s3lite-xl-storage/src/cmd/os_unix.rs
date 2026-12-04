@@ -1,14 +1,15 @@
 //! Directory reads and the other plain unix calls of the drive.
 #![warn(unused_must_use)]
+use crate::support::file_err;
 use crate::cmd::OsMetric;
-use crate::cmd::os_instrumented::{fetch_stat, mkdir};
+use crate::cmd::os_instrumented::{fault, fetch_stat, mkdir};
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{is_sys_err_path_not_found, is_sys_err_too_many_symlinks, os_is_exist, os_is_not_exist};
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::Result;
 use std::ops::ControlFlow;
 use std::os::unix::ffi::OsStrExt;
-use crate::host::XlStorageHost;
+use crate::host::{OsCall, XlStorageHost};
 
 /// Checks that `name` exists (following symlinks), the way access(2) with F_OK does.
 pub fn access(name: &str) -> Result<()> {
@@ -46,8 +47,8 @@ pub(crate) fn os_mkdir_all(host: &dyn XlStorageHost, dir_path: &str, perm: FileM
 // The type bits of a directory entry, or None for the entries to be left out. Regular files and directories are
 // told by the entry itself; any other kind (symlinks, devices, sockets, pipes, a type the filesystem does not tell)
 // takes the type of what the entry stands for, which goes through the stat of the entry.
-fn entry_mode(host: &dyn XlStorageHost, entry: &std::fs::DirEntry) -> Result<Option<FileMode>> {
-    let file_type = entry.file_type().ok();
+fn entry_mode(host: &dyn XlStorageHost, dir_path: &str, entry: &std::fs::DirEntry) -> Result<Option<FileMode>> {
+    let file_type = fault(host, OsCall::EntryType, dir_path).and_then(|()| entry.file_type().map_err(Into::into)).ok();
     if let Some(file_type) = file_type {
         if file_type.is_file() {
             return Ok(Some(FileMode(0)));
@@ -78,8 +79,11 @@ fn entry_mode(host: &dyn XlStorageHost, entry: &std::fs::DirEntry) -> Result<Opt
 // directories are left out) until it breaks. The errors are the raw ones of the OS.
 fn visit_entries(host: &dyn XlStorageHost, dir_path: &str, mut visit: impl FnMut(&str, FileMode) -> ControlFlow<()>) -> Result<()> {
     for entry in std::fs::read_dir(dir_path)? {
-        let entry = entry?;
-        let Some(mode) = entry_mode(host, &entry)? else {
+        let entry = match host.os_fault(OsCall::ReadDirEntry, dir_path) {
+            Some(error) => Err(error),
+            None => entry,
+        }?;
+        let Some(mode) = entry_mode(host, dir_path, &entry)? else {
             continue;
         };
         if visit(&String::from_utf8_lossy(entry.file_name().as_bytes()), mode).is_break() {
@@ -98,7 +102,7 @@ pub fn read_dir_fn(host: &dyn XlStorageHost, dir_path: &str, mut apply: impl FnM
         Err(error) if s3lite_errkit::has(&error, &StorageError::DoneForNow) => ControlFlow::Break(()),
         _ => ControlFlow::Continue(()),
     });
-    match visited.map_err(|error| os_err_to_file_err(error).unwrap()) {
+    match visited.map_err(file_err) {
         Err(error) if !s3lite_errkit::has(&error, &StorageError::FileNotFound) => Err(error),
         _ => Ok(()),
     }
@@ -125,7 +129,7 @@ pub(crate) fn list_entries(host: &dyn XlStorageHost, dir_path: &str, limit: Opti
         entries.push(list_name(name, mode));
         ControlFlow::Continue(())
     })
-    .map_err(|error| os_err_to_file_err(error).unwrap())?;
+    .map_err(file_err)?;
     Ok(entries)
 }
 
