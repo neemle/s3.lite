@@ -15,6 +15,8 @@ mod erasure_objects;
 mod erasure_objects_put;
 mod erasure_objects_metadata;
 mod read_window;
+#[cfg(test)]
+mod object_window_tests;
 mod object_snapshot;
 mod object_decoder;
 #[cfg(test)]

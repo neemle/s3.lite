@@ -952,3 +952,12 @@ async fn a_listing_limit_cuts_each_drive_only_when_the_caller_asks_for_it() {
     assert_eq!(capped.len(), 6, "with stop_disk_at_limit each drive stops after the limit plus the over-read the resolver needs: {capped:?}");
     assert!(capped.iter().all(|name| uncapped.contains(name)), "the capped listing is a subset of the uncapped one: {capped:?}");
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_walk_refuses_a_volume_name_that_names_no_volume() {
+    let (_directory, drive) = LocalDirectory::drive();
+    for name in ["", ".", ".."] {
+        let options = WalkDirOptions { bucket: name.into(), ..Default::default() };
+        let error = xl_storage_walk_dir(&drive, &Ctx::background(), options, Box::new(tokio::io::sink())).await.unwrap_err();
+        assert!(s3lite_errkit::has(&error, &StorageError::VolumeNotFound), "{name:?} is not a volume and must be refused before any access check");
+    }
+}

@@ -464,3 +464,41 @@ async fn a_cached_block_that_names_an_impossible_erasure_layout_reports_the_read
         "the cached block is refused where its coder would be built: {error:#}",
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cached_listing_that_cached_no_name_at_all_is_read_as_one_empty_block() {
+    let set = listing_set();
+    let mut options = options();
+    store_listing(&set, &options, &[], 2).await;
+
+    options.prefix = "year/".into();
+    let (entries, error) = set.stream_metadata_parts(&Ctx::background(), options).await;
+    assert_eq!(entries.len(), 0);
+    assert!(s3lite_errkit::is_stream_end(&error.unwrap()));
+}
+// The metadata read of a block is a read like any other: a drive answering it with a fault leaves the
+// part unread (metadata_part_stream.rs:196), and the reader goes around again. The refusal is armed
+// while the first block is still being read, so it lands on the second one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cached_block_whose_metadata_read_is_refused_is_read_again() {
+    let (set, drives) = listing_set_with_drives();
+    let options = options();
+    store_listing(&set, &options, &["year/2024/", "year/2025/", "year/2026/"], 2).await;
+
+    let blocked_read = drives[0].pause_next_read();
+    let ctx = Ctx::background();
+    let (listed, ()) = tokio::join!(
+        set.stream_metadata_parts(&ctx, options.clone()),
+        async {
+            tokio::task::yield_now().await;
+            for drive in &drives {
+                drive.fail_next_metadata_read();
+            }
+            blocked_read.notify_one();
+        },
+    );
+    let (entries, error) = listed;
+    assert!(s3lite_errkit::is_stream_end(&error.unwrap()), "the refused read is retried and the listing completes");
+    let names: Vec<_> = entries.entries.0.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, ["year/2024/", "year/2025/", "year/2026/"], "the retry reads the block that was refused the first time");
+}

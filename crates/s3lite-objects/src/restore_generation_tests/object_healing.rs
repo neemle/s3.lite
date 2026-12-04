@@ -731,3 +731,24 @@ async fn a_deep_scan_heal_reports_the_corruption_once_instead_of_healing_again()
     assert!(s3lite_errkit::has(&error, &StorageError::FileCorrupt), "the deep scan is itself the retry of a bitrot failure, so it reports the damage: {error}");
     assert_eq!(result.bucket, "reports");
 }
+
+#[tokio::test]
+async fn cleaning_abandoned_parts_waits_for_the_namespace_lock_of_the_object() {
+    use s3lite_kernel::domain::kernel::dynamic_timeouts::new_dynamic_timeout;
+    use std::time::Duration;
+
+    let (mut set, _) = set_with_endpoints();
+    Arc::get_mut(&mut set.deps).unwrap().operation_timeout =
+        new_dynamic_timeout(Duration::from_millis(25), Duration::from_millis(10));
+    let object = ObjectRef::new("reports", "report.csv");
+    let lock = set.new_ns_lock(object.bucket, object.object);
+    let held = lock.get_lock(&Ctx::background(), &set.deps.operation_timeout).await.unwrap();
+    let release = scopeguard::guard((lock, held), |(lock, held)| lock.unlock_exclusive(held));
+
+    let error = set
+        .check_abandoned_parts(&Ctx::background(), object.bucket, object.object, &HealOpts { remove: true, ..Default::default() })
+        .await
+        .unwrap_err();
+    assert!(error.downcast_ref::<OperationTimedOut>().is_some(), "removing data under the object must not race a writer: {error:#}");
+    drop(release);
+}

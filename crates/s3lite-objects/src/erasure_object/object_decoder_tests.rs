@@ -89,6 +89,35 @@ async fn a_read_of_no_bytes_is_answered_without_reading_a_single_shard() {
     assert!(written.is_empty(), "nothing is written for a read that asked for nothing");
 }
 
+// A version that has never been written has no ModTime, so the shuffle keeps the empty slot of a drive that holds
+// nothing of it next to its live disk: the reader of that slot is refused by the validity of its metadata, not by
+// the layout it names.
+#[tokio::test]
+async fn a_drive_that_holds_nothing_of_a_version_that_was_just_written_serves_no_shard() {
+    let version = object_info();
+    let mut just_written = version.clone();
+    just_written.mod_time = Default::default();
+    let meta_arr = vec![FileInfo::default(), FileInfo::default(), copy_at(&version, 3), copy_at(&version, 4)];
+    let set = erasure_set((0..4).map(|_| silent_drive()).collect());
+
+    let decoder = ObjectDecoder::new(
+        &set,
+        ObjectRef::new("reports", "report.csv"),
+        ObjectSnapshot { file_info: &just_written, meta_arr, online_disks: (0..4).map(|_| silent_drive()).collect() },
+    )
+    .expect("the version is coded; only the layout of its copies is asked for");
+    let mut written = Vec::new();
+
+    let Err(error) = decoder.decode((0, 0), 0, version.size, &mut written).await else {
+        panic!("two copies of a two-plus-two version cannot rebuild the part");
+    };
+    assert!(written.is_empty(), "a drive whose slot holds no metadata of the version contributes nothing");
+    assert!(
+        s3lite_errkit::has(&error, &ErasureError::ReadQuorum),
+        "the read says the shard quorum is missing: {error:#}"
+    );
+}
+
 #[tokio::test]
 async fn only_damage_a_repair_can_fix_is_queued_for_a_partial_heal() {
     let set = erasure_set((0..2).map(|_| silent_drive()).collect());

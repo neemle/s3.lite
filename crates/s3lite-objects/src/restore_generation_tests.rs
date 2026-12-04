@@ -537,3 +537,39 @@ async fn a_split_restore_generation_carries_the_attempts_the_drives_recorded() {
         "the drives disagree about the restore status, so the attempts they recorded govern: the agreed copy knows of none"
     );
 }
+#[tokio::test]
+async fn a_version_whose_erasure_distribution_is_broken_never_becomes_a_generation() {
+    // A drive whose copy carries an erasure distribution that does not match its block counts is a real
+    // state: the writer never looks at it. XlMetaV2::add_version
+    // (s3lite-types/cmd/xl_storage_format_v2/xl_meta_v2_add_shared.rs:90) refuses only a version whose
+    // XlMetaV2Version::valid (xl_meta_v2_version.rs:41) is false, and that asks the erasure and bitrot
+    // algorithms, is_xl_meta_erasure_info_valid(erasure_m, erasure_n) (xl_storage_format_v1/xl_meta.rs:14,
+    // data >= parity > 0) and the mod time - never the index or the distribution. Healing names the
+    // condition: erasure_healing_common/meta_corrupted.rs:23 calls a copy with distribution.len() !=
+    // ndisks one whose erasure distribution is broken. The restore read fails closed on it at the quorum
+    // step: VersionQuorum::read_quorum (object_version_revision.rs:54) asks object_quorum_from_meta,
+    // whose list_object_parities (s3lite-erasure/cmd/erasure_metadata/object_quorum.rs:193) marks an
+    // invalid copy -1, so common_parity answers -1, the revision counts as unreadable and no revision
+    // reaches the assembly of restore_generation.rs:179.
+    let base = object_info();
+    let disks = (0..4)
+        .map(|position| {
+            let mut broken = base.clone();
+            broken.erasure.distribution = vec![1, 2, 3];
+            broken.erasure.index = position + 1;
+            let mut metadata = XlMetaV2::default();
+            metadata.add_version(broken).unwrap();
+            let drive: Arc<dyn StorageAPI> = Arc::new(drive::MetadataDrive::new(Ok(metadata.append_to(Vec::new()).unwrap())));
+            Some(drive)
+        })
+        .collect();
+    let set = erasure_set(disks);
+    let ctx = Ctx::background();
+
+    let error = match set.read_restore_generation(&ctx, address(&base)).await {
+        Ok(generation) => panic!("four drives holding a version whose distribution does not match its blocks made a generation: {:?}", generation.fi.erasure.distribution),
+        Err(error) => error,
+    };
+
+    assert!(s3lite_errkit::has(&error, &ErasureError::ReadQuorum), "the set refuses the revision instead of assembling a generation it cannot use: {error:#}");
+}

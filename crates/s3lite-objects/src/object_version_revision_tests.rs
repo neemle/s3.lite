@@ -357,3 +357,32 @@ fn the_revision_of_a_delete_marker_follows_the_marker_it_carries() {
     assert_ne!(written.digest, completed.digest, "a marker that carries replica metadata is another revision");
     assert_ne!(completed.digest, version_revision(&shared("PENDING"), XL_META_VERSION).digest, "the metadata itself is compared, not only its presence");
 }
+
+#[test]
+fn a_version_that_announces_a_type_it_does_not_carry_revises_only_its_own_bytes() {
+    for type_ in [OBJECT_TYPE, DELETE_TYPE, LEGACY_TYPE] {
+        let filled = XlMetaV2Version {
+            type_,
+            object_v1: (type_ == LEGACY_TYPE).then(|| Box::new(XlMetaV1Object::default())),
+            object_v2: (type_ == OBJECT_TYPE).then(|| Box::new(XlMetaV2Object::default())),
+            delete_marker: (type_ == DELETE_TYPE).then(|| Box::new(XlMetaV2DeleteMarker::default())),
+            ..Default::default()
+        };
+        // A drive whose stored metadata lost the body of the version keeps the header it was written with.
+        let mut stored = filled.header();
+        stored.signature = [7, 7, 7, 7];
+        stored.ec_n = 9;
+        stored.ec_m = 3;
+        let bare = XlMetaV2Version { type_, ..Default::default() };
+        let shallow = XlMetaV2ShallowVersion { header: stored.clone(), meta: bare.encode_msg(Vec::new()) };
+        let key = version_revision(&shallow, XL_META_VERSION);
+        assert_eq!(key.header, stored, "the stored header of a version with no content of its type is kept as stored");
+
+        let filled_shallow = XlMetaV2ShallowVersion { header: stored.clone(), meta: filled.encode_msg(Vec::new()) };
+        assert_ne!(
+            key.digest,
+            version_revision(&filled_shallow, XL_META_VERSION).digest,
+            "a missing content is not revised as an empty one"
+        );
+    }
+}
