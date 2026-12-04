@@ -107,6 +107,19 @@ impl MemoryDrive {
         self.contents.lock().unwrap().metadata.get(&(volume.into(), path.into())).cloned()
     }
 
+    /// The data file paths this drive holds under the prefix, sorted.
+    pub(crate) fn files_under(&self, volume: &str, prefix: &str) -> Vec<String> {
+        let contents = self.contents.lock().unwrap();
+        let mut paths: Vec<String> = contents
+            .files
+            .keys()
+            .filter(|(file_volume, path)| file_volume == volume && path.starts_with(prefix))
+            .map(|(_, path)| path.clone())
+            .collect();
+        paths.sort();
+        paths
+    }
+
     pub(super) fn set_volume_time(&self, volume: String, created: Timestamp) {
         self.contents.lock().unwrap().volume_times.insert(volume, created);
     }

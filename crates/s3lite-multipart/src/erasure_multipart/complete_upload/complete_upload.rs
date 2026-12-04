@@ -8,6 +8,7 @@ use crate::erasure_multipart::complete_upload::stored_upload::StoredUpload;
 use crate::erasure_multipart::complete_upload::part_totals::PartTotals;
 use crate::erasure_multipart::complete_upload::upload_encryption::UploadEncryption;
 use crate::erasure_multipart::complete_upload::completion_checksum::CompletionChecksum;
+use crate::erasure_multipart::parts_listing::PartsListing;
 
 /// One completion of a multipart upload: checks the parts the client names against the stored ones, builds the metadata of the
 /// final object and renames the upload to its final location.
@@ -56,8 +57,6 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         stored.online_disks = online_disks;
         stored.parts_metadata = parts_metadata;
 
-        // The parts the upload holds, for the cleanup of the files the request leaves out.
-        let current = stored.file_info.clone();
         let (final_parts, totals) = self.validate_parts(&stored_parts, &mut checksum, &encryption)?;
         stored.file_info.parts = final_parts;
         checksum.verify_wanted(&self.options, self.parts.len())?;
@@ -69,7 +68,8 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         self.seal_metadata(&mut stored.file_info, &totals);
         self.share_metadata(&mut stored);
 
-        let stale_paths = Self::part_paths_to_clean(&stored.upload_id_path, &current, &stored.file_info);
+        let stale_parts = self.stored_part_numbers(&stored.file_info).await;
+        let stale_paths = Self::part_paths_to_clean(&stored.upload_id_path, &stored.file_info.data_dir, &stale_parts, &stored.file_info);
         self.commit(stored, &stale_paths).await
     }
 
@@ -123,6 +123,22 @@ pub(super) fn object_info_getter(&self) -> ObjectInfoGetFn {
         let part_numbers: Vec<i32> = self.parts.iter().map(|part| part.part_number).collect();
         // One answer for each path, in the order of the paths.
         read_parts(&stored.online_disks, self.set.sys().multipart(), &part_meta_paths, &part_numbers, stored.read_quorum).await
+    }
+
+/// The part numbers the drives hold for this upload, which is more than the request names when the client leaves a part out.
+/// A listing that fails leaves the cleanup to the parts the request names.
+    pub(super) async fn stored_part_numbers(&self, file_info: &FileInfo) -> Vec<i32> {
+        let mut numbers: Vec<i32> = self.parts.iter().map(|part| part.part_number).collect();
+        let listing = PartsListing::new(self.set, self.upload, file_info);
+        if let Ok(listed) = listing.part_numbers_after(0).await {
+            for number in listed {
+                if !numbers.contains(&number) {
+                    numbers.push(number);
+                }
+            }
+        }
+        numbers.sort_unstable();
+        numbers
     }
 
 /// In case of encryption, the persisted part ETags don't match

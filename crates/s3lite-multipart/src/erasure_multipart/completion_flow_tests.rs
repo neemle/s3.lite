@@ -162,3 +162,36 @@ async fn managed_encryption_completion_propagates_a_lost_key_service() {
     let error = set.complete_multipart_upload(upload, &[part], Default::default()).await.unwrap_err();
     assert!(s3lite_errkit::has(&error, &EncryptionError::KMSNotConfigured), "{error:#}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn completion_removes_a_part_the_request_leaves_out() {
+    let (set, drives) = erasure_set();
+    let started = set.new_multipart_upload(BUCKET, OBJECT, Default::default()).await.unwrap();
+    let upload = UploadRef::new(BUCKET, OBJECT, &started.upload_id);
+    set.put_object_part(PartRef { upload, part_id: 1 }, &mut upload_body(b"first"), Default::default()).await.unwrap();
+    let stored = set.put_object_part(PartRef { upload, part_id: 2 }, &mut upload_body(b"second"), Default::default()).await.unwrap();
+    let named = CompletePart { part_number: 2, e_tag: stored.e_tag, ..Default::default() };
+    let object = set.complete_multipart_upload(upload, &[named], Default::default()).await.unwrap();
+    assert_eq!((object.name.as_str(), object.size), (OBJECT, 6));
+
+    let kept: Vec<String> = drives.iter().flat_map(|drive| drive.files_under(BUCKET, &format!("{OBJECT}/"))).collect();
+    assert!(kept.iter().any(|path| path.ends_with("/part.2")), "the named part is gone: {kept:?}");
+    let leaked: Vec<&String> = kept
+        .iter()
+        .filter(|path| path.ends_with("/part.1") || path.ends_with("/part.1.meta"))
+        .collect();
+    assert!(leaked.is_empty(), "the part the request left out stayed with the object: {leaked:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn completion_cleans_the_named_parts_when_the_part_listing_fails() {
+    let (set, drives) = erasure_set();
+    let (id, part) = upload_with_part(&set, b"photo").await;
+    for drive in &drives {
+        drive.set_fault(Some(DriveFault::ListDirectory(StorageError::FileAccessDenied)));
+    }
+    let upload = UploadRef::new(BUCKET, OBJECT, &id);
+    let object = set.complete_multipart_upload(upload, &[part], Default::default()).await.unwrap();
+    assert_eq!((object.name.as_str(), object.size), (OBJECT, 5));
+    assert!(drives.iter().all(|drive| drive.metadata(BUCKET, OBJECT).is_some()));
+}

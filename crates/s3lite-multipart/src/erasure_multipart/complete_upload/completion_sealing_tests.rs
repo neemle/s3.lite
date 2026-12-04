@@ -143,18 +143,8 @@ fn seal_records_final_metadata_and_cleans_only_skipped_part_bodies() {
         assert!(!final_info.metadata.contains_key(key));
     }
 
-    let current = FileInfo {
-        data_dir: "data".into(),
-        parts: [1, 2, 3]
-            .map(|number| ObjectPartInfo {
-                number,
-                ..Default::default()
-            })
-            .to_vec(),
-        ..Default::default()
-    };
     assert_eq!(
-        CompleteUpload::part_paths_to_clean("upload/fixed", &current, &final_info),
+        CompleteUpload::part_paths_to_clean("upload/fixed", "data", &[1, 2, 3], &final_info),
         [
             "upload/fixed/data/part.1.meta",
             "upload/fixed/data/part.2.meta",
