@@ -15,18 +15,52 @@ use s3lite_types::reloc::{
     usage::{DeletedObject, ObjectToDelete},
 };
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
 };
+use s3lite_time::Timestamp;
 use tokio::io::AsyncReadExt;
 
 pub(crate) struct ConfigObjects {
     sys: SysDirs,
     pub(super) files: Mutex<HashMap<String, Vec<u8>>>,
     pub(super) fail_read: AtomicBool,
+    /// The buckets of the layer, by name (a deleted bucket stays here with its deletion time, as the layer lists it).
+    pub(crate) buckets: Mutex<BTreeMap<String, BucketInfo>>,
+    /// The operations that fail with a faulty drive while their name is in the set.
+    faults: Mutex<HashSet<&'static str>>,
+    /// The calls of an operation that still succeed before its fault starts.
+    grace: Mutex<HashMap<&'static str, usize>>,
+    locks: Mutex<HashMap<String, Arc<LocalLock>>>,
+}
+
+/// The namespace lock of the layer: one mutex per name.
+#[derive(Default)]
+struct LocalLock(Arc<tokio::sync::Mutex<()>>);
+
+#[async_trait::async_trait]
+impl RWLocker for LocalLock {
+    async fn get_lock(&self, ctx: &Ctx, _: &s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout) -> Result<LockContext> {
+        let lock = tokio::select! {
+            lock = self.0.clone().lock_owned() => lock,
+            _ = ctx.cancelled() => return Err(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled).into()),
+        };
+        let held = Mutex::new(Some(lock));
+        let cancel = Arc::new(move || drop(held.lock().unwrap().take()));
+        Ok(LockContext { ctx: ctx.clone(), cancel: Some(cancel) })
+    }
+    fn unlock_exclusive(&self, acquired: LockContext) {
+        acquired.cancel();
+    }
+    async fn get_r_lock(&self, ctx: &Ctx, timeout: &s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout) -> Result<LockContext> {
+        self.get_lock(ctx, timeout).await
+    }
+    fn r_unlock(&self, acquired: LockContext) {
+        acquired.cancel();
+    }
 }
 
 impl ConfigObjects {
@@ -35,7 +69,47 @@ impl ConfigObjects {
             sys: SysDirs::new(".test-site-config.sys").unwrap(),
             files: Mutex::new(HashMap::new()),
             fail_read: AtomicBool::new(false),
+            buckets: Mutex::new(BTreeMap::new()),
+            faults: Mutex::new(HashSet::new()),
+            grace: Mutex::new(HashMap::new()),
+            locks: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Makes the named operation (`list_buckets`, `get_bucket_info`, `make_bucket`, `delete_bucket`, `walk`, `put`, `delete`) fail.
+    pub(crate) fn fail(&self, operation: &'static str) {
+        self.faults.lock().unwrap().insert(operation);
+    }
+
+    /// The named operation fails from its call number `calls` + 1 on.
+    pub(crate) fn fail_after(&self, operation: &'static str, calls: usize) {
+        self.grace.lock().unwrap().insert(operation, calls);
+        self.fail(operation);
+    }
+
+    pub(crate) fn heal(&self, operation: &'static str) {
+        self.faults.lock().unwrap().remove(operation);
+    }
+
+    fn failing(&self, operation: &'static str) -> Result<()> {
+        if self.faults.lock().unwrap().contains(operation) {
+            if let Some(left) = self.grace.lock().unwrap().get_mut(operation).filter(|left| **left > 0) {
+                *left -= 1;
+                return Ok(());
+            }
+            return Err(StorageError::FaultyDisk.into());
+        }
+        Ok(())
+    }
+
+    /// A live bucket created at `created`.
+    pub(crate) fn add_bucket(&self, name: &str, created: Timestamp) {
+        self.buckets.lock().unwrap().insert(name.into(), BucketInfo { name: name.into(), created, ..Default::default() });
+    }
+
+    /// A bucket that was deleted at `deleted` (the layer still lists it when asked for deleted buckets).
+    pub(crate) fn add_deleted_bucket(&self, name: &str, created: Timestamp, deleted: Timestamp) {
+        self.buckets.lock().unwrap().insert(name.into(), BucketInfo { name: name.into(), created, deleted, ..Default::default() });
     }
 }
 
@@ -51,11 +125,13 @@ impl ObjectLayer for ConfigObjects {
     }
 
     fn new_ns_lock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
-        panic!("unexpected object layer call: new_ns_lock");
+        assert_eq!(bucket, self.sys.meta());
+        let lock: Arc<LocalLock> = self.locks.lock().unwrap().entry(objects.join("/")).or_default().clone();
+        lock
     }
 
     fn new_object_ns_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
-        panic!("unexpected object layer call: new_object_ns_lock");
+        self.new_ns_lock(bucket, &[object])
     }
 
     async fn lock_objects(
@@ -89,7 +165,7 @@ impl ObjectLayer for ConfigObjects {
     }
 
     fn legacy(&self) -> bool {
-        panic!("unexpected object layer call: legacy");
+        false
     }
 
     async fn storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
@@ -101,19 +177,34 @@ impl ObjectLayer for ConfigObjects {
     }
 
     async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
-        panic!("unexpected object layer call: make_bucket");
+        self.failing("make_bucket")?;
+        let mut buckets = self.buckets.lock().unwrap();
+        if buckets.get(bucket).is_some_and(|info| info.deleted.is_zero()) {
+            return Err(BucketExists { bucket: bucket.into(), ..Default::default() }.into());
+        }
+        buckets.insert(bucket.into(), BucketInfo { name: bucket.into(), created: options.created_at, ..Default::default() });
+        Ok(())
     }
 
     async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
-        panic!("unexpected object layer call: get_bucket_info");
+        self.failing("get_bucket_info")?;
+        match self.buckets.lock().unwrap().get(bucket) {
+            Some(info) if info.deleted.is_zero() || options.deleted => Ok(info.clone()),
+            _ => Err(BucketNotFound { bucket: bucket.into(), ..Default::default() }.into()),
+        }
     }
 
     async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
-        panic!("unexpected object layer call: list_buckets");
+        self.failing("list_buckets")?;
+        Ok(self.buckets.lock().unwrap().values().filter(|info| info.deleted.is_zero() || options.deleted).cloned().collect())
     }
 
     async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
-        panic!("unexpected object layer call: delete_bucket");
+        self.failing("delete_bucket")?;
+        match self.buckets.lock().unwrap().remove(bucket) {
+            Some(_) => Ok(()),
+            None => Err(BucketNotFound { bucket: bucket.into(), ..Default::default() }.into()),
+        }
     }
 
     async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
@@ -135,7 +226,22 @@ impl ObjectLayer for ConfigObjects {
         results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,
         options: WalkOptions,
     ) -> Result<()> {
-        panic!("unexpected object layer call: walk");
+        assert_eq!(scope.bucket, self.sys.meta());
+        self.failing("walk")?;
+        let entries: Vec<ObjectInfo> = self.files.lock().unwrap().iter().filter(|(name, _)| name.starts_with(scope.prefix)).map(|(name, content)| ObjectInfo { bucket: scope.bucket.into(), name: name.clone(), size: content.len() as i64, mod_time: Timestamp::now(), ..Default::default() }).collect();
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            for info in entries {
+                let delivered = tokio::select! {
+                    sent = results.send(ItemOrErr { item: info, err: None }) => sent.is_ok(),
+                    _ = ctx.cancelled() => false,
+                };
+                if !delivered {
+                    break;
+                }
+            }
+        });
+        Ok(())
     }
 
     async fn get_object_n_info(
@@ -188,6 +294,7 @@ impl ObjectLayer for ConfigObjects {
     ) -> Result<ObjectInfo> {
         assert_eq!(object.bucket, self.sys.meta());
         assert!(options.max_parity);
+        self.failing("put")?;
         let mut bytes = Vec::new();
         data.reader.clone_reader().read_to_end(&mut bytes).await?;
         self.files.lock().unwrap().insert(object.object.into(), bytes);
@@ -204,6 +311,7 @@ impl ObjectLayer for ConfigObjects {
     async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         assert_eq!(bucket, self.sys.meta());
         assert!(options.delete_prefix && options.delete_prefix_object);
+        self.failing("delete")?;
         self.files.lock().unwrap().remove(object);
         Ok(ObjectInfo {
             name: object.into(),

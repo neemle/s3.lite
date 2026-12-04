@@ -28,6 +28,12 @@ mod expiry_gap_tests;
 mod gap_batch_tests;
 #[cfg(test)]
 pub(crate) mod state_workflow_tests;
+#[cfg(test)]
+pub(crate) mod world_tests;
+#[cfg(test)]
+mod sync_tests;
+#[cfg(test)]
+mod collector_tests;
 
 mod err_sr;
 mod cors_replication;
