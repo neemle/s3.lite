@@ -248,7 +248,7 @@ pub async fn save(&self, ctx: &Ctx, pools: &[Arc<ErasureSets>]) -> Result<()> {
         data[0..2].copy_from_slice(&(POOL_META_FORMAT as u16).to_le_bytes());
         data[2..4].copy_from_slice(&(POOL_META_VERSION as u16).to_le_bytes());
 
-        let buffer = self.marshal_msg(data)?;
+        let buffer = self.marshal_msg(data).expect("a pool record encodes into memory and PoolStatus::marshal_msg never fails");
 
         // Saves on all pools to make sure decommissioning of first pool is allowed.
         for (index, pool) in pools.iter().enumerate() {

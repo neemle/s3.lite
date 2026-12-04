@@ -327,3 +327,33 @@ async fn a_bulk_delete_that_carries_an_ilm_expiry_the_rule_supports_removes_the_
     }
     assert_eq!(info_of(&pools, WRITABLE_OBJECT, versioned()).await.version_id, written[2].version_id, "the latest version is not what the rule expires");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_marker_the_first_pool_cannot_write_is_replaced_by_the_marker_the_other_pool_wrote() {
+    let (pools, drives) = writable_pools(2, 4);
+    let mut body = body_of(FIRST);
+    pools.server_pools[1].put_object(ObjectRef::new(WRITABLE_BUCKET, "second-pool.txt"), &mut body, versioned()).await.unwrap();
+    for drive in drives.iter().filter(|drive| drive.endpoint.pool_idx == 0) {
+        drive.delete_failures.lock().push_back(StorageError::DiskFull);
+    }
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("second-pool.txt", "")], versioned()).await;
+
+    assert!(errs[0].is_none(), "the pool that wrote the marker answers for the name: {errs:?}");
+    assert!(deleted[0].found && deleted[0].delete_marker, "{:?}", deleted[0]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_marker_no_pool_can_write_keeps_the_error_of_the_first_pool() {
+    let (pools, drives) = writable_pools(2, 4);
+    write(&pools, "second-pool.txt", FIRST, versioned()).await;
+    for drive in &drives {
+        drive.delete_failures.lock().push_back(StorageError::DiskFull);
+    }
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("second-pool.txt", "")], versioned()).await;
+
+    let err = errs[0].as_ref().expect("no pool wrote the marker");
+    assert!(!is_err_object_not_found(err), "{err:#}");
+    assert!(!deleted[0].found, "{:?}", deleted[0]);
+}

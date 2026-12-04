@@ -5,6 +5,7 @@ use crate::erasure_server_pool::pool_fixture_tests::*;
 use crate::erasure_server_pool::tier_fixture_tests::*;
 use crate::*;
 use s3lite_ctx::Ctx;
+use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 
 /// The write of one object through the pools layer, as a client of a non-versioned bucket does it.
 async fn write(pools: &ErasureServerPools) -> ObjectInfo {
@@ -79,4 +80,44 @@ async fn the_usage_of_the_prefixes_of_an_empty_bucket_is_empty() {
     let usage = PoolsMaintenance::load_prefix_usage(&*pools, &cancel, WRITABLE_BUCKET).await.expect("the node scans the prefixes of its bucket");
 
     assert!(usage.is_empty(), "a bucket that holds no name reports no usage: {usage:?}");
+}
+
+/// The usage the scanner of a set saved for the bucket: the root and one entry of `size` bytes for each prefix.
+async fn save_usage_of_set(pools: &ErasureServerPools, pool: usize, prefixes: &[(&str, i64)]) {
+    let mut cache = DataUsageCache::default();
+    cache.replace(WRITABLE_BUCKET, "", DataUsageEntry::default());
+    for (prefix, size) in prefixes {
+        cache.replace(&format!("{WRITABLE_BUCKET}/{prefix}"), WRITABLE_BUCKET, DataUsageEntry { size: *size, ..Default::default() });
+    }
+    let name = format!("{WRITABLE_BUCKET}/{DATA_USAGE_CACHE_NAME}");
+    let saves = tokio::sync::Semaphore::new(1);
+    let set = pools.server_pools[pool].sets[0].clone();
+    cache.save(&saves, &tokio_util::sync::CancellationToken::new(), set, &name).await.expect("the set takes the cache of the scanner");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_usage_of_a_prefix_is_the_sum_of_what_the_sets_that_hold_it_saved() {
+    let (pools, _drives) = writable_pools(2, 4);
+    save_usage_of_set(&pools, 0, &[("archive", 100), ("docs__XLDIR__", 7)]).await;
+    save_usage_of_set(&pools, 1, &[("archive", 40)]).await;
+    let cancel = tokio_util::sync::CancellationToken::new();
+
+    let usage = PoolsMaintenance::load_prefix_usage(&*pools, &cancel, WRITABLE_BUCKET).await.expect("the node scans the prefixes of its bucket");
+
+    assert_eq!(usage, std::collections::HashMap::from([("archive".to_string(), 140), ("docs/".to_string(), 7)]), "the directory object is reported under its name and every set adds its share");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_set_that_answers_the_read_of_its_usage_too_slowly_adds_nothing_while_the_other_sets_still_count() {
+    let (pools, _drives) = configured_writable_pools(2, 4, |pool, _, drive| {
+        if pool == 0 {
+            drive.read_delay = Some((format!("buckets/{WRITABLE_BUCKET}/{DATA_USAGE_CACHE_NAME}"), std::time::Duration::from_secs(60)));
+        }
+    });
+    save_usage_of_set(&pools, 1, &[("archive", 40)]).await;
+    let cancel = tokio_util::sync::CancellationToken::new();
+
+    let usage = PoolsMaintenance::load_prefix_usage(&*pools, &cancel, WRITABLE_BUCKET).await.expect("a scan that could not read a set skips it");
+
+    assert_eq!(usage, std::collections::HashMap::from([("archive".to_string(), 40)]), "the slow set adds nothing, the other set adds its share");
 }

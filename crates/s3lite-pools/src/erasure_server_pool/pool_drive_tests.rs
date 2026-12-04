@@ -46,6 +46,8 @@ pub(crate) struct TestDrive {
     pub(crate) volume_listing_failure: Option<StorageError>,
     /// How long this drive takes to list its volumes, as a drive that hangs.
     pub(crate) volume_listing_delay: Option<std::time::Duration>,
+    /// The name whose reads this drive answers only after the delay: a drive too slow for the reader that asked.
+    pub(crate) read_delay: Option<(String, std::time::Duration)>,
     /// Whether a read or a walk of a volume the drive does not hold is refused; the other drives of the fixture serve
     /// every volume a test writes into without making it first.
     pub(crate) strict_volumes: bool,
@@ -141,6 +143,7 @@ impl TestDrive {
             volume_creation_failure: None,
             volume_listing_failure: None,
             volume_listing_delay: None,
+            read_delay: None,
             strict_volumes: false,
             file_write_failure: None,
             object_write_failure: None,
@@ -232,6 +235,14 @@ impl TestDrive {
         metadata.add_version(replacing)?;
         self.files.lock().insert((bucket.to_string(), format!("{object}/xl.meta")), metadata.append_to(Vec::new())?);
         Ok(())
+    }
+
+    async fn delay_read(&self, path: &str) {
+        if let Some((name, delay)) = &self.read_delay
+            && name == path
+        {
+            tokio::time::sleep(*delay).await;
+        }
     }
 
     // Removes one version of one name, or adds the delete marker the request carries. A name is held
@@ -708,6 +719,7 @@ impl StorageAPI for TestDrive {
             version_id,
             ..
         } = loc;
+        self.delay_read(&path).await;
         if let Some((name, error)) = &self.version_read_failure
             && name == &path
         {
@@ -761,6 +773,7 @@ impl StorageAPI for TestDrive {
     }
 
     async fn read_xl(&self, _: &Ctx, volume: String, path: String, _: bool) -> Result<RawFileInfo> {
+        self.delay_read(&path).await;
         self.require_volume(&volume)?;
         self.raw_reads.lock().push(path.clone());
         let refusal = {

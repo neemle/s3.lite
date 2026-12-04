@@ -1,6 +1,7 @@
 //! The record of pool decommission: which run a restart resumes, how one is started, finished, failed and cancelled,
 //! what its queue of buckets holds, and which pool.bin the node refuses as corrupt.
-use super::constants::{POOL_META_FORMAT, POOL_META_VERSION, POOL_META_VERSION_V1};
+use super::constants::{POOL_META_FORMAT, POOL_META_NAME, POOL_META_VERSION, POOL_META_VERSION_V1};
+use crate::erasure_server_pool::pool_fixture_tests::*;
 use super::pool_meta::PoolMeta;
 use crate::*;
 use s3lite_ctx::Ctx;
@@ -225,4 +226,46 @@ async fn the_periodic_write_of_a_decommission_waits_for_its_pause_and_refuses_a_
 
     assert!(!record.update_after(&Ctx::background(), 0, &[], Duration::from_secs(3_600)).await.unwrap(), "the pause of the record has not passed, so nothing is written");
     assert!(record.update_after(&Ctx::background(), 0, &[], Duration::ZERO).await.unwrap(), "the pause passed; a node with no pool to write to writes nothing");
+}
+
+#[test]
+fn a_pool_that_is_not_being_decommissioned_has_no_bucket_pending() {
+    let mut record = record(vec![pool("http://a1", Some(running())), pool("http://b1", None)]);
+    record.queue_buckets(0, &[bucket("photos", "")]);
+
+    let pending = record.pending_buckets(0);
+    assert_eq!(pending.iter().map(|queued| (queued.name.as_str(), queued.prefix.as_str())).collect::<Vec<_>>(), [("photos", "")]);
+    assert!(record.pending_buckets(1).is_empty(), "a pool without a decommission has nothing queued");
+}
+
+#[tokio::test]
+async fn a_node_whose_pools_were_reordered_rewrites_the_record_and_one_whose_order_is_unchanged_does_not() {
+    let (pools, _) = writable_pools(2, 4);
+    let in_order = record(vec![pool(&pools.server_pools[0].endpoints.cmd_line, None), pool(&pools.server_pools[1].endpoints.cmd_line, None)]);
+    let swapped = record(vec![pool(&pools.server_pools[1].endpoints.cmd_line, None), pool(&pools.server_pools[0].endpoints.cmd_line, None)]);
+
+    assert!(!in_order.validate(&pools.server_pools), "the record names the pools in the order of the command line");
+    assert!(swapped.validate(&pools.server_pools), "the same pools in another order is a change the record follows");
+}
+
+#[tokio::test]
+async fn a_pool_record_with_no_bytes_loads_as_a_node_that_never_decommissioned() {
+    let (pools, _) = writable_pools(2, 4);
+    save_config(&Ctx::background(), pools.server_pools[0].as_ref(), POOL_META_NAME, &[]).await.expect("the pool takes an empty record");
+    let mut loaded = PoolMeta::default();
+
+    loaded.load(&Ctx::background(), &pools.server_pools[0], &pools.server_pools).await.expect("an empty record is a fresh one");
+
+    assert!(loaded.pools.is_empty(), "nothing was recorded");
+}
+
+#[tokio::test]
+async fn a_pool_that_refuses_the_record_ends_the_periodic_write_with_its_failure() {
+    let (pools, _) = configured_writable_pools(2, 4, |_, _, drive| drive.file_write_failure = Some(StorageError::DiskFull));
+    let mut loaded = record(vec![pool("http://a1", Some(running()))]);
+    loaded.dont_save = false;
+
+    let error = loaded.update_after(&Ctx::background(), 0, &pools.server_pools, Duration::ZERO).await.unwrap_err();
+
+    assert!(!s3lite_ctx::is_canceled(&error), "{error:#}");
 }

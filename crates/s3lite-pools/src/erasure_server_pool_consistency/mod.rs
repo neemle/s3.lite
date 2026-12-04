@@ -10,6 +10,8 @@ mod error_object_rules_tests;
 mod consistency_paths_tests;
 #[cfg(test)]
 mod migration_expiry_tests;
+#[cfg(test)]
+mod metadata_paths_tests;
 
 mod error_object;
 mod data_movement_check;
