@@ -1,4 +1,4 @@
-use super::{connect, post, resolve};
+use super::{WebhookArgs, certificate_tls_settings, connect, post, resolve};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 
@@ -50,4 +50,20 @@ async fn the_webhook_post_reports_an_endpoint_that_refuses_the_connection() {
     let failure = post(reqwest::Client::new().post("http://127.0.0.1:1/notifications")).unwrap_err();
 
     assert!(crate::pkg::net::is_conn_refused_err(&failure), "unexpected post failure: {failure}");
+}
+
+// The settings of a target with a client identity hand the certificate pair of the configured files to the handshake.
+#[test]
+fn the_webhook_tls_settings_offer_the_configured_client_certificate() {
+    let args = WebhookArgs {
+        client_cert: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt").into(),
+        client_key: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key").into(),
+        ..Default::default()
+    };
+
+    let settings = certificate_tls_settings(&args).unwrap();
+
+    let offered = (settings.get_client_certificate.unwrap())().unwrap();
+    let expected = crate::internal::config::load_x509_key_pair(&args.client_cert, &args.client_key).unwrap();
+    assert_eq!(offered.certificate, expected.certificate);
 }

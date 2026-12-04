@@ -34,10 +34,10 @@ impl NSQProducer {
 
 #[cfg(feature = "nsq")]
 fn dial(address: &str) -> Result<TcpStream> {
-    let stream = TcpStream::connect(address)?;
-    stream.set_read_timeout(Some(Duration::from_mins(1)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(1)))?;
-    Ok(stream)
+    TcpStream::connect(address)
+        .and_then(|stream| stream.set_read_timeout(Some(Duration::from_mins(1))).map(|()| stream))
+        .and_then(|stream| stream.set_write_timeout(Some(Duration::from_secs(1))).map(|()| stream))
+        .map_err(Into::into)
 }
 
 #[cfg(feature = "nsq")]

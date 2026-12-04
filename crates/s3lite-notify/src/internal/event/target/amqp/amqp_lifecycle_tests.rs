@@ -214,3 +214,17 @@ fn a_closed_amqp_target_refuses_a_channel_a_send_and_a_reconnect() {
     assert!(broker.calls.lock().unwrap().is_empty(), "a closed target never touches the broker");
     assert!(target.conn.lock().unwrap().is_none(), "a closed target never dials a connection");
 }
+
+
+#[test]
+fn closing_an_amqp_target_that_never_connected_cancels_it_without_touching_the_broker() {
+    let broker = Broker::new([]);
+    let dialed = broker.clone();
+    let target = target(move |_| Ok(dialed.clone()), None, Arc::new(|_, _, _, _| {}));
+
+    target.close().unwrap();
+
+    assert!(target.quit_ch.is_cancelled());
+    assert!(target.conn.lock().unwrap().is_none());
+    broker.assert_calls(&[]);
+}
