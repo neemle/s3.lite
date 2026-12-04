@@ -23,3 +23,6 @@ impl ObjectLayerParts {
         objects
     }
 }
+
+#[cfg(test)]
+mod object_layer_parts_tests;

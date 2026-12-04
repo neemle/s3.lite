@@ -228,3 +228,35 @@ async fn a_multipart_copy_whose_destination_refuses_the_completion_ends_as_a_ref
 async fn pool_holds(pools: &ErasureServerPools, pool: usize, object: &str) -> bool {
     pools.server_pools[pool].get_object_info(&Ctx::background(), WRITABLE_BUCKET, object, ObjectOptions::default()).await.is_ok()
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_copy_of_a_version_whose_original_size_cannot_be_told_is_refused_before_a_byte_is_read() {
+    let (pools, _) = writable_pools(2, 4);
+    write_into_pool(&pools, 0, MOVED, WRITABLE_BYTES).await;
+    drain_a_pool(&pools, 0);
+    let mut reader = open_source(&pools, 0, MOVED).await;
+    let mut info = reader.obj_info.clone();
+    info.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}compression"), "klauspost/compress/s2".to_string());
+    info.actual_size = None;
+    info.parts.clear();
+    let ctx = Ctx::background();
+
+    let error = ObjectCopy { pools: &pools, ctx: &ctx, bucket: WRITABLE_BUCKET, source_pool: 0, object_info: &info, label: LABEL, part_checksums: false }.run(&mut reader).await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&error, &RequestError::InvalidDecompressedSize), "{error:#}");
+    assert!(!pool_holds(&pools, 1, MOVED).await, "nothing was written");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_multipart_copy_of_a_version_that_is_gone_from_its_source_is_refused_before_the_upload_starts() {
+    let (pools, _) = writable_pools(2, 4);
+    write_multipart_into_pool(&pools, 0, MOVED).await;
+    drain_a_pool(&pools, 0);
+    let mut reader = open_source(&pools, 0, MOVED).await;
+    pools.server_pools[0].delete_object(&Ctx::background(), WRITABLE_BUCKET, MOVED, ObjectOptions::default()).await.unwrap();
+
+    let error = copy_out_of(&pools, 0, &mut reader, false).await.unwrap_err();
+
+    assert!(is_err_version_not_found(&error) || is_err_object_not_found(&error), "the version the walk read is no longer there: {error:#}");
+    assert!(open_uploads(&pools, 1, MOVED).await.is_empty(), "no upload was started");
+}

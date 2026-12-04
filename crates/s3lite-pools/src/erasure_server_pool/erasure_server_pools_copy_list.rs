@@ -96,16 +96,13 @@ pub async fn copy_object_tail(&self, _ctx: &Ctx, spec: CopySpec<'_>, cp_src_dst_
             if same_version || in_place {
                 return pool.copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
             }
-            // Destination is versioned, source is not destination version,
-            // as a special case look for if the source object is not legacy
-            // from older format, for older format we will rewrite them as
-            // newer using PutObject() - this is an optimization to save space
-            if dst_opts.versioned && src_opts.version_id != dst_opts.version_id && !src_info.legacy {
-                // CopyObject optimization where we don't create an entire copy
-                // of the content, instead we add a reference.
-                src_info.version_only = true;
-                return pool.copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
-            }
+            // Destination is versioned, source is not destination version, and the source is not legacy from an older
+            // format, which is rewritten as newer using PutObject(); the rewrite test above has already sent those
+            // down the rewrite path. Of the three ways a copy escapes that test, the two in-place ones returned above,
+            // which leaves the third, and nothing else reaches here.
+            // CopyObject optimization where we don't create an entire copy of the content, instead we add a reference.
+            src_info.version_only = true;
+            return pool.copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
         }
 
         if src_info.put_obj_reader.is_none() {

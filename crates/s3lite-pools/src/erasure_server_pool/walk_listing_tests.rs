@@ -176,6 +176,21 @@ async fn the_walk_of_a_set_that_asks_half_of_its_drives_keeps_the_rest_as_a_fall
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_walk_of_a_set_that_asks_every_drive_asks_the_ones_that_are_online_when_some_are_not() {
+    let (pools, _) = configured_writable_pools(1, 6, |_, disk, drive| {
+        if disk >= 4 {
+            drive.failure = Some(StorageError::DiskNotFound);
+        }
+    });
+    write(&pools, WRITABLE_OBJECT, b"body").await;
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions::default()).await;
+
+    started.expect("the walk starts");
+    assert_eq!(names(&items), [WRITABLE_OBJECT], "the four drives that are online answer for the six the strict quorum names");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_walk_of_a_name_that_is_not_a_bucket_refuses_before_listing_anything() {
     let (pools, _) = writable_pools(1, 4);
     three_objects(&pools).await;
@@ -285,4 +300,139 @@ async fn a_drive_that_is_in_no_set_of_the_node_is_not_found() {
     let err = pools.get_pool_and_set("the-disk-of-another-node").expect_err("a drive of another node is not placed here");
     assert!(err.to_string().contains("DriveID(the-disk-of-another-node)"), "the refusal names the drive: {err:#}");
     assert!(s3lite_errkit::has(&err, &StorageError::DiskNotFound), "the sentinel stays in the chain of the refusal");
+}
+
+/// An entry the drives of a set all list: its xl.meta reads and names one version whose body no reader can decode.
+fn undecodable_version_entry() -> MetaCacheEntry {
+    let version = XlMetaV2ShallowVersion { header: XlMetaV2VersionHeader { version_id: [7; 16], mod_time: 1_700_000_000_000_000_000, type_: OBJECT_TYPE, ..Default::default() }, meta: b"no version body".to_vec() };
+    let record = XlMetaV2 { versions: vec![version], ..Default::default() }.append_to(Vec::new()).expect("a record of one version is a record");
+    MetaCacheEntry { name: "undecodable.bin".into(), metadata: record, ..Default::default() }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_walk_of_two_pools_that_both_hold_a_name_streams_that_name_once() {
+    let (pools, _) = writable_pools(2, 4);
+    for (pool, bytes) in [(0, &b"the older copy"[..]), (1, &b"the newer copy, a little longer"[..])] {
+        let mut body = body_of(bytes);
+        let options = ObjectOptions { m_time: at(1_700_000_000 + pool as i64), ..Default::default() };
+        pools.server_pools[pool].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options).await.unwrap();
+    }
+    write(&pools, "only-here.txt", b"body").await;
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions::default()).await;
+
+    started.expect("the walk of a bucket that exists starts");
+    let listed = names(&items);
+    assert_eq!(listed.iter().filter(|name| name.as_str() == WRITABLE_OBJECT).count(), 1, "the pools resolve the copies of a name to one entry: {listed:?}");
+    assert!(listed.contains(&"only-here.txt".to_string()), "{listed:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_walk_of_an_entry_with_a_version_no_reader_decodes_ends_with_the_error_of_that_version() {
+    for latest_only in [true, false] {
+        let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| {
+            *drive.initial_walk_entries.lock() = Some(vec![undecodable_version_entry()]);
+        });
+
+        let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions { latest_only, ..Default::default() }).await;
+
+        started.expect("the walk starts; the entry is listed and only its conversion fails");
+        assert_eq!(items.len(), 1, "latest_only {latest_only}: the walk streams the error of the record and stops");
+        assert!(items[0].err.is_some(), "latest_only {latest_only}: the item is an error, not an object");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_caller_that_stops_reading_ends_the_walk_before_its_last_name() {
+    let (pools, _) = writable_pools(1, 4);
+    three_objects(&pools).await;
+    let (out, mut received) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
+
+    pools.walk(&Ctx::background(), BucketPrefix::new(WRITABLE_BUCKET, ""), out, WalkOptions::default()).await.expect("the walk starts");
+    let first = received.recv().await.expect("the walk streams its first name");
+    drop(received);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    assert_eq!(first.item.name, "archive/image.jpg", "the caller read the first name and stopped");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_request_that_ends_while_the_walk_waits_to_stream_a_version_loses_the_versions_after_it() {
+    let (pools, _) = writable_pools(1, 4);
+    let first = write_version(&pools, WRITABLE_OBJECT, b"the first body").await;
+    let second = write_version(&pools, WRITABLE_OBJECT, b"the second body, which is longer").await;
+    let request = Ctx::background().child();
+    let (out, mut received) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
+
+    pools.walk(&request, BucketPrefix::new(WRITABLE_BUCKET, ""), out, WalkOptions::default()).await.expect("the walk starts");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    request.cancel();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let mut streamed = Vec::new();
+    let drained = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        while let Some(item) = received.recv().await {
+            streamed.push(item);
+        }
+    })
+    .await;
+
+    drained.expect("a walk closes the results of its caller once its request ends");
+    assert_eq!(version_ids(&streamed[..1]), [first.version_id.clone()], "the version that fit in the results was streamed");
+    assert!(!version_ids(&streamed).contains(&second.version_id), "the version the walk was waiting to stream was not");
+}
+
+/// The record of the name that the drive of the given disk lists: every drive of a set holds another delete marker of it,
+/// so no two drives agree about the name.
+fn disputed_entry(disk: usize) -> MetaCacheEntry {
+    let digit = disk + 1;
+    let mut record = XlMetaV2::default();
+    record.add_version(FileInfo { version_id: format!("{digit}{digit}{digit}{digit}{digit}{digit}{digit}{digit}-1111-4111-8111-111111111111"), mod_time: at(1_700_000_000 + disk as i64), deleted: true, ..Default::default() }).expect("a delete marker is a version");
+    MetaCacheEntry { name: "disputed.bin".into(), metadata: record.append_to(Vec::new()).expect("a record is a record"), ..Default::default() }
+}
+
+/// A node whose drives all list `disputed.bin`, each with a record of its own.
+fn disputing_pools() -> (Arc<ErasureServerPools>, Arc<crate::erasure_server_pool::pool_engine_tests::TestEngine>) {
+    let (pools, _, engine) = configured_writable_pools_with_engine(1, 4, |_, disk, drive| {
+        *drive.initial_walk_entries.lock() = Some(vec![disputed_entry(disk)]);
+    });
+    (pools, engine)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_name_the_drives_of_a_set_disagree_about_is_settled_by_the_administration_and_streamed_as_it_decided() {
+    let (pools, engine) = disputing_pools();
+    engine.answer_resolution(vec![Ok(Some(disputed_entry(2)))]);
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions { latest_only: true, ..Default::default() }).await;
+
+    started.expect("the walk starts");
+    assert_eq!(engine.resolved_groups(), [["disputed.bin"]], "the merge handed the name over once");
+    assert_eq!(items.len(), 1, "{:?}", items.iter().map(|item| item.err.as_ref().map(|error| error.to_string())).collect::<Vec<_>>());
+    assert!(items[0].err.is_none());
+    assert_eq!((items[0].item.name.as_str(), items[0].item.delete_marker), ("disputed.bin", true), "the entry the administration chose is the one that is streamed");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_name_the_administration_finds_gone_is_not_streamed() {
+    let (pools, engine) = disputing_pools();
+    engine.answer_resolution(vec![Ok(None)]);
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions { latest_only: true, ..Default::default() }).await;
+
+    started.expect("the walk starts");
+    assert_eq!(engine.resolved_groups(), [["disputed.bin"]]);
+    assert!(items.is_empty(), "the name is gone, so the walk streams nothing");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_walk_whose_name_the_administration_cannot_settle_ends_with_its_failure() {
+    let (pools, engine) = disputing_pools();
+    engine.answer_resolution(vec![Err(StorageError::DiskNotFound.into())]);
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions { latest_only: true, ..Default::default() }).await;
+
+    started.expect("the walk starts");
+    assert_eq!(items.len(), 1, "the failure is streamed once");
+    let error = items[0].err.as_ref().expect("the item is the failure of the resolution");
+    assert!(s3lite_errkit::has(error, &StorageError::DiskNotFound), "{error:#}");
 }

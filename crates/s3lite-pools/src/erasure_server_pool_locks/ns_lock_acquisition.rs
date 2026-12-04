@@ -36,12 +36,10 @@ fn remaining(&self) -> Duration {
 // Fail as a single lock does: a canceled request with its own error,
     // anything else as a timeout.
     fn failed(&self) -> Error {
-        if let Some(err) = context_error(self.ctx)
-            && s3lite_ctx::is_canceled(&err)
-        {
-            return err;
+        match context_error(self.ctx) {
+            Some(err) if s3lite_ctx::is_canceled(&err) => err,
+            _ => Error::from(OperationTimedOut {}),
         }
-        Error::from(OperationTimedOut {})
     }
 
 fn granted(&self, attempt: NsLockAttempt) -> (LockContext, Box<dyn FnOnce() + Send>) {

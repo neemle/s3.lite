@@ -5,6 +5,7 @@ use crate::internal::bucket::lifecycle;
 use crate::erasure_server_pool::erasure_server_pools::ErasureServerPools;
 use crate::erasure_server_pool::delete_marker::{delete_quorum_missing, pool_readable};
 use crate::erasure_server_pool::pool_errs::PoolErrs;
+use crate::erasure_server_pool_consistency::absent_object_error;
 
 // PoolsDelete deletes one object under the lock that the caller holds, from the pool or the pools that hold it.
 pub(super) struct PoolsDelete<'a> {
@@ -35,7 +36,7 @@ pub(super) async fn run(mut self) -> Result<ObjectInfo> {
         self.approve_expiry().await?;
 
         if self.options.delete_prefix {
-            self.pools.delete_prefix(self.ctx, bucket, object).await?;
+            self.pools.delete_prefix(self.ctx, bucket, object).await;
             return Ok(ObjectInfo::default());
         }
 
@@ -105,10 +106,11 @@ async fn delete_for_data_movement(mut self) -> Result<ObjectInfo> {
     fn is_reconciled(&self) -> bool {
         let options = &self.options;
         let approved_expiry = options.expiration.expire && options.expiration.checked_all_pools && !options.transition.expire_restored;
-        let reconcile_version = !options.version_id.is_empty() && !options.data_movement &&
+        // A data movement was answered before this is asked (run), so no option of it is judged here.
+        let reconcile_version = !options.version_id.is_empty() &&
             (!options.replication_request || options.is_version_purge()) && (!options.expiration.expire || approved_expiry) && !options.incl_free_versions;
         let reconcile_unaddressed_lock = options.version_id.is_empty() && !options.versioned && !options.delete_marker &&
-            options.refuse_locked_overwrite && !options.data_movement && !options.replication_request && !options.expiration.expire && !options.incl_free_versions;
+            options.refuse_locked_overwrite && !options.replication_request && !options.expiration.expire && !options.incl_free_versions;
         !self.pools.single_pool() && (options.check_precond_fn.is_some() || reconcile_version || reconcile_unaddressed_lock)
     }
 
@@ -180,7 +182,9 @@ async fn look_up_failure(&self, err: Error) -> Error {
         }
         // Lookup can return before the set's purge confirmation. Check here,
         // before any callback can change the request into a metadata update.
-        if options.is_version_purge() && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
+        // The lookup never answers a missing version: it reads the latest one, and a pool that holds no version of the name
+        // answers the missing name.
+        if options.is_version_purge() && is_err_object_not_found(&err) {
             if let Err(absent) = self.pools.check_purge_absent(self.ctx, bucket, object, &options.version_id).await {
                 return absent;
             }
@@ -260,10 +264,8 @@ async fn delete_in_each_pool(&self) -> Result<ObjectInfo> {
             }
         }
 
-        if !self.options.version_id.is_empty() {
-            // TODO(port): Go returns objInfo together with the error
-            return Err(VersionNotFound { bucket: bucket.to_string(), object: object.to_string(), version_id: self.options.version_id.clone(), ..Default::default() }.into());
-        }
-        Err(ObjectNotFound { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into())
+        // TODO(port): Go returns objInfo together with the error
+        // Every pool answered that it holds nothing of the name or of the version.
+        Err(absent_object_error(bucket, object, &self.options.version_id))
     }
 }

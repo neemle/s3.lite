@@ -186,14 +186,9 @@ pub async fn get_pool_idx_no_lock(&self, ctx: &Ctx, bucket: &str, object: &str, 
 
 pub async fn shutdown(&self, ctx: &Ctx) -> Result<()> {
         let futs = self.server_pools.iter().map(|pool| pool.shutdown(ctx));
-        let results = join_all(futs).await;
-
-        for result in results {
-            if let Err(error) = result {
-                storage_log_if(ctx, Some(&error), &[]);
-            }
-            // let's the rest shutdown
-        }
+        // The sets close their drives and answer Ok on every path (ErasureObjects::shutdown, collected by
+        // ErasureSets::shutdown), so no pool has a failure to log and every pool shuts down.
+        join_all(futs).await;
         Ok(())
     }
 

@@ -31,10 +31,13 @@ fn wrapped(&self, call: &str, error: Error) -> Error {
         error.context(message)
     }
 
-fn hash_reader(&self, source: &mut GetObjectReader, limit: i64, size: i64, actual_size: i64) -> Result<Arc<hash::Reader>> {
-        hash::new_reader(self.ctx, Box::new(RebalanceSrcReader::new(source, limit)), hash::Options { size, actual_size, ..Default::default() })
-            .map(Arc::new)
-            .map_err(|error| anyhow!("{}: hash.NewReader() {error}", self.label))
+// The reader of the source that holds the size to the stream. hash::new_reader refuses a digest that is not hex, and an
+    // option that contradicts a source that is already a hash reader; the options here carry no digest (the empty one
+    // decodes) and the source is a RebalanceSrcReader, which keeps the default take_hash_reader that answers none, so
+    // the reader is always made.
+    fn hash_reader(&self, source: &mut GetObjectReader, limit: i64, size: i64, actual_size: i64) -> Arc<hash::Reader> {
+        let made = hash::new_reader(self.ctx, Box::new(RebalanceSrcReader::new(source, limit)), hash::Options { size, actual_size, ..Default::default() });
+        Arc::new(made.expect("a source that is not a hash reader, and no digest to decode, make a hash reader"))
     }
 
 async fn copy_multipart(&self, source: &mut GetObjectReader) -> Result<()> {
@@ -78,7 +81,7 @@ async fn upload_parts(&self, source: &mut GetObjectReader, upload_id: &str) -> R
     }
 
 async fn upload_part(&self, source: &mut GetObjectReader, upload_id: &str, part: &ObjectPartInfo) -> Result<CompletePart> {
-        let hash_reader = self.hash_reader(source, part.size, part.size, part.actual_size)?;
+        let hash_reader = self.hash_reader(source, part.size, part.size, part.actual_size);
         let part_index = part.index.clone();
         let options = ObjectOptions {
             preserve_e_tag: part.e_tag.clone(), // Preserve original ETag to ensure same metadata.
@@ -110,7 +113,7 @@ fn complete_part(&self, uploaded: PartInfo) -> CompletePart {
 
 async fn copy_single(&self, source: &mut GetObjectReader, actual_size: i64) -> Result<()> {
         let info = self.object_info;
-        let hash_reader = self.hash_reader(source, -1, info.size, actual_size)?;
+        let hash_reader = self.hash_reader(source, -1, info.size, actual_size);
         let index = info.parts[0].index.clone();
         let result = self.pools.put_object(self.ctx, ObjectRef::new(self.bucket, &info.name), &mut new_put_obj_reader(hash_reader), ObjectOptions {
             data_movement: true,

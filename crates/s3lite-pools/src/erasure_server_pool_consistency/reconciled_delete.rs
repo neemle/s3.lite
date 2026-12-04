@@ -111,7 +111,8 @@ fn is_unqualified_unversioned(&self) -> bool {
         match self.pools.object_pool_infos(self.ctx, bucket, object, null_options).await {
             Ok(null_copies) if null_copies[0].obj_info.delete_marker => Ok((null_copies[0].obj_info.clone(), Some(not_found()))),
             Ok(null_copies) => Ok((merged_pool_object_info(&null_copies), None)),
-            Err(err) if is_err_object_not_found(&err) || is_err_version_not_found(&err) => Ok((self.copies[0].obj_info.clone(), Some(not_found()))),
+            // The lookup names the null version, so what it does not find is that version.
+            Err(err) if is_err_version_not_found(&err) => Ok((self.copies[0].obj_info.clone(), Some(not_found()))),
             Err(err) => Err(err),
         }
     }

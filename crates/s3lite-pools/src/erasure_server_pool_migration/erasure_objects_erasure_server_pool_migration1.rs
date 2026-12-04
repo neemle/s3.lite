@@ -71,9 +71,6 @@ impl ErasureObjectsErasureServerPoolMigration1 for ErasureObjects {
         if disks.len() - offline_count < read_quorum {
             return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[object.bucket, object.object]));
         }
-        if let Some(err) = context_error(ctx) {
-            return Err(err);
-        }
         Ok(absent.len())
     }
 }

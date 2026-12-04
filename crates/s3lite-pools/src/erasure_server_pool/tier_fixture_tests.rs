@@ -2,6 +2,7 @@
 //! state that a node fills at boot and that the lifecycle transition of a version reads. With them the pools layer
 //! moves the bytes of a version to a tier in memory, so the tiered state a restore works on is reached in a unit test
 //! without a tier, a server or a disk.
+use crate::erasure_server_pool::pool_fixture_tests::{body_of, WRITABLE_BUCKET, WRITABLE_OBJECT};
 use crate::internal::event;
 use crate::prelude::*;
 use crate::*;
@@ -37,6 +38,7 @@ pub(crate) struct MemoryTier {
     removed: Mutex<Vec<(String, String)>>,
     refusing: AtomicBool,
     refusing_removals: AtomicBool,
+    version_losing: AtomicBool,
 }
 
 impl MemoryTier {
@@ -53,6 +55,11 @@ impl MemoryTier {
     /// Tells the tier to refuse to give a copy up, as a tier whose backend is unreachable does.
     pub(crate) fn refuse_removals(&self) {
         self.refusing_removals.store(true, Ordering::SeqCst);
+    }
+
+    /// Tells the tier to answer a removal that the remote version is gone, as a tier whose bucket lost its versions does.
+    pub(crate) fn lose_versions(&self) {
+        self.version_losing.store(true, Ordering::SeqCst);
     }
 
     /// Tells the tier to refuse a read, so a test can tell which copy of a restored version served it.
@@ -101,6 +108,9 @@ impl WarmBackend for MemoryTier {
     async fn remove_entries(&self, key: &str, version: RemoteVersionID) -> Result<()> {
         if self.refusing_removals.load(Ordering::SeqCst) {
             return Err(anyhow!("the tier refuses to give a copy up in this test"));
+        }
+        if self.version_losing.load(Ordering::SeqCst) {
+            return Err(StorageError::FileVersionNotFound.into());
         }
         let mut stored = self.objects.lock().unwrap();
         let Some(position) = stored.iter().position(|object| object.key == key) else {
@@ -248,4 +258,39 @@ pub(crate) fn install_tier_services(pools: &ErasureServerPools) -> Arc<MemoryTie
     pools.deps.tiers.tier_config_mgr.svc_set(Some(services.clone()));
     pools.deps.notify.event_notifier.svc_set(Some(services));
     tier
+}
+
+/// A tiered version of a node of two pools that the decommission of the first one moved to the second: both pools hold the
+/// version afterwards, and both name the one object the tier holds. `body` is the content of the version.
+pub(crate) async fn tiered_version_held_by_both_pools(pools: &ErasureServerPools, body: &[u8]) -> ObjectInfo {
+    let options = ObjectOptions { versioned: true, m_time: Timestamp::from_secs_nanos(1_700_000_000, 0), ..Default::default() };
+    let mut body = body_of(body);
+    let written = pools.server_pools[0].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options).await.unwrap();
+    tier_a_version(&pools, WRITABLE_BUCKET, WRITABLE_OBJECT, &written).await;
+    let tiered = pools.server_pools[0].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await.unwrap();
+    let file_info = FileInfo {
+        volume: WRITABLE_BUCKET.into(),
+        name: WRITABLE_OBJECT.into(),
+        version_id: written.version_id.clone(),
+        mod_time: written.mod_time,
+        size: written.size,
+        transition_status: tiered.transitioned_object.status.clone(),
+        transition_tier: tiered.transitioned_object.tier.clone(),
+        transitioned_obj_name: tiered.transitioned_object.name.clone(),
+        transition_version_id: tiered.transitioned_object.version_id.clone(),
+        ..Default::default()
+    };
+    let mut meta = pools.pool_meta.read().clone();
+    meta.dont_save = true;
+    while meta.pools.len() < 2 {
+        meta.pools.push(PoolStatus::default());
+    }
+    meta.pools[0].decommission = Some(PoolDecommissionInfo { start_size: 400, ..Default::default() });
+    *pools.pool_meta.write() = meta;
+
+    let moved = pools
+        .decom_tiered_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), file_info, ObjectOptions { data_movement: true, src_pool_idx: 0, versioned: true, version_id: written.version_id.clone(), m_time: written.mod_time, ..Default::default() })
+        .await;
+    moved.expect("the version moves to the pool that stays");
+    written
 }

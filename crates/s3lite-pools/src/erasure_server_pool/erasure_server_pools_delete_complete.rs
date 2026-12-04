@@ -123,14 +123,14 @@ impl ErasureServerPools {
         // defer unlock()
 
         let deleted = self.s3_peer.delete_bucket(&ctx, bucket, options.clone()).await;
-        if deleted.is_ok() || deleted.as_ref().err().is_some_and(is_err_bucket_not_found) {
+        // The peers answer a bucket that is not there as a bucket that is deleted (s3_peer_sys.rs), so an error here is
+        // never BucketNotFound, which is the object layer's name for the volume that is not there.
+        if deleted.is_ok() {
             // If site replication is configured, hold on to deleted bucket state until sites sync
             if options.sr_delete_op == MARK_DELETE {
                 let _ = self.s3_peer.make_bucket(&Ctx::background(), &path_join(&[self.sys().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]), MakeBucketOptions::default()).await;
             }
-        }
 
-        if deleted.is_ok() {
             // Finish cleanup after a committed delete even if the client disconnects.
             // Both the bucket-name and metadata locks remain held until return.
             // TODO(port): context.WithoutCancel(ctx) keeps values but drops cancellation

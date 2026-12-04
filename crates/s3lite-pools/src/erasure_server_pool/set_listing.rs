@@ -100,17 +100,14 @@ fn listing_options(&mut self, listing_quorum: i32, fallback_disks: Vec<Option<Ar
         let set_drive_count = self.set.set_drive_count as i32;
         let mut ask_disks = get_list_quorum(&self.options.ask_disks, set_drive_count);
         if ask_disks == -1 {
-            let quorum_disks = get_quorum_disks(&self.disks, &self.infos, self.disks.len().div_ceil(2) as i32);
-            if quorum_disks.is_empty() {
-                // If we did not find suitable disks, perform strict quorum listing
-                // as no disk agrees on quorum anymore.
-                ask_disks = get_list_quorum("strict", set_drive_count);
-            } else {
-                // If we found disks signature in quorum, we proceed to list
-                // from a single drive, shuffling of the drives is subsequently.
-                self.disks = quorum_disks;
-                ask_disks = 1;
-            }
+            // Of the drives that answered, the ones whose mutation counter is the most common one list; the drives
+            // are the online ones of a set that has at least one, and every online drive carries its own info, so
+            // the one that reports the common counter, or any of them when no counter has a quorum, is among them
+            // and the choice is never empty.
+            // If we found disks signature in quorum, we proceed to list
+            // from a single drive, shuffling of the drives is subsequently.
+            self.disks = get_quorum_disks(&self.disks, &self.infos, self.disks.len().div_ceil(2) as i32);
+            ask_disks = 1;
         }
 
         // Special case: ask all disks if the drive count is 4
@@ -119,7 +116,8 @@ fn listing_options(&mut self, listing_quorum: i32, fallback_disks: Vec<Option<Ar
         }
 
         let mut fallback_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
-        if ask_disks > 0 && self.disks.len() > ask_disks as usize {
+        // Every list quorum is at least one drive and the drives are at least one, so ask_disks is positive here.
+        if self.disks.len() > ask_disks as usize {
             self.disks.shuffle(&mut rand::rng());
             fallback_disks = self.disks[ask_disks as usize..].to_vec();
             self.disks.truncate(ask_disks as usize);

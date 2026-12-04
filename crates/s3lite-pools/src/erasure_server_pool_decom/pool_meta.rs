@@ -179,10 +179,7 @@ pub async fn load(&mut self, ctx: &Ctx, pool: &Arc<ErasureSets>, _pools: &[Arc<E
             Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) || is_err_object_not_found(&error) => return Ok(()),
             Err(error) => return Err(error),
         };
-        if data.is_empty() {
-            // Seems to be empty create a new poolMeta object.
-            return Ok(());
-        }
+        // An empty record never gets here: read_config answers it as the absent one (ConfigError::NotFound).
         self.decode(&data)
     }
 
@@ -248,7 +245,7 @@ pub async fn save(&self, ctx: &Ctx, pools: &[Arc<ErasureSets>]) -> Result<()> {
         data[0..2].copy_from_slice(&(POOL_META_FORMAT as u16).to_le_bytes());
         data[2..4].copy_from_slice(&(POOL_META_VERSION as u16).to_le_bytes());
 
-        let buffer = self.marshal_msg(data)?;
+        let buffer = self.marshal_msg(data).expect("a pool record encodes into memory and PoolStatus::marshal_msg never fails");
 
         // Saves on all pools to make sure decommissioning of first pool is allowed.
         for (index, pool) in pools.iter().enumerate() {

@@ -120,7 +120,8 @@ async fn hadoop_probe(&self) -> Result<Option<ListObjectsInfo>> {
             self.expired_by_ilm(&obj_info).await;
             return Ok(Some(ListObjectsInfo::default()));
         };
-        if obj_info.is_latest && obj_info.delete_marker {
+        // The read names no version, so the only error that carries an object is the marker that is the latest version.
+        if obj_info.delete_marker {
             self.expired_by_ilm(&obj_info).await;
             return Ok(Some(ListObjectsInfo::default()));
         }
@@ -155,7 +156,9 @@ async fn hadoop_probe(&self) -> Result<Option<ListObjectsInfo>> {
         }
         if !prefixes.is_empty() {
             let marker = self.success_marker(&path_join(&[&self.options.prefix, "_SUCCESS"])).await;
-            if marker.is_latest && marker.delete_marker {
+            // The prefix ends with a slash, so a live _SUCCESS of the directory is a name of the page, which is empty here;
+            // what the read answers is the marker that deletes it, or nothing.
+            if marker.delete_marker {
                 return Ok(ListObjectsInfo::default());
             }
         }

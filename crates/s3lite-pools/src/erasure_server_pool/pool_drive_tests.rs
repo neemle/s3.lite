@@ -18,7 +18,7 @@ use s3lite_types::{
     domain::types::typed_errors::RequestError,
     reloc::{
         erasure::{BitrotVerifier, WalkDirOptions},
-        usage_cache::DataUsageCache,
+        usage_cache::{DataUsageCache, DataUsageEntry},
         xl_consts::{NULL_VERSION_ID, ReadOptions},
     },
 };
@@ -28,8 +28,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// The capacity a test drive reports: large enough that a write whose size the object layer does
 /// not know yet still fits, which is how a real disk answers.
-const DISK_TOTAL: u64 = 1 << 40;
-const DISK_USED: u64 = 1 << 30;
+pub(crate) const DISK_TOTAL: u64 = 1 << 40;
+pub(crate) const DISK_USED: u64 = 1 << 30;
 
 pub(crate) struct TestDrive {
     pub(crate) endpoint: Endpoint,
@@ -44,13 +44,46 @@ pub(crate) struct TestDrive {
     volumes: Mutex<Vec<VolInfo>>,
     pub(crate) volume_creation_failure: Option<StorageError>,
     pub(crate) volume_listing_failure: Option<StorageError>,
+    /// How long this drive takes to list its volumes, as a drive that hangs.
+    pub(crate) volume_listing_delay: Option<std::time::Duration>,
+    /// The name whose reads this drive answers only after the delay: a drive too slow for the reader that asked.
+    pub(crate) read_delay: Option<(String, std::time::Duration)>,
+    /// Whether a read or a walk of a volume the drive does not hold is refused; the other drives of the fixture serve
+    /// every volume a test writes into without making it first.
+    pub(crate) strict_volumes: bool,
     pub(crate) file_write_failure: Option<StorageError>,
     pub(crate) object_write_failure: Option<(String, StorageError)>,
+    /// The error this drive answers every metadata write with from now on, set after a test wrote what it needs: a
+    /// drive that goes bad once the object is there. `refused_metadata_writes` counts the writes it refused.
+    metadata_write_refusal: Mutex<Option<StorageError>>,
+    pub(crate) refused_metadata_writes: Mutex<usize>,
     pub(crate) part_write_failure: Option<StorageError>,
+    /// The error this drive answers a namespace scan of a bucket with, so that a test can have the scan of every bucket fail.
+    pub(crate) scan_failure: Option<StorageError>,
+    /// The error this drive answers the unbounded listing of a directory with (the listing of the uploads of one name),
+    /// while it answers everything else, the bounded scans of the uploads included.
+    pub(crate) dir_listing_failure: Option<StorageError>,
     pub(crate) cancel_after_rename: Option<(String, Ctx)>,
     pub(crate) version_read_failure: Option<(String, StorageError)>,
+    /// The error this drive answers the read of one name with when the read names a version: the latest version of the
+    /// name is still read, as by a drive that fails only for a version it is asked for.
+    pub(crate) named_version_read_failure: Option<(String, StorageError)>,
+    /// The error a test wants the version reads of one name answered with once this drive has refused to delete that
+    /// name: the drive that went bad while an operation on the name was already running.
+    pub(crate) version_reads_refused_after_a_refused_delete: Mutex<HashMap<String, StorageError>>,
+    /// The version read this drive refuses because it already refused to delete that name.
+    version_read_refused_after_a_delete: Mutex<Option<(String, StorageError)>>,
+    /// The delete of one name this drive answers with an error although it removed the version: the removal reached
+    /// the disk and only the answer was lost, which is how a version can be gone although its delete reported a
+    /// failure. Each entry is answered once, on the next delete of that name.
+    pub(crate) lost_delete_answers: Mutex<VecDeque<(String, StorageError)>>,
     pub(crate) initial_version_read: Mutex<Option<FileInfo>>,
     pub(crate) raw_read_failure: Option<(String, StorageError)>,
+    /// The refusals of a raw read that a test wants only the first times it happens: each entry is answered once,
+    /// on the next read of that path, and the read after it is answered normally.
+    pub(crate) raw_read_refusals: Mutex<VecDeque<(String, StorageError)>>,
+    /// The path of every raw read this drive was asked for, in order, so that a test can see how often a read was tried.
+    pub(crate) raw_reads: Mutex<Vec<String>>,
     pub(crate) raw_read_delay: Option<(String, std::time::Duration)>,
     pub(crate) initial_raw_versions: Mutex<Option<(String, Vec<FileInfo>)>>,
     pub(crate) corrupt_object_metadata: Vec<(String, String)>,
@@ -58,16 +91,48 @@ pub(crate) struct TestDrive {
     files: Mutex<HashMap<(String, String), Vec<u8>>>,
     pub(crate) delete_failures: Mutex<VecDeque<StorageError>>,
     pub(crate) walk_failures: Mutex<VecDeque<StorageError>>,
-    pub(crate) listing_wait: Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>,
+    /// The gate a test holds on the listing of a directory: every drive of the set says that it reached the
+    /// listing and waits until the test opens the gate. A watch and not a Notify: the drives of a set are walked
+    /// at the same time, and a Notify releases one of them and leaves the rest of the set waiting forever.
+    pub(crate) listing_wait: Option<(std::sync::Arc<tokio::sync::watch::Sender<bool>>, std::sync::Arc<tokio::sync::watch::Sender<bool>>)>,
     pub(crate) initial_walk_entries: Mutex<Option<Vec<crate::MetaCacheEntry>>>,
     pub(crate) deleted_versions: Mutex<Vec<String>>,
     pub(crate) abandoned_cleanups: Mutex<Vec<(String, String)>>,
 }
 
 impl TestDrive {
+    /// Answers the version reads of one name with `error` once this drive has refused to delete that name, as a drive
+    /// that went bad while an operation on the name was already running.
+    pub(crate) fn refuse_version_reads_after_a_refused_delete(&self, name: &str, error: StorageError) {
+        self.version_reads_refused_after_a_refused_delete.lock().insert(name.to_string(), error);
+    }
+
+    /// Answers the delete of one name with `error` although the drive removes the version: the removal reached the
+    /// disk and only the answer was lost.
+    pub(crate) fn lose_delete_answer(&self, name: &str, error: StorageError) {
+        self.lost_delete_answers.lock().push_back((name.to_string(), error));
+    }
+
+    /// Refuses every metadata write from now on with `error`.
+    pub(crate) fn refuse_metadata_writes(&self, error: StorageError) {
+        *self.metadata_write_refusal.lock() = Some(error);
+    }
+
     /// Stops answering as a drive the node can no longer reach, after it already holds what a test wrote.
     pub(crate) fn go_offline(&self) {
         self.lost_by_the_node.store(true, Ordering::SeqCst);
+    }
+
+    /// The pause of a listing: say that this drive reached it, and wait until the test opens the gate.
+    async fn hold_listing(&self) {
+        let Some((arrived, open)) = &self.listing_wait else { return };
+        let _ = arrived.send(true);
+        let mut gate = open.subscribe();
+        while !*gate.borrow_and_update() {
+            if gate.changed().await.is_err() {
+                break;
+            }
+        }
     }
 
     pub(crate) fn new(path: &str) -> Self {
@@ -83,13 +148,26 @@ impl TestDrive {
             volumes: Mutex::new(Vec::new()),
             volume_creation_failure: None,
             volume_listing_failure: None,
+            volume_listing_delay: None,
+            read_delay: None,
+            strict_volumes: false,
             file_write_failure: None,
             object_write_failure: None,
+            metadata_write_refusal: Mutex::new(None),
+            refused_metadata_writes: Mutex::new(0),
             part_write_failure: None,
+            scan_failure: None,
+            dir_listing_failure: None,
             cancel_after_rename: None,
             version_read_failure: None,
+            named_version_read_failure: None,
+            version_reads_refused_after_a_refused_delete: Mutex::new(HashMap::new()),
+            version_read_refused_after_a_delete: Mutex::new(None),
+            lost_delete_answers: Mutex::new(VecDeque::new()),
             initial_version_read: Mutex::new(None),
             raw_read_failure: None,
+            raw_read_refusals: Mutex::new(VecDeque::new()),
+            raw_reads: Mutex::new(Vec::new()),
             raw_read_delay: None,
             initial_raw_versions: Mutex::new(None),
             corrupt_object_metadata: Vec::new(),
@@ -108,6 +186,24 @@ impl TestDrive {
     pub(crate) fn holds_object(&self, bucket: &str, object: &str) -> bool {
         let key = (bucket.to_string(), object.to_string());
         self.versions.lock().get(&key).map_or(false, |versions| !versions.is_empty())
+    }
+
+    /// Makes this drive hold exactly these bytes as the xl.meta of the object, as a drive whose file was written by
+    /// something else or rotted on the disk does.
+    pub(crate) fn hold_xl_meta(&self, bucket: &str, object: &str, bytes: Vec<u8>) {
+        self.files.lock().insert((bucket.to_string(), format!("{object}/xl.meta")), bytes);
+    }
+
+    /// Rewrites the versions this drive holds of the object, as a metadata write only this drive saw does.
+    pub(crate) fn alter_versions(&self, bucket: &str, object: &str, change: impl Fn(&mut FileInfo)) {
+        if let Some(versions) = self.versions.lock().get_mut(&(bucket.to_string(), object.to_string())) {
+            versions.iter_mut().for_each(change);
+        }
+    }
+
+    /// A plain file of the directory of an object, such as the xl.json a drive of an older release left behind.
+    pub(crate) fn hold_plain_file(&self, bucket: &str, object: &str, file: &str, bytes: Vec<u8>) {
+        self.files.lock().insert((bucket.to_string(), format!("{object}/{file}")), bytes);
     }
 
     pub(crate) fn seed_volumes(&self, volumes: &[VolInfo]) {
@@ -161,13 +257,37 @@ impl TestDrive {
         Ok(())
     }
 
+    async fn delay_read(&self, path: &str) {
+        if let Some((name, delay)) = &self.read_delay
+            && name == path
+        {
+            tokio::time::sleep(*delay).await;
+        }
+    }
+
     // Removes one version of one name, or adds the delete marker the request carries. A name is held
     // either as the xl.meta bytes a multipart completion left behind, where the real metadata answers,
     // or as the records of the versions written to it.
     fn remove_version(&self, volume: &str, path: &str, file_info: FileInfo, force_del_marker: bool) -> Result<()> {
+        let lost_answer = {
+            let mut lost = self.lost_delete_answers.lock();
+            if lost.front().is_some_and(|(name, _)| name == path) { lost.pop_front().map(|(_, error)| error) } else { None }
+        };
         if let Some(failure) = self.delete_failures.lock().pop_front() {
+            if let Some(error) = self.version_reads_refused_after_a_refused_delete.lock().remove(path) {
+                *self.version_read_refused_after_a_delete.lock() = Some((path.to_string(), error));
+            }
             return Err(failure.into());
         }
+        match (self.apply_removal(volume, path, file_info, force_del_marker), lost_answer) {
+            (Err(error), _) => Err(error),
+            (Ok(()), Some(failure)) => Err(failure.into()),
+            (Ok(()), None) => Ok(()),
+        }
+    }
+
+    // The removal itself, without the failures a test queues for the delete.
+    fn apply_removal(&self, volume: &str, path: &str, file_info: FileInfo, force_del_marker: bool) -> Result<()> {
         if force_del_marker {
             self.allow_object_write(path)?;
         }
@@ -239,6 +359,15 @@ impl TestDrive {
     pub(crate) fn entry_for(&self, bucket: &str, object: &str) -> Option<crate::MetaCacheEntry> {
         let versions = self.versions.lock().get(&(bucket.to_string(), object.to_string()))?.clone();
         Some(crate::MetaCacheEntry { name: object.to_string(), metadata: Self::xl_metadata(&versions).ok()?, ..Default::default() })
+    }
+
+    /// Answers a read or a walk of a volume the drive does not hold with the volume that is missing, as a real drive
+    /// does, when the drive is strict about its volumes.
+    fn require_volume(&self, volume: &str) -> Result<()> {
+        if !self.strict_volumes || self.volumes.lock().iter().any(|known| known.name == volume) {
+            return Ok(());
+        }
+        Err(StorageError::VolumeNotFound.into())
     }
 
     fn scan_entries(&self, options: &WalkDirOptions) -> Result<Vec<crate::MetaCacheEntry>> {
@@ -379,8 +508,41 @@ impl StorageAPI for TestDrive {
         })
     }
 
-    async fn ns_scanner(&self, _ctx: &Ctx, _cache: DataUsageCache, _options: NSScannerOpts) -> Result<DataUsageCache> {
-        panic!("unexpected operation on a test disk: ns_scanner")
+    /// The data scan of the bucket the cache names: the totals of the versions this drive holds for it. A real drive
+    /// walks the directory of the bucket on its own disk and sizes every object it finds there
+    /// (crates/s3lite-scanner/src/xl_storage.rs:224); the names of that directory are exactly the versions this drive
+    /// was given, so the in-memory drive counts them and reports the bucket itself as the root of the cache, which is
+    /// what the walk of a bucket whose names sit at its root answers: no partial update goes out on the updates
+    /// channel of the scan, and the scan closes it by returning, as the real drive does before it answers.
+    async fn ns_scanner(&self, ctx: &Ctx, mut cache: DataUsageCache, _options: NSScannerOpts) -> Result<DataUsageCache> {
+        if let Some(error) = self.scan_failure {
+            return Err(error.into());
+        }
+        if let Some(error) = ctx.err() {
+            return Err(error.into());
+        }
+        let bucket = cache.info.name.clone();
+        let mut entry = DataUsageEntry::default();
+        let mut names: BTreeSet<&str> = BTreeSet::new();
+        let held = self.versions.lock();
+        for ((name, object), versions) in held.iter() {
+            if name != &bucket {
+                continue;
+            }
+            names.insert(object);
+            for version in versions {
+                if version.deleted {
+                    entry.delete_markers += 1;
+                } else {
+                    entry.versions += 1;
+                    entry.size += version.size;
+                }
+            }
+        }
+        entry.objects = names.len() as u64;
+        cache.replace(&bucket, "", entry);
+        cache.info.last_update = Timestamp::now();
+        Ok(cache)
     }
 
     async fn make_vol(&self, _: &Ctx, volume: String) -> Result<()> {
@@ -410,6 +572,9 @@ impl StorageAPI for TestDrive {
     }
 
     async fn list_vols(&self, _ctx: &Ctx) -> Result<Vec<VolInfo>> {
+        if let Some(delay) = self.volume_listing_delay {
+            tokio::time::sleep(delay).await;
+        }
         if let Some(error) = self.volume_listing_failure {
             return Err(error.into());
         }
@@ -442,10 +607,7 @@ impl StorageAPI for TestDrive {
         options: WalkDirOptions,
         output: &mut (dyn AsyncWrite + Unpin + Send),
     ) -> Result<()> {
-        if let Some((started, resume)) = &self.listing_wait {
-            started.notify_one();
-            resume.notified().await;
-        }
+        self.hold_listing().await;
         if let Some(error) = ctx.err() {
             return Err(error.into());
         }
@@ -455,6 +617,7 @@ impl StorageAPI for TestDrive {
         if let Some(error) = self.failure {
             return Err(error.into());
         }
+        self.require_volume(&options.bucket)?;
         let initial_entries = self.initial_walk_entries.lock().take();
         let entries = match initial_entries {
             Some(entries) => entries,
@@ -520,12 +683,20 @@ impl StorageAPI for TestDrive {
         if let Some(failure) = self.file_write_failure {
             return Err(failure.into());
         }
+        if let Some(failure) = *self.metadata_write_refusal.lock() {
+            *self.refused_metadata_writes.lock() += 1;
+            return Err(failure.into());
+        }
         self.allow_object_write(&path.path)?;
         self.store_version(path, file_info);
         Ok(())
     }
 
     async fn update_metadata(&self, _: &Ctx, path: StoragePath, mut file_info: FileInfo, _: UpdateMetadataOpts) -> Result<()> {
+        if let Some(failure) = *self.metadata_write_refusal.lock() {
+            *self.refused_metadata_writes.lock() += 1;
+            return Err(failure.into());
+        }
         // The real drive rewrites only the version of xl.meta that the request names, and refuses a
         // request that carries no metadata at all.
         if file_info.metadata.is_empty() {
@@ -568,10 +739,25 @@ impl StorageAPI for TestDrive {
             version_id,
             ..
         } = loc;
+        self.delay_read(&path).await;
         if let Some((name, error)) = &self.version_read_failure
             && name == &path
         {
             return Err((*error).into());
+        }
+        if let Some((name, error)) = &self.named_version_read_failure
+            && name == &path
+            && !version_id.is_empty()
+        {
+            return Err((*error).into());
+        }
+        {
+            let late = self.version_read_refused_after_a_delete.lock();
+            if let Some((name, error)) = late.as_ref()
+                && name == &path
+            {
+                return Err((*error).into());
+            }
         }
         {
             let mut initial = self.initial_version_read.lock();
@@ -581,6 +767,7 @@ impl StorageAPI for TestDrive {
                 return Ok(initial.take().unwrap());
             }
         }
+        self.require_volume(&volume)?;
         let raw_path = (volume.clone(), format!("{path}/xl.meta"));
         let serialized = self.files.lock().get(&raw_path).cloned();
         let records = self.versions.lock();
@@ -612,6 +799,20 @@ impl StorageAPI for TestDrive {
     }
 
     async fn read_xl(&self, _: &Ctx, volume: String, path: String, _: bool) -> Result<RawFileInfo> {
+        self.delay_read(&path).await;
+        self.require_volume(&volume)?;
+        self.raw_reads.lock().push(path.clone());
+        let refusal = {
+            let mut queued = self.raw_read_refusals.lock();
+            if queued.front().is_some_and(|(name, _)| name == &path) {
+                queued.pop_front()
+            } else {
+                None
+            }
+        };
+        if let Some((_, error)) = refusal {
+            return Err(error.into());
+        }
         if let Some((name, delay)) = &self.raw_read_delay
             && name == &path
         {
@@ -714,11 +915,11 @@ impl StorageAPI for TestDrive {
     }
 
     async fn list_dir(&self, _: &Ctx, _: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
-        if let Some((started, resume)) = &self.listing_wait {
-            started.notify_one();
-            resume.notified().await;
-        }
+        self.hold_listing().await;
         if let Some(error) = self.failure {
+            return Err(error.into());
+        }
+        if count < 0 && let Some(error) = self.dir_listing_failure {
             return Err(error.into());
         }
         let records = self.versions.lock();

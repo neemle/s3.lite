@@ -64,7 +64,7 @@ fn count_drive(&mut self, ctx: &Ctx, versions: &[XlMetaV2ShallowVersion], meta_v
     }
 
 fn most_held(&self, id: &[u8; 16]) -> Option<(&RevisionKey, &Revision)> {
-        self.revisions.get(id)?.iter().filter(|(key, _)| !key.header.free_version()).max_by_key(|(_, revision)| revision.count)
+        self.revisions.get(id).into_iter().flatten().filter(|(key, _)| !key.header.free_version()).max_by_key(|(_, revision)| revision.count)
     }
 
 // The strict merge orders the history. It has to hold exactly the

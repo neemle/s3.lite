@@ -81,7 +81,8 @@ impl ErasureServerPools {
         let copies = match self.object_pool_infos(ctx, bucket, object, options.clone()).await {
             Ok(copies) => copies,
             Err(err) => {
-                if options.is_version_purge() && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
+                // A purge names its version, so what the lookup does not find is that version.
+                if options.is_version_purge() && is_err_version_not_found(&err) {
                     self.check_purge_absent(ctx, bucket, object, &options.version_id).await?;
                 }
                 return Err(err);

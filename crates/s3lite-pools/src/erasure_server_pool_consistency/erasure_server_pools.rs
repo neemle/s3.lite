@@ -26,7 +26,9 @@ impl ErasureServerPools {
             };
             match err {
                 None => copies.push(PoolObjInfo { index, obj_info: object_info, ..Default::default() }),
-                Some(err) if object_info.delete_marker && (is_err_object_not_found(&err) || is_err_method_not_allowed(&err)) => {
+                // The errors that carry an object are the ones a delete marker is read with: not found for the latest
+                // version and method not allowed for an addressed one.
+                Some(_) if object_info.delete_marker => {
                     copies.push(PoolObjInfo { index, obj_info: object_info, ..Default::default() });
                 }
                 Some(err) if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) => return Err(err),
@@ -72,7 +74,9 @@ impl ErasureServerPools {
                 }
                 Ok(())
             }
-            Some(err) if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) => Err(err),
+            // The lookup names no version, so what it does not find is the name, and a pool that lacks a version of it is
+            // not an error at all (object_pool_infos leaves such a pool out).
+            Some(err) if !is_err_object_not_found(&err) => Err(err),
             Some(err) if options.has_if_match => Err(err),
             Some(_) => Ok(()),
         }

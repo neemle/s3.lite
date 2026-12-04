@@ -15,6 +15,12 @@ pub(crate) struct TestEngine {
     decommission_answers: parking_lot::Mutex<VecDeque<Result<()>>>,
     decommission_calls: parking_lot::Mutex<Vec<i32>>,
     restart_calls: parking_lot::Mutex<Vec<usize>>,
+    // What the groups of a listing that the sets could not settle are answered with, in order, and the names of the
+    // entries of each group the merge handed over.
+    resolution_answers: parking_lot::Mutex<VecDeque<Result<Option<MetaCacheEntry>>>>,
+    resolved_groups: parking_lot::Mutex<Vec<Vec<String>>>,
+    // The request that ends as soon as the next listing has answered, as a client does that hangs up while it waits.
+    cancel_after_listing: parking_lot::Mutex<Option<Ctx>>,
 }
 
 impl TestEngine {
@@ -25,6 +31,9 @@ impl TestEngine {
             decommission_answers: Default::default(),
             decommission_calls: Default::default(),
             restart_calls: Default::default(),
+            resolution_answers: Default::default(),
+            resolved_groups: Default::default(),
+            cancel_after_listing: Default::default(),
         });
         pools.install_engine(engine.clone());
         engine
@@ -34,6 +43,22 @@ impl TestEngine {
     /// administration says again that no pool of a test is being decommissioned.
     pub(crate) fn answer_decommission(&self, answers: Vec<Result<()>>) {
         *self.decommission_answers.lock() = answers.into();
+    }
+
+    /// Answers the next groups of a listing that its sets could not settle, in order; when the answers run out the
+    /// administration says that a test listing holds nothing to resolve.
+    pub(crate) fn answer_resolution(&self, answers: Vec<Result<Option<MetaCacheEntry>>>) {
+        *self.resolution_answers.lock() = answers.into();
+    }
+
+    /// Ends `request` as soon as the next listing has answered, before the pool layer builds its page.
+    pub(crate) fn cancel_after_the_listing(&self, request: Ctx) {
+        *self.cancel_after_listing.lock() = Some(request);
+    }
+
+    /// The names of the entries of every group the merge of a listing handed over for resolution, in order.
+    pub(crate) fn resolved_groups(&self) -> Vec<Vec<String>> {
+        self.resolved_groups.lock().clone()
     }
 
     /// The pools the pool layer asked to decommission, in the order it asked.
@@ -85,13 +110,18 @@ impl PoolListing for TestEngine {
         if context_canceled(ctx) {
             return (entries, ctx.err().map(Into::into));
         }
-        self.list_in_place(&pools, ctx, options).await
+        let listed = self.list_in_place(&pools, ctx, options).await;
+        if let Some(request) = self.cancel_after_listing.lock().take() {
+            request.cancel();
+        }
+        listed
     }
 
-    async fn resolve_listing_group(&self, _ctx: &Ctx, _bucket: &str, _group: Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>> {
-        // The merger asks only for a group holding a pending listing entry; the drives of a test answer with
-        // finished metadata, so a listing here never reaches this.
-        Err(anyhow!("a test listing holds no pending entry to resolve"))
+    async fn resolve_listing_group(&self, _ctx: &Ctx, _bucket: &str, group: Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>> {
+        // The merger asks only for a group holding a pending listing entry, which the sets leave when their drives
+        // disagree about a name; the drives of a test answer with finished metadata unless a test makes them disagree.
+        self.resolved_groups.lock().push(group.iter().map(|entry| entry.name.clone()).collect());
+        self.resolution_answers.lock().pop_front().unwrap_or_else(|| Err(anyhow!("a test listing holds no pending entry to resolve")))
     }
 }
 

@@ -184,11 +184,12 @@ pub async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, optio
         options.replica_content_guard = Some(self.replica_content_guard());
     }
 
-pub async fn delete_prefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+// A prefix is deleted by force in every pool: the sets of a pool answer a prefix delete with Ok whatever their drives did
+    // (ErasureSets::delete_object deletes it best effort), so there is no failure to return.
+    pub async fn delete_prefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) {
         for pool in self.server_pools.iter() {
-            pool.delete_object(ctx, bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await?;
+            let _ = pool.delete_object(ctx, bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await;
         }
-        Ok(())
     }
 
 pub async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {

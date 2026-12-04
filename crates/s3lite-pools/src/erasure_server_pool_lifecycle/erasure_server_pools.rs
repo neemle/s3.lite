@@ -8,7 +8,7 @@ use crate::erasure_server_pool_lifecycle::migration_history::MigrationHistory;
 
 #[cfg(test)]
 #[path = "pools_lifecycle_tests.rs"]
-mod pools_lifecycle_tests;
+pub(super) mod pools_lifecycle_tests;
 
 impl ErasureServerPools {
 // lifecycleEventsAllPools returns the versions of object in all pools,

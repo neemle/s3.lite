@@ -6,6 +6,10 @@
 mod lifecycle_tests;
 #[cfg(test)]
 mod version_lock_tests;
+#[cfg(test)]
+mod history_tests;
+#[cfg(test)]
+mod foreign_object_layer_tests;
 
 mod version_lock;
 mod drive_metas;
@@ -17,6 +21,8 @@ mod erasure_server_pools;
 mod lifecycle_all_pools;
 mod migration_history;
 
+#[cfg(test)]
+pub(crate) use erasure_server_pools::pools_lifecycle_tests::UnreadableDocument;
 pub use version_lock::{
     authoritative_history, lock_revisions_ordered, newest_lock_state, recheck_read_expiry,
     replication_states_agree, set_lifecycle_lock_state, shallow_version_i_ds,

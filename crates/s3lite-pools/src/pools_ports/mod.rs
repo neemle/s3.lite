@@ -14,3 +14,10 @@ s3lite_service_core::impl_hub_any!(ErasureServerPools);
 pub fn pool_administration(object_layer: &dyn ObjectLayer) -> Option<&dyn PoolAdministrationHandle> {
     object_layer.as_any().downcast_ref::<ErasureServerPools>().map(|pools| pools as &dyn PoolAdministrationHandle)
 }
+
+#[cfg(test)]
+mod pools_impl_tests;
+#[cfg(test)]
+mod pools_maintenance_impl_tests;
+#[cfg(test)]
+mod batch_rotate_impl_tests;
