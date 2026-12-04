@@ -3218,3 +3218,73 @@ async fn a_legacy_rename_that_cannot_make_the_legacy_data_directory_of_the_desti
     assert!(is(&error, StorageError::FileAccessDenied), "no legacy data directory can be made below a file: {error:#}");
     assert!(std::path::Path::new(&dir.child("photos/obj")).is_file(), "the roll-back takes away only what the transaction made");
 }
+
+// ---------------------------------------------------------------------------------------------
+// A destination the drive cannot empty and a trash the drive cannot reach: what a rename and a
+// delete answer when the file system refuses the move they were about to make.
+// ---------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_rename_of_a_directory_object_onto_a_directory_that_holds_entries_is_refused_before_anything_moves() {
+    let (drive, dir) = open_drive("rename-dir-held", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    // Both names end with a slash, so this is the rename of directory objects: the drive prepares the
+    // destination first, and a destination that holds entries cannot be emptied entry by entry.
+    std::fs::create_dir_all(dir.child("photos/tree")).unwrap();
+    std::fs::write(dir.child("photos/tree/part.1"), b"moved").unwrap();
+    std::fs::create_dir_all(dir.child("photos/held")).unwrap();
+    std::fs::write(dir.child("photos/held/part.2"), b"already here").unwrap();
+
+    let movement = rename_within("photos", "tree/", "held/");
+    let error = err_of(drive.rename_file(&ctx, &movement).await);
+    assert!(is(&error, StorageError::FileAccessDenied), "a destination that holds entries is not a free destination: {error:#}");
+    assert!(holds(&dir, "photos/tree/part.1"), "the source keeps what it holds, nothing of this rename was attempted");
+    assert!(holds(&dir, "photos/held/part.2"), "the destination keeps what it holds, the drive removed nothing of it");
+}
+
+#[tokio::test]
+async fn a_version_delete_that_cannot_move_the_data_directory_of_the_version_to_the_trash_keeps_the_answer_of_the_file_system() {
+    let (drive, dir) = open_drive("delete-version-trash-blocked", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    // An object with one version whose payload lives in a data directory of its own.
+    let version = staged_upload("photos", "obj", VERSION_A, DATA_A);
+    drive.write_metadata(&ctx, MetaTarget { origvolume: "", volume: "photos", path: "obj" }, version.clone()).await.unwrap();
+    std::fs::create_dir_all(dir.child(format!("photos/obj/{DATA_A}").as_str())).unwrap();
+    std::fs::write(dir.child(format!("photos/obj/{DATA_A}/part.1").as_str()), b"data!").unwrap();
+
+    // The trash of the drive is a plain file by the time the version is removed: the data directory of
+    // that version has nowhere to be moved to, and a path the drive cannot reach is refused, not missing.
+    std::fs::remove_dir_all(dir.child(".minio.sys/tmp")).unwrap();
+    std::fs::write(dir.child(".minio.sys/tmp"), b"not a directory").unwrap();
+
+    let error = err_of(drive.delete_version(&ctx, delete_req("photos", "obj", version)).await);
+    assert!(is(&error, StorageError::FileAccessDenied), "the delete of the version stops at the move it cannot make: {error:#}");
+    assert!(holds(&dir, "photos/obj/xl.meta"), "the metadata is not rewritten when the payload of the version could not be moved");
+    assert!(holds(&dir, format!("photos/obj/{DATA_A}/part.1").as_str()), "the payload of the version is left exactly where it is");
+}
+
+#[tokio::test]
+async fn cleaning_an_object_that_cannot_move_a_stray_data_directory_to_the_trash_stops_and_keeps_it() {
+    let (drive, dir) = open_drive("clean-trash-blocked", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    // An object holding one inline version and a uuid directory no version of it refers to.
+    let meta = meta_with_stale_inline(&drive, b"hello");
+    std::fs::create_dir_all(dir.child(&format!("photos/obj/{STRAY_DIR}"))).unwrap();
+    std::fs::write(dir.child(&format!("photos/obj/{STRAY_DIR}/part.1")), b"orphan").unwrap();
+    std::fs::write(dir.child("photos/obj/xl.meta"), &meta).unwrap();
+
+    // The trash of the drive is a plain file: the stray directory cannot be moved into it.
+    std::fs::remove_dir_all(dir.child(".minio.sys/tmp")).unwrap();
+    std::fs::write(dir.child(".minio.sys/tmp"), b"not a directory").unwrap();
+
+    let error = err_of(drive.clean_abandoned_data(&ctx, "photos", "obj").await);
+    assert!(is(&error, StorageError::FileAccessDenied), "the cleaning stops at the stray directory it cannot move: {error:#}");
+    assert!(holds(&dir, &format!("photos/obj/{STRAY_DIR}/part.1")), "a stray directory the drive cannot trash stays on the drive");
+    assert!(holds(&dir, "photos/obj/xl.meta"), "the metadata of the object is left for the operator, as for every stopped cleaning");
+}

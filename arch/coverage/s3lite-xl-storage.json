@@ -15,10 +15,10 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 4362,
+  "covered": 4365,
   "total": 4407,
-  "percent": 98.9789,
-  "uncovered": 45
+  "percent": 99.047,
+  "uncovered": 42
  },
  "branches": {
   "covered": 758,
@@ -114,7 +114,7 @@
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_clean.rs": {
    "lines": [53, 55],
    "functions": [5, 5],
-   "regions": [85, 90],
+   "regions": [87, 90],
    "branches": [13, 14]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_commit_stage.rs": {
@@ -180,7 +180,7 @@
   "crates/s3lite-xl-storage/src/cmd/xl_storage/xl_storage_write_read.rs": {
    "lines": [164, 164],
    "functions": [17, 17],
-   "regions": [292, 296],
+   "regions": [293, 296],
    "branches": [64, 64]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check/async_read_to_read.rs": {
