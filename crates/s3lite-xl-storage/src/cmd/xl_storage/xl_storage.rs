@@ -190,7 +190,8 @@ pub fn healing(&self) -> Option<HealingTracker> {
         let buffer = match read_xl_meta_no_data(&mut f, stat.len() as i64) {
             Ok(bytes) => bytes,
             Err(err) => {
-                return Err(anyhow!("{err} -> {item_path}"));
+                let message = format!("{err} -> {item_path}");
+                return Err(err.context(message));
             }
         };
         Ok((buffer, mod_time(&stat)))

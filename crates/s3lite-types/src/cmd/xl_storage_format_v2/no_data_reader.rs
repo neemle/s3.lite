@@ -27,7 +27,8 @@ impl NoDataReader<'_> {
                 // Returned if we read nothing.
                 err = std::io::Error::from(std::io::ErrorKind::UnexpectedEof);
             }
-            return Err(anyhow!("readXLMetaNoData(readMore): {}", err));
+            let text = format!("readXLMetaNoData(readMore): {err}");
+            return Err(anyhow::Error::new(err).context(text));
         }
         Ok(())
     }

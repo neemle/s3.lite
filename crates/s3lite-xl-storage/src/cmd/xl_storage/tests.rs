@@ -1264,6 +1264,40 @@ async fn a_drive_reads_the_metadata_of_an_object_without_its_inline_data() {
 }
 
 #[tokio::test]
+async fn a_metadata_file_cut_short_while_it_was_written_is_a_truncation_not_an_internal_error() {
+    let (storage, dir) = open_drive("cut-meta", FORMAT);
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+
+    // v1.1 metadata whose segment announces more bytes than the file holds: the writer stopped
+    // half way, which is what a concurrent overwrite of xl.meta looks like to a reader.
+    std::fs::create_dir_all(dir.child("photos/a/b.txt")).unwrap();
+    let mut cut_short = b"XL2 ".to_vec();
+    cut_short.extend_from_slice(&[1, 0, 1, 0]);
+    cut_short.extend_from_slice(&[0xc5, 0x03, 0xe8]);
+    cut_short.extend_from_slice(&[0u8; 10]);
+    std::fs::write(dir.child("photos/a/b.txt/xl.meta"), &cut_short).unwrap();
+
+    let error = storage.read_metadata(&ctx, &dir.child("photos/a/b.txt/xl.meta")).await.unwrap_err();
+    assert!(s3lite_errkit::is_end_or_truncated(&error), "a cut short xl.meta stays a truncation: {error:#}");
+    assert!(error.to_string().contains("photos/a/b.txt/xl.meta"), "the refusal still names the file: {error:#}");
+
+    // v1.2 carries a CRC, so the reader clamps its second window to the size of the file and
+    // then compares what it has with the announced length: a v1.2 file that stops early is
+    // reported as corruption, and that stays an error worth logging.
+    std::fs::create_dir_all(dir.child("photos/corrupt")).unwrap();
+    let mut corrupt = b"XL2 ".to_vec();
+    corrupt.extend_from_slice(&[1, 0, 2, 0]);
+    corrupt.extend_from_slice(&[0xc5, 0x03, 0xe8]);
+    corrupt.extend_from_slice(&[0u8; 10]);
+    std::fs::write(dir.child("photos/corrupt/xl.meta"), &corrupt).unwrap();
+
+    let error = storage.read_metadata(&ctx, &dir.child("photos/corrupt/xl.meta")).await.unwrap_err();
+    assert!(!s3lite_errkit::is_end_or_truncated(&error), "a metadata shorter than it announces is corruption: {error:#}");
+    assert!(error.to_string().contains("buffer shorter than expected"), "{error:#}");
+}
+
+#[tokio::test]
 async fn a_drive_of_an_erasure_set_on_an_sd_card_is_opened_without_direct_io() {
     let mut host = ConfigHost::new();
     host.erasure_sd = true;
