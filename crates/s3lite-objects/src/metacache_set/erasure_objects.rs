@@ -147,15 +147,6 @@ pub async fn save_meta_cache_stream(self: &Arc<Self>, ctx: &Ctx, listing: &Arc<M
         listing.cancel.cancel();
         // defer func() { ... }()
         options.debugln(&[&(color::green("saveMetaCacheStream:") + "err:"), &format!("{:?}", result.as_ref().err())]);
-        if let Err(error) = &result
-            && !s3lite_errkit::is_stream_end(error) {
-                let failed_listing = listing.clone();
-                let error_text = error.to_string();
-                tokio::spawn(async move {
-                    failed_listing.set_err(&error_text).await;
-                });
-                listing.cancel.cancel();
-            }
         result
     }
 
