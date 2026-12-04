@@ -870,6 +870,11 @@ fn a_globbed_path_with_double_star_brings_in_the_whole_tree_below_a_match() {
 
     let every = glob_star(&format!("{}/*/**", dir.path())).unwrap();
     assert_eq!(every, vec![dir.child("link"), dir.child("obj"), dir.child("obj/nested"), dir.child("obj/nested/part.1"), dir.child("obj/xl.meta")], "each entry brings in its own tree, and a link brings in only itself");
+
+    // The part of the pattern that follows `**` is globbed once per match: a broken pattern there
+    // is reported the same way as a broken pattern before it.
+    let broken = glob_star(&format!("{}/obj/**/[a", dir.path())).unwrap_err();
+    assert!(broken.to_string().starts_with("syntax error in pattern"), "{broken:#}");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1485,6 +1490,22 @@ async fn checking_a_part_answers_for_the_part_the_way_the_drive_sees_it() {
     // A path that turns back on itself: the drive cannot open it, and that is neither a good part nor a missing one.
     std::os::unix::fs::symlink(dir.child("photos/obj/loop"), dir.child("photos/obj/loop")).unwrap();
     assert_eq!(storage.verify_part(&ctx, &dir.child("photos/obj/loop/part.1"), &info, &part).await, s3lite_types::cmd::CHECK_PART_UNKNOWN, "an unreadable path is an unknown answer, which is the answer a drive logs");
+}
+
+#[test]
+fn the_part_of_a_volume_the_drive_cannot_find_is_answered_for_the_volume() {
+    let (drive, dir) = open_drive("part-lstat", FORMAT);
+    let looped = dir.child("loop");
+    std::os::unix::fs::symlink(&looped, &looped).unwrap();
+
+    let check = |volume_dir: &str, skip_access_check: bool| drive.check_part(&PartCheck { volume_dir, path: "obj", data_dir: "data", part_num: 1, expected_size: 10, skip_access_check });
+
+    // The lstat of the part said "no such file", so the drive looks at the volume itself: it is not there.
+    assert_eq!(check(&dir.child("gone"), false), s3lite_types::cmd::CHECK_PART_VOLUME_NOT_FOUND, "a volume the drive does not have is answered as a missing volume, not as a missing part");
+    // The lstat answer is not "no such file", so the volume is never consulted.
+    assert_eq!(check(&looped, false), s3lite_types::cmd::CHECK_PART_UNKNOWN, "a path that turns back on itself is neither a good part nor a missing one");
+    // A drive configured to skip the access check trusts the lstat answer alone.
+    assert_eq!(check(&dir.child("gone"), true), s3lite_types::cmd::CHECK_PART_FILE_NOT_FOUND, "without the access check a missing part stays a missing part");
 }
 
 #[tokio::test]

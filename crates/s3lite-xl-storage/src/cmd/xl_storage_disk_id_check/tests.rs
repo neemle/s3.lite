@@ -258,11 +258,39 @@ fn metric_names_follow_the_order_of_the_metrics() {
     assert_eq!(StorageMetric::ReadParts as usize, STORAGE_METRIC_COUNT - 1);
 }
 
-struct OneByteWriter(Vec<u8>);
-impl std::io::Write for OneByteWriter {
+/// The three answers a drive can give to a read or a write of a tracked call: bytes, no bytes, an error.
+enum Answer {
+    Bytes,
+    Short,
+    Failure,
+}
+
+struct DriveReader {
+    answer: Answer,
+}
+impl std::io::Read for DriveReader {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        match self.answer {
+            Answer::Bytes => {
+                buffer[0] = b'x';
+                Ok(1)
+            }
+            Answer::Short => Ok(0),
+            Answer::Failure => Err(std::io::ErrorKind::BrokenPipe.into()),
+        }
+    }
+}
+
+struct DriveWriter {
+    answer: Answer,
+}
+impl std::io::Write for DriveWriter {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.push(bytes[0]);
-        Ok(1)
+        match self.answer {
+            Answer::Bytes => Ok(bytes.len()),
+            Answer::Short => Ok(1),
+            Answer::Failure => Err(std::io::ErrorKind::BrokenPipe.into()),
+        }
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -280,45 +308,41 @@ fn marked(tracker: &HealthDiskCtxValue, action: &dyn Fn()) -> bool {
 #[test]
 fn readers_and_writers_of_a_tracked_call_mark_the_drive_alive_on_progress_only() {
     use std::io::{Read, Write};
+
     let tracker = Arc::new(HealthDiskCtxValue::new());
     let tracked = Ctx::background().with_value(tracker.clone());
     let plain = Ctx::background();
-    let read_one = |ctx: &Ctx, data: Vec<u8>| {
-        let _amount = disk_health_reader(ctx, std::io::Cursor::new(data)).read(&mut [0u8; 4]).unwrap();
+
+    let read = |ctx: &Ctx, answer: Answer| {
+        let _amount = disk_health_reader(ctx, DriveReader { answer }).read(&mut [0u8; 4]).unwrap();
     };
+    assert!(marked(&tracker, &|| read(&tracked, Answer::Bytes)));
+    assert!(!marked(&tracker, &|| read(&tracked, Answer::Short)), "the end of the file is no progress");
+    assert!(!marked(&tracker, &|| read(&plain, Answer::Bytes)), "a call of a drive nobody tracks marks nothing");
 
-    assert!(marked(&tracker, &|| read_one(&tracked, vec![1u8; 8])));
-    assert!(!marked(&tracker, &|| read_one(&tracked, Vec::new())), "the end of the file is no progress");
-    assert!(!marked(&tracker, &|| read_one(&plain, vec![1u8; 8])));
-
-    assert!(marked(&tracker, &|| disk_health_writer(&tracked, Vec::new()).write_all(b"data").unwrap()));
+    let full_write = |ctx: &Ctx| disk_health_writer(ctx, DriveWriter { answer: Answer::Bytes }).write_all(b"data").unwrap();
+    assert!(marked(&tracker, &|| { full_write(&tracked); }));
     assert!(!marked(&tracker, &|| {
-        let _amount = disk_health_writer(&tracked, OneByteWriter(Vec::new())).write(b"data").unwrap();
+        let _amount = disk_health_writer(&tracked, DriveWriter { answer: Answer::Short }).write(b"data").unwrap();
     }), "a short write is no progress");
-    assert!(!marked(&tracker, &|| disk_health_writer(&plain, Vec::new()).write_all(b"data").unwrap()));
-    disk_health_writer(&tracked, Vec::new()).flush().unwrap();
+    assert!(!marked(&tracker, &|| { full_write(&plain); }), "a call of a drive nobody tracks marks nothing");
+    disk_health_writer(&tracked, DriveWriter { answer: Answer::Bytes }).flush().unwrap();
 }
 
 #[test]
-fn a_failed_tracked_write_propagates_the_error_without_marking_the_drive_alive() {
-    use std::io::Write;
-
-    struct FailedWriter;
-    impl Write for FailedWriter {
-        fn write(&mut self, _bytes: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::ErrorKind::BrokenPipe.into())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
+fn a_failed_tracked_read_or_write_propagates_the_error_without_marking_the_drive_alive() {
+    use std::io::{Read, Write};
 
     let tracker = Arc::new(HealthDiskCtxValue::new());
     let tracked = Ctx::background().with_value(tracker.clone());
     assert!(!marked(&tracker, &|| {
-        let error = disk_health_writer(&tracked, FailedWriter).write(b"data").unwrap_err();
+        let error = disk_health_reader(&tracked, DriveReader { answer: Answer::Failure }).read(&mut [0u8; 4]).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
-    }));
+    }), "a read that never returned a byte is no sign of life");
+    assert!(!marked(&tracker, &|| {
+        let error = disk_health_writer(&tracked, DriveWriter { answer: Answer::Failure }).write(b"data").unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
+    }), "a write that never returned a byte is no sign of life");
 }
 
 #[cfg(target_os = "linux")]

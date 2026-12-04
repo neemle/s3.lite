@@ -1386,6 +1386,15 @@ async fn reading_a_slice_of_a_file_can_verify_the_whole_file_against_bitrot() {
     let error = storage.read_file(&ctx, &StoragePath::new("photos", "notes.txt"), FileSlice { offset: 3, buf: &mut middle }, Some(&mut wrong)).await.unwrap_err();
     assert!(is(&error, StorageError::FileCorrupt), "a sum that does not match the bytes of the drive is bitrot: {error:#}");
 
+    // The whole file has to be hashed, so the slice the caller asks for has to lie inside it: a slice
+    // that runs past the end of the file cannot be read and cannot be verified.
+    storage.write_all(&ctx, "photos", "short.txt", b"abcde".to_vec()).await.unwrap();
+    let mut short = SHA256.new();
+    short.write_from(b"abcde").unwrap();
+    let mut short_verifier = BitrotVerifier { algorithm: SHA256, sum: short.sum(&[]) };
+    let error = storage.read_file(&ctx, &StoragePath::new("photos", "short.txt"), FileSlice { offset: 3, buf: &mut middle }, Some(&mut short_verifier)).await.unwrap_err();
+    assert!(s3lite_errkit::is_stream_end(&error), "the file ends before the slice the caller asked for: {error:#}");
+
     // A read of nothing is not an end of file.
     let mut nothing: [u8; 0] = [];
     assert_eq!(storage.read_file(&ctx, &StoragePath::new("photos", "notes.txt"), FileSlice { offset: 0, buf: &mut nothing }, None).await.unwrap(), 0);
