@@ -386,3 +386,103 @@ async fn a_transition_of_an_unknown_tier_is_refused_before_the_pools_look_for_th
     assert!(tier.uploads().is_empty());
 }
 
+
+/// The node, with every request that takes the lock of the name given 100 ms to get it.
+fn impatient(pools: &ErasureServerPools) {
+    let short = std::time::Duration::from_millis(100).as_nanos() as i64;
+    pools.deps.operation_timeout.timeout.store(short, std::sync::atomic::Ordering::SeqCst);
+    pools.deps.delete_operation_timeout.timeout.store(short, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_calls_that_take_the_lock_of_a_name_end_when_another_writer_holds_it_for_longer_than_they_wait() {
+    let (pools, _) = writable_pools(2, 4);
+    let written = write(&pools).await;
+    let ctx = Ctx::background();
+    let held = pools.new_ns_lock(WRITABLE_BUCKET, &[WRITABLE_OBJECT]);
+    let holder = held.get_lock(&ctx, &pools.deps.operation_timeout).await.expect("nobody holds the name yet");
+    impatient(&pools);
+
+    let metadata = pools.put_object_metadata(&ctx, WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { m_time: at(1_700_000_500), ..Default::default() }).await;
+    let tags = pools.put_object_tags(&ctx, ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), "env=prod", Default::default()).await;
+    let transition = pools.transition_object(&ctx, WRITABLE_BUCKET, WRITABLE_OBJECT, transition_options(&written, TIER_NAME)).await;
+    let abandoned = pools.check_abandoned_parts(&ctx, WRITABLE_BUCKET, WRITABLE_OBJECT, parts_check(true, false, false)).await;
+
+    for (call, answer) in [("metadata", metadata.err()), ("tags", tags.err()), ("transition", transition.err()), ("abandoned parts", abandoned.err())] {
+        let error = answer.unwrap_or_else(|| panic!("the {call} call got the lock the other writer holds"));
+        assert!(!s3lite_ctx::is_canceled(&error), "the {call} call timed out, the request did not end: {error:#}");
+    }
+    held.unlock_exclusive(holder);
+    assert_eq!(tags_of(&pools).await.tag_set.tags.len(), 0, "no call that was refused wrote its tags");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_tags_of_a_name_that_two_pools_hold_are_written_to_both_and_the_answer_is_the_first_pools() {
+    let (pools, _) = writable_pools(2, 4);
+    let options = ObjectOptions { versioned: true, version_id: "33333333-3333-4333-8333-333333333333".into(), ..Default::default() };
+    for pool in 0..2 {
+        let mut body = body_of(BODY);
+        pools.server_pools[pool].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options.clone()).await.unwrap();
+    }
+
+    let tagged = pools.put_object_tags(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), "env=prod", Default::default()).await.unwrap();
+
+    assert_eq!(tagged.user_tags, "env=prod");
+    for pool in 0..2 {
+        let held = pools.server_pools[pool].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, Default::default()).await.unwrap();
+        assert_eq!(held.user_tags, "env=prod", "pool {pool} carries the tags too");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tiered_version_of_a_pool_that_is_being_decommissioned_is_moved_to_the_pool_that_stays() {
+    let (pools, _) = writable_pools(2, 4);
+    install_tier_services(&pools);
+    let options = ObjectOptions { versioned: true, m_time: at(1_700_000_000), ..Default::default() };
+    let mut body = body_of(BODY);
+    let written = pools.server_pools[0].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options).await.unwrap();
+    tier_a_version(&pools, WRITABLE_BUCKET, WRITABLE_OBJECT, &written).await;
+    let tiered = pools.server_pools[0].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await.unwrap();
+    let file_info = FileInfo {
+        volume: WRITABLE_BUCKET.into(),
+        name: WRITABLE_OBJECT.into(),
+        version_id: written.version_id.clone(),
+        mod_time: written.mod_time,
+        size: written.size,
+        transition_status: tiered.transitioned_object.status.clone(),
+        transition_tier: tiered.transitioned_object.tier.clone(),
+        transitioned_obj_name: tiered.transitioned_object.name.clone(),
+        transition_version_id: tiered.transitioned_object.version_id.clone(),
+        ..Default::default()
+    };
+    let mut meta = pools.pool_meta.read().clone();
+    meta.dont_save = true;
+    while meta.pools.len() < 2 {
+        meta.pools.push(PoolStatus::default());
+    }
+    meta.pools[0].decommission = Some(PoolDecommissionInfo { start_size: 400, ..Default::default() });
+    *pools.pool_meta.write() = meta;
+
+    let moved = pools
+        .decom_tiered_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), file_info, ObjectOptions { data_movement: true, src_pool_idx: 0, versioned: true, version_id: written.version_id.clone(), m_time: written.mod_time, ..Default::default() })
+        .await;
+
+    moved.expect("the version moves to the pool that stays");
+    let arrived = pools.server_pools[1].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await.expect("the second pool holds the version");
+    assert_eq!(arrived.transitioned_object.tier, TIER_NAME, "the version keeps its tier");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tiered_version_that_stays_in_the_pool_it_is_moved_from_is_refused_as_an_overwrite() {
+    let (pools, _) = writable_pools(2, 4);
+    let options = ObjectOptions { versioned: true, m_time: at(1_700_000_000), ..Default::default() };
+    let mut body = body_of(BODY);
+    let written = pools.server_pools[0].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options).await.unwrap();
+
+    let refused = pools
+        .decom_tiered_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), FileInfo { size: written.size, ..Default::default() }, ObjectOptions { data_movement: true, src_pool_idx: 0, versioned: true, version_id: written.version_id.clone(), m_time: written.mod_time, ..Default::default() })
+        .await
+        .unwrap_err();
+
+    assert!(s3lite_errkit::find::<_, DataMovementOverwriteErr>(&refused).is_some(), "the pool that holds the version is the one the move would write to: {refused:#}");
+}
