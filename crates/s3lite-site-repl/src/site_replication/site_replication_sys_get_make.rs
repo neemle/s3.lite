@@ -48,9 +48,6 @@ impl SiteReplicationSys {
             ..Default::default()
         };
         settings.open_id = self.deps().iam_sys().open_id_config().read().get_settings();
-        if settings.open_id.enabled {
-            settings.open_id.region = self.deps().cfg.site.snapshot().region();
-        }
         settings
     }
 }

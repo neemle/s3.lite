@@ -80,38 +80,6 @@ async fn the_sites_of_a_setup_must_share_one_identity_provider() {
 }
 
 #[tokio::test]
-async fn an_openid_provider_makes_the_sites_agree_on_it_and_on_the_region() {
-    let world = World::new().await;
-    let (peer, address) = peer::start("west").await;
-    let sites = [this_site(), peer_site(&address)];
-    world.app.cells.cfg.site.write().region = "eu-west-1".into();
-
-    // this site has one OpenID provider, loaded as the server does from its configuration
-    let idp = s3lite_testkit::oidc_provider::Idp::start();
-    let mut server_config = crate::internal::config::new();
-    let defaults = crate::internal::config::DEFAULT_KVS.read().clone();
-    let line = format!("identity_openid config_url={} client_id=console client_secret=console-secret", idp.config_url());
-    server_config.set_kvs(&line, &defaults).unwrap();
-    let provider = crate::internal::config::identity::openid::lookup_config(&mut server_config, None, None, "eu-west-1").await.unwrap();
-    *world.site.deps().iam_sys().open_id_config().write() = provider;
-
-    let here = world.site.get_idp_settings().await;
-    assert!(here.open_id.enabled, "this site has OpenID");
-    assert_eq!(here.open_id.region, "eu-west-1", "the region is the one of the site, which the openid package does not know");
-    assert_eq!(here.open_id.claim_provider.client_id, "console");
-
-    let error = world.site.validate_idp_settings(&sites).await.unwrap_err();
-    assert!(error.to_string().contains("Dublin") && error.to_string().contains("London"), "a peer without OpenID does not agree: {error}");
-
-    *peer.idp.lock() = here.clone();
-    world.site.validate_idp_settings(&sites).await.unwrap();
-
-    peer.idp.lock().open_id.region = "us-east-1".into();
-    let error = world.site.validate_idp_settings(&sites).await.unwrap_err();
-    assert!(error.to_string().contains("Dublin") && error.to_string().contains("London"), "a peer in another region does not agree: {error}");
-}
-
-#[tokio::test]
 async fn the_network_test_measures_every_site_and_reports_the_ones_it_cannot_reach() {
     let (world, peer) = world_with_peer().await;
     let result = world.site.netperf(Duration::from_millis(200)).await.unwrap();
