@@ -94,7 +94,7 @@ fn an_expiry_given_as_a_duration_is_counted_from_now() {
 
 #[test]
 fn generated_credentials_are_the_maximum_lengths_of_their_kinds() {
-    let (access_key, secret_key) = generate_credentials().unwrap();
+    let (access_key, secret_key) = generate_credentials();
     assert_eq!(access_key.len(), ACCESS_KEY_MAX_LEN);
     assert_eq!(secret_key.len(), SECRET_KEY_MAX_LEN);
     assert!(access_key.chars().all(|c| ALPHA_NUMERIC_TABLE.contains(c)), "an access key is drawn from the alphanumeric table, got {access_key}");

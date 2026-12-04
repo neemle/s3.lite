@@ -65,7 +65,7 @@ fn secret_key_defaults_and_errors() {
 
 #[test]
 fn generate_credentials_returns_max_length_keys() {
-    let (ak, sk) = generate_credentials().unwrap();
+    let (ak, sk) = generate_credentials();
     assert_eq!((ak.len(), sk.len()), (20, 40));
     assert!(is_access_key_valid(&ak) && is_secret_key_valid(&sk));
 }
