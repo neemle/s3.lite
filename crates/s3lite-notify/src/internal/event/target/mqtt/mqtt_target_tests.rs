@@ -192,3 +192,14 @@ fn mqtt_close_wins_over_an_acknowledgement_already_in_the_driver() {
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
     assert!(target.client.lock().unwrap().is_none());
 }
+
+#[test]
+fn a_closed_mqtt_target_refuses_to_start_its_driver() {
+    let target = target_without_connection();
+    target.quit_ch.cancel();
+
+    let error = target.init_mqtt().unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(target.client.lock().unwrap().is_none(), "no client is built for a closed target");
+}

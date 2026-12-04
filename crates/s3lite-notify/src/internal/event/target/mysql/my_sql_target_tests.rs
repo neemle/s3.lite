@@ -198,3 +198,18 @@ fn mysql_logs_a_refused_table_probe_after_a_successful_ping() {
     assert_eq!(*logged.lock().unwrap(), [("archive:mysql".to_string(), error.to_string())], "the failed setup is logged once");
     assert!(target.update_stmt.lock().unwrap().is_none(), "no statement is prepared for a refused setup");
 }
+
+#[test]
+fn mysql_refuses_to_lay_out_a_table_for_a_format_it_does_not_write() {
+    // The format is read again where the table is laid out: an unknown one must not create a table of either layout.
+    let mut target = target("namespace");
+    Arc::get_mut(&mut target).unwrap().args.format = "parquet".into();
+    let statements = Arc::new(Mutex::new(Vec::new()));
+
+    let error = target.execute_stmts_with(recorder(statements.clone(), false, false)).unwrap_err();
+
+    assert_eq!(error.to_string(), "unrecognized format");
+    assert_eq!(*statements.lock().unwrap(), vec!["SELECT 1 FROM object_journal;".to_string()]);
+    assert!(target.update_stmt.lock().unwrap().is_none());
+    assert!(target.insert_stmt.lock().unwrap().is_none());
+}

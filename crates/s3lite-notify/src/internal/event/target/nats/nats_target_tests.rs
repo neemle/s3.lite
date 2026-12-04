@@ -490,3 +490,20 @@ fn created_event() -> event::Event {
 
     event
 }
+
+#[test]
+fn a_closed_nats_target_refuses_to_dial_a_connection() {
+    let mut target = NATSTarget::new("archive", args(), Arc::new(|_, _, _, _| {}), None);
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&attempts);
+    target.dial = Arc::new(move |_, _| {
+        seen.fetch_add(1, Ordering::SeqCst);
+        Err(io::Error::from(io::ErrorKind::ConnectionRefused).into())
+    });
+    target.quit_ch.cancel();
+
+    let error = target.init_nats().unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert_eq!(attempts.load(Ordering::SeqCst), 0, "a closed target must not open a connection");
+}

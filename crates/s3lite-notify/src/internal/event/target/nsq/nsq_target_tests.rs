@@ -292,3 +292,31 @@ fn refused_nsq_bootstrap_is_reported_as_offline() {
     assert_eq!(logs.load(Ordering::SeqCst), 0);
     assert_eq!(broker.stops.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn a_closed_nsq_target_refuses_to_make_its_producer() {
+    let broker = Arc::new(MemoryProducer::default());
+    let target = target_with(broker.clone(), None, Arc::new(|_, _, _, _| {}));
+    target.close().unwrap();
+
+    let error = target.init_nsq().unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert_eq!(broker.stops.load(Ordering::SeqCst), 0);
+    assert_eq!(broker.deliveries.lock().unwrap().len(), 0);
+}
+
+#[test]
+fn an_nsq_target_refuses_an_event_whose_object_key_is_not_escaped() {
+    let broker = Arc::new(MemoryProducer::default());
+    let target = target_with(broker.clone(), None, Arc::new(|_, _, _, _| {}));
+    target.save(created_event()).unwrap();
+    let mut broken = created_event();
+    broken.s3.object.key = "daily%escape.csv".into();
+
+    let error = target.send(broken).unwrap_err();
+
+    assert_eq!(error.to_string(), r#"invalid URL escape "%es""#);
+    assert_eq!(broker.deliveries.lock().unwrap().len(), 1, "nothing is published for a broken key");
+    target.close().unwrap();
+}
