@@ -26,7 +26,7 @@ use tokio::io::AsyncReadExt;
 
 pub(crate) struct ConfigObjects {
     sys: SysDirs,
-    pub(super) files: Mutex<HashMap<String, Vec<u8>>>,
+    pub(crate) files: Mutex<HashMap<String, Vec<u8>>>,
     pub(super) fail_read: AtomicBool,
     /// The buckets of the layer, by name (a deleted bucket stays here with its deletion time, as the layer lists it).
     pub(crate) buckets: Mutex<BTreeMap<String, BucketInfo>>,
@@ -100,6 +100,15 @@ impl ConfigObjects {
             return Err(StorageError::FaultyDisk.into());
         }
         Ok(())
+    }
+
+    /// The metadata file of a bucket on the drives, as the bucket metadata system writes it.
+    pub(crate) fn put_bucket_file(&self, metadata: &crate::BucketMetadata) {
+        let mut bytes = crate::BUCKET_METADATA_FORMAT.to_le_bytes().to_vec();
+        bytes.extend(crate::BUCKET_METADATA_VERSION.to_le_bytes());
+        let bytes = metadata.marshal_msg(bytes).unwrap();
+        let path = format!("{}/{}/{}", crate::BUCKET_META_PREFIX, metadata.name, crate::BUCKET_METADATA_FILE);
+        self.files.lock().unwrap().insert(path, bytes);
     }
 
     /// A live bucket created at `created`.

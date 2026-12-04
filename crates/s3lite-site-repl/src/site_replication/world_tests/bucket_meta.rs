@@ -160,8 +160,11 @@ impl BucketConfigUpdates for FakeBucketMeta {
 
 #[async_trait::async_trait]
 impl BucketMetadataStore for FakeBucketMeta {
-    async fn save_metadata(&self, _ctx: &Ctx, _obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata) -> Result<()> {
+    async fn save_metadata(&self, _ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata) -> Result<()> {
         self.check("save")?;
+        if let Some(objects) = obj_api.as_any().downcast_ref::<crate::site_replication::state_workflow_tests::ConfigObjects>() {
+            objects.put_bucket_file(metadata);
+        }
         self.writes.lock().unwrap().push(Write::Saved { bucket: metadata.name.clone() });
         self.metadata.lock().unwrap().insert(metadata.name.clone(), metadata.clone());
         Ok(())

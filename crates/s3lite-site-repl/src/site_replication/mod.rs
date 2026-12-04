@@ -40,6 +40,10 @@ mod heal_iam_tests;
 mod status_tests;
 #[cfg(test)]
 mod get_make_tests;
+#[cfg(test)]
+mod peer_service_tests;
+#[cfg(test)]
+mod peer_bucket_tests;
 
 mod err_sr;
 mod cors_replication;

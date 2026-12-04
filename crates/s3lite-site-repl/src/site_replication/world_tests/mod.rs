@@ -116,3 +116,10 @@ pub(crate) async fn world_with_peer() -> (World, Arc<peer::PeerState>) {
     world.join(&[("Dublin", "west", &format!("http://{address}"))]).await;
     (world, peer)
 }
+
+impl World {
+    /// The metadata file of a bucket on the drives, as the bucket metadata system keeps it.
+    pub(crate) fn store_bucket_file(&self, metadata: &crate::BucketMetadata) {
+        self.objects.put_bucket_file(metadata);
+    }
+}
