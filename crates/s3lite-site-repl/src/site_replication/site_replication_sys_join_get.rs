@@ -27,10 +27,7 @@ impl SiteReplicationSys {
                 Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", site.name, error)))),
             };
 
-            let s3_client = match get_s3_client(site) {
-                Ok(client) => client,
-                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create s3 client for {}: {}", site.name, error)))),
-            };
+            let s3_client = get_s3_client(site);
 
             let info = match site_client.info().await {
                 Ok(i) => i,
@@ -114,7 +111,7 @@ impl SiteReplicationSys {
         let iam_sys = &self.deps().iam_sys();
         match iam_sys.get_service_account_identity(&GLOBAL_CONTEXT, SITE_REPLICATOR_SVC_ACC).await {
             Err(err) if err_eq(&err, &IamError::NoSuchServiceAccount) => {
-                let (_, secret_key) = auth::generate_credentials().map_err(|err| err_sr_service_account(anyhow!("unable to create local service account: {err}")))?;
+                let (_, secret_key) = auth::generate_credentials();
                 let options = NewServiceAccountOpts {
                     access_key: SITE_REPLICATOR_SVC_ACC.to_string(),
                     secret_key: secret_key.clone(),
