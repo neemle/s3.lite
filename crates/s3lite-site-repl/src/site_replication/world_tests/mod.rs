@@ -13,6 +13,7 @@ use std::time::Duration;
 
 pub(crate) mod bucket_meta;
 pub(crate) mod peer;
+pub(crate) mod pools;
 pub(crate) mod targets;
 
 pub(crate) use bucket_meta::{FakeBucketMeta, ReplicationAnswer, Write};
@@ -121,5 +122,14 @@ impl World {
     /// The metadata file of a bucket on the drives, as the bucket metadata system keeps it.
     pub(crate) fn store_bucket_file(&self, metadata: &crate::BucketMetadata) {
         self.objects.put_bucket_file(metadata);
+    }
+}
+
+impl World {
+    /// The pool layer of this process, the one that records the deletions of bucket paths on the peers of the cluster.
+    pub(crate) fn install_pools(&self) -> Arc<pools::RecordingPools> {
+        let pools = Arc::new(pools::RecordingPools::default());
+        self.app.infra.pools.svc_set(Some(pools.clone()));
+        pools
     }
 }

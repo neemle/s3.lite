@@ -50,6 +50,14 @@ mod edit_peer_tests;
 mod join_tests;
 #[cfg(test)]
 mod remove_tests;
+#[cfg(test)]
+mod heal_bucket_tests;
+#[cfg(test)]
+mod heal_config_tests;
+#[cfg(test)]
+mod heal_buckets_tests;
+#[cfg(test)]
+mod heal_refresh_tests;
 
 mod err_sr;
 mod cors_replication;
