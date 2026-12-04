@@ -175,3 +175,182 @@ async fn the_lock_of_one_set_over_several_names_holds_every_name_of_the_group() 
         }
     }
 }
+
+/// One answer of a scripted lock: how long it takes to give it, and the error it gives (none grants the lock).
+type Answer = (Duration, Option<fn() -> Error>);
+
+fn timed_out() -> Error {
+    Error::from(OperationTimedOut {})
+}
+
+fn disk_not_found() -> Error {
+    StorageError::DiskNotFound.into()
+}
+
+/// A lock that answers the n-th request it gets from the script, and the last answer to every later one. The count of
+/// requests is shared by every instance a request makes, so a test sees how often the acquisition asked.
+struct Scripted {
+    asked: Arc<std::sync::atomic::AtomicUsize>,
+    script: Arc<Vec<Answer>>,
+    on_ask: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl Scripted {
+    fn answer(&self) -> Result<LockContext> {
+        let call = self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(on_ask) = &self.on_ask {
+            on_ask();
+        }
+        let (delay, error) = self.script[call.min(self.script.len() - 1)];
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+        match error {
+            Some(make) => Err(make()),
+            None => Ok(LockContext::default()),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl RWLocker for Scripted {
+    async fn get_lock(&self, _: &Ctx, _: &DynamicTimeout) -> Result<LockContext> {
+        self.answer()
+    }
+    fn unlock_exclusive(&self, _: LockContext) {}
+    async fn get_r_lock(&self, _: &Ctx, _: &DynamicTimeout) -> Result<LockContext> {
+        self.answer()
+    }
+    fn r_unlock(&self, _: LockContext) {}
+}
+
+/// An atomic write lock that answers as the script says, with the count of the requests it got.
+fn scripted(script: Vec<Answer>, on_ask: Option<Arc<dyn Fn() + Send + Sync>>) -> (NsLockRequest<'static>, Arc<std::sync::atomic::AtomicUsize>) {
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (counter, script) = (asked.clone(), Arc::new(script));
+    let request = NsLockRequest {
+        new_lock: Box::new(move || Arc::new(Scripted { asked: counter.clone(), script: script.clone(), on_ask: on_ask.clone() })),
+        write: true,
+        atomic: true,
+    };
+    (request, asked)
+}
+
+fn asked(counter: &Arc<std::sync::atomic::AtomicUsize>) -> usize {
+    counter.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_lock_that_fails_for_a_reason_that_is_no_wait_ends_the_acquisition_with_that_reason_at_once() {
+    let (first, first_asked) = scripted(vec![(Duration::ZERO, None)], None);
+    let (second, second_asked) = scripted(vec![(Duration::ZERO, Some(disk_not_found))], None);
+
+    let error = refused(get_ns_locks(&Ctx::background(), vec![first, second], &budget(Duration::from_secs(8))).await);
+
+    assert!(s3lite_errkit::has(&error, &StorageError::DiskNotFound), "{error:#}");
+    assert_eq!((asked(&first_asked), asked(&second_asked)), (1, 1), "a failure that is no wait is not retried");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_caller_that_is_gone_before_the_first_lock_answers_is_not_retried() {
+    let ctx = Ctx::background().child();
+    ctx.cancel();
+    let (lock, lock_asked) = scripted(vec![(Duration::ZERO, Some(timed_out))], None);
+
+    let error = refused(get_ns_locks(&ctx, vec![lock], &budget(Duration::from_secs(8))).await);
+
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "{error:#}");
+    assert_eq!(asked(&lock_asked), 1, "the acquisition of a caller that is gone ends with the first answer");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_caller_that_goes_away_in_the_pause_between_two_attempts_is_answered_as_canceled() {
+    let ctx = Ctx::background().child();
+    let gone = ctx.clone();
+    // The lock answers at once; the caller goes away as soon as the acquisition first waits, which is in its pause.
+    let on_ask: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        let gone = gone.clone();
+        tokio::spawn(async move { gone.cancel() });
+    });
+    let (lock, lock_asked) = scripted(vec![(Duration::ZERO, Some(timed_out))], Some(on_ask));
+
+    let error = refused(get_ns_locks(&ctx, vec![lock], &budget(Duration::from_secs(8))).await);
+
+    assert!(s3lite_ctx::is_canceled(&error), "{error:#}");
+    assert_eq!(asked(&lock_asked), 1, "the acquisition did not try again after the caller went away");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_caller_whose_deadline_passes_while_a_blocked_name_is_waited_for_alone_is_answered_as_a_timeout() {
+    let ctx = Ctx::background().with_timeout(Duration::from_millis(100));
+    let (first, _) = scripted(vec![(Duration::ZERO, None)], None);
+    // The second name is blocked, then the wait for it alone lasts past the deadline of the caller.
+    let (second, second_asked) = scripted(vec![(Duration::ZERO, Some(timed_out)), (Duration::from_millis(150), Some(disk_not_found))], None);
+
+    let error = refused(get_ns_locks(&ctx, vec![first, second], &budget(Duration::from_secs(8))).await);
+
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "the deadline of the caller is a timeout of the acquisition: {error:#}");
+    assert!(!s3lite_ctx::is_canceled(&error), "{error:#}");
+    assert_eq!(asked(&second_asked), 2, "the blocked name was asked for once with the others and once alone");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_budget_that_is_spent_before_a_later_name_is_asked_for_refuses_the_acquisition_without_asking() {
+    let (first, _) = scripted(vec![(Duration::from_millis(40), None)], None);
+    let (second, second_asked) = scripted(vec![(Duration::ZERO, None)], None);
+
+    let error = refused(get_ns_locks(&Ctx::background(), vec![first, second], &budget(Duration::from_millis(20))).await);
+
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "{error:#}");
+    assert_eq!(asked(&second_asked), 0, "a name is not asked for when nothing is left of the budget");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_budget_that_is_spent_on_a_blocked_name_is_not_spent_again_on_waiting_for_it_alone() {
+    let (first, _) = scripted(vec![(Duration::ZERO, None)], None);
+    let (second, second_asked) = scripted(vec![(Duration::from_millis(60), Some(timed_out))], None);
+
+    let error = refused(get_ns_locks(&Ctx::background(), vec![first, second], &budget(Duration::from_millis(20))).await);
+
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "{error:#}");
+    assert_eq!(asked(&second_asked), 1, "nothing was left to wait for the name alone");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_name_that_stays_blocked_while_it_is_waited_for_alone_ends_the_acquisition_with_that_timeout() {
+    let (first, _) = scripted(vec![(Duration::ZERO, None)], None);
+    let (second, second_asked) = scripted(vec![(Duration::ZERO, Some(timed_out))], None);
+
+    let error = refused(get_ns_locks(&Ctx::background(), vec![first, second], &budget(Duration::from_secs(8))).await);
+
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "{error:#}");
+    assert_eq!(asked(&second_asked), 2, "once with the others and once alone");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_name_that_fails_for_another_reason_while_it_is_waited_for_alone_ends_the_acquisition_with_that_reason() {
+    let (first, _) = scripted(vec![(Duration::ZERO, None)], None);
+    let (second, second_asked) = scripted(vec![(Duration::ZERO, Some(timed_out)), (Duration::ZERO, Some(disk_not_found))], None);
+
+    let error = refused(get_ns_locks(&Ctx::background(), vec![first, second], &budget(Duration::from_secs(8))).await);
+
+    assert!(s3lite_errkit::has(&error, &StorageError::DiskNotFound), "{error:#}");
+    assert_eq!(asked(&second_asked), 2, "once with the others and once alone");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_context_of_a_granted_acquisition_can_be_cancelled_without_ending_the_caller() {
+    let ctx = Ctx::background().child();
+    let (lock, _) = scripted(vec![(Duration::ZERO, None)], None);
+
+    let (named, unlock) = get_ns_locks(&ctx, vec![lock], &budget(Duration::from_secs(8))).await.unwrap();
+    assert!(named.cancel.is_some());
+    named.cancel();
+    unlock();
+    let (none_named, unlock) = get_ns_locks(&ctx, Vec::new(), &budget(Duration::from_secs(8))).await.unwrap();
+    assert!(none_named.cancel.is_some());
+    none_named.cancel();
+    unlock();
+
+    assert!(ctx.err().is_none(), "cancelling the context of the locks does not end the context of the caller");
+}
