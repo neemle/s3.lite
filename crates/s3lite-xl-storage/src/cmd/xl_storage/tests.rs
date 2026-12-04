@@ -2630,3 +2630,62 @@ async fn cleaning_an_object_whose_directory_holds_a_name_the_file_system_cannot_
     assert_eq!(carried_errno(&error), Some(libc::ENAMETOOLONG), "a link whose target no file system can resolve ends the listing of the object directory: {error:#}");
     assert!(holds(&dir, "photos/obj/xl.meta"), "the cleaning stopped before it decided anything about the object, so its metadata is where it was");
 }
+
+// ---------------------------------------------------------------------------------------------
+// The original volume a request names, and the inline-data state of a version the drive read.
+// ---------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_original_volume_a_request_names_must_be_a_volume_this_drive_holds() {
+    let (drive, _dir) = open_drive("orig-volume-check", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    drive.check_orig_volume("").unwrap();
+    drive.check_orig_volume("photos").unwrap();
+
+    let error = drive.check_orig_volume("..").unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "a name that can name no directory is no original volume: {error:#}");
+
+    let error = drive.check_orig_volume("absent").unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "a volume this drive does not hold is no original volume either: {error:#}");
+}
+
+#[test]
+fn the_inline_data_state_of_a_version_is_settled_by_its_payload_its_size_and_the_version_it_carries() {
+    let drive = unopened_drive();
+
+    // No payload in the metadata and a size that is not zero: the caller still has to read the part of the object.
+    let mut missing = new_file_info("obj", 4, 2);
+    missing.size = 4;
+    missing.version_id = VERSION_A.to_string();
+    assert!(!drive.inline_data_settled(&mut missing, "/drive", "obj"), "a version whose payload is neither in its metadata nor marked inline is not settled");
+    assert!(!missing.inline_data(), "and it gains no inline marker on the way out");
+
+    // An object of no bytes: there is no part to read back, so its empty payload is the inline one.
+    let mut empty = new_file_info("obj", 4, 2);
+    assert!(drive.inline_data_settled(&mut empty, "/drive", "obj"), "a version of no bytes has nothing to read from the disk");
+    assert!(empty.inline_data(), "and the drive marks its empty payload as the inline data of the metadata");
+
+    // A version written with the inline header: it is final exactly as it came off the disk.
+    let mut marked = new_file_info("obj", 4, 2);
+    marked.size = 5;
+    marked.data = Some(b"hello".to_vec());
+    marked.set_inline_data();
+    assert!(drive.inline_data_settled(&mut marked, "/drive", "obj"), "the header of the version already says its payload is inline, so the disk is never consulted");
+
+    // A version of an object without versioning: it is the only version there, so no later write can conflict with it.
+    let mut plain = new_file_info("obj", 4, 2);
+    plain.size = 5;
+    plain.data = Some(b"hello".to_vec());
+    assert!(drive.inline_data_settled(&mut plain, "/drive", "obj"), "the current version of an object that has no version id cannot be shadowed by another one");
+    assert!(plain.inline_data(), "and its payload is marked inline");
+
+    // The same for the null version a suspended bucket keeps.
+    let mut null = new_file_info("obj", 4, 2);
+    null.size = 5;
+    null.data = Some(b"hello".to_vec());
+    null.version_id = NULL_VERSION_ID.to_string();
+    assert!(drive.inline_data_settled(&mut null, "/drive", "obj"), "the null version of a suspended bucket is as unconflicted as the current one");
+    assert!(null.inline_data(), "and its payload is marked inline as well");
+}
