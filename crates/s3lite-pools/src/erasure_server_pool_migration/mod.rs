@@ -15,6 +15,8 @@ mod object_copy;
 mod object_copy_tests;
 #[cfg(test)]
 mod migration_paths_tests;
+#[cfg(test)]
+mod bucket_policy_tests;
 mod meta_cache_entry_callback;
 mod bucket_policy;
 mod evaluated_version;

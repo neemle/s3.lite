@@ -49,6 +49,8 @@ mod reconciled_bulk_tests;
 #[cfg(test)]
 mod multipart_new_tests;
 #[cfg(test)]
+mod multipart_pools_tests;
+#[cfg(test)]
 mod reconciled_delete_tests;
 #[cfg(test)]
 mod make_ns_tests;

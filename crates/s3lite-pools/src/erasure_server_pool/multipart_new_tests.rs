@@ -40,7 +40,7 @@ async fn uploads_in(pools: &ErasureServerPools, pool: usize) -> usize {
 }
 
 /// A pool that is being decommissioned takes no new upload.
-fn decommission(pools: &ErasureServerPools, pool: usize) {
+pub(super) fn decommission(pools: &ErasureServerPools, pool: usize) {
     let mut meta = pools.pool_meta.read().clone();
     meta.dont_save = true;
     while meta.pools.len() < 2 {
