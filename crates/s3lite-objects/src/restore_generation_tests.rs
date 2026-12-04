@@ -614,3 +614,32 @@ async fn a_version_whose_drives_agree_on_a_layout_that_is_not_usable_is_refused(
     };
     assert!(s3lite_errkit::has(&error, &ErasureError::ReadQuorum), "the assembled generation is refused: {error:#}");
 }
+// A pool built with S3LITE_STORAGE_CLASS_STANDARD=EC:0 answers the metadata quorum without ever looking at
+// the copies: parse_storage_class rejects only a negative parity (validate_parity.rs:39) and validate_parity
+// notes that minParityDrives is 0, the value reaches the pool at pools_builder.rs:26 and every set gets it as
+// default_parity_count (erasure_sets_init.rs:73). object_quorum_from_meta then returns the whole set as the
+// read quorum before list_object_parities runs (object_quorum.rs:230), so a revision whose copies are not
+// readable passes DriveRevisions::accepted. The assembly is what refuses it: no drive hands back a FileInfo
+// that FileInfo::is_valid (file_info_impls.rs:76) accepts, so read_restore_generation fails closed with
+// ReadQuorum instead of handing out a generation with no version in it.
+fn erasure_set_without_parity_drives(disks: Vec<Option<Arc<dyn StorageAPI>>>) -> ErasureObjects {
+    ErasureObjects { default_parity_count: 0, ..erasure_set(disks) }
+}
+
+#[tokio::test]
+async fn a_set_without_parity_drives_still_refuses_a_generation_it_cannot_read() {
+    let base = object_info();
+    // One copy, held by every drive: its erasure distribution does not add up to its block counts, so the
+    // version is undecodable as data but the set configured without parity drives never asks.
+    let mut unreadable = base.clone();
+    unreadable.erasure.distribution = vec![1, 2, 3];
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(unreadable).unwrap();
+    let held: Arc<dyn StorageAPI> = Arc::new(drive::MetadataDrive::new(Ok(metadata.append_to(Vec::new()).unwrap())));
+    let set = erasure_set_without_parity_drives((0..4).map(|_| Some(held.clone())).collect());
+
+    let Err(error) = set.read_restore_generation(&Ctx::background(), address(&base)).await else {
+        panic!("four drives holding a copy whose erasure layout does not add up made a generation");
+    };
+    assert!(s3lite_errkit::has(&error, &ErasureError::ReadQuorum), "the assembly of the generation refuses the revision: {error:#}");
+}

@@ -9,6 +9,7 @@ use crate::restore_generation_tests::erasure_set;
 use crate::metacache_walk::WalkDirState;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_metacache::cmd::{MetaCacheEntry, ReadFilter, WalkDirWriter, new_metacache_reader};
 use s3lite_types::cmd::new_endpoint;
@@ -675,6 +676,26 @@ async fn a_walk_drops_metadata_that_vanishes_after_the_drive_lists_it() {
     assert!(walker.send_root_xl_meta("report.csv", XL_STORAGE_FORMAT_FILE).await.is_none());
     assert!(walker.send_root_legacy_meta("report.csv", XL_STORAGE_FORMAT_FILE_V1).await.is_none());
     assert!(matches!(receive.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
+}
+
+#[tokio::test]
+async fn a_walk_skips_an_xl_meta_that_was_cut_short_while_it_was_written() {
+    let (directory, drive) = LocalDirectory::drive();
+    let volume = directory.0.join(BUCKET).into_os_string().into_string().unwrap();
+    let object_dir = directory.0.join(BUCKET).join("half-written.csv");
+    std::fs::create_dir_all(&object_dir).unwrap();
+    // The header of metadata version 1.1 and a metadata bin16 that claims 1000 bytes, and the file ends right there.
+    std::fs::write(object_dir.join(XL_STORAGE_FORMAT_FILE), [b'X', b'L', b'2', b' ', 1, 0, 1, 0, 0xc5, 0x03, 0xe8]).unwrap();
+
+    let options = WalkDirOptions { bucket: BUCKET.into(), ..Default::default() };
+    let ctx = Ctx::background();
+    let (send, mut receive) = tokio::sync::mpsc::channel(2);
+    let mut walker = WalkDirState::new(&drive, &ctx, &options, send, volume.clone());
+
+    let err = walker.read_xl_meta(path_join(&[&volume, "half-written.csv", XL_STORAGE_FORMAT_FILE])).await.unwrap_err();
+    assert!(s3lite_errkit::is_end_or_truncated(&err), "the drive keeps the io failure that says the file was cut short: {err:#}");
+    assert!(walker.send_root_xl_meta("half-written.csv", XL_STORAGE_FORMAT_FILE).await.is_none(), "a metadata file cut short is skipped, not sent");
+    assert!(receive.try_recv().is_err(), "and the walk hands the caller nothing for it");
 }
 
 #[tokio::test]
