@@ -82,7 +82,7 @@ pub(crate) fn parse_internal_replication_state(map: &HashMap<String, String>) ->
     let mut replication_state = ReplicationState::default();
     for (k, value) in map.iter() {
         if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP)]) {
-            replication_state.replica_time_stamp = amztime::parse_replication_ts(value).unwrap_or_default();
+            replication_state.replication_time_stamp = amztime::parse_replication_ts(value).unwrap_or_default();
         } else if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_TIMESTAMP)]) {
             replication_state.replica_time_stamp = amztime::parse_replication_ts(value).unwrap_or_default();
         } else if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_STATUS)]) {
