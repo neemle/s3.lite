@@ -278,8 +278,13 @@ async fn a_peer_the_site_has_no_credentials_for_cannot_be_asked_for_its_report()
     let peer = state.peers["west"].clone();
     assert!(world.site.fetch_peer_report(&state, &peer, &admin_types::SRStatusOptions::default()).await.is_err());
     // the sessions a peer sends cannot be verified without the signing key of the group either
-    let error = world.site.verified_sts_credentials(&admin_types::SRSTSCredential::default()).unwrap_err();
-    assert!(!error.to_string().is_empty());
+    let session = admin_types::SRSTSCredential::default();
+    let error = world.site.verified_sts_credentials(&session).unwrap_err();
+    assert!(error.to_string().contains("STS credential could not be verified"), "the key is there, the token is none: {error}");
+    world.app.repl.site_replicator_cred.set("");
+    world.iam.delete_service_account(&Ctx::background(), crate::SITE_REPLICATOR_SVC_ACC, false).await.unwrap();
+    let error = world.site.verified_sts_credentials(&session).unwrap_err();
+    assert!(!error.to_string().contains("STS credential could not be verified"), "no account, no signing key: {error}");
 }
 
 #[tokio::test]
