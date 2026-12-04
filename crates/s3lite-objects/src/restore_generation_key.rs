@@ -120,7 +120,7 @@ pub fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> Opt
     }
     version.object_v2 = Some(Box::new(object));
     // Encoding a version that decoded cannot fail.
-    let metadata = version.marshal_msg(Vec::new()).ok()?;
+    let metadata = version.encode_msg(Vec::new());
     Some(version_revision(&XlMetaV2ShallowVersion { header: version.header(), meta: metadata }, XL_META_VERSION))
 }
 

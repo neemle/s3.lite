@@ -87,7 +87,8 @@ fn bitrot_reader(&self, index: usize, part_number: usize, till_offset: i64) -> O
         let Some(error) = decode_error else {
             return Ok(());
         };
-        if all_written && self.queue_heal(&error) {
+        if all_written {
+            self.queue_heal(&error);
             return Ok(());
         }
         Err(to_object_err(error, &[self.object.bucket, self.object.object]))
