@@ -6,6 +6,7 @@ use super::drive_metas::DriveMetas;
 use super::version_lock::{accepted_version, authoritative_history, group_copies_by_version_id, logical_version, verify_merged};
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication::VersionPurgeStatusType;
+use super::version_lock::{lock_revisions_ordered, replication_states_agree, set_lifecycle_lock_state};
 use crate::internal::bucket::object::lock as objectlock;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
@@ -151,4 +152,74 @@ fn the_copies_of_the_versions_of_an_object_are_grouped_by_version_id_in_the_orde
     assert_eq!(groups.len(), 2);
     assert_eq!(groups[0].iter().map(|copy| copy.index).collect::<Vec<_>>(), [0, 2]);
     assert_eq!(groups[1].len(), 1);
+}
+
+#[test]
+fn the_lock_state_of_a_version_is_written_in_lowercase_and_an_empty_value_overwrites_only_a_key_that_exists() {
+    let state = |mode: &str, legal_hold: &str| ObjectLockState { mode: mode.into(), legal_hold: legal_hold.into(), ..Default::default() };
+    let lower_mode = objectlock::AMZ_OBJECT_LOCK_MODE.to_lowercase();
+    let lower_hold = objectlock::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase();
+
+    // nothing is stored for a field the state leaves empty and the metadata does not mention
+    let mut metadata = HashMap::new();
+    set_lifecycle_lock_state(&mut metadata, &state("COMPLIANCE", ""));
+    assert_eq!(metadata.get(&lower_mode).map(String::as_str), Some("COMPLIANCE"));
+    assert!(!metadata.contains_key(&lower_hold), "an empty legal hold that was never set stays unset");
+
+    // an empty value replaces the lowercase key it finds, so that the old value no longer wins
+    let mut metadata = HashMap::from([(lower_hold.clone(), "ON".to_string())]);
+    set_lifecycle_lock_state(&mut metadata, &state("", ""));
+    assert_eq!(metadata.get(&lower_hold).map(String::as_str), Some(""));
+
+    // and the canonical key the copy carries is answered by a lowercase key with the empty value, which takes precedence
+    let mut metadata = HashMap::from([(objectlock::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_string(), "ON".to_string())]);
+    set_lifecycle_lock_state(&mut metadata, &state("", ""));
+    assert_eq!(metadata.get(&lower_hold).map(String::as_str), Some(""), "the removal of the hold is not lost behind the canonical key");
+    assert_eq!(metadata.get(objectlock::AMZ_OBJECT_LOCK_LEGAL_HOLD).map(String::as_str), Some("ON"), "the canonical key itself is left as it was");
+}
+
+#[test]
+fn copies_that_differ_in_their_retention_are_ordered_only_by_distinct_valid_stamps() {
+    let retention = |mode: &'static str, until: &'static str, stamp: &'static str| {
+        move |info: &mut ObjectInfo| {
+            info.user_defined.insert(objectlock::AMZ_OBJECT_LOCK_MODE.to_string(), mode.to_string());
+            info.user_defined.insert(objectlock::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_string(), until.to_string());
+            info.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}{OBJECT_LOCK_RETENTION_TIMESTAMP}"), stamp.to_string());
+        }
+    };
+    let governance = |stamp| retention("GOVERNANCE", "2030-01-01T00:00:00Z", stamp);
+    let compliance = |stamp| retention("COMPLIANCE", "2031-01-01T00:00:00Z", stamp);
+
+    assert!(lock_revisions_ordered(&[copy(0, governance("2026-01-01T00:00:00Z")), copy(1, governance("2026-01-01T00:00:00Z"))]), "the same retention with the same stamp is one revision");
+    assert!(lock_revisions_ordered(&[copy(0, governance("2026-01-01T00:00:00Z")), copy(1, compliance("2026-02-01T00:00:00Z"))]), "two retentions with two valid stamps are in order");
+    assert!(!lock_revisions_ordered(&[copy(0, governance("2026-01-01T00:00:00Z")), copy(1, compliance("2026-01-01T00:00:00Z"))]), "two retentions revised at the same instant are not");
+    assert!(!lock_revisions_ordered(&[copy(0, governance("2026-01-01T00:00:00Z")), copy(1, compliance("not a time"))]), "a stamp that is no time orders nothing");
+    assert!(!lock_revisions_ordered(&[copy(0, governance("")), copy(1, compliance(""))]), "and neither does the absence of one");
+}
+
+#[test]
+fn an_older_write_of_a_version_that_is_still_waiting_to_replicate_keeps_the_whole_object() {
+    let replication = crate::internal::bucket::replication::parse_config(&mut std::io::Cursor::new(
+        "<ReplicationConfiguration><Role>arn:aws:s3:::archive</Role><Rule><ID>all</ID><Status>Enabled</Status><Priority>1</Priority>         <Destination><Bucket>arn:aws:s3:::archive</Bucket></Destination></Rule></ReplicationConfiguration>",
+    ))
+    .expect("a replication document the S3 layer accepts");
+    let evaluator = lifecycle::new_evaluator(lifecycle::Lifecycle::default()).with_replication_config(Some(replication));
+    let pending = copy(1, |info| info.version_purge_status = VersionPurgeStatusType("PENDING".into()));
+    let newer = copy(0, |info| info.mod_time = s3lite_time::Timestamp::from_secs_nanos(20, 0));
+
+    assert!(not_applicable(logical_version(&evaluator, vec![newer, pending])), "the older write would be dropped with its replication state");
+}
+
+#[test]
+fn copies_of_one_write_agree_on_replication_only_when_each_status_and_each_target_state_is_the_same() {
+    let status = |status: &'static str| move |info: &mut ObjectInfo| info.replication_status = crate::internal::bucket::replication::StatusType(status.into());
+    let internal = |text: &'static str| move |info: &mut ObjectInfo| info.replication_status_internal = text.to_string();
+    let purge = |text: &'static str| move |info: &mut ObjectInfo| info.version_purge_status_internal = text.to_string();
+
+    assert!(replication_states_agree(&[copy(0, |_| {}), copy(1, |_| {})]));
+    assert!(!replication_states_agree(&[copy(0, |_| {}), copy(1, status("COMPLETED"))]), "the status of the version differs");
+    assert!(!replication_states_agree(&[copy(0, |_| {}), copy(1, internal("arn1=FAILED;"))]), "the state of a target differs");
+    assert!(replication_states_agree(&[copy(0, internal("arn1=COMPLETED;arn2=PENDING;")), copy(1, internal("arn2=PENDING;arn1=COMPLETED;"))]), "the order of the targets does not matter");
+    assert!(!replication_states_agree(&[copy(0, |_| {}), copy(1, purge("arn1=PENDING;"))]), "the purge state of a target differs");
+    assert!(!replication_states_agree(&[copy(0, |_| {}), copy(1, |info| info.version_purge_status = VersionPurgeStatusType("FAILED".into()))]), "the purge status of the version differs");
 }

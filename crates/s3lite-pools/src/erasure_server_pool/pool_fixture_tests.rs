@@ -195,7 +195,14 @@ fn writable_node(
     configure: &impl Fn(usize, usize, &mut TestDrive),
     formatted: bool,
 ) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>, Arc<TestEngine>) {
-    writable_node_shape(pool_count, 1, drives_per_pool, configure, formatted, false)
+    writable_node_shape(pool_count, 1, drives_per_pool, configure, formatted, false, None)
+}
+
+/// The node of `writable_pools` whose listing cache asks `host` for the lifecycle, versioning and retention of a bucket,
+/// as the node asks the bucket systems at boot.
+pub(crate) fn listing_writable_pools(pool_count: usize, drives_per_pool: usize, host: Arc<dyn s3lite_metacache::MetacacheHost>) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
+    let (pools, drives, _) = writable_node_shape(pool_count, 1, drives_per_pool, &|_, _, _| {}, false, false, Some(host));
+    (pools, drives)
 }
 
 /// The same node with `sets_per_pool` sets of `drives_per_set` drives in every pool, and with the lock tables of a
@@ -207,9 +214,13 @@ fn writable_node_shape(
     configure: &impl Fn(usize, usize, &mut TestDrive),
     formatted: bool,
     dist_locks: bool,
+    listing_host: Option<Arc<dyn s3lite_metacache::MetacacheHost>>,
 ) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>, Arc<TestEngine>) {
     let drives_per_pool = sets_per_pool * drives_per_set;
-    let deps = ObjectLayerDeps::standalone();
+    let mut deps = ObjectLayerDeps::standalone();
+    if let Some(host) = listing_host {
+        Arc::get_mut(&mut deps).expect("the dependencies are not shared yet").metacache = s3lite_metacache::cmd::MetacacheManager::new(host);
+    }
     let created = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
     let volumes = vec![VolInfo { name: WRITABLE_BUCKET.into(), created, ..Default::default() }];
     let mut handles: Vec<Arc<TestDrive>> = Vec::new();
@@ -265,7 +276,7 @@ fn writable_node_shape(
 /// through the lockers of its own hosts, so the bulk delete of the node works on one set at a time. `sets` sets of
 /// `drives_per_set` drives each, all of them in memory.
 pub(crate) fn dist_writable_pools(sets: usize, drives_per_set: usize) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
-    let (pools, drives, _) = writable_node_shape(1, sets, drives_per_set, &|_, _, _| {}, false, true);
+    let (pools, drives, _) = writable_node_shape(1, sets, drives_per_set, &|_, _, _| {}, false, true, None);
     (pools, drives)
 }
 

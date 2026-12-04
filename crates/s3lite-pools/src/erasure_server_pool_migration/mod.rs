@@ -13,6 +13,8 @@ mod erasure_server_pools;
 mod object_copy;
 #[cfg(test)]
 mod object_copy_tests;
+#[cfg(test)]
+mod migration_paths_tests;
 mod meta_cache_entry_callback;
 mod bucket_policy;
 mod evaluated_version;

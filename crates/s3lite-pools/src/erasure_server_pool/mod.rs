@@ -23,6 +23,8 @@ pub(crate) mod pool_drive_tests;
 #[cfg(test)]
 mod pools_builder_tests;
 #[cfg(test)]
+mod object_listing_tests;
+#[cfg(test)]
 mod object_paths_tests;
 #[cfg(test)]
 mod versioned_paths_tests;
@@ -42,6 +44,10 @@ mod walk_listing_tests;
 pub(crate) mod pool_engine_tests;
 #[cfg(test)]
 mod bulk_delete_tests;
+#[cfg(test)]
+mod reconciled_bulk_tests;
+#[cfg(test)]
+mod multipart_new_tests;
 #[cfg(test)]
 mod reconciled_delete_tests;
 #[cfg(test)]

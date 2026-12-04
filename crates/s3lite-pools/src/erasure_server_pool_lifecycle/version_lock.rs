@@ -163,13 +163,13 @@ pub fn newest_lock_state(copies: &[PoolObjInfo]) -> ObjectLockState {
 // distinct valid timestamps, so that the newest one is known.
 pub fn lock_revisions_ordered(copies: &[PoolObjInfo]) -> bool {
     let states: Vec<ObjectLockState> = copies.iter().map(|copy| lifecycle_lock_state(&copy.obj_info.user_defined)).collect();
-    revisions_ordered(states.iter().map(|state| (state.legal_hold.clone(), state.legal_hold_timestamp.clone())))
-        && revisions_ordered(states.iter().map(|state| (format!("{}\x00{}", state.mode, state.retain_until), state.retention_timestamp.clone())))
+    revisions_ordered(states.iter().map(|state| (state.legal_hold.clone(), state.legal_hold_timestamp.clone())).collect())
+        && revisions_ordered(states.iter().map(|state| (format!("{}\x00{}", state.mode, state.retain_until), state.retention_timestamp.clone())).collect())
 }
 
 // Whether the revisions (a value and its timestamp) of one field agree, or have distinct valid timestamps.
-fn revisions_ordered(revisions: impl Iterator<Item = (String, String)>) -> bool {
-    let stamps: HashMap<(String, String), String> = revisions.map(|(value, stamp)| ((value, stamp.clone()), stamp)).collect();
+fn revisions_ordered(revisions: Vec<(String, String)>) -> bool {
+    let stamps: HashMap<(String, String), String> = revisions.into_iter().map(|(value, stamp)| ((value, stamp.clone()), stamp)).collect();
     if stamps.len() == 1 {
         return true;
     }

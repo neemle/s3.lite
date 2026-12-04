@@ -5,16 +5,16 @@ use crate::*;
 use s3lite_ctx::Ctx;
 use crate::prelude::Error;
 
-const FIRST: &[u8] = b"the bytes of the first object";
-const SECOND: &[u8] = b"the bytes of the second object, which is longer";
+pub(super) const FIRST: &[u8] = b"the bytes of the first object";
+pub(super) const SECOND: &[u8] = b"the bytes of the second object, which is longer";
 
 /// The options of a caller of a versioned bucket: the flag the S3 layer sets from the bucket metadata.
-fn versioned() -> ObjectOptions {
+pub(super) fn versioned() -> ObjectOptions {
     ObjectOptions { versioned: true, ..Default::default() }
 }
 
 /// The names of one DELETE request, each with the version it names (empty for the name itself).
-fn to_delete(names: &[(&str, &str)]) -> Vec<ObjectToDelete> {
+pub(super) fn to_delete(names: &[(&str, &str)]) -> Vec<ObjectToDelete> {
     names
         .iter()
         .map(|(name, version_id)| ObjectToDelete {
@@ -24,21 +24,21 @@ fn to_delete(names: &[(&str, &str)]) -> Vec<ObjectToDelete> {
         .collect()
 }
 
-async fn write(pools: &ErasureServerPools, object: &str, bytes: &'static [u8], options: ObjectOptions) -> ObjectInfo {
+pub(super) async fn write(pools: &ErasureServerPools, object: &str, bytes: &'static [u8], options: ObjectOptions) -> ObjectInfo {
     let ctx = Ctx::background();
     let mut body = body_of(bytes);
     pools.put_object(&ctx, ObjectRef::new(WRITABLE_BUCKET, object), &mut body, options).await.unwrap()
 }
 
-async fn delete(pools: &ErasureServerPools, ctx: &Ctx, names: &[(&str, &str)], options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+pub(super) async fn delete(pools: &ErasureServerPools, ctx: &Ctx, names: &[(&str, &str)], options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
     pools.delete_objects(ctx, WRITABLE_BUCKET, to_delete(names), options).await
 }
 
-async fn info_of(pools: &ErasureServerPools, object: &str, options: ObjectOptions) -> ObjectInfo {
+pub(super) async fn info_of(pools: &ErasureServerPools, object: &str, options: ObjectOptions) -> ObjectInfo {
     pools.get_object_info(&Ctx::background(), WRITABLE_BUCKET, object, options).await.unwrap()
 }
 
-async fn read_failure(pools: &ErasureServerPools, object: &str, options: ObjectOptions) -> Error {
+pub(super) async fn read_failure(pools: &ErasureServerPools, object: &str, options: ObjectOptions) -> Error {
     pools.get_object_info(&Ctx::background(), WRITABLE_BUCKET, object, options).await.unwrap_err()
 }
 
@@ -229,4 +229,101 @@ async fn a_bulk_delete_that_carries_an_ilm_expiry_no_rule_of_the_bucket_supports
     assert!(!deleted[0].found, "a rejected expiry deletes nothing");
     let kept = info_of(&pools, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await;
     assert_eq!(kept.version_id, written.version_id, "the rejected expiry left the version where it was");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_request_whose_names_are_all_refused_keeps_every_error_and_touches_no_drive() {
+    let (pools, drives) = writable_pools(2, 4);
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("", ""), ("", "")], Default::default()).await;
+
+    for err in &errs {
+        let err = err.as_ref().expect("an empty name is refused");
+        assert!(s3lite_errkit::find::<_, ObjectNameInvalid>(err).is_some(), "{err:#}");
+    }
+    assert!(deleted.iter().all(|object| !object.found));
+    assert!(drives.iter().all(|drive| drive.deleted_versions.lock().is_empty()), "no drive was asked to delete anything");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_bulk_delete_of_two_pools_answers_the_pool_that_holds_the_name_when_the_first_pool_holds_nothing() {
+    let (pools, _) = writable_pools(2, 4);
+    let mut body = body_of(FIRST);
+    pools.server_pools[1].put_object(ObjectRef::new(WRITABLE_BUCKET, "second-pool.txt"), &mut body, Default::default()).await.unwrap();
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("second-pool.txt", "")], Default::default()).await;
+
+    assert!(errs[0].is_none(), "{errs:?}");
+    assert!(deleted[0].found, "the answer of the first pool, which held nothing, is replaced by the answer of the pool that did");
+    assert!(is_err_object_not_found(&read_failure(&pools, "second-pool.txt", Default::default()).await));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_first_pool_that_cannot_answer_for_a_name_makes_the_request_refuse_it_and_keeps_the_copy_of_the_pool_that_holds_it() {
+    let (pools, drives) = writable_pools(2, 4);
+    let mut body = body_of(FIRST);
+    pools.server_pools[1].put_object(ObjectRef::new(WRITABLE_BUCKET, "second-pool.txt"), &mut body, Default::default()).await.unwrap();
+    for drive in drives.iter().filter(|drive| drive.endpoint.pool_idx == 0 && drive.endpoint.disk_idx < 3) {
+        drive.go_offline();
+    }
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("second-pool.txt", "")], Default::default()).await;
+
+    let err = errs[0].as_ref().expect("a pool that cannot say whether it holds a copy may hold the only one: the removal is refused");
+    assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(err).is_some(), "{err:#}");
+    assert!(!deleted[0].found);
+    assert_eq!(info_of(&pools, "second-pool.txt", Default::default()).await.size, FIRST.len() as i64, "the copy of the second pool is still there");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_first_pool_that_lost_half_of_its_drives_does_not_hide_the_removal_made_in_the_pool_that_holds_the_name() {
+    let (pools, drives) = writable_pools(2, 4);
+    let mut body = body_of(FIRST);
+    pools.server_pools[1].put_object(ObjectRef::new(WRITABLE_BUCKET, "second-pool.txt"), &mut body, Default::default()).await.unwrap();
+    for drive in drives.iter().filter(|drive| drive.endpoint.pool_idx == 0 && drive.endpoint.disk_idx < 2) {
+        drive.go_offline();
+    }
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("second-pool.txt", "")], Default::default()).await;
+
+    assert!(errs[0].is_none(), "the pool that holds the name removed it: {errs:?}");
+    assert!(deleted[0].found);
+    assert!(is_err_object_not_found(&read_failure(&pools, "second-pool.txt", Default::default()).await));
+}
+
+/// The bucket of the fixture, versioned, with a rule that ages every noncurrent version by a day.
+pub(super) fn noncurrent_versions_expire_after_a_day(pools: &ErasureServerPools) {
+    let xml = "<LifecycleConfiguration><Rule><ID>age</ID><Status>Enabled</Status><NoncurrentVersionExpiration><NoncurrentDays>1</NoncurrentDays></NoncurrentVersionExpiration></Rule></LifecycleConfiguration>";
+    let created = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
+    pools.deps.buckets.bucket_metadata_sys.set(
+        WRITABLE_BUCKET,
+        BucketMetadata {
+            name: WRITABLE_BUCKET.into(),
+            created,
+            lifecycle_config: Some(std::sync::Arc::new(crate::internal::bucket::lifecycle::Lifecycle::unmarshal_xml_bytes(xml.as_bytes()).expect("a lifecycle document the S3 layer accepts"))),
+            versioning_config: Some(std::sync::Arc::new(crate::internal::bucket::versioning::Versioning { status: crate::internal::bucket::versioning::ENABLED.into(), ..Default::default() })),
+            ..Default::default()
+        },
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_bulk_delete_that_carries_an_ilm_expiry_the_rule_supports_removes_the_noncurrent_versions_it_names() {
+    let (pools, _) = writable_pools(2, 4);
+    noncurrent_versions_expire_after_a_day(&pools);
+    let mut written = Vec::new();
+    for secs in [1_700_000_000, 1_700_000_100, 1_700_000_200] {
+        written.push(write(&pools, WRITABLE_OBJECT, FIRST, ObjectOptions { versioned: true, m_time: s3lite_time::Timestamp::from_secs_nanos(secs, 0), ..Default::default() }).await);
+    }
+
+    let expiry = ObjectOptions { versioned: true, expiration: ExpirationOptions { expire: true, ..Default::default() }, ..Default::default() };
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[(WRITABLE_OBJECT, &written[0].version_id), (WRITABLE_OBJECT, &written[1].version_id)], expiry).await;
+
+    assert!(errs.iter().all(Option::is_none), "both versions are noncurrent and due: {errs:?}");
+    assert!(deleted.iter().all(|object| object.found), "both removals were reported");
+    for gone in &written[..2] {
+        let error = read_failure(&pools, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: gone.version_id.clone(), ..Default::default() }).await;
+        assert!(is_err_version_not_found(&error), "{error:#}");
+    }
+    assert_eq!(info_of(&pools, WRITABLE_OBJECT, versioned()).await.version_id, written[2].version_id, "the latest version is not what the rule expires");
 }

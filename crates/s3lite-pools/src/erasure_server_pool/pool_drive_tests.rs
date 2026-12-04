@@ -159,6 +159,12 @@ impl TestDrive {
         self.versions.lock().get(&key).map_or(false, |versions| !versions.is_empty())
     }
 
+    /// Makes this drive hold exactly these bytes as the xl.meta of the object, as a drive whose file was written by
+    /// something else or rotted on the disk does.
+    pub(crate) fn hold_xl_meta(&self, bucket: &str, object: &str, bytes: Vec<u8>) {
+        self.files.lock().insert((bucket.to_string(), format!("{object}/xl.meta")), bytes);
+    }
+
     pub(crate) fn seed_volumes(&self, volumes: &[VolInfo]) {
         self.volumes.lock().extend_from_slice(volumes);
     }
