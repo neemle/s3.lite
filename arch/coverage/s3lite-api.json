@@ -1,7 +1,7 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-api",
- "gate": null,
+ "gate": 100,
  "lines": {
   "covered": 10003,
   "total": 10003,
@@ -835,7 +835,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 46,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
+ "measured": "2026-12-04"
 }
