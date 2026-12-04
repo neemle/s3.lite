@@ -55,6 +55,21 @@ fn a_claim_provider_and_a_role_provider_keep_independent_policy_settings() {
 }
 
 #[test]
+fn the_settings_of_an_enabled_configuration_say_that_it_is_enabled() {
+    let mut config = Config::without_providers(reqwest::Client::new(), None);
+    let provider = ProviderCfg { client_id: "operator-console".into(), client_secret: "console-fixture-secret".into(), ..Default::default() };
+    config.add_provider("console", provider).unwrap();
+    let off = config.get_settings();
+    assert!(!off.enabled, "a configuration that is off reports nothing");
+    assert!(off.claim_provider.client_id.is_empty());
+
+    config.enabled = true;
+    let on = config.get_settings();
+    assert!(on.enabled, "the sites compare their IDP settings only where one of them has OpenID enabled");
+    assert_eq!(on.claim_provider.client_id, "operator-console");
+}
+
+#[test]
 fn a_second_claim_provider_cannot_replace_the_first_issuer() {
     let mut config = Config::without_providers(reqwest::Client::new(), None);
     assert!(config.get_iam_policy_claim_name().is_empty());

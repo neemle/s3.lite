@@ -196,6 +196,7 @@ impl Config {
         if !self.enabled {
             return res;
         }
+        res.enabled = true;
         // h := sha256.New()  (internal/hash/sha256 -> sha2::Sha256)
         use sha2::Digest;
         let mut hasher = sha2::Sha256::new();
