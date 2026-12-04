@@ -44,8 +44,14 @@ pub(crate) struct TestDrive {
     volumes: Mutex<Vec<VolInfo>>,
     pub(crate) volume_creation_failure: Option<StorageError>,
     pub(crate) volume_listing_failure: Option<StorageError>,
+    /// How long this drive takes to list its volumes, as a drive that hangs.
+    pub(crate) volume_listing_delay: Option<std::time::Duration>,
     pub(crate) file_write_failure: Option<StorageError>,
     pub(crate) object_write_failure: Option<(String, StorageError)>,
+    /// The error this drive answers every metadata write with from now on, set after a test wrote what it needs: a
+    /// drive that goes bad once the object is there. `refused_metadata_writes` counts the writes it refused.
+    metadata_write_refusal: Mutex<Option<StorageError>>,
+    pub(crate) refused_metadata_writes: Mutex<usize>,
     pub(crate) part_write_failure: Option<StorageError>,
     /// The error this drive answers a namespace scan of a bucket with, so that a test can have the scan of every bucket fail.
     pub(crate) scan_failure: Option<StorageError>,
@@ -96,6 +102,11 @@ impl TestDrive {
         self.lost_delete_answers.lock().push_back((name.to_string(), error));
     }
 
+    /// Refuses every metadata write from now on with `error`.
+    pub(crate) fn refuse_metadata_writes(&self, error: StorageError) {
+        *self.metadata_write_refusal.lock() = Some(error);
+    }
+
     /// Stops answering as a drive the node can no longer reach, after it already holds what a test wrote.
     pub(crate) fn go_offline(&self) {
         self.lost_by_the_node.store(true, Ordering::SeqCst);
@@ -126,8 +137,11 @@ impl TestDrive {
             volumes: Mutex::new(Vec::new()),
             volume_creation_failure: None,
             volume_listing_failure: None,
+            volume_listing_delay: None,
             file_write_failure: None,
             object_write_failure: None,
+            metadata_write_refusal: Mutex::new(None),
+            refused_metadata_writes: Mutex::new(0),
             part_write_failure: None,
             scan_failure: None,
             cancel_after_rename: None,
@@ -514,6 +528,9 @@ impl StorageAPI for TestDrive {
     }
 
     async fn list_vols(&self, _ctx: &Ctx) -> Result<Vec<VolInfo>> {
+        if let Some(delay) = self.volume_listing_delay {
+            tokio::time::sleep(delay).await;
+        }
         if let Some(error) = self.volume_listing_failure {
             return Err(error.into());
         }
@@ -619,6 +636,10 @@ impl StorageAPI for TestDrive {
 
     async fn write_metadata(&self, _: &Ctx, _: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
         if let Some(failure) = self.file_write_failure {
+            return Err(failure.into());
+        }
+        if let Some(failure) = *self.metadata_write_refusal.lock() {
+            *self.refused_metadata_writes.lock() += 1;
             return Err(failure.into());
         }
         self.allow_object_write(&path.path)?;

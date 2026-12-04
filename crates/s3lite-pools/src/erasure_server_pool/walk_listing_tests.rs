@@ -286,3 +286,57 @@ async fn a_drive_that_is_in_no_set_of_the_node_is_not_found() {
     assert!(err.to_string().contains("DriveID(the-disk-of-another-node)"), "the refusal names the drive: {err:#}");
     assert!(s3lite_errkit::has(&err, &StorageError::DiskNotFound), "the sentinel stays in the chain of the refusal");
 }
+
+/// An entry the drives of a set all list: its xl.meta reads and names one version whose body no reader can decode.
+fn undecodable_version_entry() -> MetaCacheEntry {
+    let version = XlMetaV2ShallowVersion { header: XlMetaV2VersionHeader { version_id: [7; 16], mod_time: 1_700_000_000_000_000_000, type_: OBJECT_TYPE, ..Default::default() }, meta: b"no version body".to_vec() };
+    let record = XlMetaV2 { versions: vec![version], ..Default::default() }.append_to(Vec::new()).expect("a record of one version is a record");
+    MetaCacheEntry { name: "undecodable.bin".into(), metadata: record, ..Default::default() }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_walk_of_two_pools_that_both_hold_a_name_streams_that_name_once() {
+    let (pools, _) = writable_pools(2, 4);
+    for (pool, bytes) in [(0, &b"the older copy"[..]), (1, &b"the newer copy, a little longer"[..])] {
+        let mut body = body_of(bytes);
+        let options = ObjectOptions { m_time: at(1_700_000_000 + pool as i64), ..Default::default() };
+        pools.server_pools[pool].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options).await.unwrap();
+    }
+    write(&pools, "only-here.txt", b"body").await;
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions::default()).await;
+
+    started.expect("the walk of a bucket that exists starts");
+    let listed = names(&items);
+    assert_eq!(listed.iter().filter(|name| name.as_str() == WRITABLE_OBJECT).count(), 1, "the pools resolve the copies of a name to one entry: {listed:?}");
+    assert!(listed.contains(&"only-here.txt".to_string()), "{listed:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_walk_of_an_entry_with_a_version_no_reader_decodes_ends_with_the_error_of_that_version() {
+    for latest_only in [true, false] {
+        let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| {
+            *drive.initial_walk_entries.lock() = Some(vec![undecodable_version_entry()]);
+        });
+
+        let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions { latest_only, ..Default::default() }).await;
+
+        started.expect("the walk starts; the entry is listed and only its conversion fails");
+        assert_eq!(items.len(), 1, "latest_only {latest_only}: the walk streams the error of the record and stops");
+        assert!(items[0].err.is_some(), "latest_only {latest_only}: the item is an error, not an object");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_caller_that_stops_reading_ends_the_walk_before_its_last_name() {
+    let (pools, _) = writable_pools(1, 4);
+    three_objects(&pools).await;
+    let (out, mut received) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
+
+    pools.walk(&Ctx::background(), BucketPrefix::new(WRITABLE_BUCKET, ""), out, WalkOptions::default()).await.expect("the walk starts");
+    let first = received.recv().await.expect("the walk streams its first name");
+    drop(received);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    assert_eq!(first.item.name, "archive/image.jpg", "the caller read the first name and stopped");
+}

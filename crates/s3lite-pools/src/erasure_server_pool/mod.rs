@@ -53,6 +53,14 @@ mod multipart_pools_tests;
 #[cfg(test)]
 mod bucket_delete_tests;
 #[cfg(test)]
+mod get_put_paths_tests;
+#[cfg(test)]
+mod list_buckets_tests;
+#[cfg(test)]
+mod pool_info_tests;
+#[cfg(test)]
+mod object_read_tests;
+#[cfg(test)]
 mod reconciled_delete_tests;
 #[cfg(test)]
 mod make_ns_tests;

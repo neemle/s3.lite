@@ -236,3 +236,63 @@ async fn a_distributed_node_keeps_the_drives_its_storage_server_registered() {
     assert!(deps.drives.get("/data/pool-1/disk-0").is_some(), "a distributed node leaves the local drive map to the servers that register into it");
     ctx.cancel();
 }
+
+/// The node of two pools of one deployment, every drive formatted, and the deps it was booted with.
+async fn two_formatted_pools(ctx: &Ctx) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>, Arc<ObjectLayerDeps>) {
+    let first = new_format_erasure_v3(1, 4);
+    let mut second = new_format_erasure_v3(1, 4);
+    second.format_meta_v1.id = first.format_meta_v1.id.clone();
+    let boot = boot_of(ctx, &[first, second]).await;
+    let (topology, deps, drives) = (boot.topology, boot.deps.clone(), boot.drives);
+    let pools = assemble_server_pools(ctx, topology, deps.clone()).await.expect("two pools of one deployment boot as one node");
+    (pools, drives, deps)
+}
+
+#[tokio::test]
+async fn the_format_of_pools_that_all_carry_it_needs_no_heal() {
+    let ctx = Ctx::background().child();
+    let (pools, _, _) = two_formatted_pools(&ctx).await;
+
+    let error = pools.heal_format(&ctx, false).await.expect_err("no pool has a drive to format");
+
+    assert!(s3lite_errkit::has(&error, &ErasureError::NoHealRequired), "{error:#}");
+    ctx.cancel();
+}
+
+#[tokio::test]
+async fn a_drive_that_lost_its_format_is_healed_in_its_pool_while_the_other_pool_needs_nothing() {
+    let ctx = Ctx::background().child();
+    let (pools, drives, deps) = two_formatted_pools(&ctx).await;
+    let meta = deps.sys.meta().to_string();
+    drives[1].delete(&ctx, meta.clone(), FORMAT_CONFIG_FILE.into(), Default::default()).await.expect("the format of a drive is removed");
+
+    let looked = pools.heal_format(&ctx, true).await.expect("a dry run reports what it would heal");
+    assert_eq!(looked.detail, "disk-format");
+    assert_eq!((looked.disk_count, looked.set_count), (8, 2), "both pools are counted, the one that needs nothing too");
+    assert_eq!(looked.before.drives.len(), 8);
+    assert!(drives[1].read_all(&ctx, meta.clone(), FORMAT_CONFIG_FILE.into()).await.is_err(), "a dry run writes no format");
+
+    let healed = pools.heal_format(&ctx, false).await.expect("the drive that lost its format is formatted again");
+    assert_eq!((healed.disk_count, healed.set_count), (8, 2));
+    assert!(drives[1].read_all(&ctx, meta, FORMAT_CONFIG_FILE.into()).await.is_ok(), "the format of the pool is back on the drive");
+    ctx.cancel();
+}
+
+#[tokio::test]
+async fn a_pool_that_cannot_open_its_drives_adds_nothing_to_the_heal_of_the_others() {
+    let ctx = Ctx::background().child();
+    let first = new_format_erasure_v3(1, 4);
+    let mut second = new_format_erasure_v3(1, 4);
+    second.format_meta_v1.id = first.format_meta_v1.id.clone();
+    let boot = boot_of(&ctx, &[first, second]).await;
+    let (topology, deps, engine) = (boot.topology, boot.deps.clone(), boot.engine.clone());
+    let pools = assemble_server_pools(&ctx, topology, deps.clone()).await.expect("two pools of one deployment boot as one node");
+    for drive in &boot.drives[..4] {
+        engine.refuse(&drive.endpoint.string(), StorageError::DiskNotFound);
+    }
+
+    let healed = pools.heal_format(&ctx, false).await.expect("the second pool answers, so the node answers");
+
+    assert_eq!((healed.disk_count, healed.set_count), (4, 1), "only the pool that opened its drives is counted");
+    ctx.cancel();
+}
