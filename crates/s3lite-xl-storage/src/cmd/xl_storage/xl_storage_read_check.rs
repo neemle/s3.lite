@@ -162,13 +162,7 @@ pub(crate) fn read_all_data_with_dm_time(&self, ctx: &Ctx, volume: &str, volume_
             buffer = vec![0u8; size as usize];
         }
 
-        // Read file...
-        let result = std::io::Read::read_exact(&mut f, &mut buffer);
-
-        if let Some(error) = os_err_to_file_err(result.err().map(Error::from)) {
-            return Err(error);
-        }
-        Ok((buffer, mod_time(&stat)))
+        read_exact_mapped(&mut f, &mut buffer).map(|()| (buffer, mod_time(&stat)))
     }
 
 /// readOpenError maps the error of opening a file for readAllDataWithDMTime to the storage error callers expect.
@@ -271,5 +265,15 @@ pub(crate) fn open_file_direct(&self, path: &str, mode: i32) -> Result<std::fs::
 
 pub(crate) fn open_file_sync(&self, file_path: &str, mode: i32, skip_parent: &str) -> Result<std::fs::File> {
         self.open_file(file_path, mode | WRITE_MODE, skip_parent)
+    }
+}
+
+/// Reads exactly `buffer.len()` bytes of `reader` (a file of the size it was just stat'ed with); what the read fails
+/// with is told as the storage error of the OS error (a failing drive is faulty), and a file that turned out shorter
+/// than its size is the end-of-file error as it is.
+pub(super) fn read_exact_mapped(reader: &mut impl std::io::Read, buffer: &mut [u8]) -> Result<()> {
+    match os_err_to_file_err(reader.read_exact(buffer).err().map(Error::from)) {
+        Some(error) => Err(error),
+        None => Ok(()),
     }
 }
