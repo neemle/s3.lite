@@ -17,7 +17,10 @@ pub(crate) struct FakeTargets {
     pub(crate) validation: Mutex<Option<(bool, APIError)>>,
     pub(crate) offline: Mutex<HashSet<String>>,
     pub(crate) marked_offline: Mutex<Vec<String>>,
+    /// The targets removed (bucket, ARN), in order.
+    pub(crate) removed: Mutex<Vec<(String, String)>>,
     refusing_set: Mutex<bool>,
+    refusing_remove: Mutex<bool>,
     lock: parking_lot::RwLock<()>,
 }
 
@@ -33,6 +36,11 @@ impl FakeTargets {
         *self.refusing_set.lock().unwrap() = true;
     }
 
+    /// Removing a target fails from now on.
+    pub(crate) fn refuse_remove(&self) {
+        *self.refusing_remove.lock().unwrap() = true;
+    }
+
     pub(crate) fn set_calls(&self) -> Vec<(String, admin_types::BucketTarget, bool)> {
         self.set_calls.lock().unwrap().clone()
     }
@@ -40,7 +48,11 @@ impl FakeTargets {
 
 impl RemoteTargetCatalog for FakeTargets {
     fn list_targets(&self, _ctx: &Ctx, bucket: &str, _arn_type: &str) -> Vec<admin_types::BucketTarget> {
-        self.targets.lock().unwrap().get(bucket).cloned().unwrap_or_default()
+        let targets = self.targets.lock().unwrap();
+        if bucket.is_empty() {
+            return targets.values().flatten().cloned().collect();
+        }
+        targets.get(bucket).cloned().unwrap_or_default()
     }
 
     fn list_bucket_targets(&self, _ctx: &Ctx, bucket: &str) -> Result<admin_types::BucketTargets> {
@@ -83,8 +95,17 @@ impl RemoteTargetAdministration for FakeTargets {
         Ok(())
     }
 
-    async fn remove_target(&self, _ctx: &Ctx, _bucket: &str, _arn_str: &str) -> Result<()> {
-        panic!("unexpected bucket targets call: remove_target")
+    async fn remove_target(&self, _ctx: &Ctx, bucket: &str, arn_str: &str) -> Result<()> {
+        if *self.refusing_remove.lock().unwrap() {
+            return Err(anyhow!("removing the target {arn_str} is refused"));
+        }
+        let mut targets = self.targets.lock().unwrap();
+        let Some(held) = targets.get_mut(bucket).filter(|held| held.iter().any(|target| target.arn == arn_str)) else {
+            return Err(BucketRemoteTargetNotFound { bucket: bucket.into(), ..Default::default() }.into());
+        };
+        held.retain(|target| target.arn != arn_str);
+        self.removed.lock().unwrap().push((bucket.into(), arn_str.into()));
+        Ok(())
     }
 
     fn update_all_targets(&self, _bucket: &str, _tgts: Option<&admin_types::BucketTargets>) {

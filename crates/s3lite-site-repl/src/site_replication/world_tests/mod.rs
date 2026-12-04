@@ -15,7 +15,7 @@ pub(crate) mod bucket_meta;
 pub(crate) mod peer;
 pub(crate) mod targets;
 
-pub(crate) use bucket_meta::{FakeBucketMeta, Write};
+pub(crate) use bucket_meta::{FakeBucketMeta, ReplicationAnswer, Write};
 pub(crate) use targets::FakeTargets;
 
 pub(crate) const LOCAL_ID: &str = "local";

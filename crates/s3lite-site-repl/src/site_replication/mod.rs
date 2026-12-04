@@ -44,6 +44,12 @@ mod get_make_tests;
 mod peer_service_tests;
 #[cfg(test)]
 mod peer_bucket_tests;
+#[cfg(test)]
+mod edit_peer_tests;
+#[cfg(test)]
+mod join_tests;
+#[cfg(test)]
+mod remove_tests;
 
 mod err_sr;
 mod cors_replication;

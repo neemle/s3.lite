@@ -44,6 +44,9 @@ pub(crate) struct PeerState {
     pub(crate) buckets: Mutex<Vec<String>>,
     /// The errors the peer reports for a batch of IAM revisions.
     pub(crate) revision_errors: Mutex<Vec<String>>,
+    /// The accounts the peer accepts calls from (access key, secret key): the site replicator, the account of every join
+    /// request it got, and the ones it was told to accept.
+    credentials: Mutex<Vec<(String, String)>>,
     /// Every IAM item the peer was sent, in order.
     pub(crate) iam_items: Mutex<Vec<admin_types::SRIAMItem>>,
 }
@@ -62,6 +65,11 @@ impl PeerState {
         self.refusing.lock().insert(call);
     }
 
+    /// The peer accepts calls signed with this account too.
+    pub(crate) fn accept(&self, access_key: &str, secret_key: &str) {
+        self.credentials.lock().push((access_key.into(), secret_key.into()));
+    }
+
     fn gate(&self, call: &'static str) -> Result<(), Status> {
         if self.refusing.lock().contains(call) {
             return Err(Status::unavailable(format!("{call} refused by the peer")));
@@ -75,7 +83,7 @@ struct Backend(Arc<PeerState>);
 #[async_trait::async_trait]
 impl SiteBackend for Backend {
     async fn secret_of(&self, key: &str, _: Perm) -> Option<String> {
-        (key == PEER_KEY).then(|| PEER_SECRET.to_string())
+        self.0.credentials.lock().iter().rev().find(|(access_key, _)| access_key == key).map(|(_, secret_key)| secret_key.clone())
     }
 
     async fn info(&self, _: pb::Empty) -> Result<pb::InfoReply, Status> {
@@ -84,8 +92,11 @@ impl SiteBackend for Backend {
     }
 
     async fn join(&self, request: pb::JoinRequest) -> Result<(), Status> {
-        self.0.calls.lock().push(Call::Join(request));
-        self.0.gate("join")
+        self.0.calls.lock().push(Call::Join(request.clone()));
+        self.0.gate("join")?;
+        // as a site that joins does: the service account of the request is the one the group calls it with from now on
+        self.0.credentials.lock().push((request.svc_acct_access_key, request.svc_acct_secret_key));
+        Ok(())
     }
 
     async fn edit_peer(&self, request: pb::PeerInfo) -> Result<(), Status> {
@@ -178,7 +189,7 @@ async fn answer(mut routes: tonic::service::Routes, state: Arc<PeerState>, reque
 /// Starts a peer with the deployment id `deployment_id`: the state to look at and the `host:port` it listens on.
 pub(crate) async fn start(deployment_id: &str) -> (Arc<PeerState>, String) {
     let meta_info = admin_types::SRInfo { deployment_id: deployment_id.into(), ..Default::default() };
-    let state = Arc::new(PeerState { deployment_id: deployment_id.into(), meta_info: Mutex::new(meta_info), ..Default::default() });
+    let state = Arc::new(PeerState { deployment_id: deployment_id.into(), meta_info: Mutex::new(meta_info), credentials: Mutex::new(vec![(PEER_KEY.into(), PEER_SECRET.into())]), ..Default::default() });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let routes = s3lite_sitepb::routes(Backend(state.clone()));
