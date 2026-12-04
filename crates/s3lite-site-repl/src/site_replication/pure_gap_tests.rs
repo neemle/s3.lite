@@ -62,6 +62,8 @@ fn the_latest_cors_config_is_the_newest_live_or_deleted_one_and_ties_go_to_the_l
     assert!(ok && id == "b" && state.kind == CORS_REPLICATION_LIVE);
     let newer = HashMap::from([("a".to_string(), summary(info_with_cors(Some(b64(CORS)), 5))), ("z".to_string(), summary(info_with_cors(None, 9)))]);
     assert_eq!(latest_cors_config(&newer).0, "z");
+    let older_last = HashMap::from([("a".to_string(), summary(info_with_cors(Some(b64(CORS)), 9))), ("z".to_string(), summary(info_with_cors(Some(b64(CORS)), 5)))]);
+    assert_eq!(latest_cors_config(&older_last).0, "a", "a site that comes later in the order of the ids but holds an older state does not take over");
     assert!(!latest_cors_config(&HashMap::new()).2);
 }
 
@@ -232,9 +234,9 @@ fn two_groups_and_two_policy_mappings_are_equal_when_their_fields_are() {
 
 #[test]
 fn the_latest_entity_is_the_one_with_the_latest_stamp_that_is_not_zero() {
-    let stats = HashMap::from([("a".to_string(), 5_i64), ("b".to_string(), 9), ("c".to_string(), 0)]);
+    let stats = HashMap::from([("a".to_string(), 5_i64), ("b".to_string(), 9), ("c".to_string(), 0), ("d".to_string(), 3), ("e".to_string(), 9)]);
     let latest = latest_entity(&stats, |stamp| at(*stamp));
-    assert_eq!((latest.deployment_id.as_str(), latest.stat), ("b", 9));
+    assert_eq!((latest.deployment_id.as_str(), latest.stat), ("b", 9), "of sites that updated at the same time the first id is the latest");
     assert_eq!(latest_entity(&HashMap::<String, i64>::new(), |stamp| at(*stamp)).deployment_id, "");
     assert_eq!(most_recent_time(at(5), at(5)), at(5));
 }

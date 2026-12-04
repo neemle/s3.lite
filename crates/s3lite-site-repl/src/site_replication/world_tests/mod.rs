@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub(crate) mod bucket_meta;
+pub(crate) mod dns;
 pub(crate) mod peer;
 pub(crate) mod pools;
 pub(crate) mod replication_pool;
@@ -119,10 +120,28 @@ pub(crate) async fn world_with_peer() -> (World, Arc<peer::PeerState>) {
     (world, peer)
 }
 
+/// A site grouped with two peers, "Dublin" (`west`) and "Paris" (`east`), both loopback listeners.
+pub(crate) async fn world_with_two_peers() -> (World, Arc<peer::PeerState>, Arc<peer::PeerState>) {
+    let world = World::new().await;
+    let (west, west_address) = peer::start("west").await;
+    let (east, east_address) = peer::start("east").await;
+    world.join(&[("Dublin", "west", &format!("http://{west_address}")), ("Paris", "east", &format!("http://{east_address}"))]).await;
+    (world, west, east)
+}
+
 impl World {
     /// The metadata file of a bucket on the drives, as the bucket metadata system keeps it.
     pub(crate) fn store_bucket_file(&self, metadata: &crate::BucketMetadata) {
         self.objects.put_bucket_file(metadata);
+    }
+}
+
+impl World {
+    /// The DNS record store of this process (recording the names put and deleted).
+    pub(crate) fn install_dns(&self) -> Arc<dns::RecordingDns> {
+        let store = Arc::new(dns::RecordingDns::default());
+        self.site.deps().cfg.dns.svc_set(Some(store.clone()));
+        store
     }
 }
 

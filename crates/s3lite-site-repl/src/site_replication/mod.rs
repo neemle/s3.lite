@@ -59,6 +59,16 @@ mod heal_buckets_tests;
 #[cfg(test)]
 mod heal_refresh_tests;
 #[cfg(test)]
+mod heal_edges_tests;
+#[cfg(test)]
+mod heal_iam_edges_tests;
+#[cfg(test)]
+mod peer_edges_tests;
+#[cfg(test)]
+mod peer_make_edges_tests;
+#[cfg(test)]
+mod peer_service_edges_tests;
+#[cfg(test)]
 mod resync_tests;
 
 mod err_sr;

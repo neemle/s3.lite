@@ -177,3 +177,36 @@ async fn the_routine_waits_for_the_lease_of_the_leader_and_ends_with_the_subsyst
     ended.cancel();
     tokio::time::timeout(Duration::from_secs(5), routine).await.expect("the routine ends with the subsystem").unwrap();
 }
+
+#[tokio::test]
+async fn a_routine_that_is_ended_while_it_holds_the_lease_does_not_wait_for_another() {
+    let (world, _peer) = tagged_here_untagged_there().await;
+    let sender = leader_lock(&world);
+    let ended = tokio_util::sync::CancellationToken::new();
+    let routine = {
+        let (site, layer, token) = (world.site.clone(), world.layer.clone(), ended.clone());
+        let repl = site.deps().repl;
+        tokio::spawn(async move { site.start_heal_routine(repl, token, layer).await })
+    };
+    let live = Ctx::background().child();
+    sender.send(lease_of(&live)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!routine.is_finished(), "the routine heals while the lease lives");
+    ended.cancel();
+    tokio::time::timeout(Duration::from_secs(5), routine).await.expect("the routine ends with the subsystem").unwrap();
+}
+
+#[tokio::test]
+async fn a_routine_whose_leader_lock_can_give_no_more_leases_ends() {
+    let (world, _peer) = tagged_here_untagged_there().await;
+    // the lock keeps no sender of the channel it is read from: nobody can give a lease any more
+    let (kept, _unread) = tokio::sync::mpsc::channel(1);
+    let (given, receiver) = tokio::sync::mpsc::channel::<LockContext>(1);
+    drop(given);
+    let lock = SharedLock { lock_context: kept, lock_context_rx: Arc::new(tokio::sync::Mutex::new(receiver)), timeout: s3lite_kernel::domain::kernel::dynamic_timeouts::new_dynamic_timeout(Duration::from_secs(1), Duration::from_secs(1)) };
+    world.app.infra.leader_lock.svc_set(Some(Arc::new(lock)));
+    let ended = tokio_util::sync::CancellationToken::new();
+    let repl = world.site.deps().repl;
+    tokio::time::timeout(Duration::from_secs(5), world.site.clone().start_heal_routine(repl, ended.clone(), world.layer.clone())).await.expect("with no lease to wait for the routine ends");
+    assert!(!ended.is_cancelled(), "the subsystem itself was not ended");
+}

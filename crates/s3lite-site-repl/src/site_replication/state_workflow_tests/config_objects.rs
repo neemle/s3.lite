@@ -39,11 +39,14 @@ pub(crate) struct ConfigObjects {
 
 /// The namespace lock of the layer: one mutex per name.
 #[derive(Default)]
-struct LocalLock(Arc<tokio::sync::Mutex<()>>);
+struct LocalLock(Arc<tokio::sync::Mutex<()>>, bool);
 
 #[async_trait::async_trait]
 impl RWLocker for LocalLock {
     async fn get_lock(&self, ctx: &Ctx, _: &s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout) -> Result<LockContext> {
+        if self.1 {
+            return Err(anyhow::anyhow!("the lock was not granted in time"));
+        }
         let lock = tokio::select! {
             lock = self.0.clone().lock_owned() => lock,
             _ = ctx.cancelled() => return Err(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled).into()),
@@ -76,9 +79,14 @@ impl ConfigObjects {
         }
     }
 
-    /// Makes the named operation (`list_buckets`, `get_bucket_info`, `make_bucket`, `delete_bucket`, `walk`, `put`, `delete`) fail.
+    /// Makes the named operation (`list_buckets`, `get_bucket_info`, `make_bucket`, `delete_bucket`, `walk`, `put`, `delete`, `lock`, `bucket_already_exists`) fail.
     pub(crate) fn fail(&self, operation: &'static str) {
         self.faults.lock().unwrap().insert(operation);
+    }
+
+    /// Every read of a file of the layer fails with a faulty drive while `failing` holds.
+    pub(crate) fn fail_reads(&self, failing: bool) {
+        self.fail_read.store(failing, Ordering::SeqCst);
     }
 
     /// The named operation fails from its call number `calls` + 1 on.
@@ -135,6 +143,9 @@ impl ObjectLayer for ConfigObjects {
 
     fn new_ns_lock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
         assert_eq!(bucket, self.sys.meta());
+        if self.failing("lock").is_err() {
+            return Arc::new(LocalLock(Arc::default(), true));
+        }
         let lock: Arc<LocalLock> = self.locks.lock().unwrap().entry(objects.join("/")).or_default().clone();
         lock
     }
@@ -187,6 +198,9 @@ impl ObjectLayer for ConfigObjects {
 
     async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         self.failing("make_bucket")?;
+        if self.faults.lock().unwrap().contains("bucket_already_exists") {
+            return Err(BucketAlreadyExists { bucket: bucket.into(), ..Default::default() }.into());
+        }
         let mut buckets = self.buckets.lock().unwrap();
         if buckets.get(bucket).is_some_and(|info| info.deleted.is_zero()) {
             return Err(BucketExists { bucket: bucket.into(), ..Default::default() }.into());
