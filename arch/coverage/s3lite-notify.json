@@ -15,10 +15,10 @@
   "uncovered": 22
  },
  "regions": {
-  "covered": 5552,
+  "covered": 5554,
   "total": 5661,
-  "percent": 98.0745,
-  "uncovered": 109
+  "percent": 98.1099,
+  "uncovered": 107
  },
  "branches": {
   "covered": 659,
@@ -324,7 +324,7 @@
   "crates/s3lite-notify/src/internal/event/target/webhook/client_webhook.rs": {
    "lines": [86, 87],
    "functions": [14, 15],
-   "regions": [108, 111],
+   "regions": [110, 111],
    "branches": [10, 10]
   },
   "crates/s3lite-notify/src/internal/event/target/webhook/webhook_args.rs": {
