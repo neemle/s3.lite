@@ -66,13 +66,7 @@ fn open_redis_queue_store(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn s
 // A new authenticated connection to the server.
 #[cfg(feature = "redis")]
 fn dial_redis(args: &RedisArgs) -> Result<RedisConn> {
-    dial_redis_with(args, connect_redis)
-}
-
-#[cfg(feature = "redis")]
-fn connect_redis(address: &str) -> Result<RedisConn> {
-    let client = ::redis::Client::open(format!("redis://{address}"))?;
-    Ok(Box::new(client.get_connection()?))
+    dial_redis_with(args, s3lite_notify_adapters::redis::connect)
 }
 
 #[cfg(feature = "redis")]

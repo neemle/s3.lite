@@ -5925,6 +5925,7 @@ dependencies = [
  "futures",
  "lapin",
  "mysql",
+ "redis",
  "rumqttc",
  "s3lite-rt",
  "tokio",

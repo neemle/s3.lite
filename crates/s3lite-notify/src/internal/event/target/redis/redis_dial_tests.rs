@@ -1,4 +1,5 @@
-use super::{RedisArgs, connect_redis, dial_redis, dial_redis_with, new_redis_target};
+use super::{RedisArgs, dial_redis, dial_redis_with, new_redis_target};
+use s3lite_notify_adapters::redis::connect as connect_redis;
 use super::super::test_transport::{Exchange, Script};
 use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use crate::pkg::net::parse_host;
