@@ -46,7 +46,7 @@ fn busy_stats(seed: u64) -> RebalanceStats {
 #[test]
 fn the_rebalance_state_survives_the_msgpack_encoding_and_every_truncation_of_it_is_refused() {
     let metadata = RebalanceMeta { stopped_at: Timestamp::now(), id: "a-rebalance".to_string(), percent_free_goal: 0.25, pool_stats: vec![Some(busy_stats(0)), None, Some(busy_stats(1))] };
-    let bytes = metadata.marshal_msg(Vec::new()).unwrap();
+    let bytes = metadata.encode_msg(Vec::new());
 
     let mut decoded = RebalanceMeta::default();
     assert!(decoded.unmarshal_msg(&bytes).unwrap().is_empty());
@@ -60,7 +60,7 @@ fn the_rebalance_state_survives_the_msgpack_encoding_and_every_truncation_of_it_
     assert_eq!((after.num_objects, after.num_versions, after.bytes, after.participating), (3, 5, 4096, true));
     assert_eq!(after.info.status, REBAL_STARTED);
     assert_eq!((after.info.start_time, after.info.end_time), (before.info.start_time, before.info.end_time));
-    assert_eq!(decoded.marshal_msg(Vec::new()).unwrap(), bytes, "the encoding is stable");
+    assert_eq!(decoded.encode_msg(Vec::new()), bytes, "the encoding is stable");
 
     for length in 0..bytes.len() {
         assert!(RebalanceMeta::default().unmarshal_msg(&bytes[..length]).is_err(), "a prefix of {length} bytes is complete");
@@ -110,7 +110,7 @@ fn a_pool_takes_part_in_a_rebalance_only_when_it_has_less_free_space_than_the_go
 #[test]
 fn the_pool_space_and_the_empty_metrics_have_a_msgpack_form_too() {
     let space = PoolSpaceInfo { free: 40, total: 100, used: 60 };
-    let bytes = space.marshal_msg(Vec::new()).unwrap();
+    let bytes = space.encode_msg(Vec::new());
     let mut decoded = PoolSpaceInfo::default();
     assert!(decoded.unmarshal_msg(&bytes).unwrap().is_empty());
     assert_eq!((decoded.free, decoded.total, decoded.used), (40, 100, 60));
@@ -121,7 +121,7 @@ fn the_pool_space_and_the_empty_metrics_have_a_msgpack_form_too() {
     assert!(PoolSpaceInfo::default().unmarshal_msg(&with_unknown).unwrap().is_empty());
 
     let metrics = RebalanceMetrics::default();
-    let empty = metrics.marshal_msg(Vec::new()).unwrap();
+    let empty = metrics.encode_msg(Vec::new());
     assert!(RebalanceMetrics::default().unmarshal_msg(&empty).unwrap().is_empty());
     assert!(RebalanceMetrics::default().unmarshal_msg(&with_unknown).unwrap().is_empty());
     assert!(RebalanceMetrics::default().unmarshal_msg(&[]).is_err());
@@ -130,7 +130,7 @@ fn the_pool_space_and_the_empty_metrics_have_a_msgpack_form_too() {
 #[test]
 fn a_list_of_pool_statistics_keeps_its_gaps_and_refuses_what_is_cut_short() {
     let mut stats: Rstats = vec![None, Some(busy_stats(3)), None];
-    let bytes = rstats_marshal_msg(&stats, Vec::new()).unwrap();
+    let bytes = rstats_encode_msg(&stats, Vec::new());
     let mut decoded: Rstats = vec![Some(RebalanceStats::default())];
     assert!(rstats_unmarshal_msg(&mut decoded, &bytes).unwrap().is_empty());
     assert!(decoded[0].is_none() && decoded[2].is_none());
@@ -139,7 +139,7 @@ fn a_list_of_pool_statistics_keeps_its_gaps_and_refuses_what_is_cut_short() {
         assert!(rstats_unmarshal_msg(&mut Vec::new(), &bytes[..length]).is_err(), "a prefix of {length} bytes is complete");
     }
     stats.clear();
-    assert_eq!(rstats_marshal_msg(&stats, Vec::new()).unwrap(), vec![0x90]);
+    assert_eq!(rstats_encode_msg(&stats, Vec::new()), vec![0x90]);
     let announced_but_missing = msgp::append_array_header(Vec::new(), 1000);
     assert!(rstats_unmarshal_msg(&mut Vec::new(), &announced_but_missing).is_err(), "a count that the bytes cannot hold");
 }

@@ -194,7 +194,7 @@ fn a_pool_meta_file_is_decoded_only_when_its_header_and_content_are_valid() {
         data.extend_from_slice(payload);
         data
     };
-    let good = meta(2).marshal_msg(Vec::new()).unwrap();
+    let good = meta(2).encode_msg(Vec::new());
     let valid_header = [1, 0, 1, 0];
 
     let mut decoded = PoolMeta::default();
@@ -213,7 +213,7 @@ fn a_pool_meta_file_is_decoded_only_when_its_header_and_content_are_valid() {
     assert!(!corrupt(saved(valid_header, &good[..good.len() - 3])).is_empty(), "a truncated body is corrupt");
     let mut other_version = meta(1);
     other_version.version = 5;
-    assert!(corrupt(saved(valid_header, &other_version.marshal_msg(Vec::new()).unwrap())).contains("unexpected pool meta version: 5"));
+    assert!(corrupt(saved(valid_header, &other_version.encode_msg(Vec::new()))).contains("unexpected pool meta version: 5"));
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn the_decommission_state_survives_the_msgpack_encoding_and_every_truncation_of_
         info.failed = true;
         info.canceled = true;
     }
-    let bytes = metadata.marshal_msg(Vec::new()).unwrap();
+    let bytes = metadata.encode_msg(Vec::new());
 
     let mut decoded = PoolMeta::default();
     let rest = decoded.unmarshal_msg(&bytes).unwrap();
@@ -248,7 +248,7 @@ fn the_decommission_state_survives_the_msgpack_encoding_and_every_truncation_of_
     assert_eq!((after.start_size, after.current_size, after.total_size), (40, 40, 100));
     assert!(after.complete && after.failed && after.canceled);
     assert_eq!(after.start_time, before.start_time);
-    assert_eq!(decoded.marshal_msg(Vec::new()).unwrap(), bytes, "the encoding is stable");
+    assert_eq!(decoded.encode_msg(Vec::new()), bytes, "the encoding is stable");
 
     for length in 0..bytes.len() {
         assert!(PoolMeta::default().unmarshal_msg(&bytes[..length]).is_err(), "a prefix of {length} bytes is complete");

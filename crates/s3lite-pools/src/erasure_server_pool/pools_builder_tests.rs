@@ -1,6 +1,6 @@
 //! The boot of a node of pools over drives that are all in memory: the pools the command line names, the parity
 //! they settle on, the deployment they must share, and the local drive map the node leaves behind.
-use crate::erasure_server_pool::delete_marker::assemble_server_pools;
+use crate::erasure_server_pool::delete_marker::{assemble_server_pools, assemble_with_default_parity};
 use crate::erasure_server_pool::pool_drive_tests::TestDrive;
 use crate::*;
 use s3lite_ctx::Ctx;
@@ -147,6 +147,27 @@ async fn a_node_boots_two_pools_of_formatted_drives_and_registers_their_drives_a
     }
     assert_eq!(deps.drives.snapshot().len(), 8, "the local drive map of a node that is not distributed is the drives it just opened");
     assert!(deps.drives.get("/data/pool-9/disk-0").is_none(), "the map of such a node is replaced with the drives of its pools");
+    ctx.cancel();
+}
+
+/// The storage class configuration of a node whose standard class value the configuration refuses (the double of a
+/// malformed `S3LITE_STORAGE_CLASS_STANDARD`, which a unit test cannot set without racing the other boots).
+fn refused_storage_class(_set_drive_count: usize) -> anyhow::Result<usize> {
+    Err(anyhow::anyhow!("Invalid storage class value: Too few sections in EC"))
+}
+
+#[tokio::test]
+async fn a_storage_class_the_configuration_refuses_stops_the_boot_before_any_drive_is_read() {
+    let ctx = Ctx::background().child();
+    let boot = boot_of(&ctx, &[new_format_erasure_v3(1, 4)]).await;
+    let (topology, deps) = (boot.topology, boot.deps.clone());
+
+    let error = assemble_with_default_parity(&ctx, topology, deps.clone(), refused_storage_class)
+        .await
+        .err()
+        .expect("a node whose storage class is refused starts no pool");
+    assert!(error.to_string().contains("Invalid storage class value: Too few sections in EC"), "{error:#}");
+    assert!(deps.drives.snapshot().is_empty(), "a node that refuses to start registers no drive");
     ctx.cancel();
 }
 

@@ -60,7 +60,7 @@ fn fail(&self, err: Error) {
     fn merge(&self, deleted: Vec<DeletedObject>, mut errs: Vec<Option<Error>>) {
         let mut results = self.shared.lock();
         for (position, &member) in self.members.iter().enumerate() {
-            if errs[position].is_none() && deleted[position].found {
+            if errs[position].is_none() {
                 results.0[member] = deleted[position].clone();
                 results.1[member] = None;
                 continue;

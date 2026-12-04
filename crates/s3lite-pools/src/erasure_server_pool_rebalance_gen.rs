@@ -5,16 +5,16 @@ use super::*;
 use crate::prelude::*;
 
 impl RebalanceInfo {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "startTs");
         output = msgp::append_go_time(output, self.start_time.clone());
         output = msgp::append_string(output, "stopTs");
         output = msgp::append_go_time(output, self.end_time.clone());
         output = msgp::append_string(output, "status");
-        output = self.status.marshal_msg(output)?;
-        Ok(output)
+        output = self.status.encode_msg(output);
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -42,8 +42,8 @@ const REBALANCE_INFO_FIELDS: &[msgp::FieldDecoder<RebalanceInfo>] = &[
 ];
 
 impl RebalanceMeta {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 4);
         output = msgp::append_string(output, "stopTs");
         output = msgp::append_go_time(output, self.stopped_at.clone());
@@ -52,8 +52,8 @@ impl RebalanceMeta {
         output = msgp::append_string(output, "pf");
         output = msgp::append_float64(output, self.percent_free_goal as f64);
         output = msgp::append_string(output, "rss");
-        output = msgp::append_array_of(output, self.pool_stats.iter(), |output, item| msgp::append_option_of(output, item.as_ref(), |output, value| value.marshal_msg(output)))?;
-        Ok(output)
+        output = msgp::append_array_with(output, self.pool_stats.iter(), |output, item| msgp::append_option_with(output, item.as_ref(), |output, value| value.encode_msg(output)));
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -86,9 +86,9 @@ const REBALANCE_META_FIELDS: &[msgp::FieldDecoder<RebalanceMeta>] = &[
 ];
 
 impl RebalanceMetrics {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(msgp::append_map_header(bytes, 0))
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        msgp::append_map_header(bytes, 0)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -100,8 +100,8 @@ impl RebalanceMetrics {
 const REBALANCE_METRICS_FIELDS: &[msgp::FieldDecoder<RebalanceMetrics>] = &[];
 
 impl RebalanceStats {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 11);
         output = msgp::append_string(output, "ifs");
         output = msgp::append_uint64(output, self.init_free_space as u64);
@@ -124,8 +124,8 @@ impl RebalanceStats {
         output = msgp::append_string(output, "par");
         output = msgp::append_bool(output, self.participating);
         output = msgp::append_string(output, "inf");
-        output = self.info.marshal_msg(output)?;
-        Ok(output)
+        output = self.info.encode_msg(output);
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -192,9 +192,10 @@ const REBALANCE_STATS_FIELDS: &[msgp::FieldDecoder<RebalanceStats>] = &[
     msgp::FieldDecoder { name: "inf", bit: 0, decode: RebalanceStats::decode_field_info },
 ];
 
-pub fn rstats_marshal_msg(value: &Rstats, bytes: Vec<u8>) -> Result<Vec<u8>> {
+/// EncodeMsg appends the encoding (it cannot fail)
+pub fn rstats_encode_msg(value: &Rstats, bytes: Vec<u8>) -> Vec<u8> {
     let output = bytes;
-    msgp::append_array_of(output, value.iter(), |output, item| msgp::append_option_of(output, item.as_ref(), |output, value| value.marshal_msg(output)))
+    msgp::append_array_with(output, value.iter(), |output, item| msgp::append_option_with(output, item.as_ref(), |output, value| value.encode_msg(output)))
 }
 
 pub fn rstats_unmarshal_msg<'a>(value: &mut Rstats, bytes: &'a [u8]) -> Result<&'a [u8]> {

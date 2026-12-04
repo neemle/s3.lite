@@ -11,6 +11,8 @@ pub(super) struct PoolsBuilder<'a> {
     pub(super) deps: &'a Arc<ObjectLayerDeps>,
     pub(super) deployment_id: String,
     pub(super) common_parity_drives: usize,
+    // The parity of a set of the given drive count when no storage class names one: the storage class configuration.
+    pub(super) default_parity: fn(usize) -> Result<usize>,
     pub(super) deployment_id_bytes: [u8; 16],
     pub(super) server_pools: Vec<Arc<ErasureSets>>,
     pub(super) local_drives: Vec<Arc<dyn StorageAPI>>,
@@ -24,7 +26,7 @@ pub(super) async fn add_pool(&mut self, index: usize, endpoints: &PoolEndpoints)
         // -- Default for Standard Storage class is, parity = 3 - disks 6, 7
         // -- Default for Standard Storage class is, parity = 4 - disks 8 to 16
         if self.common_parity_drives == 0 {
-            self.common_parity_drives = ec_drives_no_config(endpoints.drives_per_set)?;
+            self.common_parity_drives = (self.default_parity)(endpoints.drives_per_set)?;
         }
 
         if let Err(err) = storageclass::validate_parity(self.common_parity_drives as i32, endpoints.drives_per_set as i32) {
@@ -45,7 +47,7 @@ pub(super) async fn add_pool(&mut self, index: usize, endpoints: &PoolEndpoints)
         let deps = self.deps;
         let pool = bootstrap_trace(&**deps, &format!("newErasureSets: initializing {} pool", units::ordinal(index + 1)), async {
             new_erasure_sets(self.ctx, ErasureSetsInit { endpoints: endpoints.clone(), storage_disks: storage_disks.clone(), format, default_parity_count: self.common_parity_drives, pool_index: index }, deps.clone()).await
-        }).await?;
+        }).await;
         self.server_pools.push(pool);
 
         self.local_drives.extend(storage_disks.iter().flatten().filter(|storage_disk| storage_disk.is_local()).cloned());

@@ -436,3 +436,31 @@ async fn a_walk_whose_name_the_administration_cannot_settle_ends_with_its_failur
     let error = items[0].err.as_ref().expect("the item is the failure of the resolution");
     assert!(s3lite_errkit::has(error, &StorageError::DiskNotFound), "{error:#}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_merge_whose_input_closes_after_the_walk_was_cancelled_may_report_the_cause_of_the_cancellation() {
+    use crate::erasure_server_pool::listing_merge::ListingMerge;
+    use crate::erasure_server_pool::walk_cancel::WalkCancel;
+    let (pools, _) = writable_pools(1, 4);
+    let mut with_cause = 0;
+    // The cancellation and the closing of the input are both there when the merger looks: it takes one of them at
+    // random. Either way the merge fails, and the attempts say that the cause of the walk is reported at least once.
+    for _ in 0..48 {
+        let cancel = Arc::new(WalkCancel { ctx: Ctx::background().child(), cause: Default::default() });
+        cancel.cancel(Some(anyhow::anyhow!("the walk of the set failed")));
+        let (input_tx, input_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(1);
+        drop(input_tx);
+        let (merged_tx, _merged_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(1);
+        let (err_tx, err_rx) = tokio::sync::oneshot::channel::<Option<anyhow::Error>>();
+
+        ListingMerge { pools: pools.clone(), cancel, bucket: WRITABLE_BUCKET.to_string() }.run(vec![input_rx], merged_tx, err_tx).await;
+
+        let error = err_rx.await.unwrap().expect("the merge of a cancelled walk is not a success");
+        if format!("{error:#}").contains("the walk of the set failed") {
+            with_cause += 1;
+        } else {
+            assert!(s3lite_ctx::is_canceled(&error), "{error:#}");
+        }
+    }
+    assert!(with_cause > 0, "the cause of the walk was never reported in 48 merges");
+}

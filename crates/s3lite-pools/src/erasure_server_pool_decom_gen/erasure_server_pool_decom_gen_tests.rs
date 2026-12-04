@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn the_space_a_pool_reports_for_its_decommission_is_written_and_read_back() {
     let space = PoolSpaceInfo { free: 40, total: 100, used: 60 };
-    let written = space.marshal_msg(Vec::new()).expect("a record of three integers is always writable");
+    let written = space.encode_msg(Vec::new());
 
     let mut read = PoolSpaceInfo::default();
     let rest = read.unmarshal_msg(&written).expect("the record the node wrote is readable");
@@ -16,7 +16,7 @@ fn the_space_a_pool_reports_for_its_decommission_is_written_and_read_back() {
 
 #[test]
 fn a_space_record_that_ends_before_its_last_number_is_refused() {
-    let written = PoolSpaceInfo { free: 40, total: 100, used: 60 }.marshal_msg(Vec::new()).expect("a record of three integers is always writable");
+    let written = PoolSpaceInfo { free: 40, total: 100, used: 60 }.encode_msg(Vec::new());
 
     for length in 0..written.len() {
         assert!(PoolSpaceInfo::default().unmarshal_msg(&written[..length]).is_err(), "a record cut at {length} of {} bytes is a partial write, not a space of zeroes", written.len());

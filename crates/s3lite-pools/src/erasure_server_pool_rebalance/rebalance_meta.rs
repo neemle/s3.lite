@@ -60,7 +60,7 @@ pub async fn save_with_opts(&self, ctx: &Ctx, store: &dyn ObjectIO, options: Obj
         data[0..2].copy_from_slice(&REBAL_META_FMT.to_le_bytes());
         data[2..4].copy_from_slice(&REBAL_META_VER.to_le_bytes());
 
-        let buffer = self.marshal_msg(data)?;
+        let buffer = self.encode_msg(data);
 
         save_config_with_opts(ctx, store, REBAL_META_NAME, &buffer, options).await
     }

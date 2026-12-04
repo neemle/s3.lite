@@ -223,3 +223,13 @@ fn copies_of_one_write_agree_on_replication_only_when_each_status_and_each_targe
     assert!(!replication_states_agree(&[copy(0, |_| {}), copy(1, purge("arn1=PENDING;"))]), "the purge state of a target differs");
     assert!(!replication_states_agree(&[copy(0, |_| {}), copy(1, |info| info.version_purge_status = VersionPurgeStatusType("FAILED".into()))]), "the purge status of the version differs");
 }
+
+#[test]
+fn a_history_that_the_merge_cannot_hold_whole_is_refused_with_the_read_quorum() {
+    // every drive holds both versions, but two list them oldest first: the merge selects the older version
+    // first and drops the newer one from their streams, so the history it gives is not the one the drives hold
+    let newest_first = || vec![version(1, 30, b"a"), version(2, 20, b"b")];
+    let oldest_first = || vec![version(2, 20, b"b"), version(1, 30, b"a")];
+    let error = authoritative_history(&Ctx::background(), &drives(vec![newest_first(), oldest_first(), oldest_first()]), 2, &|_, _| 2).unwrap_err();
+    assert!(is_read_quorum(&error));
+}

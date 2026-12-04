@@ -61,6 +61,6 @@ fn default_credentials_and_rebalance_info_are_go_zero() {
     json_times(&serde_json::to_value(&rebalance_info).unwrap(), &mut times);
     assert_eq!(times.len(), 2);
     assert!(times.iter().all(|(_, value)| value == GO_ZERO_JSON));
-    let encoded = hex::encode(rebalance_info.marshal_msg(Vec::new()).unwrap());
+    let encoded = hex::encode(rebalance_info.encode_msg(Vec::new()));
     assert_eq!(encoded.matches(GO_ZERO_MSGP).count(), 2, "{}", encoded);
 }

@@ -52,7 +52,7 @@ impl ErasureServerPools {
         // A pool.bin that is there but unusable (damaged, written by a newer version) must not keep the server
         // from starting: continue as if there were no decommission state, log it, and leave the file as it is
         // (nothing is saved over it until an admin action writes pool state again), so it can be inspected.
-        if let Err(error) = metadata.load(ctx, &self.server_pools[0], &self.server_pools).await {
+        if let Err(error) = metadata.load(ctx, self.server_pools[0].as_ref(), &self.server_pools).await {
             if s3lite_errkit::find::<_, PoolMetaCorrupt>(&error).is_none() {
                 return Err(error);
             }

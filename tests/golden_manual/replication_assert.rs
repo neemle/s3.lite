@@ -64,14 +64,14 @@ fn vols_info_is_an_array_of_3_tuples() {
 #[test]
 fn rstats_nil_elements() {
     let mut z: Rstats = vec![None, Some(RebalanceStats::default())];
-    let test_rstats_marshal_msg = rstats_marshal_msg(&z, Vec::new()).unwrap();
-    let inner = RebalanceStats::default().marshal_msg(Vec::new()).unwrap();
+    let test_rstats_marshal_msg = rstats_encode_msg(&z, Vec::new());
+    let inner = RebalanceStats::default().encode_msg(Vec::new());
     assert_eq!(test_rstats_marshal_msg, cat(&[&[0x92, 0xc0], &inner]));
     let mut back: Rstats = Vec::new();
     assert!(rstats_unmarshal_msg(&mut back, &test_rstats_marshal_msg).unwrap().is_empty());
     assert!(back[0].is_none() && back[1].is_some());
     z.clear();
-    assert_eq!(rstats_marshal_msg(&z, Vec::new()).unwrap(), vec![0x90]);
+    assert_eq!(rstats_encode_msg(&z, Vec::new()), vec![0x90]);
 }
 
 #[test]

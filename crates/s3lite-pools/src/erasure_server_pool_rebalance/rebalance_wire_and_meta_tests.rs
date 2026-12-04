@@ -42,7 +42,7 @@ fn meta() -> RebalanceMeta {
 #[test]
 fn a_pool_rebalance_record_round_trips_every_field_it_carries() {
     let written = stats();
-    let encoded = written.marshal_msg(Vec::new()).unwrap();
+    let encoded = written.encode_msg(Vec::new());
 
     let mut read = RebalanceStats::default();
     let rest = read.unmarshal_msg(&encoded).unwrap();
@@ -65,7 +65,7 @@ fn a_pool_rebalance_record_round_trips_every_field_it_carries() {
 
 #[test]
 fn the_pool_rebalance_record_names_its_fields_in_the_order_the_encoder_writes_them() {
-    let encoded = stats().marshal_msg(Vec::new()).unwrap();
+    let encoded = stats().encode_msg(Vec::new());
     let (count, mut rest) = msgp::read_map_header_bytes(&encoded).unwrap();
     assert_eq!(count, 11);
 
@@ -102,7 +102,7 @@ fn a_rebalance_field_of_the_wrong_shape_names_the_field_that_failed() {
 
 #[test]
 fn a_rebalance_record_cut_short_is_an_error_at_every_cut() {
-    let encoded = meta().marshal_msg(Vec::new()).unwrap();
+    let encoded = meta().encode_msg(Vec::new());
     for cut in [1, encoded.len() / 2, encoded.len() - 1] {
         let error = RebalanceMeta::default().unmarshal_msg(&encoded[..cut]).unwrap_err();
         assert!(error.to_string().starts_with("msgp"), "cut {cut}: {error:#}");
@@ -112,7 +112,7 @@ fn a_rebalance_record_cut_short_is_an_error_at_every_cut() {
 #[test]
 fn the_per_pool_statistics_keep_the_hole_of_a_pool_that_takes_no_part() {
     let written: Rstats = vec![Some(stats()), None, Some(RebalanceStats::default())];
-    let encoded = rstats_marshal_msg(&written, Vec::new()).unwrap();
+    let encoded = rstats_encode_msg(&written, Vec::new());
 
     let mut read = Rstats::default();
     assert!(rstats_unmarshal_msg(&mut read, &encoded).unwrap().is_empty());
@@ -125,7 +125,7 @@ fn the_per_pool_statistics_keep_the_hole_of_a_pool_that_takes_no_part() {
 
 #[test]
 fn the_rebalance_metrics_record_carries_no_fields_and_leaves_the_reader_alone() {
-    let encoded = RebalanceMetrics::default().marshal_msg(Vec::new()).unwrap();
+    let encoded = RebalanceMetrics::default().encode_msg(Vec::new());
     let (count, rest) = msgp::read_map_header_bytes(&encoded).unwrap();
     assert_eq!((count, rest.len()), (0, 0));
 
@@ -278,7 +278,7 @@ async fn a_rebalance_record_written_by_the_default_call_keeps_the_plain_write_op
     RebalanceMeta::default().save(&Ctx::background(), &store).await.unwrap();
     let puts = store.puts.lock().unwrap();
     assert!(!puts[0].max_parity, "save() does not ask for the parity copy");
-    assert_eq!(puts[0].body.len(), 4 + RebalanceMeta::default().marshal_msg(Vec::new()).unwrap().len());
+    assert_eq!(puts[0].body.len(), 4 + RebalanceMeta::default().encode_msg(Vec::new()).len());
 }
 
 #[tokio::test]
@@ -305,12 +305,12 @@ async fn a_rebalance_record_file_with_a_foreign_header_or_no_body_is_refused_bef
     }
 
     let mut foreign_format = vec![7u8, 0, REBAL_META_VER as u8, 0];
-    foreign_format.extend_from_slice(&RebalanceMeta::default().marshal_msg(Vec::new()).unwrap());
+    foreign_format.extend_from_slice(&RebalanceMeta::default().encode_msg(Vec::new()));
     let error = RebalanceMeta::default().load(&ctx, &Store::new(Read::Body(foreign_format))).await.unwrap_err();
     assert_eq!(error.to_string(), "rebalanceMeta: unknown format: 7");
 
     let mut foreign_version = vec![REBAL_META_FMT as u8, 0, 9u8, 0];
-    foreign_version.extend_from_slice(&RebalanceMeta::default().marshal_msg(Vec::new()).unwrap());
+    foreign_version.extend_from_slice(&RebalanceMeta::default().encode_msg(Vec::new()));
     let error = RebalanceMeta::default().load(&ctx, &Store::new(Read::Body(foreign_version))).await.unwrap_err();
     assert_eq!(error.to_string(), "rebalanceMeta: unknown version: 9");
 }

@@ -133,7 +133,8 @@ fn pool_meta_value() -> PoolMeta {
 fn go_vectors_file_info_bucket_metadata_pool_meta() {
     check_file_info_vectors();
     check_bucket_metadata_vectors();
-    msgp_vector!("poolMeta", PoolMeta, pool_meta_value());
+    // PoolMeta encodes into memory and cannot fail: its encoder returns the bytes.
+    check_msgp_vector::<PoolMeta, _, _, _>("poolMeta", pool_meta_value(), |value: &PoolMeta, bytes| Ok(value.encode_msg(bytes)), PoolMeta::unmarshal_msg);
 }
 
 // The xl.meta stems live in s3lite-types: the writer carries the version stamp the drive would give it.

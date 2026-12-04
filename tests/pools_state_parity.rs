@@ -56,7 +56,7 @@ fn pool_bin_of_a_killed_pool_2_decommission_is_read_and_rewritten_identically() 
         assert!(!pool.complete && !pool.failed && !pool.canceled, "{}", name);
         assert!(!pool.queued_buckets.is_empty(), "{}: killed with buckets queued", name);
         assert_eq!(pm.pools[1].cmd_line, "/data/p2/d{1...4}");
-        assert_eq!(pm.marshal_msg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
+        assert_eq!(pm.encode_msg(Vec::new()), body, "{}: re-encode must be byte identical", name);
     }
 }
 
@@ -84,7 +84,7 @@ fn rebalance_bin_of_a_killed_rebalance_is_read_and_rewritten_identically() {
         assert_eq!(rm.pool_stats.len(), 2, "{}", name);
         let state = rm.pool_stats[0].as_ref().unwrap_or_else(|| panic!("{}: pool 1 has stats", name));
         assert!(state.participating && !state.buckets.is_empty(), "{}: pool 1 takes part, buckets left", name);
-        assert_eq!(rm.marshal_msg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
+        assert_eq!(rm.encode_msg(Vec::new()), body, "{}: re-encode must be byte identical", name);
     }
 }
 
@@ -137,7 +137,7 @@ fn pool_bin_of_a_canceled_decommission_is_read_and_rewritten_identically() {
         assert!(pool.start_time.is_zero(), "{}: cancel resets the start time", name);
         assert!(!pool.queued_buckets.is_empty(), "{}: the bucket queue is kept", name);
         assert!(pm.return_resumable_pools().is_empty(), "{}: a canceled decommission is not resumed at startup", name);
-        assert_eq!(pm.marshal_msg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
+        assert_eq!(pm.encode_msg(Vec::new()), body, "{}: re-encode must be byte identical", name);
     }
 }
 
@@ -159,7 +159,7 @@ fn canceling_a_killed_decommission_gives_the_state_both_sides_wrote() {
         assert!(pool.canceled && !pool.complete && !pool.failed && pool.start_time.is_zero(), "{}", name);
         assert!(!pm.decommission_cancel(1), "{}: a second cancel changes nothing", name);
         assert!(!pm.decommission_cancel(0), "{}: pool 1 has no decommission to cancel", name);
-        assert_eq!(shape(&value(&pm.marshal_msg(Vec::new()).unwrap())), shape(&value(&pool_meta("pool_go_decom_p2_canceled.bin").1)));
+        assert_eq!(shape(&value(&pm.encode_msg(Vec::new()))), shape(&value(&pool_meta("pool_go_decom_p2_canceled.bin").1)));
     }
 }
 
@@ -174,7 +174,7 @@ fn rebalance_bin_of_a_stopped_multi_set_rebalance_is_read_and_rewritten_identica
         assert!(!p1.info.start_time.is_zero() && !p1.info.end_time.is_zero(), "{}", name);
         let p2 = rm.pool_stats[1].as_ref().unwrap_or_else(|| panic!("{}: pool 2 stats", name));
         assert!(!p2.participating && p2.info.status == REBAL_NONE, "{}: pool 2 takes no part", name);
-        assert_eq!(rm.marshal_msg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
+        assert_eq!(rm.encode_msg(Vec::new()), body, "{}: re-encode must be byte identical", name);
     }
 }
 

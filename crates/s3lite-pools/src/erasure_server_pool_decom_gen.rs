@@ -5,14 +5,14 @@ use super::*;
 use crate::prelude::*;
 
 impl PoolMeta {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "v");
         output = msgp::append_int(output, self.version as i64);
         output = msgp::append_string(output, "pls");
-        output = msgp::append_array_of(output, self.pools.iter(), |output, item| item.marshal_msg(output))?;
-        Ok(output)
+        output = msgp::append_array_with(output, self.pools.iter(), |output, item| item.encode_msg(output));
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -35,8 +35,8 @@ const POOL_META_FIELDS: &[msgp::FieldDecoder<PoolMeta>] = &[
 ];
 
 impl PoolSpaceInfo {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "Free");
         output = msgp::append_int64(output, self.free as i64);
@@ -44,7 +44,7 @@ impl PoolSpaceInfo {
         output = msgp::append_int64(output, self.total as i64);
         output = msgp::append_string(output, "Used");
         output = msgp::append_int64(output, self.used as i64);
-        Ok(output)
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -71,5 +71,6 @@ const POOL_SPACE_INFO_FIELDS: &[msgp::FieldDecoder<PoolSpaceInfo>] = &[
     msgp::FieldDecoder { name: "Used", bit: 0, decode: PoolSpaceInfo::decode_field_used },
 ];
 
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file) =====
 #[cfg(test)]
 mod erasure_server_pool_decom_gen_tests;

@@ -142,7 +142,12 @@ async fn a_started_node_forgets_the_open_uploads_that_went_stale_without_being_a
     tokio::time::sleep(interval + Duration::from_secs(1)).await;
 
     assert!(pools.mp_cache.is_empty(), "the start of the node set its cleanup of stale uploads going");
+
+    // The cleanup ends with the node: once its context is cancelled it forgets nothing more, however long the node still lives.
     ctx.cancel();
+    pools.mp_cache.insert("upload-after-stop".to_string(), upload(WRITABLE_BUCKET, FIRST_NAME, "upload-after-stop", stale));
+    tokio::time::sleep(interval + Duration::from_secs(1)).await;
+    assert!(pools.mp_cache.contains_key("upload-after-stop"), "a node whose context is cancelled stops cleaning its cache of open uploads");
 }
 
 #[tokio::test(start_paused = true)]

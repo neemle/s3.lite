@@ -87,7 +87,7 @@ pub(super) fn is_formatted(ctx: &Ctx, disk: &dyn StorageAPI) -> bool {
 }
 
 // Initialize new set of erasure coded sets.
-pub async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<ObjectLayerDeps>) -> Result<Arc<ErasureSets>> {
+pub async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<ObjectLayerDeps>) -> Arc<ErasureSets> {
     let erasure_sets = init.into_erasure_sets(ctx, &deps);
 
     // start cleanup stale uploads go-routine.
@@ -113,7 +113,7 @@ pub async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<Object
         });
     }
 
-    Ok(erasure_sets)
+    erasure_sets
 }
 
 // hashes the key returning an integer based on the input algorithm.

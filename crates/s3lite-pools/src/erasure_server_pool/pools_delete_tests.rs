@@ -144,6 +144,19 @@ async fn a_delete_of_a_version_no_pool_holds_answers_that_the_version_is_not_the
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_of_a_version_the_name_does_not_have_leaves_every_version_it_has() {
+    let (pools, _) = writable_pools(1, 4);
+    let first = write_into_pool(&pools, 0, WRITABLE_OBJECT, versioned()).await;
+    let second = write_into_pool(&pools, 0, WRITABLE_OBJECT, versioned()).await;
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, at_version(V_ABSENT)).await);
+
+    assert!(s3lite_errkit::find::<_, VersionNotFound>(&err).is_some(), "the version the name lacks is answered as the missing version it is: {err:#}");
+    let kept: Vec<String> = versions_of(&pools, WRITABLE_OBJECT).await.into_iter().map(|info| info.version_id).collect();
+    assert_eq!(kept, [second.version_id.clone(), first.version_id.clone()], "both versions of the name are still there, newest first");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_delete_that_cannot_read_the_name_over_the_drives_is_refused_as_a_write_quorum_loss() {
     let (pools, drives) = writable_pools(1, 4);
     write(&pools, WRITABLE_OBJECT).await;

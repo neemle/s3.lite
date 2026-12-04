@@ -38,7 +38,7 @@ fn open_decommission(cmd_lines: &[&str]) -> Vec<PoolStatus> {
 /// The pool record the drives of the first pool hold.
 async fn record_on_the_drives(pools: &ErasureServerPools) -> PoolMeta {
     let mut read = PoolMeta::default();
-    read.load(&Ctx::background(), &pools.server_pools[0], &pools.server_pools)
+    read.load(&Ctx::background(), pools.server_pools[0].as_ref(), &pools.server_pools)
         .await.expect("a pool record was written to the drives");
     read
 }

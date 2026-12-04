@@ -102,7 +102,7 @@ fn golden_pool_bin() {
     let mut pm = PoolMeta::default();
     let rest = pm.unmarshal_msg(&data[4..]).unwrap_or_else(|error| panic!("poolMeta decode: {:#}", error));
     assert!(rest.is_empty());
-    let again = pm.marshal_msg(Vec::new()).unwrap();
+    let again = pm.encode_msg(Vec::new());
     assert_eq!(canon(&again), canon(&data[4..]), "poolMeta re-encode (canonical)");
     if pm.pools.len() <= 1 {
         assert_eq!(again, &data[4..], "poolMeta re-encode must be byte identical");

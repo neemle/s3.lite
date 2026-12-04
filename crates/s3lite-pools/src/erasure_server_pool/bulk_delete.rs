@@ -142,7 +142,7 @@ fn decode_names(&mut self) {
 // Takes the result of the object from the first pool that deleted it; otherwise the first error.
     fn merge_pool_results(&mut self, position: usize, member: usize, deleted_by_pool: &[Vec<DeletedObject>], errs_by_pool: &mut [Vec<Option<Error>>]) {
         for (deleted, errs) in deleted_by_pool.iter().zip(errs_by_pool.iter_mut()) {
-            if errs[member].is_none() && deleted[member].found {
+            if errs[member].is_none() {
                 // A fast exit when the object is found and removed
                 self.deleted[position] = deleted[member].clone();
                 self.errs[position] = None;

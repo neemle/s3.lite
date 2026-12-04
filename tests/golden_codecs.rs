@@ -40,10 +40,10 @@ where
 }
 
 macro_rules! roundtrip_default {
-    ($($t:ty),* $(,)?) => {{
+    ($encode:ident; $($t:ty),* $(,)?) => {{
         let mut n = 0;
         $(
-            assert_default_roundtrip(stringify!($t), <$t>::marshal_msg, <$t>::unmarshal_msg);
+            assert_default_roundtrip(stringify!($t), <$t>::$encode, <$t>::unmarshal_msg);
             n += 1;
         )*
         n
@@ -52,7 +52,8 @@ macro_rules! roundtrip_default {
 
 #[test]
 fn generated_codecs_roundtrip_default_values() {
-    let n = roundtrip_default!(
+    // the pool and rebalance state encodes into memory and returns the bytes under the name `encode_msg`
+    let n = roundtrip_default!(encode_msg; PoolStatus, PoolMeta, PoolSpaceInfo, RebalanceInfo, RebalanceMeta, RebalanceMetrics, RebalanceStats) + roundtrip_default!(marshal_msg;
         HealingTracker, BatchJobSubmitter, BatchJobExpire, BatchJobExpireFilter, BatchJobExpirePurge, BatchJobRequest,
         BatchJobInfo, BatchJobKV, BatchJobNotification, BatchJobRetry, BatchJobSizeFilter, BatchJobSnowball,
         BatchJobReplicateCredentials, BatchJobReplicateFlags, BatchJobReplicateSource, BatchJobReplicateTarget,
@@ -62,8 +63,8 @@ fn generated_codecs_roundtrip_default_values() {
         MRFReplicateEntries, MRFReplicateEntry, ReplicateDecision, ReplicationState, ResyncDecision, ResyncTarget,
         ResyncTargetDecision, ResyncTargetsInfo, TargetReplicationResyncStatus, ReplQNodeStats, ReplicationLastHour,
         ReplicationLastMinute, ReplicationLatency, ReplicationQueueStats, AllTierStats, CurrentScannerCycle,
-        DataUsageCache, DataUsageCacheInfo, DataUsageEntry, TierStats, PoolDecommissionInfo, PoolStatus, PoolMeta,
-        PoolSpaceInfo, RebalanceInfo, RebalanceMeta, RebalanceMetrics, RebalanceStats, AccElem, LockRequesterInfo,
+        DataUsageCache, DataUsageCacheInfo, DataUsageEntry, TierStats, PoolDecommissionInfo,
+        AccElem, LockRequesterInfo,
         LockStats, ListPathOptions, WalkDirOptions, PartialOperation, BucketInfo, CompleteMultipartUpload, CompletePart,
         DeletedObjectInfo, ListMultipartsInfo, ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo,
         MultipartInfo, NewMultipartUploadResult, ObjectInfo, PartInfo, ReplicateObjectInfo, TransitionedObject,

@@ -79,8 +79,8 @@ pub(super) fn validate_new_service_account(parent_user: &str, options: &NewServi
 // The credentials of a new service account: the requested key pair, else a generated one.
 pub(super) fn new_service_account_credentials(parent_user: &str, groups: Vec<String>, options: &NewServiceAccountOpts, claims: &mut Claims) -> Result<auth::Credentials> {
     // (the validation of the request let through a key pair or none: a secret key never comes without its access key)
-    let keys = if !options.access_key.is_empty() { Ok((options.access_key.clone(), options.secret_key.clone())) } else { auth::generate_credentials() };
-    let mut cred = keys.and_then(|(access_key, secret_key)| auth::create_new_credentials_with_metadata(&access_key, &secret_key, claims, &secret_key))?;
+    let (access_key, secret_key) = if !options.access_key.is_empty() { (options.access_key.clone(), options.secret_key.clone()) } else { auth::generate_credentials() };
+    let mut cred = auth::create_new_credentials_with_metadata(&access_key, &secret_key, claims, &secret_key)?;
     cred.parent_user = parent_user.to_string();
     cred.groups = groups;
     cred.status = requested_account_status(&options.status)?;

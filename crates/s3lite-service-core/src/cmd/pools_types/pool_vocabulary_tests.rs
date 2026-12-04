@@ -40,7 +40,7 @@ fn a_copy_of_a_pool_status_holds_the_same_walk_and_shares_nothing_with_it() {
 
 #[test]
 fn a_pool_status_is_marshaled_with_its_decommission_and_read_back_whole() {
-    let bytes = walking().marshal_msg(Vec::new()).unwrap();
+    let bytes = walking().encode_msg(Vec::new());
     let mut read = PoolStatus::default();
     assert!(read.unmarshal_msg(&bytes).unwrap().is_empty(), "the four fields are the whole map");
     assert_eq!(read.id, 3);
@@ -51,7 +51,7 @@ fn a_pool_status_is_marshaled_with_its_decommission_and_read_back_whole() {
 
 #[test]
 fn a_pool_status_with_no_decommission_reads_back_with_no_decommission() {
-    let bytes = PoolStatus { decommission: None, ..walking() }.marshal_msg(Vec::new()).unwrap();
+    let bytes = PoolStatus { decommission: None, ..walking() }.encode_msg(Vec::new());
     let mut read = PoolStatus { decommission: Some(PoolDecommissionInfo::default()), ..Default::default() };
     read.unmarshal_msg(&bytes).unwrap();
     assert!(read.decommission.is_none(), "the nil marker clears a record the reader already had");
@@ -77,7 +77,7 @@ fn a_field_of_the_wrong_kind_is_reported_with_the_name_of_the_field() {
 
 #[test]
 fn the_rebalance_status_and_the_save_options_are_one_byte_on_the_wire() {
-    let bytes = RebalStatus(2).marshal_msg(Vec::new()).unwrap();
+    let bytes = RebalStatus(2).encode_msg(Vec::new());
     let mut read = RebalStatus::default();
     assert!(read.unmarshal_msg(&bytes).unwrap().is_empty());
     assert_eq!(read, RebalStatus(2));

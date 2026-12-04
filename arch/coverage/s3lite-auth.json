@@ -192,8 +192,8 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 1,
- "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "unwrap_expect": 2,
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
  "mode": "pkg",
- "measured": "2026-12-01"
+ "measured": "2026-12-04"
 }

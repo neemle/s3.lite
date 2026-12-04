@@ -90,9 +90,10 @@ pub fn exp_to_int64(exp_i: ExpAny) -> Result<i64> {
 }
 
 /// GenerateCredentials - creates randomly generated credentials of maximum
-/// allowed length.
-pub fn generate_credentials() -> Result<(String, String)> {
-    generate_credentials_from(&mut RandReader)
+/// allowed length. The lengths are valid and an operating system without randomness cannot serve anything securely,
+/// so this does not fail (it ends the process the way the other users of the system random source do).
+pub fn generate_credentials() -> (String, String) {
+    generate_credentials_from(&mut RandReader).expect("operating system randomness")
 }
 
 /// generate_credentials_from - the same with the random bytes read from `random`; the lengths are valid, so only the reader can

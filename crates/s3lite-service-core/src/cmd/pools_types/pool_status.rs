@@ -52,8 +52,8 @@ impl PoolStatus {
 }
 
 impl PoolStatus {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 4);
         output = msgp::append_string(output, "id");
         output = msgp::append_int(output, self.id as i64);
@@ -63,7 +63,7 @@ impl PoolStatus {
         output = msgp::append_go_time(output, self.last_update.clone());
         output = msgp::append_string(output, "dec");
         output = msgp::append_option_with(output, self.decommission.as_ref(), |output, value| value.encode_msg(output));
-        Ok(output)
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

@@ -365,7 +365,9 @@ async fn a_name_that_times_out_without_holding_the_others_to_it_is_not_waited_fo
     let (mut second, second_asked) = scripted(vec![(Duration::ZERO, Some(timed_out))], None);
     second.atomic = false;
 
-    let error = refused(get_ns_locks(&Ctx::background(), vec![first, second], &budget(Duration::from_millis(200))).await);
+    // The pause between two attempts is random, up to NS_LOCK_RETRY_WAIT (250 ms): a budget that is not several times
+    // as long could end the acquisition after the first attempt on a draw of the pause.
+    let error = refused(get_ns_locks(&Ctx::background(), vec![first, second], &budget(Duration::from_secs(1))).await);
 
     assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "{error:#}");
     assert!(asked(&second_asked) >= 2, "the acquisition tried again until its budget was spent");
