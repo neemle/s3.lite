@@ -2689,3 +2689,157 @@ fn the_inline_data_state_of_a_version_is_settled_by_its_payload_its_size_and_the
     assert!(drive.inline_data_settled(&mut null, "/drive", "obj"), "the null version of a suspended bucket is as unconflicted as the current one");
     assert!(null.inline_data(), "and its payload is marked inline as well");
 }
+
+// ---------------------------------------------------------------------------------------------
+// What a drive answers when its own directory, its format.json or the server that owns it fails:
+// the DiskInfo cache it keeps, the trash cleaner it spawns, and the probes it makes while opening.
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_replaced_delete_marker_names_no_data_directory_and_leaves_the_object_alone() {
+    let mut xl = XlMetaV2::default();
+    let mut marker = inline_upload("photos", "obj", VERSION_A, b"");
+    marker.data = None;
+    marker.deleted = true;
+    xl.add_version(marker).unwrap();
+    xl.add_version(inline_upload("photos", "obj", VERSION_B, b"second")).unwrap();
+
+    // The version being replaced is a delete marker: it carries no data directory at all, so the drive
+    // neither purges anything nor reports an old directory for the caller to trash.
+    let mut response = RenameDataResp::default();
+    replace_version_data(&mut xl, VERSION_A, false, &mut response);
+    assert!(response.old_data_dir.is_empty(), "a delete marker owns no data directory to hand back");
+    assert!(xl.find_version_str(VERSION_A).is_ok(), "the marker itself is left in the object");
+    assert_eq!(xl.data.find(VERSION_B), Some(b"second".as_slice()), "the payload of the version that stays is untouched");
+}
+
+#[test]
+fn the_disk_info_cache_of_a_drive_that_was_dropped_says_the_drive_is_gone() {
+    let (storage, _dir) = open_drive("cache-dropped", FORMAT);
+
+    // The mover of a drive keeps only the cache, not the drive: it can still ask for the DiskInfo after
+    // the last drive of the server has been let go.
+    let cache = storage.disk_info_cache.clone();
+    drop(storage);
+
+    let error = err_of(cache.get_with_ctx());
+    assert_eq!(error.to_string(), "xlStorage dropped", "the cache refuses to invent a DiskInfo for a drive that is gone");
+}
+
+#[test]
+fn the_disk_info_of_a_drive_whose_directory_is_gone_reports_the_missing_disk() {
+    let (storage, dir) = open_drive("drive-gone", FORMAT);
+
+    // The drive was opened happily; later the cache refreshes its DiskInfo and the directory is no longer there.
+    std::fs::remove_dir_all(dir.path()).unwrap();
+    let error = err_of(format_xl::refresh_disk_info(&storage));
+    assert!(is(&error, StorageError::DiskNotFound), "a drive whose directory vanished is a missing disk: {error:#}");
+}
+
+/// A host whose `format.json` migration hook answers like the erasure layer of a server that cannot read the file.
+struct FaultyMigrateHost {
+    bus: crate::host::TraceBus,
+    os: OsMetrics,
+    code: i32,
+}
+
+impl XlStorageHost for FaultyMigrateHost {
+    fn is_cicd(&self) -> bool {
+        true
+    }
+    fn trace(&self) -> crate::host::TraceBus {
+        self.bus.clone()
+    }
+    fn os_metrics(&self) -> &OsMetrics {
+        &self.os
+    }
+    fn format_migrate(&self, _export: &str, _sys_dirs: &SysDirs) -> crate::prelude::Result<(Vec<u8>, std::fs::Metadata)> {
+        Err(errno(self.code))
+    }
+}
+
+#[tokio::test]
+async fn a_drive_whose_format_json_the_server_cannot_migrate_is_refused() {
+    let dir = UnitDir::new("migrate-fault");
+    std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
+    std::fs::write(dir.child(".minio.sys/format.json"), FORMAT).unwrap();
+    let mut endpoint = new_endpoint(&dir.path()).unwrap();
+    (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
+
+    // The server was allowed to read the file but refused the migration: the drive is not treated as
+    // unformatted, it is refused with the answer of the migration.
+    let host = FaultyMigrateHost { bus: s3lite_kernel::domain::kernel::pubsub::new(8), os: OsMetrics::default(), code: libc::EACCES };
+    let error = err_of(new_xl_storage(endpoint, false, Arc::new(host), SysDirs::new(".minio.sys").unwrap()));
+    assert!(is(&error, StorageError::DiskAccessDenied), "a refused format.json is a refused drive: {error:#}");
+    assert!(std::fs::metadata(dir.child(".minio.sys/config")).is_err(), "nothing was created on a drive that was refused");
+}
+
+#[tokio::test]
+async fn a_drive_whose_format_json_puts_it_in_another_set_of_the_pool_is_refused() {
+    // format.json puts disk-a in the second set of the layout; the endpoint says this drive is in the first one.
+    let misplaced = FORMAT.replace(r#""sets":[["disk-a"]]"#, r#""sets":[["other"],["disk-a"]]"#);
+    let (opened, _dir) = try_open_drive("wrong-set", Some(&misplaced), ConfigHost::new(), ".minio.sys");
+
+    let error = err_of(opened);
+    assert!(is(&error, StorageError::InconsistentDisk), "the set of the layout and the set of the endpoint must agree: {error:#}");
+}
+
+#[tokio::test]
+async fn a_drive_whose_trash_volume_name_is_taken_by_a_file_is_refused() {
+    let dir = UnitDir::new("trash-is-file");
+    std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
+    std::fs::write(dir.child(".minio.sys/format.json"), FORMAT).unwrap();
+    std::fs::write(dir.child(".minio.sys/tmp"), b"not a directory").unwrap();
+    let mut endpoint = new_endpoint(&dir.path()).unwrap();
+    (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
+
+    // The drive cannot make the volumes it needs below its system directory, so it is never opened.
+    let error = err_of(new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".minio.sys").unwrap()));
+    assert_eq!(carried_errno(&error), Some(libc::ENOTDIR), "the file standing where the trash directory belongs answers with the file system: {error:#}");
+}
+
+#[tokio::test]
+async fn the_trash_cleaner_a_drive_starts_when_it_opens_ends_with_the_context_of_the_drive() {
+    let dir = UnitDir::new("purge-shutdown");
+    std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
+    std::fs::write(dir.child(".minio.sys/format.json"), FORMAT).unwrap();
+    let mut endpoint = new_endpoint(&dir.path()).unwrap();
+    (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
+
+    // clean_up is what makes new_xl_storage spawn the cleaner of the immediate-purge queue.
+    let storage = new_xl_storage(endpoint, true, Arc::new(ConfigHost::new()), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    assert!(!storage.immediate_purge.is_closed(), "the cleaner has taken the queue and keeps it open");
+
+    // The server shuts the drive down: the cleaner sees the cancellation and returns, which closes the queue.
+    storage.immediate_purge_cancel.cancel();
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !storage.immediate_purge.is_closed() {
+            tokio::task::yield_now().await;
+        }
+    }).await.expect("the trash cleaner of the drive did not end with its context");
+}
+
+#[tokio::test]
+async fn a_drive_whose_path_leaves_no_room_for_the_file_of_its_direct_io_probe_is_refused() {
+    // The drive directory itself still fits into the path limit of the file system, but the temporary file
+    // the O_DIRECT probe writes below its trash volume does not.
+    let base = UnitDir::new("long-drive-path");
+    let mut drive = base.path();
+    while drive.len() + 254 <= 4060 {
+        drive.push('/');
+        drive.push_str(&"d".repeat(253));
+    }
+    let tail = 4060 - drive.len() - 1;
+    drive.push('/');
+    drive.push_str(&"e".repeat(tail));
+    std::fs::create_dir_all(&drive).unwrap();
+    std::fs::create_dir_all(format!("{drive}/.minio.sys")).unwrap();
+    std::fs::write(format!("{drive}/.minio.sys/format.json"), FORMAT).unwrap();
+    assert_eq!(drive.len(), 4060, "the drive path itself is inside the limit of the file system");
+
+    let mut endpoint = new_endpoint(&drive).unwrap();
+    (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
+    let error = err_of(new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".minio.sys").unwrap()));
+    assert_eq!(carried_errno(&error), Some(libc::ENAMETOOLONG), "the probe file of the drive does not fit under its path: {error:#}");
+    assert!(std::fs::metadata(format!("{drive}/.minio.sys/tmp/.trash")).is_ok_and(|meta| meta.is_dir()), "the volumes of the drive were made before the probe failed");
+}
