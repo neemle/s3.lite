@@ -134,3 +134,54 @@ fn the_sync_of_a_drive_is_counted_with_the_other_os_calls() {
     let counted = host.os_metrics().report().life_time_ops.expect("a sync is an OS call like any other");
     assert_eq!(counted.get("Sync").copied(), Some(1), "the sync was counted once");
 }
+
+#[test]
+fn reading_a_directory_walks_the_regular_file_and_the_directory_and_leaves_out_the_links_that_stand_for_a_directory_or_for_nothing() {
+    let temp = UnitDir::new("readdir-links");
+    let host = DefaultXlStorageHost::new();
+    std::fs::write(temp.child("plain"), b"x").unwrap();
+    std::fs::create_dir(temp.child("sub")).unwrap();
+    std::os::unix::fs::symlink("sub", temp.child("to-dir")).unwrap();
+    std::os::unix::fs::symlink("gone", temp.child("to-nothing")).unwrap();
+
+    let mut walked = Vec::new();
+    read_dir_fn(&host, &temp.path(), |name, _mode| { walked.push(name); Ok(()) }).unwrap();
+    walked.sort();
+
+    assert_eq!(walked, vec!["plain".to_string(), "sub".to_string()], "a link to a directory and a link to nothing at all are not walked, the file and the directory are");
+}
+
+#[test]
+fn a_listing_of_an_entry_whose_target_names_a_name_the_file_system_cannot_hold_keeps_that_answer() {
+    let temp = UnitDir::new("nametoolong-list");
+    let host = DefaultXlStorageHost::new();
+    std::os::unix::fs::symlink("n".repeat(300), temp.child("bad")).unwrap();
+
+    let error = list_entries(&host, &temp.path(), None).unwrap_err();
+
+    assert_eq!(carried_errno(&error), Some(libc::ENAMETOOLONG), "the type of the entry cannot be taken and the listing does not dress that up: {error:#}");
+}
+
+#[test]
+fn reading_a_directory_of_an_entry_whose_target_names_a_name_the_file_system_cannot_hold_keeps_that_answer() {
+    let temp = UnitDir::new("nametoolong-walk");
+    let host = DefaultXlStorageHost::new();
+    std::os::unix::fs::symlink("n".repeat(300), temp.child("bad")).unwrap();
+
+    let error = read_dir_fn(&host, &temp.path(), |_name, _mode| Ok(())).unwrap_err();
+
+    assert_eq!(carried_errno(&error), Some(libc::ENAMETOOLONG), "the walk stops at the entry whose type cannot be taken: {error:#}");
+}
+
+#[test]
+fn a_listing_stops_at_the_number_of_entries_it_was_given() {
+    let temp = UnitDir::new("limit");
+    let host = DefaultXlStorageHost::new();
+    for name in ["a", "b", "c"] {
+        std::fs::write(temp.child(name), b"x").unwrap();
+    }
+
+    let entries = list_entries(&host, &temp.path(), Some(2)).unwrap();
+
+    assert_eq!(entries.len(), 2, "the listing names two entries and stops: {entries:?}");
+}
