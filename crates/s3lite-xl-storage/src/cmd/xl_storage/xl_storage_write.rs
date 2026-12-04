@@ -60,7 +60,8 @@ impl XlStorage {
             return Err(StorageError::IsNotRegular.into());
         }
 
-        if (state.len() as i64) < offset + length {
+        // A range whose end cannot even be counted is one the file does not hold, like one that ends past the file.
+        if offset.checked_add(length).is_none_or(|end| (state.len() as i64) < end) {
             // Expected size cannot be satisfied for
             // requested offset and length
             return Err(StorageError::FileCorrupt.into());

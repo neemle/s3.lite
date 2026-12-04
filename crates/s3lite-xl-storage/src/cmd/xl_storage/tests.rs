@@ -33,6 +33,8 @@ use s3lite_types::cmd::{new_file_info, ObjectPartInfo, RenameDataResp, XlMetaV2}
 use std::sync::Arc;
 use super::*;
 
+mod ranges;
+
 fn errno(code: i32) -> Error {
     std::io::Error::from_raw_os_error(code).into()
 }
