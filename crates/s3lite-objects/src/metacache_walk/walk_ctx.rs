@@ -1,6 +1,7 @@
 use crate::*;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::{Error, Result};
+use futures::TryFutureExt;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_metacache::cmd::new_metacache_writer;
 use s3lite_types::cmd::StorageError;
@@ -42,11 +43,14 @@ pub async fn xl_storage_walk_dir(storage: &XlStorage, ctx: &Ctx, options: WalkDi
     let mut cache_writer = new_metacache_writer(writer, 16 << 10);
     cache_writer.reuse_blocks = true; // We are not sharing results, so reuse buffers.
     // defer w.Close()
-    // stream() answers an error only for a writer that was already closed, and this one was built a line
-    // above, so there is nothing to unwind here: the writer is still the fresh one.
-    let out = cache_writer.stream().await?;
     // defer xioutil.SafeClose(out) -- out is closed when the walk state is dropped.
-    let walked = WalkDirState::new(storage, ctx, &options, out, volume_dir).walk().await;
+    // stream() answers an error only for a writer that was already closed, and this one was built a few lines
+    // above: the error has no source here, so it is not unwound by a branch of its own but travels on as the
+    // result of the walk, where close() leaves a writer that never opened as it is.
+    let walked = cache_writer
+        .stream()
+        .and_then(|out| async { WalkDirState::new(storage, ctx, &options, out, volume_dir).walk().await })
+        .await;
     // A stream that could not be delivered is an error of the walk, whatever the walk itself found.
     let closed = cache_writer.close().await;
     walked.and(closed)

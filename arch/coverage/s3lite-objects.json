@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-objects",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 5039,
-  "total": 5039,
+  "covered": 5042,
+  "total": 5042,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 907,
-  "total": 907,
+  "covered": 909,
+  "total": 909,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 7876,
-  "total": 7877,
-  "percent": 99.9873,
-  "uncovered": 1
+  "covered": 7879,
+  "total": 7879,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 1408,
@@ -376,9 +376,9 @@
    "branches": [6, 6]
   },
   "crates/s3lite-objects/src/metacache_walk/walk_ctx.rs": {
-   "lines": [23, 23],
-   "functions": [4, 4],
-   "regions": [37, 38],
+   "lines": [26, 26],
+   "functions": [6, 6],
+   "regions": [40, 40],
    "branches": [4, 4]
   },
   "crates/s3lite-objects/src/metacache_walk/walk_dir_state.rs": {
@@ -433,7 +433,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 19,
- "tool": "cargo-llvm-cov 0.9.1 --branch --workspace --lib (unit only, Rust 1.100.0)",
- "mode": "pkg-unit-workspace-lib",
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
  "measured": "2026-12-04"
 }
