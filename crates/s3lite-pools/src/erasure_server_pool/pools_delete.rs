@@ -35,7 +35,7 @@ pub(super) async fn run(mut self) -> Result<ObjectInfo> {
         self.approve_expiry().await?;
 
         if self.options.delete_prefix {
-            self.pools.delete_prefix(self.ctx, bucket, object).await?;
+            self.pools.delete_prefix(self.ctx, bucket, object).await;
             return Ok(ObjectInfo::default());
         }
 

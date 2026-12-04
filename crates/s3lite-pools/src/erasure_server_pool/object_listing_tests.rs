@@ -161,3 +161,112 @@ async fn a_page_that_continues_a_listing_stops_at_the_names_the_caller_asked_for
     assert!(second.is_truncated);
     assert!(!second.next_marker.is_empty(), "and the caller can go on after it");
 }
+
+fn listed(page: &ListObjectsInfo) -> (Vec<String>, Vec<String>, bool) {
+    (names(page), page.prefixes.clone(), page.is_truncated)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hadoop_request_for_a_prefix_that_is_no_directory_is_listed_like_any_other() {
+    let (pools, _) = writable_pools(1, 4);
+    for object in ["data/part-1", "data/part-2", "data/part-3"] {
+        write_at(&pools, object, false, at(1_700_000_000)).await;
+    }
+
+    let by_name = hadoop_list(&pools, &hadoop_request(), "data/part-").await.unwrap();
+    let top = hadoop_list(&pools, &hadoop_request(), "").await.unwrap();
+
+    assert_eq!(listed(&by_name), (vec!["data/part-1".to_string(), "data/part-2".to_string()], vec![], true), "the page holds the two names the client asked for");
+    assert_eq!(listed(&top), (vec![], vec!["data/".to_string()], false), "the top of the bucket is one directory");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hadoop_request_for_a_directory_without_a_directory_object_lists_the_directory() {
+    let (pools, _) = writable_pools(1, 4);
+    write_at(&pools, "dir.parquet/part-1", false, at(1_700_000_000)).await;
+
+    let page = hadoop_list(&pools, &hadoop_request(), "dir.parquet/").await.unwrap();
+
+    assert_eq!(names(&page), ["dir.parquet/part-1"], "no name dir.parquet exists, so the directory answers with what it holds");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hadoop_listing_keeps_the_directories_whose_success_marker_is_alive_and_those_without_one() {
+    let (pools, _) = writable_pools(1, 4);
+    for object in ["data/a/part-1", "data/a/_SUCCESS", "data/b/part-1"] {
+        write_at(&pools, object, true, at(1_700_000_000)).await;
+    }
+
+    let page = hadoop_list(&pools, &hadoop_request(), "data/").await.unwrap();
+
+    assert_eq!(listed(&page), (vec![], vec!["data/a/".to_string(), "data/b/".to_string()], false));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hadoop_listing_whose_only_directory_lost_its_success_marker_answers_nothing() {
+    let (pools, _) = writable_pools(1, 4);
+    for object in ["data/b/part-1", "data/b/_SUCCESS"] {
+        write_at(&pools, object, true, at(1_700_000_000)).await;
+    }
+    delete_versioned(&pools, "data/b/_SUCCESS").await;
+
+    let page = hadoop_list(&pools, &hadoop_request(), "data/").await.unwrap();
+
+    assert_eq!(listed(&page), (vec![], vec![], false));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_request_for_one_expired_name_on_a_node_without_expiry_workers_answers_an_empty_page() {
+    let pools = expiring_pools();
+    write_at(&pools, "old.txt", false, at(1_700_000_000)).await;
+    let api: &ErasureServerPools = &pools;
+
+    let page = api.list_objects(&Ctx::background(), ListObjectsArgs { bucket: WRITABLE_BUCKET, prefix: "old.txt", marker: "", delimiter: "", max_keys: 1 }).await.unwrap();
+
+    assert!(page.objects.is_empty(), "the name is expired although nobody can delete it yet: {:?}", names(&page));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_page_that_continues_from_a_marker_before_its_names_holds_only_the_names_asked_for() {
+    let (pools, _) = writable_pools(1, 4);
+    for object in ["a.txt", "b.txt", "c.txt"] {
+        write_at(&pools, object, false, at(1_700_000_000)).await;
+    }
+    let api: &ErasureServerPools = &pools;
+
+    let page = api.list_objects(&Ctx::background(), ListObjectsArgs { bucket: WRITABLE_BUCKET, prefix: "", marker: "0", delimiter: "", max_keys: 1 }).await.unwrap();
+
+    assert_eq!(names(&page), ["a.txt"], "the drives answered with one name more than the page holds");
+    assert!(page.is_truncated);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_request_for_one_name_by_a_caller_that_is_gone_ends_with_the_cancellation() {
+    let (pools, _) = writable_pools(1, 4);
+    let request = Ctx::background().child();
+    request.cancel();
+    let api: &ErasureServerPools = &pools;
+
+    let error = api.list_objects(&request, ListObjectsArgs { bucket: WRITABLE_BUCKET, prefix: "name", marker: "", delimiter: "", max_keys: 1 }).await.err().expect("the caller is gone");
+
+    assert!(s3lite_ctx::is_canceled(&error), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_listing_of_a_bucket_that_does_not_exist_is_refused_whether_it_probes_or_lists() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| drive.strict_volumes = true);
+    let api: &ErasureServerPools = &pools;
+    let list = |ctx: Ctx, prefix: &'static str, max_keys: i32, delimiter: &'static str| {
+        let ctx = ctx.clone();
+        async move { api.list_objects(&ctx, ListObjectsArgs { bucket: "nobucket", prefix, marker: "", delimiter, max_keys }).await }
+    };
+
+    for (name, error) in [
+        ("single name", list(Ctx::background(), "name", 1, "").await),
+        ("hadoop directory", list(hadoop_request(), "dir/_SUCCESS/", 2, "/").await),
+        ("plain listing", list(Ctx::background(), "", 10, "").await),
+    ] {
+        let error = error.err().unwrap_or_else(|| panic!("{name}: the bucket is not there"));
+        assert!(is_err_bucket_not_found(&error), "{name}: {error:#}");
+    }
+}

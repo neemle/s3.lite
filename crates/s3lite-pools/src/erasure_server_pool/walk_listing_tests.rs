@@ -340,3 +340,59 @@ async fn a_caller_that_stops_reading_ends_the_walk_before_its_last_name() {
 
     assert_eq!(first.item.name, "archive/image.jpg", "the caller read the first name and stopped");
 }
+
+/// The record of the name that the drive of the given disk lists: every drive of a set holds another delete marker of it,
+/// so no two drives agree about the name.
+fn disputed_entry(disk: usize) -> MetaCacheEntry {
+    let digit = disk + 1;
+    let mut record = XlMetaV2::default();
+    record.add_version(FileInfo { version_id: format!("{digit}{digit}{digit}{digit}{digit}{digit}{digit}{digit}-1111-4111-8111-111111111111"), mod_time: at(1_700_000_000 + disk as i64), deleted: true, ..Default::default() }).expect("a delete marker is a version");
+    MetaCacheEntry { name: "disputed.bin".into(), metadata: record.append_to(Vec::new()).expect("a record is a record"), ..Default::default() }
+}
+
+/// A node whose drives all list `disputed.bin`, each with a record of its own.
+fn disputing_pools() -> (Arc<ErasureServerPools>, Arc<crate::erasure_server_pool::pool_engine_tests::TestEngine>) {
+    let (pools, _, engine) = configured_writable_pools_with_engine(1, 4, |_, disk, drive| {
+        *drive.initial_walk_entries.lock() = Some(vec![disputed_entry(disk)]);
+    });
+    (pools, engine)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_name_the_drives_of_a_set_disagree_about_is_settled_by_the_administration_and_streamed_as_it_decided() {
+    let (pools, engine) = disputing_pools();
+    engine.answer_resolution(vec![Ok(Some(disputed_entry(2)))]);
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions { latest_only: true, ..Default::default() }).await;
+
+    started.expect("the walk starts");
+    assert_eq!(engine.resolved_groups(), [["disputed.bin"]], "the merge handed the name over once");
+    assert_eq!(items.len(), 1, "{:?}", items.iter().map(|item| item.err.as_ref().map(|error| error.to_string())).collect::<Vec<_>>());
+    assert!(items[0].err.is_none());
+    assert_eq!((items[0].item.name.as_str(), items[0].item.delete_marker), ("disputed.bin", true), "the entry the administration chose is the one that is streamed");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_name_the_administration_finds_gone_is_not_streamed() {
+    let (pools, engine) = disputing_pools();
+    engine.answer_resolution(vec![Ok(None)]);
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions { latest_only: true, ..Default::default() }).await;
+
+    started.expect("the walk starts");
+    assert_eq!(engine.resolved_groups(), [["disputed.bin"]]);
+    assert!(items.is_empty(), "the name is gone, so the walk streams nothing");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_walk_whose_name_the_administration_cannot_settle_ends_with_its_failure() {
+    let (pools, engine) = disputing_pools();
+    engine.answer_resolution(vec![Err(StorageError::DiskNotFound.into())]);
+
+    let (started, items) = walked(&pools, WRITABLE_BUCKET, "", WalkOptions { latest_only: true, ..Default::default() }).await;
+
+    started.expect("the walk starts");
+    assert_eq!(items.len(), 1, "the failure is streamed once");
+    let error = items[0].err.as_ref().expect("the item is the failure of the resolution");
+    assert!(s3lite_errkit::has(error, &StorageError::DiskNotFound), "{error:#}");
+}

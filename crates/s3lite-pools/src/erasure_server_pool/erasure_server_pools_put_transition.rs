@@ -224,7 +224,7 @@ pub async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str,
             let options = options.clone();
             futs.push(async move {
                 let checked = pool.check_abandoned_parts(ctx, object.bucket, object.object, options).await;
-                (index, checked.err().filter(|err| !is_err_object_not_found(err) && !is_err_version_not_found(err)))
+                (index, checked.err())
             });
         }
         for (index, err) in join_all(futs).await {

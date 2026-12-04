@@ -15,6 +15,10 @@ pub(crate) struct TestEngine {
     decommission_answers: parking_lot::Mutex<VecDeque<Result<()>>>,
     decommission_calls: parking_lot::Mutex<Vec<i32>>,
     restart_calls: parking_lot::Mutex<Vec<usize>>,
+    // What the groups of a listing that the sets could not settle are answered with, in order, and the names of the
+    // entries of each group the merge handed over.
+    resolution_answers: parking_lot::Mutex<VecDeque<Result<Option<MetaCacheEntry>>>>,
+    resolved_groups: parking_lot::Mutex<Vec<Vec<String>>>,
 }
 
 impl TestEngine {
@@ -25,6 +29,8 @@ impl TestEngine {
             decommission_answers: Default::default(),
             decommission_calls: Default::default(),
             restart_calls: Default::default(),
+            resolution_answers: Default::default(),
+            resolved_groups: Default::default(),
         });
         pools.install_engine(engine.clone());
         engine
@@ -34,6 +40,17 @@ impl TestEngine {
     /// administration says again that no pool of a test is being decommissioned.
     pub(crate) fn answer_decommission(&self, answers: Vec<Result<()>>) {
         *self.decommission_answers.lock() = answers.into();
+    }
+
+    /// Answers the next groups of a listing that its sets could not settle, in order; when the answers run out the
+    /// administration says that a test listing holds nothing to resolve.
+    pub(crate) fn answer_resolution(&self, answers: Vec<Result<Option<MetaCacheEntry>>>) {
+        *self.resolution_answers.lock() = answers.into();
+    }
+
+    /// The names of the entries of every group the merge of a listing handed over for resolution, in order.
+    pub(crate) fn resolved_groups(&self) -> Vec<Vec<String>> {
+        self.resolved_groups.lock().clone()
     }
 
     /// The pools the pool layer asked to decommission, in the order it asked.
@@ -88,10 +105,11 @@ impl PoolListing for TestEngine {
         self.list_in_place(&pools, ctx, options).await
     }
 
-    async fn resolve_listing_group(&self, _ctx: &Ctx, _bucket: &str, _group: Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>> {
-        // The merger asks only for a group holding a pending listing entry; the drives of a test answer with
-        // finished metadata, so a listing here never reaches this.
-        Err(anyhow!("a test listing holds no pending entry to resolve"))
+    async fn resolve_listing_group(&self, _ctx: &Ctx, _bucket: &str, group: Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>> {
+        // The merger asks only for a group holding a pending listing entry, which the sets leave when their drives
+        // disagree about a name; the drives of a test answer with finished metadata unless a test makes them disagree.
+        self.resolved_groups.lock().push(group.iter().map(|entry| entry.name.clone()).collect());
+        self.resolution_answers.lock().pop_front().unwrap_or_else(|| Err(anyhow!("a test listing holds no pending entry to resolve")))
     }
 }
 

@@ -46,6 +46,9 @@ pub(crate) struct TestDrive {
     pub(crate) volume_listing_failure: Option<StorageError>,
     /// How long this drive takes to list its volumes, as a drive that hangs.
     pub(crate) volume_listing_delay: Option<std::time::Duration>,
+    /// Whether a read or a walk of a volume the drive does not hold is refused; the other drives of the fixture serve
+    /// every volume a test writes into without making it first.
+    pub(crate) strict_volumes: bool,
     pub(crate) file_write_failure: Option<StorageError>,
     pub(crate) object_write_failure: Option<(String, StorageError)>,
     /// The error this drive answers every metadata write with from now on, set after a test wrote what it needs: a
@@ -138,6 +141,7 @@ impl TestDrive {
             volume_creation_failure: None,
             volume_listing_failure: None,
             volume_listing_delay: None,
+            strict_volumes: false,
             file_write_failure: None,
             object_write_failure: None,
             metadata_write_refusal: Mutex::new(None),
@@ -324,6 +328,15 @@ impl TestDrive {
     pub(crate) fn entry_for(&self, bucket: &str, object: &str) -> Option<crate::MetaCacheEntry> {
         let versions = self.versions.lock().get(&(bucket.to_string(), object.to_string()))?.clone();
         Some(crate::MetaCacheEntry { name: object.to_string(), metadata: Self::xl_metadata(&versions).ok()?, ..Default::default() })
+    }
+
+    /// Answers a read or a walk of a volume the drive does not hold with the volume that is missing, as a real drive
+    /// does, when the drive is strict about its volumes.
+    fn require_volume(&self, volume: &str) -> Result<()> {
+        if !self.strict_volumes || self.volumes.lock().iter().any(|known| known.name == volume) {
+            return Ok(());
+        }
+        Err(StorageError::VolumeNotFound.into())
     }
 
     fn scan_entries(&self, options: &WalkDirOptions) -> Result<Vec<crate::MetaCacheEntry>> {
@@ -573,6 +586,7 @@ impl StorageAPI for TestDrive {
         if let Some(error) = self.failure {
             return Err(error.into());
         }
+        self.require_volume(&options.bucket)?;
         let initial_entries = self.initial_walk_entries.lock().take();
         let entries = match initial_entries {
             Some(entries) => entries,
@@ -648,6 +662,10 @@ impl StorageAPI for TestDrive {
     }
 
     async fn update_metadata(&self, _: &Ctx, path: StoragePath, mut file_info: FileInfo, _: UpdateMetadataOpts) -> Result<()> {
+        if let Some(failure) = *self.metadata_write_refusal.lock() {
+            *self.refused_metadata_writes.lock() += 1;
+            return Err(failure.into());
+        }
         // The real drive rewrites only the version of xl.meta that the request names, and refuses a
         // request that carries no metadata at all.
         if file_info.metadata.is_empty() {
@@ -711,6 +729,7 @@ impl StorageAPI for TestDrive {
                 return Ok(initial.take().unwrap());
             }
         }
+        self.require_volume(&volume)?;
         let raw_path = (volume.clone(), format!("{path}/xl.meta"));
         let serialized = self.files.lock().get(&raw_path).cloned();
         let records = self.versions.lock();

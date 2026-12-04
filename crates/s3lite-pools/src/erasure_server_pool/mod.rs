@@ -69,6 +69,8 @@ mod copy_list_tests;
 #[cfg(test)]
 mod pools_delete_tests;
 #[cfg(test)]
+mod delete_paths_tests;
+#[cfg(test)]
 mod heal_listing_tests;
 #[cfg(test)]
 mod object_layer_surface_tests;

@@ -486,3 +486,102 @@ async fn a_tiered_version_that_stays_in_the_pool_it_is_moved_from_is_refused_as_
 
     assert!(s3lite_errkit::find::<_, DataMovementOverwriteErr>(&refused).is_some(), "the pool that holds the version is the one the move would write to: {refused:#}");
 }
+
+/// The caller holds the lock of the name, the others wait for it for a short while only.
+async fn hold_the_name(pools: &ErasureServerPools) -> (Arc<dyn RWLocker>, LockContext) {
+    let held = pools.new_ns_lock(WRITABLE_BUCKET, &[WRITABLE_OBJECT]);
+    let holder = held.get_lock(&Ctx::background(), &pools.deps.operation_timeout).await.expect("nobody holds the name yet");
+    impatient(pools);
+    (held, holder)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_metadata_and_the_tags_a_caller_writes_under_its_own_lock_of_the_name_wait_for_nobody() {
+    let (pools, _) = writable_pools(2, 4);
+    write(&pools).await;
+    let (held, holder) = hold_the_name(&pools).await;
+
+    let metadata = pools
+        .put_object_metadata(
+            &Ctx::background(),
+            WRITABLE_BUCKET,
+            WRITABLE_OBJECT,
+            ObjectOptions {
+                no_lock: true,
+                m_time: at(1_700_000_500),
+                eval_metadata_fn: Some(eval_metadata_fn_sync(|info: &mut ObjectInfo, _: Option<Error>| {
+                    info.user_defined.insert("retention-note".into(), "keep until 2030".into());
+                    (ReplicateDecision::default(), None)
+                })),
+                ..Default::default()
+            },
+        )
+        .await;
+    let tags = pools.put_object_tags(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), "env=prod", ObjectOptions { no_lock: true, ..Default::default() }).await;
+    held.unlock_exclusive(holder);
+
+    let metadata = metadata.expect("the caller holds the lock, the write does not wait for it");
+    assert_eq!(metadata.user_defined.get("retention-note").map(String::as_str), Some("keep until 2030"));
+    assert_eq!(tags.expect("the caller holds the lock, the write does not wait for it").user_tags, "env=prod");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_tags_of_a_name_that_one_of_two_pools_cannot_write_are_refused_with_the_failure_of_that_pool() {
+    let (pools, drives) = writable_pools(2, 4);
+    for pool in 0..2 {
+        let mut body = body_of(BODY);
+        let options = ObjectOptions { versioned: true, version_id: "33333333-3333-4333-8333-333333333333".into(), ..Default::default() };
+        pools.server_pools[pool].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options).await.unwrap();
+    }
+    for drive in drives_of(&drives, 1) {
+        drive.refuse_metadata_writes(StorageError::DiskFull);
+    }
+
+    let failure = pools.put_object_tags(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), "env=prod", Default::default()).await.expect_err("the second pool cannot write the tags");
+
+    assert!(s3lite_errkit::find::<_, StorageFull>(&failure).is_some(), "the drives answered that they are full: {failure:#}");
+    let second = pools.server_pools[1].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, Default::default()).await.unwrap();
+    assert_eq!(second.user_tags, "", "the pool that refused the write carries no tag");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_tags_of_a_name_no_pool_holds_are_not_read() {
+    let (pools, _) = writable_pools(2, 4);
+
+    let failure = ErasureServerPools::get_object_tags(&pools, &Ctx::background(), WRITABLE_BUCKET, "archive/never-written.jpg", Default::default()).await.unwrap_err();
+
+    assert!(is_err_object_not_found(&failure), "{failure:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tiered_version_moved_under_the_lock_of_the_caller_waits_for_nobody_and_without_it_times_out() {
+    let (pools, _) = writable_pools(2, 4);
+    let options = ObjectOptions { versioned: true, m_time: at(1_700_000_000), ..Default::default() };
+    let mut body = body_of(BODY);
+    let written = pools.server_pools[0].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, options).await.unwrap();
+    let (held, holder) = hold_the_name(&pools).await;
+    let movement = |no_lock: bool| ObjectOptions { no_lock, data_movement: true, src_pool_idx: 0, versioned: true, version_id: written.version_id.clone(), m_time: written.mod_time, ..Default::default() };
+    let file_info = || FileInfo { size: written.size, ..Default::default() };
+
+    let waiting = pools.decom_tiered_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), file_info(), movement(false)).await.unwrap_err();
+    let holding = pools.decom_tiered_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), file_info(), movement(true)).await.unwrap_err();
+    held.unlock_exclusive(holder);
+
+    assert!(!s3lite_ctx::is_canceled(&waiting) && s3lite_errkit::find::<_, DataMovementOverwriteErr>(&waiting).is_none(), "the move timed out on the lock: {waiting:#}");
+    assert!(s3lite_errkit::find::<_, DataMovementOverwriteErr>(&holding).is_some(), "the caller holds the lock: the move was judged, not delayed: {holding:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_node_in_maintenance_counts_the_drive_of_another_node_that_heals_and_reports_it_for_vmware() {
+    let (pools, drives) = configured_writable_pools(2, 4, |pool, disk, drive| {
+        if (pool, disk) == (0, 0) {
+            drive.tracker = Some(Default::default());
+        }
+    });
+    let held: std::collections::HashMap<String, Arc<dyn s3lite_ports::ports::storage::StorageAPI>> = drives.iter().skip(1).map(|drive| (drive.endpoint.string(), drive.clone() as Arc<dyn s3lite_ports::ports::storage::StorageAPI>)).collect();
+    pools.deps.drives.replace_map(held);
+
+    let report = pools.health(&Ctx::background(), HealthOptions { maintenance: true, deployment_type: "VMWare".into(), no_logging: true, ..Default::default() }).await;
+
+    assert_eq!(report.healing_drives, 1, "the drive this node does not hold is counted, and it is healing");
+}
