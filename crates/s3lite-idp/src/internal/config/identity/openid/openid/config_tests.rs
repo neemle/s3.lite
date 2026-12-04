@@ -55,23 +55,23 @@ fn a_claim_provider_and_a_role_provider_keep_independent_policy_settings() {
 }
 
 #[test]
-fn the_settings_of_an_enabled_configuration_say_that_it_is_enabled() {
+fn the_settings_never_say_that_openid_is_enabled_as_in_the_original() {
     let mut config = Config::without_providers(reqwest::Client::new(), None);
     let provider = ProviderCfg { client_id: "operator-console".into(), client_secret: "console-fixture-secret".into(), ..Default::default() };
     config.add_provider("console", provider).unwrap();
     let off = config.get_settings();
-    assert!(!off.enabled, "a configuration that is off reports nothing");
-    assert!(off.claim_provider.client_id.is_empty());
+    assert_eq!(off, admin_types::OpenIDSettings::default(), "a configuration that is off reports nothing");
 
     config.enabled = true;
     let on = config.get_settings();
-    assert!(on.enabled, "the sites compare their IDP settings only where one of them has OpenID enabled");
+    assert!(!on.enabled, "the original never sets Enabled, also when the provider settings are reported");
+    assert!(on.region.is_empty(), "the region is not filled here");
     assert_eq!(on.claim_provider.client_id, "operator-console");
 
     // a configuration that was loaded without any provider is on, and has none to report
     let mut empty = Config::without_providers(reqwest::Client::new(), None);
     empty.enabled = true;
-    assert!(!empty.get_settings().enabled, "enabled is true iff there is at least one OpenID IDP configuration");
+    assert_eq!(empty.get_settings(), admin_types::OpenIDSettings::default());
 }
 
 #[test]

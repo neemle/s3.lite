@@ -196,9 +196,8 @@ impl Config {
         if !self.enabled {
             return res;
         }
-        // lookup_config marks every loaded configuration enabled, also one without a provider: the settings say what the
-        // type documents, that there is at least one OpenID IDP configuration.
-        res.enabled = !self.arn_provider_cfgs_map.is_empty();
+        // Like the Go original, `enabled` is never set here: it stays false, so a site that has OpenID providers reports
+        // its provider settings but not the flag, and the region is never filled by the caller either.
         // h := sha256.New()  (internal/hash/sha256 -> sha2::Sha256)
         use sha2::Digest;
         let mut hasher = sha2::Sha256::new();
