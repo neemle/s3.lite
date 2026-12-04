@@ -76,7 +76,7 @@ fn parse_layout(layout: &str, text: &str) -> Option<Timestamp> {
 /// "Mon, 03 Aug 15 12:36:00 GMT" as the year 15, while Go's time.Parse takes exactly the digits its
 /// layout names. "%e" is the one field the text may print shorter than chrono does: that layout
 /// exists for the unpadded day aws-sdk-java sends, and chrono prints the day space padded.
-fn printed_as(layout: &str, text: &str, printed: &str) -> bool {
+pub(super) fn printed_as(layout: &str, text: &str, printed: &str) -> bool {
     printed == text || (layout.contains("%e") && printed == format!(" {text}"))
 }
 

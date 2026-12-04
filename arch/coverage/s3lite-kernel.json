@@ -3,8 +3,8 @@
  "crate": "s3lite-kernel",
  "gate": 100,
  "lines": {
-  "covered": 4596,
-  "total": 4596,
+  "covered": 4597,
+  "total": 4597,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,23 +15,23 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 5790,
-  "total": 5790,
+  "covered": 5794,
+  "total": 5794,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 1020,
-  "total": 1020,
+  "covered": 1022,
+  "total": 1022,
   "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-kernel/src/domain/kernel/amztime/iso8601_time.rs": {
-   "lines": [10, 10],
+   "lines": [11, 11],
    "functions": [2, 2],
-   "regions": [13, 13],
-   "branches": [2, 2]
+   "regions": [17, 17],
+   "branches": [4, 4]
   },
   "crates/s3lite-kernel/src/domain/kernel/amztime/parse.rs": {
    "lines": [70, 70],

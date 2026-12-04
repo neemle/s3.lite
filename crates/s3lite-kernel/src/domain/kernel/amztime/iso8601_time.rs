@@ -28,9 +28,10 @@ pub fn iso8601_format(timestamp: Timestamp) -> String {
 /// ISO8601Parse parses ISO8601 date string
 pub fn iso8601_parse(iso8601: &str) -> Result<Timestamp> {
     for layout in [ISO8601_TIME_FORMAT, ISO8601_TIME_FORMAT_LONG] {
-        if let Ok(parsed) = NaiveDateTime::parse_from_str(iso8601, layout) {
-            return Ok(Timestamp(Utc.from_utc_datetime(&parsed)));
-        }
+        if let Ok(parsed) = NaiveDateTime::parse_from_str(iso8601, layout)
+            && super::parse::printed_as(layout, iso8601, &parsed.format(layout).to_string()) {
+                return Ok(Timestamp(Utc.from_utc_datetime(&parsed)));
+            }
     }
     // time.RFC3339
     Ok(Timestamp(DateTime::parse_from_rfc3339(iso8601)?.with_timezone(&Utc)))
