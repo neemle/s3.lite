@@ -28,3 +28,27 @@ async fn a_listing_that_lasts_longer_than_the_cache_waits_for_it_ends_with_a_dea
 
     assert!(error.to_string().contains("deadline exceeded"), "{error:#}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_bucket_whose_metadata_cannot_be_read_keeps_the_creation_time_its_drives_reported() {
+    let reported = s3lite_time::Timestamp::from_secs_nanos(1_650_000_000, 0);
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| {
+        drive.raw_read_failure = Some(("buckets/orphan-bucket/.metadata.bin".to_string(), StorageError::FileCorrupt));
+        drive.seed_volumes(&[VolInfo { name: "orphan-bucket".into(), created: reported, ..Default::default() }]);
+    });
+
+    let listed = pools.list_buckets_for_cache(BucketOptions::default()).await.expect("the drives answer the buckets they hold");
+
+    let orphan = listed.iter().find(|bucket| bucket.name == "orphan-bucket").expect("the drives hold the bucket");
+    assert_eq!(orphan.created, reported, "the metadata that cannot be read says nothing");
+    assert!(listed.iter().any(|bucket| bucket.name == WRITABLE_BUCKET));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listing_for_the_cache_whose_drives_refuse_their_volumes_ends_with_that_refusal() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| drive.volume_listing_failure = Some(StorageError::FaultyDisk));
+
+    let error = pools.list_buckets_for_cache(BucketOptions::default()).await.expect_err("no drive lists its volumes");
+
+    assert!(!error.to_string().contains("deadline exceeded"), "the drives answered, and refused: {error:#}");
+}

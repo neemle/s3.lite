@@ -160,3 +160,14 @@ async fn a_node_whose_storage_class_names_its_parity_reports_that_parity_for_eve
     assert_eq!((backend.standard_sc_parity, backend.rrsc_parity), (2, 1));
     assert_eq!((backend.standard_sc_data, backend.rrsc_data), (vec![2, 2], vec![3, 3]));
 }
+
+#[test]
+fn a_rebalance_that_was_stopped_no_longer_moves_the_data_of_its_pools_away() {
+    let (pools, _) = writable_pools(2, 4);
+    rebalance(&pools, 0);
+    assert!(pools.is_pool_rebalancing(0) && !pools.is_pool_rebalancing(1), "a running rebalance moves the data of the pool it started on");
+
+    pools.rebal_meta.write().as_mut().unwrap().stopped_at = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
+
+    assert!(!pools.is_pool_rebalancing(0), "a stopped rebalance moves nothing");
+}

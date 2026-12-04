@@ -428,3 +428,16 @@ async fn the_namespace_scan_of_a_node_that_holds_no_bucket_answers_one_empty_upd
     let closed = tokio::time::timeout(std::time::Duration::from_secs(5), received.recv()).await.expect("the scan closes the channel of its updates");
     assert!(closed.is_none(), "no update follows the one the empty node answered");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_heal_of_the_format_of_a_node_whose_format_lock_is_held_for_longer_than_it_waits_gives_up() {
+    let (pools, _) = writable_pools(1, 4);
+    let held = pools.new_ns_lock(pools.sys().meta(), &[FORMAT_CONFIG_FILE]);
+    let holder = held.get_lock(&Ctx::background(), &pools.deps.operation_timeout).await.expect("nobody holds the format yet");
+    pools.deps.operation_timeout.timeout.store(std::time::Duration::from_millis(100).as_nanos() as i64, std::sync::atomic::Ordering::SeqCst);
+
+    let error = pools.heal_format(&Ctx::background(), false).await.expect_err("another healer holds the format");
+    held.unlock_exclusive(holder);
+
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "{error:#}");
+}

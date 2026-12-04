@@ -179,10 +179,7 @@ pub async fn load(&mut self, ctx: &Ctx, pool: &Arc<ErasureSets>, _pools: &[Arc<E
             Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) || is_err_object_not_found(&error) => return Ok(()),
             Err(error) => return Err(error),
         };
-        if data.is_empty() {
-            // Seems to be empty create a new poolMeta object.
-            return Ok(());
-        }
+        // An empty record never gets here: read_config answers it as the absent one (ConfigError::NotFound).
         self.decode(&data)
     }
 

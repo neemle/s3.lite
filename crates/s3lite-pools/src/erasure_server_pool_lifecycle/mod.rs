@@ -8,6 +8,8 @@ mod lifecycle_tests;
 mod version_lock_tests;
 #[cfg(test)]
 mod history_tests;
+#[cfg(test)]
+mod foreign_object_layer_tests;
 
 mod version_lock;
 mod drive_metas;

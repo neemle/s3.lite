@@ -338,3 +338,65 @@ async fn a_conditional_purge_of_a_version_the_name_does_not_have_answers_the_mis
     assert!(is_err_version_not_found(&err), "{err:#}");
     assert!(seen.lock().unwrap().is_empty(), "there was no version to judge the condition on");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_marker_over_a_version_the_pools_cannot_read_is_refused_with_what_they_answered() {
+    let (pools, _) = configured_writable_pools(2, 4, |pool, disk, drive| {
+        if pool == 0 && disk >= 1 {
+            drive.version_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskNotFound));
+        }
+    });
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: V_ABSENT.to_string(), delete_marker: true, refuse_locked_overwrite: true, ..Default::default() }).await);
+
+    assert!(!is_err_version_not_found(&err) && !is_err_object_not_found(&err), "the lock check does not guess a version it could not read: {err:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_metadata_change_that_cannot_read_its_version_over_the_drives_is_refused_as_a_write_quorum_loss() {
+    let (pools, drives) = writable_pools(1, 4);
+    let written = write_into_pool(&pools, 0, WRITABLE_OBJECT, versioned()).await;
+    for drive in drives.iter().take(3) {
+        drive.go_offline();
+    }
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { metadata_chg: true, versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await);
+
+    assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(&err).is_some(), "{err:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_movement_delete_of_a_version_whose_pool_is_emptied_and_no_other_pool_has_room_for_is_refused_as_a_full_node() {
+    let (pools, _) = configured_writable_pools(2, 4, |pool, _, drive| {
+        if pool == 1 {
+            drive.total_space = 0;
+            drive.free_space = 0;
+        }
+    });
+    let written = write_into_pool(&pools, 0, WRITABLE_OBJECT, versioned()).await;
+    super::multipart_new_tests::decommission(&pools, 0);
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { data_movement: true, src_pool_idx: 0, versioned: true, version_id: written.version_id.clone(), m_time: written.mod_time, ..Default::default() }).await);
+
+    assert!(s3lite_errkit::find::<_, StorageFull>(&err).is_some(), "{err:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_purge_of_a_version_whose_name_the_drives_cannot_read_is_refused_with_what_they_answered() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| drive.raw_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskFull)));
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, at_version(V_ABSENT)).await);
+
+    assert!(s3lite_errkit::find::<_, StorageFull>(&err).is_some(), "{err:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_conditional_delete_of_a_name_the_drives_cannot_read_answers_what_they_answered() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| drive.raw_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskFull)));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { version_id: V_ABSENT.to_string(), check_precond_fn: Some(condition(false, seen.clone())), ..Default::default() }).await);
+
+    assert!(!is_err_object_not_found(&err) && !is_err_version_not_found(&err), "{err:#}");
+    assert!(seen.lock().unwrap().is_empty());
+}
