@@ -219,5 +219,5 @@
  "unwrap_expect": 0,
  "tool": "cargo-llvm-cov 0.9.1 (stable)",
  "mode": "pkg",
- "measured": "2026-12-01"
+ "measured": "2026-12-05"
 }

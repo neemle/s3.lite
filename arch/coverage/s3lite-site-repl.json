@@ -3,8 +3,8 @@
  "crate": "s3lite-site-repl",
  "gate": 100,
  "lines": {
-  "covered": 4548,
-  "total": 4548,
+  "covered": 4545,
+  "total": 4545,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,14 +15,14 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 6470,
-  "total": 6470,
+  "covered": 6467,
+  "total": 6467,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 1154,
-  "total": 1154,
+  "covered": 1152,
+  "total": 1152,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -184,10 +184,10 @@
    "branches": [32, 32]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_get_make.rs": {
-   "lines": [184, 184],
+   "lines": [181, 181],
    "functions": [36, 36],
-   "regions": [260, 260],
-   "branches": [22, 22]
+   "regions": [257, 257],
+   "branches": [20, 20]
   },
   "crates/s3lite-site-repl/src/site_replication/site_replication_sys_heal.rs": {
    "lines": [170, 170],
@@ -363,5 +363,5 @@
  "unwrap_expect": 13,
  "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
  "mode": "pkg",
- "measured": "2026-12-04"
+ "measured": "2026-12-05"
 }
