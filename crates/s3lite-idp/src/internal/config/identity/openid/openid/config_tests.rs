@@ -67,6 +67,11 @@ fn the_settings_of_an_enabled_configuration_say_that_it_is_enabled() {
     let on = config.get_settings();
     assert!(on.enabled, "the sites compare their IDP settings only where one of them has OpenID enabled");
     assert_eq!(on.claim_provider.client_id, "operator-console");
+
+    // a configuration that was loaded without any provider is on, and has none to report
+    let mut empty = Config::without_providers(reqwest::Client::new(), None);
+    empty.enabled = true;
+    assert!(!empty.get_settings().enabled, "enabled is true iff there is at least one OpenID IDP configuration");
 }
 
 #[test]
