@@ -2963,3 +2963,102 @@ async fn the_cleaner_of_an_immediate_purge_ends_when_the_drive_that_spawned_it_i
 
     tokio::time::timeout(std::time::Duration::from_secs(10), drive.cleanup_trash_immediate_callers(&ctx)).await.unwrap();
 }
+
+// ---------------------------------------------------------------------------------------------
+// A write the device refuses, and the format file of a drive that is no longer the file it was
+// opened on.
+// ---------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_write_to_a_target_that_answers_that_it_holds_no_more_space_stops_at_the_write() {
+    let (storage, dir) = open_drive("write-full-device", FORMAT);
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+
+    // /dev/full answers every write with ENOSPC, exactly as a volume that has run out of space does.
+    // The drive opens the target, hands it the payload, and the write is what fails; the drive then
+    // shortens the file to say that it wrote only partly and returns what the device answered.
+    std::os::unix::fs::symlink("/dev/full", dir.child("photos/full")).unwrap();
+    let error = storage.write_all(&ctx, "photos", "full", vec![7u8; 10]).await.unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENOSPC), "the payload never reached the device: {error:#}");
+    assert_eq!(std::fs::read_link(dir.child("photos/full")).unwrap(), std::path::Path::new("/dev/full"), "the target of the failed write is left as it was");
+}
+
+#[tokio::test]
+async fn the_append_of_a_payload_to_a_target_that_answers_that_it_holds_no_more_space_stops_at_the_write() {
+    let (storage, dir) = open_drive("append-full-device", FORMAT);
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+
+    // The same device under the append that the healing of old-format objects uses: the file opens,
+    // the bytes are handed to it, and the device refuses them.
+    std::os::unix::fs::symlink("/dev/full", dir.child("photos/full")).unwrap();
+    let error = storage.append_file(&ctx, "photos", "full", vec![9u8; 8]).await.unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENOSPC), "the appended payload never reached the device: {error:#}");
+    assert_eq!(std::fs::read_link(dir.child("photos/full")).unwrap(), std::path::Path::new("/dev/full"), "the append left the target alone");
+}
+
+#[tokio::test]
+async fn the_counters_of_a_drive_that_no_longer_holds_its_format_file_are_not_written() {
+    let (storage, dir) = open_drive("counters-format-gone", FORMAT);
+
+    // The counters of writes and deletes live in extended attributes of format.json. A drive that no
+    // longer holds that file cannot store them, and the caller is told what the file system answered
+    // instead of the count being lost without a word.
+    std::fs::remove_file(dir.child(".minio.sys/format.json")).unwrap();
+    let error = storage.set_delete_attribute(7).unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENOENT), "the delete counter has nowhere to go: {error:#}");
+    let error = storage.set_write_attribute(9).unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENOENT), "the write counter has nowhere to go: {error:#}");
+}
+
+#[tokio::test]
+async fn a_drive_whose_format_file_was_replaced_by_a_directory_is_told_its_backend_is_broken() {
+    let (storage, dir) = open_drive("format-now-a-dir", FORMAT);
+    assert_eq!(storage.get_disk_id().unwrap(), DISK_ID, "the drive starts as a formatted one");
+
+    // The file the drive remembers is gone and a directory stands in its place. The remembered file no
+    // longer matches what is there, so the drive reads the format file again and the read answers
+    // that it is a directory: neither a missing file nor a refused access, so the backend is broken.
+    std::fs::remove_file(dir.child(".minio.sys/format.json")).unwrap();
+    std::fs::create_dir(dir.child(".minio.sys/format.json")).unwrap();
+    {
+        let mut state = storage.lock_exclusive();
+        state.format_last_check = s3lite_time::Timestamp::default();
+    }
+
+    let error = storage.get_disk_id().unwrap_err();
+    assert!(is(&error, StorageError::CorruptedBackend), "a directory where the format file was is a broken backend: {error:#}");
+}
+
+#[tokio::test]
+async fn a_drive_whose_format_file_was_replaced_by_one_naming_an_unknown_disk_stops_answering_its_id() {
+    let (storage, dir) = open_drive("format-replaced-unknown", FORMAT);
+    assert_eq!(storage.get_disk_id().unwrap(), DISK_ID, "the drive starts knowing its ID");
+
+    // A different file (a new inode) that names a disk the sets of the layout do not hold: the drive
+    // sees that its format file changed, reads it, and cannot find itself in what it says.
+    let foreign = FORMAT.replace(r#""this":"disk-a""#, r#""this":"disk-z""#);
+    std::fs::write(dir.child(".minio.sys/next-format.json"), &foreign).unwrap();
+    std::fs::rename(dir.child(".minio.sys/next-format.json"), dir.child(".minio.sys/format.json")).unwrap();
+    {
+        let mut state = storage.lock_exclusive();
+        state.format_last_check = s3lite_time::Timestamp::default();
+    }
+
+    let error = storage.get_disk_id().unwrap_err();
+    assert!(error.to_string().contains("not found"), "the new format.json names a disk its own sets do not hold: {error:#}");
+    assert_eq!(storage.r_lock().disk_id, DISK_ID, "the drive keeps the ID it had until a new one is settled");
+}
+
+#[tokio::test]
+async fn the_disk_info_of_a_drive_that_lost_its_directory_answers_the_missing_disk() {
+    let (storage, dir) = open_drive("disk-info-drive-gone", FORMAT);
+    let ctx = Ctx::background();
+
+    // Nothing has asked the drive for its DiskInfo yet, so the call measures it now - and the directory
+    // the drive was opened on is no longer there.
+    std::fs::remove_dir_all(dir.path()).unwrap();
+    let error = err_of(storage.disk_info(&ctx, Default::default()).await);
+    assert!(is(&error, StorageError::DiskNotFound), "the drive reports the disk it no longer has: {error:#}");
+}
