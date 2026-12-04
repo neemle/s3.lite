@@ -22,6 +22,7 @@ use crate::cmd::xl_storage::XL_STORAGE_FORMAT_FILE_BACKUP;
 use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::{rename_legacy_err, version_not_found_err};
 use crate::cmd::xl_storage::convert_access_error;
+use crate::cmd::xl_storage::error_glob::marshal_xl_meta;
 use crate::cmd::xl_storage::XlStorage;
 use crate::cmd::xl_storage::DeleteVersionReq;
 use crate::cmd::xl_storage::VolumePath;
@@ -112,7 +113,7 @@ impl XlStorage {
         let (volume, path) = (request.volume, request.path);
         if !xl_meta.versions.is_empty() {
             // xl.meta must still exist for other versions, dataDir is purged.
-            let wbuf = xl_meta.append_to(meta_data_pool_get())?;
+            let wbuf = marshal_xl_meta(xl_meta);
             // defer metaDataPoolPut(buf)
             let result = self.write_all_meta(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), WriteSpec { data: &wbuf, sync: true, skip_parent: "" }).await;
             meta_data_pool_put(wbuf);
@@ -163,7 +164,7 @@ impl XlStorage {
 
         xl_meta.update_object_version(file_info)?;
 
-        let wbuf = xl_meta.append_to(meta_data_pool_get())?;
+        let wbuf = marshal_xl_meta(&xl_meta);
         // defer metaDataPoolPut(wbuf)
 
         let result = self.write_all_meta(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), WriteSpec { data: &wbuf, sync: !options.no_persistence, skip_parent: "" }).await;
@@ -187,7 +188,7 @@ impl XlStorage {
 
         let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
         xl_meta.add_version(file_info)?;
-        let buffer = xl_meta.append_to(meta_data_pool_get())?;
+        let buffer = marshal_xl_meta(&xl_meta);
         // defer metaDataPoolPut(buf)
         // First writes for special situations do not write to stable storage.
         // this is currently used by

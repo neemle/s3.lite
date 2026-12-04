@@ -1,6 +1,6 @@
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
 use s3lite_types::cmd::{
-    FileInfo, RenameDataResp, XlMetaV2, is_sys_err_io, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_too_many_files, os_is_not_exist, os_is_permission,
+    FileInfo, RenameDataResp, XlMetaV2, is_sys_err_io, meta_data_pool_get, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_too_many_files, os_is_not_exist, os_is_permission,
 };
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
 use s3lite_types::domain::types::typed_errors::PeerError;
@@ -107,6 +107,14 @@ pub(super) fn stale_inline_entries(xl: &XlMetaV2, want_dirs: &[String]) -> Resul
         found.remove(directory);
     }
     Ok(found.into_iter().collect())
+}
+
+/// The bytes of an xl.meta file for `xl`. Marshaling fails only for an inline-data section that is not valid, and a
+/// metadata this crate holds never carries one: every loader of an `XlMetaV2` repairs a section that fails validation
+/// (`is_indexed_meta_v2` for the indexed layout, `read_legacy_meta` for the older ones) and every writer of the section
+/// (`replace`, `remove`, `serialize`) builds a valid one, so the error of `append_to` cannot happen here.
+pub(super) fn marshal_xl_meta(xl: &XlMetaV2) -> Vec<u8> {
+    xl.append_to(meta_data_pool_get()).expect("the inline data of a loaded or built xl.meta is valid")
 }
 
 /// The storage error of an OS error of a call on a drive: access that is refused is `permission_denied`, a failing

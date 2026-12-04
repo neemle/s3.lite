@@ -1,7 +1,7 @@
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
-    XlMetaV2, is_xl2_v1_format, meta_data_pool_get, meta_data_pool_put,
+    XlMetaV2, is_xl2_v1_format, meta_data_pool_put,
 };
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
@@ -12,7 +12,7 @@ use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
 use crate::cmd::os_unix::read_dir_fn;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::error_glob::{abandoned_base_dir, stale_inline_entries};
+use crate::cmd::xl_storage::error_glob::{abandoned_base_dir, marshal_xl_meta, stale_inline_entries};
 use crate::cmd::xl_storage::XlStorage;
 
 impl XlStorage {
@@ -37,7 +37,9 @@ impl XlStorage {
         let want_dirs = self.delete_stray_data_dirs(ctx, &volume_dir, path, &xl).await?;
 
         // Do the same for inline data
-        let stale_inline = stale_inline_entries(&xl, &want_dirs)?;
+        // The list of the inline keys fails only for a section that is not valid, which a loaded xl.meta never has
+        // (see marshal_xl_meta).
+        let stale_inline = stale_inline_entries(&xl, &want_dirs).expect("the inline data of a loaded xl.meta is valid");
 
         // Nothing to delete
         if stale_inline.is_empty() {
@@ -46,19 +48,13 @@ impl XlStorage {
 
         // Delete excessive inline entries.
         let dir_refs: Vec<&str> = stale_inline.iter().map(std::string::String::as_str).collect();
-        let result = if xl.data.remove(&dir_refs) {
-            // The metadata that goes back to the drive is the cleaned one, not the bytes that were read.
-            match xl.append_to(meta_data_pool_get()) {
-                Ok(wbuf) => {
-                    let wrote = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), wbuf.clone()).await;
-                    meta_data_pool_put(wbuf);
-                    wrote
-                }
-                Err(error) => Err(error),
-            }
-        } else {
-            Ok(())
-        };
+        // The keys come from the list of this very data, so they are there to remove (the list names a key that is not
+        // UTF-8 by its lossy form, which no writer produces: the keys are version ids).
+        xl.data.remove(&dir_refs);
+        // The metadata that goes back to the drive is the cleaned one, not the bytes that were read.
+        let wbuf = marshal_xl_meta(&xl);
+        let result = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), wbuf.clone()).await;
+        meta_data_pool_put(wbuf);
         meta_data_pool_put(buffer);
         result
     }

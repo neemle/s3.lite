@@ -33,6 +33,10 @@ use s3lite_types::cmd::{new_file_info, ObjectPartInfo, RenameDataResp, XlMetaV2}
 use std::sync::Arc;
 use super::*;
 
+mod failing_reads;
+mod refused_access;
+mod ranges;
+
 fn errno(code: i32) -> Error {
     std::io::Error::from_raw_os_error(code).into()
 }
@@ -414,6 +418,27 @@ fn strict_unit_empty_drive_path_is_rejected_before_resolving_it() {
     let host = PlainHost { bus: s3lite_kernel::domain::kernel::pubsub::new(8), os: OsMetrics::default() };
     let error = get_valid_path(&host, "").unwrap_err();
     assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument));
+}
+
+#[test]
+fn a_relative_drive_path_is_resolved_against_the_working_directory_and_refused_when_that_cannot_be_read() {
+    use crate::cmd::xl_storage::format_xl::get_valid_path_in;
+
+    let host = PlainHost { bus: s3lite_kernel::domain::kernel::pubsub::new(8), os: OsMetrics::default() };
+    let dir = UnitDir::new("relative-drive");
+    std::fs::create_dir(dir.child("drive")).unwrap();
+
+    let working = std::path::PathBuf::from(dir.path());
+    let resolved = get_valid_path_in(&host, "drive", &mut || Ok(working.clone())).unwrap();
+    assert_eq!(resolved, dir.child("drive"), "a relative path is made absolute below the working directory");
+
+    let error = get_valid_path_in(&host, "drive", &mut || Err(std::io::Error::from_raw_os_error(libc::ENOENT))).unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENOENT), "a working directory that cannot be read leaves a relative path unresolved, and nothing is made: {error:#}");
+
+    let mut asked = false;
+    let absolute = get_valid_path_in(&host, &dir.path(), &mut || { asked = true; Err(std::io::Error::from_raw_os_error(libc::ENOENT)) }).unwrap();
+    assert_eq!(absolute, dir.path(), "an absolute path is taken as it is");
+    assert!(!asked, "and the working directory is not even asked for");
 }
 
 #[test]

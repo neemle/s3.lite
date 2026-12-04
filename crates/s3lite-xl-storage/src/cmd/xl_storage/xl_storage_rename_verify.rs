@@ -256,7 +256,9 @@ pub(crate) async fn stat_info_file(&self, _ctx: &Ctx, volume: &str, path: &str, 
                 return Err(StorageError::PathNotFound.into());
             };
             stat.push(StatInfo {
-                name: pathx::rel(&volume_dir, file_path)?,
+                // Both are clean absolute paths of the drive (a drive path is made absolute when the drive is opened), and the
+                // only failures of rel are a mix of absolute and relative paths or a `..` in the base.
+                name: pathx::rel(&volume_dir, file_path).expect("the volume directory and a path below it are clean absolute paths"),
                 size: state.len() as i64,
                 dir: state.is_dir(),
                 mode: s3lite_sysio::fsmode::FileMode::from_metadata(&state).0,

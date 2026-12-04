@@ -185,11 +185,11 @@ pub(crate) fn read_file_open_error(err: Error) -> Error {
 }
 
 /// readVerified reads `buffer` at `offset` of `file` while hashing the whole file; a mismatch of the sum is bitrot.
-pub(super) fn read_verified(mut file: std::fs::File, buffer: &mut [u8], offset: i64, verifier: &mut BitrotVerifier) -> Result<i64> {
+pub(super) fn read_verified(mut file: impl std::io::Read, buffer: &mut [u8], offset: i64, verifier: &mut BitrotVerifier) -> Result<i64> {
     let mut hasher = verifier.algorithm.new();
     std::io::copy(&mut std::io::Read::take(&mut file, offset.max(0) as u64), &mut hasher)?;
-    std::io::Read::read_exact(&mut file, buffer)?;
-    hasher.write_from(buffer)?;
+    file.read_exact(buffer)?;
+    let _ = hasher.write_from(buffer); // a hash never fails to absorb bytes
     std::io::copy(&mut file, &mut hasher)?;
 
     if hasher.sum(&[]) != verifier.sum {

@@ -21,8 +21,8 @@ impl XlStorage {
 /// checkPartLstatError classifies why the part file could not be stat'ed.
     pub(super) fn check_part_lstat_error(&self, check: &PartCheck<'_>, err: Error) -> i32 {
         // Stat a volume entry.
-        if os_is_not_exist(&err) && !check.skip_access_check && let Err(verr) = check_access(&*self.host, check.volume_dir) {
-            return if os_is_not_exist(&verr) { CHECK_PART_VOLUME_NOT_FOUND } else { CHECK_PART_UNKNOWN };
+        if os_is_not_exist(&err) && !check.skip_access_check && check_access(&*self.host, check.volume_dir).is_err() {
+            return CHECK_PART_VOLUME_NOT_FOUND;
         }
         match os_err_to_file_err(Some(err)) {
             Some(error) if s3lite_errkit::has(&error, &StorageError::FileNotFound) => CHECK_PART_FILE_NOT_FOUND,

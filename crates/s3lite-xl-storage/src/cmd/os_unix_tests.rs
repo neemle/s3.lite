@@ -2,7 +2,7 @@
 //! mkdir-all walks before it gives up. The files are real - a symbolic link naming itself, a link whose target walks
 //! into a file, a named pipe - because the type of an entry is exactly what these calls decide on.
 use anyhow::anyhow;
-use crate::cmd::os_unix::{global_sync, list_entries, os_mkdir_all};
+use crate::cmd::os_unix::{global_sync, list_entries, os_mkdir_all, read_dir_fn};
 use crate::prelude::Error;
 use crate::host::DefaultXlStorageHost;
 use s3lite_sysio::fsmode::FileMode;
@@ -184,4 +184,44 @@ fn a_listing_stops_at_the_number_of_entries_it_was_given() {
     let entries = list_entries(&host, &temp.path(), Some(2)).unwrap();
 
     assert_eq!(entries.len(), 2, "the listing names two entries and stops: {entries:?}");
+}
+
+/// Walks `dir` with `read_dir_fn` through one closure: its n-th call (n counts from 1) answers `script(n)`. Returns what
+/// the walk answered and the names it handed to the closure.
+fn walk_scripted(host: &DefaultXlStorageHost, dir: &str, script: &dyn Fn(usize) -> crate::prelude::Result<()>) -> (crate::prelude::Result<()>, Vec<String>) {
+    let mut seen = Vec::new();
+    let outcome = read_dir_fn(host, dir, |name, _mode| {
+        seen.push(name);
+        script(seen.len())
+    });
+    (outcome, seen)
+}
+
+#[test]
+fn a_walk_goes_on_after_a_failing_visit_and_stops_when_a_visit_is_done_for_now() {
+    let temp = UnitDir::new("walk-script");
+    let host = DefaultXlStorageHost::new();
+    for name in ["a", "b", "c", "d"] {
+        std::fs::write(temp.child(name), b"x").unwrap();
+    }
+    std::fs::create_dir(temp.child("sub")).unwrap();
+    std::os::unix::fs::symlink("sub", temp.child("to-dir")).unwrap();
+    let script = |call: usize| match call {
+        1 => Err(anyhow!("this entry cannot be handled")),
+        3 => Err(StorageError::DoneForNow.into()),
+        _ => Ok(()),
+    };
+
+    let (outcome, seen) = walk_scripted(&host, &temp.path(), &script);
+    assert!(outcome.is_ok(), "the failure of one visit does not fail the walk, and DoneForNow is not a failure: {outcome:?}");
+    assert_eq!(seen.len(), 3, "the walk visited the entry whose visit failed and the one after it, and stopped at DoneForNow: {seen:?}");
+    assert!(!seen.contains(&"to-dir".to_string()), "a link to a directory is not an entry of the walk: {seen:?}");
+
+    // The same walk over a directory that is not there is empty, and over a name no file system can hold is refused.
+    let (outcome, seen) = walk_scripted(&host, &temp.child("absent"), &script);
+    assert!(outcome.is_ok(), "a directory that is not there has nothing to walk: {outcome:?}");
+    assert!(seen.is_empty(), "so nothing is visited");
+    let (outcome, seen) = walk_scripted(&host, &temp.child(&"x".repeat(300)), &script);
+    assert_eq!(carried_errno(&outcome.unwrap_err()), Some(libc::ENAMETOOLONG), "any other answer of the file system is the answer of the walk");
+    assert!(seen.is_empty(), "and nothing was visited");
 }
