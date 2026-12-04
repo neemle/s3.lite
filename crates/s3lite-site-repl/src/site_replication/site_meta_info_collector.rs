@@ -124,7 +124,7 @@ fn fill_remaining_bucket_configs(&self, report: &mut admin_types::SRBucketInfo, 
         }
     }
 
-async fn collect_policies(&self, info: &mut admin_types::SRInfo) -> Result<()> {
+async fn collect_policies(&self, info: &mut admin_types::SRInfo) {
         let deps = self.site.deps();
         let store = deps.iam.store();
         let mut all_policies: HashMap<String, PolicyDoc> = HashMap::new();
@@ -142,7 +142,6 @@ async fn collect_policies(&self, info: &mut admin_types::SRInfo) -> Result<()> {
             let policy_json = serde_json::to_vec(&policy_doc.policy).unwrap_or_default();
             info.policies.insert(policy_name.clone(), admin_types::SRIAMPolicy { policy: policy_json, updated_at: policy_doc.update_date, ..Default::default() });
         }
-        Ok(())
     }
 
 async fn collect_ilm_expiry_rules(&self, info: &mut admin_types::SRInfo) -> Result<()> {
@@ -263,7 +262,7 @@ async fn collect_group_descriptions(&self, info: &mut admin_types::SRInfo) -> Re
 
 pub(super) async fn collect_iam_entities(&self, info: &mut admin_types::SRInfo) -> Result<()> {
         if self.options.policies || self.options.entity == admin_types::SR_POLICY_ENTITY {
-            self.collect_policies(info).await?;
+            self.collect_policies(info).await;
         }
         if self.options.ilm_expiry_rules || self.options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
             self.collect_ilm_expiry_rules(info).await?;

@@ -196,6 +196,9 @@ impl Config {
         if !self.enabled {
             return res;
         }
+        // lookup_config marks every loaded configuration enabled, also one without a provider: the settings say what the
+        // type documents, that there is at least one OpenID IDP configuration.
+        res.enabled = !self.arn_provider_cfgs_map.is_empty();
         // h := sha256.New()  (internal/hash/sha256 -> sha2::Sha256)
         use sha2::Digest;
         let mut hasher = sha2::Sha256::new();

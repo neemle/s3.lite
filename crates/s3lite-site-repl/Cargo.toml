@@ -46,6 +46,14 @@ which = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
+# The peer site of the unit tests: a loopback listener that serves the site RPC and the S3 calls site replication makes.
+tonic = { workspace = true }
+tower = { workspace = true }
+hyper = { workspace = true, features = ["http1", "http2", "server"] }
+hyper-util = { workspace = true, features = ["tokio", "server-auto", "http1", "http2"] }
+http-body-util = { workspace = true }
+# The directory the LDAP policy mappings and sessions of the unit tests are checked against.
+s3lite-testkit = { path = "../s3lite-testkit", features = ["ldap-server", "oidc-provider"] }
 
 [lints]
 workspace = true

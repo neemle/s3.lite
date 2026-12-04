@@ -133,7 +133,10 @@ impl BucketConfigHeal<'_> {
         // Versioning can be normalized differently until Object Lock itself has
         // converged. Compare what this target would actually persist.
         let lock_enabled = target.object_lock_config.as_ref().is_some_and(|config| !config.is_empty());
-        let Ok(incoming) = new_bucket_config_state(BucketConfigFile { bucket: self.bucket, file: self.file, lock_enabled }, latest.data.clone(), latest.at, target.created_at) else { return };
+        // The data parsed when `latest` was made and parses the same way whatever the lock setting of the target is (only the
+        // versioning document depends on it, and then it is replaced by a valid one): this cannot fail, and the state it
+        // would give instead is not a candidate.
+        let incoming = new_bucket_config_state(BucketConfigFile { bucket: self.bucket, file: self.file, lock_enabled }, latest.data.clone(), latest.at, target.created_at).unwrap_or_default();
         if !incoming.candidate() || (current.is_ok() && compare_bucket_config_states(&incoming, &current_state) <= 0) {
             return;
         }

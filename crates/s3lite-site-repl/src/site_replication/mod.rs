@@ -28,6 +28,66 @@ mod expiry_gap_tests;
 mod gap_batch_tests;
 #[cfg(test)]
 pub(crate) mod state_workflow_tests;
+#[cfg(test)]
+pub(crate) mod world_tests;
+#[cfg(test)]
+mod sync_tests;
+#[cfg(test)]
+mod collector_tests;
+#[cfg(test)]
+mod heal_iam_tests;
+#[cfg(test)]
+mod status_tests;
+#[cfg(test)]
+mod get_make_tests;
+#[cfg(test)]
+mod peer_service_tests;
+#[cfg(test)]
+mod peer_bucket_tests;
+#[cfg(test)]
+mod edit_peer_tests;
+#[cfg(test)]
+mod join_tests;
+#[cfg(test)]
+mod remove_tests;
+#[cfg(test)]
+mod heal_bucket_tests;
+#[cfg(test)]
+mod heal_config_tests;
+#[cfg(test)]
+mod heal_buckets_tests;
+#[cfg(test)]
+mod heal_refresh_tests;
+#[cfg(test)]
+mod heal_edges_tests;
+#[cfg(test)]
+mod heal_iam_edges_tests;
+#[cfg(test)]
+mod peer_edges_tests;
+#[cfg(test)]
+mod peer_make_edges_tests;
+#[cfg(test)]
+mod peer_service_edges_tests;
+#[cfg(test)]
+mod adapter_edges_tests;
+#[cfg(test)]
+mod state_edges_tests;
+#[cfg(test)]
+mod join_edges_tests;
+#[cfg(test)]
+mod edit_edges_tests;
+#[cfg(test)]
+mod repl_setup_edges_tests;
+#[cfg(test)]
+mod metadata_edges_tests;
+#[cfg(test)]
+mod status_edges_tests;
+#[cfg(test)]
+mod tail_edges_tests;
+#[cfg(test)]
+mod region_edges_tests;
+#[cfg(test)]
+mod resync_tests;
 
 mod err_sr;
 mod cors_replication;

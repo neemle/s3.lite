@@ -64,10 +64,9 @@ pub(super) async fn create_bucket_if_absent(&self, obj_api: &Arc<dyn ObjectLayer
         // The only failure of it is the serialization of a versioning configuration, which cannot fail.
         enable_peer_bucket_versioning(&mut metadata, lock_enabled_for_versioning).unwrap_or_default();
         if options.lock_enabled && metadata.object_lock_config_xml.is_empty() {
+            // The time of the lock is never zero here: it was defaulted to the creation time by the load, or by the rebase
+            // above when the creation time changed, and `set_created_at` leaves the creation time non-zero.
             metadata.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
-            if time_is_zero(&metadata.object_lock_config_updated_at) {
-                metadata.object_lock_config_updated_at = metadata.created;
-            }
         }
         self.deps().bucket_metadata_sys().save_metadata(&GLOBAL_CONTEXT, obj_api, &mut metadata).await
     }

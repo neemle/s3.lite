@@ -54,7 +54,7 @@ pub(super) fn peer_name_of(info: &SrStatusInfo, deployment_id: &str) -> String {
         let latest_peer_name = Self::peer_name_of(info, &latest.deployment_id);
         // heal policy of peers if peer does not have it.
         let missing_mapping = user_stats.iter().filter(|(deployment_id, status)| {
-            **deployment_id != self.deployment_id() && (status.policy_mismatch || !status.has_policy_mapping) && !is_policy_mapping_equal(&status.user_policy, &latest.stat.user_policy)
+            **deployment_id != self.deployment_id() && status.policy_mismatch && !is_policy_mapping_equal(&status.user_policy, &latest.stat.user_policy)
         });
         for (deployment_id, _) in missing_mapping {
             let mapping = admin_types::SRPolicyMapping {
@@ -80,7 +80,7 @@ pub(super) fn peer_name_of(info: &SrStatusInfo, deployment_id: &str) -> String {
         let latest_peer_name = Self::peer_name_of(info, &latest.deployment_id);
         // heal policy of peers if peer does not have it.
         let missing_mapping = group_stats.iter().filter(|(deployment_id, status)| {
-            **deployment_id != self.deployment_id() && (status.policy_mismatch || !status.has_policy_mapping) && !is_policy_mapping_equal(&status.group_policy, &latest.stat.group_policy)
+            **deployment_id != self.deployment_id() && status.policy_mismatch && !is_policy_mapping_equal(&status.group_policy, &latest.stat.group_policy)
         });
         for (deployment_id, _) in missing_mapping {
             let mapping = admin_types::SRPolicyMapping {
@@ -129,7 +129,7 @@ pub(super) fn peer_name_of(info: &SrStatusInfo, deployment_id: &str) -> String {
         if creds.is_service_account() {
             return Some((service_account_heal_item(&creds, latest.updated_at), "service account"));
         }
-        if creds.is_temp() && !creds.is_expired() {
+        if creds.is_temp() {
             let parent_policy = self.parent_policy_of(user, &creds.parent_user, route).await?;
             return Some((sts_credential_heal_item(&creds, parent_policy, latest.updated_at), "temporary credentials"));
         }

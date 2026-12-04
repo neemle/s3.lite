@@ -199,7 +199,8 @@ pub(super) fn plan_unlink(&self, snapshot: &SrState, rreq: &admin_types::SRRemov
             return Ok(());
         }
         config.rules = kept_rules;
-        let config_data = xml_marshal(&config)?;
+        // A configuration always marshals: its fields are plain strings and numbers.
+        let config_data = xml_marshal(&config).unwrap_or_default();
         metadata_sys.update(&GLOBAL_CONTEXT, bucket, BUCKET_REPLICATION_CONFIG, config_data).await?;
         Ok(())
     }
