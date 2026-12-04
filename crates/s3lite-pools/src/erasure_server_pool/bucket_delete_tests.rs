@@ -33,7 +33,7 @@ async fn the_bucket_that_holds_the_metadata_of_the_system_and_a_name_that_is_no_
     let (pools, _) = writable_pools(2, 4);
     let meta = pools.sys().meta().to_string();
 
-    for name in [meta.as_str(), "Not_A_Bucket"] {
+    for name in [meta.as_str(), "Not_A_Bucket", "x", "bad..name"] {
         let error = delete_bucket(&pools, name, Default::default()).await.expect_err("this is no bucket of a client");
         assert!(s3lite_errkit::find::<_, BucketNameInvalid>(&error).is_some(), "{name}: {error:#}");
     }
@@ -130,4 +130,14 @@ async fn the_info_of_a_bucket_takes_its_creation_from_the_metadata_unless_the_dr
     assert_eq!(physical.name, "bare-bucket");
     assert_ne!(physical.created, metadata.created, "the drives answer with the time they made the volume");
     assert_eq!(plain.created, metadata.created, "the record of the bucket answers its creation");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_forced_delete_of_a_bucket_nobody_made_is_a_delete_that_has_nothing_to_remove() {
+    let (pools, _) = writable_pools(2, 4);
+
+    delete_bucket(&pools, "nobody-made-this", DeleteBucketOptions { force: true, ..Default::default() }).await.expect("the drives hold nothing of the bucket, so there is nothing to refuse");
+
+    assert!(exists(&pools, WRITABLE_BUCKET).await, "the buckets of the node are untouched");
+    assert!(!exists(&pools, "nobody-made-this").await);
 }

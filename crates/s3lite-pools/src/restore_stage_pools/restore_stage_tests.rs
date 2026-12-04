@@ -386,3 +386,44 @@ async fn a_caller_whose_deadline_passes_while_it_waits_for_the_restore_lock_stop
     assert!(s3lite_errkit::find::<_, OperationTimedOut>(&failure).is_some(), "{failure:#}");
     assert_eq!(read_back(&pools).await, BODY, "the version was not touched");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_pool_check_of_a_restore_of_a_name_no_pool_holds_answers_the_absence_unchanged() {
+    let (pools, _) = tiered_node(2).await;
+    let absent = ObjRef { bucket: WRITABLE_BUCKET, object: "a-name-nothing-wrote" };
+
+    let failure = pools.check_placed(&Ctx::background(), absent, &own_options(3, ""), 0).await.expect_err("no pool holds the name");
+
+    assert!(is_err_object_not_found(&failure) && s3lite_errkit::find::<_, RestoreResetError>(&failure).is_none(), "{failure:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_restore_whose_version_only_pools_being_emptied_hold_is_superseded() {
+    let (pools, _) = tiered_node(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    release(&status);
+    let mut meta = pools.pool_meta.read().clone();
+    meta.dont_save = true;
+    while meta.pools.len() < 2 {
+        meta.pools.push(PoolStatus::default());
+    }
+    for pool in &mut meta.pools {
+        pool.decommission = Some(PoolDecommissionInfo { start_size: 400, ..Default::default() });
+    }
+    *pools.pool_meta.write() = meta;
+
+    let failure = pools.restore_transitioned_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, worker_options(&status, false)).await.expect_err("the pools that hold the version are being emptied");
+
+    assert!(s3lite_errkit::has(&failure, &RestoreError::RestoreSuperseded), "{failure:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_caller_whose_request_ended_is_refused_the_restore_lock_with_that_instead_of_asking_again() {
+    let (pools, _) = tiered_node(2).await;
+    let ended = Ctx::background().child();
+    ended.cancel();
+
+    let failure = pools.take_restore_owner(&ended, version(), None).await.err().expect("the request is over");
+
+    assert!(s3lite_ctx::is_canceled(&failure), "{failure:#}");
+}

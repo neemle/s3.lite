@@ -37,6 +37,12 @@ mod health_report_tests;
 #[cfg(test)]
 mod multipart_paths_tests;
 #[cfg(test)]
+mod multipart_refusals_tests;
+#[cfg(test)]
+mod multipart_replica_tests;
+#[cfg(test)]
+mod get_put_refusals_tests;
+#[cfg(test)]
 mod listing_paths_tests;
 #[cfg(test)]
 mod walk_listing_tests;

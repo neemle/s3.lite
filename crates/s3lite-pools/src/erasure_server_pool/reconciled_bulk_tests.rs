@@ -137,3 +137,21 @@ async fn two_pools_that_both_fail_the_delete_of_one_name_leave_the_error_of_the_
 
     assert!(errs[0].is_some(), "a pool that failed the delete is not hidden by the pool that found nothing to delete");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_name_no_pool_has_the_quorum_to_read_is_refused_as_a_write_quorum_loss_and_nothing_is_deleted_for_it() {
+    let (pools, _) = configured_writable_pools(2, 4, |_, disk, drive| {
+        if disk >= 1 {
+            drive.raw_read_failure = Some(("unreadable.txt".to_string(), StorageError::DiskNotFound));
+            drive.version_read_failure = Some(("unreadable.txt".to_string(), StorageError::DiskNotFound));
+        }
+    });
+    write(&pools, "present.txt", SECOND, plain()).await;
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("unreadable.txt", ""), ("present.txt", "")], plain()).await;
+
+    let err = errs[0].as_ref().expect("the pools cannot say what they hold for the name");
+    assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(err).is_some(), "{err:#}");
+    assert!(!deleted[0].found);
+    assert!(errs[1].is_none() && deleted[1].found, "the other name of the request is deleted: {errs:?}");
+}

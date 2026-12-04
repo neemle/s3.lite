@@ -157,3 +157,25 @@ async fn the_purge_of_a_version_the_lookup_found_absent_is_refused_when_the_driv
         assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(&failure).is_some(), "{failure:#}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_tags_of_an_older_copy_whose_revision_no_clock_reads_are_cleared_by_the_update_of_the_metadata() {
+    let (pools, _) = writable_pools(2, 4);
+    let stale = ObjectOptions {
+        m_time: at(1_700_000_000),
+        user_defined: [("X-Amz-Tagging".to_string(), "a=1".to_string()), (tagging_timestamp_key(), "not a time".to_string())].into_iter().collect(),
+        ..Default::default()
+    };
+    let mut body = body_of(BODY);
+    pools.server_pools[0].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, stale).await.unwrap();
+    write_into_pool(&pools, 1, 1_700_000_100).await;
+    let before = pools.server_pools[0].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, Default::default()).await.unwrap();
+    assert_eq!(before.user_tags, "a=1", "the older copy carries tags the newer one does not");
+
+    pools.update_pool_metadata(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, noting("blue")).await.expect("both copies take the note");
+
+    let after = pools.server_pools[0].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, Default::default()).await.unwrap();
+    assert!(after.user_tags.is_empty(), "the tags of the revision nobody can date are not kept over the newer copy: {:?}", after.user_tags);
+    assert!(after.user_defined.get(&tagging_timestamp_key()).is_none_or(|stamp| stamp.is_empty()), "the revision stamp is cleared with them");
+    assert_eq!(note_in_pool(&pools, 0).await.as_deref(), Some("blue"));
+}
