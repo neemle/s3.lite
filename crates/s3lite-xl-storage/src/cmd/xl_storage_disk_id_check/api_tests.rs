@@ -11,8 +11,9 @@ use s3lite_ports::cmd::storage_interface::StorageAPI;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StoragePath, VersionLoc};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::cmd::{new_file_info, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
-use s3lite_types::cmd::{CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, DeleteOptions, RenameOptions, UpdateMetadataOpts};
-use s3lite_types::reloc::erasure::WalkDirOptions;
+use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND};
+use s3lite_types::cmd::{DeleteOptions, RenameOptions, UpdateMetadataOpts};
+use s3lite_types::reloc::erasure::{BitrotVerifier, SHA256, WalkDirOptions};
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -53,6 +54,9 @@ struct ApiHost {
     bus: crate::host::TraceBus,
     os: OsMetrics,
     hooks: Hooks,
+    inline_block: i64,
+    odirect: bool,
+    erasure_sd: bool,
 }
 
 #[async_trait::async_trait]
@@ -68,6 +72,19 @@ impl XlStorageHost for ApiHost {
     }
     fn os_metrics(&self) -> &OsMetrics {
         &self.os
+    }
+    /// The inline block of the storage class; the host of the server answers the configured value, which is
+    /// 128 KiB while the storage class is not initialized.
+    fn inline_block(&self) -> i64 {
+        self.inline_block
+    }
+    /// `globalAPIConfig.odirectEnabled()`: a deployment that keeps direct I/O on for its drives.
+    fn odirect_enabled(&self) -> bool {
+        self.odirect
+    }
+    /// `globalIsErasureSD`: the drive stands in a set of SD cards, where the drive itself must not use direct I/O.
+    fn is_erasure_sd(&self) -> bool {
+        self.erasure_sd
     }
     async fn walk_dir(&self, _disk: &XlStorage, _ctx: &Ctx, options: WalkDirOptions, mut wr: crate::host::WalkDirWriter) -> Result<()> {
         use tokio::io::AsyncWriteExt;
@@ -108,6 +125,12 @@ fn drive(tag: &str, formatted: bool) -> Drive {
 /// The same drive with a chosen `format.json` (an empty name formats nothing) and, with `clean_up`, the cleaner of an
 /// immediate purge that the server starts when it opens a drive.
 fn drive_with(tag: &str, format: &str, clean_up: bool) -> Drive {
+    drive_with_inline(tag, format, clean_up, 128 * 1024, false, false)
+}
+
+/// The same drive with the inline block of its host answered as `inline_block` (zero or less means the server has
+/// no inline block configured at all).
+fn drive_with_inline(tag: &str, format: &str, clean_up: bool, inline_block: i64, odirect: bool, erasure_sd: bool) -> Drive {
     let directory = std::env::temp_dir().join(format!("s3lite-xl-api-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     if format != "" {
@@ -118,11 +141,24 @@ fn drive_with(tag: &str, format: &str, clean_up: bool) -> Drive {
         bus: s3lite_kernel::domain::kernel::pubsub::new(8),
         os: OsMetrics::default(),
         hooks: Hooks::default(),
+        inline_block,
+        odirect,
+        erasure_sd,
     });
     let mut endpoint = new_endpoint(directory.to_str().unwrap()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
     let storage = new_xl_storage(endpoint, clean_up, host.clone(), SysDirs::new(".minio.sys").unwrap()).unwrap();
     Drive { host, directory, storage: storage.clone(), disk: new_xl_storage_disk_id_check(storage, false) }
+}
+
+/// A formatted drive of a deployment that keeps direct I/O on: its writes go through the aligned pool of the drive.
+fn drive_odirect(tag: &str) -> Drive {
+    drive_with_inline(tag, FORMAT, false, 128 * 1024, true, false)
+}
+
+/// A drive of a set of SD cards in a deployment that keeps direct I/O on: the host asks for it, the drive refuses it.
+fn drive_sd(tag: &str) -> Drive {
+    drive_with_inline(tag, FORMAT, false, 128 * 1024, true, true)
 }
 
 /// A version of an object stored inline: no data directory, so its whole content lives in `xl.meta`.
@@ -1056,4 +1092,1015 @@ async fn a_rename_out_of_the_multipart_volume_removes_the_directory_it_staged_in
 
     assert!(drive.directory.join("photos/obj-nine/xl.meta").is_file(), "the part of an upload becomes an object of the bucket");
     assert!(!drive.directory.join(format!("{staged_volume}/photos/upload-1")).exists(), "the directory the upload staged in is removed with the metadata that moved out of it");
+}
+
+// --- The read calls of the drive itself: what one read asks the disk for ----------------------------
+
+/// A version of a versioned object whose payload sits in `xl.meta` and whose metadata names a data directory:
+/// the state of an object written without the inline-data marker, which the drive has to resolve on read.
+fn inline_part_version(name: &str, version_id: &str, data_dir: &str, payload: &[u8]) -> FileInfo {
+    let mut info = inline_version("photos", name, version_id, payload);
+    info.data_dir = data_dir.to_string();
+    info
+}
+
+/// One version as the drive itself answers it; `read_data` asks for the payload along with the metadata.
+async fn one_version(storage: &XlStorage, ctx: &Ctx, name: &str, version_id: &str, read_data: bool) -> Result<FileInfo> {
+    let loc = VersionLoc { path: StoragePath::new("photos", name), version_id: version_id.to_string(), ..Default::default() };
+    storage.read_version(ctx, &loc, ReadOptions { read_data, ..Default::default() }).await
+}
+
+/// The `xl.meta` of `name` written by the drive itself.
+async fn put_version(storage: &XlStorage, ctx: &Ctx, name: &str, version: FileInfo) {
+    storage.write_metadata(ctx, MetaTarget { origvolume: "", volume: "photos", path: name }, version).await.unwrap();
+}
+
+/// A plain file of the volume: `<drive>/<volume>/<name>` holds `bytes`.
+fn put_file(directory: &std::path::Path, volume: &str, name: &str, bytes: &[u8]) {
+    let path = directory.join(volume).join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, bytes).unwrap();
+}
+
+#[tokio::test]
+async fn a_read_of_a_version_names_what_the_drive_cannot_find() {
+    let drive = drive("read-missing", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+
+    // The original volume of a request has to exist before the drive is asked for anything.
+    let loc = VersionLoc { path: StoragePath::new("photos", "one"), origvolume: "gone".to_string(), ..Default::default() };
+    let error = storage.read_version(&ctx, &loc, ReadOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A volume name that can name no directory is refused without touching the disk.
+    for volume in ["", ".", "..", "../etc"] {
+        let loc = VersionLoc { path: StoragePath::new(volume, "one"), ..Default::default() };
+        let error = storage.read_version(&ctx, &loc, ReadOptions::default()).await.unwrap_err();
+        assert!(is(&error, StorageError::VolumeNotFound), "{volume:?}: {error:#}");
+    }
+
+    // A name segment longer than the file system allows is refused before the path is opened.
+    let loc = VersionLoc { path: StoragePath::new("photos", &"x".repeat(256)), ..Default::default() };
+    let error = storage.read_version(&ctx, &loc, ReadOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // A volume of a legal name that the drive does not hold: the object is missing because its bucket is.
+    let loc = VersionLoc { path: StoragePath::new("no-such-volume", "one"), ..Default::default() };
+    let error = storage.read_version(&ctx, &loc, ReadOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // The current version of a missing object is a missing file; a version named by its id is a missing version.
+    let error = storage.read_version(&ctx, &VersionLoc { path: StoragePath::new("photos", "one"), ..Default::default() }, ReadOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+    let error = storage.read_version(&ctx, &VersionLoc { path: StoragePath::new("photos", "one"), version_id: V1.to_string(), ..Default::default() }, ReadOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileVersionNotFound), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_read_that_asks_for_the_payload_returns_the_inline_data_of_a_version() {
+    let drive = drive("read-inline", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    put_version(&storage, &ctx, "small.txt", inline_version("photos", "small.txt", V1, b"body")).await;
+
+    // Without the payload the drive answers the metadata alone.
+    let meta = one_version(&storage, &ctx, "small.txt", V1, false).await.unwrap();
+    assert_eq!((meta.size, meta.name.as_str(), meta.version_id.as_str()), (4, "small.txt", V1));
+    assert!(meta.data.is_none(), "the payload stays in xl.meta until it is asked for");
+
+    // With the payload it comes back, and the version is reported as inline: no part file of it exists.
+    let full = one_version(&storage, &ctx, "small.txt", V1, true).await.unwrap();
+    assert_eq!(full.data.as_deref(), Some(&b"body"[..]), "the payload of an inline version is read along");
+    assert!(full.inline_data(), "the drive marks the version inline, so no later read looks for a part file");
+}
+
+#[tokio::test]
+async fn a_delete_marker_asked_for_with_its_payload_answers_without_one() {
+    let drive = drive("read-marker", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+
+    let mut marker = new_file_info("gone.txt", 4, 2);
+    marker.volume = "photos".to_string();
+    marker.name = "gone.txt".to_string();
+    marker.version_id = V1.to_string();
+    marker.deleted = true;
+    marker.mod_time = Timestamp::from_secs_nanos(1_700_000_000, 0);
+    put_version(&storage, &ctx, "gone.txt", marker).await;
+
+    let read = one_version(&storage, &ctx, "gone.txt", V1, true).await.unwrap();
+    assert!(read.deleted, "the marker is still a marker when its data is asked for");
+    assert_eq!(read.size, 0);
+    assert!(read.data.is_none(), "a delete marker has no payload");
+    assert!(!read.inline_data(), "healing a delete marker does not manufacture an inline-data key for it");
+}
+
+#[tokio::test]
+async fn the_part_of_a_small_version_on_the_disk_is_read_along_with_the_metadata() {
+    let drive = drive("read-part", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    put_version(&storage, &ctx, "obj", inline_part_version("obj", V1, DATA_DIR, b"stale")).await;
+    put_file(&drive.directory, "photos", &format!("obj/{DATA_DIR}/part.1"), b"on disk");
+
+    let read = one_version(&storage, &ctx, "obj", V1, true).await.unwrap();
+    assert_eq!(read.data.as_deref(), Some(&b"on disk"[..]), "the part on the disk wins over the copy kept in xl.meta");
+    assert!(!read.inline_data(), "the payload of this version is on the disk, not in its metadata");
+}
+
+#[tokio::test]
+async fn a_version_that_names_a_part_the_drive_does_not_have_is_a_missing_file() {
+    let drive = drive("read-part-gone", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    put_version(&storage, &ctx, "obj", staged_version("photos", "obj", V1, DATA_DIR)).await;
+
+    let error = one_version(&storage, &ctx, "obj", V1, true).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+
+    // The same metadata is read without a complaint as long as the payload is not asked for.
+    assert_eq!(one_version(&storage, &ctx, "obj", V1, false).await.unwrap().size, 4);
+}
+
+#[tokio::test]
+async fn a_part_bigger_than_the_inline_block_of_the_host_is_not_read_along() {
+    let drive = drive("read-part-big", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+
+    let mut version = inline_part_version("obj", V1, DATA_DIR, b"stale");
+    version.size = 600 * 1024;
+    version.parts = vec![ObjectPartInfo { number: 1, size: 600 * 1024, actual_size: 600 * 1024, mod_time: version.mod_time, ..Default::default() }];
+    put_version(&storage, &ctx, "obj", version).await;
+    put_file(&drive.directory, "photos", &format!("obj/{DATA_DIR}/part.1"), &vec![b'x'; 600 * 1024]);
+
+    let read = one_version(&storage, &ctx, "obj", V1, true).await.unwrap();
+    assert!(read.data.is_none(), "a shard bigger than the inline block is left on the disk for the object layer to stream");
+}
+
+#[tokio::test]
+async fn a_host_without_an_inline_block_falls_back_to_one_hundred_twenty_eight_kibibytes() {
+    let drive = drive_with_inline("read-inline-block", FORMAT, false, 0, false, false);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    put_version(&storage, &ctx, "obj", inline_part_version("obj", V1, DATA_DIR, b"stale")).await;
+    put_file(&drive.directory, "photos", &format!("obj/{DATA_DIR}/part.1"), b"on disk");
+
+    let read = one_version(&storage, &ctx, "obj", V1, true).await.unwrap();
+    assert_eq!(read.data.as_deref(), Some(&b"on disk"[..]), "an unset inline block still reads a small part along, so it is not read as zero");
+}
+
+#[tokio::test]
+async fn the_payload_of_a_transitioned_or_multi_part_object_is_not_read_along() {
+    let drive = drive("read-no-part", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+
+    // A transitioned object: its content lives on another tier, not on this drive.
+    let mut moved = inline_part_version("moved", V1, DATA_DIR, b"stale");
+    moved.transition_status = "GLACIER".to_string();
+    put_version(&storage, &ctx, "moved", moved).await;
+    put_file(&drive.directory, "photos", &format!("moved/{DATA_DIR}/part.1"), b"on disk");
+    let read = one_version(&storage, &ctx, "moved", V1, true).await.unwrap();
+    assert!(read.data.is_none(), "a transitioned version is never read from the part left behind");
+
+    // An object of more than one part: its payload is streamed, not carried in the metadata answer.
+    let mut many = inline_part_version("many", V1, DATA_DIR, b"stale");
+    many.size = 8;
+    many.parts = vec![
+        ObjectPartInfo { number: 1, size: 4, actual_size: 4, mod_time: many.mod_time, ..Default::default() },
+        ObjectPartInfo { number: 2, size: 4, actual_size: 4, mod_time: many.mod_time, ..Default::default() },
+    ];
+    put_version(&storage, &ctx, "many", many).await;
+    put_file(&drive.directory, "photos", &format!("many/{DATA_DIR}/part.1"), b"on disk");
+    let read = one_version(&storage, &ctx, "many", V1, true).await.unwrap();
+    assert!(read.data.is_none(), "only an object of exactly one part has its payload read along");
+}
+
+#[tokio::test]
+async fn a_raw_read_of_the_drive_reads_a_whole_file_and_refuses_what_is_not_one() {
+    let drive = drive("read-all", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    storage.write_all(&ctx, "photos", "short.txt", b"body".to_vec()).await.unwrap();
+    let big: Vec<u8> = (0..5_000).map(|index| (index % 251) as u8).collect();
+    storage.write_all(&ctx, "photos", "big.bin", big.clone()).await.unwrap();
+    std::fs::create_dir_all(drive.directory.join("photos").join("a-dir")).unwrap();
+
+    // A file up to the pooled metadata buffer and a file above it are both read whole.
+    assert_eq!(storage.read_all(&ctx, "photos", "short.txt").await.unwrap(), b"body".to_vec());
+    assert_eq!(storage.read_all(&ctx, "photos", "big.bin").await.unwrap(), big, "a file bigger than the pooled buffer is read whole as well");
+
+    // A directory opens but is not a file: the read answers as for a missing file.
+    let error = storage.read_all(&ctx, "photos", "a-dir").await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+
+    // A call that is already over is refused before the disk is touched.
+    let canceled = Ctx::background().child();
+    canceled.cancel();
+    let error = storage.read_all(&canceled, "photos", "short.txt").await.unwrap_err();
+    assert!(error.to_string().contains("canceled"), "{error:#}");
+
+    // A volume that can name no directory, and a name the file system cannot hold, are refused outright.
+    for volume in ["", ".."] {
+        let error = storage.read_all(&canceled, volume, "short.txt").await.unwrap_err();
+        assert!(is(&error, StorageError::VolumeNotFound), "{volume:?}: {error:#}");
+    }
+    let error = storage.read_all(&ctx, "photos", &"y".repeat(256)).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_raw_read_names_the_reason_a_file_cannot_be_opened() {
+    let drive = drive("read-open", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    storage.write_all(&ctx, "photos", "notes.txt", b"body".to_vec()).await.unwrap();
+
+    // A file below a volume the drive does not hold is missing because the volume is.
+    let error = storage.read_all(&ctx, "no-such-volume", "notes.txt").await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A missing file below an existing volume, and a path that walks below a file, both answer a missing file.
+    let error = storage.read_all(&ctx, "photos", "gone.txt").await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+    let error = storage.read_all(&ctx, "photos", "notes.txt/below").await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+
+    // The system directory of the drive skips the access check: nothing below it is ever a missing volume.
+    let error = storage.read_all(&ctx, ".minio.sys", "no-such-file").await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+
+    // An error the drive has no mapping for is the error of the disk itself.
+    std::os::unix::fs::symlink("loop", drive.directory.join("photos").join("loop")).unwrap();
+    let error = storage.read_all(&ctx, "photos", "loop").await.unwrap_err();
+    assert!(!is(&error, StorageError::FileNotFound) && !is(&error, StorageError::VolumeNotFound), "{error:#}");
+    assert!(error.to_string().contains("os error 40"), "a symbolic link that names itself is the open error of the disk: {error:#}");
+}
+
+#[tokio::test]
+async fn the_format_of_an_opened_drive_is_answered_from_the_cache_of_its_open() {
+    let formatted = drive("read-format", true);
+    let storage = formatted.storage.clone();
+    let ctx = Ctx::background();
+
+    assert_eq!(storage.read_all(&ctx, ".minio.sys", "format.json").await.unwrap(), FORMAT.as_bytes().to_vec(), "the format read when the drive was opened is what the drive answers");
+    put_file(&formatted.directory, ".minio.sys", "usage.json", b"other");
+    assert_eq!(storage.read_all(&ctx, ".minio.sys", "usage.json").await.unwrap(), b"other".to_vec(), "any other path below the system directory is read from the disk");
+
+    // A drive that was never formatted has nothing cached; its missing format file is a missing file.
+    let bare = drive("read-format-bare", false);
+    let error = bare.storage.read_all(&ctx, ".minio.sys", "format.json").await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+}
+
+#[tokio::test]
+async fn reading_a_slice_of_a_file_can_verify_the_whole_file_against_bitrot() {
+    let drive = drive("read-file", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    storage.write_all(&ctx, "photos", "notes.txt", b"abcdefghij".to_vec()).await.unwrap();
+
+    let mut hasher = SHA256.new();
+    hasher.write_from(b"abcdefghij").unwrap();
+    let mut verifier = BitrotVerifier { algorithm: SHA256, sum: hasher.sum(&[]) };
+    let mut middle = [0u8; 4];
+    let read = storage.read_file(&ctx, &StoragePath::new("photos", "notes.txt"), FileSlice { offset: 3, buf: &mut middle }, Some(&mut verifier)).await.unwrap();
+    assert_eq!((read, &middle), (4, b"defg"), "the caller gets its slice while the whole file is hashed");
+
+    let mut hasher = SHA256.new();
+    hasher.write_from(b"abcdefghxy").unwrap();
+    let mut wrong = BitrotVerifier { algorithm: SHA256, sum: hasher.sum(&[]) };
+    let error = storage.read_file(&ctx, &StoragePath::new("photos", "notes.txt"), FileSlice { offset: 3, buf: &mut middle }, Some(&mut wrong)).await.unwrap_err();
+    assert!(is(&error, StorageError::FileCorrupt), "a sum that does not match the bytes of the drive is bitrot: {error:#}");
+
+    // The whole file has to be hashed, so the slice the caller asks for has to lie inside it: a slice
+    // that runs past the end of the file cannot be read and cannot be verified.
+    storage.write_all(&ctx, "photos", "short.txt", b"abcde".to_vec()).await.unwrap();
+    let mut short = SHA256.new();
+    short.write_from(b"abcde").unwrap();
+    let mut short_verifier = BitrotVerifier { algorithm: SHA256, sum: short.sum(&[]) };
+    let error = storage.read_file(&ctx, &StoragePath::new("photos", "short.txt"), FileSlice { offset: 3, buf: &mut middle }, Some(&mut short_verifier)).await.unwrap_err();
+    assert!(s3lite_errkit::is_stream_end(&error), "the file ends before the slice the caller asked for: {error:#}");
+
+    // A read of nothing is not an end of file.
+    let mut nothing: [u8; 0] = [];
+    assert_eq!(storage.read_file(&ctx, &StoragePath::new("photos", "notes.txt"), FileSlice { offset: 0, buf: &mut nothing }, None).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn reading_a_slice_refuses_a_path_the_drive_cannot_open() {
+    let drive = drive("read-file-open", true);
+    let storage = drive.storage.clone();
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+
+    let mut head = [0u8; 4];
+    let error = storage.read_file(&ctx, &StoragePath::new("photos", "gone.txt"), FileSlice { offset: 0, buf: &mut head }, None).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+
+    // A volume the drive does not hold is told before any file is opened.
+    let error = storage.read_file(&ctx, &StoragePath::new("no-such-volume", "notes.txt"), FileSlice { offset: 0, buf: &mut head }, None).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A volume name that can name no directory, and a name segment the file system cannot hold.
+    let error = storage.read_file(&ctx, &StoragePath::new("..", "notes.txt"), FileSlice { offset: 0, buf: &mut head }, None).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+    let error = storage.read_file(&ctx, &StoragePath::new("photos", &"z".repeat(256)), FileSlice { offset: 0, buf: &mut head }, None).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+}
+
+#[tokio::test]
+async fn an_update_of_the_metadata_names_the_version_that_is_not_there() {
+    let drive = drive("update-meta", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    let user = HashMap::from([("author".to_string(), "pavel".to_string())]);
+
+    // An object with no metadata at all: the current version misses a file, a version named by its id misses a version.
+    let error = disk.update_metadata(&ctx, StoragePath::new("photos", "none"), FileInfo { metadata: user.clone(), ..Default::default() }, UpdateMetadataOpts::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "an object without metadata has no current version to update: {error:#}");
+    let error = disk.update_metadata(&ctx, StoragePath::new("photos", "none"), FileInfo { version_id: V1.to_string(), metadata: user.clone(), ..Default::default() }, UpdateMetadataOpts::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileVersionNotFound), "{error:#}");
+
+    // A metadata file that is not an xl.meta of the format this drive writes cannot be updated either.
+    put_file(&drive.directory, "photos", "junk/xl.meta", b"not an xl.meta at all");
+    let error = disk.update_metadata(&ctx, StoragePath::new("photos", "junk"), FileInfo { version_id: V1.to_string(), metadata: user.clone(), ..Default::default() }, UpdateMetadataOpts::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileVersionNotFound), "a metadata file of another format holds no version of this drive: {error:#}");
+
+    // A version that is there is updated; a caller that does not want the persistence of the drive gets a plain write.
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), inline_version("photos", "obj", V1, b"body")).await.unwrap();
+    let updated = FileInfo { volume: "photos".to_string(), name: "obj".to_string(), version_id: V1.to_string(), metadata: user, ..Default::default() };
+    disk.update_metadata(&ctx, StoragePath::new("photos", "obj"), updated, UpdateMetadataOpts { no_persistence: true, ..Default::default() }).await.unwrap();
+    let read = read_one(&disk, &ctx, "photos", "obj", V1).await;
+    assert_eq!(read.metadata.get("author").map(String::as_str), Some("pavel"), "an update without persistence still reaches the disk");
+    assert_eq!((read.version_id.as_str(), read.size), (V1, 4), "the update changed the metadata of the version and nothing else");
+}
+
+#[tokio::test]
+async fn the_first_metadata_of_an_object_is_written_on_its_own() {
+    let drive = drive("fresh-meta", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.make_vol(&ctx, "copies".to_string()).await.unwrap();
+
+    // A fresh version writes its xl.meta without reading an old one: the object starts with exactly that version.
+    let mut first = inline_version("photos", "first", V1, b"first");
+    first.fresh = true;
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "first"), first).await.unwrap();
+    let read = read_one(&disk, &ctx, "photos", "first", V1).await;
+    assert_eq!((read.version_id.as_str(), read.size), (V1, 5), "the fresh version is the whole object: {read:?}");
+
+    // The original volume of the request is checked when it is named: it has to be a volume of this drive.
+    let mut with_orig = inline_version("photos", "orig", V1, b"orig");
+    with_orig.fresh = true;
+    disk.write_metadata(&ctx, "copies".to_string(), StoragePath::new("photos", "orig"), with_orig.clone()).await.unwrap();
+    let error = disk.write_metadata(&ctx, "no-such-volume".to_string(), StoragePath::new("photos", "orig"), with_orig).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "a fresh write cannot name an original volume the drive does not hold: {error:#}");
+
+    // The multipart volume of the deployment is written to stable storage: an upload that has started must survive.
+    let upload_volume = drive.storage.sys.multipart().to_string();
+    let mut upload = inline_version(&upload_volume, "up", V1, b"upload");
+    upload.fresh = true;
+    disk.write_metadata(&ctx, String::new(), StoragePath::new(&upload_volume, "up"), upload).await.unwrap();
+    assert!(drive.directory.join(format!("{upload_volume}/up/xl.meta")).is_file(), "the metadata of an upload is written where the multipart engine reads it");
+}
+
+#[tokio::test]
+async fn a_corrupted_metadata_of_the_current_format_starts_a_new_one() {
+    let drive = drive("broken-meta", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    // An xl.meta with the header of this format and unreadable content is replaced, not repaired.
+    put_file(&drive.directory, "photos", "broken/xl.meta", b"XL2 1   \0\0\0\0garbage");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "broken"), inline_version("photos", "broken", V1, b"new")).await.unwrap();
+    let read = read_one(&disk, &ctx, "photos", "broken", V1).await;
+    assert_eq!((read.version_id.as_str(), read.size), (V1, 3), "a corrupted xl.meta starts a new one holding only the version that was written");
+
+    // A metadata file of another format is not corrupted: it is simply no metadata, and the new object starts fresh.
+    put_file(&drive.directory, "photos", "other/xl.meta", b"some other format entirely");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "other"), inline_version("photos", "other", V2, b"second")).await.unwrap();
+    let read = read_one(&disk, &ctx, "photos", "other", V2).await;
+    assert_eq!((read.version_id.as_str(), read.size), (V2, 6), "an unreadable metadata file is replaced by the version being written");
+
+    // A write of metadata that fails for a reason other than a missing object says why instead of starting a new one.
+    let error = disk.write_metadata(&ctx, String::new(), StoragePath::new("..", "obj"), inline_version("..", "obj", V1, b"x")).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+    let long = "x".repeat(256);
+    let error = disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", &long), inline_version("photos", &long, V1, b"x")).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_delete_of_a_version_that_cannot_read_its_metadata_says_why() {
+    let drive = drive("delete-why", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    let plain = DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() };
+
+    // An empty xl.meta is the metadata of nothing: the current version misses a file, a named id misses a version.
+    put_file(&drive.directory, "photos", "empty/xl.meta", b"");
+    let error = disk.delete_version(&ctx, StoragePath::new("photos", "empty"), FileInfo::default(), DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "an empty metadata file is no version at all: {error:#}");
+    let error = disk.delete_version(&ctx, StoragePath::new("photos", "empty"), FileInfo { version_id: V1.to_string(), ..Default::default() }, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileVersionNotFound), "{error:#}");
+
+    // A volume the drive does not hold: the read of the metadata fails for a reason that is not a missing file.
+    let error = disk.delete_version(&ctx, StoragePath::new("no-such-volume", "obj"), FileInfo::default(), DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A name ending in a slash is a directory: the delete of the object runs, not the delete of a version.
+    std::fs::create_dir_all(drive.directory.join("photos/an-empty-dir")).unwrap();
+    disk.delete_version(&ctx, StoragePath::new("photos", "an-empty-dir/"), FileInfo::default(), plain).await.unwrap();
+    assert!(!drive.directory.join("photos/an-empty-dir").exists(), "a version delete of a name ending in a slash removes the directory");
+}
+
+#[tokio::test]
+async fn a_delete_of_one_version_keeps_the_metadata_for_the_other_versions() {
+    let drive = drive("delete-two", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    let plain = DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() };
+
+    // Two versions of one object: one with its payload in a data directory, one inline.
+    let kept = inline_version("photos", "obj", V1, b"kept");
+    let moved = staged_version("photos", "obj", V2, DATA_DIR);
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), kept.clone()).await.unwrap();
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), moved.clone()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), format!("obj/{DATA_DIR}/part.1"), b"payload".to_vec()).await.unwrap();
+
+    // The version with a payload on disk: its data directory goes, the xl.meta stays for the version left behind.
+    disk.delete_version(&ctx, StoragePath::new("photos", "obj"), moved, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await.unwrap();
+    assert!(drive.directory.join("photos/obj/xl.meta").is_file(), "the metadata stays while another version is left");
+    assert!(!drive.directory.join(format!("photos/obj/{DATA_DIR}")).exists(), "the data directory of the removed version is not left behind");
+    let read = read_one(&disk, &ctx, "photos", "obj", V1).await;
+    assert_eq!((read.version_id.as_str(), read.size), (V1, 4), "the version that was not asked for is still there");
+
+    // The inline version names no data directory: removing it needs no trashing, and it is the last one.
+    disk.delete_version(&ctx, StoragePath::new("photos", "obj"), kept, plain).await.unwrap();
+    assert!(!drive.directory.join("photos/obj/xl.meta").exists(), "with no version left the object itself is removed");
+}
+
+#[tokio::test]
+async fn the_metadata_backup_of_a_rename_that_is_undone_comes_back() {
+    let drive = drive("undo-backup", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    // A rename that replaces an object keeps the metadata of the replaced version inside its own data directory.
+    let replaced = staged_version("photos", "obj", "", DATA_DIR);
+    disk.write_metadata(&ctx, "photos".to_string(), StoragePath::new("photos", "obj"), replaced).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), format!("obj/{DATA_DIR}/part.1"), b"data".to_vec()).await.unwrap();
+    let fresh = inline_version("photos", "obj", "", b"fresh");
+    disk.rename_data(&ctx, rename_within("photos", ".tmp/undo", "obj"), fresh, RenameOptions::default()).await.unwrap();
+    assert!(drive.directory.join(format!("photos/obj/{DATA_DIR}/xl.meta.bkp")).is_file(), "the replaced version waits in its backup");
+
+    // Undoing the write of that rename: the version that replaced the object is removed and the backup becomes xl.meta.
+    let written = read_one(&disk, &ctx, "photos", "obj", "").await;
+    let undo = DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions { undo_write: true, old_data_dir: DATA_DIR.to_string(), ..Default::default() } };
+    disk.delete_version(&ctx, StoragePath::new("photos", "obj"), written, undo).await.unwrap();
+
+    assert!(drive.directory.join("photos/obj/xl.meta").is_file(), "the undo puts a metadata file back");
+    assert!(!drive.directory.join(format!("photos/obj/{DATA_DIR}/xl.meta.bkp")).exists(), "the backup is moved back, not copied");
+    let read = read_one(&disk, &ctx, "photos", "obj", "").await;
+    assert_eq!(read.data_dir, DATA_DIR, "the object that answers after the undo is the one that was replaced");
+}
+
+/// A body that breaks while it is read: the network of a PUT that dies in the middle of an upload.
+struct BrokenReader;
+
+impl std::io::Read for BrokenReader {
+    fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::from_raw_os_error(libc::EIO))
+    }
+}
+
+#[tokio::test]
+async fn a_drive_refuses_to_stream_a_file_it_cannot_open() {
+    let drive = drive("stream-refuse", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "notes.txt".to_string(), b"abcdefgh".to_vec()).await.unwrap();
+    std::fs::create_dir(drive.directory.join("photos/adir")).unwrap();
+    std::os::unix::fs::symlink("loop", drive.directory.join("photos/loop")).unwrap();
+
+    // A volume that names nothing is answered before the path of the stream is joined.
+    let error = disk.read_file_stream(&ctx, StoragePath::new("..", "notes.txt"), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A name no file system can hold is refused before the file is opened.
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", &"x".repeat(256)), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // The answers of an open that failed are told apart: a missing file below a volume that is there, a path that
+    // cannot be walked because one of its parents is a file, and an error of the file system that is neither.
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", "gone.txt"), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::FileNotFound), "{error:#}");
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", "notes.txt/inner"), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::FileAccessDenied), "a parent that is a file refuses the access: {error:#}");
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", "loop"), 0, 4).await.err().unwrap();
+    assert_eq!(
+        s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error),
+        Some(libc::ELOOP),
+        "a symbolic link pointing at itself is neither missing nor a wrong parent: {error:#}"
+    );
+
+    // A directory opens, but no range of it can be read: it is no regular file.
+    let error = disk.read_file_stream(&ctx, StoragePath::new("photos", "adir"), 0, 4).await.err().unwrap();
+    assert!(is(&error, StorageError::IsNotRegular), "{error:#}");
+
+    // A range that starts where the file starts is streamed without seeking it at all.
+    let mut stream = disk.read_file_stream(&ctx, StoragePath::new("photos", "notes.txt"), 0, 4).await.unwrap();
+    let mut bytes = Vec::new();
+    tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut bytes).await.unwrap();
+    assert_eq!(bytes, b"abcd", "a range from the start of the file streams its first bytes");
+}
+
+#[tokio::test]
+async fn a_drive_that_keeps_direct_io_on_writes_a_big_file_in_aligned_blocks() {
+    let drive = drive_odirect("odirect-write");
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    assert!(drive.storage.o_direct, "the drive probed direct I/O when it was opened");
+
+    // A payload above the small block goes through the large aligned buffer of the pool and lands whole on disk.
+    let payload: Vec<u8> = (0..70_000_usize).map(|index| (index % 251) as u8).collect();
+    disk.write_all(&ctx, "photos".to_string(), "big.bin".to_string(), payload.clone()).await.unwrap();
+    assert_eq!(disk.read_all(&ctx, "photos".to_string(), "big.bin".to_string()).await.unwrap(), payload, "an aligned write lands every byte");
+    assert_eq!(std::fs::metadata(drive.directory.join("photos/big.bin")).unwrap().len(), 70_000, "the file on disk has the size that was written");
+
+    // A CreateFile that announces no size never pays for direct I/O: it makes an empty file the ordinary way.
+    let mut nothing: &[u8] = b"";
+    drive.storage.create_file(&ctx, "", &StoragePath::new("photos", "zero.bin"), SyncFileSource { size: 0, reader: &mut nothing }).await.unwrap();
+    assert_eq!(std::fs::metadata(drive.directory.join("photos/zero.bin")).unwrap().len(), 0, "an announced size of zero writes nothing");
+
+    // A body that breaks in the middle of an aligned upload is answered by the error of the reader itself.
+    let mut broken = BrokenReader;
+    let error = drive.storage.create_file(&ctx, "", &StoragePath::new("photos", "cut.bin"), SyncFileSource { size: 10, reader: &mut broken }).await.unwrap_err();
+    assert_eq!(
+        s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error),
+        Some(libc::EIO),
+        "the aligned copy reports the failure of the body: {error:#}"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_create_file_leaves_no_directory_behind_in_the_temporary_volume() {
+    let drive = drive("create-refuse", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    // A volume that names nothing is answered before the file of the new object is joined.
+    let mut body: &[u8] = b"x";
+    let error = disk.create_file(&ctx, String::new(), StoragePath::new("..", "late.txt"), FileSource { size: 1, reader: &mut body }).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A name no file system can hold is refused before anything is opened.
+    let mut body: &[u8] = b"x";
+    let error = disk.create_file(&ctx, String::new(), StoragePath::new("photos", &"y".repeat(256)), FileSource { size: 1, reader: &mut body }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // A body shorter than the announced size is refused; when the volume is the temporary one, the directories the
+    // refused write made are taken away with it.
+    let mut short: &[u8] = b"abc";
+    let error = disk.create_file(&ctx, String::new(), StoragePath::new(".minio.sys/tmp", "upload/deep.txt"), FileSource { size: 10, reader: &mut short }).await.unwrap_err();
+    assert!(is(&error, StorageError::LessData), "{error:#}");
+    assert!(!drive.directory.join(".minio.sys/tmp/upload").exists(), "the directory the refused upload made is gone");
+
+    // A reader that breaks in the middle of an upload is answered by the error of the reader itself.
+    let mut broken = BrokenReader;
+    let error = drive.storage.create_file(&ctx, "", &StoragePath::new("photos", "broken.txt"), SyncFileSource { size: 10, reader: &mut broken }).await.unwrap_err();
+    assert_eq!(
+        s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error),
+        Some(libc::EIO),
+        "the failure of the body passes through: {error:#}"
+    );
+}
+
+#[tokio::test]
+async fn the_staged_metadata_of_a_refused_write_is_removed_from_the_temporary_volume() {
+    let drive = drive("meta-stage", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "notes.txt".to_string(), b"not a directory".to_vec()).await.unwrap();
+
+    let staged = drive.directory.join(".minio.sys/tmp");
+    let left = |staged: &std::path::Path| std::fs::read_dir(staged).map(|entries| entries.count()).unwrap_or(0);
+
+    // A volume that names nothing is answered before the metadata is staged.
+    let error = drive.storage.write_all_meta(&ctx, "..", "obj/xl.meta", WriteSpec { data: b"meta", sync: true, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A name no file system can hold is answered before the temporary file is made.
+    let error = drive.storage.write_all_meta(&ctx, "photos", &"z".repeat(256), WriteSpec { data: b"meta", sync: true, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // The staged file is written, but it cannot be linked below a file: the staged file is removed again.
+    let before = left(&staged);
+    let error = drive.storage.write_all_meta(&ctx, "photos", "notes.txt/inner/xl.meta", WriteSpec { data: b"meta", sync: true, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a parent that is a file refuses the link: {error:#}");
+    assert_eq!(left(&staged), before, "nothing of the refused write is left in the temporary volume");
+}
+
+#[tokio::test]
+async fn a_whole_file_write_is_refused_for_a_call_that_is_over_and_for_a_volume_that_names_nothing() {
+    let drive = drive("whole-write", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let canceled = Ctx::background().child();
+    canceled.cancel();
+    let error = drive.storage.write_whole_file(&canceled, "photos", "one.txt", WriteSpec { data: b"a", sync: false, skip_parent: "" }).await.unwrap_err();
+    assert!(error.to_string().contains("canceled"), "a call that is over writes nothing: {error:#}");
+
+    let error = drive.storage.write_whole_file(&ctx, "..", "one.txt", WriteSpec { data: b"a", sync: false, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A volume that names nothing is answered the same way by the public write of a whole file.
+    let error = disk.write_all(&ctx, "..".to_string(), "one.txt".to_string(), b"a".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    // A whole-file write that asks for no sync is refused the same way when a parent of the name is a file.
+    disk.write_all(&ctx, "photos".to_string(), "notes.txt".to_string(), b"first".to_vec()).await.unwrap();
+    let error = drive.storage.write_whole_file(&ctx, "photos", "notes.txt/inner", WriteSpec { data: b"a", sync: false, skip_parent: "" }).await.unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a parent that is a file cannot hold the file: {error:#}");
+
+    // A drive whose temporary volume directory is gone cannot stage metadata at all: the write of the staged file
+    // names the missing directory and nothing is left behind.
+    std::fs::remove_dir_all(drive.directory.join(".minio.sys/tmp")).unwrap();
+    let error = drive.storage.write_all_meta(&ctx, "photos", "obj/xl.meta", WriteSpec { data: b"meta", sync: true, skip_parent: "" }).await.unwrap_err();
+    assert_eq!(
+        s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error),
+        Some(libc::ENOENT),
+        "the staging of the metadata names the missing temporary directory: {error:#}"
+    );
+}
+
+#[tokio::test]
+async fn the_first_metadata_of_an_upload_is_written_with_the_drive_as_its_topmost_parent() {
+    let drive = drive("fresh-multipart", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+
+    // The first metadata of an upload names no parent to skip, so the drive itself is the topmost directory the write
+    // may create in. The metadata is bigger than the direct-I/O size, so the write goes through the direct-write path
+    // of the drive, which here copies the ordinary way because this host keeps direct I/O off.
+    let mut version = inline_version(".minio.sys/multipart", "upload/obj", V1, b"hello");
+    version.metadata = (0..40).map(|index| (format!("key-{index}"), "v".repeat(200))).collect();
+    version.fresh = true;
+    disk.write_metadata(&ctx, String::new(), StoragePath::new(".minio.sys/multipart", "upload/obj"), version).await.unwrap();
+
+    let on_disk = std::fs::read(drive.directory.join(".minio.sys/multipart/upload/obj/xl.meta")).unwrap();
+    assert!(on_disk.len() > 4096, "the metadata of the upload is big enough for the aligned write: {}", on_disk.len());
+    let read = disk.read_xl(&ctx, ".minio.sys/multipart".to_string(), "upload/obj".to_string(), true).await.unwrap();
+    assert_eq!(read.buf.unwrap(), on_disk, "the upload of the multipart volume reads back byte for byte, inline payload included");
+    let stripped = disk.read_xl(&ctx, ".minio.sys/multipart".to_string(), "upload/obj".to_string(), false).await.unwrap();
+    assert!(stripped.buf.unwrap().len() < on_disk.len(), "the same read without the payload answers the metadata alone");
+}
+
+#[tokio::test]
+async fn a_drive_that_writes_its_own_format_remembers_it_without_reading_the_disk_again() {
+    let drive = drive("format-cache", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    let rewritten = br#"{"version":"1","format":"xl","id":"d","xl":{"version":"3","this":"disk-a","sets":[["disk-a"]],"distributionAlgo":"CRCMOD"}}"#;
+
+    disk.write_all(&ctx, ".minio.sys".to_string(), "format.json".to_string(), rewritten.to_vec()).await.unwrap();
+
+    assert_eq!(drive.storage.r_lock().format_data, rewritten.to_vec(), "the drive keeps the format it was given");
+    assert_eq!(disk.read_all(&ctx, ".minio.sys".to_string(), "format.json".to_string()).await.unwrap(), rewritten.to_vec(), "a read of the format answers what the drive remembers");
+    assert_eq!(std::fs::read(drive.directory.join(".minio.sys/format.json")).unwrap(), rewritten.to_vec(), "and the file on disk holds it as well");
+
+    // Another file of the system bucket is no format: it is written like any other file and changes nothing cached.
+    let policy = br#"{"Version":"2012-10-17"}"#;
+    disk.write_all(&ctx, ".minio.sys".to_string(), "buckets/photos/policy.json".to_string(), policy.to_vec()).await.unwrap();
+    assert_eq!(std::fs::read(drive.directory.join(".minio.sys/buckets/photos/policy.json")).unwrap(), policy.to_vec(), "the file of the system bucket lands where it was named");
+    assert_eq!(drive.storage.r_lock().format_data, rewritten.to_vec(), "a write below the system bucket is never taken for the format of the drive");
+}
+
+#[tokio::test]
+async fn a_refused_append_names_the_volume_the_name_or_the_parent_that_is_in_the_way() {
+    let drive = drive("append-refuse", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "notes.txt".to_string(), b"first".to_vec()).await.unwrap();
+
+    let error = disk.append_file(&ctx, "..".to_string(), "notes.txt".to_string(), b"x".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    let error = disk.append_file(&ctx, "photos".to_string(), "x".repeat(256), b"x".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    let error = disk.append_file(&ctx, "photos".to_string(), "notes.txt/inner".to_string(), b"x".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileAccessDenied), "a parent that is a file cannot hold the appended file: {error:#}");
+    assert_eq!(disk.read_all(&ctx, "photos".to_string(), "notes.txt".to_string()).await.unwrap(), b"first".to_vec(), "the file that was in the way kept its content");
+
+    // A volume that was made and whose directory was then removed: the append asks the file system about the volume
+    // before it opens anything, and the answer is that the volume is gone.
+    disk.make_vol(&ctx, "gone".to_string()).await.unwrap();
+    std::fs::remove_dir_all(drive.directory.join("gone")).unwrap();
+    let error = disk.append_file(&ctx, "gone".to_string(), "notes.txt".to_string(), b"x".to_vec()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "an append to a volume whose directory is gone names the volume: {error:#}");
+}
+
+#[tokio::test]
+async fn a_drive_of_a_set_of_sd_cards_writes_big_files_without_direct_io_although_the_deployment_keeps_it_on() {
+    let drive = drive_sd("sd-write");
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    assert!(drive.host.odirect_enabled(), "the deployment keeps direct I/O on");
+    assert!(!drive.storage.o_direct, "a drive of a set of SD cards refuses direct I/O for itself");
+
+    // The same payload size as the direct-I/O drive: above the small block, so it takes the large buffer of the pool,
+    // but it is copied the ordinary way because the drive does not do aligned writes.
+    let payload: Vec<u8> = (0..70_000_usize).map(|index| (index % 251) as u8).collect();
+    disk.write_all(&ctx, "photos".to_string(), "big.bin".to_string(), payload.clone()).await.unwrap();
+    assert_eq!(disk.read_all(&ctx, "photos".to_string(), "big.bin".to_string()).await.unwrap(), payload, "an ordinary copy of a big payload lands every byte");
+    assert_eq!(std::fs::metadata(drive.directory.join("photos/big.bin")).unwrap().len(), 70_000, "the file on disk has the size that was written");
+}
+
+#[tokio::test]
+async fn a_part_that_is_a_directory_or_shorter_than_announced_is_reported_as_it_is() {
+    let drive = drive("part-check", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let version = inline_version("photos", "obj", V1, b"hello");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), version.clone()).await.unwrap();
+    let mut on_disk = version.clone();
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+    on_disk.parts[0].size = 4096;
+
+    // A part name that is a directory is no part at all: the shard of a part is a file.
+    std::fs::create_dir_all(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1"))).unwrap();
+    assert_eq!(disk.check_parts(&ctx, "photos".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap().results, vec![CHECK_PART_FILE_NOT_FOUND]);
+
+    // A shard that is shorter than the metadata announces is a corrupt part.
+    std::fs::remove_dir(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1"))).unwrap();
+    std::fs::write(drive.directory.join(format!("photos/obj/{DATA_DIR}/part.1")), vec![b'x'; 10]).unwrap();
+    assert_eq!(disk.check_parts(&ctx, "photos".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap().results, vec![CHECK_PART_FILE_CORRUPT]);
+}#[tokio::test]
+async fn a_part_check_of_a_volume_that_is_gone_names_the_volume_and_not_the_file() {
+    let drive = drive("parts-gone", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "gone".to_string()).await.unwrap();
+
+    let version = inline_version("gone", "obj", V1, b"hello");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("gone", "obj"), version.clone()).await.unwrap();
+    let mut on_disk = version;
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+
+    // The directory of the volume is taken away while the drive stays open: every part of the object is gone
+    // with it, and the answer names the volume instead of reporting a missing file.
+    std::fs::remove_dir_all(drive.directory.join("gone")).unwrap();
+    assert_eq!(disk.check_parts(&ctx, "gone".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap().results, vec![CHECK_PART_VOLUME_NOT_FOUND]);
+
+    // A volume the drive never held answers the same way.
+    assert_eq!(disk.check_parts(&ctx, "never".to_string(), "obj".to_string(), on_disk).await.unwrap().results, vec![CHECK_PART_VOLUME_NOT_FOUND]);
+}
+
+#[tokio::test]
+async fn a_part_check_below_the_system_directory_skips_the_access_check_of_the_volume() {
+    let drive = drive("parts-meta", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+
+    // Nothing below the system directory is ever a missing volume: the drive never stats the directory of such a
+    // volume, so a staged upload that is not there answers a missing part and nothing else.
+    let staged = inline_version(".minio.sys", "multipart/upload/obj", V1, b"hello");
+    let mut on_disk = staged;
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+    let checked = disk.check_parts(&ctx, ".minio.sys".to_string(), "multipart/upload/obj".to_string(), on_disk).await.unwrap();
+    assert_eq!(checked.results, vec![CHECK_PART_FILE_NOT_FOUND]);
+}
+
+#[tokio::test]
+async fn a_part_that_cannot_be_stat_ed_for_a_reason_other_than_missing_is_answered_as_it_is() {
+    let drive = drive("part-stat", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let version = inline_version("photos", "obj", V1, b"hello");
+    disk.write_metadata(&ctx, String::new(), StoragePath::new("photos", "obj"), version.clone()).await.unwrap();
+    let mut on_disk = version;
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+
+    // A parent that is a file cannot be walked into: the part is missing, the volume is not.
+    std::fs::write(drive.directory.join(format!("photos/obj/{DATA_DIR}")), b"x").unwrap();
+    assert_eq!(disk.check_parts(&ctx, "photos".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap().results, vec![CHECK_PART_FILE_NOT_FOUND]);
+
+    // A symbolic link that names itself is neither a missing file nor a wrong parent: the drive has no mapping
+    // for the answer of the file system and reports the part as unknown.
+    std::fs::remove_file(drive.directory.join(format!("photos/obj/{DATA_DIR}"))).unwrap();
+    std::os::unix::fs::symlink(DATA_DIR, drive.directory.join(format!("photos/obj/{DATA_DIR}"))).unwrap();
+    assert_eq!(disk.check_parts(&ctx, "photos".to_string(), "obj".to_string(), on_disk).await.unwrap().results, vec![CHECK_PART_UNKNOWN]);
+}
+
+#[tokio::test]
+async fn a_part_check_refuses_a_volume_that_names_nothing_and_a_name_no_file_system_can_hold() {
+    let drive = drive("parts-names", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let version = inline_version("photos", "obj", V1, b"hello");
+    let mut on_disk = version;
+    on_disk.data = None;
+    on_disk.data_dir = DATA_DIR.to_string();
+
+    let error = disk.check_parts(&ctx, "".to_string(), "obj".to_string(), on_disk.clone()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "a volume that names nothing names no directory: {error:#}");
+    let error = disk.check_parts(&ctx, "photos".to_string(), "x".repeat(256), on_disk).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "a name longer than any file system is refused before a part is stat'ed: {error:#}");
+}
+
+#[tokio::test]
+async fn a_delete_names_the_volume_that_is_gone_and_the_name_that_is_too_long() {
+    let drive = drive("delete-names", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+
+    let error = disk.delete(&ctx, "".to_string(), "obj".to_string(), DeleteOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+
+    disk.make_vol(&ctx, "gone".to_string()).await.unwrap();
+    std::fs::remove_dir_all(drive.directory.join("gone")).unwrap();
+    let error = disk.delete(&ctx, "gone".to_string(), "obj".to_string(), DeleteOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "the access check of the volume answers before the path is joined: {error:#}");
+
+    let error = disk.delete(&ctx, "photos".to_string(), "x".repeat(256), DeleteOptions::default()).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_bulk_delete_stops_at_the_first_path_it_cannot_move_to_the_trash() {
+    let drive = drive("bulk-stop", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "m/one".to_string(), b"1".to_vec()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "m/two".to_string(), b"2".to_vec()).await.unwrap();
+
+    let error = disk.delete_bulk(&ctx, "".to_string(), vec!["m/one".to_string()]).await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
+    let error = disk.delete_bulk(&ctx, "photos".to_string(), vec!["x".repeat(256)]).await.unwrap_err();
+    assert!(is(&error, StorageError::FileNameTooLong), "{error:#}");
+
+    // A path another node has already taken away is the answer of the bulk delete: the paths before it are
+    // already in the trash and the ones after it are never touched.
+    let paths = vec!["m/one".to_string(), "m/gone".to_string(), "m/two".to_string()];
+    let error = disk.delete_bulk(&ctx, "photos".to_string(), paths).await.unwrap_err();
+    assert_eq!(s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error), Some(libc::ENOENT), "the rename into the trash keeps the answer of the file system: {error:#}");
+    assert!(!drive.directory.join("photos/m/one").exists(), "the path before the failure was moved to the trash");
+    assert!(drive.directory.join("photos/m/two").exists(), "the path after the failure stays where it is");
+}
+
+#[tokio::test]
+async fn a_delete_never_leaves_the_volume_it_was_given() {
+    let drive = drive("delete-escape", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let ctx = Ctx::background();
+    disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
+    disk.write_all(&ctx, "photos".to_string(), "a/b/c.txt".to_string(), b"x".to_vec()).await.unwrap();
+    std::fs::write(drive.directory.join("outside.txt"), b"keep").unwrap();
+
+    // An object name that walks out of the volume is refused: the delete stops at the base of the volume and
+    // nothing else below the drive root is touched.
+    disk.delete(&ctx, "photos".to_string(), "../outside.txt".to_string(), DeleteOptions::default()).await.unwrap();
+    assert_eq!(std::fs::read(drive.directory.join("outside.txt")).unwrap(), b"keep", "a name walking up deletes nothing outside the volume");
+    assert!(drive.directory.join("photos/a/b/c.txt").exists(), "the object of the refused delete stays where it is");
+
+    // The volume itself is the base of the delete: the empty name names the base, and the base is never removed.
+    disk.delete(&ctx, "photos".to_string(), "".to_string(), DeleteOptions::default()).await.unwrap();
+    assert!(drive.directory.join("photos").exists(), "a delete never removes the volume it was given");
+}
+
+// --- The disk ID gate: what a call must name, and what a drive that cannot say answers ---------------------------
+
+#[tokio::test]
+async fn a_call_that_names_the_id_of_the_drive_is_admitted_when_the_drive_reports_it() {
+    let formatted = drive("check-id", true);
+    let disk = formatted.disk.clone();
+
+    // The ID format.json holds is exactly the ID a call may name; an empty name asks for no check at all.
+    disk.check_id(DISK_ID).unwrap();
+    disk.check_id("").unwrap();
+
+    // A drive that reports no ID of its own answers that error, which is not a mismatch of IDs.
+    let unformatted = drive("check-id-unformatted", false);
+    let error = unformatted.disk.check_id(DISK_ID).unwrap_err();
+    assert!(is(&error, StorageError::UnformattedDisk), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_drive_that_stopped_reporting_an_id_is_stale_and_answers_the_error_of_reading_it() {
+    let drive = drive("stale-id", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+
+    // The format file of the drive is gone while an ID is remembered: the wrapper cannot compare anything, so the
+    // error of reading format.json is the answer of the call rather than DiskNotFound.
+    std::fs::remove_file(drive.directory.join(".minio.sys/format.json")).unwrap();
+    {
+        let mut state = drive.storage.lock_exclusive();
+        state.format_last_check = s3lite_time::Timestamp::default();
+    }
+    let error = disk.check_disk_stale().unwrap_err();
+    assert!(is(&error, StorageError::UnformattedDisk), "{error:#}");
+    assert!(!disk.is_online(), "a drive that reports nothing is not the drive that was remembered");
+}
+
+#[tokio::test]
+async fn the_disk_info_of_a_drive_whose_directory_is_gone_is_the_error_of_the_drive() {
+    let drive = drive("disk-info-gone", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+
+    // The directory of the drive was taken away from under the server: DiskInfo answers the error of the drive and
+    // leaves the caller's struct untouched instead of reporting zeroes for a disk that is not there.
+    std::fs::remove_dir_all(&drive.directory).unwrap();
+    let mut info = DiskInfo::default();
+    let error = disk.disk_info_outcome(&Ctx::background(), DiskInfoOptions::default(), &mut info).await.unwrap_err();
+    assert!(is(&error, StorageError::DiskNotFound), "{error:#}");
+    assert_eq!(info.id, "", "a DiskInfo that failed sets nothing");
+}
+
+#[tokio::test]
+async fn the_scanner_of_a_local_drive_throttles_as_the_host_of_the_drive_asked() {
+    let drive = drive("scanner", true);
+    let disk = drive.disk.clone();
+    disk.set_disk_id(DISK_ID);
+    let (updates, mut received) = tokio::sync::mpsc::channel(1);
+    let mut cache = s3lite_types::reloc::usage_cache::DataUsageCache::default();
+    cache.info.name = "photos".to_string();
+
+    let scanned = disk
+        .ns_scanner(
+            &Ctx::background(),
+            cache,
+            NSScannerOpts { updates: Some(updates), scan_mode: crate::admin_types::HEAL_NORMAL_SCAN, should_sleep: Box::new(|| false) },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(scanned.info.name, format!("photos:{}", crate::admin_types::HEAL_NORMAL_SCAN), "the scan ran on the drive whose ID is remembered");
+    assert!(drive.host.hooks.scanner_slept.load(Ordering::SeqCst), "the scan is asked to throttle as the host of the drive answers, not as the caller of the scan asked");
+    assert!(received.recv().await.is_none(), "the scan closed the channel it was handed for the entries it found");
 }
