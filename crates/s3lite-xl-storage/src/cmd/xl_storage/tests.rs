@@ -2522,3 +2522,111 @@ async fn a_missing_metadata_file_names_the_volume_only_when_the_volume_itself_is
     let error = drive.raw_metadata_err(&absent_file, errno(libc::ENOENT));
     assert!(is(&error, StorageError::VolumeNotFound), "{error:#}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// The abandoned data of an object: the data directories and the inline entries that its own
+// metadata does not reference.
+// ---------------------------------------------------------------------------------------------
+
+/// A uuid-named data directory of an object that none of its versions refers to.
+const STRAY_DIR: &str = "44444444-4444-4444-8444-444444444444";
+
+/// An inline data entry of an object that none of its versions refers to.
+const STALE_INLINE_DIR: &str = "55555555-5555-5555-8555-555555555555";
+
+/// The `xl.meta` of an object holding one inline version, plus an inline data entry no version of it names.
+fn meta_with_stale_inline(drive: &XlStorage, payload: &[u8]) -> Vec<u8> {
+    let mut xl = XlMetaV2::with_settings(drive.host.xl_meta_settings());
+    xl.add_version(inline_upload("photos", "obj", VERSION_A, payload)).unwrap();
+    xl.data.replace(STALE_INLINE_DIR, b"leftover");
+    xl.append_to(vec![]).unwrap()
+}
+
+#[tokio::test]
+async fn cleaning_an_object_that_names_no_volume_or_no_path_is_ignored() {
+    let (drive, dir) = open_drive("clean-no-names", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    drive.clean_abandoned_data(&ctx, "photos", "").await.unwrap();
+    drive.clean_abandoned_data(&ctx, "", "obj").await.unwrap();
+    assert!(!holds(&dir, "photos/obj"), "a name that is empty names no object, so the drive never looks one up");
+}
+
+#[tokio::test]
+async fn cleaning_names_the_volume_it_does_not_hold_and_the_object_that_holds_no_metadata() {
+    let (drive, dir) = open_drive("clean-missing-names", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    let error = drive.clean_abandoned_data(&ctx, "..", "obj").await.unwrap_err();
+    assert!(is(&error, StorageError::VolumeNotFound), "a volume name that can name no directory is a missing volume, never a missing object: {error:#}");
+
+    let error = drive.clean_abandoned_data(&ctx, "photos", "absent").await.unwrap_err();
+    assert!(is(&error, StorageError::FileNotFound), "an object with no xl.meta is a missing object: {error:#}");
+    assert!(!holds(&dir, "photos/absent"), "nothing is made below the volume for an object that is not there");
+}
+
+#[tokio::test]
+async fn cleaning_an_object_of_the_layout_before_the_indexed_one_leaves_it_exactly_as_it_is() {
+    let (drive, dir) = open_drive("clean-other-format", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    std::fs::create_dir_all(dir.child("photos/old")).unwrap();
+    std::fs::write(dir.child("photos/old/xl.meta"), LEGACY_JSON_XL_META).unwrap();
+    std::fs::create_dir_all(dir.child(&format!("photos/old/{STRAY_DIR}"))).unwrap();
+
+    drive.clean_abandoned_data(&ctx, "photos", "old").await.unwrap();
+
+    assert_eq!(std::fs::read(dir.child("photos/old/xl.meta")).unwrap(), LEGACY_JSON_XL_META, "metadata of another layout is not this format to rewrite");
+    assert!(holds(&dir, &format!("photos/old/{STRAY_DIR}")), "the drive stops at the format of the metadata, before it ever lists the directory of the object");
+}
+
+#[tokio::test]
+async fn cleaning_an_object_whose_metadata_cannot_be_decoded_reports_the_broken_metadata() {
+    let (drive, dir) = open_drive("clean-rotten-meta", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    std::fs::create_dir_all(dir.child("photos/rotten")).unwrap();
+    std::fs::write(dir.child("photos/rotten/xl.meta"), ROTTEN_XL_META).unwrap();
+
+    let error = drive.clean_abandoned_data(&ctx, "photos", "rotten").await.unwrap_err();
+    assert!(!is(&error, StorageError::FileNotFound), "an xl.meta of this format that no reader can parse is a broken object, not a missing one: {error:#}");
+    assert_eq!(std::fs::read(dir.child("photos/rotten/xl.meta")).unwrap(), ROTTEN_XL_META, "nothing of a broken object is removed before its metadata could be read");
+}
+
+#[tokio::test]
+async fn cleaning_an_object_removes_the_data_directory_no_version_of_it_refers_to() {
+    let (drive, dir) = open_drive("clean-stray-dir", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    let meta = meta_with_stale_inline(&drive, b"hello");
+    std::fs::create_dir_all(dir.child(&format!("photos/obj/{STRAY_DIR}"))).unwrap();
+    std::fs::write(dir.child(&format!("photos/obj/{STRAY_DIR}/part.1")), b"orphan").unwrap();
+    std::fs::write(dir.child("photos/obj/xl.meta"), &meta).unwrap();
+    std::fs::create_dir_all(dir.child(&format!("photos/obj/{VERSION_A}"))).unwrap();
+
+    drive.clean_abandoned_data(&ctx, "photos", "obj").await.unwrap();
+
+    assert!(!holds(&dir, &format!("photos/obj/{STRAY_DIR}")), "the uuid directory that no version of the object references is gone");
+    assert!(holds(&dir, &format!("photos/obj/{VERSION_A}")), "a directory named for a version the object does have is its data, and stays");
+    assert!(holds(&dir, "photos/obj/xl.meta"), "the metadata of the object itself is never removed");
+    assert_eq!(std::fs::read(dir.child("photos/obj/xl.meta")).unwrap(), meta, "the drive writes back the very bytes it read, so the inline entry it dropped from its own copy of the metadata is still on disk: the Tier-1 question of channel:qwen2:outbox, pinned here and not changed");
+}
+
+#[tokio::test]
+async fn cleaning_an_object_whose_directory_holds_a_name_the_file_system_cannot_resolve_keeps_that_answer() {
+    let (drive, dir) = open_drive("clean-listing-error", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    let meta = meta_with_stale_inline(&drive, b"hello");
+    std::fs::create_dir_all(dir.child("photos/obj")).unwrap();
+    std::fs::write(dir.child("photos/obj/xl.meta"), &meta).unwrap();
+    std::os::unix::fs::symlink("x".repeat(4095), dir.child("photos/obj/too-long")).unwrap();
+
+    let error = drive.clean_abandoned_data(&ctx, "photos", "obj").await.unwrap_err();
+    assert_eq!(carried_errno(&error), Some(libc::ENAMETOOLONG), "a link whose target no file system can resolve ends the listing of the object directory: {error:#}");
+    assert!(holds(&dir, "photos/obj/xl.meta"), "the cleaning stopped before it decided anything about the object, so its metadata is where it was");
+}
