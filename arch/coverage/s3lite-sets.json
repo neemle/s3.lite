@@ -3,26 +3,26 @@
  "crate": "s3lite-sets",
  "gate": 100,
  "lines": {
-  "covered": 1660,
-  "total": 1660,
+  "covered": 1652,
+  "total": 1652,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 382,
-  "total": 382,
+  "covered": 381,
+  "total": 381,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 2402,
-  "total": 2402,
+  "covered": 2392,
+  "total": 2392,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 260,
-  "total": 260,
+  "covered": 258,
+  "total": 258,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -70,10 +70,10 @@
    "branches": [2, 2]
   },
   "crates/s3lite-sets/src/erasure_sets/format_healing.rs": {
-   "lines": [68, 68],
-   "functions": [9, 9],
-   "regions": [105, 105],
-   "branches": [16, 16]
+   "lines": [60, 60],
+   "functions": [8, 8],
+   "regions": [95, 95],
+   "branches": [14, 14]
   },
   "crates/s3lite-sets/src/erasure_sets/formats_drives.rs": {
    "lines": [25, 25],
@@ -169,7 +169,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 14,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p s3lite-sets --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-28"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
+ "measured": "2026-12-04"
 }
