@@ -68,7 +68,9 @@ impl XlStorage {
         }
 
         if offset > 0 {
-            std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset as u64))?;
+            // The offset is not past the end of the file (checked above) and the file is a regular one, so the seek has
+            // nothing to refuse.
+            std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset as u64)).expect("a regular file can be positioned within its size");
         }
         Ok(Box::new(std::io::Read::take(file, length.max(0) as u64)))
     }
@@ -163,7 +165,7 @@ pub(crate) fn write_all_direct(&self, ctx: &Ctx, target: DirectWrite<'_>, source
         let file_path = path_join(&[&volume_dir, path]);
         check_path_length(&file_path)?;
 
-        let tmp_volume_dir = self.get_vol_dir(self.sys.tmp())?;
+        let tmp_volume_dir = path_join(&[&self.drive_path, self.sys.tmp()]);
 
         let tmp_file_path = path_join(&[&tmp_volume_dir, &must_get_uuid()]);
         let err: Result<()> = (|| {

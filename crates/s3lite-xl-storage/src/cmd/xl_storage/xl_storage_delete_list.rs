@@ -6,7 +6,7 @@ use crate::cmd::os_reliable::remove_directory_tree;
 use s3lite_types::cmd::{
     DeleteOptions,
     FileInfo, FileInfoVersions,
-    VolInfo, XL_STORAGE_FORMAT_FILE_V1, XlMetaV2, is_sys_err_not_empty, meta_data_pool_get,
+    VolInfo, XL_STORAGE_FORMAT_FILE_V1, XlMetaV2, is_sys_err_not_empty,
     meta_data_pool_put, os_is_not_exist,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
@@ -19,7 +19,7 @@ use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
 use crate::cmd::os_unix::list_entries;
 use s3lite_ports::ports::storage::StoragePath;
 use crate::cmd::xl_storage::check_path_length;
-use crate::cmd::xl_storage::error_glob::{convert_access_error, map_os_error};
+use crate::cmd::xl_storage::error_glob::{convert_access_error, map_os_error, marshal_xl_meta};
 use crate::cmd::xl_storage::XlStorage;
 
 impl XlStorage {
@@ -190,7 +190,7 @@ pub(crate) async fn delete_file_versions(&self, ctx: &Ctx, volume: &str, path: &
 
         let last_version = xl_meta.versions.is_empty();
         if !last_version {
-            let wbuf = xl_meta.append_to(meta_data_pool_get())?;
+            let wbuf = marshal_xl_meta(&xl_meta);
             // defer metaDataPoolPut(buf)
             let result = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), wbuf.clone()).await;
             meta_data_pool_put(wbuf);

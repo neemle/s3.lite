@@ -189,7 +189,7 @@ pub(super) fn read_verified(mut file: std::fs::File, buffer: &mut [u8], offset: 
     let mut hasher = verifier.algorithm.new();
     std::io::copy(&mut std::io::Read::take(&mut file, offset.max(0) as u64), &mut hasher)?;
     std::io::Read::read_exact(&mut file, buffer)?;
-    hasher.write_from(buffer)?;
+    let _ = hasher.write_from(buffer); // a hash never fails to absorb bytes
     std::io::copy(&mut file, &mut hasher)?;
 
     if hasher.sum(&[]) != verifier.sum {

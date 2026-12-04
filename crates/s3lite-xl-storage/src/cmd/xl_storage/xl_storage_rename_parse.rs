@@ -4,7 +4,7 @@ use crate::cmd::os_reliable::make_all_directories;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
-    FileInfo, LEGACY_DATA_DIR, RenameDataResp, RenameOptions, XlMetaV1Object, XlMetaV2, is_sys_err_not_dir, is_xl2_v1_format, meta_data_pool_get,
+    FileInfo, LEGACY_DATA_DIR, RenameDataResp, RenameOptions, XlMetaV1Object, XlMetaV2, is_sys_err_not_dir, is_xl2_v1_format,
     meta_data_pool_put, os_is_not_exist,
 };
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
@@ -19,7 +19,7 @@ use crate::cmd::os_unix::global_sync;
 use s3lite_ports::ports::storage::RenameMove;
 use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::data_paths;
-use crate::cmd::xl_storage::error_glob::add_renamed_version;
+use crate::cmd::xl_storage::error_glob::{add_renamed_version, marshal_xl_meta};
 use crate::cmd::xl_storage::XlStorage;
 use crate::cmd::xl_storage::rename_state::RenameState;
 
@@ -71,7 +71,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
             res.sign = Vec::new();
         }
 
-        let new_dst_buf = xl_meta.append_to(meta_data_pool_get())?;
+        let new_dst_buf = marshal_xl_meta(&xl_meta);
         // defer metaDataPoolPut(newDstBuf) -- the buffer is simply dropped on error paths below
         let committed = self.commit_rename(ctx, &state, &new_dst_buf).await;
         meta_data_pool_put(new_dst_buf);
