@@ -348,3 +348,18 @@ fn kafka_replay_reports_a_delivered_event_the_queue_cannot_remove() {
     assert_eq!(error.to_string(), "the entry of the queue cannot be removed");
     assert_eq!(queue.length(), 1, "the acknowledged event is still in the queue");
 }
+
+#[test]
+fn a_kafka_batch_is_refused_when_an_object_key_is_not_escaped() {
+    let sent = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&sent);
+
+    let error = publish_batch(vec![created_object("ok.csv"), created_object("daily%escape.csv")], move |_key, _data| {
+        seen.store(true, Ordering::SeqCst);
+        Ok(())
+    })
+    .unwrap_err();
+
+    assert_eq!(error.to_string(), r#"invalid URL escape "%es""#);
+    assert!(!sent.load(Ordering::SeqCst), "the batch is refused before the first publish");
+}

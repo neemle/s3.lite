@@ -84,3 +84,28 @@ fn cancelling_the_mqtt_driver_before_its_first_poll_releases_the_delivery_waiter
     assert_eq!(receipt.recv_timeout(Duration::from_secs(1)), Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
     assert!(!client.is_connection_open());
 }
+
+#[test]
+fn a_durable_mqtt_publish_is_refused_while_the_broker_is_not_connected() {
+    let options = rumqttc::MqttOptions::new("archive", "mqtt.example", 1883);
+    let (client, _connection) = rumqttc::Client::new(options, 1);
+    let client = MQTTClient::new(client, Arc::new(AtomicBool::new(false)), true);
+
+    let error = client.publish("archive/events", QoS::AtLeastOnce, b"notification".to_vec()).unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&crate::internal::store::StoreError::NotConnected));
+}
+
+#[test]
+fn a_durable_mqtt_publish_is_refused_when_its_event_loop_is_gone() {
+    // The driver owns the event loop. Once it has ended the request cannot even be queued, so the durable path must
+    // report the target as offline instead of waiting for an acknowledgement that can never arrive.
+    let options = rumqttc::MqttOptions::new("archive", "mqtt.example", 1883);
+    let (client, connection) = rumqttc::Client::new(options, 1);
+    drop(connection);
+    let client = MQTTClient::new(client, Arc::new(AtomicBool::new(true)), true);
+
+    let error = client.publish("archive/events", QoS::AtLeastOnce, b"notification".to_vec()).unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&crate::internal::store::StoreError::NotConnected));
+}
