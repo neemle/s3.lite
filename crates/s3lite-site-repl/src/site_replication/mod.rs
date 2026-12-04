@@ -35,7 +35,11 @@ mod sync_tests;
 #[cfg(test)]
 mod collector_tests;
 #[cfg(test)]
+mod heal_iam_tests;
+#[cfg(test)]
 mod status_tests;
+#[cfg(test)]
+mod get_make_tests;
 
 mod err_sr;
 mod cors_replication;
