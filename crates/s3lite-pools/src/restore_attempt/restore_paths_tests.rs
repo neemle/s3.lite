@@ -252,6 +252,23 @@ async fn the_reset_of_another_attempt_leaves_the_marker_of_the_running_one_alone
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_reset_of_a_restore_that_names_no_attempt_clears_no_marker_and_answers_done() {
+    let pools = tiered_node(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+    owner.release();
+
+    // The restore surface of the pools takes the options its caller hands it, and a caller may name only the version
+    // without an attempt of its own (erasure_server_pool/object_layer_surface_tests.rs:403 hands exactly such options
+    // to restore_transitioned_object). The reset then addresses that version and finds a marker it does not own.
+    let options = ObjectOptions { version_id: NULL_VERSION.to_string(), ..Default::default() };
+    pools.reset_restore_status(WRITABLE_BUCKET, WRITABLE_OBJECT, &options).await.expect("a reset without an attempt is answered, not refused");
+
+    let info = info_of(&pools).await;
+    assert!(info.restore_ongoing, "a reset that names no attempt leaves the marker of the attempt that posted the restore where it is");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_recovery_of_a_failed_restore_clears_the_marker_in_the_background() {
     let pools = tiered_node(2).await;
     *pools.deps.ilm.restore_recovery_delays.write() = vec![Duration::from_millis(5), Duration::from_millis(5)];

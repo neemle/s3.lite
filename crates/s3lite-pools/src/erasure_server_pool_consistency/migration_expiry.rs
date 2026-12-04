@@ -20,11 +20,7 @@ pub(super) struct MigrationExpiry<'a> {
 
 impl MigrationExpiry<'_> {
 pub(super) async fn apply_all(&self, expired: &[MigrationExpiredVersion]) -> Result<()> {
-        let mut seen_delete_all = false;
         for pending in expired {
-            if pending.event.action.delete_all() && std::mem::replace(&mut seen_delete_all, true) {
-                continue;
-            }
             self.apply(pending).await?;
         }
         Ok(())

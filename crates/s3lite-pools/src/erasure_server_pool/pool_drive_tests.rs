@@ -51,6 +51,15 @@ pub(crate) struct TestDrive {
     pub(crate) scan_failure: Option<StorageError>,
     pub(crate) cancel_after_rename: Option<(String, Ctx)>,
     pub(crate) version_read_failure: Option<(String, StorageError)>,
+    /// The error a test wants the version reads of one name answered with once this drive has refused to delete that
+    /// name: the drive that went bad while an operation on the name was already running.
+    pub(crate) version_reads_refused_after_a_refused_delete: Mutex<HashMap<String, StorageError>>,
+    /// The version read this drive refuses because it already refused to delete that name.
+    version_read_refused_after_a_delete: Mutex<Option<(String, StorageError)>>,
+    /// The delete of one name this drive answers with an error although it removed the version: the removal reached
+    /// the disk and only the answer was lost, which is how a version can be gone although its delete reported a
+    /// failure. Each entry is answered once, on the next delete of that name.
+    pub(crate) lost_delete_answers: Mutex<VecDeque<(String, StorageError)>>,
     pub(crate) initial_version_read: Mutex<Option<FileInfo>>,
     pub(crate) raw_read_failure: Option<(String, StorageError)>,
     /// The refusals of a raw read that a test wants only the first times it happens: each entry is answered once,
@@ -75,6 +84,18 @@ pub(crate) struct TestDrive {
 }
 
 impl TestDrive {
+    /// Answers the version reads of one name with `error` once this drive has refused to delete that name, as a drive
+    /// that went bad while an operation on the name was already running.
+    pub(crate) fn refuse_version_reads_after_a_refused_delete(&self, name: &str, error: StorageError) {
+        self.version_reads_refused_after_a_refused_delete.lock().insert(name.to_string(), error);
+    }
+
+    /// Answers the delete of one name with `error` although the drive removes the version: the removal reached the
+    /// disk and only the answer was lost.
+    pub(crate) fn lose_delete_answer(&self, name: &str, error: StorageError) {
+        self.lost_delete_answers.lock().push_back((name.to_string(), error));
+    }
+
     /// Stops answering as a drive the node can no longer reach, after it already holds what a test wrote.
     pub(crate) fn go_offline(&self) {
         self.lost_by_the_node.store(true, Ordering::SeqCst);
@@ -111,6 +132,9 @@ impl TestDrive {
             scan_failure: None,
             cancel_after_rename: None,
             version_read_failure: None,
+            version_reads_refused_after_a_refused_delete: Mutex::new(HashMap::new()),
+            version_read_refused_after_a_delete: Mutex::new(None),
+            lost_delete_answers: Mutex::new(VecDeque::new()),
             initial_version_read: Mutex::new(None),
             raw_read_failure: None,
             raw_read_refusals: Mutex::new(VecDeque::new()),
@@ -190,9 +214,25 @@ impl TestDrive {
     // either as the xl.meta bytes a multipart completion left behind, where the real metadata answers,
     // or as the records of the versions written to it.
     fn remove_version(&self, volume: &str, path: &str, file_info: FileInfo, force_del_marker: bool) -> Result<()> {
+        let lost_answer = {
+            let mut lost = self.lost_delete_answers.lock();
+            if lost.front().is_some_and(|(name, _)| name == path) { lost.pop_front().map(|(_, error)| error) } else { None }
+        };
         if let Some(failure) = self.delete_failures.lock().pop_front() {
+            if let Some(error) = self.version_reads_refused_after_a_refused_delete.lock().remove(path) {
+                *self.version_read_refused_after_a_delete.lock() = Some((path.to_string(), error));
+            }
             return Err(failure.into());
         }
+        match (self.apply_removal(volume, path, file_info, force_del_marker), lost_answer) {
+            (Err(error), _) => Err(error),
+            (Ok(()), Some(failure)) => Err(failure.into()),
+            (Ok(()), None) => Ok(()),
+        }
+    }
+
+    // The removal itself, without the failures a test queues for the delete.
+    fn apply_removal(&self, volume: &str, path: &str, file_info: FileInfo, force_del_marker: bool) -> Result<()> {
         if force_del_marker {
             self.allow_object_write(path)?;
         }
@@ -627,6 +667,14 @@ impl StorageAPI for TestDrive {
             && name == &path
         {
             return Err((*error).into());
+        }
+        {
+            let late = self.version_read_refused_after_a_delete.lock();
+            if let Some((name, error)) = late.as_ref()
+                && name == &path
+            {
+                return Err((*error).into());
+            }
         }
         {
             let mut initial = self.initial_version_read.lock();
