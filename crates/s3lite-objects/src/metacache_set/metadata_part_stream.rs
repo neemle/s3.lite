@@ -259,17 +259,14 @@ async fn advance(&mut self, cursor: &mut BlockCursor) -> Step {
 // The filter failed on a block: wait and read it again, or give the error up.
     async fn block_failed(&mut self, cursor: &mut BlockCursor, error: Error) -> Step {
         let object_error = to_object_err(error, &[self.set.sys().meta(), &self.options.object_path(cursor.part_number)]);
-        let mut missing = false;
-        if s3lite_errkit::find::<_, ObjectNotFound>(&object_error).is_some() {
-            // Read the block again after the wait.
-            missing = true;
-        } else if s3lite_errkit::find::<_, InsufficientReadQuorum>(&object_error).is_some() {
+        if s3lite_errkit::find::<_, InsufficientReadQuorum>(&object_error).is_some() {
+            // The drives could not agree on the block: read it again after the wait.
             cursor.loaded_part = -1;
         } else {
             internal_log_if(self.ctx, Some(&object_error), &[]);
             return Err(Finished(Some(object_error)));
         }
-        self.retry_wait(missing).await
+        self.retry_wait(false).await
     }
 
 // We finished at the end of the block.
