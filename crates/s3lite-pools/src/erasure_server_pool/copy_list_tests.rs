@@ -568,3 +568,46 @@ async fn a_versions_listing_whose_request_ends_while_it_is_listed_is_answered_as
     let err = listing_refusal(refused);
     assert!(s3lite_ctx::is_canceled(&err), "a page nobody waits for is not built: {err:#}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reconciling_copy_of_one_version_to_a_new_version_is_an_ordinary_copy_of_that_version() {
+    let (pools, drives) = writable_pools(2, 4);
+    let older = ObjectOptions { m_time: at(1_700_000_100), versioned: true, version_id: V_ONE.into(), ..Default::default() };
+    let newer = ObjectOptions { m_time: at(1_700_000_300), versioned: true, version_id: V_ONE.into(), ..Default::default() };
+    write_into_pool(&pools, 0, older).await;
+    write_into_pool(&pools, 1, newer).await;
+    let info = source_info(&pools, at_version(V_ONE)).await;
+
+    let dst_opts = ObjectOptions { replica_lock_reconcile: true, ..versioned() };
+    let copied = copy(&pools, copy_of(WRITABLE_OBJECT, WRITABLE_OBJECT, copy_source(info, true), at_version(V_ONE), dst_opts)).await.expect("a copy of a version to a new version of the name");
+
+    assert!(!copied.version_id.is_empty() && copied.version_id != V_ONE, "the copy made another version: {}", copied.version_id);
+    let served = pools.get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, at_version(&copied.version_id)).await.expect("the new version answers");
+    assert_eq!(served.size, BODY.len() as i64);
+    assert!(pool_holds(&drives, 0, WRITABLE_OBJECT) || pool_holds(&drives, 1, WRITABLE_OBJECT), "the name is still stored");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_versions_listing_that_the_limit_cuts_short_points_at_the_next_page() {
+    let (pools, _) = writable_pools(1, 4);
+    for name in ["archive/first.bin", "archive/second.bin"] {
+        let mut body = body_of(BODY);
+        (&*pools).put_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, name), &mut body, versioned()).await.unwrap();
+    }
+
+    let page = pools.list_object_versions(&Ctx::background(), versions_of(WRITABLE_BUCKET, "", "", "", "", 1)).await.expect("the first name of the bucket");
+
+    assert_eq!(page.objects.iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>(), ["archive/first.bin"]);
+    assert!(page.is_truncated, "a second name is left for the next page");
+    assert!(!page.next_marker.is_empty() && !page.next_version_id_marker.is_empty(), "the page names where the next one starts");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_v2_listing_of_a_bucket_no_bucket_has_is_refused_with_that() {
+    let (pools, _) = writable_pools(1, 4);
+    let args = ListObjectsV2Args { bucket: "no-such-bucket", prefix: "", continuation_token: "", delimiter: "", max_keys: 0, fetch_owner: false, start_after: "" };
+
+    let refused = (&*pools).list_objects_v2(&Ctx::background(), args).await.err().expect("the bucket does not exist");
+
+    assert!(is_err_bucket_not_found(&refused), "{refused:#}");
+}

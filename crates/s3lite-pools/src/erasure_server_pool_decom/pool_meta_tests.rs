@@ -148,6 +148,23 @@ fn a_decommission_that_is_still_running_is_not_started_again() {
 }
 
 #[test]
+fn a_decommission_the_operator_cancelled_or_that_failed_may_be_started_again() {
+    let mut cancelled = running();
+    cancelled.canceled = true;
+    let mut failed = running();
+    failed.failed = true;
+
+    for (how, before) in [("cancelled", cancelled), ("failed", failed)] {
+        let mut restarted = record(vec![pool("http://a1", Some(before))]);
+        restarted.decommission(0, PoolSpaceInfo { free: 500, total: 900, used: 400 }).unwrap_or_else(|error| panic!("a run that {how} is started again: {error:#}"));
+
+        let started = restarted.pools[0].decommission.clone().unwrap();
+        assert_eq!((started.start_size, started.total_size), (500, 900), "{how}: the new run starts from the space of now");
+        assert!(!started.complete && !started.failed && !started.canceled, "{how}: the new run carries none of the old ending");
+    }
+}
+
+#[test]
 fn a_pool_is_suspended_while_a_decommission_is_recorded_and_an_unknown_pool_is_never() {
     let record = record(vec![pool("http://a1", Some(running())), pool("http://b1", None)]);
 

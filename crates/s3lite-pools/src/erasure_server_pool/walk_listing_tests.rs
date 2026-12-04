@@ -341,6 +341,31 @@ async fn a_caller_that_stops_reading_ends_the_walk_before_its_last_name() {
     assert_eq!(first.item.name, "archive/image.jpg", "the caller read the first name and stopped");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_request_that_ends_while_the_walk_waits_to_stream_a_version_loses_the_versions_after_it() {
+    let (pools, _) = writable_pools(1, 4);
+    let first = write_version(&pools, WRITABLE_OBJECT, b"the first body").await;
+    let second = write_version(&pools, WRITABLE_OBJECT, b"the second body, which is longer").await;
+    let request = Ctx::background().child();
+    let (out, mut received) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
+
+    pools.walk(&request, BucketPrefix::new(WRITABLE_BUCKET, ""), out, WalkOptions::default()).await.expect("the walk starts");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    request.cancel();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let mut streamed = Vec::new();
+    let drained = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        while let Some(item) = received.recv().await {
+            streamed.push(item);
+        }
+    })
+    .await;
+
+    drained.expect("a walk closes the results of its caller once its request ends");
+    assert_eq!(version_ids(&streamed[..1]), [first.version_id.clone()], "the version that fit in the results was streamed");
+    assert!(!version_ids(&streamed).contains(&second.version_id), "the version the walk was waiting to stream was not");
+}
+
 /// The record of the name that the drive of the given disk lists: every drive of a set holds another delete marker of it,
 /// so no two drives agree about the name.
 fn disputed_entry(disk: usize) -> MetaCacheEntry {

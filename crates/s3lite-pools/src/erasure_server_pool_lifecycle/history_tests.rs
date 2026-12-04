@@ -191,6 +191,25 @@ async fn a_set_whose_drives_all_hold_the_same_undecodable_version_refuses_its_hi
     assert!(format!("{error}").contains(WRITABLE_OBJECT), "{error:#}");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_set_whose_drives_all_hold_a_free_version_that_cannot_be_decoded_refuses_its_history() {
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(FileInfo { version_id: VERSION_A.into(), mod_time: at(1_700_000_000), deleted: true, ..Default::default() }).unwrap();
+    let live = metadata.versions[0].clone();
+    // A free version is a record of the tier, which no revision is counted for: the drives agree on it as it is stored.
+    let mut free = live.clone();
+    free.header.version_id = [7u8; 16];
+    free.header.flags = XL_FLAG_FREE_VERSION;
+    free.header.mod_time -= 1;
+    free.meta = vec![0xc1];
+    let bytes = XlMetaV2::encode_shallow_versions(vec![live, free]);
+    let set = set_holding(|_| bytes.clone());
+
+    let error = set.object_versions(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT).await.expect_err("the free version of every drive cannot be read as a version");
+
+    assert!(!is_read_quorum(&error) && format!("{error}").contains("decode"), "the drives agree on the history; the failure is the version nobody can decode: {error:#}");
+}
+
 const AGE_LATEST_AND_NONCURRENT: &str = "<Expiration><Days>1</Days></Expiration>\
     <NoncurrentVersionExpiration><NoncurrentDays>1</NoncurrentDays></NoncurrentVersionExpiration>";
 

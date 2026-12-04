@@ -3,6 +3,7 @@
 use super::bucket_policy::BucketPolicy;
 use crate::erasure_server_pool::pool_fixture_tests::*;
 use crate::internal::bucket::{lifecycle, replication, versioning};
+use crate::prelude::*;
 use crate::*;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
@@ -86,6 +87,70 @@ async fn the_policy_of_a_bucket_nobody_made_is_the_policy_of_a_bucket_that_is_no
 
     assert!(policy.versioning.as_ref().is_some_and(|versioning| !versioning.versioned("any")), "no document, no versioning");
     assert!(policy.lifecycle.is_none());
+}
+
+/// A versioning system that answers every bucket with the same configuration, or refuses to answer.
+struct Versioning(Option<versioning::Versioning>);
+s3lite_service_core::impl_hub_any!(Versioning);
+
+#[async_trait::async_trait]
+impl s3lite_service_core::cmd::BucketVersioningQueries for Versioning {
+    async fn enabled(&self, _: &str) -> bool {
+        false
+    }
+    async fn prefix_enabled(&self, _: &str, _: &str) -> bool {
+        false
+    }
+    async fn suspended(&self, _: &str) -> bool {
+        false
+    }
+    async fn prefix_suspended(&self, _: &str, _: &str) -> bool {
+        false
+    }
+    async fn get_value(&self, _: &str) -> Result<versioning::Versioning> {
+        self.0.clone().ok_or_else(|| anyhow!("the versioning document cannot be read"))
+    }
+}
+
+/// An object lock system that refuses to answer.
+struct RefusingObjectLock;
+s3lite_service_core::impl_hub_any!(RefusingObjectLock);
+
+#[async_trait::async_trait]
+impl s3lite_service_core::cmd::BucketObjectLockQueries for RefusingObjectLock {
+    async fn get_value(&self, _: &str) -> Result<crate::internal::bucket::object::lock::Retention> {
+        Err(anyhow!("the object lock document cannot be read"))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_policy_of_a_bucket_whose_versioning_cannot_be_read_is_not_made() {
+    let (pools, _) = writable_pools(1, 4);
+    pools.deps.buckets.bucket_versioning_sys.svc_set(Some(Arc::new(Versioning(None))));
+
+    let refused = BucketPolicy::load(&pools, &Ctx::background(), WRITABLE_BUCKET).await.err().expect("the walk does not decide without the versioning of the bucket");
+
+    assert!(refused.to_string().contains("versioning document"), "{refused:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_policy_of_a_bucket_whose_lifecycle_cannot_be_read_from_the_drives_is_not_made() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| drive.raw_read_failure = Some(("buckets/never-loaded/.metadata.bin".to_string(), StorageError::FileCorrupt)));
+    pools.deps.buckets.bucket_versioning_sys.svc_set(Some(Arc::new(Versioning(Some(versioning::Versioning::default())))));
+
+    let refused = BucketPolicy::load(&pools, &Ctx::background(), "never-loaded").await.err().expect("the metadata of the bucket is on drives that refuse to answer");
+
+    assert!(s3lite_errkit::find::<_, BucketLifecycleNotFound>(&refused).is_none(), "a refusal of the drives is not the absence of a lifecycle: {refused:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_policy_of_a_bucket_whose_object_lock_cannot_be_read_is_not_made() {
+    let (pools, _) = writable_pools(1, 4);
+    pools.deps.buckets.bucket_object_lock_sys.svc_set(Some(Arc::new(RefusingObjectLock)));
+
+    let refused = BucketPolicy::load(&pools, &Ctx::background(), WRITABLE_BUCKET).await.err().expect("the walk does not decide without the retention of the bucket");
+
+    assert!(refused.to_string().contains("object lock document"), "{refused:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

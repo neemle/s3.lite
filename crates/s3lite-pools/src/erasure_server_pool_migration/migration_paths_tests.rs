@@ -211,3 +211,27 @@ async fn the_check_of_a_pool_is_made_under_the_lock_of_the_name_and_a_lock_that_
     assert!(s3lite_ctx::is_canceled(&error), "a request that ended while it waited for the lock ends with the cancellation: {error:#}");
     held.unlock_exclusive(holder);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_set_without_drive_slots_is_not_asked_which_versions_are_absent_and_a_missing_drive_counts_as_offline() {
+    let object = ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT);
+    let versions = [walked(VERSION)];
+
+    let slotless = set_of(4, 2, Vec::new()).count_absent_migration_versions(&Ctx::background(), object, &versions).await.unwrap_err();
+    assert!(is_read_quorum(&slotless), "no slot, no proof: {slotless:#}");
+
+    let empty = || -> Option<Arc<dyn StorageAPI>> { Some(drive(|_| {})) };
+    let half_missing = set_of(4, 2, vec![None, None, empty(), empty()]);
+    assert_eq!(half_missing.count_absent_migration_versions(&Ctx::background(), object, &versions).await.unwrap(), 1, "the two drives that answer hold nothing, the two missing slots are the outage the quorum tolerates");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_set_with_a_drive_whose_metadata_cannot_be_trusted_ends_the_check_with_the_failure_of_that_drive() {
+    let object = ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT);
+    let corrupt: Option<Arc<dyn StorageAPI>> = Some(drive(raw_read_refused(StorageError::FileCorrupt)));
+    let set = set_of(4, 2, vec![corrupt.clone(), corrupt.clone(), corrupt.clone(), corrupt]);
+
+    let error = set.count_absent_migration_versions(&Ctx::background(), object, &[walked(VERSION)]).await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&error, &StorageError::FileCorrupt), "{error:#}");
+}

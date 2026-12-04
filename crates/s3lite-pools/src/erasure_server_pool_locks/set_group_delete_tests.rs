@@ -2,7 +2,7 @@
 //! the set they hash to, every group takes the lock of its own set over all of its names in one acquisition, deletes
 //! its sub-batch under it, and every result keeps the position it had in the request.
 use crate::erasure_server_pool::pool_fixture_tests::*;
-use crate::erasure_server_pool_locks::SetsDelete;
+use crate::erasure_server_pool_locks::{ErasureSetsErasureServerPoolLocks1, SetsDelete};
 use crate::prelude::*;
 use crate::*;
 use s3lite_ctx::Ctx;
@@ -216,4 +216,15 @@ async fn the_locks_of_a_distributed_node_are_taken_in_the_domain_of_the_set_each
         assert!(blocked.is_err(), "the write lock of {} of its own set is held", name);
     }
     unlock();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_sets_of_a_single_node_share_one_lock_table_and_those_of_a_distributed_node_do_not() {
+    let (local, _) = local_sets_writable_pools(2, 4);
+    let (distributed, _) = dist_writable_pools(2, 4);
+    let (one_set, _) = writable_pools(1, 4);
+
+    assert!(local.server_pools[0].shares_local_ns_lock(), "two sets of one node are one lock domain");
+    assert!(!distributed.server_pools[0].shares_local_ns_lock(), "every set of a distributed node locks through its own lockers");
+    assert!(one_set.server_pools[0].shares_local_ns_lock(), "the one set of a pool is its own domain");
 }

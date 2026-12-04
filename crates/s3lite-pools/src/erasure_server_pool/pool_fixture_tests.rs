@@ -36,7 +36,7 @@ fn pool_endpoints_sets(pool: usize, set_count: usize, drives: &Drives) -> PoolEn
     }
 }
 
-fn erasure_objects(deps: Arc<ObjectLayerDeps>, pool: usize, endpoints: &PoolEndpoints, drives: Drives, set_index: usize) -> Arc<ErasureObjects> {
+fn erasure_objects(deps: Arc<ObjectLayerDeps>, pool: usize, endpoints: &PoolEndpoints, drives: Drives, set_index: usize, ns_mutex: Arc<NsLockMap>) -> Arc<ErasureObjects> {
     let first = set_index * drives.len();
     let endpoints = Endpoints(endpoints.endpoints.0[first..first + drives.len()].to_vec());
     let paths: Vec<_> = endpoints.iter().map(|endpoint| endpoint.string()).collect();
@@ -49,7 +49,7 @@ fn erasure_objects(deps: Arc<ObjectLayerDeps>, pool: usize, endpoints: &PoolEndp
         get_lockers: Arc::new(|| (Vec::new(), String::new())),
         get_endpoints: Arc::new(move || endpoints.0.clone()),
         get_endpoint_strings: Arc::new(move || paths.clone()),
-        ns_mutex: new_ns_lock(false),
+        ns_mutex,
         deps,
     })
 }
@@ -57,10 +57,12 @@ fn erasure_objects(deps: Arc<ObjectLayerDeps>, pool: usize, endpoints: &PoolEndp
 fn erasure_pool(deps: Arc<ObjectLayerDeps>, pool: usize, endpoints: PoolEndpoints, drives: Drives, format: FormatErasureV3, set_count: usize) -> Arc<ErasureSets> {
     let drives_per_set = drives.len() / set_count;
     let set_drives: Vec<Drives> = (0..set_count).map(|set_index| drives[set_index * drives_per_set..(set_index + 1) * drives_per_set].to_vec()).collect();
+    // The sets of a single node share one lock table, as `new_erasure_sets` hands them one.
+    let ns_mutex = new_ns_lock(false);
     let sets = set_drives
         .iter()
         .enumerate()
-        .map(|(set_index, drives)| erasure_objects(deps.clone(), pool, &endpoints, drives.clone(), set_index))
+        .map(|(set_index, drives)| erasure_objects(deps.clone(), pool, &endpoints, drives.clone(), set_index, ns_mutex.clone()))
         .collect();
     let endpoint_strings = endpoints.endpoints.iter().map(|endpoint| endpoint.string()).collect();
     Arc::new(ErasureSets {
@@ -277,6 +279,13 @@ fn writable_node_shape(
 /// `drives_per_set` drives each, all of them in memory.
 pub(crate) fn dist_writable_pools(sets: usize, drives_per_set: usize) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
     let (pools, drives, _) = writable_node_shape(1, sets, drives_per_set, &|_, _, _| {}, false, true, None);
+    (pools, drives)
+}
+
+/// The node of ONE pool of `sets` sets of `drives_per_set` drives each, as a single node builds it: the sets share one
+/// local lock table.
+pub(crate) fn local_sets_writable_pools(sets: usize, drives_per_set: usize) -> (Arc<ErasureServerPools>, Vec<Arc<TestDrive>>) {
+    let (pools, drives, _) = writable_node_shape(1, sets, drives_per_set, &|_, _, _| {}, false, false, None);
     (pools, drives)
 }
 

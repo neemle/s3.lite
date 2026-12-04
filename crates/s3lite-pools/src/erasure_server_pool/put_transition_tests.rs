@@ -585,3 +585,46 @@ async fn a_node_in_maintenance_counts_the_drive_of_another_node_that_heals_and_r
 
     assert_eq!(report.healing_drives, 1, "the drive this node does not hold is counted, and it is healing");
 }
+
+fn without_room(_pool: usize, _disk: usize, drive: &mut TestDrive) {
+    drive.total_space = 0;
+    drive.free_space = 0;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_data_movement_that_carries_no_time_is_refused_before_a_pool_is_chosen_for_the_tiered_version() {
+    let (pools, _) = writable_pools(2, 4);
+
+    let refused = pools
+        .decom_tiered_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), FileInfo::default(), ObjectOptions { data_movement: true, src_pool_idx: 0, ..Default::default() })
+        .await
+        .unwrap_err();
+
+    assert!(s3lite_errkit::has(&refused, &RequestError::InvalidArgument), "{refused:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tiered_version_no_pool_has_room_for_is_not_moved_and_the_node_says_it_is_full() {
+    let (pools, _) = configured_writable_pools(2, 4, without_room);
+
+    let refused = pools
+        .decom_tiered_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, "archive/tiered.jpg"), FileInfo { size: 1_000, ..Default::default() }, ObjectOptions::default())
+        .await
+        .unwrap_err();
+
+    assert!(s3lite_errkit::find::<_, StorageFull>(&refused).is_some(), "{refused:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tiered_version_handed_over_without_a_data_movement_goes_to_the_pool_that_holds_the_name() {
+    let (pools, _) = writable_pools(2, 4);
+    write(&pools).await;
+    let info = info_of(&pools, WRITABLE_OBJECT).await;
+
+    let handed = pools
+        .decom_tiered_object(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), FileInfo { size: info.size, ..Default::default() }, ObjectOptions::default())
+        .await;
+
+    handed.expect("no data movement was asked, so no overwrite was judged and the pool took the version");
+    assert!(pools.server_pools[1].get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, Default::default()).await.is_err(), "the pool that does not hold the name was not chosen");
+}
