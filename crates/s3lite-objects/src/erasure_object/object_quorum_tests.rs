@@ -336,3 +336,35 @@ fn an_object_is_absent_as_a_version_only_when_a_version_was_addressed() {
     let addressed = absent_error("11111111-1111-4111-8111-111111111111");
     assert!(s3lite_errkit::has(&addressed, &StorageError::FileVersionNotFound), "only that version is gone: {addressed}");
 }
+
+#[test]
+fn a_legacy_version_whose_v1_body_is_not_sane_corrupts_the_lookup_rather_than_making_it_retryable() {
+    // A version migrated from xl.meta v1 keeps its body in the payload of the version. The header
+    // announces LEGACY_TYPE, so the body must be a sane v1 object: an empty one is not.
+    let mut metadata = XlMetaV2::default();
+    metadata.add_version(stored_version(VERSION, 100, b"legacy body")).unwrap();
+    let legacy_body = XlMetaV2Version {
+        type_: LEGACY_TYPE,
+        object_v1: Some(Box::new(XlMetaV1Object::default())),
+        ..Default::default()
+    };
+    metadata.versions[0].header.type_ = LEGACY_TYPE;
+    metadata.versions[0].meta = legacy_body.encode_msg(Vec::new());
+    let broken = RawFileInfo {
+        buf: Some(metadata.append_to(Vec::new()).unwrap()),
+    };
+
+    // A drive is offline here, so a version missing from quorum would be retryable. A version that
+    // is in quorum but cannot be read is not: the lookup error reaches every drive that answered
+    // nothing, as it is, and no drive is left with a retry marker.
+    let mut errs = vec![None, Some(StorageError::DiskNotFound.into())];
+    let files = pick_latest_quorum_files_info(&vec![broken.clone(), RawFileInfo::default()], &mut errs, ObjectRef::new("bkt", "obj"), false, false);
+    assert!(files.iter().all(|file| !file.is_valid()), "no drive gets a FileInfo of a version it cannot read: {files:?}");
+    assert!(s3lite_errkit::has(errs[0].as_ref().unwrap(), &StorageError::FileCorrupt), "the unreadable body is reported as corrupt: {:#}", errs[0].as_ref().unwrap());
+    assert!(
+        !s3lite_errkit::has(errs[0].as_ref().unwrap(), &ErasureError::ReadQuorum),
+        "a corrupt version is not a retry: {:#}",
+        errs[0].as_ref().unwrap()
+    );
+    assert!(s3lite_errkit::has(errs[1].as_ref().unwrap(), &StorageError::DiskNotFound), "the offline drive keeps its own answer: {:#}", errs[1].as_ref().unwrap());
+}

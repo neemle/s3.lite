@@ -12,7 +12,7 @@ use crate::restore_generation_tests::lifecycle_policy;
 use crate::restore_generation_tests::{erasure_set, erasure_set_with_version};
 use crate::*;
 use s3lite_time::Timestamp;
-use std::sync::Arc;
+use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
 
 const ALL_VERSIONS: &str =
     "<Expiration><Days>1</Days><ExpiredObjectAllVersions>true</ExpiredObjectAllVersions></Expiration>";
@@ -546,10 +546,18 @@ async fn an_unaddressed_delete_that_cannot_read_the_null_version_loses_write_quo
         version_found: true,
     };
 
-    let error = held(&set, options).protected_view(&target).await.unwrap_err();
+    let error = held(&set, options.clone()).protected_view(&target).await.unwrap_err();
     assert!(
         s3lite_errkit::find::<_, InsufficientWriteQuorum>(&error).is_some(),
         "the set heals the null version instead of overwriting what it cannot read: {error:#}"
+    );
+
+    // The same refusal ends the lock check of the delete: the protection of the version it is
+    // about to overwrite cannot be read, so the delete does not go ahead.
+    let error = held(&set, options).check_locked_overwrite(&target).await.unwrap_err();
+    assert!(
+        s3lite_errkit::find::<_, InsufficientWriteQuorum>(&error).is_some(),
+        "the lock check reports the lost quorum as it is: {error:#}"
     );
 }
 
@@ -648,4 +656,61 @@ async fn a_delete_without_a_marker_and_a_new_marker_leave_the_named_marker_alone
     new_marker.refuse_locked_overwrite = true;
     new_marker.delete_marker = true;
     held(&set, new_marker).check_locked_overwrite(&target).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_restore_expiry_refuses_a_replacement_delete_marker() {
+    // The lifecycle queue addressed a version whose restored copy is due. A delete marker now
+    // stands in its place: it carries no restored copy, and a marker read this way never
+    // authorizes the cache cleanup of the expiry.
+    let mut marker = object_info();
+    marker.deleted = true;
+    let set = erasure_set_with_version(&marker);
+
+    let mut options = ObjectOptions::default();
+    options.transition.expire_restored = true;
+    options.version_id = marker.version_id.clone();
+    let deletion = held(&set, options);
+
+    let target = DeleteTarget {
+        info: marker.to_object_info(&NoDecrypter, "reports", "report.csv", true),
+        error: None,
+        version_found: true,
+    };
+    let error = deletion.check_restored_expiry(&target).await.unwrap_err();
+    assert!(
+        matches!(error.downcast_ref::<LifecycleError>(), Some(LifecycleError::LifecycleNotApplicable)),
+        "the expiry says it does not apply instead of expiring the marker: {error:#}"
+    );
+}
+
+#[tokio::test]
+async fn an_expiry_with_an_authorizer_of_its_own_is_handed_the_lost_read_quorum_of_the_null_version() {
+    // The batch expiry deletes through a retention authorizer it supplies itself and never asks
+    // the set to refuse a locked overwrite. So the set does not answer with a lost write quorum
+    // here: it hands the authorizer what it read of the null version and the error over it, and
+    // the authorizer decides.
+    let stored = object_info();
+    let set = erasure_set(vec![None, None, None, None]);
+    let asked = Arc::new(AtomicBool::new(false));
+    let asked_inside = asked.clone();
+    let mut options = ObjectOptions::default();
+    options.set_eval_retention_bypass_fn(Arc::new(move |stored, lookup_error| {
+        asked_inside.store(true, Ordering::Relaxed);
+        let error = lookup_error.expect("the set hands over the error of the null-version lookup");
+        assert!(
+            s3lite_errkit::find::<_, InsufficientReadQuorum>(&error).is_some(),
+            "the authorizer sees that the null version could not be read: {error:#}"
+        );
+        let _ = stored;
+        Box::pin(async { Ok(()) })
+    }));
+    let target = DeleteTarget {
+        info: stored.to_object_info(&NoDecrypter, "reports", "report.csv", false),
+        error: None,
+        version_found: true,
+    };
+
+    held(&set, options).check_locked_overwrite(&target).await.unwrap();
+    assert!(asked.load(Ordering::Relaxed), "the authorizer of the delete was asked");
 }
