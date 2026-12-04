@@ -56,8 +56,6 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         stored.online_disks = online_disks;
         stored.parts_metadata = parts_metadata;
 
-        // The parts the upload holds, for the cleanup of the files the request leaves out.
-        let current = stored.file_info.clone();
         let (final_parts, totals) = self.validate_parts(&stored_parts, &mut checksum, &encryption)?;
         stored.file_info.parts = final_parts;
         checksum.verify_wanted(&self.options, self.parts.len())?;
@@ -69,7 +67,10 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         self.seal_metadata(&mut stored.file_info, &totals);
         self.share_metadata(&mut stored);
 
-        let stale_paths = Self::part_paths_to_clean(&stored.upload_id_path, &current, &stored.file_info);
+        // The parts the drives hold: the metadata of an upload never records an uploaded part, so only a listing
+        // of the upload shows a part the request leaves out.
+        let held_parts = self.held_part_numbers(&stored).await;
+        let stale_paths = Self::part_paths_to_clean(&stored.upload_id_path, &stored.file_info, &held_parts);
         self.commit(stored, &stale_paths).await
     }
 
@@ -123,6 +124,20 @@ pub(super) fn object_info_getter(&self) -> ObjectInfoGetFn {
         let part_numbers: Vec<i32> = self.parts.iter().map(|part| part.part_number).collect();
         // One answer for each path, in the order of the paths.
         read_parts(&stored.online_disks, self.set.sys().multipart(), &part_meta_paths, &part_numbers, stored.read_quorum).await
+    }
+
+/// The numbers of the parts the drives hold under the data directory of the upload. The cleanup is best effort,
+/// like the delete it feeds: when the upload cannot be listed the completion still goes through and cleans at
+/// least the parts the request names; the rest is left to the stale upload cleaner.
+    pub(super) async fn held_part_numbers(&self, stored: &StoredUpload) -> Vec<i32> {
+        let listing = PartsListing::new(self.set, self.upload, &stored.file_info);
+        match listing.part_numbers_after(0).await {
+            Ok(numbers) => numbers,
+            Err(err) => {
+                internal_log_if(&GLOBAL_CONTEXT, &anyhow!("cannot list the parts of upload {} to clean them: {err}", self.upload.upload_id), &[]);
+                self.parts.iter().map(|part| part.part_number).collect()
+            }
+        }
     }
 
 /// In case of encryption, the persisted part ETags don't match

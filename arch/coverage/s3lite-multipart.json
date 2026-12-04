@@ -3,20 +3,20 @@
  "crate": "s3lite-multipart",
  "gate": 100,
  "lines": {
-  "covered": 1675,
-  "total": 1675,
+  "covered": 1684,
+  "total": 1684,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 254,
-  "total": 254,
+  "covered": 257,
+  "total": 257,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 2625,
-  "total": 2625,
+  "covered": 2643,
+  "total": 2643,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -28,15 +28,15 @@
  },
  "files": {
   "crates/s3lite-multipart/src/erasure_multipart/complete_upload/complete_upload.rs": {
-   "lines": [177, 177],
-   "functions": [24, 24],
-   "regions": [279, 279],
+   "lines": [186, 186],
+   "functions": [27, 27],
+   "regions": [295, 295],
    "branches": [46, 46]
   },
   "crates/s3lite-multipart/src/erasure_multipart/complete_upload/complete_upload_check_seal.rs": {
    "lines": [132, 132],
    "functions": [20, 20],
-   "regions": [237, 237],
+   "regions": [239, 239],
    "branches": [54, 54]
   },
   "crates/s3lite-multipart/src/erasure_multipart/complete_upload/completion_checksum.rs": {
@@ -181,7 +181,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 8,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-28"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
+ "measured": "2026-12-04"
 }

@@ -57,20 +57,21 @@ impl<'a> CompleteUpload<'a> {
         }
     }
 
-/// The part metadata files, and the part files the request left out, that are removed before the final rename.
-    pub(super) fn part_paths_to_clean(upload_id_path: &str, current: &FileInfo, file_info: &FileInfo) -> Vec<String> {
-        let mut paths: Vec<String> = Vec::with_capacity(current.parts.len());
-        for stored_part in &current.parts {
-            paths.push(path_join(&[upload_id_path, &current.data_dir, &format!("part.{}.meta", stored_part.number)]));
+/// The part files of the upload that are removed before the final rename: the metadata of every part the drives
+/// hold, and the data of a part the final object does not keep.
+    pub(super) fn part_paths_to_clean(upload_id_path: &str, file_info: &FileInfo, held_parts: &[i32]) -> Vec<String> {
+        let mut paths: Vec<String> = Vec::with_capacity(held_parts.len() * 2);
+        for &number in held_parts {
+            paths.push(path_join(&[upload_id_path, &file_info.data_dir, &format!("part.{number}.meta")]));
 
-            if object_part_index(&file_info.parts, stored_part.number as i64) == -1 {
+            if object_part_index(&file_info.parts, i64::from(number)) == -1 {
                 // Delete the missing part files. e.g,
                 // Request 1: NewMultipart
                 // Request 2: PutObjectPart 1
                 // Request 3: PutObjectPart 2
                 // Request 4: CompleteMultipartUpload --part 2
                 // N.B. 1st part is not present. This part should be removed from the storage.
-                paths.push(path_join(&[upload_id_path, &current.data_dir, &format!("part.{}", stored_part.number)]));
+                paths.push(path_join(&[upload_id_path, &file_info.data_dir, &format!("part.{number}")]));
             }
         }
         paths

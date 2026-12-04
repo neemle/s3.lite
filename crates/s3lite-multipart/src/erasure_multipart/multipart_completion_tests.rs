@@ -141,3 +141,53 @@ async fn failed_parts_reads_and_final_rename_leave_the_object_unpublished() {
     );
     assert!(drives.iter().all(|drive| drive.metadata(BUCKET, OBJECT).is_none()));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_files_of_a_part_the_completion_leaves_out_do_not_move_in_with_the_object() {
+    let (set, drives) = erasure_set();
+    let (id, _) = upload_with_part(&set, b"the part the request leaves out").await;
+    let upload = UploadRef::new(BUCKET, OBJECT, &id);
+    let second = set
+        .put_object_part(PartRef { upload, part_id: 2 }, &mut upload_body(b"the named part"), Default::default())
+        .await
+        .unwrap();
+    let selected = [CompletePart { part_number: 2, e_tag: second.e_tag, ..Default::default() }];
+    let completed = set.complete_multipart_upload(upload, &selected, ObjectOptions::default()).await.unwrap();
+    assert_eq!(completed.size, 14);
+
+    for drive in &drives {
+        let kept = drive.files_under(BUCKET, OBJECT);
+        assert!(
+            !kept.iter().any(|file| file.ends_with("/part.1") || file.ends_with("/part.1.meta")),
+            "the part the request left out must not stay with the object: {kept:?}"
+        );
+    }
+    assert!(
+        drives.iter().any(|drive| drive.files_under(BUCKET, OBJECT).iter().any(|file| file.ends_with("/part.2"))),
+        "the part the request names is kept with the object"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_completion_cleans_the_named_parts_when_the_upload_directory_cannot_be_listed() {
+    let (set, drives) = erasure_set();
+    let (id, _) = upload_with_part(&set, b"the part the request leaves out").await;
+    let upload = UploadRef::new(BUCKET, OBJECT, &id);
+    let second = set
+        .put_object_part(PartRef { upload, part_id: 2 }, &mut upload_body(b"the named part"), Default::default())
+        .await
+        .unwrap();
+    for drive in drives.iter().take(3) {
+        drive.set_fault(Some(DriveFault::ListDirectory(StorageError::FileAccessDenied)));
+    }
+    let selected = [CompletePart { part_number: 2, e_tag: second.e_tag, ..Default::default() }];
+    let completed = set.complete_multipart_upload(upload, &selected, ObjectOptions::default()).await.unwrap();
+    assert_eq!(completed.size, 14);
+    for drive in &drives {
+        let kept = drive.files_under(BUCKET, OBJECT);
+        assert!(
+            !kept.iter().any(|file| file.ends_with("/part.2.meta")),
+            "the metadata of the part the request names is cleaned even without the listing: {kept:?}"
+        );
+    }
+}
