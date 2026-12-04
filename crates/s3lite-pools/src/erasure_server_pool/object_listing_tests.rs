@@ -270,3 +270,36 @@ async fn the_listing_of_a_bucket_that_does_not_exist_is_refused_whether_it_probe
         assert!(is_err_bucket_not_found(&error), "{name}: {error:#}");
     }
 }
+
+fn request_of(user_agent: &str) -> Ctx {
+    let request = crate::internal::logger::ReqInfo { user_agent: user_agent.to_string(), api: "GetObjectListV2".to_string(), ..Default::default() };
+    crate::internal::logger::set_req_info(&Ctx::background(), request)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listing_of_a_client_that_is_no_hadoop_scala_client_is_not_given_the_hadoop_page() {
+    let (pools, _) = writable_pools(1, 4);
+    for object in ["data/a/part-0001", "data/b/part-0001", "data/b/_SUCCESS"] {
+        write_at(&pools, object, true, at(1_700_000_000)).await;
+    }
+    delete_versioned(&pools, "data/b/_SUCCESS").await;
+
+    for (client, ctx) in [("no request", Ctx::background()), ("curl", request_of("curl/8.4.0")), ("hadoop without scala", request_of("Apache-HttpClient/4.5.13 (Hadoop 3.3.4, java/17)"))] {
+        let page = hadoop_list(&pools, &ctx, "data/").await.unwrap();
+
+        assert_eq!(page.prefixes, ["data/a/", "data/b/"], "{client}: the directory whose marker is deleted is still listed for a client that is not the Spark committer");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listing_of_one_name_that_continues_from_a_marker_is_listed_like_any_other() {
+    let (pools, _) = writable_pools(1, 4);
+    for object in ["data/part-1", "data/part-2", "data/part-3"] {
+        write_at(&pools, object, false, at(1_700_000_000)).await;
+    }
+    let api: &ErasureServerPools = &pools;
+
+    let page = api.list_objects(&Ctx::background(), ListObjectsArgs { bucket: WRITABLE_BUCKET, prefix: "data/part-", marker: "data/part-1", delimiter: "", max_keys: 1 }).await.unwrap();
+
+    assert_eq!(listed(&page), (vec!["data/part-2".to_string()], vec![], true), "the page after the marker holds the next name");
+}

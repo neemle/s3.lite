@@ -133,3 +133,32 @@ async fn a_delete_that_carries_an_approval_without_asking_for_every_version_is_r
     assert!(s3lite_errkit::find::<_, InvalidArgument>(&refusal).is_some(), "{refusal:#}");
     assert!(pools.get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, Default::default()).await.is_ok(), "nothing was deleted");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_write_that_reconciles_the_replicas_is_judged_by_the_pool_that_stores_it_and_not_across_the_pools() {
+    let (pools, _) = writable_pools(2, 4);
+    write_into_pool(&pools, 0, OLD, 1_700_000_000).await;
+    let asked = Arc::new(AtomicUsize::new(0));
+
+    let reconciled = write(&pools, WRITABLE_BUCKET, NEW, ObjectOptions { replica_lock_reconcile: true, check_precond_fn: Some(condition(asked.clone())), ..Default::default() }).await.expect("a reconciling write keeps its own rules");
+
+    assert_eq!(reconciled.size, NEW.len() as i64);
+    assert_eq!(asked.load(Ordering::SeqCst), 1, "the pool that stores the write judged the condition once");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_write_that_moves_a_version_is_judged_by_the_pool_that_stores_it_and_not_across_the_pools() {
+    let (pools, drives) = writable_pools(2, 4);
+    let mut body = body_of(OLD);
+    let versioned = ObjectOptions { versioned: true, m_time: at(1_700_000_000), ..Default::default() };
+    let source = pools.server_pools[0].put_object(ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), &mut body, versioned).await.unwrap();
+    super::multipart_new_tests::decommission(&pools, 0);
+    let asked = Arc::new(AtomicUsize::new(0));
+    let movement = ObjectOptions { data_movement: true, src_pool_idx: 0, versioned: true, m_time: source.mod_time, version_id: source.version_id.clone(), check_precond_fn: Some(condition(asked.clone())), ..Default::default() };
+
+    let moved = write(&pools, WRITABLE_BUCKET, OLD, movement).await.expect("the version moves to the other pool");
+
+    assert_eq!(moved.version_id, source.version_id, "the moved copy is the version it was");
+    assert!(holds(&drives, 1), "the other pool stores the copy");
+    assert_eq!(asked.load(Ordering::SeqCst), 1, "the pool that stores the move judged the condition once");
+}

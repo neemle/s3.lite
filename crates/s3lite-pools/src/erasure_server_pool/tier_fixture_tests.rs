@@ -37,6 +37,7 @@ pub(crate) struct MemoryTier {
     removed: Mutex<Vec<(String, String)>>,
     refusing: AtomicBool,
     refusing_removals: AtomicBool,
+    version_losing: AtomicBool,
 }
 
 impl MemoryTier {
@@ -53,6 +54,11 @@ impl MemoryTier {
     /// Tells the tier to refuse to give a copy up, as a tier whose backend is unreachable does.
     pub(crate) fn refuse_removals(&self) {
         self.refusing_removals.store(true, Ordering::SeqCst);
+    }
+
+    /// Tells the tier to answer a removal that the remote version is gone, as a tier whose bucket lost its versions does.
+    pub(crate) fn lose_versions(&self) {
+        self.version_losing.store(true, Ordering::SeqCst);
     }
 
     /// Tells the tier to refuse a read, so a test can tell which copy of a restored version served it.
@@ -101,6 +107,9 @@ impl WarmBackend for MemoryTier {
     async fn remove_entries(&self, key: &str, version: RemoteVersionID) -> Result<()> {
         if self.refusing_removals.load(Ordering::SeqCst) {
             return Err(anyhow!("the tier refuses to give a copy up in this test"));
+        }
+        if self.version_losing.load(Ordering::SeqCst) {
+            return Err(StorageError::FileVersionNotFound.into());
         }
         let mut stored = self.objects.lock().unwrap();
         let Some(position) = stored.iter().position(|object| object.key == key) else {

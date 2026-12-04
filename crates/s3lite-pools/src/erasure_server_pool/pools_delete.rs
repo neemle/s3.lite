@@ -5,6 +5,7 @@ use crate::internal::bucket::lifecycle;
 use crate::erasure_server_pool::erasure_server_pools::ErasureServerPools;
 use crate::erasure_server_pool::delete_marker::{delete_quorum_missing, pool_readable};
 use crate::erasure_server_pool::pool_errs::PoolErrs;
+use crate::erasure_server_pool_consistency::absent_object_error;
 
 // PoolsDelete deletes one object under the lock that the caller holds, from the pool or the pools that hold it.
 pub(super) struct PoolsDelete<'a> {
@@ -260,10 +261,8 @@ async fn delete_in_each_pool(&self) -> Result<ObjectInfo> {
             }
         }
 
-        if !self.options.version_id.is_empty() {
-            // TODO(port): Go returns objInfo together with the error
-            return Err(VersionNotFound { bucket: bucket.to_string(), object: object.to_string(), version_id: self.options.version_id.clone(), ..Default::default() }.into());
-        }
-        Err(ObjectNotFound { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into())
+        // TODO(port): Go returns objInfo together with the error
+        // Every pool answered that it holds nothing of the name or of the version.
+        Err(absent_object_error(bucket, object, &self.options.version_id))
     }
 }

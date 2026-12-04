@@ -186,6 +186,11 @@ impl TestDrive {
         self.files.lock().insert((bucket.to_string(), format!("{object}/xl.meta")), bytes);
     }
 
+    /// A plain file of the directory of an object, such as the xl.json a drive of an older release left behind.
+    pub(crate) fn hold_plain_file(&self, bucket: &str, object: &str, file: &str, bytes: Vec<u8>) {
+        self.files.lock().insert((bucket.to_string(), format!("{object}/{file}")), bytes);
+    }
+
     pub(crate) fn seed_volumes(&self, volumes: &[VolInfo]) {
         self.volumes.lock().extend_from_slice(volumes);
     }

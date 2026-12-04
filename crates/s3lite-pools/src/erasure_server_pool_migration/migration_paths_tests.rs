@@ -85,6 +85,17 @@ async fn a_drive_that_denies_the_file_but_lists_its_metadata_is_not_a_proof_of_a
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_drive_that_denies_the_file_but_lists_the_metadata_file_of_an_older_release_is_not_a_proof_of_absence() {
+    let legacy = drive(|drive| {
+        drive.raw_read_failure = Some((WRITABLE_OBJECT.into(), StorageError::FileNotFound));
+        drive.hold_plain_file(WRITABLE_BUCKET, WRITABLE_OBJECT, "part.1", b"the bytes of a part".to_vec());
+        drive.hold_plain_file(WRITABLE_BUCKET, WRITABLE_OBJECT, "xl.json", b"{}".to_vec());
+    });
+
+    assert!(failed_with(reading(&legacy).await, StorageError::FileCorrupt), "a legacy metadata file that is listed and cannot be read is corrupt, not absent");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_metadata_a_drive_answers_is_decoded_into_its_versions_and_garbage_is_a_failure() {
     let garbage = drive(|drive| drive.hold_xl_meta(WRITABLE_BUCKET, WRITABLE_OBJECT, b"this is not an xl.meta".to_vec()));
     assert!(matches!(reading(&garbage).await, DriveReading::Failed(_)), "metadata that does not decode is no proof");

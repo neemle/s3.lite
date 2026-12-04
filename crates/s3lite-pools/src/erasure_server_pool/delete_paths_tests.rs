@@ -192,3 +192,52 @@ async fn a_movement_delete_of_a_marker_that_no_pool_has_room_for_is_refused() {
 
     assert!(s3lite_errkit::find::<_, StorageFull>(&failure).is_some() || is_err_object_not_found(&failure) || is_err_version_not_found(&failure), "{failure:#}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_latest_copy_that_cannot_be_deleted_fails_the_delete_after_the_older_copy_went() {
+    let (pools, drives) = configured_writable_pools(2, 4, |pool, _, drive| {
+        if pool == 1 {
+            drive.delete_failures.lock().push_back(StorageError::FaultyDisk);
+        }
+    });
+    write_into_pool(&pools, 0, 1_700_000_000, false).await;
+    write_into_pool(&pools, 1, 1_700_000_100, false).await;
+
+    let failure = ErasureServerPools::delete_object(&pools, &Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, Default::default()).await.expect_err("the latest copy refuses to go");
+
+    assert!(!is_err_object_not_found(&failure), "{failure:#}");
+    assert!(!holds(&drives, 0), "the older copy was retired first");
+    assert!(holds(&drives, 1), "the latest copy is still served");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_copy_plan_to_a_bucket_name_no_bucket_has_is_refused_and_so_is_one_that_no_pool_has_room_for() {
+    let (pools, _) = writable_pools(2, 4);
+    let spec = |dst_bucket: &'static str| CopySpec { src_bucket: WRITABLE_BUCKET, src_object: "archive/src.jpg", dst_bucket, dst_object: "archive/dst.jpg", src_info: ObjectInfo { size: 10, ..Default::default() }, src_opts: Default::default(), dst_opts: Default::default() };
+
+    let bad_bucket = ErasureServerPools::prepare_copy_object(&pools, &Ctx::background(), &spec("x")).await.err().expect("a bucket name of one letter");
+    assert!(s3lite_errkit::find::<_, s3lite_types::cmd::BucketNameInvalid>(&bad_bucket).is_some(), "{bad_bucket:#}");
+
+    let (full, _) = configured_writable_pools(2, 4, |_, _, drive| {
+        drive.total_space = 0;
+        drive.free_space = 0;
+    });
+    let no_room = ErasureServerPools::prepare_copy_object(&full, &Ctx::background(), &spec(WRITABLE_BUCKET)).await.err().expect("no pool takes a new name");
+    assert!(s3lite_errkit::find::<_, StorageFull>(&no_room).is_some(), "{no_room:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_copy_of_a_name_whose_pool_can_still_read_it_but_not_delete_it_is_not_made() {
+    let (pools, drives) = writable_pools(1, 4);
+    let written = write_into_pool(&pools, 0, 1_700_000_000, true).await;
+    let marker = ErasureServerPools::delete_object(&pools, &Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
+    for drive in &drives[..2] {
+        drive.go_offline();
+    }
+
+    let marker_hides_it = pools.copy_without_delete_quorum(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, &marker.version_id).await;
+    let version_is_there = pools.copy_without_delete_quorum(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, &written.version_id).await;
+
+    assert!(marker_hides_it, "the pool reads the marker, which is a copy it cannot delete");
+    assert!(version_is_there, "the pool reads the version, which is a copy it cannot delete");
+}

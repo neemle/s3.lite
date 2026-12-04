@@ -400,3 +400,34 @@ async fn a_conditional_delete_of_a_name_the_drives_cannot_read_answers_what_they
     assert!(!is_err_object_not_found(&err) && !is_err_version_not_found(&err), "{err:#}");
     assert!(seen.lock().unwrap().is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_conditional_delete_of_a_name_whose_current_version_cannot_be_read_is_refused_without_judging_the_condition() {
+    let (pools, drives) = writable_pools(1, 4);
+    write(&pools, WRITABLE_OBJECT).await;
+    for drive in drives.iter().take(3) {
+        drive.go_offline();
+    }
+    let seen = Arc::new(Mutex::new(Vec::new()));
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { check_precond_fn: Some(condition(false, seen.clone())), ..Default::default() }).await);
+
+    assert!(s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some(), "{err:#}");
+    assert!(seen.lock().unwrap().is_empty(), "an unverified state is not judged");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_conditional_purge_of_a_version_that_half_of_the_drives_cannot_say_they_lack_is_refused_as_a_write_quorum_loss() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, disk, drive| {
+        if disk >= 2 {
+            drive.version_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskNotFound));
+        }
+    });
+    write_into_pool(&pools, 0, WRITABLE_OBJECT, versioned()).await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { check_precond_fn: Some(condition(false, seen.clone())), ..at_version(V_ABSENT) }).await);
+
+    assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(&err).is_some(), "{err:#}");
+    assert!(seen.lock().unwrap().is_empty(), "there was no version to judge the condition on");
+}

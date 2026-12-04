@@ -6,6 +6,7 @@ use crate::prelude::*;
 use crate::*;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
+use s3lite_types::cmd::BucketNameInvalid;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -182,4 +183,70 @@ async fn a_listing_of_the_uploads_that_names_a_key_answers_the_uploads_of_that_k
 
     let ids: Vec<&str> = listed.uploads.iter().map(|upload| upload.upload_id.as_str()).collect();
     assert_eq!(ids, [first.upload_id.as_str()], "the upload of the prefix, once; the other key is not listed: {ids:?} {}", other.upload_id);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_upload_of_a_replica_that_reconciles_or_of_a_data_movement_is_judged_once_by_the_pool_that_stores_it() {
+    let (pools, _) = writable_pools(2, 4);
+    write_current(&pools).await;
+    let asked = Arc::new(AtomicUsize::new(0));
+
+    start(&pools, ObjectOptions { replica_lock_reconcile: true, ..conditional(false, &asked) }).await.expect("a reconciling write keeps the semantics of the set layer");
+    assert_eq!(asked.load(Ordering::SeqCst), 1, "the pools judged nothing, the pool that stores the upload judged once");
+    start(&pools, ObjectOptions { data_movement: true, src_pool_idx: 1, ..conditional(false, &asked) }).await.expect("a movement keeps the semantics of the set layer");
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "the same for a movement");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_upload_into_a_bucket_name_no_bucket_has_is_refused_and_so_is_the_listing_of_its_uploads() {
+    let (pools, _) = writable_pools(2, 4);
+    let ctx = Ctx::background();
+
+    let started = pools.new_multipart_upload(&ctx, "x", KEY, Default::default()).await.expect_err("a bucket name of one letter");
+    let listed = pools.list_multipart_uploads(&ctx, ListUploadsArgs { bucket: "x", prefix: "", key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: 10 }).await.expect_err("a bucket name of one letter");
+
+    for refusal in [started, listed] {
+        assert!(s3lite_errkit::find::<_, BucketNameInvalid>(&refusal).is_some(), "{refusal:#}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_conditional_upload_whose_name_stays_locked_longer_than_it_waits_gives_up() {
+    let (pools, _) = writable_pools(2, 4);
+    pools.deps.operation_timeout.timeout.store(100_000_000, Ordering::SeqCst);
+    let lock = pools.new_ns_lock(WRITABLE_BUCKET, &[&encode_dir_object(KEY)]);
+    let held = lock.get_lock(&Ctx::background(), &pools.deps.operation_timeout).await.expect("the lock is free");
+    let asked = Arc::new(AtomicUsize::new(0));
+
+    let refusal = start(&pools, conditional(false, &asked)).await.expect_err("the name is held");
+    lock.unlock_exclusive(held);
+
+    assert!(refusal.to_string().contains("timed out"), "{refusal:#}");
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_upload_of_a_node_with_no_room_for_the_key_is_refused_as_a_full_node() {
+    let (pools, _) = configured_writable_pools(2, 4, |_, _, drive| {
+        drive.total_space = 0;
+        drive.free_space = 0;
+    });
+
+    let refusal = start(&pools, Default::default()).await.expect_err("no pool can take a new key");
+
+    assert!(s3lite_errkit::find::<_, StorageFull>(&refusal).is_some(), "{refusal:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_uploads_of_a_bucket_whose_drives_cannot_list_their_directories_are_refused_with_what_they_answered() {
+    let (pools, _) = configured_writable_pools(2, 4, |_, _, drive| drive.failure = Some(StorageError::DiskFull));
+    let ctx = Ctx::background();
+
+    let started = start(&pools, Default::default()).await.expect_err("the uploads of the key cannot be listed");
+    for prefix in ["", KEY] {
+        let listed = pools.list_multipart_uploads(&ctx, ListUploadsArgs { bucket: WRITABLE_BUCKET, prefix, key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: 10 }).await;
+        let refusal = listed.err().unwrap_or_else(|| panic!("prefix {prefix:?}: the drives could not list"));
+        assert!(!is_err_bucket_not_found(&refusal), "prefix {prefix:?}: {refusal:#}");
+    }
+    assert!(!is_err_bucket_not_found(&started), "{started:#}");
 }
