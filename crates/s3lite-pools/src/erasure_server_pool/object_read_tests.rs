@@ -82,6 +82,25 @@ async fn a_name_a_marker_hides_is_read_as_absent_and_its_marker_as_a_refused_ver
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_marker_version_asked_for_as_a_marker_is_an_absent_version_not_an_absent_name() {
+    let (pools, _) = writable_pools(2, 4);
+    let versioned = ObjectOptions { versioned: true, ..Default::default() };
+    write(&pools, versioned.clone()).await;
+    let marker = ErasureServerPools::delete_object(&pools, &Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, versioned).await.expect("a delete of a versioned name leaves a marker");
+    assert!(marker.delete_marker);
+
+    // The pool that holds the marker answers a lookup of its version id with the marker and "not found" (the caller
+    // asked for the marker itself), and the pools together have no such version to hand back.
+    let asked = ObjectOptions { version_id: marker.version_id.clone(), delete_marker: true, ..Default::default() };
+    let (info, pool, error) = pools.get_latest_object_info_with_idx(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, asked).await;
+
+    assert_eq!(pool, -1, "no pool holds an object the lookup could return");
+    assert!(info.version_id.is_empty(), "no object info is returned for the marker: {}", info.version_id);
+    let error = error.expect("the version is absent");
+    assert!(is_err_version_not_found(&error) && !is_err_object_not_found(&error), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_read_is_judged_on_the_latest_version_before_a_byte_is_streamed() {
     let (pools, _) = writable_pools(2, 4);
     write(&pools, Default::default()).await;

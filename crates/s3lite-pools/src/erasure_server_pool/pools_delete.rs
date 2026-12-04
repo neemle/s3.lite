@@ -236,10 +236,10 @@ async fn look_up_failure(&self, err: Error) -> Error {
             Err(err) => err,
         };
         let version_info = object_info_of_err(&err).unwrap_or_default(); // Go: vi is returned together with verr
-        if is_err_method_not_allowed(&err) && version_info.delete_marker {
+        if is_err_method_not_allowed(&err) {
             // verr is nil for a live version, or MethodNotAllowed with a populated
             // delete-marker ObjectInfo when the addressed version is a delete
-            // marker. In the latter case evaluate the precondition against the
+            // marker (the only MethodNotAllowed that a version read of a pool returns). In the latter case evaluate the precondition against the
             // marker, which fails any If-Match (-> 412), rather than surfacing 405.
             return Ok(version_info);
         }
