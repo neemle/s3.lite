@@ -425,3 +425,26 @@ fn a_database_target_with_a_connection_string_and_invalid_settings_reports_the_i
     assert!(current.sub(config::NOTIFY_MY_SQL_SUB_SYS).is_empty());
     assert!(current.sub(config::NOTIFY_POSTGRES_SUB_SYS).is_empty());
 }
+
+// A legacy MySQL target without a connection string is not migrated: the migration names the missing setting
+// instead of writing a target that could never connect. The MySQL helper checks its own settings, so this
+// refusal is the missing-connection error and not the invalid-settings one.
+#[test]
+fn a_migrated_mysql_target_without_a_connection_string_is_refused() {
+    let mut current = config_for(&[config::NOTIFY_MY_SQL_SUB_SYS]);
+
+    let error = set_notify_my_sql(&mut current, NAME, target::MySQLArgs {
+        enable: true,
+        table: "event_journal".into(),
+        ..Default::default()
+    })
+    .unwrap_err();
+
+    let missing = error.downcast_ref::<LegacyDatabaseTargetError>().unwrap();
+    assert_eq!(missing.subsystem, config::NOTIFY_MY_SQL_SUB_SYS);
+    assert_eq!(missing.target, NAME);
+    assert_eq!(missing.connection_key, target::MY_SQLDSN_STRING);
+    assert!(!missing.invalid, "the connection string is missing, not unparsable");
+    assert!(missing.to_string().contains("requires"));
+    assert!(current.sub(config::NOTIFY_MY_SQL_SUB_SYS).is_empty(), "a refused migration writes no target");
+}

@@ -99,3 +99,19 @@ fn redis_dial_reports_a_server_that_refuses_the_configured_address() {
 
     assert!(crate::pkg::net::is_conn_refused_err(&failure), "unexpected dial failure: {failure}");
 }
+
+// A server that accepts the client and its password but refuses to name it: the dial is not usable, and the
+// refusal of the server - not a lost connection - is what the caller learns.
+#[test]
+fn redis_dial_reports_a_server_that_refuses_the_client_name() {
+    let broker = Script::expect([
+        Exchange::responds(&["AUTH", "writer", "fixture"], Value::Okay),
+        Exchange::rejects(&["CLIENT", "SETNAME", "s3.lite"], ::redis::RedisError::from(io::Error::from(io::ErrorKind::PermissionDenied))),
+    ]);
+    let args = RedisArgs { user: "writer".into(), password: "fixture".into(), ..settings() };
+
+    let error = dial_redis_with(&args, |_| Ok(broker.connect())).err().unwrap();
+
+    assert!(error.is::<::redis::RedisError>(), "the answer of the server reaches the caller: {error}");
+    broker.assert_finished();
+}

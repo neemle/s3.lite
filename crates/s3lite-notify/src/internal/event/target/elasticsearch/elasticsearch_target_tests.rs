@@ -1,4 +1,4 @@
-use super::{ElasticsearchArgs, ElasticsearchTarget, event, store};
+﻿use super::{ElasticsearchArgs, ElasticsearchTarget, event, store};
 use super::super::new_elasticsearch_target;
 use crate::pkg::net::parse_httpurl;
 use std::sync::Arc;
@@ -64,4 +64,63 @@ fn elasticsearch_reports_invalid_versions_and_rejects_old_servers() {
     super::check_server_version("8.15.1").unwrap();
     assert!(super::check_server_version("6.8.23").unwrap_err().to_string().contains("not supported"));
     assert!(super::check_server_version("unknown").unwrap_err().to_string().contains("bad ES version"));
+}
+
+// A closed target answers the activity check without asking the server: the client of the target is refused
+// before the ping, so closing a target never leaves a request behind.
+#[test]
+fn a_closed_elasticsearch_target_refuses_the_activity_check() {
+    let target = target();
+    target.close().unwrap();
+
+    let error = target.check_active().unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}
+
+// The same for a delivery: the client slot of a closed target is not read at all.
+#[test]
+fn a_closed_elasticsearch_target_refuses_a_delivery() {
+    let target = target();
+    target.close().unwrap();
+
+    let error = target.send(event::Event { event_name: event::OBJECT_CREATED_PUT, ..Default::default() }).unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}
+
+// The token can be cancelled while the version of the server is being read. The client built for that read is
+// never published: the open check runs again before the slot of the client is written.
+#[test]
+fn an_elasticsearch_target_cancelled_while_reading_the_version_keeps_no_client() {
+    use crate::prelude::Result;
+    use super::super::es_client_v7::HttpResponse;
+    use std::collections::HashMap;
+
+    struct Version;
+
+    impl HttpResponse for Version {
+        fn status(&self) -> reqwest::StatusCode {
+            reqwest::StatusCode::OK
+        }
+
+        fn json(self: Box<Self>) -> Result<HashMap<String, serde_json::Value>> {
+            Ok(serde_json::from_str(r#"{"version":{"number":"7.17.20"}}"#).unwrap())
+        }
+    }
+
+    let mut target = target();
+    let cancel = target.quit_ch.clone();
+    Arc::get_mut(&mut target).unwrap().sender = Arc::new(move |builder: reqwest::RequestBuilder| {
+        let request = builder.build().unwrap();
+        assert_eq!(request.method(), reqwest::Method::GET);
+        assert_eq!(request.url().path(), "/");
+        cancel.cancel();
+        Ok(Box::new(Version) as Box<dyn HttpResponse>)
+    });
+
+    let error = target.check_active().unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(target.client.lock().unwrap().is_none(), "a client built for a cancelled target is not published");
 }

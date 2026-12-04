@@ -135,3 +135,15 @@ fn the_nsq_factory_makes_a_producer_that_dials_only_when_the_first_command_is_se
 
     assert!(error.downcast_ref::<io::Error>().is_some(), "expected the deferred dial to fail with a socket error, got {error}");
 }
+
+// The same broken write through the producer: the handshake reached the peer, the PUB frame did not, and the
+// connection is dropped so the next command dials a fresh one.
+#[test]
+fn an_nsq_producer_that_breaks_while_writing_a_publish_drops_the_connection() {
+    let producer = producer([Ok(Connection { disconnect_on_write: Some(2), ..Default::default() })]);
+
+    let failure = producer.publish("objects", b"object").unwrap_err();
+
+    assert_eq!(failure.downcast_ref::<io::Error>().unwrap().kind(), io::ErrorKind::BrokenPipe);
+    assert!(producer.conn.lock().unwrap().is_none(), "the broken connection is not kept for the next publish");
+}

@@ -208,3 +208,47 @@ fn an_amqp_target_with_unparsable_settings_is_refused_setting_by_setting() {
     let error = amqp091_parse_uri("amqp://amqp.example:not-a-port/").err().unwrap();
     assert!(error.to_string().contains("invalid port number"), "{error}");
 }
+
+use super::get_notify_my_sql;
+
+// A saved target that is switched off never reaches the settings parser of its kind: the parser of every kind
+// skips it, so a disabled target cannot break the notification settings of the other targets of the same kind.
+#[test]
+fn a_disabled_saved_target_is_skipped_by_the_parser_of_every_kind() {
+    let _guard = env::lock_set_env();
+
+    let off = |defaults: &KVS| -> HashMap<String, KVS> {
+        let mut entry = defaults.clone();
+        entry.set(config::ENABLE, config::ENABLE_OFF);
+        HashMap::from([("unit-off".to_string(), entry)])
+    };
+
+    assert!(get_notify_amqp(&off(&DEFAULT_AMQPKVS)).unwrap().is_empty(), "amqp");
+    assert!(get_notify_es(&off(&DEFAULT_ESKVS), None).unwrap().is_empty(), "elasticsearch");
+    assert!(get_notify_mqtt(&off(&DEFAULT_MQTTKVS), None).unwrap().is_empty(), "mqtt");
+    assert!(get_notify_my_sql(&off(&DEFAULT_MY_SQLKVS)).unwrap().is_empty(), "mysql");
+    assert!(get_notify_nats(&off(&DEFAULT_NATSKVS), None).unwrap().is_empty(), "nats");
+    assert!(get_notify_nsq(&off(&DEFAULT_NSQKVS)).unwrap().is_empty(), "nsq");
+    assert!(get_notify_postgres(&off(&DEFAULT_POSTGRES_KVS)).unwrap().is_empty(), "postgres");
+    assert!(get_notify_redis(&off(&DEFAULT_REDIS_KVS)).unwrap().is_empty(), "redis");
+    assert!(get_notify_webhook(&off(&DEFAULT_WEBHOOK_KVS), None).unwrap().is_empty(), "webhook");
+}
+
+// The settings of a MySQL target are read first and the target then checks the result itself: a table it is
+// asked to write is named, and a layout it cannot produce is refused by that check, not by the reader.
+#[test]
+fn a_mysql_target_with_unparsable_settings_is_refused_setting_by_setting() {
+    let _guard = env::lock_set_env();
+
+    let error = get_notify_my_sql(&saved(&DEFAULT_MY_SQLKVS, &[(target::MY_SQL_TABLE, "events"), (target::MY_SQL_QUEUE_LIMIT, "many")])).err().unwrap();
+    assert_eq!(error.to_string(), "invalid digit found in string");
+
+    let error = get_notify_my_sql(&saved(&DEFAULT_MY_SQLKVS, &[(target::MY_SQLDSN_STRING, "archive@tcp(mysql.example:3306)/events")])).err().unwrap();
+    assert_eq!(error.to_string(), "table unspecified");
+
+    let error = get_notify_my_sql(&saved(&DEFAULT_MY_SQLKVS, &[(target::MY_SQLDSN_STRING, "archive@tcp(mysql.example:3306)/events"), (target::MY_SQL_TABLE, "events"), (target::MY_SQL_FORMAT, "parquet")])).err().unwrap();
+    assert_eq!(error.to_string(), "unrecognized format");
+
+    let error = get_notify_my_sql(&saved(&DEFAULT_MY_SQLKVS, &[(target::MY_SQLDSN_STRING, "archive@tcp(mysql.example:3306)/events"), (target::MY_SQL_TABLE, "events"), (target::MY_SQL_QUEUE_DIR, "queue/objects")])).err().unwrap();
+    assert_eq!(error.to_string(), "queueDir path should be absolute");
+}

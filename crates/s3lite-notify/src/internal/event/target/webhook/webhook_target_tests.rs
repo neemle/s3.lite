@@ -98,3 +98,15 @@ fn webhook_construction_rejects_an_unsupported_scheme_even_with_an_explicit_port
     ).err().expect("a webhook endpoint must use HTTP or HTTPS");
     assert_eq!(error.to_string(), "unsupported scheme");
 }
+
+// A closed target does not probe its endpoint: the open check comes first, so closing a webhook never leaves a
+// connection attempt behind.
+#[test]
+fn a_closed_webhook_target_refuses_the_activity_check() {
+    let target = target("fixture-token");
+    target.close().unwrap();
+
+    let error = target.check_active().unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+}

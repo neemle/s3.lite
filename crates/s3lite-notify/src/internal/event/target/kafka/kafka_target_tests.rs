@@ -133,6 +133,10 @@ struct ReplayQueue {
     entry: Mutex<Option<(store::Key, Vec<event::Event>)>>,
     deletes: AtomicUsize,
     reject_writes: AtomicBool,
+    // The queue lives on disk: reading an entry or removing it can fail on its own, and neither failure
+    // is the entry being gone.
+    reject_reads: AtomicBool,
+    reject_deletes: AtomicBool,
 }
 
 impl Store<event::Event> for ReplayQueue {
@@ -159,6 +163,9 @@ impl Store<event::Event> for ReplayQueue {
     }
 
     fn get_multiple(&self, key: &store::Key) -> Result<Vec<event::Event>> {
+        if self.reject_reads.load(Ordering::SeqCst) {
+            return Err(anyhow::anyhow!("the entry of the queue cannot be read"));
+        }
         let entry = self.entry.lock().unwrap();
         let Some((stored_key, entries)) = entry.as_ref() else {
             return Err(io::Error::from(io::ErrorKind::NotFound).into());
@@ -180,6 +187,9 @@ impl Store<event::Event> for ReplayQueue {
     }
 
     fn delete_key(&self, key: &store::Key) -> Result<()> {
+        if self.reject_deletes.load(Ordering::SeqCst) {
+            return Err(anyhow::anyhow!("the entry of the queue cannot be removed"));
+        }
         let (stored_key, _) = self.entry.lock().unwrap().take().expect("entry to acknowledge");
         assert_eq!(key, &stored_key);
         self.deletes.fetch_add(1, Ordering::SeqCst);
@@ -294,4 +304,47 @@ fn kafka_replay_keeps_the_entire_batch_until_delivery_succeeds() {
     assert_eq!(delivered, ["archive/daily-1.json", "archive/daily-2.json"]);
     assert_eq!(queue.length(), 0);
     assert_eq!(queue.deletes.load(Ordering::SeqCst), 1);
+}
+
+// A queue entry that cannot be read is not an entry that is gone: the replay reports the failure of the store
+// and publishes nothing, so the entry stays for the next attempt.
+#[test]
+fn kafka_replay_reports_a_stored_event_the_queue_cannot_read() {
+    let queue = ReplayQueue { reject_reads: AtomicBool::new(true), ..Default::default() };
+    let key = queue.put(created_object("daily.json")).unwrap();
+
+    let error = replay_queue(&queue, &key, |_| panic!("an unreadable entry was delivered"), |_| panic!("an unreadable entry was delivered as a batch")).unwrap_err();
+
+    assert_eq!(error.to_string(), "the entry of the queue cannot be read");
+    assert_eq!(queue.length(), 1, "the entry stays for the next replay");
+    assert_eq!(queue.deletes.load(Ordering::SeqCst), 0);
+}
+
+// The same for a batch: the batch route reads the entry with the batch reader, and its failure is reported
+// before any event of the batch is published.
+#[test]
+fn kafka_replay_reports_a_stored_batch_the_queue_cannot_read() {
+    let queue = ReplayQueue { reject_reads: AtomicBool::new(true), ..Default::default() };
+    let key = queue.put_multiple(vec![created_object("daily-1.json"), created_object("daily-2.json")]).unwrap();
+
+    let error = replay_queue(&queue, &key, |_| panic!("a single event was delivered"), |_| panic!("an unreadable batch was delivered")).unwrap_err();
+
+    assert_eq!(error.to_string(), "the entry of the queue cannot be read");
+    assert_eq!(queue.length(), 1);
+}
+
+// A delivered event whose queue entry cannot be removed ends the replay with the failure of the store: the
+// target must not claim the event is settled while it is still queued for another replay.
+#[test]
+fn kafka_replay_reports_a_delivered_event_the_queue_cannot_remove() {
+    let queue = ReplayQueue { reject_deletes: AtomicBool::new(true), ..Default::default() };
+    let key = queue.put(created_object("daily.json")).unwrap();
+
+    let error = replay_queue(&queue, &key, |record| {
+        assert_eq!(record.s3.object.key, "daily.json");
+        Ok(())
+    }, |_| panic!("a single event followed the batch route")).unwrap_err();
+
+    assert_eq!(error.to_string(), "the entry of the queue cannot be removed");
+    assert_eq!(queue.length(), 1, "the acknowledged event is still in the queue");
 }
