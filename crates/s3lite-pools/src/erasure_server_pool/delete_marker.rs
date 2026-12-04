@@ -7,6 +7,11 @@ use crate::erasure_server_pool::pool_errs::PoolErrs;
 
 // Initialize new pool of erasure sets (the administration is installed and the pools are started by `new_erasure_server_pools` of the pool administration crate).
 pub async fn assemble_server_pools(ctx: &Ctx, endpoint_server_pools: EndpointServerPools, deps: Arc<ObjectLayerDeps>) -> Result<Arc<ErasureServerPools>> {
+    assemble_with_default_parity(ctx, endpoint_server_pools, deps, ec_drives_no_config).await
+}
+
+// The same, with the parity of a pool that no storage class names taken from `default_parity` (the storage class configuration).
+pub(super) async fn assemble_with_default_parity(ctx: &Ctx, endpoint_server_pools: EndpointServerPools, deps: Arc<ObjectLayerDeps>, default_parity: fn(usize) -> Result<usize>) -> Result<Arc<ErasureServerPools>> {
     let s3_peer = Arc::new(new_s3_peer_sys(&endpoint_server_pools, &deps));
     let mut builder = PoolsBuilder {
         ctx,
@@ -14,6 +19,7 @@ pub async fn assemble_server_pools(ctx: &Ctx, endpoint_server_pools: EndpointSer
         deps: &deps,
         deployment_id: String::new(),
         common_parity_drives: 0,
+        default_parity,
         deployment_id_bytes: [0u8; 16],
         server_pools: Vec::with_capacity(endpoint_server_pools.len()),
         local_drives: Vec::new(),

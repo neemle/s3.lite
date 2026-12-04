@@ -129,7 +129,7 @@ pub(crate) async fn sets_without_live_drives(
     let pool = PoolEndpoints { endpoints, set_count, drives_per_set, ..Default::default() };
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
     let ctx = s3lite_ctx::Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps).await;
     for disks in sets.erasure_disks.write().iter_mut() {
         disks.fill(None);
     }
@@ -543,7 +543,7 @@ async fn a_set_exposes_all_endpoints_but_retains_only_live_formatted_drives() {
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
 
     let ctx = Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps.clone()).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps.clone()).await;
     let set = &sets.sets[0];
     let live: Vec<_> = (set.get_disks)().iter().map(Option::is_some).collect();
     assert_eq!(live, [true, false, true, false]);
@@ -578,7 +578,7 @@ async fn distributed_sets_use_registered_local_drives_and_keep_remote_drives() {
     let pool = PoolEndpoints { endpoints, set_count: 1, drives_per_set: 4, ..Default::default() };
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
     let ctx = Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps.clone()).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps.clone()).await;
     let drives = sets.get_disks(0)();
     assert!(Arc::ptr_eq(drives[0].as_ref().unwrap(), &registered));
     assert_eq!(factory.drives[0].closes.load(Ordering::SeqCst), 1);
@@ -634,7 +634,7 @@ async fn format_heal_checks_the_layout_and_only_installs_a_replacement_on_apply(
     let pool = PoolEndpoints { endpoints, set_count: 1, drives_per_set: 4, ..Default::default() };
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
     let ctx = Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps.clone()).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps.clone()).await;
 
     let (healthy, error) = sets.heal_format(&ctx, false).await;
     assert!(s3lite_errkit::has(&error.unwrap(), &ErasureError::NoHealRequired));
@@ -676,7 +676,7 @@ async fn a_replacement_whose_tracker_cannot_be_saved_is_closed_and_left_out_of_t
     let pool = PoolEndpoints { endpoints, set_count: 1, drives_per_set: 4, ..Default::default() };
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
     let ctx = Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps.clone()).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps.clone()).await;
 
     factory.reject_tracker_save.store(true, Ordering::SeqCst);
     let (report, error) = sets.heal_format(&ctx, false).await;
@@ -703,7 +703,7 @@ async fn a_reconnected_drive_is_installed_at_its_format_position() {
     let pool = PoolEndpoints { endpoints, set_count: 1, drives_per_set: 4, ..Default::default() };
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
     let ctx = Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps.clone()).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps.clone()).await;
     factory.opens.lock().unwrap().clear();
 
     sets.connect_disks(false).await;
@@ -740,7 +740,7 @@ async fn reconnect_rejects_duplicate_drive_ids_and_queues_unfinished_local_repai
     *factory.drives[3].disk_id_read_error.lock().unwrap() = Some(StorageError::DiskNotFound);
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
     let ctx = Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps.clone()).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps.clone()).await;
     assert_eq!(sets.get_disk_map().len(), 1);
 
     let duplicate = factory.drives[0].files.lock().unwrap().clone();
@@ -792,7 +792,7 @@ async fn format_heal_declines_a_layout_different_from_the_running_pool() {
     let pool = PoolEndpoints { endpoints, set_count: 1, drives_per_set: 4, ..Default::default() };
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
     let ctx = Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps.clone()).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps.clone()).await;
 
     let (foreign, foreign_deps, foreign_endpoints) = boot_fixture();
     let (_, mut foreign_format) = wait_for_format_erasure(&foreign_deps, &format_pool(&foreign_endpoints, true)).await.unwrap();
@@ -832,7 +832,7 @@ async fn endpoint_monitor_reconnects_a_lost_drive_on_its_next_check() {
     let pool = PoolEndpoints { endpoints, set_count: 1, drives_per_set: 4, ..Default::default() };
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
     let ctx = Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps).await;
     let monitor = tokio::spawn(sets.clone().monitor_and_connect_endpoints(ctx.clone(), Duration::from_secs(2)));
     tokio::time::sleep(Duration::from_millis(1100)).await;
     assert!(sets.last_connect_disks_op_time.lock().is_some());
@@ -867,7 +867,7 @@ async fn at_startup_an_initialized_set_can_lock_a_key_and_a_monitored_node_start
     let pool = PoolEndpoints { endpoints, set_count: 1, drives_per_set: 4, ..Default::default() };
     let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
     let ctx = Ctx::background();
-    let sets = new_erasure_sets(&ctx, init, deps.clone()).await.unwrap();
+    let sets = new_erasure_sets(&ctx, init, deps.clone()).await;
     let lock = sets.new_ns_lock("photos", "archive/scan.png");
     let hold = lock.get_lock(&ctx, &deps.operation_timeout).await.unwrap();
     lock.unlock_exclusive(hold);
