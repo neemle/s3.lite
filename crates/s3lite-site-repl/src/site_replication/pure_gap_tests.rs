@@ -235,9 +235,10 @@ fn two_groups_and_two_policy_mappings_are_equal_when_their_fields_are() {
 #[test]
 fn the_latest_entity_is_the_one_with_the_latest_stamp_that_is_not_zero() {
     let stats = HashMap::from([("a".to_string(), 5_i64), ("b".to_string(), 9), ("c".to_string(), 0), ("d".to_string(), 3), ("e".to_string(), 9)]);
-    let latest = latest_entity(&stats, |stamp| at(*stamp));
+    let stamp = |stamp: &i64| at(*stamp);
+    let latest = latest_entity(&stats, stamp);
     assert_eq!((latest.deployment_id.as_str(), latest.stat), ("b", 9), "of sites that updated at the same time the first id is the latest");
-    assert_eq!(latest_entity(&HashMap::<String, i64>::new(), |stamp| at(*stamp)).deployment_id, "");
+    assert_eq!(latest_entity(&HashMap::<String, i64>::new(), stamp).deployment_id, "");
     assert_eq!(most_recent_time(at(5), at(5)), at(5));
 }
 

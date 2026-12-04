@@ -101,7 +101,7 @@ async fn a_metadata_change_the_drives_cannot_take_is_refused() {
     // a bucket whose metadata was never written: the creation time has to be asked of the layer
     world.objects.add_bucket("fresh", at(100));
     world.objects.fail("get_bucket_info");
-    let mut fresh = item("<Tagging/>");
+    let mut fresh = item("<Tagging><TagSet><Tag><Key>team</Key><Value>blue</Value></Tag></TagSet></Tagging>");
     fresh.bucket = "fresh".into();
     assert!(site.peer_bucket_metadata_update_handler(fresh).await.is_err(), "the creation of the bucket cannot be established");
     world.objects.heal("get_bucket_info");

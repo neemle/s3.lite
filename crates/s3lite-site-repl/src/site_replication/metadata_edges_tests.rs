@@ -74,7 +74,7 @@ fn the_latest_state_comes_from_the_sites_of_the_setup_that_hold_one() {
     let info = info_of(&["a", "b", "c"], vec![]);
     assert!(!latest_bucket_config("other-bucket", BUCKET_TAGGING_CONFIG, &info).1, "no site reports the bucket");
 
-    let info = info_of(&["a", "b", "c"], vec![("a", tagged(1, encoded(BLUE), 5)), ("b", tagged(1, encoded(RED), 9)), ("c", tagged(1, encoded(BLUE), 5)), ("", tagged(1, encoded(BLUE), 99)), ("stranger", tagged(1, encoded(BLUE), 99))]);
+    let info = info_of(&["a", "b", "c", ""], vec![("a", tagged(1, encoded(BLUE), 5)), ("b", tagged(1, encoded(RED), 9)), ("c", tagged(1, encoded(BLUE), 5)), ("", tagged(1, encoded(BLUE), 99)), ("stranger", tagged(1, encoded(BLUE), 99))]);
     let (latest, found) = latest_bucket_config(BUCKET, BUCKET_TAGGING_CONFIG, &info);
     assert!(found);
     assert_eq!((latest.data.as_slice(), latest.at), (RED.as_bytes(), at(9)), "the site with no name and the site that is not in the setup are not asked");
@@ -116,7 +116,7 @@ async fn the_state_of_a_bucket_the_site_just_made_is_sent_only_when_there_is_som
 async fn the_peers_are_pushed_the_latest_state_only_when_it_is_newer_than_theirs_and_can_be_ordered() {
     let (world, peer) = world_with_peer().await;
     let heal = |reports: Vec<(&str, SrBucketStatsSummary)>| {
-        let info = info_of(&[LOCAL_ID, "west"], reports);
+        let info = info_of(&[LOCAL_ID, "west", ""], reports);
         let site = world.site.clone();
         async move { site.heal_bucket_config(&s3lite_ctx::Ctx::background(), BUCKET, BUCKET_TAGGING_CONFIG, &info).await.unwrap() }
     };
@@ -145,6 +145,15 @@ async fn the_peers_are_pushed_the_latest_state_only_when_it_is_newer_than_theirs
     heal(vec![(LOCAL_ID, local()), ("stranger", tagged(1, encoded(RED), 20)), ("", tagged(1, encoded(RED), 20))]).await;
     heal(vec![("west", tagged(1, None, 0))]).await;
     assert_eq!(tag_pushes(&peer), 3, "{:?}", peer.calls());
+    // a peer with object lock configured is healed as any other: the lock only matters to the files that depend on it
+    let mut locked = tagged(1, encoded(RED), 20);
+    locked.meta.sr_bucket_info.object_lock_config = encoded("<ObjectLockConfiguration/>");
+    heal(vec![(LOCAL_ID, local()), ("west", locked)]).await;
+    assert_eq!(tag_pushes(&peer), 4);
+    // the latest state is the deletion of the tags, and the peer's bucket was made at the very moment of it: the deletion is not
+    // a change for a bucket that is born then
+    heal(vec![(LOCAL_ID, tagged(1, None, 50)), ("west", tagged(50, None, 0)), ("", tagged(50, None, 0))]).await;
+    assert_eq!(tag_pushes(&peer), 4);
 }
 
 #[tokio::test]

@@ -72,7 +72,7 @@ async fn object_lock_is_stamped_with_the_creation_of_a_bucket_whose_lock_never_h
     metadata.created = at(0);
     metadata.object_lock_config_updated_at = Timestamp::default();
     world.store_bucket_file(&metadata);
-    let make = pb::BucketOpRequest { lock_enabled: true, created_at: Some(pb::Time { seconds: at(5).unix(), nanos: 0 }), ..operation("photos", admin_types::MAKE_WITH_VERSIONING_BKT_OP) };
+    let make = pb::BucketOpRequest { lock_enabled: true, ..operation("photos", admin_types::MAKE_WITH_VERSIONING_BKT_OP) };
     world.site.peer_bucket_op(&world.layer, &make).await.unwrap();
     let stored = world.meta.metadata.lock().unwrap().get("photos").cloned().unwrap();
     assert!(!stored.object_lock_config_xml.is_empty());
@@ -160,4 +160,22 @@ async fn a_policy_a_peer_sends_is_ignored_when_it_is_older_and_one_the_drives_re
     world.site.peer_add_policy_handler("nothing", None, later).await.unwrap();
     world.objects.fail("put");
     assert!(world.site.peer_add_policy_handler("writers", Some(reader_policy()), later).await.is_err());
+    world.objects.heal("put");
+
+    // a change that carries no time cannot be told stale: it is applied
+    world.site.peer_add_policy_handler("auditors", Some(reader_policy()), Timestamp::default()).await.unwrap();
+    assert!(world.site.deps().iam.store().get_policy_doc("auditors").is_ok());
+}
+
+#[tokio::test]
+async fn an_item_for_a_peer_that_cannot_be_reached_is_an_error_and_nothing_is_sent_to_it() {
+    use crate::RemoteTargetHealth as _;
+    let (world, peer) = world_with_peer().await;
+    let endpoint = url::Url::parse(&world.site.cluster_info().sites.into_iter().find(|site| site.deployment_id == "west").unwrap().endpoint).unwrap();
+    world.targets.mark_offline(&endpoint);
+    let item = admin_types::SRIAMItem { type_: admin_types::SRIAM_ITEM_POLICY.into(), name: "readers".into(), policy: serde_json::to_vec(&reader_policy()).unwrap(), updated_at: Timestamp::now(), ..Default::default() };
+    world.iam.set_policy(&Ctx::background(), "readers", reader_policy()).await.unwrap();
+    let error = world.site.iam_change_hook(item).await.unwrap_err();
+    assert!(error.to_string().contains("offline"), "{error}");
+    assert!(peer.iam_items().is_empty());
 }

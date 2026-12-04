@@ -83,6 +83,8 @@ mod metadata_edges_tests;
 #[cfg(test)]
 mod status_edges_tests;
 #[cfg(test)]
+mod tail_edges_tests;
+#[cfg(test)]
 mod resync_tests;
 
 mod err_sr;

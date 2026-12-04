@@ -33,7 +33,7 @@ pub(crate) enum Call {
 pub(crate) struct PeerState {
     pub(crate) deployment_id: String,
     pub(crate) calls: Mutex<Vec<Call>>,
-    /// The calls (`join`, `edit`, `edit_state`, `remove`, `bucket`, `bucket_meta`, `meta_info`, `revisions`, `revisions_batch` (only the calls that carry items), `info`, `idp`,
+    /// The calls (`join`, `edit`, `edit_state`, `remove`, `bucket`, `bucket_configure` (only the setup of replication), `bucket_meta`, `meta_info`, `revisions`, `revisions_batch` (only the calls that carry items), `info`, `idp`,
     /// `net_perf`, and `s3` for the S3 listing) that fail.
     refusing: Mutex<HashSet<&'static str>>,
     /// The IDP settings the peer reports.
@@ -148,8 +148,13 @@ impl SiteBackend for Backend {
     }
 
     async fn bucket_op(&self, request: pb::BucketOpRequest) -> Result<(), Status> {
+        let configures = request.operation == crate::admin_types::CONFIGURE_REPL_BKT_OP.to_string();
         self.0.calls.lock().push(Call::Bucket(request));
-        self.0.gate("bucket")
+        self.0.gate("bucket")?;
+        if configures {
+            self.0.gate("bucket_configure")?;
+        }
+        Ok(())
     }
 
     async fn replicate_bucket_meta(&self, doc: pb::Document) -> Result<(), Status> {

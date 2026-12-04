@@ -166,6 +166,7 @@ async fn a_cancel_leaves_the_buckets_that_already_ended_as_they_are() {
     let metrics = &repl_of(&world).site_resync_metrics;
     let mut running = metrics.status("west").unwrap();
     running.bucket_statuses.insert("logs".into(), crate::RESYNC_COMPLETED);
+    running.bucket_statuses.insert("photos".into(), RESYNC_STARTED);
     metrics.update_state(&running).unwrap();
     cancel(&world).await.unwrap();
     let statuses = metrics.status("west").unwrap().bucket_statuses;

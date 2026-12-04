@@ -63,10 +63,6 @@ pub fn failure_of_local_heal(&self, annotation: &str, error: anyhow::Error) -> a
         let (options, options_map) = self.make_bucket_options()?;
         for deployment_id in self.presence.missing_bucket.iter() {
             let peer_name = self.peer_name(deployment_id);
-            if *deployment_id == self.site.deployment_id() {
-                self.create_locally(&options).await?;
-                continue;
-            }
             let site_client = self.site_client(deployment_id)?;
             site_client.bucket_ops(self.bucket, admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(&options_map)).await.map_err(|error| self.annotated_peer_failure(&peer_name, MAKE_BUCKET_WITH_VERSION, error))?;
             site_client.bucket_ops(self.bucket, admin_types::CONFIGURE_REPL_BKT_OP, None).await.map_err(|error| self.annotated_peer_failure(&peer_name, CONFIGURE_REPLICATION, error))?;
@@ -76,11 +72,6 @@ pub fn failure_of_local_heal(&self, annotation: &str, error: anyhow::Error) -> a
             .peer_bucket_configure_repl_handler(self.site.deps().repl, self.bucket)
             .await
             .map_err(|error| self.state.annotate_err(CONFIGURE_REPLICATION, Err(error)).unwrap_err())
-    }
-
-async fn create_locally(&self, options: &MakeBucketOptions) -> Result<()> {
-        let created = self.site.peer_bucket_make_with_versioning_handler(self.bucket, options.clone()).await;
-        created.map_err(|error| self.failure_of_local_heal(MAKE_BUCKET_WITH_VERSION, error))
     }
 
 pub async fn delete_locally(&self) -> Result<()> {

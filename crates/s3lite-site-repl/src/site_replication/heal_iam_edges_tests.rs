@@ -138,8 +138,15 @@ async fn a_group_that_the_statuses_do_not_know_is_not_healed_and_a_site_in_no_se
     assert!(west.iam_items().is_empty());
 
     let world = World::new().await;
-    let stats = HashMap::from([(LOCAL_ID.to_string(), 5_i64)]);
-    assert!(world.site.latest_held_by_this_site(&stats, |stamp| Timestamp::from_secs_nanos(*stamp, 0)).is_none(), "a site that is in no setup heals nothing");
+    let stats = HashMap::from([(LOCAL_ID.to_string(), 5_i64), ("west".to_string(), 3)]);
+    let stamp = |stamp: &i64| Timestamp::from_secs_nanos(*stamp, 0);
+    assert!(world.site.latest_held_by_this_site(&stats, stamp).is_none(), "a site that is in no setup heals nothing");
+
+    let (world, _peer) = world_with_peer().await;
+    let held = world.site.latest_held_by_this_site(&stats, stamp).expect("this site holds the latest state");
+    assert_eq!((held.deployment_id.as_str(), held.stat), (LOCAL_ID, 5));
+    let newer_there = HashMap::from([(LOCAL_ID.to_string(), 5_i64), ("west".to_string(), 8)]);
+    assert!(world.site.latest_held_by_this_site(&newer_there, stamp).is_none(), "another site holds the latest state");
 }
 
 #[tokio::test]

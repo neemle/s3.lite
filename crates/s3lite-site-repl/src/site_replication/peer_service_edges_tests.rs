@@ -79,6 +79,10 @@ async fn changes_without_a_time_are_applied_even_where_the_site_holds_newer_stat
     let create = admin_types::SRSvcAccCreate { parent: "bob".into(), status: "on".into(), ..Default::default() };
     site.peer_svc_acc_change_handler(Some(admin_types::SRSvcAccChange { create: Some(create), ..Default::default() }), later()).await.unwrap();
     assert_eq!(world.iam.list_service_accounts(&ctx, "bob").await.unwrap().len(), 1);
+    // one with a key of its own and no time is made as it is
+    let keyed = admin_types::SRSvcAccCreate { parent: "bob".into(), access_key: "bob-keyed-svc".into(), secret_key: "bob-keyed-secret-key".into(), status: "on".into(), ..Default::default() };
+    site.peer_svc_acc_change_handler(Some(admin_types::SRSvcAccChange { create: Some(keyed), ..Default::default() }), Timestamp::default()).await.unwrap();
+    assert!(world.iam.get_service_account(&ctx, "bob-keyed-svc").await.is_ok());
 }
 
 #[tokio::test]
@@ -122,6 +126,11 @@ async fn a_policy_mapping_of_a_directory_entity_is_stored_under_its_distinguishe
     let admins = format!("cn=admins,{GROUPS}");
     site.peer_policy_mapping_handler(Some(mapping(&admins, true, "readers")), later()).await.unwrap();
     assert_eq!(mapped(&world, &admins, true), "readers");
+
+    // a regular user is not asked of the directory: the name stays as it came
+    let regular = admin_types::SRPolicyMapping { user_type: crate::REG_USER as i32, ..mapping("carol", false, "readers") };
+    site.peer_policy_mapping_handler(Some(regular), later()).await.unwrap();
+    assert_eq!(world.site.deps().iam.store().rlock().cached_mapped_policy("carol", crate::REG_USER, false).0.policies, "readers");
 
     let missing_user = site.peer_policy_mapping_handler(Some(mapping("nobody", false, "readers")), later()).await.unwrap_err();
     assert!(missing_user.to_string().to_lowercase().contains("no such user") || missing_user.to_string().to_lowercase().contains("does not exist"), "{missing_user}");

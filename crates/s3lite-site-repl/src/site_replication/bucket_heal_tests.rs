@@ -101,7 +101,6 @@ async fn the_failures_of_the_steps_name_the_site_that_failed() {
     let healing = heal(&site, &info, SrBucketMetaInfo::default(), local);
     assert!(healing.failure_of_local_heal(CONFIGURE_REPLICATION, anyhow!("disk full")).to_string().contains("error healing bucket for site replication disk full"));
     // no object layer is installed: the local steps fail and say so
-    assert!(healing.create_missing().await.unwrap_err().to_string().contains("error healing bucket"));
     assert!(healing.delete_locally().await.is_err());
     let marked = BucketHeal { presence: BucketPresence { with_bucket: vec![site.deployment_id()], ..Default::default() }, ..healing };
     assert!(marked.mark_deleted().await.is_err());
