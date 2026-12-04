@@ -3062,3 +3062,78 @@ async fn the_disk_info_of_a_drive_that_lost_its_directory_answers_the_missing_di
     let error = err_of(storage.disk_info(&ctx, Default::default()).await);
     assert!(is(&error, StorageError::DiskNotFound), "the drive reports the disk it no longer has: {error:#}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// The rename of a whole directory and the legacy data directory a rename of the old layout makes.
+// ---------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_rename_of_a_directory_onto_a_directory_that_holds_entries_is_refused() {
+    let (drive, dir) = open_drive("rename-file-not-empty", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    // Neither name ends with a slash, so the drive does not prepare the destination as an empty directory and the
+    // rename itself is what the file system answers: a directory that holds entries cannot be replaced.
+    std::fs::create_dir_all(dir.child("photos/tree")).unwrap();
+    std::fs::write(dir.child("photos/tree/part.1"), b"moved").unwrap();
+    std::fs::create_dir_all(dir.child("photos/held")).unwrap();
+    std::fs::write(dir.child("photos/held/part.2"), b"already here").unwrap();
+
+    let movement = rename_within("photos", "tree", "held");
+    let error = err_of(drive.rename_file(&ctx, &movement).await);
+    assert!(is(&error, StorageError::FileAccessDenied), "a directory with content is not a free destination: {error:#}");
+    assert!(std::path::Path::new(&dir.child("photos/tree/part.1")).is_file(), "the source keeps what it holds");
+    assert!(std::path::Path::new(&dir.child("photos/held/part.2")).is_file(), "the destination keeps what it holds");
+}
+
+#[tokio::test]
+async fn a_legacy_metadata_that_is_a_link_to_nothing_is_moved_into_place_and_still_names_no_destination() {
+    let (drive, dir) = open_drive("dst-meta-legacy-dangling", LEGACY_FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    // An object of the old layout whose xl.json is a symbolic link whose target is not there: the drive moves the
+    // old name into place without looking at it, and the name it just made still answers that nothing is there.
+    std::fs::create_dir_all(dir.child("photos/obj")).unwrap();
+    std::os::unix::fs::symlink("gone", dir.child("photos/obj/xl.json")).unwrap();
+
+    let movement = rename_within("photos", ".tmp/nine", "obj");
+    let state = drive.plan_rename(&movement, &inline_upload("photos", ".tmp/nine", VERSION_A, b"hello")).unwrap();
+    let buffer = drive.read_dst_meta(&state, true).unwrap();
+    assert!(buffer.is_empty(), "the destination holds no metadata the rename could extend");
+    assert_eq!(std::fs::read_link(dir.child("photos/obj/xl.meta")).unwrap(), std::path::Path::new("gone"), "the old name was moved into place all the same");
+}
+
+#[tokio::test]
+async fn a_legacy_rename_that_cannot_make_the_legacy_data_directory_of_the_destination_rolls_the_move_back() {
+    let (drive, dir) = open_drive("legacy-mkdir-fail", LEGACY_FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    // The state a cleanup of the same key racing this rename leaves: the object directory the drive has just listed
+    // is a regular file by the time the legacy data directory below it is made, and the parts it found are still
+    // named in the plan.
+    std::fs::write(dir.child("photos/obj"), b"not a directory any more").unwrap();
+    let movement = rename_within("photos", "obj", "obj");
+    let state = rename_state::RenameState {
+        mv: &movement,
+        src_volume_dir: dir.child("photos"),
+        dst_volume_dir: dir.child("photos"),
+        src_file_path: dir.child("photos/obj/xl.meta"),
+        dst_file_path: dir.child("photos/obj/xl.meta"),
+        src_data_path: String::new(),
+        dst_data_path: String::new(),
+        dst_object_dir: dir.child("photos/obj"),
+        dst_buf: Vec::new(),
+        skip_parent: String::new(),
+        legacy_data_path: dir.child("photos/obj/legacy"),
+        legacy_entries: vec!["part.1".to_string()],
+        legacy_preserved: true,
+        healing: false,
+        data_not_inline: false,
+        old_data_dir: String::new(),
+    };
+
+    let error = err_of(drive.move_legacy_entries(&state).await);
+    assert!(is(&error, StorageError::FileAccessDenied), "no legacy data directory can be made below a file: {error:#}");
+    assert!(std::path::Path::new(&dir.child("photos/obj")).is_file(), "the roll-back takes away only what the transaction made");
+}
