@@ -58,6 +58,8 @@ mod heal_config_tests;
 mod heal_buckets_tests;
 #[cfg(test)]
 mod heal_refresh_tests;
+#[cfg(test)]
+mod resync_tests;
 
 mod err_sr;
 mod cors_replication;

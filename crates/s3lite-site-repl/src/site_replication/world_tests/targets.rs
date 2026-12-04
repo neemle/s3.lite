@@ -62,8 +62,8 @@ impl RemoteTargetCatalog for FakeTargets {
         }
     }
 
-    fn get_remote_bucket_target_by_arn(&self, _ctx: &Ctx, _bucket: &str, _arn: &str) -> admin_types::BucketTarget {
-        panic!("unexpected bucket targets call: get_remote_bucket_target_by_arn")
+    fn get_remote_bucket_target_by_arn(&self, _ctx: &Ctx, bucket: &str, arn: &str) -> admin_types::BucketTarget {
+        self.targets.lock().unwrap().get(bucket).and_then(|targets| targets.iter().find(|target| target.arn == arn).cloned()).unwrap_or_default()
     }
 
     fn get_remote_target_client(&self, _bucket: &str, _arn: &str) -> Option<Arc<TargetClient>> {
@@ -137,8 +137,9 @@ impl RemoteTargetHealth for FakeTargets {
 }
 
 impl SitePeerTargetArns for FakeTargets {
-    fn get_remote_arn_for_peer(&self, _bucket: &str, _peer: &admin_types::PeerInfo) -> String {
-        panic!("unexpected bucket targets call: get_remote_arn_for_peer")
+    fn get_remote_arn_for_peer(&self, bucket: &str, peer: &admin_types::PeerInfo) -> String {
+        let targets = self.targets.lock().unwrap();
+        targets.get(bucket).and_then(|targets| targets.iter().find(|target| target.deployment_id == peer.deployment_id)).map(|target| target.arn.clone()).unwrap_or_default()
     }
 }
 

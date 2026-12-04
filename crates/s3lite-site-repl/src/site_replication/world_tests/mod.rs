@@ -14,6 +14,7 @@ use std::time::Duration;
 pub(crate) mod bucket_meta;
 pub(crate) mod peer;
 pub(crate) mod pools;
+pub(crate) mod replication_pool;
 pub(crate) mod targets;
 
 pub(crate) use bucket_meta::{FakeBucketMeta, ReplicationAnswer, Write};
@@ -131,5 +132,17 @@ impl World {
         let pools = Arc::new(pools::RecordingPools::default());
         self.app.infra.pools.svc_set(Some(pools.clone()));
         pools
+    }
+}
+
+impl World {
+    /// The replication pool of this process (recording the resyncs it is asked for) and the metrics of the site resync.
+    pub(crate) fn install_resync(&self) -> Arc<replication_pool::RecordingReplicationPool> {
+        let pool = Arc::new(replication_pool::RecordingReplicationPool::default());
+        self.app.repl.replication_pool.set(Some(pool.clone()));
+        let app: &'static AppState = self.app;
+        let metrics = s3lite_service_core::cmd::new_site_resync_metrics(&app.repl, &app.infra, &Ctx::background());
+        self.app.repl.site_resync_metrics.svc_set(Some(metrics));
+        pool
     }
 }
