@@ -17,7 +17,10 @@ pub(super) struct LatestPeerState {
 impl LatestPeerState {
 pub(super) fn pick(peer_states: &HashMap<String, admin_types::SRStateInfo>) -> Self {
         let mut latest = Self::default();
-        for (deployment_id, peer_state) in peer_states.iter() {
+        // In the order of the ids, so that the state that is taken does not depend on the order of the map.
+        let mut states: Vec<(&String, &admin_types::SRStateInfo)> = peer_states.iter().collect();
+        states.sort_by(|left, right| left.0.cmp(right.0));
+        for (deployment_id, peer_state) in states {
             if time_is_zero(&latest.updated_at) || peer_state.updated_at > latest.updated_at {
                 latest = Self { deployment_id: deployment_id.clone(), updated_at: peer_state.updated_at, peers: peer_state.peers.clone().into_iter().collect() };
             }

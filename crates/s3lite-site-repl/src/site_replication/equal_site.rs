@@ -80,7 +80,10 @@ pub(super) fn sts_credential_heal_item(creds: &crate::internal::auth::Credential
 /// Finds the site with the most recent update of an entity among its per site stats.
 pub fn latest_entity<Stat: Clone + Default>(stats: &std::collections::HashMap<String, Stat>, updated_at_of: impl Fn(&Stat) -> Timestamp) -> LatestEntity<Stat> {
     let mut latest = LatestEntity { deployment_id: String::new(), updated_at: Timestamp::default(), stat: Stat::default() };
-    for (deployment_id, stat) in stats.iter() {
+    // In the order of the ids, so that of sites that updated the entity at the same time it is always the same one that heals.
+    let mut sites: Vec<(&String, &Stat)> = stats.iter().collect();
+    sites.sort_by(|left, right| left.0.cmp(right.0));
+    for (deployment_id, stat) in sites {
         let updated_at = updated_at_of(stat);
         if time_is_zero(&latest.updated_at) || (!time_is_zero(&updated_at) && updated_at > latest.updated_at) {
             latest = LatestEntity { deployment_id: deployment_id.clone(), updated_at, stat: stat.clone() };
