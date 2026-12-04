@@ -20,7 +20,10 @@ update-files  merges the measurement of the files that match --match into the pe
         crate totals are the sums of the entries), refuses to lower an entry unless --force; --gate puts the matching files
         that are at 100% into `gated_files`, which `check` then holds at 100% lines, functions, regions and branches.
 gate    switches a crate to gate=100 (only when its baseline is already 100%, unless --force) or back (off).
-status  one line per crate: percentages, uncovered counts, GATE=100 flag; crates of the map without a baseline.
+status  one line per crate: percentages, uncovered counts, GATE=100 flag; EXEMPT crates with their reason; crates of the map without a baseline.
+Exempt crates: `coverage = "exempt"` + `reason = "..."` in the crate's arch/coverage/crate_map.toml entry holds a crate out of the
+        gate (check prints EXEMPT, update writes nothing, gate / update-files refuse); owner decision 2026-12-04 for the
+        thin third-party SDK adapters (s3lite-notify-adapters).
 attribute  per-crate totals of a whole-crate measurement (what update would write).
 
     python scripts/cov_ratchet.py check .check/cov/s3lite-sio.summary.json --crate s3lite-sio
@@ -254,6 +257,10 @@ def cmd_check(args, out=sys.stdout):
     crates = args.crate or _crates_in(files, cmap)
     status = 0
     for crate in crates:
+        reason = cmap.exempt_reason(crate)
+        if reason:
+            print("crate %s  [EXEMPT]  %s" % (crate, reason), file=out)
+            continue
         base = load_baseline(args.baseline_dir, crate)
         exempt = [e["path"] for e in (base or {}).get("exempt", [])]
         totals, per_file = cov_lib.aggregate(files, cmap, crate, exempt)
@@ -291,6 +298,10 @@ def cmd_check(args, out=sys.stdout):
 
 def cmd_update(args, out=sys.stdout):
     cmap = cov_lib.CrateMap.load(args.map)
+    reason = cmap.exempt_reason(args.crate)
+    if reason:
+        print("crate %s is EXEMPT from the coverage gate (%s): no baseline is written" % (args.crate, reason), file=out)
+        return 0
     files = cov_lib.read_export(args.json, args.repo_root)
     old = load_baseline(args.baseline_dir, args.crate)
     exempt = list((old or {}).get("exempt", []))
@@ -323,6 +334,9 @@ def cmd_update(args, out=sys.stdout):
 
 def cmd_update_files(args, out=sys.stdout):
     cmap = cov_lib.CrateMap.load(args.map)
+    if cmap.exempt_reason(args.crate):
+        print("crate %s is EXEMPT from the coverage gate: no baseline entries" % args.crate, file=out)
+        return 2
     files = cov_lib.read_export(args.json, args.repo_root)
     old = load_baseline(args.baseline_dir, args.crate)
     if old is None:
@@ -369,6 +383,9 @@ def cmd_update_files(args, out=sys.stdout):
 
 
 def cmd_gate(args, out=sys.stdout):
+    if cov_lib.CrateMap.load(args.map).exempt_reason(args.crate):
+        print("crate %s is EXEMPT from the coverage gate: it has no gate to switch" % args.crate, file=out)
+        return 2
     base = load_baseline(args.baseline_dir, args.crate)
     if base is None:
         print("no baseline for %s" % args.crate, file=out)
@@ -401,7 +418,10 @@ def cmd_status(args, out=sys.stdout):
         unc = d["lines"]["uncovered"] + d["functions"]["uncovered"] + d["regions"]["uncovered"]
         pct = [cov_lib.percent(d[k]["covered"], d[k]["total"]) for k in ("lines", "functions", "regions")]
         print("%-22s %-9s %7.2f%% %8.2f%% %7.2f%% %9d  %s" % (crate, "GATE=100" if d.get("gate") == 100 else "ratchet", pct[0], pct[1], pct[2], unc, d.get("measured", "")), file=out)
-    missing = [c for c in sorted(cmap.crates) if c not in have]
+    exempt = {c: cmap.exempt_reason(c) for c in sorted(cmap.crates) if cmap.exempt_reason(c)}
+    for crate, reason in exempt.items():
+        print("%-22s %-9s %s" % (crate, "EXEMPT", reason), file=out)
+    missing = [c for c in sorted(cmap.crates) if c not in have and c not in exempt]
     if missing:
         print("no baseline yet (%d): %s" % (len(missing), " ".join(missing)), file=out)
     return 0

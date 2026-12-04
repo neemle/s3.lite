@@ -1,4 +1,4 @@
-use super::connect;
+use s3lite_notify_adapters::postgres::connect;
 use crate::pkg::net as xnet;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

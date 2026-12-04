@@ -1,5 +1,5 @@
 use super::{MySQLArgs, MySQLTarget};
-use super::super::mysql_transport::connect;
+use s3lite_notify_adapters::mysql::connect;
 use crate::internal::event::target::mysql::mysql_parse_dsn;
 use crate::internal::logger;
 use std::sync::{Arc, Mutex};

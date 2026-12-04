@@ -110,3 +110,25 @@ fn a_closed_webhook_target_refuses_the_activity_check() {
 
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
 }
+
+#[test]
+fn a_webhook_refuses_an_event_whose_object_key_is_not_escaped() {
+    let target = target("fixture-token");
+    let mut broken = created_event();
+    broken.s3.object.key = "daily%escape.csv".into();
+
+    let error = target.build_request(broken).unwrap_err();
+
+    assert_eq!(error.to_string(), r#"invalid URL escape "%es""#);
+}
+
+#[test]
+fn a_closed_webhook_target_stops_half_way_through_its_setup() {
+    let target = target("fixture-token");
+    target.cancel_ch.cancel();
+
+    let error = target.init_webhook().unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(target.http_client.read().is_none(), "the client of a closed target is never stored");
+}

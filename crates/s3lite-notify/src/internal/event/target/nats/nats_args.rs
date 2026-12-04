@@ -4,7 +4,7 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 #[cfg(feature = "nats")]
-use crate::internal::event::target::nats::nats_servers::nats_block;
+use s3lite_notify_adapters::nats::nats_block;
 use crate::internal::event::target::nats::NATSArgsJetStream;
 
 #[cfg(all(test, feature = "nats"))]
@@ -160,7 +160,19 @@ impl NATSArgs {
 
     #[cfg(feature = "nats")]
     fn connect_without_server_verification(&self, options: async_nats::ConnectOptions) -> Result<async_nats::ConnectOptions> {
-        use s3lite_http::internal::http::{GetClientCertificateFunc, TlsConfig, new_client_config};
+        self.insecure_tls_settings()
+            .and_then(|settings| s3lite_http::internal::http::new_client_config(&settings, false))
+            .map(|mut config| {
+                config.alpn_protocols.clear();
+                options.tls_client_config(config)
+            })
+    }
+
+    // The TLS settings of a connection that does not verify the server: the client certificate pair, when one is configured,
+    // is still offered to it.
+    #[cfg(feature = "nats")]
+    fn insecure_tls_settings(&self) -> Result<s3lite_http::internal::http::TlsConfig> {
+        use s3lite_http::internal::http::{GetClientCertificateFunc, TlsConfig};
         use std::sync::Arc;
 
         let mut settings = TlsConfig { insecure_skip_verify: true, ..Default::default() };
@@ -169,9 +181,7 @@ impl NATSArgs {
             let identity: GetClientCertificateFunc = Arc::new(move || Ok(certificate.clone()));
             settings.get_client_certificate = Some(identity);
         }
-        let mut config = new_client_config(&settings, false)?;
-        config.alpn_protocols.clear();
-        Ok(options.tls_client_config(config))
+        Ok(settings)
     }
 
     #[cfg(feature = "nats")]

@@ -127,3 +127,20 @@ fn postgres_refuses_the_table_setup_without_a_client() {
 
     assert_eq!(error.to_string(), "sql: database is closed");
 }
+
+#[test]
+fn postgres_refuses_to_lay_out_a_table_for_a_format_it_does_not_write() {
+    // The format is read again where the table is laid out: an unknown one must not create a table of either layout.
+    let mut target = target("namespace");
+    Arc::get_mut(&mut target).unwrap().args.format = "parquet".into();
+    let statements = Arc::new(Mutex::new(Vec::new()));
+
+    let error = target.execute_stmts_with(recorder(statements.clone(), false, false)).unwrap_err();
+
+    assert_eq!(error.to_string(), "unrecognized format");
+    let statements = statements.lock().unwrap();
+    assert_eq!(statements.len(), 1, "only the existence probe ran");
+    assert!(statements[0].starts_with("SELECT 1 FROM"), "{}", statements[0]);
+    assert!(target.update_stmt.lock().unwrap().is_none());
+    assert!(target.insert_stmt.lock().unwrap().is_none());
+}

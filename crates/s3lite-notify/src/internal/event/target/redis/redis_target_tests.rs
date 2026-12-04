@@ -233,3 +233,31 @@ fn a_redis_connection_that_fails_the_health_check_when_borrowed_is_replaced_by_a
     assert_eq!(target.pool.idle.lock().unwrap().len(), 1, "the fresh connection is returned to the pool");
     broker.assert_finished();
 }
+
+#[test]
+fn redis_refuses_an_unknown_journal_format_and_an_object_key_that_is_not_escaped() {
+    let mut unknown = target("namespace");
+    Arc::get_mut(&mut unknown).unwrap().args.format = "parquet".into();
+    assert_eq!(unknown.event_command(record()).unwrap_err().to_string(), "unrecognized format");
+
+    let broken = target("namespace");
+    let mut object = record();
+    object.s3.object.key = "daily%escape.csv".into();
+    assert_eq!(broken.event_command(object).unwrap_err().to_string(), r#"invalid URL escape "%es""#);
+}
+
+#[test]
+fn a_redis_send_never_reaches_the_server_when_the_event_key_is_broken() {
+    let broker = Script::expect([]);
+    let mut target = target("namespace");
+    let pool = &mut Arc::get_mut(&mut target).unwrap().pool;
+    let scripted = broker.clone();
+    Arc::get_mut(pool).unwrap().dial = Box::new(move || Ok(scripted.connect()));
+    let mut object = record();
+    object.s3.object.key = "daily%escape.csv".into();
+
+    let error = target.send(object).unwrap_err();
+
+    assert_eq!(error.to_string(), r#"invalid URL escape "%es""#);
+    broker.assert_finished();
+}

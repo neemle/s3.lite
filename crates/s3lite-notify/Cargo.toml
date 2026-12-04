@@ -11,12 +11,12 @@ publish = false
 # Each broker client is a feature; the configuration surface (args, constants, validation, help) is always compiled.
 # A target of a kind whose feature is off is rejected when it is constructed, with a configuration error.
 default = ["amqp", "mqtt", "nats", "mysql", "postgres", "redis", "kafka", "elasticsearch", "nsq"]
-amqp = ["dep:lapin"]
-mqtt = ["dep:rumqttc"]
-nats = ["dep:async-nats", "dep:nkeys"]
-mysql = ["dep:mysql"]
-postgres = ["dep:tokio-postgres"]
-redis = ["dep:redis"]
+amqp = ["dep:lapin", "s3lite-notify-adapters/amqp"]
+mqtt = ["dep:rumqttc", "s3lite-notify-adapters/mqtt"]
+nats = ["dep:async-nats", "dep:nkeys", "s3lite-notify-adapters/nats"]
+mysql = ["dep:mysql", "s3lite-notify-adapters/mysql"]
+postgres = ["s3lite-notify-adapters/postgres"]
+redis = ["dep:redis", "s3lite-notify-adapters/redis"]
 kafka = ["dep:s3lite-kafka"]
 elasticsearch = []
 nsq = []
@@ -32,6 +32,7 @@ s3lite-http = { path = "../s3lite-http" }
 s3lite-logger = { path = "../s3lite-logger" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-kafka = { path = "../s3lite-kafka", optional = true }
+s3lite-notify-adapters = { path = "../s3lite-notify-adapters" }
 
 anyhow = { workspace = true }
 base64 = { workspace = true }
@@ -53,7 +54,6 @@ rumqttc = { workspace = true, optional = true }
 async-nats = { workspace = true, optional = true }
 nkeys = { version = "0.4.5", optional = true }
 mysql = { workspace = true, optional = true }
-tokio-postgres = { workspace = true, optional = true, features = ["with-chrono-0_4", "with-serde_json-1"] }
 redis = { workspace = true, optional = true, features = ["tokio-comp"] }
 
 [dev-dependencies]
@@ -61,6 +61,7 @@ async-trait = { workspace = true }
 rustls = { workspace = true }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-testkit = { path = "../s3lite-testkit", features = ["kafka-broker"] }
+tokio-postgres = { workspace = true, features = ["with-chrono-0_4", "with-serde_json-1"] }
 tokio = { workspace = true, features = ["full", "test-util"] }
 
 [lints]

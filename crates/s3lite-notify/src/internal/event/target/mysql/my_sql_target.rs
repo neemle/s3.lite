@@ -12,7 +12,7 @@ use crate::internal::event::target::mysql::mysql_dsn::{mysql_fmt, prepared};
 #[cfg(feature = "mysql")]
 use crate::internal::event::target::mysql::mysql_parse_dsn;
 #[cfg(feature = "mysql")]
-use super::mysql_transport::{Connection, Dial, connect};
+use s3lite_notify_adapters::mysql::{Connection, Dial, connect};
 use crate::internal::event::target::mysql::MySQLArgs;
 
 #[cfg(all(test, feature = "mysql"))]

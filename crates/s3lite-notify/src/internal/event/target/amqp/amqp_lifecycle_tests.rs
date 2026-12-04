@@ -179,3 +179,52 @@ fn an_amqp_queue_retries_initial_connection_refusals_and_keeps_events_until_ackn
         "open channel", "enable confirms", "close channel",
     ]);
 }
+
+#[test]
+fn an_amqp_health_check_dials_when_no_connection_is_cached_yet() {
+    // check_active() runs without init(), so the connection slot is still empty and channel() must dial one itself.
+    let broker = Broker::new([]);
+    let dialed = broker.clone();
+    let target = target(move |url| {
+        assert_eq!(url, "amqp://queue.example:5672/archive");
+        dialed.record("dial");
+        Ok(dialed.clone())
+    }, None, Arc::new(|_, _, _, _| {}));
+
+    target.check_active().unwrap();
+
+    broker.assert_calls(&["dial", "open channel", "enable confirms", "close channel"]);
+    assert!(target.conn.lock().unwrap().is_some(), "the health check keeps the connection it dialed");
+}
+
+#[test]
+fn a_closed_amqp_target_refuses_a_channel_a_send_and_a_reconnect() {
+    let broker = Broker::new([]);
+    let dialed = broker.clone();
+    let target = target(move |_| Ok(dialed.clone()), None, Arc::new(|_, _, _, _| {}));
+    target.quit_ch.cancel();
+
+    let channel = target.channel().map(|_| ()).unwrap_err();
+    let send = target.send(notification(), &broker, false).unwrap_err();
+    let reconnect = target.init_amqp().unwrap_err();
+
+    for error in [channel, send, reconnect] {
+        assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    }
+    assert!(broker.calls.lock().unwrap().is_empty(), "a closed target never touches the broker");
+    assert!(target.conn.lock().unwrap().is_none(), "a closed target never dials a connection");
+}
+
+
+#[test]
+fn closing_an_amqp_target_that_never_connected_cancels_it_without_touching_the_broker() {
+    let broker = Broker::new([]);
+    let dialed = broker.clone();
+    let target = target(move |_| Ok(dialed.clone()), None, Arc::new(|_, _, _, _| {}));
+
+    target.close().unwrap();
+
+    assert!(target.quit_ch.is_cancelled());
+    assert!(target.conn.lock().unwrap().is_none());
+    broker.assert_calls(&[]);
+}

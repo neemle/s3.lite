@@ -124,3 +124,50 @@ fn an_elasticsearch_target_cancelled_while_reading_the_version_keeps_no_client()
     assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
     assert!(target.client.lock().unwrap().is_none(), "a client built for a cancelled target is not published");
 }
+
+// The token can also be cancelled while the index is being created, after the client was published. The activity
+// check then finds the target closed and reports it offline instead of pinging the server through a client of a
+// closed target.
+#[test]
+fn an_elasticsearch_target_cancelled_while_creating_the_index_reports_offline() {
+    use crate::prelude::Result;
+    use super::super::es_client_v7::HttpResponse;
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Version;
+
+    impl HttpResponse for Version {
+        fn status(&self) -> reqwest::StatusCode {
+            reqwest::StatusCode::OK
+        }
+
+        fn json(self: Box<Self>) -> Result<HashMap<String, serde_json::Value>> {
+            Ok(serde_json::from_str(r#"{"version":{"number":"7.17.20"}}"#).unwrap())
+        }
+    }
+
+    let mut target = target();
+    let cancel = target.quit_ch.clone();
+    let requests = Arc::new(AtomicUsize::new(0));
+    let counted = requests.clone();
+    Arc::get_mut(&mut target).unwrap().sender = Arc::new(move |builder: reqwest::RequestBuilder| {
+        let request = builder.build().unwrap();
+        match counted.fetch_add(1, Ordering::SeqCst) {
+            0 => assert_eq!(request.url().path(), "/"),
+            1 => {
+                assert_eq!(request.url().path(), "/_resolve/index/archived-objects");
+                cancel.cancel();
+            }
+            _ => {
+                assert_eq!((request.method(), request.url().path()), (&reqwest::Method::PUT, "/archived-objects"));
+            }
+        }
+        Ok(Box::new(Version) as Box<dyn HttpResponse>)
+    });
+
+    let error = target.check_active().unwrap_err();
+
+    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert_eq!(requests.load(Ordering::SeqCst), 3, "the index creation ends with its PUT, no ping goes out after it");
+}

@@ -131,6 +131,11 @@ pub(crate) fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) 
 }
 
 fn remove_document(path: &str, mut status: impl FnMut(Method, &str) -> Result<StatusCode>) -> Result<()> {
+    remove_document_with(path, &mut status)
+}
+
+// One instance for every status probe, so the delete rules are measured and tested as one function.
+fn remove_document_with(path: &str, status: &mut dyn FnMut(Method, &str) -> Result<StatusCode>) -> Result<()> {
     let check = status(Method::HEAD, path)?;
     if check == StatusCode::NOT_FOUND {
         return Ok(());

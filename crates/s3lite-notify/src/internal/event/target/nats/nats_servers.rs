@@ -9,22 +9,20 @@ use crate::internal::event::target::mqtt::STORE_PREFIX;
 #[cfg(feature = "nats")]
 use crate::internal::event::target::nats::constants::FLUSH_TIMEOUT;
 #[cfg(feature = "nats")]
-use super::nats_transport::Connection;
+use s3lite_notify_adapters::nats::{Connection, nats_block};
 use crate::internal::event::target::nats::NATSArgs;
 #[cfg(feature = "nats")]
 use crate::internal::event::target::nats::NATSTarget;
 
 // xnet "pkg/net"
 
+#[cfg(all(test, feature = "nats"))]
+#[path = "nats_dial_tests.rs"]
+mod dial_tests;
+
 
 // github.com/nats-io/nats.go -> `async-nats` crate. NATS Streaming (stan.go) is end-of-life upstream and was cut:
 // JetStream is the persistent mode.
-
-// Go blocking calls -> async async-nats; bridge with block_on.
-#[cfg(feature = "nats")]
-pub(super) fn nats_block<F: std::future::IntoFuture>(f: F) -> F::Output {
-    s3lite_rt::block_on(f.into_future())
-}
 
 // nats.JetStream
 

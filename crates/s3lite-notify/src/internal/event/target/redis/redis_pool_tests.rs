@@ -46,8 +46,9 @@ fn redis_pool_uses_the_health_check_when_the_idle_timeout_is_disabled() {
         Box::new(|| panic!("an available idle connection should be borrowed")),
         Box::new(|_, _| Ok(())),
     );
-    pool.put("previous connection");
+    // the same connection type as the pool above, so both tests exercise one instance of the pool
+    pool.put(41usize);
     pool.idle.lock().unwrap()[0].1 = SystemTime::UNIX_EPOCH;
 
-    assert_eq!(pool.get_value().unwrap(), "previous connection");
+    assert_eq!(pool.get_value().unwrap(), 41);
 }

@@ -1,15 +1,15 @@
 use crate::internal::event::target::format::log_message;
 use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_refused};
 use anyhow::anyhow;
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
 #[cfg(feature = "amqp")]
-use crate::internal::event::target::amqp::amqp_uri_dial::{amqp_block, is_amqp_closed_err};
+use crate::internal::event::target::amqp::amqp_uri_dial::is_amqp_closed_err;
 #[cfg(feature = "amqp")]
 use crate::internal::event::target::amqp::AmqpConnection;
 #[cfg(feature = "amqp")]
-use crate::internal::event::target::amqp::AmqpChannel;
+pub use s3lite_notify_adapters::amqp::{AmqpPublisher, AmqpSession, AmqpSessionChannel, Publication};
 use crate::internal::event::target::amqp::AMQPArgs;
 
 #[cfg(all(test, feature = "amqp"))]
@@ -220,97 +220,6 @@ pub(crate) fn init_amqp(&self) -> Result<()> {
         started
             .inspect_err(|error| log_unless_offline(&self.logger_once, &self.id, error))
             .map_err(not_connected_if_refused)
-    }
-}
-
-#[cfg(feature = "amqp")]
-pub trait AmqpSession {
-    type Channel: AmqpSessionChannel;
-
-    fn open_event_channel(&self) -> Result<Self::Channel>;
-    fn close_connection(&self) -> Result<()>;
-}
-
-#[cfg(feature = "amqp")]
-pub trait AmqpSessionChannel {
-    fn enable_event_confirms(&self) -> Result<()>;
-    fn close_event_channel(&self) -> Result<()>;
-}
-
-#[cfg(feature = "amqp")]
-impl AmqpSession for AmqpConnection {
-    type Channel = AmqpChannel;
-
-    fn open_event_channel(&self) -> Result<Self::Channel> {
-        amqp_block(self.create_channel()).map_err(Error::from)
-    }
-
-    fn close_connection(&self) -> Result<()> {
-        amqp_block(self.close(200, "OK".into())).map_err(Error::from)
-    }
-}
-
-#[cfg(feature = "amqp")]
-impl AmqpSessionChannel for AmqpChannel {
-    fn enable_event_confirms(&self) -> Result<()> {
-        amqp_block(self.confirm_select(lapin::options::ConfirmSelectOptions::default())).map_err(Error::from)
-    }
-
-    fn close_event_channel(&self) -> Result<()> {
-        amqp_block(self.close(200, "OK".into())).map_err(Error::from)
-    }
-}
-
-#[cfg(feature = "amqp")]
-pub struct Publication<'a> {
-    exchange: &'a str,
-    routing_key: &'a str,
-    options: lapin::options::BasicPublishOptions,
-    payload: &'a [u8],
-    properties: lapin::BasicProperties,
-}
-
-#[cfg(feature = "amqp")]
-pub trait AmqpPublisher {
-    type Confirmation;
-
-    fn declare_event_exchange(
-        &self,
-        exchange: &str,
-        kind: lapin::ExchangeKind,
-        options: lapin::options::ExchangeDeclareOptions,
-    ) -> Result<()>;
-    fn publish_event(&self, publication: Publication<'_>) -> Result<Self::Confirmation>;
-    fn await_confirmation(&self, confirmation: Self::Confirmation) -> Result<bool>;
-}
-
-#[cfg(feature = "amqp")]
-impl AmqpPublisher for AmqpChannel {
-    type Confirmation = lapin::PublisherConfirm;
-
-    fn declare_event_exchange(
-        &self,
-        exchange: &str,
-        kind: lapin::ExchangeKind,
-        options: lapin::options::ExchangeDeclareOptions,
-    ) -> Result<()> {
-        amqp_block(self.exchange_declare(exchange.into(), kind, options, lapin::types::FieldTable::default()))
-            .map_err(Error::from)
-    }
-
-    fn publish_event(&self, publication: Publication<'_>) -> Result<Self::Confirmation> {
-        amqp_block(self.basic_publish(
-            publication.exchange.into(),
-            publication.routing_key.into(),
-            publication.options,
-            publication.payload,
-            publication.properties,
-        ))
-        .map_err(Error::from)
-    }
-
-    fn await_confirmation(&self, confirmation: Self::Confirmation) -> Result<bool> {
-        amqp_block(confirmation).map(|confirmed| confirmed.is_ack()).map_err(Error::from)
     }
 }
 

@@ -15,6 +15,10 @@ use crate::internal::event::target::postgresql::PostgreSQLTarget;
 #[path = "psql_conn_tests.rs"]
 mod tests;
 
+#[cfg(all(test, feature = "postgres"))]
+#[path = "psql_dial_tests.rs"]
+mod dial_tests;
+
 // fmt.Sprintf(tmpl, table) for the single-%s templates above
 pub(super) fn psql_fmt(tmpl: &str, table: &str) -> String {
     tmpl.replacen("%s", table, 1)

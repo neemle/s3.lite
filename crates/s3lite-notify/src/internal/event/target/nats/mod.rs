@@ -3,21 +3,13 @@
 #![warn(unused_must_use)]
 
 mod nats_servers;
-mod nats_conn;
-mod nats_jet_stream;
 mod constants;
 mod nats_args_jet_stream;
 mod nats_args;
 mod nats_target;
-#[cfg(feature = "nats")]
-mod nats_transport;
 
 #[cfg(feature = "nats")]
 pub use nats_servers::new_nats_target;
-#[cfg(feature = "nats")]
-pub(crate) use nats_conn::NatsConn;
-#[cfg(feature = "nats")]
-pub(crate) use nats_jet_stream::NatsJetStream;
 pub(crate) use constants::{
     ENV_NATSN_KEY_SEED, ENV_NATSTLS, ENV_NATSTLS_SKIP_VERIFY, ENV_NATS_ADDRESS,
     ENV_NATS_CERT_AUTHORITY, ENV_NATS_CLIENT_CERT, ENV_NATS_CLIENT_KEY, ENV_NATS_ENABLE,

@@ -11,6 +11,8 @@ use crate::internal::event::target::amqp::AmqpURI;
 use crate::internal::event::target::amqp::amqp_uri_obj::AmqpUriObj;
 #[cfg(feature = "amqp")]
 use crate::internal::event::target::amqp::AmqpConnection;
+#[cfg(feature = "amqp")]
+use s3lite_notify_adapters::amqp::amqp_block;
 use crate::internal::event::target::amqp::AMQPArgs;
 #[cfg(feature = "amqp")]
 use crate::internal::event::target::amqp::AMQPTarget;
@@ -97,12 +99,6 @@ pub(super) fn dial_amqp(url: &str) -> Result<AmqpConnection> {
 #[cfg(feature = "amqp")]
 fn dial_amqp_with<T>(url: &str, connect: impl FnOnce(lapin::uri::AMQPUri) -> Result<T>) -> Result<T> {
     connect(amqp_dial_uri(url)?)
-}
-
-// lapin is async; Go code is blocking. Bridge with block_on.
-#[cfg(feature = "amqp")]
-pub(super) fn amqp_block<F: std::future::Future>(f: F) -> F::Output {
-    s3lite_rt::block_on(f)
 }
 
 // NewAMQPTarget - creates new AMQP target.

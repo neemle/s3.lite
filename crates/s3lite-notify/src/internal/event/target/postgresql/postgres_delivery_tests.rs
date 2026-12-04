@@ -1,4 +1,4 @@
-use super::super::psql_transport::{Connection, PostgresConnection};
+use s3lite_notify_adapters::postgres::{Connection, PostgresConnection};
 use super::{PostgreSQLArgs, PostgreSQLTarget};
 use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use crate::internal::{event, logger, store};

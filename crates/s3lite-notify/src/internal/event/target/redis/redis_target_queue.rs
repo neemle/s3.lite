@@ -66,17 +66,17 @@ fn open_redis_queue_store(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn s
 // A new authenticated connection to the server.
 #[cfg(feature = "redis")]
 fn dial_redis(args: &RedisArgs) -> Result<RedisConn> {
-    dial_redis_with(args, connect_redis)
-}
-
-#[cfg(feature = "redis")]
-fn connect_redis(address: &str) -> Result<RedisConn> {
-    let client = ::redis::Client::open(format!("redis://{address}"))?;
-    Ok(Box::new(client.get_connection()?))
+    dial_redis_with(args, s3lite_notify_adapters::redis::connect)
 }
 
 #[cfg(feature = "redis")]
 fn dial_redis_with(args: &RedisArgs, connect: impl FnOnce(&str) -> Result<RedisConn>) -> Result<RedisConn> {
+    dial_connection(args, Box::new(connect))
+}
+
+// One instance for every connect function, so the authentication rules are measured and tested as one function.
+#[cfg(feature = "redis")]
+fn dial_connection(args: &RedisArgs, connect: Box<dyn FnOnce(&str) -> Result<RedisConn> + '_>) -> Result<RedisConn> {
     let mut connection = connect(&args.addr.string())?;
     redis_auth(args, connection.as_mut())?;
     // Set the client name only after authentication.

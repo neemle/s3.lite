@@ -53,13 +53,20 @@ fn post(request: reqwest::RequestBuilder) -> Result<reqwest::StatusCode> {
 // replaces the shared transport.
 // TODO(port): the shared transport's other settings (proxy, timeouts, custom root CAs) are not carried over.
 pub(super) fn client_with_certificate(args: &WebhookArgs) -> Result<reqwest::Client> {
+    certificate_tls_settings(args)
+        .and_then(|tls_cfg| crate::internal::http::new_client_config(&tls_cfg, false))
+        .and_then(|cfg| reqwest::Client::builder().use_preconfigured_tls(cfg).build().map_err(Error::from))
+}
+
+// The TLS settings that offer the client certificate of the target: the resolver asks the certificate manager on every
+// handshake, hence picking up reloads.
+fn certificate_tls_settings(args: &WebhookArgs) -> Result<crate::internal::http::TlsConfig> {
     // certs.NewManager(ctx, cert, key, tls.LoadX509KeyPair); ReloadOnSignal(SIGHUP);
     // transport.TLSClientConfig.GetClientCertificate = manager.GetClientCertificate
-    crate::pkg::certs::new_manager(&Ctx::background(), &args.client_cert, &args.client_key, crate::internal::config::load_x509_key_pair).and_then(|manager| {
+    crate::pkg::certs::new_manager(&Ctx::background(), &args.client_cert, &args.client_key, crate::internal::config::load_x509_key_pair).map(|manager| {
         manager.reload_on_signal(libc::SIGHUP); // allow reloads upon SIGHUP
         let get_cert: crate::internal::http::GetClientCertificateFunc = Arc::new(move || manager.get_client_certificate());
-        let tls_cfg = crate::internal::http::TlsConfig { get_client_certificate: Some(get_cert), ..Default::default() };
-        crate::internal::http::new_client_config(&tls_cfg, false).and_then(|cfg| reqwest::Client::builder().use_preconfigured_tls(cfg).build().map_err(Error::from))
+        crate::internal::http::TlsConfig { get_client_certificate: Some(get_cert), ..Default::default() }
     })
 }
 

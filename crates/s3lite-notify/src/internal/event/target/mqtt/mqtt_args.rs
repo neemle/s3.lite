@@ -42,8 +42,7 @@ impl MQTTArgs {
         if !self.enable {
             return Ok(());
         }
-        let url = xnet::parse_url(&self.broker.string())?;
-        match url.scheme.as_str() {
+        match self.broker.scheme.as_str() {
             "ws" | "wss" | "tcp" | "ssl" | "tls" | "tcps" => {}
             _ => {
                 return Err(anyhow!("unknown protocol in broker address"));
