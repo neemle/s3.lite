@@ -72,7 +72,9 @@ impl ErasureServerPools {
                 }
                 Ok(())
             }
-            Some(err) if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) => Err(err),
+            // The lookup names no version, so what it does not find is the name, and a pool that lacks a version of it is
+            // not an error at all (object_pool_infos leaves such a pool out).
+            Some(err) if !is_err_object_not_found(&err) => Err(err),
             Some(err) if options.has_if_match => Err(err),
             Some(_) => Ok(()),
         }

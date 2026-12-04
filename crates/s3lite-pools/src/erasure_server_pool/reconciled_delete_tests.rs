@@ -6,7 +6,9 @@ use crate::erasure_server_pool::pool_fixture_tests::*;
 use crate::*;
 use crate::prelude::*;
 use futures::future::BoxFuture;
+use crate::internal::bucket::object::lock as objectlock;
 use s3lite_ctx::Ctx;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -661,4 +663,42 @@ async fn the_replicated_marker_of_a_suspended_key_is_judged_on_the_versions_of_t
     assert!(is_err_object_not_found(&read_failure(&pools, versioned()).await), "the name now reads as absent");
     let kept = info_of(&pools, ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await;
     assert_eq!(kept.version_id, written.version_id, "the version written while the bucket was versioned is still history");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_marker_replacement_gate_refuses_the_delete_of_an_unversioned_key_whose_version_is_under_legal_hold() {
+    let (pools, drives) = writable_pools(2, 4);
+    let held = HashMap::from([(objectlock::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_string(), "ON".to_string())]);
+    write_into_pool(&pools, 1, FIRST).await;
+    write_into_pool_with(&pools, 0, SECOND, ObjectOptions { user_defined: held, ..Default::default() }).await;
+    let seen = judged();
+
+    let err = delete(&pools, ObjectOptions { refuse_locked_overwrite: true, eval_metadata_fn: Some(metadata_callback(seen.clone(), false)), ..Default::default() }).await.err().expect("the version is under a legal hold");
+
+    assert!(s3lite_errkit::find::<_, ObjectLocked>(&err).is_some(), "{err:#}");
+    assert!(holds(&drives, 0) || holds(&drives, 1), "nothing was deleted");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_marker_replacement_gate_of_a_versioned_key_has_no_null_version_to_refuse() {
+    let (pools, _) = writable_pools(2, 4);
+    write(&pools, FIRST, versioned()).await;
+    let seen = judged();
+
+    let marker = delete(&pools, ObjectOptions { refuse_locked_overwrite: true, check_precond_fn: Some(condition(false, seen.clone())), eval_metadata_fn: Some(metadata_callback(seen.clone(), false)), ..versioned() }).await.expect("a versioned delete is not a replacement of the null version");
+
+    assert!(marker.delete_marker, "{marker:?}");
+    assert_eq!(answers_of(&seen).len(), 2, "the condition and the callback judged the logical version once each");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_versions_of_a_name_the_drives_cannot_be_asked_for_end_the_delete_of_its_latest_version_with_that_failure() {
+    let (pools, drives) = configured_writable_pools(2, 4, |_, _, drive| drive.named_version_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskFull)));
+    write(&pools, FIRST, versioned()).await;
+    let seen = judged();
+
+    let err = delete(&pools, ObjectOptions { check_precond_fn: Some(condition(false, seen.clone())), eval_metadata_fn: Some(metadata_callback(seen.clone(), false)), ..versioned() }).await.err().expect("the drives refuse the read of the version");
+
+    assert!(s3lite_errkit::find::<_, StorageFull>(&err).is_some(), "{err:#}");
+    assert!(holds(&drives, 0) || holds(&drives, 1), "nothing was deleted");
 }

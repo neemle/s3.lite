@@ -62,6 +62,9 @@ pub(crate) struct TestDrive {
     pub(crate) scan_failure: Option<StorageError>,
     pub(crate) cancel_after_rename: Option<(String, Ctx)>,
     pub(crate) version_read_failure: Option<(String, StorageError)>,
+    /// The error this drive answers the read of one name with when the read names a version: the latest version of the
+    /// name is still read, as by a drive that fails only for a version it is asked for.
+    pub(crate) named_version_read_failure: Option<(String, StorageError)>,
     /// The error a test wants the version reads of one name answered with once this drive has refused to delete that
     /// name: the drive that went bad while an operation on the name was already running.
     pub(crate) version_reads_refused_after_a_refused_delete: Mutex<HashMap<String, StorageError>>,
@@ -153,6 +156,7 @@ impl TestDrive {
             scan_failure: None,
             cancel_after_rename: None,
             version_read_failure: None,
+            named_version_read_failure: None,
             version_reads_refused_after_a_refused_delete: Mutex::new(HashMap::new()),
             version_read_refused_after_a_delete: Mutex::new(None),
             lost_delete_answers: Mutex::new(VecDeque::new()),
@@ -727,6 +731,12 @@ impl StorageAPI for TestDrive {
         self.delay_read(&path).await;
         if let Some((name, error)) = &self.version_read_failure
             && name == &path
+        {
+            return Err((*error).into());
+        }
+        if let Some((name, error)) = &self.named_version_read_failure
+            && name == &path
+            && !version_id.is_empty()
         {
             return Err((*error).into());
         }

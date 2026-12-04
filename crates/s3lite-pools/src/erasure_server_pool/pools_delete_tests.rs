@@ -431,3 +431,78 @@ async fn a_conditional_purge_of_a_version_that_half_of_the_drives_cannot_say_the
     assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(&err).is_some(), "{err:#}");
     assert!(seen.lock().unwrap().is_empty(), "there was no version to judge the condition on");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_conditional_purge_of_a_version_that_half_of_the_drives_cannot_be_asked_for_is_refused_as_a_write_quorum_loss() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, disk, drive| {
+        if disk >= 2 {
+            drive.named_version_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskNotFound));
+        }
+    });
+    write_into_pool(&pools, 0, WRITABLE_OBJECT, versioned()).await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { check_precond_fn: Some(condition(false, seen.clone())), ..at_version(V_ABSENT) }).await);
+
+    assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(&err).is_some(), "{err:#}");
+    assert!(seen.lock().unwrap().is_empty(), "there was no version to judge the condition on");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_conditional_delete_of_a_name_nobody_wrote_answers_that_the_name_is_not_there() {
+    let (pools, _) = writable_pools(1, 4);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+
+    let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { check_precond_fn: Some(condition(false, seen.clone())), ..Default::default() }).await);
+
+    assert!(is_err_object_not_found(&err) && !is_err_version_not_found(&err), "a delete that names no version is answered NoSuchKey: {err:#}");
+    assert!(seen.lock().unwrap().is_empty(), "nothing is judged for a name the node never held");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_conditional_delete_whose_addressed_version_the_drives_refuse_to_read_ends_with_that_refusal_whether_it_purges_or_marks() {
+    let (pools, _) = configured_writable_pools(1, 4, |_, _, drive| drive.named_version_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskFull)));
+    let written = write_into_pool(&pools, 0, WRITABLE_OBJECT, versioned()).await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+
+    for delete_marker in [false, true] {
+        let err = refused(delete(&pools, WRITABLE_OBJECT, ObjectOptions { check_precond_fn: Some(condition(false, seen.clone())), delete_marker, ..at_version(&written.version_id) }).await);
+
+        assert!(s3lite_errkit::find::<_, StorageFull>(&err).is_some(), "delete marker {delete_marker}: {err:#}");
+    }
+    assert!(seen.lock().unwrap().is_empty(), "a version that cannot be read is not judged");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_marker_over_a_version_of_a_node_with_one_pool_is_not_looked_up_for_a_lock_first() {
+    let (pools, drives) = writable_pools(1, 4);
+    let written = write_into_pool(&pools, 0, WRITABLE_OBJECT, versioned()).await;
+
+    let deleted = delete(&pools, WRITABLE_OBJECT, ObjectOptions { versioned: true, version_id: written.version_id.clone(), delete_marker: true, m_time: written.mod_time, refuse_locked_overwrite: true, ..Default::default() }).await.expect("a version no lock protects is not kept from the delete");
+
+    assert_eq!(deleted.version_id, written.version_id, "{deleted:?}");
+    assert!(!anywhere_holds(&drives, WRITABLE_OBJECT));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_of_a_bucket_whose_versioning_is_suspended_leaves_a_marker_over_the_name_the_pool_holds() {
+    let (pools, drives) = writable_pools(2, 4);
+    write_into_pool(&pools, 0, WRITABLE_OBJECT, Default::default()).await;
+
+    let marker = delete(&pools, WRITABLE_OBJECT, ObjectOptions { version_suspended: true, ..Default::default() }).await.expect("a suspended delete adds a marker");
+
+    assert!(marker.delete_marker, "{marker:?}");
+    assert!(anywhere_holds(&drives, WRITABLE_OBJECT), "the pool keeps the marker as the record of the delete");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replicated_delete_that_names_no_version_of_an_unversioned_name_is_taken_from_every_pool_that_holds_it() {
+    let (pools, drives) = writable_pools(2, 4);
+    write_into_pool(&pools, 0, WRITABLE_OBJECT, Default::default()).await;
+    write_into_pool(&pools, 1, WRITABLE_OBJECT, Default::default()).await;
+
+    let replicated = delete(&pools, WRITABLE_OBJECT, ObjectOptions { refuse_locked_overwrite: true, replication_request: true, ..Default::default() }).await.expect("a replicated delete of a name that keeps no versions retires its copies");
+
+    assert_eq!(replicated.name, WRITABLE_OBJECT);
+    assert!(!anywhere_holds(&drives, WRITABLE_OBJECT), "no pool keeps a copy");
+}

@@ -574,3 +574,78 @@ async fn a_node_of_one_pool_heals_in_the_namespace_of_its_set_alone() {
     assert!(error.is_none(), "{error:?}");
     assert_eq!(healed.object, WRITABLE_OBJECT);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_marker_read_by_its_version_is_a_copy_that_answers_the_method_it_does_not_allow() {
+    let (pools, _) = writable_pools(2, 4);
+    write_in_pool(&pools, 0, FIRST, ObjectOptions { versioned: true, ..Default::default() }).await;
+    let marker = pools.server_pools[0].delete_object(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
+
+    let err = pools.replica_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, ObjectOptions { version_id: marker.version_id.clone(), ..Default::default() }).await.err().expect("a marker has no content to answer");
+
+    assert!(is_err_method_not_allowed(&err), "{err:#}");
+    assert!(s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_some_and(|refused| refused.version_id == marker.version_id), "{err:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_copies_of_an_unnamed_version_of_a_name_no_pool_holds_are_none() {
+    let (pools, _) = writable_pools(2, 4);
+
+    let copies = pools.copies_of_version(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, "nobody-wrote-this.txt"), "").await.expect("the absence of a name is no failure");
+
+    assert!(copies.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_source_version_the_drives_no_longer_have_is_retired_all_the_same() {
+    for gone in [StorageError::FileNotFound, StorageError::FileVersionNotFound] {
+        let (pools, _) = configured_writable_pools(2, 4, |pool, _, drive| {
+            if pool == 0 {
+                drive.delete_failures.lock().push_back(gone);
+            }
+        });
+        write_at(&pools, 0, FIRST, 1_700_000_000).await;
+        write_at(&pools, 1, SECOND, 1_700_000_100).await;
+        let versions = [walked_version("", 1_700_000_000, FIRST.len() as i64)];
+
+        pools.retire_versions_locked(&Ctx::background(), moved(0, &versions), &[]).await.expect("a version that is gone from the drives is deleted");
+
+        assert_eq!(copies_of(&pools, NULL_VERSION_ID).await.len(), 2, "{gone:?}: the answer of the drives is all that was asked of them");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replacing_write_whose_other_copies_cannot_be_read_back_fails_instead_of_retiring_blindly() {
+    let (pools, _) = configured_writable_pools(2, 4, |_, _, drive| drive.named_version_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskFull)));
+    let stored = write_at(&pools, 0, FIRST, 1_700_000_000).await;
+
+    let err = pools.retire_replica_copies(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), 0, &stored).await.expect_err("the copies of the version cannot be read");
+
+    assert!(s3lite_errkit::find::<_, StorageFull>(&err).is_some(), "{err:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stale_copy_the_drives_no_longer_have_does_not_fail_the_retirement_of_the_replica() {
+    for gone in [StorageError::FileNotFound, StorageError::FileVersionNotFound] {
+        let (pools, _) = configured_writable_pools(2, 4, |pool, _, drive| {
+            if pool == 1 {
+                drive.delete_failures.lock().push_back(gone);
+            }
+        });
+        let stored = write_at(&pools, 0, FIRST, 1_700_000_000).await;
+        write_at(&pools, 1, SECOND, 1_700_000_100).await;
+
+        pools.retire_replica_copies(&Ctx::background(), ObjectRef::new(WRITABLE_BUCKET, WRITABLE_OBJECT), 0, &stored).await.expect("a copy that is gone from the drives is retired");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_purge_of_a_version_whose_copies_cannot_be_read_ends_with_that_failure() {
+    let (pools, _) = configured_writable_pools(2, 4, |_, _, drive| drive.named_version_read_failure = Some((WRITABLE_OBJECT.to_string(), StorageError::DiskFull)));
+    write_at(&pools, 0, FIRST, 1_700_000_000).await;
+    let purge = ObjectOptions { version_id: "11111111-1111-4111-8111-111111111111".to_string(), ..Default::default() };
+
+    let err = pools.delete_object_reconciled(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, purge).await.err().expect("the copies cannot be read");
+
+    assert!(s3lite_errkit::find::<_, StorageFull>(&err).is_some(), "{err:#}");
+}

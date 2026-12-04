@@ -155,3 +155,54 @@ async fn a_name_no_pool_has_the_quorum_to_read_is_refused_as_a_write_quorum_loss
     assert!(!deleted[0].found);
     assert!(errs[1].is_none() && deleted[1].found, "the other name of the request is deleted: {errs:?}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tiered_name_whose_drives_refuse_the_delete_keeps_the_failure_and_is_not_reported_as_found() {
+    let (pools, drives) = writable_pools(2, 4);
+    install_tier_services(&pools);
+    let tiered = write(&pools, "tiered.txt", FIRST, plain()).await;
+    tier_a_version(&pools, WRITABLE_BUCKET, "tiered.txt", &tiered).await;
+    for drive in &drives {
+        for _ in 0..8 {
+            drive.delete_failures.lock().push_back(StorageError::FaultyDisk);
+        }
+    }
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("tiered.txt", "")], plain()).await;
+
+    let err = errs[0].as_ref().expect("the drives refused");
+    assert!(!is_err_object_not_found(err) && !is_err_version_not_found(err) && !s3lite_errkit::has(err, &LifecycleError::LifecycleNotApplicable), "{err:#}");
+    assert!(!deleted[0].found);
+    assert_eq!(info_of(&pools, "tiered.txt", plain()).await.size, tiered.size, "the tiered name is still there");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tiered_name_the_drives_no_longer_have_is_reported_as_found_all_the_same() {
+    for gone in [StorageError::FileNotFound, StorageError::FileVersionNotFound] {
+        let (pools, drives) = writable_pools(2, 4);
+        install_tier_services(&pools);
+        let tiered = write(&pools, "tiered.txt", FIRST, plain()).await;
+        tier_a_version(&pools, WRITABLE_BUCKET, "tiered.txt", &tiered).await;
+        for drive in &drives {
+            for _ in 0..8 {
+                drive.delete_failures.lock().push_back(gone);
+            }
+        }
+
+        let (deleted, errs) = delete(&pools, &Ctx::background(), &[("tiered.txt", "")], plain()).await;
+
+        assert!(errs[0].is_none(), "{gone:?}: {errs:?}");
+        assert!(deleted[0].found, "{gone:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_version_no_pool_holds_is_deleted_without_an_error_beside_the_name_that_is_there() {
+    let (pools, _) = writable_pools(2, 4);
+    write(&pools, "present.txt", FIRST, versioned()).await;
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("present.txt", "11111111-1111-4111-8111-111111111111")], versioned()).await;
+
+    assert!(errs.iter().all(Option::is_none), "{errs:?}");
+    assert_eq!(deleted[0].object_name, "present.txt");
+}
