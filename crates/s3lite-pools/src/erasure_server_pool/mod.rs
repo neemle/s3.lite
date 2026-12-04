@@ -21,6 +21,8 @@ mod small_pure_tests;
 #[cfg(test)]
 pub(crate) mod pool_drive_tests;
 #[cfg(test)]
+mod pools_builder_tests;
+#[cfg(test)]
 mod object_paths_tests;
 #[cfg(test)]
 mod versioned_paths_tests;

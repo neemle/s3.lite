@@ -6,28 +6,28 @@
   "crates/s3lite-pools/src/erasure_server_pool_decom/pool_meta_corrupt.rs"
  ],
  "lines": {
-  "covered": 5537,
+  "covered": 5604,
   "total": 6065,
-  "percent": 91.2943,
-  "uncovered": 528
+  "percent": 92.399,
+  "uncovered": 461
  },
  "functions": {
-  "covered": 1034,
+  "covered": 1044,
   "total": 1086,
-  "percent": 95.2118,
-  "uncovered": 52
+  "percent": 96.1326,
+  "uncovered": 42
  },
  "regions": {
-  "covered": 8354,
+  "covered": 8454,
   "total": 9372,
-  "percent": 89.1379,
-  "uncovered": 1018
+  "percent": 90.2049,
+  "uncovered": 918
  },
  "branches": {
-  "covered": 1385,
+  "covered": 1397,
   "total": 1772,
-  "percent": 78.1603,
-  "uncovered": 387
+  "percent": 78.8375,
+  "uncovered": 375
  },
  "files": {
   "crates/s3lite-pools/src/erasure_multipart_listing_pools.rs": {
@@ -49,10 +49,10 @@
    "branches": [26, 32]
   },
   "crates/s3lite-pools/src/erasure_server_pool/delete_marker.rs": {
-   "lines": [130, 153],
-   "functions": [19, 22],
-   "regions": [145, 174],
-   "branches": [42, 44]
+   "lines": [153, 153],
+   "functions": [22, 22],
+   "regions": [174, 174],
+   "branches": [44, 44]
   },
   "crates/s3lite-pools/src/erasure_server_pool/entry_converter.rs": {
    "lines": [46, 52],
@@ -91,10 +91,10 @@
    "branches": [0, 6]
   },
   "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_delete.rs": {
-   "lines": [70, 79],
+   "lines": [72, 79],
    "functions": [13, 13],
-   "regions": [131, 146],
-   "branches": [23, 38]
+   "regions": [134, 146],
+   "branches": [25, 38]
   },
   "crates/s3lite-pools/src/erasure_server_pool/erasure_server_pools_delete_complete.rs": {
    "lines": [109, 128],
@@ -175,10 +175,10 @@
    "branches": [43, 76]
   },
   "crates/s3lite-pools/src/erasure_server_pool/pools_builder.rs": {
-   "lines": [0, 42],
-   "functions": [0, 7],
-   "regions": [0, 70],
-   "branches": [0, 8]
+   "lines": [42, 42],
+   "functions": [7, 7],
+   "regions": [68, 70],
+   "branches": [8, 8]
   },
   "crates/s3lite-pools/src/erasure_server_pool/pools_delete.rs": {
    "lines": [152, 175],
