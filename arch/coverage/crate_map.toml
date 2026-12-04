@@ -78,6 +78,15 @@ wave = "W11"
 status = "extracted"
 paths = []
 
+# coverage = "exempt": the crate is held out of the unit coverage gate (no baseline, no ratchet, listed as EXEMPT by
+# `cov_ratchet.py status`); `reason` is mandatory.  Owner decision 2026-12-04 (DOS-187, option B).
+[crates.s3lite-notify-adapters]
+wave = "W11"
+status = "extracted"
+paths = []
+coverage = "exempt"
+reason = "thin adapters over the broker client SDKs (lapin, rumqttc, async-nats, mysql, tokio-postgres): only a real broker or database can run them; the target logic is in s3lite-notify and is gated at 100 against doubles of these adapters"
+
 # ----------------------------------------------------------------------------- extracted: W1 (R1, R2)
 
 [crates.s3lite-kernel]

@@ -153,6 +153,18 @@ class CrateMap:
     def load(cls, path=CRATE_MAP):
         return cls(load_toml(path))
 
+    def exempt_reason(self, crate):
+        """The reason a crate is held out of the coverage gate (`coverage = "exempt"` in crate_map.toml), or None.
+
+        An exempt crate has no baseline and no ratchet; the reason is mandatory so the exemption is never silent."""
+        ent = self.crates.get(crate, {})
+        if ent.get("coverage") != "exempt":
+            return None
+        reason = str(ent.get("reason", "")).strip()
+        if not reason:
+            raise ValueError("crate %s is coverage = \"exempt\" in the crate map without a reason" % crate)
+        return reason
+
     def crate_of(self, rel):
         """Crate owning repo-relative path `rel`, or None for files outside src/ and crates/ (stubs, deps, tests)."""
         rel = rel.replace("\\", "/")

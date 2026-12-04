@@ -14,6 +14,8 @@ use crate::internal::event::target::mqtt::MQTTTarget;
 use super::mqtt_client::MqttSession;
 #[cfg(feature = "mqtt")]
 use tokio_util::sync::CancellationToken;
+#[cfg(feature = "mqtt")]
+use s3lite_notify_adapters::mqtt::{DriverConnection, pause_before_reconnect, spawn_driver_thread};
 
 #[cfg(all(test, feature = "mqtt"))]
 #[path = "mqtt_driver_tests.rs"]
@@ -50,29 +52,8 @@ pub(super) fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
 pub(super) type SpawnDriver = Box<dyn Fn(rumqttc::Connection, Arc<MqttSession>, CancellationToken) + Send + Sync>;
 
 #[cfg(feature = "mqtt")]
-trait DriverConnection {
-    fn next_event(&mut self) -> Option<std::result::Result<rumqttc::Event, rumqttc::ConnectionError>>;
-    fn discard_pending_requests(&mut self);
-}
-
-#[cfg(feature = "mqtt")]
-impl DriverConnection for rumqttc::Connection {
-    fn next_event(&mut self) -> Option<std::result::Result<rumqttc::Event, rumqttc::ConnectionError>> {
-        self.recv().ok()
-    }
-
-    fn discard_pending_requests(&mut self) {
-        self.eventloop.clean();
-        self.eventloop.pending.clear();
-        self.eventloop.state.events.clear();
-    }
-}
-
-#[cfg(feature = "mqtt")]
-pub(super) fn spawn_connection_driver(mut connection: rumqttc::Connection, session: Arc<MqttSession>, quit: CancellationToken) {
-    std::thread::spawn(move || {
-        drive_session(&quit, &session, &mut connection, || std::thread::sleep(Duration::from_secs(1)));
-    });
+pub(super) fn spawn_connection_driver(connection: rumqttc::Connection, session: Arc<MqttSession>, quit: CancellationToken) {
+    spawn_driver_thread(connection, move |connection| drive_session(&quit, &session, connection, pause_before_reconnect));
 }
 
 #[cfg(feature = "mqtt")]

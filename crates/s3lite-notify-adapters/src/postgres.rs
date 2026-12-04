@@ -1,19 +1,21 @@
-use crate::prelude::{Error, Result};
+//! PostgreSQL: the connection trait of the target and its `tokio-postgres` implementation.
+
+use anyhow::{Error, Result};
 use s3lite_rt::block_on;
 use std::sync::Arc;
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{Client, NoTls};
 
-pub(super) type Connection = Arc<dyn PostgresConnection>;
-pub(super) type Dial = Arc<dyn Fn(&str) -> Result<Connection> + Send + Sync>;
+pub type Connection = Arc<dyn PostgresConnection>;
+pub type Dial = Arc<dyn Fn(&str) -> Result<Connection> + Send + Sync>;
 
-pub(super) trait PostgresConnection: Send + Sync {
+pub trait PostgresConnection: Send + Sync {
     fn is_closed(&self) -> bool;
     fn ping(&self) -> Result<()>;
     fn execute(&self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> Result<()>;
 }
 
-pub(super) fn connect(conn_string: &str) -> Result<Connection> {
+pub fn connect(conn_string: &str) -> Result<Connection> {
     // The connection task must be spawned inside the runtime used to dial.
     // The current PostgreSQL driver uses NoTls; libpq TLS options are not implemented.
     block_on(async {
@@ -36,7 +38,3 @@ impl PostgresConnection for Client {
         block_on(Client::execute(self, sql, params)).map(|_| ()).map_err(Error::from)
     }
 }
-
-#[cfg(all(test, feature = "postgres"))]
-#[path = "psql_dial_tests.rs"]
-mod dial_tests;

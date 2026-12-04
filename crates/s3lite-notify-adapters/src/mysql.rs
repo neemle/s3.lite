@@ -1,17 +1,19 @@
-use crate::prelude::{Error, Result};
+//! MySQL: the connection trait of the target and its `mysql` pool implementation.
+
+use anyhow::{Error, Result};
 use mysql::prelude::Queryable;
 use mysql::{Opts, Params, Pool};
 use std::sync::Arc;
 
-pub(super) type Connection = Arc<dyn MySqlConnection>;
-pub(super) type Dial = Arc<dyn Fn(Opts) -> Result<Connection> + Send + Sync>;
+pub type Connection = Arc<dyn MySqlConnection>;
+pub type Dial = Arc<dyn Fn(Opts) -> Result<Connection> + Send + Sync>;
 
-pub(super) trait MySqlConnection: Send + Sync {
+pub trait MySqlConnection: Send + Sync {
     fn ping(&self) -> Result<()>;
     fn execute(&self, sql: &str, params: Params) -> Result<()>;
 }
 
-pub(super) fn connect(options: Opts) -> Result<Connection> {
+pub fn connect(options: Opts) -> Result<Connection> {
     Ok(Arc::new(Pool::new(options)?))
 }
 

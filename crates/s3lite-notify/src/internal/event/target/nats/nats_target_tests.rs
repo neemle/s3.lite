@@ -1,4 +1,4 @@
-use super::super::nats_transport::Connection;
+use s3lite_notify_adapters::nats::Connection;
 use super::super::new_nats_target;
 use super::{NATSArgs, NATSTarget, nats_block};
 use crate::internal::{event, store};

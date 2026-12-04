@@ -77,7 +77,7 @@ fn mysql_keeps_an_existing_access_table_and_prepares_an_append_statement() {
 
 #[test]
 fn mysql_save_reports_a_refused_first_connection_as_offline() {
-    use super::super::mysql_transport::MySqlConnection;
+    use s3lite_notify_adapters::mysql::MySqlConnection;
     use crate::internal::event::{Event, OBJECT_CREATED_PUT};
     use std::io::{Error, ErrorKind};
 
@@ -154,7 +154,7 @@ fn a_closed_mysql_target_refuses_a_statement_without_a_pool() {
 // the ordinary offline case, so it is logged once with the failure that ended it.
 #[test]
 fn mysql_logs_a_refused_table_probe_after_a_successful_ping() {
-    use super::super::mysql_transport::MySqlConnection;
+    use s3lite_notify_adapters::mysql::MySqlConnection;
     use crate::internal::logger;
     use std::sync::atomic::{AtomicUsize, Ordering};
 

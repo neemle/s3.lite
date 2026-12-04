@@ -5,8 +5,6 @@
 mod amqp_uri;
 mod amqp_uri_obj;
 mod amqp_uri_dial;
-mod amqp_connection;
-mod amqp_channel;
 mod amqp_args;
 mod constants;
 mod amqp_target;
@@ -15,9 +13,7 @@ pub(crate) use amqp_uri::AmqpURI;
 #[cfg(feature = "amqp")]
 pub use amqp_uri_dial::new_amqp_target;
 #[cfg(feature = "amqp")]
-pub(crate) use amqp_connection::AmqpConnection;
-#[cfg(feature = "amqp")]
-pub(crate) use amqp_channel::AmqpChannel;
+pub(crate) use s3lite_notify_adapters::amqp::AmqpConnection;
 pub use amqp_args::AMQPArgs;
 pub(crate) use constants::{
     AMQP_AUTO_DELETED, AMQP_DELIVERY_MODE, AMQP_DURABLE, AMQP_EXCHANGE, AMQP_EXCHANGE_TYPE,

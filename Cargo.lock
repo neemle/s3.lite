@@ -5903,6 +5903,7 @@ dependencies = [
  "s3lite-kafka",
  "s3lite-kernel",
  "s3lite-logger",
+ "s3lite-notify-adapters",
  "s3lite-rt",
  "s3lite-testkit",
  "s3lite-time",
@@ -5912,6 +5913,22 @@ dependencies = [
  "tokio-postgres",
  "tokio-util",
  "url",
+]
+
+[[package]]
+name = "s3lite-notify-adapters"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-nats",
+ "bytes",
+ "futures",
+ "lapin",
+ "mysql",
+ "rumqttc",
+ "s3lite-rt",
+ "tokio",
+ "tokio-postgres",
 ]
 
 [[package]]

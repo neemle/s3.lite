@@ -1,0 +1,34 @@
+[package]
+name = "s3lite-notify-adapters"
+description = "Thin adapters over the broker client SDKs of the notification targets (lapin, rumqttc, async-nats, mysql, tokio-postgres): connect, send, close and the sync-to-async bridge; exempt from the unit coverage gate because only a real broker or database can run them; rank R0"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+# One feature per client; s3lite-notify forwards its own feature of the same kind.
+default = []
+amqp = ["dep:lapin"]
+mqtt = ["dep:rumqttc"]
+nats = ["dep:async-nats"]
+mysql = ["dep:mysql"]
+postgres = ["dep:tokio-postgres"]
+
+[dependencies]
+s3lite-rt = { path = "../s3lite-rt" }
+
+anyhow = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+
+lapin = { workspace = true, optional = true }
+rumqttc = { workspace = true, optional = true }
+async-nats = { workspace = true, optional = true }
+mysql = { workspace = true, optional = true }
+tokio-postgres = { workspace = true, optional = true, features = ["with-chrono-0_4", "with-serde_json-1"] }
+
+[lints]
+workspace = true

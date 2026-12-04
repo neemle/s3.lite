@@ -1,4 +1,4 @@
-use super::super::super::nats_transport::{Ack, NatsConnection, NatsStream};
+use s3lite_notify_adapters::nats::{Ack, NatsConnection, NatsStream};
 use async_nats::client::{FlushError, PublishError, PublishErrorKind};
 use async_nats::connection::State;
 use async_nats::jetstream::context::{PublishError as StreamError, PublishErrorKind as StreamErrorKind};

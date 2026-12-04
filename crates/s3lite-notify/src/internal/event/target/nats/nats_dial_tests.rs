@@ -1,5 +1,5 @@
-use super::connect;
-use super::super::nats_servers::is_nats_err_no_servers;
+use super::is_nats_err_no_servers;
+use s3lite_notify_adapters::nats::connect;
 use crate::prelude::Error;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

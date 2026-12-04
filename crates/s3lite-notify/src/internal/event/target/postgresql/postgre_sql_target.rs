@@ -7,7 +7,7 @@ use crate::internal::event::target::{EventFormat, deliver_stored, log_unless_off
 use crate::internal::event::target::postgresql::PsqlStmt;
 use crate::internal::event::target::postgresql::psql_conn::{prepared, psql_fmt};
 #[cfg(feature = "postgres")]
-use super::psql_transport::{Connection, Dial, connect};
+use s3lite_notify_adapters::postgres::{Connection, Dial, connect};
 use crate::internal::event::target::postgresql::constants::{PSQL_CREATE_ACCESS_TABLE, PSQL_CREATE_NAMESPACE_TABLE, PSQL_DELETE_ROW, PSQL_INSERT_ROW, PSQL_TABLE_EXISTS, PSQL_UPDATE_ROW};
 use crate::internal::event::target::postgresql::PostgreSQLArgs;
 

@@ -5,9 +5,9 @@ use s3lite_ctx::Ctx;
 use crate::internal::event::target::format::log_message;
 use crate::internal::event::target::outcome::deliver_stored;
 #[cfg(feature = "nats")]
-use crate::internal::event::target::nats::nats_servers::{flush_for_close, nats_block, not_connected_if_no_servers, store_dialed};
+use crate::internal::event::target::nats::nats_servers::{flush_for_close, not_connected_if_no_servers, store_dialed};
 #[cfg(feature = "nats")]
-use super::nats_transport::{Connection, Dial, NatsStream, connect};
+use s3lite_notify_adapters::nats::{Connection, Dial, NatsStream, connect, nats_block};
 use crate::internal::event::target::nats::NATSArgs;
 
 #[cfg(all(test, feature = "nats"))]

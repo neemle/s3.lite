@@ -1367,7 +1367,7 @@ no_lateral = ["R8"]
 dev_only = ["s3lite-testkit"]
 
 [cargo.ranks]
-R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-kafka", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-time", "s3lite-msgp", "s3lite-s2", "s3lite-xmlio", "s3lite-promkit", "s3lite-urlkit", "s3lite-tlskit", "s3lite-sitepb"]
+R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-kafka", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-time", "s3lite-msgp", "s3lite-s2", "s3lite-xmlio", "s3lite-promkit", "s3lite-urlkit", "s3lite-tlskit", "s3lite-sitepb", "s3lite-notify-adapters"]
 R1 = ["s3lite-kernel", "s3lite-s3client"]
 R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-dsync", "s3lite-admin-types"]
 R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]

@@ -1,4 +1,4 @@
-use super::super::super::mysql_transport::{Connection, MySqlConnection};
+use s3lite_notify_adapters::mysql::{Connection, MySqlConnection};
 use super::super::{MySQLArgs, MySQLTarget};
 use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use crate::internal::{event, logger, store};

@@ -4,7 +4,7 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 #[cfg(feature = "nats")]
-use crate::internal::event::target::nats::nats_servers::nats_block;
+use s3lite_notify_adapters::nats::nats_block;
 use crate::internal::event::target::nats::NATSArgsJetStream;
 
 #[cfg(all(test, feature = "nats"))]

@@ -336,6 +336,31 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(env.run("gate", "--crate", "alpha", "100")[0], 0)
         self.assertEqual(env.run("check", m, "--crate", "alpha")[0], 0)
 
+    def test_exempt_crate_has_no_baseline_no_gate_and_is_listed(self):
+        env = Env(self)
+        with open(env.map, "a", encoding="utf-8") as f:
+            f.write('[crates.gamma]\npaths = ["src/gamma"]\ncoverage = "exempt"\nreason = "thin SDK adapters"\n')
+        m = env.measure({"/work/src/gamma/g.rs": ((4, 10), (1, 5), (2, 9))})
+        rc, out = env.run("check", m, "--crate", "gamma")
+        self.assertEqual(rc, 0)
+        self.assertIn("[EXEMPT]  thin SDK adapters", out)
+        rc, out = env.run("update", m, "--crate", "gamma")
+        self.assertEqual(rc, 0)
+        self.assertIn("no baseline is written", out)
+        self.assertFalse(os.path.exists(os.path.join(env.base, "gamma.json")))
+        rc, out = env.run("gate", "--crate", "gamma", "100")
+        self.assertEqual(rc, 2)
+        self.assertIn("EXEMPT", out)
+        rc, out = env.run("status")
+        self.assertIn("gamma                  EXEMPT    thin SDK adapters", out)
+        self.assertIn("no baseline yet (2): alpha beta", out)
+
+    def test_exempt_crate_without_a_reason_is_refused(self):
+        m = cov_lib.CrateMap(cov_lib.mini_toml('[crates.gamma]\npaths = []\ncoverage = "exempt"\n'))
+        with self.assertRaises(ValueError):
+            m.exempt_reason("gamma")
+        self.assertIsNone(m.exempt_reason("delta"))
+
     def test_crate_without_files_is_an_error_when_named(self):
         env = Env(self)
         rc, out = env.run("check", env.measure(self.FILES), "--crate", "beta-none")
