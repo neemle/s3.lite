@@ -84,6 +84,7 @@ mod metadata_edges_tests;
 mod status_edges_tests;
 #[cfg(test)]
 mod tail_edges_tests;
+mod region_edges_tests;
 #[cfg(test)]
 mod resync_tests;
 

@@ -98,12 +98,14 @@ async fn a_metadata_change_the_drives_cannot_take_is_refused() {
     assert!(site.peer_bucket_metadata_update_handler(item("<Tagging/>")).await.is_err(), "the stored metadata cannot be read");
     world.objects.fail_reads(false);
 
-    // a bucket whose metadata was never written: the creation time has to be asked of the layer
+    // metadata written before the creation time was kept in it: the time has to be asked of the layer
     world.objects.add_bucket("fresh", at(100));
+    world.store_bucket_file(&crate::new_bucket_metadata("fresh"));
     world.objects.fail("get_bucket_info");
     let mut fresh = item("<Tagging><TagSet><Tag><Key>team</Key><Value>blue</Value></Tag></TagSet></Tagging>");
     fresh.bucket = "fresh".into();
-    assert!(site.peer_bucket_metadata_update_handler(fresh).await.is_err(), "the creation of the bucket cannot be established");
+    let refused = site.peer_bucket_metadata_update_handler(fresh).await.unwrap_err();
+    assert!(refused.to_string().contains("drive is faulty"), "{refused}");
     world.objects.heal("get_bucket_info");
     assert_eq!(saves(&world), 0);
 }
@@ -115,6 +117,11 @@ async fn a_cors_only_metadata_change_is_saved_and_an_unnamed_bucket_is_refused()
     let cors_only = admin_types::SRBucketMeta { type_: "bucket-metadata".into(), bucket: BUCKET.into(), cors: encoded(CORS), updated_at: at(500), ..Default::default() };
     site.peer_bucket_metadata_update_handler(cors_only.clone()).await.unwrap();
     assert_eq!((saves(&world), stored_cors(&world)), (1, CORS.as_bytes().to_vec()));
+    // a payload that decodes but is no CORS configuration is refused before anything is read or saved
+    let invalid = admin_types::SRBucketMeta { cors: encoded("<CORSConfiguration><CORSRule/></CORSConfiguration>"), updated_at: at(600), ..cors_only.clone() };
+    let refused = site.peer_bucket_metadata_update_handler(invalid).await.unwrap_err();
+    assert!(refused.to_string().contains("invalid CORS replication payload"), "{refused}");
+    assert_eq!((saves(&world), stored_cors(&world)), (1, CORS.as_bytes().to_vec()), "the stored configuration is as it was");
     let mut unnamed = cors_only;
     unnamed.bucket = String::new();
     assert!(site.peer_bucket_metadata_update_handler(unnamed).await.is_err());

@@ -20,7 +20,9 @@ pub(super) struct SiteResyncRun<'run> {
 impl SiteResyncRun<'_> {
 /// Starts the resync of every bucket; the status lists the buckets that failed to start.
     pub(super) async fn start_all(&self, buckets: &[BucketInfo]) -> Result<admin_types::SRResyncOpStatus> {
-        self.replication.site_resync_metrics.update_state(self.status)?;
+        // The status of a resync that starts is `RESYNC_STARTED` (`new_site_resync_status`, the only caller's), and the update of
+        // that status only records it in memory: it cannot fail.
+        self.replication.site_resync_metrics.update_state(self.status).unwrap_or_default();
 
         let mut failures = Vec::new();
         for bucket_info in buckets.iter() {

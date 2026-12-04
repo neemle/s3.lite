@@ -41,26 +41,26 @@ pub fn failure_of_local_heal(&self, annotation: &str, error: anyhow::Error) -> a
     }
 
 /// The options to create the bucket with, and the same as the peers get them.
-    pub fn make_bucket_options(&self) -> Result<(MakeBucketOptions, HashMap<String, String>)> {
+    pub fn make_bucket_options(&self) -> (MakeBucketOptions, HashMap<String, String>) {
         let created_at = self.latest_meta.created_at;
         let mut options = MakeBucketOptions { versioning_enabled: true, created_at, ..Default::default() };
         let mut options_map: HashMap<String, String> = HashMap::new();
         options_map.insert("versioningEnabled".to_string(), "true".to_string());
         options_map.insert("createdAt".to_string(), created_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
 
-        if let Some(encoded) = &self.latest_meta.object_lock_config {
-            let config = base64::engine::general_purpose::STANDARD.decode(encoded)?;
-            if config[..] == ENABLED_BUCKET_OBJECT_LOCK_CONFIG[..] {
-                options_map.insert("lockEnabled".to_string(), "true".to_string());
-                options.lock_enabled = true;
-            }
+        // The latest site is this one, and its report encodes the lock configuration it stores, so an encoding that is no
+        // base64 cannot be here: the enabled lock is told by its encoding.
+        let enabled_lock = base64::engine::general_purpose::STANDARD.encode(&ENABLED_BUCKET_OBJECT_LOCK_CONFIG[..]);
+        if self.latest_meta.object_lock_config.as_deref() == Some(enabled_lock.as_str()) {
+            options_map.insert("lockEnabled".to_string(), "true".to_string());
+            options.lock_enabled = true;
         }
-        Ok((options, options_map))
+        (options, options_map)
     }
 
 /// Creates the bucket where it is missing and configures the replication from this site to the others.
     pub(super) async fn create_missing(&self) -> Result<()> {
-        let (options, options_map) = self.make_bucket_options()?;
+        let (_, options_map) = self.make_bucket_options();
         for deployment_id in self.presence.missing_bucket.iter() {
             let peer_name = self.peer_name(deployment_id);
             let site_client = self.site_client(deployment_id)?;

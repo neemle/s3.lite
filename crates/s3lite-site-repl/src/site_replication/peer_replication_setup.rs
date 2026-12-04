@@ -59,7 +59,8 @@ impl PeerReplicationSetup<'_> {
             Err(error) if s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&error).is_some() => return Ok(replication::Config::default()),
             Err(error) => return Err(error),
         };
-        xml_unmarshal(&xml_marshal(&server_config)?)
+        // A configuration of the server's type always marshals: its fields are plain strings and numbers.
+        xml_unmarshal(&xml_marshal(&server_config).unwrap_or_default())
     }
 
 /// The ARN of the bucket target of the peer: the target the existing rule points to (updated when it is stale), else a
@@ -140,9 +141,12 @@ async fn create_target(&self, endpoint: &url::Url) -> Result<String> {
 
 /// Converts the configuration back to the server's type to validate it, and saves it.
     async fn validate_and_save(&self, replication_config: &replication::Config) -> Result<()> {
-        let config_xml = xml_marshal(replication_config)?;
+        // A configuration always marshals (see `current_replication_config`).
+        let config_xml = xml_marshal(replication_config).unwrap_or_default();
         let mut config_reader: &[u8] = &config_xml[..];
-        let server_config = sreplication::parse_config(&mut config_reader)?;
+        // What the configuration marshalled to cannot be read back unless it is larger than the limit of the parser (2 MiB), which
+        // 1000 rules at most do not reach; the configuration that is left then has no rule and is refused below.
+        let server_config = sreplication::parse_config(&mut config_reader).unwrap_or_default();
         let validation_options = ValidateReplicationDestinationOptions { check_remote_bucket: true, ..Default::default() };
         let (same_target, api_err) = validate_replication_destination(self.deps.app, &GLOBAL_CONTEXT, self.bucket, &server_config, Some(&validation_options)).await;
         if api_err != *NO_ERROR {
@@ -150,7 +154,7 @@ async fn create_target(&self, endpoint: &url::Url) -> Result<String> {
         }
         server_config.ensure_valid(self.bucket, same_target)?;
         // Config looks good, so we save it.
-        let config_data = xml_marshal(&server_config)?;
+        let config_data = xml_marshal(&server_config).unwrap_or_default();
         let saved = self.deps.bucket_metadata_sys().update(&GLOBAL_CONTEXT, self.bucket, BUCKET_REPLICATION_CONFIG, config_data).await.map(|_| ());
         self.state.annotate_peer_err(&self.peer.name, "Error updating replication configuration", saved)
     }

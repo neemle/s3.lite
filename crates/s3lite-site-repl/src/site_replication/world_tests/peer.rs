@@ -29,6 +29,8 @@ pub(crate) enum Call {
     NetPerf,
 }
 
+type MetaInfoHook = Arc<dyn Fn() -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
+
 #[derive(Default)]
 pub(crate) struct PeerState {
     pub(crate) deployment_id: String,
@@ -44,6 +46,10 @@ pub(crate) struct PeerState {
     pub(crate) buckets: Mutex<Vec<String>>,
     /// The errors the peer reports for a batch of IAM revisions that carries items.
     pub(crate) revision_errors: Mutex<Vec<String>>,
+    /// How many calls that carry items the peer still accepts; the ones after them fail (all of them when unset).
+    item_calls_left: Mutex<Option<usize>>,
+    /// What happens on this site while the peer answers a request for its meta info.
+    meta_info_hook: Mutex<Option<MetaInfoHook>>,
     /// The accounts the peer accepts calls from (access key, secret key): the site replicator, the account of every join
     /// request it got, and the ones it was told to accept.
     credentials: Mutex<Vec<(String, String)>>,
@@ -63,6 +69,16 @@ impl PeerState {
     /// The call fails with an error status from now on.
     pub(crate) fn refuse(&self, call: &'static str) {
         self.refusing.lock().insert(call);
+    }
+
+    /// Runs `hook` each time the peer is asked for its meta info, before it answers.
+    pub(crate) fn on_meta_info(&self, hook: impl Fn() -> futures::future::BoxFuture<'static, ()> + Send + Sync + 'static) {
+        *self.meta_info_hook.lock() = Some(Arc::new(hook));
+    }
+
+    /// Only this many more calls that carry IAM items are accepted; the next ones fail.
+    pub(crate) fn allow_item_calls(&self, count: usize) {
+        *self.item_calls_left.lock() = Some(count);
     }
 
     /// The peer accepts calls signed with this account too.
@@ -117,6 +133,10 @@ impl SiteBackend for Backend {
     async fn meta_info(&self, _: pb::MetaInfoRequest) -> Result<pb::Document, Status> {
         self.0.calls.lock().push(Call::MetaInfo);
         self.0.gate("meta_info")?;
+        let hook = self.0.meta_info_hook.lock().clone();
+        if let Some(hook) = hook {
+            hook().await;
+        }
         Ok(pb::Document { json: serde_json::to_vec(&*self.0.meta_info.lock()).unwrap().into() })
     }
 
@@ -137,6 +157,13 @@ impl SiteBackend for Backend {
         let carries_items = !request.batch_json.is_empty();
         if carries_items {
             self.0.gate("revisions_batch")?;
+            let mut left = self.0.item_calls_left.lock();
+            if let Some(count) = left.as_mut() {
+                if *count == 0 {
+                    return Err(Status::unavailable("no more calls with items are accepted"));
+                }
+                *count -= 1;
+            }
         }
         Ok(pb::IamRevisionsReply {
             version: s3lite_iam::IAM_REVISION_PROTOCOL,

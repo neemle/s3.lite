@@ -65,7 +65,7 @@ async fn a_bucket_made_first_by_the_peer_is_taken_as_it_is_and_a_lock_failure_is
 }
 
 #[tokio::test]
-async fn object_lock_is_stamped_with_the_creation_of_a_bucket_whose_lock_never_had_a_time() {
+async fn a_lock_enabled_on_a_bucket_whose_lock_never_had_a_time_is_as_old_as_the_bucket() {
     let (world, _peer) = world_with_peer().await;
     world.objects.add_bucket("photos", at(0));
     let mut metadata = crate::new_bucket_metadata("photos");

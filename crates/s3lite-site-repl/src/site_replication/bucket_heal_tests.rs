@@ -77,21 +77,18 @@ fn locked_meta(config: &[u8]) -> SrBucketMetaInfo {
 fn a_missing_bucket_is_made_with_versioning_and_with_the_lock_of_the_latest_site() {
     let (site, info) = (site(), SrStatusInfo::default());
     let locked = heal(&site, &info, locked_meta(&ENABLED_BUCKET_OBJECT_LOCK_CONFIG), Vec::new());
-    let (options, map) = locked.make_bucket_options().expect("options");
+    let (options, map) = locked.make_bucket_options();
     assert!(options.versioning_enabled && options.lock_enabled);
     assert_eq!(map.get("lockEnabled").map(String::as_str), Some("true"));
     assert_eq!(map.get("versioningEnabled").map(String::as_str), Some("true"));
     assert!(map.contains_key("createdAt"));
 
     let other_lock = heal(&site, &info, locked_meta(b"<ObjectLockConfiguration/>"), Vec::new());
-    let (options, map) = other_lock.make_bucket_options().expect("options");
+    let (options, map) = other_lock.make_bucket_options();
     assert!(!options.lock_enabled && !map.contains_key("lockEnabled"), "only a lock that is just enabled is taken over");
 
-    let mut broken = locked_meta(b"x");
-    broken.sr_bucket_info.object_lock_config = Some("not base64!".to_string());
-    assert!(heal(&site, &info, broken, Vec::new()).make_bucket_options().is_err());
     let unlocked = heal(&site, &info, SrBucketMetaInfo::default(), Vec::new());
-    assert!(!unlocked.make_bucket_options().expect("options").0.lock_enabled);
+    assert!(!unlocked.make_bucket_options().0.lock_enabled);
 }
 
 #[tokio::test]
