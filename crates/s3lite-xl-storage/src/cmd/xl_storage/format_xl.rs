@@ -50,12 +50,17 @@ pub(crate) fn check_path_length(path_name: &str) -> Result<()> {
 }
 
 pub(crate) fn get_valid_path(host: &dyn XlStorageHost, path: &str) -> Result<String> {
+    get_valid_path_in(host, path, &mut std::env::current_dir)
+}
+
+// getValidPath with the working directory passed in (it is only asked for when `path` is relative).
+pub(crate) fn get_valid_path_in(host: &dyn XlStorageHost, path: &str, working_directory: &mut dyn FnMut() -> std::io::Result<std::path::PathBuf>) -> Result<String> {
     if path.is_empty() {
         return Err(RequestError::InvalidArgument.into());
     }
 
     // Disallow relative paths, figure out absolute paths.
-    let path = pathx::abs(path)?;
+    let path = pathx::abs_in(path, working_directory)?;
 
     match lstat(host, &path) {
         Ok(file_info) if !file_info.is_dir() => Err(StorageError::DiskNotDir.into()),

@@ -2,7 +2,7 @@
 //! directories of its path disappear, what is refused before the file system is asked at all, and which answer of
 //! the file system is kept exactly as it is. The paths are real - a symbolic link that leads nowhere, a link that
 //! walks into itself, a name no file system can hold, a destination on a second file system.
-use crate::cmd::os_reliable::{make_all_directories, open_file_all, reliable_mkdir_all, rename_all};
+use crate::cmd::os_reliable::{make_all_directories, open_file_all, reliable_mkdir_all, rename_all, retry_when_not_empty};
 use crate::host::DefaultXlStorageHost;
 use crate::prelude::Error;
 use s3lite_sysio::fsmode::FileMode;
@@ -169,4 +169,37 @@ fn a_name_no_file_system_can_hold_is_refused_before_any_directory_is_made() {
     let error = open_file_all(&host, &temp.child(&format!("{too_long}/xl.meta")), libc::O_CREAT | libc::O_WRONLY, false, &temp.path()).unwrap_err();
     assert!(s3lite_errkit::has(&error, &StorageError::FileNameTooLong), "the parent of the file is measured before any directory of it is made: {error:#}");
     assert!(!std::path::Path::new(&temp.child(&too_long)).exists(), "the parent of the refused file was never made either");
+}
+
+/// Runs `retry_when_not_empty` through one closure whose n-th call answers the errno `answers[n]` (0 is success, and so
+/// is any call past the list). Returns what the retry answered and how often the closure was called.
+fn retry_scripted(answers: &[i32]) -> (crate::prelude::Result<()>, usize) {
+    let mut calls = 0;
+    let outcome = retry_when_not_empty(|| {
+        calls += 1;
+        match answers.get(calls - 1) {
+            Some(&errno) if errno != 0 => Err(std::io::Error::from_raw_os_error(errno).into()),
+            _ => Ok(()),
+        }
+    });
+    (outcome, calls)
+}
+
+#[test]
+fn a_removal_that_finds_children_created_meanwhile_is_run_once_more_and_never_a_third_time() {
+    let (outcome, calls) = retry_scripted(&[libc::ENOTEMPTY]);
+    assert!(outcome.is_ok(), "the second run, with nothing created meanwhile, removes the directory");
+    assert_eq!(calls, 2, "a directory that was not empty is tried exactly once more");
+
+    let (outcome, calls) = retry_scripted(&[libc::ENOTEMPTY, libc::ENOTEMPTY, 0]);
+    assert_eq!(carried_errno(&outcome.unwrap_err()), Some(libc::ENOTEMPTY), "the answer of the second run is the answer");
+    assert_eq!(calls, 2, "the retry happens once");
+
+    let (outcome, calls) = retry_scripted(&[]);
+    assert!(outcome.is_ok());
+    assert_eq!(calls, 1, "a removal that worked is not repeated");
+
+    let (outcome, calls) = retry_scripted(&[libc::EACCES]);
+    assert_eq!(carried_errno(&outcome.unwrap_err()), Some(libc::EACCES), "a refusal passes through unchanged");
+    assert_eq!(calls, 1, "only a directory that was not empty is retried");
 }

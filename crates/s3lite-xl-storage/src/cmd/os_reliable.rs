@@ -42,8 +42,14 @@ pub fn remove_directory_tree(host: &dyn XlStorageHost, dir_path: &str) -> Result
 // Reliably retries os.RemoveAll once if for some reason os.RemoveAll returns
 // syscall.ENOTEMPTY (children has files).
 fn reliable_remove_all(host: &dyn XlStorageHost, dir_path: &str) -> Result<()> {
-    match remove_all(host, dir_path) {
-        Err(error) if is_sys_err_not_empty(&error) => remove_all(host, dir_path),
+    retry_when_not_empty(|| remove_all(host, dir_path))
+}
+
+// Runs `remove` and, when it answers ENOTEMPTY because something was created in the directory meanwhile, runs it
+// once more; whatever the second run answers is the answer.
+pub(crate) fn retry_when_not_empty(mut remove: impl FnMut() -> Result<()>) -> Result<()> {
+    match remove() {
+        Err(error) if is_sys_err_not_empty(&error) => remove(),
         result => result,
     }
 }
