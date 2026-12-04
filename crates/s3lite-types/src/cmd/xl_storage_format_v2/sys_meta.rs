@@ -128,7 +128,8 @@ pub fn read_xl_meta_no_data(source: &mut dyn std::io::Read, size: i64) -> Result
     let mut buffer = meta_data_pool_get();
     buffer.resize(initial as usize, 0);
     if let Err(error) = source.read_exact(&mut buffer[..]) {
-        return Err(anyhow!("readXLMetaNoData(io.ReadFull): {}", error));
+        let text = format!("readXLMetaNoData(io.ReadFull): {error}");
+        return Err(anyhow::Error::new(error).context(text));
     }
     let mut reader = NoDataReader { buf: buffer, source, has_full, size };
     let (tmp_len, major, minor) = match check_xl2_v1(&reader.buf) {

@@ -129,6 +129,26 @@ fn reading_a_file_that_the_drive_fails_to_deliver_is_an_error() {
 }
 
 #[test]
+fn a_cut_off_metadata_read_keeps_the_io_cause_that_failed_it() {
+    // The first window of a file shorter than the size it was opened with: the io.ReadFull failure.
+    let short = vec![b'X'; 10];
+    let error = read_xl_meta_no_data(&mut &short[..], META_DATA_READ_DEFAULT as i64 + 100).unwrap_err();
+    assert!(error.to_string().starts_with("readXLMetaNoData(io.ReadFull)"), "{error}");
+    let cause = s3lite_errkit::find::<_, std::io::Error>(&error).expect("the io cause stays in the chain");
+    assert_eq!(cause.kind(), std::io::ErrorKind::UnexpectedEof, "{cause}");
+    assert!(s3lite_errkit::is_unexpected_eof(&error), "{error}");
+
+    // readMore: the drive stops delivering in the middle of a large metadata.
+    let mut large = legacy_layout(&meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]), 0);
+    large.resize(6000, 0);
+    let mut drive = Faulty { data: &large, fail_after: META_DATA_READ_DEFAULT + 10, position: 0 };
+    let error = read_xl_meta_no_data(&mut drive, large.len() as i64).unwrap_err();
+    assert!(error.to_string().starts_with("readXLMetaNoData(readMore)"), "{error}");
+    let cause = s3lite_errkit::find::<_, std::io::Error>(&error).expect("the io cause stays in the chain");
+    assert_eq!(cause.to_string(), "the drive failed", "{cause}");
+}
+
+#[test]
 fn a_metadata_that_claims_more_than_the_file_holds_is_an_error_in_a_large_file_too() {
     let meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
     let payload = legacy_payload(&meta);
