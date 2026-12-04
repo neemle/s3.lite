@@ -357,3 +357,18 @@ async fn a_marker_no_pool_can_write_keeps_the_error_of_the_first_pool() {
     assert!(!is_err_object_not_found(err), "{err:#}");
     assert!(!deleted[0].found, "{:?}", deleted[0]);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_bulk_delete_of_a_version_only_the_second_pool_holds_answers_that_the_version_was_found() {
+    let (pools, _) = writable_pools(2, 4);
+    let mut body = body_of(FIRST);
+    let written = pools.server_pools[1].put_object(ObjectRef::new(WRITABLE_BUCKET, "second-pool.txt"), &mut body, versioned()).await.unwrap();
+
+    let (deleted, errs) = delete(&pools, &Ctx::background(), &[("second-pool.txt", &written.version_id)], versioned()).await;
+
+    assert!(errs[0].is_none(), "{errs:?}");
+    assert!(deleted[0].found, "the first pool held no such version; the answer of the pool that did is the one kept");
+    assert_eq!(deleted[0].version_id, written.version_id);
+    let gone = read_failure(&pools, "second-pool.txt", ObjectOptions { versioned: true, version_id: written.version_id.clone(), ..Default::default() }).await;
+    assert!(is_err_version_not_found(&gone), "the named version is gone: {gone:#}");
+}
