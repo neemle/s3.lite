@@ -63,7 +63,13 @@ impl SiteReplicationSys {
         let deps = self.deps();
         let creds = state.get_peer_creds(deps.iam)?;
         match get_site_client(deps, &peer.endpoint, &creds.access_key, &creds.secret_key) {
-            Ok(site_client) => site_client.meta_info(options).await,
+            Ok(site_client) => {
+                // The report belongs to the site that was asked: a peer that does not know the setup answers with a report
+                // that names no site, and the status is indexed by the deployment ids of the setup.
+                let mut report = site_client.meta_info(options).await?;
+                report.deployment_id = peer.deployment_id.clone();
+                Ok(report)
+            }
             Err(err) if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() => Ok(admin_types::SRInfo { deployment_id: peer.deployment_id.clone(), ..Default::default() }),
             Err(err) => Err(err),
         }

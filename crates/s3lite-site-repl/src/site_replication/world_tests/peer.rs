@@ -177,7 +177,8 @@ async fn answer(mut routes: tonic::service::Routes, state: Arc<PeerState>, reque
 
 /// Starts a peer with the deployment id `deployment_id`: the state to look at and the `host:port` it listens on.
 pub(crate) async fn start(deployment_id: &str) -> (Arc<PeerState>, String) {
-    let state = Arc::new(PeerState { deployment_id: deployment_id.into(), ..Default::default() });
+    let meta_info = admin_types::SRInfo { deployment_id: deployment_id.into(), ..Default::default() };
+    let state = Arc::new(PeerState { deployment_id: deployment_id.into(), meta_info: Mutex::new(meta_info), ..Default::default() });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let routes = s3lite_sitepb::routes(Backend(state.clone()));

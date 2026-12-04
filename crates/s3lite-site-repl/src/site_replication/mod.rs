@@ -34,6 +34,8 @@ pub(crate) mod world_tests;
 mod sync_tests;
 #[cfg(test)]
 mod collector_tests;
+#[cfg(test)]
+mod status_tests;
 
 mod err_sr;
 mod cors_replication;

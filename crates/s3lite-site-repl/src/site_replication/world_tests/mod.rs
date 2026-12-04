@@ -108,3 +108,11 @@ impl World {
         self.iam.policy_db_set(&ctx, MappedPolicyKey { name: "alice", user_type: REG_USER as IAMUserType, is_group: false }, "readers").await.unwrap();
     }
 }
+
+/// A site grouped with one peer, "Dublin" (deployment id `west`), that is a loopback listener: the world and the peer it calls.
+pub(crate) async fn world_with_peer() -> (World, Arc<peer::PeerState>) {
+    let world = World::new().await;
+    let (peer, address) = peer::start("west").await;
+    world.join(&[("Dublin", "west", &format!("http://{address}"))]).await;
+    (world, peer)
+}

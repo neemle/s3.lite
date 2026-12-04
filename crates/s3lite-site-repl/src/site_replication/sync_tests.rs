@@ -4,14 +4,6 @@ use super::world_tests::*;
 use crate::{BUCKET_REPLICATION_CONFIG, UNKNOWN_IAM_USER_TYPE, admin_types};
 use s3lite_sitepb::pb;
 use s3lite_time::Timestamp;
-use std::sync::Arc;
-
-async fn world_with_peer() -> (World, Arc<PeerState>) {
-    let world = World::new().await;
-    let (peer, address) = peer::start("west").await;
-    world.join(&[("Dublin", "west", &format!("http://{address}"))]).await;
-    (world, peer)
-}
 
 /// The IAM items a peer was sent, as (type, name).
 fn items_sent(peer: &PeerState) -> Vec<(String, String)> {
