@@ -2633,7 +2633,46 @@ async fn cleaning_an_object_removes_the_data_directory_no_version_of_it_refers_t
     assert!(!holds(&dir, &format!("photos/obj/{STRAY_DIR}")), "the uuid directory that no version of the object references is gone");
     assert!(holds(&dir, &format!("photos/obj/{VERSION_A}")), "a directory named for a version the object does have is its data, and stays");
     assert!(holds(&dir, "photos/obj/xl.meta"), "the metadata of the object itself is never removed");
-    assert_eq!(std::fs::read(dir.child("photos/obj/xl.meta")).unwrap(), meta, "the drive writes back the very bytes it read, so the inline entry it dropped from its own copy of the metadata is still on disk: the Tier-1 question of channel:qwen2:outbox, pinned here and not changed");
+}
+
+#[tokio::test]
+async fn cleaning_an_object_drops_from_its_metadata_the_inline_entry_no_data_directory_of_it_holds() {
+    let (drive, dir) = open_drive("clean-inline", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    let meta = meta_with_stale_inline(&drive, b"hello");
+    std::fs::create_dir_all(dir.child(&format!("photos/obj/{VERSION_A}"))).unwrap();
+    std::fs::write(dir.child("photos/obj/xl.meta"), &meta).unwrap();
+
+    drive.clean_abandoned_data(&ctx, "photos", "obj").await.unwrap();
+
+    let after = std::fs::read(dir.child("photos/obj/xl.meta")).unwrap();
+    assert_ne!(after, meta, "the drive writes back the metadata it cleaned, not the bytes it read");
+
+    let mut xl = XlMetaV2::with_settings(drive.host.xl_meta_settings());
+    xl.load(&after).unwrap();
+    let (keys, listed) = xl.data.list();
+    listed.unwrap();
+    assert!(!keys.iter().any(|key| key == STALE_INLINE_DIR), "the inline entry that names no data directory of the object is gone from its metadata: {keys:?}");
+    assert_eq!(xl.data.find(VERSION_A), Some(&b"hello"[..]), "the inline data of the version the object does have is untouched");
+}
+
+#[tokio::test]
+async fn cleaning_an_object_that_holds_nothing_stale_leaves_its_metadata_bytes_alone() {
+    let (drive, dir) = open_drive("clean-inline-kept", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+
+    let mut xl = XlMetaV2::with_settings(drive.host.xl_meta_settings());
+    xl.add_version(inline_upload("photos", "obj", VERSION_A, b"hello")).unwrap();
+    let meta = xl.append_to(vec![]).unwrap();
+    std::fs::create_dir_all(dir.child(&format!("photos/obj/{VERSION_A}"))).unwrap();
+    std::fs::write(dir.child("photos/obj/xl.meta"), &meta).unwrap();
+
+    drive.clean_abandoned_data(&ctx, "photos", "obj").await.unwrap();
+
+    assert_eq!(std::fs::read(dir.child("photos/obj/xl.meta")).unwrap(), meta, "an object with no stale data and no stale inline entry is not rewritten at all");
 }
 
 #[tokio::test]

@@ -1,7 +1,7 @@
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
-    XlMetaV2, is_xl2_v1_format, meta_data_pool_put,
+    XlMetaV2, is_xl2_v1_format, meta_data_pool_get, meta_data_pool_put,
 };
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
@@ -47,8 +47,15 @@ impl XlStorage {
         // Delete excessive inline entries.
         let dir_refs: Vec<&str> = stale_inline.iter().map(std::string::String::as_str).collect();
         let result = if xl.data.remove(&dir_refs) {
-            // Preserve the original xl.meta bytes, as the Go writer does.
-            self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), buffer.clone()).await
+            // The metadata that goes back to the drive is the cleaned one, not the bytes that were read.
+            match xl.append_to(meta_data_pool_get()) {
+                Ok(wbuf) => {
+                    let wrote = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), wbuf.clone()).await;
+                    meta_data_pool_put(wbuf);
+                    wrote
+                }
+                Err(error) => Err(error),
+            }
         } else {
             Ok(())
         };
