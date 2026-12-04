@@ -49,6 +49,7 @@
 //! | mode switches | `is_testing`, `is_cicd`, `is_erasure_sd`, `fs_osync` |
 //! | sinks and pools | `local_node_name`, `trace`, `os_metrics`, `get_byte_buffer` |
 //! | engine hooks | `ns_scanner`, `walk_dir`, `format_migrate`, `cleanup_tmp` |
+//! | fault seam | `os_fault` (a server never injects; a unit test makes the OS answer an error) |
 //!
 //! The Go sources of the values are `globalDriveConfig`, `globalStorageClass`, `globalAPIConfig`,
 //! `globalRootDiskThreshold`, `globalDriveMonitoring` and `scannerIdleMode` (config), `globalIsTesting`,
@@ -101,6 +102,8 @@ pub mod host;
 pub mod cmd;
 pub(crate) mod support;
 pub(crate) mod format_identity;
+#[cfg(test)]
+pub(crate) mod host_faults_tests;
 
 // Go-io adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
 

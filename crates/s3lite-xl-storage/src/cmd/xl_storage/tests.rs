@@ -34,6 +34,7 @@ use std::sync::Arc;
 use super::*;
 
 mod failing_reads;
+mod os_faults;
 mod refused_access;
 mod ranges;
 
@@ -925,6 +926,7 @@ struct ConfigHost {
     testing: bool,
     root_disk_threshold: u64,
     fs_sync: bool,
+    plan: crate::host_faults_tests::FaultPlan,
 }
 
 impl ConfigHost {
@@ -937,6 +939,7 @@ impl ConfigHost {
             testing: false,
             root_disk_threshold: 0,
             fs_sync: false,
+            plan: crate::host_faults_tests::FaultPlan::new(),
         }
     }
 }
@@ -962,6 +965,9 @@ impl XlStorageHost for ConfigHost {
     }
     fn os_metrics(&self) -> &OsMetrics {
         &self.os
+    }
+    fn os_fault(&self, call: crate::host::OsCall, path: &str) -> Option<std::io::Error> {
+        self.plan.answer(call, path)
     }
 }
 
