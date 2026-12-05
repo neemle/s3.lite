@@ -27,7 +27,7 @@ mod client_inner_impls;
 mod list_cursor;
 
 pub use client::Client;
-pub use meta_part::{new, new_core};
+pub use meta_part::{new, new_core, new_for_known_endpoint};
 #[cfg(test)]
 pub(crate) use meta_part::new_with;
 #[cfg(test)]

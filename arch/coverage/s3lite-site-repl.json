@@ -3,8 +3,8 @@
  "crate": "s3lite-site-repl",
  "gate": 100,
  "lines": {
-  "covered": 4545,
-  "total": 4545,
+  "covered": 4544,
+  "total": 4544,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -64,7 +64,7 @@
    "branches": [4, 4]
   },
   "crates/s3lite-site-repl/src/site_replication/cors_replication.rs": {
-   "lines": [201, 201],
+   "lines": [200, 200],
    "functions": [37, 37],
    "regions": [260, 260],
    "branches": [68, 68]
@@ -360,7 +360,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 13,
+ "unwrap_expect": 12,
  "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
  "mode": "pkg",
  "measured": "2026-12-05"

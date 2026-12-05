@@ -101,6 +101,20 @@ fn generated_credentials_are_the_maximum_lengths_of_their_kinds() {
 }
 
 #[test]
+fn generated_credentials_are_fresh_and_made_of_the_characters_of_their_kinds() {
+    let (access_key, secret_key) = generate_credentials();
+    assert!(secret_key.chars().all(|c| c.is_ascii_alphanumeric() || c == '+'), "a secret key is unpadded base64 without the slash, got {secret_key}");
+    assert!(is_access_key_valid(&access_key) && is_secret_key_valid(&secret_key));
+    assert_ne!((access_key, secret_key), generate_credentials(), "two generated pairs must not be the same pair");
+}
+
+#[test]
+fn a_secret_key_has_no_slash_where_the_base64_of_its_bytes_has_one() {
+    assert_eq!(secret_key_from_bytes(&[0xff, 0xff, 0xff]), "++++", "the slash of the base64 alphabet is written as a plus");
+    assert_eq!(secret_key_from_bytes(&[0x00, 0x10, 0x83]), "ABCD");
+}
+
+#[test]
 fn the_same_random_bytes_always_give_the_same_keys() {
     let bytes = vec![7u8; ACCESS_KEY_MAX_LEN + SECRET_KEY_MAX_LEN * 6 / 8];
     let (access_key, secret_key) = generate_credentials_from(&mut Cursor::new(bytes.clone())).unwrap();

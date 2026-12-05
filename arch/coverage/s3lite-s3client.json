@@ -3,20 +3,20 @@
  "crate": "s3lite-s3client",
  "gate": 100,
  "lines": {
-  "covered": 2835,
-  "total": 2835,
+  "covered": 2841,
+  "total": 2841,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 532,
-  "total": 532,
+  "covered": 534,
+  "total": 534,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 4207,
-  "total": 4207,
+  "covered": 4217,
+  "total": 4217,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -58,9 +58,9 @@
    "branches": [8, 8]
   },
   "crates/s3lite-s3client/src/client/meta_part.rs": {
-   "lines": [198, 198],
-   "functions": [25, 25],
-   "regions": [301, 301],
+   "lines": [204, 204],
+   "functions": [27, 27],
+   "regions": [311, 311],
    "branches": [34, 34]
   },
   "crates/s3lite-s3client/src/client/object_ref.rs": {
@@ -319,7 +319,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib (own unit tests only)",
- "mode": "pkg-unit-lib-own",
- "measured": "2026-11-24"
+ "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "mode": "pkg",
+ "measured": "2026-12-05"
 }

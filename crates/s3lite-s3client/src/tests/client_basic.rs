@@ -22,6 +22,17 @@ fn endpoint_is_split_into_scheme_host_and_path_prefix() {
 }
 
 #[test]
+fn a_known_endpoint_gives_the_client_that_new_gives() {
+    let known = crate::new_for_known_endpoint("https://example.com:9000/some/prefix/", Options::<()>::default());
+    let made = crate::new("https://example.com:9000/some/prefix/", Options::<()>::default()).unwrap();
+    assert_eq!(known.endpoint_url().string(), made.endpoint_url().string());
+    assert_eq!(known.endpoint_url().string(), "https://example.com:9000/some/prefix");
+    // no scheme: derived from Secure, as in `new`
+    assert_eq!(crate::new_for_known_endpoint("example.com", Options::<()>::default()).endpoint_url().scheme, "http");
+    assert_eq!(crate::new_for_known_endpoint("example.com", Options::<()> { secure: true, ..Default::default() }).endpoint_url().scheme, "https");
+}
+
+#[test]
 fn empty_endpoint_is_an_error_response() {
     let error = crate::new("  ", Options::<()>::default()).unwrap_err();
     let er = to_error_response(&error);

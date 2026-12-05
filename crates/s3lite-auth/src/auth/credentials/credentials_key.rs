@@ -2,6 +2,7 @@ use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use chrono::{TimeZone, Utc};
+use rand::Rng as _;
 use std::io::Read;
 use crate::auth::credentials::constants::{ACCESS_KEY_MAX_LEN, ACCESS_KEY_MIN_LEN, ACCOUNT_ON, ALPHA_NUMERIC_TABLE, ALPHA_NUMERIC_TABLE_LEN, DEFAULT_ACCESS_KEY, DEFAULT_SECRET_KEY, RESERVED_CHARS, SECRET_KEY_MAX_LEN, SECRET_KEY_MIN_LEN};
 use crate::auth::credentials::sorted_claims;
@@ -90,10 +91,14 @@ pub fn exp_to_int64(exp_i: ExpAny) -> Result<i64> {
 }
 
 /// GenerateCredentials - creates randomly generated credentials of maximum
-/// allowed length. The lengths are valid and an operating system without randomness cannot serve anything securely,
-/// so this does not fail (it ends the process the way the other users of the system random source do).
+/// allowed length. The lengths are valid and the thread random generator does not fail, so this does not either.
 pub fn generate_credentials() -> (String, String) {
-    generate_credentials_from(&mut RandReader).expect("operating system randomness")
+    let mut random = rand::rng();
+    let mut access_bytes = [0u8; ACCESS_KEY_MAX_LEN];
+    random.fill_bytes(&mut access_bytes);
+    let mut secret_bytes = [0u8; secret_key_byte_len(SECRET_KEY_MAX_LEN)];
+    random.fill_bytes(&mut secret_bytes);
+    (access_key_from_bytes(&access_bytes), secret_key_from_bytes(&secret_bytes))
 }
 
 /// generate_credentials_from - the same with the random bytes read from `random`; the lengths are valid, so only the reader can
@@ -125,8 +130,13 @@ pub fn generate_access_key(mut length: isize, random: Option<&mut dyn Read>) -> 
 
     let mut key = vec![0u8; length as usize];
     random.read_exact(&mut key)?;
+    Ok(access_key_from_bytes(&key))
+}
+
+/// The access key the random bytes make: one character of the alphanumeric table per byte.
+fn access_key_from_bytes(bytes: &[u8]) -> String {
     let table = ALPHA_NUMERIC_TABLE.as_bytes();
-    Ok(key.iter().map(|byte| char::from(table[(byte % ALPHA_NUMERIC_TABLE_LEN) as usize])).collect())
+    bytes.iter().map(|byte| char::from(table[(byte % ALPHA_NUMERIC_TABLE_LEN) as usize])).collect()
 }
 
 /// GenerateSecretKey returns a new secret key generated randomly using
@@ -148,13 +158,20 @@ pub fn generate_secret_key(mut length: isize, random: Option<&mut dyn Read>) -> 
         return Err(anyhow!("auth: secret key length is too short"));
     }
 
-    // base64.RawStdEncoding.DecodedLen(length)
-    let mut key = vec![0u8; (length as usize) * 6 / 8];
+    let mut key = vec![0u8; secret_key_byte_len(length as usize)];
     random.read_exact(&mut key)?;
+    Ok(secret_key_from_bytes(&key))
+}
 
+/// base64.RawStdEncoding.DecodedLen(length): the random bytes of a secret key of `length` characters.
+const fn secret_key_byte_len(length: usize) -> usize {
+    length * 6 / 8
+}
+
+/// The secret key the random bytes make: their unpadded base64 with `/` replaced by `+`.
+fn secret_key_from_bytes(bytes: &[u8]) -> String {
     use base64::Engine;
-    let encoded = base64::engine::general_purpose::STANDARD_NO_PAD.encode(&key);
-    Ok(encoded.replace('/', "+"))
+    base64::engine::general_purpose::STANDARD_NO_PAD.encode(bytes).replace('/', "+")
 }
 
 /// GetNewCredentialsWithMetadata generates and returns new credential with expiry.

@@ -199,7 +199,7 @@ pub fn get_s3_client(pc: &admin_types::PeerSite) -> s3_client::Client {
     // The site client of the peer was made before this one: its endpoint has been parsed and is not offline, so the
     // endpoint names a host and the client is built.
     let (host, secure) = url::Url::parse(&pc.endpoint).map(|ep| (site_url_host(&ep), ep.scheme() == "https")).unwrap_or_default();
-    s3_client::new(
+    s3_client::new_for_known_endpoint(
         &host,
         s3_client::Options {
             creds: credentials::new_static_v4(&pc.access_key, &pc.secret_key, ""),
@@ -208,7 +208,6 @@ pub fn get_s3_client(pc: &admin_types::PeerSite) -> s3_client::Client {
             ..Default::default()
         },
     )
-    .expect("the endpoint of a peer site that has a site client names a host, and the HTTP stack of the client builds")
 }
 
 pub fn get_priority_helper(replication_config: &replication::Config) -> i32 {

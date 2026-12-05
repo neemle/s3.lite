@@ -36,7 +36,17 @@ pub(crate) fn new_with(endpoint: &str, options: ClientOptions, http: Result<reqw
             ..Default::default()
         }));
     }
-    // endpoint may carry a scheme; otherwise derive from opts.Secure.
+    Ok(client_of(endpoint, options, http?))
+}
+
+/// The client of an endpoint the caller knows is not empty (a host that was parsed from a URL, say): there is no error to
+/// return, because an empty endpoint is the only one `new` refuses and the HTTP stack builds on any host that runs.
+pub fn new_for_known_endpoint<O: IntoOptions>(endpoint: &str, options: O) -> Client {
+    client_of(endpoint, options.into_options(), new_http_client().unwrap_or_default())
+}
+
+/// The client of an endpoint over the HTTP stack `http`; the endpoint may carry a scheme, otherwise it comes from `options.secure`.
+fn client_of(endpoint: &str, options: ClientOptions, http: reqwest::Client) -> Client {
     let (scheme, host) = match endpoint.split_once("://") {
         Some((scheme, host)) => (scheme.to_string(), host.trim_end_matches('/').to_string()),
         None => (if options.secure { "https".to_string() } else { "http".to_string() }, endpoint.trim_end_matches('/').to_string()),
@@ -46,7 +56,7 @@ pub(crate) fn new_with(endpoint: &str, options: ClientOptions, http: Result<reqw
         None => (host, String::new()),
     };
     let endpoint_url = URL { scheme, host, path, raw_query: String::new() };
-    Ok(Client { inner: Arc::new(ClientInner::new(endpoint_url, options, http?)) })
+    Client { inner: Arc::new(ClientInner::new(endpoint_url, options, http)) }
 }
 
 /// The outcome of a HEAD: the object, or the partial information and the error of a failed response.

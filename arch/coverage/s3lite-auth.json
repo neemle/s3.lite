@@ -3,20 +3,20 @@
  "crate": "s3lite-auth",
  "gate": 100,
  "lines": {
-  "covered": 1280,
-  "total": 1280,
+  "covered": 1293,
+  "total": 1293,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 207,
-  "total": 207,
+  "covered": 210,
+  "total": 210,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 1448,
-  "total": 1448,
+  "covered": 1462,
+  "total": 1462,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -34,9 +34,9 @@
    "branches": [30, 30]
   },
   "crates/s3lite-auth/src/auth/credentials/credentials_key.rs": {
-   "lines": [176, 176],
-   "functions": [23, 23],
-   "regions": [186, 186],
+   "lines": [189, 189],
+   "functions": [26, 26],
+   "regions": [200, 200],
    "branches": [20, 20]
   },
   "crates/s3lite-auth/src/auth/credentials/exp_any.rs": {
@@ -192,8 +192,8 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 2,
+ "unwrap_expect": 1,
  "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
  "mode": "pkg",
- "measured": "2026-12-04"
+ "measured": "2026-12-05"
 }
