@@ -1,0 +1,57 @@
+name: dev-env
+description: >-
+  The silo-dev container of scripts/dk.sh on a runner: frees disk on a hosted runner, builds docker/dev.Dockerfile from the
+  buildx gha layer cache, and keeps the cargo home (and optionally the cargo target directory of this job kind) in
+  ~/.cache/s3lite-ci, restored and saved with actions/cache.
+
+inputs:
+  target:
+    description: Name of the cargo target directory of this job kind (check, test, release, ...); S3LITE_TARGET_VOL points at it.
+    default: default
+  target-cache:
+    description: "'true' restores and saves that target directory with actions/cache (repository variable CI_TARGET_CACHE=off turns it off, a self-hosted runner keeps it on disk)."
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Free disk on a hosted runner
+      shell: bash
+      run: scripts/ci/free_disk.sh
+
+    - name: Cache directories and environment of scripts/dk.sh
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: scripts/ci/prepare.sh "$TARGET"
+
+    - name: Set up buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Build the dev image (silo-dev)
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: docker
+        file: docker/dev.Dockerfile
+        tags: silo-dev
+        load: true
+        push: false
+        cache-from: type=gha,scope=silo-dev
+        cache-to: type=gha,mode=max,scope=silo-dev,ignore-error=true
+
+    - name: Restore the cargo home
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/s3lite-ci/cargo-home
+        key: cargo-home-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: cargo-home-${{ runner.os }}-
+        save-always: true
+
+    - name: Restore the cargo target directory
+      if: ${{ inputs.target-cache == 'true' }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/s3lite-ci/target-${{ inputs.target }}
+        key: target-${{ inputs.target }}-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: target-${{ inputs.target }}-${{ runner.os }}-
+        save-always: true
