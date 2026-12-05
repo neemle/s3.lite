@@ -4,6 +4,9 @@
 #   scripts/cov_run.sh slice <crate> [opts] [-- <libtest filter/args>]   one future crate's modules as a slice crate
 #   scripts/cov_run.sh pkg   <package> [opts]                            a workspace package (after the split)
 #   scripts/cov_run.sh lib   <crate> --whole-crate [opts]                retired in W7 (the root package has no library)
+#   scripts/cov_run.sh workspace <name> [opts]                           the unit (--lib) tests of the whole workspace in ONE run, one export
+#                                                                        .check/cov/<name>.summary.json for every crate; no ratchet here (CI checks each
+#                                                                        crate's baseline from it: scripts/ci/cov_check.py; s3lite-testkit needs its own pkg run)
 # <crate> is an entry of arch/coverage/crate_map.toml (s3lite-sio, ...).  Options:
 #   --update          write/lower arch/coverage/<crate>.json from this run (cov_ratchet.py update)
 #   --no-ratchet      only measure, skip `cov_ratchet.py check`
@@ -24,7 +27,7 @@ cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1  # git-bash must not rewrite /work/... arguments
 PY="${PYTHON:-python}"; command -v "$PY" >/dev/null 2>&1 || PY=python3
 MODE="${1:-}"; NAME="${2:-}"
-if [[ -z "$MODE" || -z "$NAME" || "$MODE" == -* ]]; then sed -n '2,22p' "$0"; exit 2; fi
+if [[ -z "$MODE" || -z "$NAME" || "$MODE" == -* ]]; then sed -n "2,25p" "$0"; exit 2; fi
 shift 2
 UPDATE=0; RATCHET=1; KEEP=0; UNIT=0; HTML=0; LCOV=0; WHOLE=0; MINFREE=""; TESTARGS=()
 while [[ $# -gt 0 ]]; do
@@ -69,6 +72,9 @@ case "$MODE" in
     WORKDIR="/work/$OUT/slice/$NAME"; SEL=(--lib) ;;
   pkg)
     WORKDIR=/work; SEL=(-p "$NAME"); [[ $UNIT == 1 ]] && SEL+=(--lib) ;;
+  workspace)
+    [[ $UPDATE == 1 ]] && { echo "cov_run: workspace mode never writes a baseline (a baseline is one crate's own run: pkg <crate> --update)" >&2; exit 2; }
+    RATCHET=0; WORKDIR=/work; SEL=(--workspace --lib) ;;
   lib)
     # Since W7 the root package s3lite is a binary-only composition root (no lib target): every crate is a workspace package.
     echo "cov_run: lib mode is gone (the root package has no library); use 'pkg <package>' for a workspace crate" >&2; exit 2
@@ -80,7 +86,7 @@ print(cov_lib.CrateMap.load().crates.get(sys.argv[1], {}).get("test_filter", "")
 EOF
 )"
     [[ -n "$FILTER" && ${#TESTARGS[@]} -eq 0 ]] && TESTARGS=("$FILTER") ;;
-  *) echo "cov_run: mode must be slice|pkg|lib" >&2; exit 2 ;;
+  *) echo "cov_run: mode must be slice|pkg|workspace|lib" >&2; exit 2 ;;
 esac
 LCOV_CMD=""
 REPORT_SEL=(); [[ "$MODE" == pkg ]] && REPORT_SEL=(-p "$NAME")  # report alone ignores every workspace crate
