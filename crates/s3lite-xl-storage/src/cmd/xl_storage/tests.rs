@@ -579,7 +579,7 @@ impl XlStorageHost for PlainHost {
 fn unopened_drive() -> XlStorage {
     let host = Arc::new(PlainHost { bus: s3lite_kernel::domain::kernel::pubsub::new(8), os: OsMetrics::default() });
     let endpoint = new_endpoint("/drive").unwrap();
-    format_xl::new_xl_storage_unset(&endpoint, host, SysDirs::new(".minio.sys").unwrap(), Ctx::background().child())
+    format_xl::new_xl_storage_unset(&endpoint, host, SysDirs::new(".s3lite.sys").unwrap(), Ctx::background().child())
 }
 
 #[test]
@@ -974,18 +974,18 @@ impl XlStorageHost for ConfigHost {
 /// The drive of `dir` before it is opened: no format loaded, no DiskInfo cache, no probe of the disk.
 fn unopened_drive_at(dir: &UnitDir) -> XlStorage {
     let endpoint = new_endpoint(&dir.path()).unwrap();
-    format_xl::new_xl_storage_unset(&endpoint, Arc::new(ConfigHost::new()), SysDirs::new(".minio.sys").unwrap(), Ctx::background().child())
+    format_xl::new_xl_storage_unset(&endpoint, Arc::new(ConfigHost::new()), SysDirs::new(".s3lite.sys").unwrap(), Ctx::background().child())
 }
 
 /// A drive opened on a directory of its own, at (pool 0, set 0, drive 0) of the layout. `format` is
-/// written as `.minio.sys/format.json` before the drive is opened; `None` leaves the drive
+/// written as `.s3lite.sys/format.json` before the drive is opened; `None` leaves the drive
 /// unformatted and `Some("")` writes the empty file a truncated save leaves behind. The directory is
 /// taken away again when the test ends.
 fn try_open_drive(tag: &str, format: Option<&str>, host: ConfigHost, sys_dir: &str) -> (crate::prelude::Result<Arc<XlStorage>>, UnitDir) {
     let dir = UnitDir::new(tag);
     if let Some(bytes) = format {
-        std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
-        std::fs::write(dir.child(".minio.sys/format.json"), bytes).unwrap();
+        std::fs::create_dir_all(dir.child(".s3lite.sys")).unwrap();
+        std::fs::write(dir.child(".s3lite.sys/format.json"), bytes).unwrap();
     }
     let mut endpoint = new_endpoint(&dir.path()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
@@ -995,19 +995,19 @@ fn try_open_drive(tag: &str, format: Option<&str>, host: ConfigHost, sys_dir: &s
 
 /// The usual case: a formatted drive of a server that runs in CI.
 fn open_drive(tag: &str, format: &str) -> (Arc<XlStorage>, UnitDir) {
-    let (opened, dir) = try_open_drive(tag, Some(format), ConfigHost::new(), ".minio.sys");
+    let (opened, dir) = try_open_drive(tag, Some(format), ConfigHost::new(), ".s3lite.sys");
     (opened.unwrap(), dir)
 }
 
 /// The same drive for a server whose knobs the test has chosen (`fs_osync` and friends).
 fn open_drive_with(tag: &str, format: &str, host: ConfigHost) -> (Arc<XlStorage>, UnitDir) {
-    let (opened, dir) = try_open_drive(tag, Some(format), host, ".minio.sys");
+    let (opened, dir) = try_open_drive(tag, Some(format), host, ".s3lite.sys");
     (opened.unwrap(), dir)
 }
 
 /// A drive opened on a directory of its own that holds no format.json at all.
 fn open_unformatted_drive(tag: &str) -> (Arc<XlStorage>, UnitDir) {
-    let (opened, dir) = try_open_drive(tag, None, ConfigHost::new(), ".minio.sys");
+    let (opened, dir) = try_open_drive(tag, None, ConfigHost::new(), ".s3lite.sys");
     (opened.unwrap(), dir)
 }
 
@@ -1035,8 +1035,8 @@ async fn a_drive_reads_its_disk_id_from_format_json_and_remembers_it() {
     assert!(is(&storage.get_disk_id().unwrap_err(), StorageError::UnformattedDisk), "a drive without format.json knows no ID");
 
     // The drive is formatted while it is open: the next call reads the file and remembers what it says.
-    std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
-    std::fs::write(dir.child(".minio.sys/format.json"), FORMAT).unwrap();
+    std::fs::create_dir_all(dir.child(".s3lite.sys")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/format.json"), FORMAT).unwrap();
     assert_eq!(storage.get_disk_id().unwrap(), DISK_ID);
     {
         let state = storage.r_lock();
@@ -1061,7 +1061,7 @@ async fn a_drive_reads_its_disk_id_from_format_json_and_remembers_it() {
 
 #[tokio::test]
 async fn a_drive_whose_format_json_is_an_empty_file_is_corrupted_not_unformatted() {
-    let (opened, _dir) = try_open_drive("empty-format", Some(""), ConfigHost::new(), ".minio.sys");
+    let (opened, _dir) = try_open_drive("empty-format", Some(""), ConfigHost::new(), ".s3lite.sys");
     let storage = opened.unwrap();
 
     // The drive opened: an empty format.json names no disk, but the file itself was seen.
@@ -1074,7 +1074,7 @@ async fn a_drive_whose_format_json_is_an_empty_file_is_corrupted_not_unformatted
 
 #[tokio::test]
 async fn a_format_json_that_is_not_json_is_refused_before_the_drive_is_used() {
-    let (opened, _dir) = try_open_drive("bad-format", Some(r#"{"version":"1""#), ConfigHost::new(), ".minio.sys");
+    let (opened, _dir) = try_open_drive("bad-format", Some(r#"{"version":"1""#), ConfigHost::new(), ".s3lite.sys");
     let error = opened.err().unwrap();
     assert!(is(&error, StorageError::CorruptedFormat), "{error:#}");
 }
@@ -1082,7 +1082,7 @@ async fn a_format_json_that_is_not_json_is_refused_before_the_drive_is_used() {
 #[tokio::test]
 async fn a_format_json_that_names_a_disk_its_sets_do_not_hold_is_refused() {
     let foreign = FORMAT.replace(r#""this":"disk-a""#, r#""this":"disk-z""#);
-    let (opened, _dir) = try_open_drive("unknown-disk", Some(&foreign), ConfigHost::new(), ".minio.sys");
+    let (opened, _dir) = try_open_drive("unknown-disk", Some(&foreign), ConfigHost::new(), ".s3lite.sys");
     let error = opened.err().unwrap();
     assert!(error.to_string().contains("not found"), "the drive names a disk its own sets do not hold: {error:#}");
 }
@@ -1091,7 +1091,7 @@ async fn a_format_json_that_names_a_disk_its_sets_do_not_hold_is_refused() {
 async fn a_drive_that_is_not_where_its_format_json_puts_it_is_refused() {
     // format.json puts disk-a second in the first set; the endpoint says this drive is the first one.
     let misplaced = FORMAT.replace(r#""sets":[["disk-a"]]"#, r#""sets":[["other","disk-a"]]"#);
-    let (opened, _dir) = try_open_drive("misplaced", Some(&misplaced), ConfigHost::new(), ".minio.sys");
+    let (opened, _dir) = try_open_drive("misplaced", Some(&misplaced), ConfigHost::new(), ".s3lite.sys");
     let error = opened.err().unwrap();
     assert!(is(&error, StorageError::InconsistentDisk), "{error:#}");
 }
@@ -1100,8 +1100,8 @@ async fn a_drive_that_is_not_where_its_format_json_puts_it_is_refused() {
 async fn a_drive_that_gained_a_format_json_naming_another_place_is_inconsistent() {
     let (storage, dir) = open_unformatted_drive("ordering");
     let misplaced = FORMAT.replace(r#""sets":[["disk-a"]]"#, r#""sets":[["other","disk-a"]]"#);
-    std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
-    std::fs::write(dir.child(".minio.sys/format.json"), &misplaced).unwrap();
+    std::fs::create_dir_all(dir.child(".s3lite.sys")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/format.json"), &misplaced).unwrap();
 
     let error = storage.get_disk_id().unwrap_err();
     assert!(is(&error, StorageError::InconsistentDisk), "{error:#}");
@@ -1109,12 +1109,26 @@ async fn a_drive_that_gained_a_format_json_naming_another_place_is_inconsistent(
 }
 
 #[tokio::test]
-async fn a_drive_formatted_under_another_system_directory_is_refused() {
-    // The drive holds a volume of a server that used `.minio.sys`; this one is set to `.s3lite.sys`.
-    let (opened, _dir) = try_open_drive("foreign", Some(FORMAT), ConfigHost::new(), ".s3lite.sys");
+async fn a_drive_that_holds_the_system_volume_of_another_vendor_name_is_refused() {
+    // The drive holds the volume `.s3lite.sys`; this server runs with the system directory of another vendor name.
+    let (opened, dir) = try_open_drive("foreign", Some(FORMAT), ConfigHost::new(), ".acme.sys");
     let error = opened.err().unwrap();
-    assert!(error.to_string().contains("formatted under"), "{error:#}");
-    assert!(error.to_string().contains(".minio.sys"), "the refusal names what was found on the drive: {error:#}");
+    assert!(error.to_string().contains("of another vendor name"), "{error:#}");
+    assert!(error.to_string().contains(".s3lite.sys"), "the refusal names what was found on the drive: {error:#}");
+    assert!(error.to_string().contains("VENDOR_COMPAT=s3lite"), "and the setting that opens it: {error:#}");
+    assert!(!std::path::Path::new(&dir.child(".acme.sys")).exists(), "nothing was created on the refused drive");
+}
+
+#[tokio::test]
+async fn a_foreign_volume_is_refused_even_when_the_drive_has_its_own_format() {
+    let (opened, dir) = try_open_drive("foreign-and-own", Some(FORMAT), ConfigHost::new(), ".s3lite.sys");
+    drop(opened.unwrap());
+    std::fs::create_dir_all(dir.child(".acme.sys")).unwrap();
+    let mut endpoint = new_endpoint(&dir.path()).unwrap();
+    (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
+    let error = new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::standard()).err().unwrap();
+    assert!(error.to_string().contains(".acme.sys"), "{error:#}");
+    assert!(std::path::Path::new(&dir.child(".s3lite.sys/format.json")).is_file(), "the own volume is untouched");
 }
 
 #[tokio::test]
@@ -1125,7 +1139,7 @@ async fn a_drive_path_that_is_a_file_is_not_a_drive() {
     let mut endpoint = new_endpoint(&file).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
 
-    let error = new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".minio.sys").unwrap()).err().unwrap();
+    let error = new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".s3lite.sys").unwrap()).err().unwrap();
     assert!(is(&error, StorageError::DiskNotDir), "{error:#}");
 }
 
@@ -1138,7 +1152,7 @@ async fn a_drive_path_below_a_file_names_the_answer_of_the_file_system() {
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
 
     // The path leads nowhere: the drive is never created and the answer of the file system is kept.
-    let error = new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".minio.sys").unwrap()).err().unwrap();
+    let error = new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".s3lite.sys").unwrap()).err().unwrap();
     assert_eq!(carried_errno(&error), Some(libc::ENOTDIR), "{error:#}");
 }
 
@@ -1147,7 +1161,7 @@ async fn a_drive_of_a_server_that_treats_every_disk_as_the_root_disk_is_refused(
     let mut host = ConfigHost::new();
     host.cicd = false;
     host.root_disk_threshold = u64::MAX; // S3LITE_ROOTDISK_THRESHOLD_SIZE: no drive of this server may be used
-    let (opened, _dir) = try_open_drive("root-disk", Some(FORMAT), host, ".minio.sys");
+    let (opened, _dir) = try_open_drive("root-disk", Some(FORMAT), host, ".s3lite.sys");
     let error = opened.err().unwrap();
     assert!(is(&error, StorageError::DriveIsRoot), "{error:#}");
 }
@@ -1159,7 +1173,7 @@ fn the_disk_info_of_a_drive_that_is_the_root_disk_is_refused() {
     host.cicd = false;
     host.root_disk_threshold = u64::MAX;
     let endpoint = new_endpoint(&dir.path()).unwrap();
-    let storage = format_xl::new_xl_storage_unset(&endpoint, Arc::new(host), SysDirs::new(".minio.sys").unwrap(), Ctx::background().child());
+    let storage = format_xl::new_xl_storage_unset(&endpoint, Arc::new(host), SysDirs::new(".s3lite.sys").unwrap(), Ctx::background().child());
 
     let error = format_xl::refresh_disk_info(&storage).unwrap_err();
     assert!(is(&error, StorageError::DriveIsRoot), "the cache of the DiskInfo refuses a root drive too: {error:#}");
@@ -1181,7 +1195,7 @@ async fn a_drive_reports_the_healing_tracker_it_holds() {
     use s3lite_ports::cmd::healing_tracker::{HEALING_TRACKER_FILENAME, new_healing_tracker};
 
     let (storage, dir) = open_drive("healing", FORMAT);
-    let healing_file = dir.child(&format!("{}/{}", ".minio.sys/buckets", HEALING_TRACKER_FILENAME));
+    let healing_file = dir.child(&format!("{}/{}", ".s3lite.sys/buckets", HEALING_TRACKER_FILENAME));
     assert!(storage.healing().is_none(), "a drive that never healed holds no tracker");
 
     // A tracker file truncated by a interrupted save is reported and ignored, not taken for a heal.
@@ -1308,7 +1322,7 @@ async fn a_drive_of_an_erasure_set_on_an_sd_card_is_opened_without_direct_io() {
     let mut host = ConfigHost::new();
     host.erasure_sd = true;
     host.testing = true;
-    let (opened, _dir) = try_open_drive("erasure-sd", Some(FORMAT), host, ".minio.sys");
+    let (opened, _dir) = try_open_drive("erasure-sd", Some(FORMAT), host, ".s3lite.sys");
     let storage = opened.unwrap();
     assert!(!storage.o_direct, "a drive of an erasure set on an SD card never pays for O_DIRECT");
 }
@@ -1503,11 +1517,11 @@ async fn a_rename_of_a_volume_the_drive_does_not_hold_names_the_volume() {
 async fn a_rename_inside_the_system_bucket_is_not_checked_like_a_bucket_of_objects() {
     let (storage, dir) = open_drive("rename-sys-bucket", FORMAT);
     let ctx = Ctx::background();
-    std::fs::create_dir_all(dir.child(".minio.sys/tmp")).unwrap();
-    std::fs::write(dir.child(".minio.sys/tmp/x"), b"state").unwrap();
+    std::fs::create_dir_all(dir.child(".s3lite.sys/tmp")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/tmp/x"), b"state").unwrap();
 
-    storage.rename_file(&ctx, &RenameMove { src: StoragePath::new(".minio.sys", "tmp/x"), dst: StoragePath::new(".minio.sys", "tmp/y") }).await.unwrap();
-    assert_eq!(std::fs::read(dir.child(".minio.sys/tmp/y")).unwrap(), b"state", "the state file of the drive moved");
+    storage.rename_file(&ctx, &RenameMove { src: StoragePath::new(".s3lite.sys", "tmp/x"), dst: StoragePath::new(".s3lite.sys", "tmp/y") }).await.unwrap();
+    assert_eq!(std::fs::read(dir.child(".s3lite.sys/tmp/y")).unwrap(), b"state", "the state file of the drive moved");
 }
 
 #[tokio::test]
@@ -1837,8 +1851,8 @@ async fn a_volume_name_that_names_a_path_below_a_file_keeps_the_answer_of_the_fi
 #[test]
 fn a_format_json_that_links_to_a_file_that_is_gone_is_an_unformatted_drive() {
     let dir = UnitDir::new("format-link-gone");
-    std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
-    std::os::unix::fs::symlink(dir.child(".minio.sys/absent.json"), dir.child(".minio.sys/format.json")).unwrap();
+    std::fs::create_dir_all(dir.child(".s3lite.sys")).unwrap();
+    std::os::unix::fs::symlink(dir.child(".s3lite.sys/absent.json"), dir.child(".s3lite.sys/format.json")).unwrap();
     let storage = unopened_drive_at(&dir);
 
     // The format file is there to be looked at (a link), but what it points to is not: the drive reads
@@ -1900,13 +1914,13 @@ async fn a_listing_of_a_call_that_is_already_over_answers_before_the_drive_looks
 
     // The original volume of a request may be the system bucket (never access-checked) or a name that
     // is no volume at all.
-    storage.check_orig_volume_access(".minio.sys").unwrap();
+    storage.check_orig_volume_access(".s3lite.sys").unwrap();
     let error = storage.check_orig_volume_access(".").unwrap_err();
     assert!(is(&error, StorageError::VolumeNotFound), "a dot names no volume: {error:#}");
 
     // A missing directory of the system bucket is a missing directory: the volume of a system call is
     // not asked for, so the answer is not turned into a volume error.
-    let error = storage.list_dir(&ctx, "", &StoragePath::new(".minio.sys", "absent"), -1).await.unwrap_err();
+    let error = storage.list_dir(&ctx, "", &StoragePath::new(".s3lite.sys", "absent"), -1).await.unwrap_err();
     assert!(is(&error, StorageError::FileNotFound), "{error:#}");
 }
 #[tokio::test]
@@ -1938,8 +1952,8 @@ async fn the_metadata_a_delete_reads_for_a_version_is_read_the_way_the_delete_se
 
     // The system bucket is never access-checked: an object of it that is not there is an empty metadata
     // read, not a missing file, because there is nothing for the delete to remove.
-    let sys_dir = storage.get_vol_dir(".minio.sys").unwrap();
-    let (buffer, legacy) = storage.read_meta_for_delete_versions(&ctx, ".minio.sys", &sys_dir, "absent").unwrap();
+    let sys_dir = storage.get_vol_dir(".s3lite.sys").unwrap();
+    let (buffer, legacy) = storage.read_meta_for_delete_versions(&ctx, ".s3lite.sys", &sys_dir, "absent").unwrap();
     assert!(buffer.is_empty() && !legacy, "a system object that is not there has no metadata to delete");
 
     // A name no file system can hold is refused before the drive reads anything.
@@ -2530,7 +2544,7 @@ async fn the_first_metadata_of_an_object_checks_the_volume_it_comes_from_only_wh
     // The system volume holds no objects, so it is never stat'ed: the write of the object goes ahead.
     let mut from_sys = inline_upload("photos", "sys-obj", VERSION_A, b"hello");
     from_sys.fresh = true;
-    drive.write_fresh_metadata(&ctx, MetaTarget { origvolume: ".minio.sys", volume: "photos", path: "sys-obj" }, from_sys).await.unwrap();
+    drive.write_fresh_metadata(&ctx, MetaTarget { origvolume: ".s3lite.sys", volume: "photos", path: "sys-obj" }, from_sys).await.unwrap();
     assert!(holds(&dir, "photos/sys-obj/xl.meta"), "an object copied out of the system volume needs no access check of it");
 
     // A volume of objects that is there is stat'ed and taken.
@@ -2590,8 +2604,8 @@ async fn a_missing_metadata_file_names_the_volume_only_when_the_volume_itself_is
     assert_eq!(carried_errno(&error), Some(libc::ELOOP), "{error:#}");
 
     // Nothing below the system directory is access-checked, so it is never a missing volume.
-    let sys_dir = drive.get_vol_dir(".minio.sys").unwrap();
-    let sys_file = VolumeFile { volume: ".minio.sys/config", volume_dir: &sys_dir, file_path: &dir.child(".minio.sys/config/usage.json") };
+    let sys_dir = drive.get_vol_dir(".s3lite.sys").unwrap();
+    let sys_file = VolumeFile { volume: ".s3lite.sys/config", volume_dir: &sys_dir, file_path: &dir.child(".s3lite.sys/config/usage.json") };
     let error = drive.raw_metadata_err(&sys_file, errno(libc::ENOENT));
     assert!(is(&error, StorageError::FileNotFound) && !is(&error, StorageError::VolumeNotFound), "{error:#}");
 
@@ -2907,24 +2921,24 @@ impl XlStorageHost for FaultyMigrateHost {
 #[tokio::test]
 async fn a_drive_whose_format_json_the_server_cannot_migrate_is_refused() {
     let dir = UnitDir::new("migrate-fault");
-    std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
-    std::fs::write(dir.child(".minio.sys/format.json"), FORMAT).unwrap();
+    std::fs::create_dir_all(dir.child(".s3lite.sys")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/format.json"), FORMAT).unwrap();
     let mut endpoint = new_endpoint(&dir.path()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
 
     // The server was allowed to read the file but refused the migration: the drive is not treated as
     // unformatted, it is refused with the answer of the migration.
     let host = FaultyMigrateHost { bus: s3lite_kernel::domain::kernel::pubsub::new(8), os: OsMetrics::default(), code: libc::EACCES };
-    let error = err_of(new_xl_storage(endpoint, false, Arc::new(host), SysDirs::new(".minio.sys").unwrap()));
+    let error = err_of(new_xl_storage(endpoint, false, Arc::new(host), SysDirs::new(".s3lite.sys").unwrap()));
     assert!(is(&error, StorageError::DiskAccessDenied), "a refused format.json is a refused drive: {error:#}");
-    assert!(std::fs::metadata(dir.child(".minio.sys/config")).is_err(), "nothing was created on a drive that was refused");
+    assert!(std::fs::metadata(dir.child(".s3lite.sys/config")).is_err(), "nothing was created on a drive that was refused");
 }
 
 #[tokio::test]
 async fn a_drive_whose_format_json_puts_it_in_another_set_of_the_pool_is_refused() {
     // format.json puts disk-a in the second set of the layout; the endpoint says this drive is in the first one.
     let misplaced = FORMAT.replace(r#""sets":[["disk-a"]]"#, r#""sets":[["other"],["disk-a"]]"#);
-    let (opened, _dir) = try_open_drive("wrong-set", Some(&misplaced), ConfigHost::new(), ".minio.sys");
+    let (opened, _dir) = try_open_drive("wrong-set", Some(&misplaced), ConfigHost::new(), ".s3lite.sys");
 
     let error = err_of(opened);
     assert!(is(&error, StorageError::InconsistentDisk), "the set of the layout and the set of the endpoint must agree: {error:#}");
@@ -2933,27 +2947,27 @@ async fn a_drive_whose_format_json_puts_it_in_another_set_of_the_pool_is_refused
 #[tokio::test]
 async fn a_drive_whose_trash_volume_name_is_taken_by_a_file_is_refused() {
     let dir = UnitDir::new("trash-is-file");
-    std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
-    std::fs::write(dir.child(".minio.sys/format.json"), FORMAT).unwrap();
-    std::fs::write(dir.child(".minio.sys/tmp"), b"not a directory").unwrap();
+    std::fs::create_dir_all(dir.child(".s3lite.sys")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/format.json"), FORMAT).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/tmp"), b"not a directory").unwrap();
     let mut endpoint = new_endpoint(&dir.path()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
 
     // The drive cannot make the volumes it needs below its system directory, so it is never opened.
-    let error = err_of(new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".minio.sys").unwrap()));
+    let error = err_of(new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".s3lite.sys").unwrap()));
     assert_eq!(carried_errno(&error), Some(libc::ENOTDIR), "the file standing where the trash directory belongs answers with the file system: {error:#}");
 }
 
 #[tokio::test]
 async fn the_trash_cleaner_a_drive_starts_when_it_opens_ends_with_the_context_of_the_drive() {
     let dir = UnitDir::new("purge-shutdown");
-    std::fs::create_dir_all(dir.child(".minio.sys")).unwrap();
-    std::fs::write(dir.child(".minio.sys/format.json"), FORMAT).unwrap();
+    std::fs::create_dir_all(dir.child(".s3lite.sys")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/format.json"), FORMAT).unwrap();
     let mut endpoint = new_endpoint(&dir.path()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
 
     // clean_up is what makes new_xl_storage spawn the cleaner of the immediate-purge queue.
-    let storage = new_xl_storage(endpoint, true, Arc::new(ConfigHost::new()), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let storage = new_xl_storage(endpoint, true, Arc::new(ConfigHost::new()), SysDirs::new(".s3lite.sys").unwrap()).unwrap();
     assert!(!storage.immediate_purge.is_closed(), "the cleaner has taken the queue and keeps it open");
 
     // The server shuts the drive down: the cleaner sees the cancellation and returns, which closes the queue.
@@ -2979,15 +2993,15 @@ async fn a_drive_whose_path_leaves_no_room_for_the_file_of_its_direct_io_probe_i
     drive.push('/');
     drive.push_str(&"e".repeat(tail));
     std::fs::create_dir_all(&drive).unwrap();
-    std::fs::create_dir_all(format!("{drive}/.minio.sys")).unwrap();
-    std::fs::write(format!("{drive}/.minio.sys/format.json"), FORMAT).unwrap();
+    std::fs::create_dir_all(format!("{drive}/.s3lite.sys")).unwrap();
+    std::fs::write(format!("{drive}/.s3lite.sys/format.json"), FORMAT).unwrap();
     assert_eq!(drive.len(), 4060, "the drive path itself is inside the limit of the file system");
 
     let mut endpoint = new_endpoint(&drive).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
-    let error = err_of(new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".minio.sys").unwrap()));
+    let error = err_of(new_xl_storage(endpoint, false, Arc::new(ConfigHost::new()), SysDirs::new(".s3lite.sys").unwrap()));
     assert_eq!(carried_errno(&error), Some(libc::ENAMETOOLONG), "the probe file of the drive does not fit under its path: {error:#}");
-    assert!(std::fs::metadata(format!("{drive}/.minio.sys/tmp/.trash")).is_ok_and(|meta| meta.is_dir()), "the volumes of the drive were made before the probe failed");
+    assert!(std::fs::metadata(format!("{drive}/.s3lite.sys/tmp/.trash")).is_ok_and(|meta| meta.is_dir()), "the volumes of the drive were made before the probe failed");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3046,8 +3060,8 @@ async fn the_data_directory_of_a_removed_version_that_has_nowhere_in_the_trash_t
     // The temporary volume of the drive holds a plain file where the trash of the drive belongs, so the
     // data directory has nowhere to be moved to. A path the drive cannot reach is refused access, not
     // reported as missing, and the delete of the version stops there.
-    std::fs::remove_dir_all(dir.child(".minio.sys/tmp")).unwrap();
-    std::fs::write(dir.child(".minio.sys/tmp"), b"not a directory").unwrap();
+    std::fs::remove_dir_all(dir.child(".s3lite.sys/tmp")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/tmp"), b"not a directory").unwrap();
 
     let error = storage.delete_file_versions(&ctx, "photos", "obj", &[version]).await.unwrap_err();
     assert!(is(&error, StorageError::FileAccessDenied), "the trash directory of the drive cannot be made: {error:#}");
@@ -3151,7 +3165,7 @@ async fn the_counters_of_a_drive_that_no_longer_holds_its_format_file_are_not_wr
     // The counters of writes and deletes live in extended attributes of format.json. A drive that no
     // longer holds that file cannot store them, and the caller is told what the file system answered
     // instead of the count being lost without a word.
-    std::fs::remove_file(dir.child(".minio.sys/format.json")).unwrap();
+    std::fs::remove_file(dir.child(".s3lite.sys/format.json")).unwrap();
     let error = storage.set_delete_attribute(7).unwrap_err();
     assert_eq!(carried_errno(&error), Some(libc::ENOENT), "the delete counter has nowhere to go: {error:#}");
     let error = storage.set_write_attribute(9).unwrap_err();
@@ -3166,8 +3180,8 @@ async fn a_drive_whose_format_file_was_replaced_by_a_directory_is_told_its_backe
     // The file the drive remembers is gone and a directory stands in its place. The remembered file no
     // longer matches what is there, so the drive reads the format file again and the read answers
     // that it is a directory: neither a missing file nor a refused access, so the backend is broken.
-    std::fs::remove_file(dir.child(".minio.sys/format.json")).unwrap();
-    std::fs::create_dir(dir.child(".minio.sys/format.json")).unwrap();
+    std::fs::remove_file(dir.child(".s3lite.sys/format.json")).unwrap();
+    std::fs::create_dir(dir.child(".s3lite.sys/format.json")).unwrap();
     {
         let mut state = storage.lock_exclusive();
         state.format_last_check = s3lite_time::Timestamp::default();
@@ -3185,8 +3199,8 @@ async fn a_drive_whose_format_file_was_replaced_by_one_naming_an_unknown_disk_st
     // A different file (a new inode) that names a disk the sets of the layout do not hold: the drive
     // sees that its format file changed, reads it, and cannot find itself in what it says.
     let foreign = FORMAT.replace(r#""this":"disk-a""#, r#""this":"disk-z""#);
-    std::fs::write(dir.child(".minio.sys/next-format.json"), &foreign).unwrap();
-    std::fs::rename(dir.child(".minio.sys/next-format.json"), dir.child(".minio.sys/format.json")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/next-format.json"), &foreign).unwrap();
+    std::fs::rename(dir.child(".s3lite.sys/next-format.json"), dir.child(".s3lite.sys/format.json")).unwrap();
     {
         let mut state = storage.lock_exclusive();
         state.format_last_check = s3lite_time::Timestamp::default();
@@ -3323,8 +3337,8 @@ async fn a_version_delete_that_cannot_move_the_data_directory_of_the_version_to_
 
     // The trash of the drive is a plain file by the time the version is removed: the data directory of
     // that version has nowhere to be moved to, and a path the drive cannot reach is refused, not missing.
-    std::fs::remove_dir_all(dir.child(".minio.sys/tmp")).unwrap();
-    std::fs::write(dir.child(".minio.sys/tmp"), b"not a directory").unwrap();
+    std::fs::remove_dir_all(dir.child(".s3lite.sys/tmp")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/tmp"), b"not a directory").unwrap();
 
     let error = err_of(drive.delete_version(&ctx, delete_req("photos", "obj", version)).await);
     assert!(is(&error, StorageError::FileAccessDenied), "the delete of the version stops at the move it cannot make: {error:#}");
@@ -3345,8 +3359,8 @@ async fn cleaning_an_object_that_cannot_move_a_stray_data_directory_to_the_trash
     std::fs::write(dir.child("photos/obj/xl.meta"), &meta).unwrap();
 
     // The trash of the drive is a plain file: the stray directory cannot be moved into it.
-    std::fs::remove_dir_all(dir.child(".minio.sys/tmp")).unwrap();
-    std::fs::write(dir.child(".minio.sys/tmp"), b"not a directory").unwrap();
+    std::fs::remove_dir_all(dir.child(".s3lite.sys/tmp")).unwrap();
+    std::fs::write(dir.child(".s3lite.sys/tmp"), b"not a directory").unwrap();
 
     let error = err_of(drive.clean_abandoned_data(&ctx, "photos", "obj").await);
     assert!(is(&error, StorageError::FileAccessDenied), "the cleaning stops at the stray directory it cannot move: {error:#}");

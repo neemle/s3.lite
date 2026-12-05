@@ -3,7 +3,7 @@ use crate::common::*;
 use s3lite_ports::cmd::healing_tracker::{HEALING_TRACKER_FILENAME, new_healing_tracker};
 
 fn tracker_path(drive: &Drive) -> std::path::PathBuf {
-    drive.path(&format!(".minio.sys/buckets/{HEALING_TRACKER_FILENAME}"))
+    drive.path(&format!(".s3lite.sys/buckets/{HEALING_TRACKER_FILENAME}"))
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -71,7 +71,7 @@ async fn a_node_that_has_not_started_checks_its_configuration_against_a_peer() {
     let _environment = crate::pkg::env::lock_set_env();
     let connection = rig.peer_grid.connection(&rig.grid_host).expect("the connection to the peer");
     let client = BootstrapRESTClient { grid_conn: connection };
-    let config = get_server_system_cfg(&pools, &node.cells.rt.sys_dirs(), node.cells.rt.meta_prefix());
+    let config = get_server_system_cfg(&pools, &node.cells.rt.sys_dirs(), node.cells.rt.meta_prefix(), s3lite_kernel::domain::kernel::vendor::active());
     client.verify(node, &Ctx::background(), &config).await.expect("equal configurations");
 
     let mut other = config.clone();

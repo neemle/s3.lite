@@ -60,7 +60,7 @@ fn endpoint(directory: &PathBuf, disk: i64) -> Endpoint {
 
 // The fixtures pin the upstream system directory name of the volume layout they build.
 fn legacy_deps() -> Arc<ObjectLayerDeps> {
-    ObjectLayerDeps::standalone_with(SysDirs::new(".minio.sys").unwrap())
+    ObjectLayerDeps::standalone_with(SysDirs::new(".s3lite.sys").unwrap())
 }
 
 /// A temporary drive directory holding the `format.json` of drive `i` of the set.
@@ -71,8 +71,8 @@ fn formatted_drive_directory(tag: &str, nanos: u32, i: usize) -> PathBuf {
         "{{\"version\":\"1\",\"format\":\"xl\",\"id\":\"deployment-1\",\"xl\":{{\"version\":\"3\",\"this\":\"disk-{i}\",\"sets\":[[{}]],\"distributionAlgo\":\"SIPMOD+PARITY\"}}}}",
         ids.join(",")
     );
-    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
-    std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys").join("format.json"), format).unwrap();
     directory
 }
 
@@ -83,9 +83,9 @@ async fn four_drive_set(tag: &str) -> (Fixture, Arc<ErasureObjects>) {
     let (mut dirs, mut drives): (Vec<PathBuf>, Vec<Option<Arc<dyn s3lite_ports::ports::storage::StorageAPI>>>) = (Vec::new(), Vec::new());
     for i in 0..DRIVES {
         let directory = formatted_drive_directory(tag, nanos, i);
-        let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint(&directory, i as i64), false, drive_host(), SysDirs::new(".minio.sys").unwrap()).expect("newXLStorage"), false);
+        let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint(&directory, i as i64), false, drive_host(), SysDirs::new(".s3lite.sys").unwrap()).expect("newXLStorage"), false);
         disk.set_disk_id(&format!("disk-{i}")); // a drive is online once its ID is known
-        for volume in ["bkt", "other", ".minio.sys/multipart"] {
+        for volume in ["bkt", "other", ".s3lite.sys/multipart"] {
             let _ = disk.make_vol(&ctx(), volume.to_string()).await; // the meta volume may exist already
         }
         dirs.push(directory);

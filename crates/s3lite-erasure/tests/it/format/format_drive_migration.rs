@@ -15,8 +15,8 @@ fn version_one_migrates_to_the_current_layout_and_moves_the_old_multipart_area()
         &directory,
         r#"{"version":"1","format":"xl","xl":{"version":"1","drive":"d-1","jbod":["d-1","d-2","d-3","d-4"]}}"#,
     );
-    std::fs::create_dir_all(directory.join(".minio.sys/multipart/abc")).unwrap();
-    std::fs::write(directory.join(".minio.sys/multipart/abc/xl.meta"), b"old").unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys/multipart/abc")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys/multipart/abc/xl.meta"), b"old").unwrap();
 
     let (data, file_info) = format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).unwrap();
     let f: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_slice(&data).unwrap();
@@ -26,15 +26,15 @@ fn version_one_migrates_to_the_current_layout_and_moves_the_old_multipart_area()
     assert_eq!(f.erasure.distribution_algo, "CRCMOD", "the legacy distribution is kept");
     assert!(file_info.len() > 0);
     assert_eq!(
-        std::fs::read(directory.join(".minio.sys/format.json")).unwrap(),
+        std::fs::read(directory.join(".s3lite.sys/format.json")).unwrap(),
         data,
         "the file on disk was rewritten"
     );
     assert!(
-        !directory.join(".minio.sys/multipart/abc").exists(),
+        !directory.join(".s3lite.sys/multipart/abc").exists(),
         "the V2 multipart tree was moved aside"
     );
-    let trash = std::fs::read_dir(directory.join(".minio.sys/tmp/.trash")).unwrap().count();
+    let trash = std::fs::read_dir(directory.join(".s3lite.sys/tmp/.trash")).unwrap().count();
     assert_eq!(trash, 1, "into the deleted area");
     let _ = std::fs::remove_dir_all(&directory);
 }
@@ -46,14 +46,14 @@ fn the_current_version_is_returned_untouched() {
     f.erasure.this = f.erasure.sets[0][0].clone();
     let json = serde_json::to_string(&f).unwrap();
     write_format(&directory, &json);
-    let before = std::fs::metadata(directory.join(".minio.sys/format.json"))
+    let before = std::fs::metadata(directory.join(".s3lite.sys/format.json"))
         .unwrap()
         .modified()
         .unwrap();
     let (data, _) = format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).unwrap();
     assert_eq!(data, json.as_bytes());
     assert_eq!(
-        std::fs::metadata(directory.join(".minio.sys/format.json"))
+        std::fs::metadata(directory.join(".s3lite.sys/format.json"))
             .unwrap()
             .modified()
             .unwrap(),
@@ -96,7 +96,7 @@ fn migrating_a_missing_format_is_an_error() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_format_file_that_cannot_be_decoded_is_no_unformatted_drive() {
     let drive = open_drive("fmt-garbage", 0);
-    std::fs::write(drive.path(".minio.sys/format.json"), b"{ not json").unwrap();
+    std::fs::write(drive.path(".s3lite.sys/format.json"), b"{ not json").unwrap();
     let format_erasure = load_format_erasure(&drive.api(), false, &sys()).await;
     assert!(format_erasure.is_err() && !is_err(&format_erasure, &SE::UnformattedDisk), "{format_erasure:?}");
 }
@@ -219,7 +219,7 @@ async fn the_layout_of_a_new_deployment_must_fit_the_drives_it_is_given() {
     disks[1] = None;
     let format_erasure = init_format_erasure(&ctx(), &disks, &layout(1, 3), &sys()).await;
     assert!(is_err(&format_erasure, &SE::DiskNotFound), "a drive that is not there cannot be formatted: {format_erasure:?}");
-    assert!(!ds[0].path(".minio.sys/format.json").exists(), "nothing was written");
+    assert!(!ds[0].path(".s3lite.sys/format.json").exists(), "nothing was written");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

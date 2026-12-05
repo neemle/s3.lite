@@ -4,15 +4,16 @@ use s3lite_api::cmd::get_server_system_cfg;
 use s3lite_types::cmd::EndpointServerPools;
 use s3lite_kernel::domain::kernel::metaprefix::{MetaPrefix, ENV_INTERNAL_META_PREFIX};
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_kernel::domain::kernel::vendor::Vendor;
 
 #[test]
 fn nodes_with_a_different_prefix_do_not_join_and_the_message_names_the_variable() {
-    let (eps, sys) = (EndpointServerPools::default(), SysDirs::standard());
-    let own = get_server_system_cfg(&eps, &sys, MetaPrefix::S3lite);
-    let upstream = get_server_system_cfg(&eps, &sys, MetaPrefix::Upstream);
+    let (eps, sys, vendor) = (EndpointServerPools::default(), SysDirs::standard(), Vendor::default());
+    let own = get_server_system_cfg(&eps, &sys, MetaPrefix::S3lite, &vendor);
+    let upstream = get_server_system_cfg(&eps, &sys, MetaPrefix::Upstream, &vendor);
 
-    assert!(own.diff(&get_server_system_cfg(&eps, &sys, MetaPrefix::S3lite)).is_ok(), "same prefix: the nodes join");
-    assert!(upstream.diff(&get_server_system_cfg(&eps, &sys, MetaPrefix::Upstream)).is_ok());
+    assert!(own.diff(&get_server_system_cfg(&eps, &sys, MetaPrefix::S3lite, &vendor)).is_ok(), "same prefix: the nodes join");
+    assert!(upstream.diff(&get_server_system_cfg(&eps, &sys, MetaPrefix::Upstream, &vendor)).is_ok());
     for (left, right) in [(&own, &upstream), (&upstream, &own)] {
         let error = left.diff(right).expect_err("a different prefix must be refused").to_string();
         assert!(error.contains(ENV_INTERNAL_META_PREFIX), "{error}");

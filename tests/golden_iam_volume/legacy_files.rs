@@ -1,6 +1,6 @@
 use s3lite_api::cmd::*;
 use s3lite_erasure::cmd::*;
-use crate::golden_common::read;
+use crate::golden_common::{compat_sys_volume, read};
 use serde_json::Value;
 use s3lite_ctx::Ctx;
 use crate::read_format::{must_read, own_state, volume};
@@ -21,7 +21,7 @@ fn legacy_layouts_written_by_old_releases() {
 /// (Go: formatErasureMigrateV1ToV2; Go's migration does not carry the deployment id over)
 fn check_legacy_format_migration(vol: &Vol) {
     for drive in &vol.drives {
-        let raw = read(&drive.join(".minio.sys").join("format.json"));
+        let raw = read(&drive.join(compat_sys_volume()).join("format.json"));
         let f3: Value = serde_json::from_slice(&raw).unwrap();
         let v1 = serde_json::json!({"version":"1","format":"xl","xl":{"version":"1","drive":f3["xl"]["this"],"jbod":f3["xl"]["sets"][0]}});
         let v1 = serde_json::to_vec(&v1).unwrap();

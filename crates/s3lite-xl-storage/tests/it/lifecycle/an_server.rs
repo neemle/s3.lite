@@ -94,9 +94,9 @@ async fn a_syncing_server_syncs_after_the_rename_of_a_legacy_metadata_file_too()
     knobs.testing = true;
     let knobs = Arc::new(knobs);
     let directory = fresh_dir("legacysync");
-    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
     let layout: &[&[&str]] = &[&["disk-a", "disk-b"]];
-    std::fs::write(directory.join(".minio.sys/format.json"), format_json("disk-a", layout, "CRCMOD")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys/format.json"), format_json("disk-a", layout, "CRCMOD")).unwrap();
     let drive = open_with(knobs.clone(), directory, false).unwrap();
     drive.api().make_vol(&ctx(), BUCKET.to_string()).await.unwrap();
     std::fs::create_dir_all(drive.path("bucket-a/old")).unwrap();

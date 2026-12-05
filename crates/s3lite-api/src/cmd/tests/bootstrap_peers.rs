@@ -40,7 +40,7 @@ async fn a_client_is_made_for_every_other_host_once() {
 async fn a_peer_that_cannot_be_reached_fails_the_verification_of_its_client() {
     let (app, pools, manager) = node_with_grid("verify").await;
     let clients = new_bootstrap_rest_clients(&pools, &manager);
-    let config = get_server_system_cfg(&pools, &app.cells.rt.sys_dirs(), app.cells.rt.meta_prefix());
+    let config = get_server_system_cfg(&pools, &app.cells.rt.sys_dirs(), app.cells.rt.meta_prefix(), s3lite_kernel::domain::kernel::vendor::active());
     let ctx = Ctx::background().with_timeout(Duration::from_millis(300));
     let verified = clients[0].verify(app, &ctx, &config).await;
     assert!(verified.is_err(), "the grid is not connected to the peer");

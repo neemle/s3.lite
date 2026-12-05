@@ -7,6 +7,7 @@ use s3lite_api::internal::{config, handlers, logger};
 use s3lite_api::pkg::env;
 use s3lite_api::domain::kernel::units;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_kernel::domain::kernel::vendor::{self, Vendor};
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use crate::cmd::common_main::server_ctxt::{is_valid_env_name, trim_export_prefix};
@@ -166,10 +167,19 @@ pub(crate) fn warn_legacy_env_names(from_files: &[String]) {
     }
 }
 
-/// Reads `S3LITE_SYS_DIR` once (the system directory name of the drives; default `.s3lite.sys`, `.minio.sys` opens an
-/// upstream volume), validates it and records it in the runtime state; an invalid value stops the server.
+/// Reads `VENDOR_COMPAT` once (the vendor name every vendor identifier is derived from; default `s3lite`), validates it and
+/// installs it as the process-global profile before anything uses it; an invalid value stops the server.
+pub(crate) fn init_vendor() -> BootResult<()> {
+    let vendor = Vendor::from_lookup(|name| Some(env::get_value(name, ""))).or_boot_error("Invalid VENDOR_COMPAT value in environment variable")?;
+    let active = vendor::install(vendor).map_err(|error| BootError::fatal("Unable to set the vendor name", anyhow!(error)))?;
+    logger::info(&format!("Vendor name: {} (set VENDOR_COMPAT to change it; all nodes of a cluster must use the same value and the drives are only opened under the name they were written with)", active.name()), &[]);
+    Ok(())
+}
+
+/// Reads `S3LITE_SYS_DIR` once (an override of the system directory name of the drives; default: the system volume of the
+/// vendor name, `.s3lite.sys`), validates it and records it in the runtime state; an invalid value stops the server.
 pub(crate) fn init_sys_dirs(app: App) -> BootResult<()> {
-    let sys = SysDirs::from_lookup(|name| Some(env::get_value(name, ""))).or_boot_error("Invalid S3LITE_SYS_DIR value in environment variable")?;
+    let sys = SysDirs::from_lookup(vendor::active(), |name| Some(env::get_value(name, ""))).or_boot_error("Invalid S3LITE_SYS_DIR value in environment variable")?;
     app.cells.rt.set_sys_dirs(sys.clone()).map_err(|_| BootError::fatal("Unable to set the system directory", anyhow!("system directory already set to a different name")))?;
     logger::info(&format!("System directory of the drives: {} (set S3LITE_SYS_DIR to change it; all nodes of a cluster must use the same value)", sys.meta()), &[]);
     Ok(())
@@ -186,6 +196,7 @@ pub(crate) fn init_meta_prefix(app: App) -> BootResult<()> {
 }
 
 pub(crate) fn server_handle_early_env_vars(app: App) -> BootResult<()> {
+    init_vendor()?;
     init_sys_dirs(app)?;
     init_meta_prefix(app)
 }

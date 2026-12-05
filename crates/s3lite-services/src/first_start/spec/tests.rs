@@ -48,7 +48,7 @@ fn invalid_bucket_names_are_rejected_with_entry_position() {
         "abc-",
         "a..b",
         "192.168.1.1",
-        ".minio.sys",
+        ".s3lite.sys",
         "a_b",
         "x".repeat(64).as_str(),
     ] {

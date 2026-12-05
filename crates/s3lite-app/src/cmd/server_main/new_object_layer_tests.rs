@@ -4,6 +4,7 @@ use s3lite_api::prelude::*;
 use crate::testkit::{fresh_app, TempDir};
 use crate::cmd::wire;
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::vendor::Vendor;
 use super::*;
 use s3lite_types::cmd::EndpointCtx;
 use s3lite_types::reloc::layout::PoolDisksLayout;
@@ -35,18 +36,38 @@ async fn the_object_layer_is_created_over_the_drives_of_the_endpoints_and_instal
 async fn a_drive_that_holds_a_volume_of_another_system_directory_is_refused_before_anything_is_written() {
     let directory = TempDir::new("foreign-volume");
     let drives = four_drives(&directory);
-    std::fs::create_dir_all(format!("{}/.minio.sys", drives[2])).unwrap();
-    std::fs::write(format!("{}/.minio.sys/format.json", drives[2]), "{}").unwrap();
+    std::fs::create_dir_all(format!("{}/.acme.sys", drives[2])).unwrap();
+    std::fs::write(format!("{}/.acme.sys/format.json", drives[2]), "{}").unwrap();
     let pools = pools_of(&drives);
-    let sys_dirs = SysDirs::standard();
+    let default = Vendor::default();
+    let sys_dirs = SysDirs::for_vendor(&default);
 
-    let error = refuse_foreign_volumes(&pools, &sys_dirs).unwrap_err().to_string();
-    assert!(error.contains(".minio.sys") && error.contains("S3LITE_SYS_DIR"), "{error}");
+    let error = refuse_foreign_volumes(&pools, &sys_dirs, &default).unwrap_err().to_string();
+    assert!(error.contains(".acme.sys") && error.contains("VENDOR_COMPAT=s3lite") && error.contains("VENDOR_COMPAT=acme"), "{error}");
     assert!(!std::path::Path::new(&format!("{}/.s3lite.sys", drives[2])).exists(), "nothing was changed on the drive");
 
     let app = fresh_app();
     assert!(create_object_layer(app, &Ctx::background(), pools).await.is_err());
-    assert!(refuse_foreign_volumes(&pools_of(&four_drives(&TempDir::new("clean-volume"))), &sys_dirs).is_ok());
+    assert!(refuse_foreign_volumes(&pools_of(&four_drives(&TempDir::new("clean-volume"))), &sys_dirs, &default).is_ok());
+}
+
+#[test]
+fn the_same_drives_are_open_under_the_vendor_that_wrote_them_and_refused_under_the_default() {
+    let directory = TempDir::new("foreign-volume-profiles");
+    let drives = four_drives(&directory);
+    let acme = Vendor::new("acme").unwrap();
+    std::fs::create_dir_all(format!("{}/{}", drives[0], acme.sys_volume())).unwrap();
+    let pools = pools_of(&drives);
+
+    assert!(refuse_foreign_volumes(&pools, &SysDirs::for_vendor(&acme), &acme).is_ok(), "the profile that wrote the drive opens it");
+    let default = Vendor::default();
+    assert!(refuse_foreign_volumes(&pools, &SysDirs::for_vendor(&default), &default).is_err(), "the default profile does not");
+
+    // and the other way round: data of the default profile is refused under another vendor name
+    std::fs::remove_dir_all(format!("{}/{}", drives[0], acme.sys_volume())).unwrap();
+    std::fs::create_dir_all(format!("{}/{}", drives[1], default.sys_volume())).unwrap();
+    let error = refuse_foreign_volumes(&pools, &SysDirs::for_vendor(&acme), &acme).unwrap_err().to_string();
+    assert!(error.contains(".s3lite.sys") && error.contains("VENDOR_COMPAT=acme") && error.contains("VENDOR_COMPAT=s3lite"), "{error}");
 }
 
 #[tokio::test]

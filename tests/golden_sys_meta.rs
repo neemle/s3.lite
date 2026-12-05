@@ -4,7 +4,7 @@
 //! back through xl.meta + bitrot + Reed-Solomon and decodes/re-encodes their msgp payloads.
 mod golden_common;
 
-use golden_common::{gunzip, read, testdata, untar, TempDir};
+use golden_common::{compat_sys_volume, gunzip, read, testdata, untar, TempDir};
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use s3lite_erasure::cmd::*;
@@ -25,7 +25,7 @@ fn extract() -> (TempDir, Vec<PathBuf>) {
 fn load_drive_entry(meta_path: &Path, rel: &str) -> Option<(FileInfo, Option<Vec<u8>>)> {
     let mut x = XlMetaV2::default();
     x.load(&read(meta_path)).ok()?;
-    let file_info = x.to_file_info_for(&FileInfoRequest { volume: ".minio.sys", path: rel, version_id: "", incl_free_vers: false, all_parts: true }).ok()?;
+    let file_info = x.to_file_info_for(&FileInfoRequest { volume: compat_sys_volume(), path: rel, version_id: "", incl_free_vers: false, all_parts: true }).ok()?;
     let vid = if file_info.version_id.is_empty() { "null".to_string() } else { file_info.version_id.clone() };
     let inline = x.data.find(&vid).map(<[u8]>::to_vec);
     Some((file_info, inline))
@@ -35,7 +35,7 @@ fn load_drive_entry(meta_path: &Path, rel: &str) -> Option<(FileInfo, Option<Vec
 fn collect_drive_entries(drives: &[PathBuf], rel: &str) -> Option<Vec<(FileInfo, Option<Vec<u8>>)>> {
     let mut found = Vec::new();
     for drive in drives {
-        let meta_path = drive.join(".minio.sys").join(rel).join("xl.meta");
+        let meta_path = drive.join(compat_sys_volume()).join(rel).join("xl.meta");
         if !meta_path.exists() {
             continue;
         }

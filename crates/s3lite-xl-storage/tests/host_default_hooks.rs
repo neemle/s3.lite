@@ -45,7 +45,7 @@ fn drive_dir(tag: &str) -> TmpDir {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_a_scanner_the_scan_fails_and_the_drive_stays_balanced() {
     let directory = drive_dir("scan");
-    let xl = new_xl_storage(new_endpoint(directory.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let xl = new_xl_storage(new_endpoint(directory.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".s3lite.sys").unwrap()).unwrap();
     let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
     let cache = DataUsageCache::default();
     let ns_scanner = xl
@@ -68,7 +68,7 @@ async fn without_a_scanner_the_scan_fails_and_the_drive_stays_balanced() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_a_walker_the_walk_fails() {
     let directory = drive_dir("walk");
-    let xl = new_xl_storage(new_endpoint(directory.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let xl = new_xl_storage(new_endpoint(directory.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".s3lite.sys").unwrap()).unwrap();
     let error = xl
         .walk_dir(
             &Ctx::background(),
@@ -83,18 +83,18 @@ async fn without_a_walker_the_walk_fails() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_default_migration_reads_format_json_as_it_is() {
     let directory = drive_dir("format");
-    std::fs::create_dir_all(directory.0.join(".minio.sys")).unwrap();
+    std::fs::create_dir_all(directory.0.join(".s3lite.sys")).unwrap();
     let format = concat!(
         r#"{"version":"1","format":"xl","id":"d","#,
         r#""xl":{"version":"3","this":"disk-a","sets":[["disk-a"]],"distributionAlgo":"SIPMOD+PARITY"}}"#
     );
-    std::fs::write(directory.0.join(".minio.sys/format.json"), format).unwrap();
+    std::fs::write(directory.0.join(".s3lite.sys/format.json"), format).unwrap();
     let mut endpoint = new_endpoint(directory.0.to_str().unwrap()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
-    let xl = new_xl_storage(endpoint, false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let xl = new_xl_storage(endpoint, false, ci_only(), SysDirs::new(".s3lite.sys").unwrap()).unwrap();
     assert_eq!(xl.get_disk_id().unwrap(), "disk-a");
     assert_eq!(
-        std::fs::read_to_string(directory.0.join(".minio.sys/format.json")).unwrap(),
+        std::fs::read_to_string(directory.0.join(".s3lite.sys/format.json")).unwrap(),
         format,
         "the file is untouched"
     );
@@ -103,7 +103,7 @@ async fn the_default_migration_reads_format_json_as_it_is() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_default_migration_of_a_drive_without_format_json_opens_unformatted() {
     let directory = drive_dir("noformat");
-    let xl = new_xl_storage(new_endpoint(directory.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let xl = new_xl_storage(new_endpoint(directory.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".s3lite.sys").unwrap()).unwrap();
     let error = xl.get_disk_id().unwrap_err();
     assert!(s3lite_errkit::has(&error, &StorageError::UnformattedDisk), "{error:#}");
 }

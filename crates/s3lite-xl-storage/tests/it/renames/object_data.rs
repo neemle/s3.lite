@@ -72,17 +72,17 @@ async fn a_staged_upload_in_the_multipart_volume_is_committed_and_its_staging_di
     let file_info = object_version("obj", "", 1_700_000_000);
     let bytes = vec![5u8; 1000];
     let mut reader = &bytes[..];
-    let path = StoragePath::new(".minio.sys/multipart", format!("upload-1/{}/part.1", file_info.data_dir));
+    let path = StoragePath::new(".s3lite.sys/multipart", format!("upload-1/{}/part.1", file_info.data_dir));
     drive.api()
         .create_file(&ctx(), String::new(), path, FileSource { size: 1000, reader: &mut reader })
         .await
         .unwrap();
     let mv = s3lite_ports::ports::storage::RenameMove {
-        src: StoragePath::new(".minio.sys/multipart", "upload-1"),
+        src: StoragePath::new(".s3lite.sys/multipart", "upload-1"),
         dst: StoragePath::new(BUCKET, "obj"),
     };
     drive.api().rename_data(&ctx(), mv, file_info.clone(), RenameOptions::default()).await.unwrap();
-    assert!(!drive.path(".minio.sys/multipart/upload-1").exists(), "the upload directory is gone");
+    assert!(!drive.path(".s3lite.sys/multipart/upload-1").exists(), "the upload directory is gone");
     assert_eq!(std::fs::read(object_dir(&drive, &format!("obj/{}/part.1", file_info.data_dir))).unwrap(), bytes);
 }
 
@@ -146,7 +146,7 @@ async fn a_staged_metadata_write_failure_leaves_the_committed_object_and_staged_
     let committed_meta = object_dir(&drive, "obj/xl.meta");
     let original = std::fs::read(&committed_meta).unwrap();
     stage_data(&drive, "stage-2", &second, &[9; 1000]).await;
-    std::fs::create_dir(drive.path(".minio.sys/tmp/stage-2/xl.meta")).unwrap();
+    std::fs::create_dir(drive.path(".s3lite.sys/tmp/stage-2/xl.meta")).unwrap();
 
     let error = drive
         .api()
@@ -157,7 +157,7 @@ async fn a_staged_metadata_write_failure_leaves_the_committed_object_and_staged_
     assert!(is_storage_err(&error, &SE::IsNotRegular), "{error:#}");
     assert_eq!(std::fs::read(committed_meta).unwrap(), original);
     assert_eq!(get_version(&drive, "obj", &version_id).await.unwrap().data_dir, first.data_dir);
-    let staged_part = drive.path(&format!(".minio.sys/tmp/stage-2/{}/part.1", second.data_dir));
+    let staged_part = drive.path(&format!(".s3lite.sys/tmp/stage-2/{}/part.1", second.data_dir));
     assert_eq!(std::fs::read(staged_part).unwrap(), vec![9; 1000]);
     assert!(!object_dir(&drive, &format!("obj/{}", second.data_dir)).exists());
 }
@@ -199,7 +199,7 @@ async fn an_invalid_version_id_leaves_the_previous_version_untouched() {
     assert!(error.downcast_ref::<uuid::Error>().is_some(), "{error:#}");
     assert_eq!(std::fs::read(meta).unwrap(), original);
     assert_eq!(get_version(&drive, "obj", &version_id).await.unwrap().data_dir, first.data_dir);
-    let staged = drive.path(&format!(".minio.sys/tmp/stage-2/{}/part.1", invalid.data_dir));
+    let staged = drive.path(&format!(".s3lite.sys/tmp/stage-2/{}/part.1", invalid.data_dir));
     assert_eq!(std::fs::read(staged).unwrap(), vec![7; 1000]);
 }
 

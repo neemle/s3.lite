@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 const TRACKER_PATH: &str = "buckets/.healing.bin";
 // The system directory the fixtures pin (the upstream name of the drive layout).
-const SYS: &str = ".minio.sys";
+const SYS: &str = ".s3lite.sys";
 
 fn sys() -> SysDirs {
     SysDirs::new(SYS).unwrap()

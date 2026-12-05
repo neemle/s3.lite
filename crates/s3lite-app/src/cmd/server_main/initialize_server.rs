@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use s3lite_api::internal::config::notify;
 use s3lite_time::Timestamp;
+use s3lite_kernel::domain::kernel::vendor::Vendor;
 use s3lite_api::s3_client::pkg::set;
 use std::future::Future;
 use std::pin::{Pin, pin};
@@ -192,19 +193,19 @@ pub(crate) async fn supervise(boot: Pin<&mut dyn Future<Output = BootResult<()>>
 // Initialize object layer with the supplied disks, objectLayer is nil upon any error.
 pub(crate) async fn create_object_layer(app: &'static AppState, ctx: &Ctx, endpoint_server_pools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
     let deps = ObjectLayerDeps::from_state(app);
-    refuse_foreign_volumes(&endpoint_server_pools, &deps.sys)?;
+    refuse_foreign_volumes(&endpoint_server_pools, &deps.sys, s3lite_kernel::domain::kernel::vendor::active())?;
     let parts = new_erasure_server_pools(ctx, endpoint_server_pools, deps).await?;
     Ok(parts.install(app))
 }
 
-// A local drive that holds a volume formatted under another known system directory name (for example an upstream volume
-// `.minio.sys` while the server runs with the default `.s3lite.sys`) is refused before anything is written: the
-// operator has to set S3LITE_SYS_DIR, the drive is never formatted anew behind the back of the existing data.
-pub(crate) fn refuse_foreign_volumes(pools: &EndpointServerPools, sys_dirs: &SysDirs) -> Result<()> {
+// A local drive whose root holds a system volume of another vendor name (any `.<name>.sys` directory other than the active
+// one: data written under another VENDOR_COMPAT) is refused before anything is written: the operator has to start with the
+// VENDOR_COMPAT of that data, the drive is never formatted anew or read under another name behind the back of the existing data.
+pub(crate) fn refuse_foreign_volumes(pools: &EndpointServerPools, sys_dirs: &SysDirs, vendor: &Vendor) -> Result<()> {
     for path in pools.local_disks_paths() {
         let root = std::path::Path::new(&path);
-        if let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(root, sys_dirs) {
-            return Err(anyhow!(s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(root, found, sys_dirs)));
+        if let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_sys_dir(root, sys_dirs) {
+            return Err(anyhow!(s3lite_kernel::domain::kernel::sysdirs::foreign_sys_dir_message(root, &found, sys_dirs, vendor)));
         }
     }
     Ok(())

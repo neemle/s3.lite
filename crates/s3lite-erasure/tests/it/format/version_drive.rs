@@ -93,7 +93,7 @@ fn a_drive_that_loaded_without_info_keeps_the_info_it_had() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_format_file_the_drive_cannot_read_is_an_error_of_the_drive_not_an_unformatted_one() {
     let drive = open_drive("fmt-loop", 0);
-    std::os::unix::fs::symlink("format.json", drive.path(".minio.sys/format.json")).unwrap(); // a link to itself
+    std::os::unix::fs::symlink("format.json", drive.path(".s3lite.sys/format.json")).unwrap(); // a link to itself
     let format_erasure = load_format_erasure(&drive.api(), false, &sys()).await;
     assert!(format_erasure.is_err() && !is_err(&format_erasure, &SE::UnformattedDisk), "{format_erasure:?}");
 }
@@ -109,7 +109,7 @@ async fn the_drives_the_host_opens_are_returned_with_no_error() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_drive_without_the_system_volume_is_unformatted() {
     let drive = open_drive("fmt-no-sys", 0);
-    std::fs::remove_dir_all(drive.path(".minio.sys")).unwrap();
+    std::fs::remove_dir_all(drive.path(".s3lite.sys")).unwrap();
     let format_erasure = load_format_erasure(&drive.api(), false, &sys()).await;
     assert!(is_err(&format_erasure, &SE::UnformattedDisk), "{format_erasure:?}");
 }
@@ -138,7 +138,7 @@ fn a_drive_format_of_another_version_is_refused_whatever_the_other_drives_say() 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_format_that_cannot_replace_the_old_one_fails_the_save() {
     let drive = open_drive("fmt-rename", 0);
-    std::fs::create_dir_all(drive.path(".minio.sys/format.json/occupied")).unwrap();
+    std::fs::create_dir_all(drive.path(".s3lite.sys/format.json/occupied")).unwrap();
     let mut f = new_format_erasure_v3(1, 1);
     f.erasure.this = f.erasure.sets[0][0].clone();
     assert!(save_format_erasure(&drive.api(), &f, "", &LegacyHost).await.is_err());

@@ -63,12 +63,12 @@ fn format_of(index: usize) -> String {
 
 /// One formatted drive on the directory, with the bucket and the multipart volume made.
 async fn formatted_drive(directory: &std::path::Path, index: usize, sys_dirs: &SysDirs) -> Arc<dyn StorageAPI> {
-    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
-    std::fs::write(directory.join(".minio.sys").join("format.json"), format_of(index)).unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys").join("format.json"), format_of(index)).unwrap();
     let host: Arc<dyn XlStorageHost> = Arc::new(DriveHost(DefaultXlStorageHost::new()));
     let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint(directory, index as i64), false, host, sys_dirs.clone()).expect("a drive"), false);
     disk.set_disk_id(&format!("disk-{index}"));
-    for volume in [BUCKET, ".minio.sys/multipart"] {
+    for volume in [BUCKET, ".s3lite.sys/multipart"] {
         let _ = disk.make_vol(&Ctx::background(), volume.to_string()).await; // the system volumes may exist already
     }
     disk
@@ -77,7 +77,7 @@ async fn formatted_drive(directory: &std::path::Path, index: usize, sys_dirs: &S
 /// A set of four formatted drives (parity 2) on temporary directories; the bucket exists.
 async fn bed(tag: &str) -> Bed {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
-    let sys_dirs = SysDirs::new(".minio.sys").unwrap();
+    let sys_dirs = SysDirs::new(".s3lite.sys").unwrap();
     let (mut directories, mut drives): (Vec<PathBuf>, Vec<Arc<dyn StorageAPI>>) = (Vec::new(), Vec::new());
     for index in 0..DRIVES {
         let directory = std::env::temp_dir().join(format!("s3lite-scan-{tag}-{}-{nanos}-{index}", std::process::id()));
@@ -109,7 +109,7 @@ impl Bed {
 
     /// The directories of the open uploads on a drive.
     fn candidates(&self, drive: usize) -> Vec<String> {
-        let multipart = self.directories[drive].join(".minio.sys").join("multipart");
+        let multipart = self.directories[drive].join(".s3lite.sys").join("multipart");
         let mut found = Vec::new();
         for sha_dir in std::fs::read_dir(&multipart).into_iter().flatten().flatten() {
             for upload_dir in std::fs::read_dir(sha_dir.path()).into_iter().flatten().flatten() {
@@ -124,7 +124,7 @@ impl Bed {
     async fn rewrite(&self, drives: &[usize], change: impl Fn(&str, &mut FileInfo)) {
         for &drive in drives {
             for candidate in self.candidates(drive) {
-                let path = StoragePath::new(".minio.sys/multipart".to_string(), candidate.clone());
+                let path = StoragePath::new(".s3lite.sys/multipart".to_string(), candidate.clone());
                 let location = VersionLoc { origvolume: String::new(), path: path.clone(), version_id: String::new() };
                 let mut file_info = self.drives[drive].read_version(&Ctx::background(), location, ReadOptions::default()).await.expect("metadata");
                 change(&candidate, &mut file_info);
@@ -182,7 +182,7 @@ async fn a_preflight_scan_goes_on_past_a_copy_that_is_missing_and_stops_at_one_t
     bed.rewrite(&[0, 1, 2, 3], |_, file_info| strip_identity(file_info)).await;
     // one drive lost the upload altogether: that copy is simply not there
     for candidate in bed.candidates(0) {
-        std::fs::remove_dir_all(bed.directories[0].join(".minio.sys").join("multipart").join(&candidate)).unwrap();
+        std::fs::remove_dir_all(bed.directories[0].join(".s3lite.sys").join("multipart").join(&candidate)).unwrap();
     }
     let (outcome, report) = bed.scan(BUCKET, true).await;
     outcome.expect("a copy that is not found does not stop the diagnosis");
@@ -190,7 +190,7 @@ async fn a_preflight_scan_goes_on_past_a_copy_that_is_missing_and_stops_at_one_t
 
     // another one holds a metadata file that cannot be read
     for candidate in bed.candidates(1) {
-        std::fs::write(bed.directories[1].join(".minio.sys").join("multipart").join(&candidate).join("xl.meta"), b"not a metadata file").unwrap();
+        std::fs::write(bed.directories[1].join(".s3lite.sys").join("multipart").join(&candidate).join("xl.meta"), b"not a metadata file").unwrap();
     }
     let (outcome, report) = bed.scan(BUCKET, true).await;
     assert!(outcome.is_err(), "an unreadable copy prevents a complete diagnosis");

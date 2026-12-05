@@ -10,6 +10,6 @@ pub(crate) struct BootstrapRESTServer {
 
 impl BootstrapRESTServer {
 pub(crate) fn verify_handler(&self, _params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
-        (get_server_system_cfg(&self.rt.node.endpoints(), &self.rt.node.sys_dirs(), self.rt.node.meta_prefix()), None)
+        (get_server_system_cfg(&self.rt.node.endpoints(), &self.rt.node.sys_dirs(), self.rt.node.meta_prefix(), s3lite_kernel::domain::kernel::vendor::active()), None)
     }
 }

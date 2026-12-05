@@ -163,16 +163,14 @@ fn load_format_data(storage: &mut XlStorage) -> Result<()> {
     Ok(())
 }
 
-// A volume formatted under another system directory name is refused before anything is created on the drive.
-fn refuse_foreign_format(storage: &mut XlStorage) -> Result<()> {
-    if !storage.rw_mutex.get_mut().format_data.is_empty() {
-        return Ok(());
-    }
-    let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(std::path::Path::new(&storage.drive_path), &storage.sys) else {
+// A drive whose root holds a system volume of another vendor name is refused before anything is created on the drive.
+fn refuse_foreign_format(storage: &XlStorage) -> Result<()> {
+    let root = std::path::Path::new(&storage.drive_path);
+    let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_sys_dir(root, &storage.sys) else {
         return Ok(());
     };
-    let message = s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(std::path::Path::new(&storage.drive_path), found, &storage.sys);
-    Err(anyhow!(message))
+    let vendor = s3lite_kernel::domain::kernel::vendor::active();
+    Err(anyhow!(s3lite_kernel::domain::kernel::sysdirs::foreign_sys_dir_message(root, &found, &storage.sys, vendor)))
 }
 
 // Takes the disk ID and the format state of the loaded format.json, the drive must be at the place the endpoint says.
@@ -228,12 +226,13 @@ pub(super) fn new_xl_storage_inner(storage: &mut XlStorage, ep: &Endpoint, clean
         return Err(StorageError::DriveIsRoot.into());
     }
 
+    refuse_foreign_format(storage)?;
+
     if clean_up {
         storage.host.cleanup_tmp(&storage.drive_path, &storage.sys); // cleanup any old data.
     }
 
     load_format_data(storage)?;
-    refuse_foreign_format(storage)?;
 
     // Create all necessary bucket folders if possible.
     s3lite_rt::block_on(make_format_erasure_meta_volumes(storage))?;

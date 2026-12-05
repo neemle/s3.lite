@@ -13,7 +13,7 @@ use s3lite_ports::ports::storage::FileSlice;
 async fn faulty_drive(tag: &str) -> (Arc<XlStorage>, UnitDir, FaultPlan) {
     let host = ConfigHost::new();
     let plan = host.plan.clone();
-    let (opened, dir) = try_open_drive(tag, Some(FORMAT), host, ".minio.sys");
+    let (opened, dir) = try_open_drive(tag, Some(FORMAT), host, ".s3lite.sys");
     let storage = opened.unwrap();
     storage.make_vol(&Ctx::background(), "photos").await.unwrap();
     (storage, dir, plan)
@@ -21,7 +21,7 @@ async fn faulty_drive(tag: &str) -> (Arc<XlStorage>, UnitDir, FaultPlan) {
 
 /// How many entries the trash directory of the drive holds (the probe file of the drive's open stays in it).
 fn trash_entries(dir: &UnitDir) -> usize {
-    std::fs::read_dir(dir.child(".minio.sys/tmp/.trash")).unwrap().count()
+    std::fs::read_dir(dir.child(".s3lite.sys/tmp/.trash")).unwrap().count()
 }
 
 fn assert_errno(error: &Error, errno: i32, what: &str) {
@@ -139,7 +139,7 @@ async fn a_drive_whose_directory_cannot_be_stat_ed_when_it_is_opened_is_not_open
     let host = ConfigHost::new();
     host.plan.fail(OsCall::Statfs, "statfs-open", libc::EIO);
 
-    let (opened, _dir) = try_open_drive("statfs-open", Some(FORMAT), host, ".minio.sys");
+    let (opened, _dir) = try_open_drive("statfs-open", Some(FORMAT), host, ".s3lite.sys");
 
     let error = err_of(opened);
     assert!(is(&error, StorageError::FaultyDisk), "the EIO of the stat of the drive is a faulty disk: {error:#}");

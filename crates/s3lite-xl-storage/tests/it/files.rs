@@ -45,9 +45,9 @@ async fn reading_format_without_cached_bytes_reads_the_file_on_disk() {
     let drive = open_drive("format-read");
     let layout: &[&[&str]] = &[&["disk-a", "disk-b"]];
     let format = format_json("disk-a", layout, "SIPMOD+PARITY");
-    std::fs::write(drive.path(".minio.sys/format.json"), &format).unwrap();
+    std::fs::write(drive.path(".s3lite.sys/format.json"), &format).unwrap();
 
-    let bytes = drive.xl.read_all(&ctx(), ".minio.sys", "format.json").await.unwrap();
+    let bytes = drive.xl.read_all(&ctx(), ".s3lite.sys", "format.json").await.unwrap();
     assert_eq!(bytes, format.as_bytes());
 }
 
@@ -129,12 +129,12 @@ async fn a_short_staged_file_is_removed_with_its_upload_directory() {
     let drive = open_drive("short-staging");
     let mut data = &b"incomplete"[..];
     let source = FileSource { size: 1000, reader: &mut data };
-    let staging = ".minio.sys/tmp";
+    let staging = ".s3lite.sys/tmp";
     let location = StoragePath::new(staging, "upload/part.1");
 
     let error = drive.api().create_file(&ctx(), String::new(), location, source).await.unwrap_err();
     assert!(is_storage_err(&error, &SE::LessData), "{error:#}");
-    assert!(!drive.path(".minio.sys/tmp/upload").exists());
+    assert!(!drive.path(".s3lite.sys/tmp/upload").exists());
     assert!(drive.path(staging).is_dir());
 }
 

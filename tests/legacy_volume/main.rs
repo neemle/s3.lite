@@ -8,6 +8,8 @@
 //! plus the Rust side of the legacy xl.json file layout (readers for a volume whose format.json has the CRCMOD algorithm are
 //! covered end to end by scripts/go_oracle/oracle_run.sh legacy-ops / rust-on-go, which need Docker).
 
+#[path = "../golden_common/compat.rs"]
+mod compat;
 mod constants;
 mod fi_canon;
 mod undecodable_sections;

@@ -50,7 +50,7 @@ pub fn endpoint(directory: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
 
 /// The system directory the fixtures of this binary pin (the upstream name: the volume layout of the Go server).
 pub fn sys() -> SysDirs {
-    SysDirs::new(".minio.sys").unwrap()
+    SysDirs::new(".s3lite.sys").unwrap()
 }
 
 /// Opens an unformatted drive (no `format.json`).
@@ -104,8 +104,8 @@ pub fn open_formatted(tag: &str, format: &str, pool: i64, set: i64, disk: i64) -
 /// [`open_formatted`] on the given host instead of the shared one.
 pub fn open_formatted_on(host: &Arc<TestEnv>, tag: &str, format: &str, position: DrivePosition) -> anyhow::Result<Drive> {
     let directory = unique_dir(tag);
-    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
-    std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys").join("format.json"), format).unwrap();
     let ep = endpoint(&directory, position.pool, position.set, position.disk);
     match new_xl_storage(ep, false, host.clone(), sys()) {
         Ok(xl) => {
@@ -174,14 +174,14 @@ pub async fn get_version(drive: &Drive, object: &str, version_id: &str) -> anyho
 pub async fn stage_data(drive: &Drive, stage: &str, file_info: &s3lite_types::cmd::FileInfo, bytes: &[u8]) {
     let mut reader = bytes;
     let source = s3lite_ports::ports::storage::FileSource { size: bytes.len() as i64, reader: &mut reader };
-    let path = s3lite_ports::ports::storage::StoragePath::new(".minio.sys/tmp", format!("{stage}/{}/part.1", file_info.data_dir));
+    let path = s3lite_ports::ports::storage::StoragePath::new(".s3lite.sys/tmp", format!("{stage}/{}/part.1", file_info.data_dir));
     drive.api().create_file(&ctx(), String::new(), path, source).await.unwrap();
 }
 
 /// The move of the staged object `stage` to `object` of [`BUCKET`].
 pub fn staged_move(stage: &str, object: &str) -> s3lite_ports::ports::storage::RenameMove {
     use s3lite_ports::ports::storage::{RenameMove, StoragePath};
-    RenameMove { src: StoragePath::new(".minio.sys/tmp", stage), dst: StoragePath::new(BUCKET, object) }
+    RenameMove { src: StoragePath::new(".s3lite.sys/tmp", stage), dst: StoragePath::new(BUCKET, object) }
 }
 
 /// Stages and commits `file_info` (with 1000 bytes of data) as `object`.

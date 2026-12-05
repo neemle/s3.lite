@@ -1,7 +1,7 @@
 use super::*;
 use crate::cmd::get_api_endpoints;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use s3lite_kernel::domain::kernel::sysdirs::{LEGACY_SYS_DIR, SysDirs};
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::hubs::node::DeploymentRecorder;
 use std::sync::atomic::Ordering;
 
@@ -34,7 +34,7 @@ fn runtime_ports_publish_boot_values_and_refuse_replacing_the_storage_namespace(
     assert_eq!(host.node.deployment_id(), "");
     assert!(rt.nodes.read().is_empty());
 
-    let legacy = SysDirs::new(LEGACY_SYS_DIR).unwrap();
+    let legacy = SysDirs::new(".other.sys").unwrap();
     rt.set_sys_dirs(legacy.clone()).unwrap();
     rt.set_sys_dirs(legacy.clone()).unwrap();
     assert_eq!(rt.set_sys_dirs(SysDirs::standard()), Err(SysDirs::standard()));

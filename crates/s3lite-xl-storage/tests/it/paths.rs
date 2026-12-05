@@ -173,15 +173,15 @@ async fn reading_files_of_every_size_and_through_the_edges_of_the_path() {
 async fn the_format_file_is_served_from_the_copy_the_drive_keeps() {
     let layout: &[&[&str]] = &[&["disk-a", "disk-b"]];
     let formatted = open_formatted("formatcache", &format_json("disk-a", layout, "SIPMOD+PARITY"), 0, 0, 0).unwrap();
-    let on_disk = std::fs::read(formatted.path(".minio.sys/format.json")).unwrap();
-    std::fs::remove_file(formatted.path(".minio.sys/format.json")).unwrap();
-    let served = formatted.api().read_all(&ctx(), ".minio.sys".into(), "format.json".into()).await.unwrap();
+    let on_disk = std::fs::read(formatted.path(".s3lite.sys/format.json")).unwrap();
+    std::fs::remove_file(formatted.path(".s3lite.sys/format.json")).unwrap();
+    let served = formatted.api().read_all(&ctx(), ".s3lite.sys".into(), "format.json".into()).await.unwrap();
     assert_eq!(served, on_disk, "no read of the file: the drive has it");
 
     // Writing the format file replaces the copy.
-    formatted.api().write_all(&ctx(), ".minio.sys".into(), "format.json".into(), b"new content".to_vec()).await.unwrap();
-    std::fs::remove_file(formatted.path(".minio.sys/format.json")).unwrap();
-    assert_eq!(formatted.api().read_all(&ctx(), ".minio.sys".into(), "format.json".into()).await.unwrap(), b"new content");
+    formatted.api().write_all(&ctx(), ".s3lite.sys".into(), "format.json".into(), b"new content".to_vec()).await.unwrap();
+    std::fs::remove_file(formatted.path(".s3lite.sys/format.json")).unwrap();
+    assert_eq!(formatted.api().read_all(&ctx(), ".s3lite.sys".into(), "format.json".into()).await.unwrap(), b"new content");
 }
 
 // ---- writes at the edges ----
@@ -206,11 +206,11 @@ async fn a_failed_part_upload_into_the_tmp_volume_removes_what_it_created() {
     let mut reader = &short[..];
     let error = drive
         .api()
-        .create_file(&ctx(), String::new(), StoragePath::new(".minio.sys/tmp", "upload-a/dd/part.1"), FileSource { size: 100, reader: &mut reader })
+        .create_file(&ctx(), String::new(), StoragePath::new(".s3lite.sys/tmp", "upload-a/dd/part.1"), FileSource { size: 100, reader: &mut reader })
         .await
         .unwrap_err();
     assert!(is_storage_err(&error, &SE::LessData), "{error:#}");
-    assert!(!drive.path(".minio.sys/tmp/upload-a/dd").exists(), "the part directory of the failed upload is gone");
+    assert!(!drive.path(".s3lite.sys/tmp/upload-a/dd").exists(), "the part directory of the failed upload is gone");
 
     let long = vec![1u8; 300];
     let mut reader = &long[..];

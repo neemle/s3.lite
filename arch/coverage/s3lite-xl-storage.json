@@ -3,8 +3,8 @@
  "crate": "s3lite-xl-storage",
  "gate": 100,
  "lines": {
-  "covered": 2933,
-  "total": 2933,
+  "covered": 2931,
+  "total": 2931,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -21,8 +21,8 @@
   "uncovered": 0
  },
  "branches": {
-  "covered": 768,
-  "total": 768,
+  "covered": 766,
+  "total": 766,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -88,10 +88,10 @@
    "branches": [28, 28]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/format_xl.rs": {
-   "lines": [185, 185],
+   "lines": [183, 183],
    "functions": [18, 18],
    "regions": [258, 258],
-   "branches": [42, 42]
+   "branches": [40, 40]
   },
   "crates/s3lite-xl-storage/src/cmd/xl_storage/rename_state.rs": {
    "lines": [4, 4],
@@ -289,7 +289,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 5,
- "tool": "cargo-llvm-cov 0.9.1 (Rust 1.100.0, unit-only branches)",
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
  "mode": "pkg",
- "measured": "2026-12-04"
+ "measured": "2026-12-06"
 }

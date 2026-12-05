@@ -30,7 +30,7 @@ async fn deleting_a_cache_removes_its_block_prefix_through_the_env() {
     let metacache = Metacache { bucket: "eh-del".to_string(), id: "idx".to_string(), ..Default::default() };
     metacache.delete(&ctx(), env()).await;
     let got: Vec<(String, String)> = env().deleted.lock().unwrap().iter().filter(|(_, path)| path.contains("eh-del")).cloned().collect();
-    assert_eq!(got, [(".minio.sys".to_string(), metacache_prefix_for_id("eh-del", "idx"))]);
+    assert_eq!(got, [(".s3lite.sys".to_string(), metacache_prefix_for_id("eh-del", "idx"))]);
 }
 
 #[tokio::test]

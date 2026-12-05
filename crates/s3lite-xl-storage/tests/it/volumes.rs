@@ -6,11 +6,11 @@ use s3lite_types::cmd::StorageError as SE;
 async fn opening_a_drive_creates_the_system_volumes() {
     let drive = open_drive("sysvols");
     for rel in [
-        ".minio.sys/tmp",
-        ".minio.sys/tmp/.trash",
-        ".minio.sys/multipart",
-        ".minio.sys/config",
-        ".minio.sys/buckets",
+        ".s3lite.sys/tmp",
+        ".s3lite.sys/tmp/.trash",
+        ".s3lite.sys/multipart",
+        ".s3lite.sys/config",
+        ".s3lite.sys/buckets",
     ] {
         assert!(drive.path(rel).is_dir(), "{rel} must exist after open");
     }
@@ -43,7 +43,7 @@ async fn make_stat_list_and_delete_a_volume() {
         "{names:?}"
     );
     assert!(
-        names.contains(&".minio.sys".to_string()),
+        names.contains(&".s3lite.sys".to_string()),
         "the system volume is listed too: {names:?}"
     );
 

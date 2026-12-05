@@ -28,7 +28,7 @@ pub(super) fn new(app: &'a AppState, ctx: &'a Ctx, endpoint_server_pools: &Endpo
         PeerVerification {
             app,
             ctx,
-            config: get_server_system_cfg(endpoint_server_pools, &host.node.sys_dirs(), host.node.meta_prefix()),
+            config: get_server_system_cfg(endpoint_server_pools, &host.node.sys_dirs(), host.node.meta_prefix(), s3lite_kernel::domain::kernel::vendor::active()),
             clients: new_bootstrap_rest_clients(endpoint_server_pools, gm),
             findings: parking_lot::Mutex::new(VerificationFindings { online_servers: 0, offline_endpoints: Vec::new(), incorrect_configs: Vec::new() }),
         }

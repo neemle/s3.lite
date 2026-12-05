@@ -32,7 +32,7 @@ fn clean_environment() -> Environment {
         environment.remove(name);
     }
     for name in [
-        "S3LITE_SYS_DIR", "S3LITE_INTERNAL_META_PREFIX", "S3LITE_SERVER_URL", "S3LITE_FS_OSYNC", "S3LITE_ROOTDRIVE_THRESHOLD_SIZE", "S3LITE_DOMAIN",
+        "VENDOR_COMPAT", "S3LITE_SYS_DIR", "S3LITE_INTERNAL_META_PREFIX", "S3LITE_SERVER_URL", "S3LITE_FS_OSYNC", "S3LITE_ROOTDRIVE_THRESHOLD_SIZE", "S3LITE_DOMAIN",
         "S3LITE_PUBLIC_IPS", "S3LITE_API_TRUSTED_PROXIES", "S3LITE_API_ROOT_ACCESS", "MINIO_SERVER_URL", "MINIO_DOMAIN", "MINIO_PUBLIC_IPS",
     ] {
         environment.remove(name);
@@ -117,7 +117,7 @@ fn the_system_directory_and_the_meta_prefix_are_read_once_and_a_bad_value_stops_
     server_handle_early_env_vars(app).unwrap();
     assert_eq!(app.cells.rt.sys_dirs().meta(), ".s3lite.sys");
 
-    environment.set("S3LITE_SYS_DIR", ".minio.sys");
+    environment.set("S3LITE_SYS_DIR", ".other.sys");
     let error = init_sys_dirs(app).unwrap_err().to_string();
     assert!(error.contains("Unable to set the system directory"), "{error}");
     environment.set("S3LITE_SYS_DIR", "not/a/directory/name");
@@ -129,6 +129,24 @@ fn the_system_directory_and_the_meta_prefix_are_read_once_and_a_bad_value_stops_
     assert!(error.contains("Unable to set the internal metadata prefix"), "{error}");
     environment.set("S3LITE_INTERNAL_META_PREFIX", "not a prefix");
     assert!(init_meta_prefix(fresh_app()).unwrap_err().to_string().contains("Invalid S3LITE_INTERNAL_META_PREFIX value"));
+}
+
+#[test]
+fn the_vendor_name_is_read_once_before_anything_uses_it_and_a_bad_or_late_value_stops_the_boot() {
+    let mut environment = clean_environment();
+    init_vendor().unwrap();
+    assert!(s3lite_kernel::domain::kernel::vendor::active().is_default(), "no setting: the default profile");
+    environment.set("VENDOR_COMPAT", "s3lite");
+    init_vendor().unwrap();
+
+    environment.set("VENDOR_COMPAT", "Not A Name");
+    let error = init_vendor().unwrap_err().to_string();
+    assert!(error.contains("Invalid VENDOR_COMPAT value in environment variable"), "{error}");
+    // the profile of this process is the default one: a different name cannot be applied after it was set
+    environment.set("VENDOR_COMPAT", "acme");
+    let error = init_vendor().unwrap_err().to_string();
+    assert!(error.contains("Unable to set the vendor name"), "{error}");
+    assert!(s3lite_kernel::domain::kernel::vendor::active().is_default(), "a refused name changes nothing");
 }
 
 #[tokio::test]

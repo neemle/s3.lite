@@ -17,5 +17,5 @@ async fn a_refused_storage_class_stops_the_format_of_a_new_deployment() {
     let layout = FormatLayout { set_count: 1, set_drive_count: 4, deployment_id: "" };
     let result = init_format_erasure(&ctx(), &apis(&drives), &layout, &sys()).await;
     assert!(result.is_err(), "{result:?}");
-    assert!(!drives[0].path(".minio.sys/format.json").exists(), "nothing was written");
+    assert!(!drives[0].path(".s3lite.sys/format.json").exists(), "nothing was written");
 }

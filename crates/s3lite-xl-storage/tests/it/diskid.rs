@@ -77,7 +77,7 @@ async fn a_replaced_drive_takes_the_wrapper_offline() {
     // The drive is swapped for another one: same position, new ID, in a new format.json.
     let other: &[&[&str]] = &[&["disk-a", "disk-new"], &["disk-c", "disk-d"]];
     std::fs::write(
-        formatted.path(".minio.sys/format.json"),
+        formatted.path(".s3lite.sys/format.json"),
         format_json("disk-new", other, "SIPMOD+PARITY"),
     )
     .unwrap();
@@ -101,7 +101,7 @@ async fn a_replaced_drive_takes_the_wrapper_offline() {
 async fn a_format_file_that_turns_corrupt_is_reported_by_the_next_check() {
     let formatted = open_formatted("turncorrupt", &format_json("disk-a", SETS, "SIPMOD+PARITY"), 0, 0, 0).unwrap();
     formatted.disk.set_disk_id("disk-a");
-    std::fs::write(formatted.path(".minio.sys/format.json"), b"\x00\x01 not json").unwrap();
+    std::fs::write(formatted.path(".s3lite.sys/format.json"), b"\x00\x01 not json").unwrap();
     tokio::time::sleep(Duration::from_millis(1200)).await;
     let error = formatted.xl.get_disk_id().unwrap_err();
     assert!(is_storage_err(&error, &SE::CorruptedFormat), "{error:#}");
@@ -111,7 +111,7 @@ async fn a_format_file_that_turns_corrupt_is_reported_by_the_next_check() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_removed_format_file_reads_as_unformatted() {
     let formatted = open_formatted("removed", &format_json("disk-a", SETS, "SIPMOD+PARITY"), 0, 0, 0).unwrap();
-    std::fs::remove_file(formatted.path(".minio.sys/format.json")).unwrap();
+    std::fs::remove_file(formatted.path(".s3lite.sys/format.json")).unwrap();
     tokio::time::sleep(Duration::from_millis(1200)).await;
     let error = formatted.xl.get_disk_id().unwrap_err();
     assert!(is_storage_err(&error, &SE::UnformattedDisk), "{error:#}");

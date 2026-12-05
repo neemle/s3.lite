@@ -147,8 +147,8 @@ async fn saving_writes_format_json_and_a_heal_id_also_stores_the_healing_tracker
     save_format_erasure(&drive.api(), &f, "", &LegacyHost).await.unwrap();
     let back = load_format_erasure(&drive.api(), false, &sys()).await.unwrap();
     assert_eq!(back.erasure.this, f.erasure.this);
-    assert!(drive.path(".minio.sys/format.json").exists());
-    assert!(drive.path(".minio.sys").read_dir().unwrap().all(|entry| entry.unwrap().file_name() != "tmp-format"), "no stray temporary file");
+    assert!(drive.path(".s3lite.sys/format.json").exists());
+    assert!(drive.path(".s3lite.sys").read_dir().unwrap().all(|entry| entry.unwrap().file_name() != "tmp-format"), "no stray temporary file");
 
     let host = TrackerHost(Default::default());
     save_format_erasure(&drive.api(), &f, "", &host).await.unwrap();
@@ -216,8 +216,8 @@ fn the_default_parity_depends_on_the_set_size() {
 }
 
 pub(super) fn write_format(directory: &std::path::Path, json: &str) {
-    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
-    std::fs::write(directory.join(".minio.sys/format.json"), json).unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys/format.json"), json).unwrap();
 }
 
 pub(super) fn tmpdir(tag: &str) -> std::path::PathBuf {

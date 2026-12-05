@@ -28,7 +28,7 @@ impl XlStorageHost for DriveHost {
 
 /// The system directory the fixtures pin: the upstream name of the volumes they build and compare with.
 pub fn sys() -> SysDirs {
-    SysDirs::new(".minio.sys").unwrap()
+    SysDirs::new(".s3lite.sys").unwrap()
 }
 
 /// The engine host of the tests: the defaults, with the system directory of the fixtures.

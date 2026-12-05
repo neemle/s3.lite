@@ -27,18 +27,18 @@ impl Drop for Legacy {
 async fn legacy_drive(tag: &str, algorithm: &str) -> Legacy {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
     let directory = std::env::temp_dir().join(format!("s3lite-legacy-{tag}-{}-{nanos}", std::process::id()));
-    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
     let format = format!("{{\"version\":\"1\",\"format\":\"xl\",\"id\":\"deployment-1\",\"xl\":{{\"version\":\"3\",\"this\":\"disk-0\",\"sets\":[[\"disk-0\"]],\"distributionAlgo\":\"{algorithm}\"}}}}");
-    std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
+    std::fs::write(directory.join(".s3lite.sys").join("format.json"), format).unwrap();
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     app.cells.rt.is_cicd.store(true, std::sync::atomic::Ordering::SeqCst);
     let mut endpoint = new_endpoint(directory.to_str().unwrap()).expect("local endpoint");
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
     let host: Arc<dyn XlStorageHost> = Arc::new(RootXlStorageHost::of(app));
-    let sys_dirs = SysDirs::new(".minio.sys").unwrap();
+    let sys_dirs = SysDirs::new(".s3lite.sys").unwrap();
     let drive = new_xl_storage_disk_id_check(new_xl_storage(endpoint, false, host, sys_dirs).expect("a drive"), false);
     drive.set_disk_id("disk-0");
-    for volume in [BUCKET, ".minio.sys/multipart", ".minio.sys/tmp"] {
+    for volume in [BUCKET, ".s3lite.sys/multipart", ".s3lite.sys/tmp"] {
         let _ = drive.make_vol(&Ctx::background(), volume.to_string()).await;
     }
     Legacy { drive, directory }

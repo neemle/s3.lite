@@ -23,7 +23,7 @@ fn object_with_data_dir(version_id: &str, data_dir: &str, seconds: i64) -> FileI
 #[tokio::test]
 async fn a_directory_in_place_of_format_json_reports_a_corrupted_backend_until_repaired() {
     let drive = open_drive("format-read-directory");
-    let path = drive.path(".minio.sys/format.json");
+    let path = drive.path(".s3lite.sys/format.json");
     fs::create_dir(&path).unwrap();
 
     let error = drive.api().get_disk_id().unwrap_err();

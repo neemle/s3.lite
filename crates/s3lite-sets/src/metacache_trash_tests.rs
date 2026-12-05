@@ -33,7 +33,7 @@ fn files_below(directory: &Path) -> Vec<PathBuf> {
 
 #[test]
 fn the_caches_of_the_buckets_are_moved_to_the_trash_and_a_bucket_without_caches_is_left_alone() {
-    let sys_dirs = SysDirs::new(".minio.sys").unwrap();
+    let sys_dirs = SysDirs::new(".s3lite.sys").unwrap();
     let root = drive("moved");
     let buckets = root.join(sys_dirs.buckets());
     std::fs::create_dir_all(buckets.join("with-caches").join(".metacache").join("id-1")).unwrap();
@@ -54,14 +54,14 @@ fn the_caches_of_the_buckets_are_moved_to_the_trash_and_a_bucket_without_caches_
 #[test]
 fn a_drive_without_a_buckets_directory_has_no_caches_to_move() {
     let root = drive("empty");
-    let sys_dirs = SysDirs::new(".minio.sys").unwrap();
+    let sys_dirs = SysDirs::new(".s3lite.sys").unwrap();
     rename_all_bucket_metacache(host(), root.to_str().unwrap(), &sys_dirs).expect("a drive that never listed anything has nothing to move");
     let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn a_trash_directory_that_cannot_be_used_leaves_the_caches_where_they_are() {
-    let sys_dirs = SysDirs::new(".minio.sys").unwrap();
+    let sys_dirs = SysDirs::new(".s3lite.sys").unwrap();
     let root = drive("blocked");
     let caches = root.join(sys_dirs.buckets()).join("bucket").join(".metacache");
     std::fs::create_dir_all(&caches).unwrap();
@@ -79,7 +79,7 @@ fn a_trash_directory_that_cannot_be_used_leaves_the_caches_where_they_are() {
 
 #[test]
 fn the_move_of_a_cache_that_cannot_be_renamed_reports_the_paths() {
-    let sys_dirs = SysDirs::new(".minio.sys").unwrap();
+    let sys_dirs = SysDirs::new(".s3lite.sys").unwrap();
     let root = drive("report");
     std::fs::create_dir_all(root.join(sys_dirs.buckets()).join("bucket").join(".metacache")).unwrap();
     let trash = root.join(sys_dirs.trash());

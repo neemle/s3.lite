@@ -134,8 +134,8 @@ fn drive_with_inline(tag: &str, format: &str, clean_up: bool, inline_block: i64,
     let directory = std::env::temp_dir().join(format!("s3lite-xl-api-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     if format != "" {
-        std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
-        std::fs::write(directory.join(".minio.sys/format.json"), format).unwrap();
+        std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
+        std::fs::write(directory.join(".s3lite.sys/format.json"), format).unwrap();
     }
     let host = Arc::new(ApiHost {
         bus: s3lite_kernel::domain::kernel::pubsub::new(8),
@@ -147,7 +147,7 @@ fn drive_with_inline(tag: &str, format: &str, clean_up: bool, inline_block: i64,
     });
     let mut endpoint = new_endpoint(directory.to_str().unwrap()).unwrap();
     (endpoint.pool_idx, endpoint.set_idx, endpoint.disk_idx) = (0, 0, 0);
-    let storage = new_xl_storage(endpoint, clean_up, host.clone(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let storage = new_xl_storage(endpoint, clean_up, host.clone(), SysDirs::new(".s3lite.sys").unwrap()).unwrap();
     Drive { host, directory, storage: storage.clone(), disk: new_xl_storage_disk_id_check(storage, false) }
 }
 
@@ -297,7 +297,7 @@ async fn the_volumes_of_a_drive_are_made_listed_stat_and_removed() {
     let listed = disk.list_vols(&ctx).await.unwrap();
     let names: Vec<&str> = listed.iter().map(|volume| volume.name.as_str()).collect();
     assert!(names.contains(&"photos") && names.contains(&"movies"), "{names:?}");
-    assert!(names.contains(&".minio.sys"), "the drive lists every directory that can name a volume, its own system directory included");
+    assert!(names.contains(&".s3lite.sys"), "the drive lists every directory that can name a volume, its own system directory included");
     assert!(!names.contains(&"ab"), "a name shorter than three characters is not a volume");
     assert!(!names.contains(&"loose-file"), "a file in the root of the drive is not a volume");
 
@@ -1339,7 +1339,7 @@ async fn a_raw_read_names_the_reason_a_file_cannot_be_opened() {
     assert!(is(&error, StorageError::FileNotFound), "{error:#}");
 
     // The system directory of the drive skips the access check: nothing below it is ever a missing volume.
-    let error = storage.read_all(&ctx, ".minio.sys", "no-such-file").await.unwrap_err();
+    let error = storage.read_all(&ctx, ".s3lite.sys", "no-such-file").await.unwrap_err();
     assert!(is(&error, StorageError::FileNotFound), "{error:#}");
 
     // An error the drive has no mapping for is the error of the disk itself.
@@ -1355,13 +1355,13 @@ async fn the_format_of_an_opened_drive_is_answered_from_the_cache_of_its_open() 
     let storage = formatted.storage.clone();
     let ctx = Ctx::background();
 
-    assert_eq!(storage.read_all(&ctx, ".minio.sys", "format.json").await.unwrap(), FORMAT.as_bytes().to_vec(), "the format read when the drive was opened is what the drive answers");
-    put_file(&formatted.directory, ".minio.sys", "usage.json", b"other");
-    assert_eq!(storage.read_all(&ctx, ".minio.sys", "usage.json").await.unwrap(), b"other".to_vec(), "any other path below the system directory is read from the disk");
+    assert_eq!(storage.read_all(&ctx, ".s3lite.sys", "format.json").await.unwrap(), FORMAT.as_bytes().to_vec(), "the format read when the drive was opened is what the drive answers");
+    put_file(&formatted.directory, ".s3lite.sys", "usage.json", b"other");
+    assert_eq!(storage.read_all(&ctx, ".s3lite.sys", "usage.json").await.unwrap(), b"other".to_vec(), "any other path below the system directory is read from the disk");
 
     // A drive that was never formatted has nothing cached; its missing format file is a missing file.
     let bare = drive("read-format-bare", false);
-    let error = bare.storage.read_all(&ctx, ".minio.sys", "format.json").await.unwrap_err();
+    let error = bare.storage.read_all(&ctx, ".s3lite.sys", "format.json").await.unwrap_err();
     assert!(is(&error, StorageError::FileNotFound), "{error:#}");
 }
 
@@ -1694,9 +1694,9 @@ async fn a_refused_create_file_leaves_no_directory_behind_in_the_temporary_volum
     // A body shorter than the announced size is refused; when the volume is the temporary one, the directories the
     // refused write made are taken away with it.
     let mut short: &[u8] = b"abc";
-    let error = disk.create_file(&ctx, String::new(), StoragePath::new(".minio.sys/tmp", "upload/deep.txt"), FileSource { size: 10, reader: &mut short }).await.unwrap_err();
+    let error = disk.create_file(&ctx, String::new(), StoragePath::new(".s3lite.sys/tmp", "upload/deep.txt"), FileSource { size: 10, reader: &mut short }).await.unwrap_err();
     assert!(is(&error, StorageError::LessData), "{error:#}");
-    assert!(!drive.directory.join(".minio.sys/tmp/upload").exists(), "the directory the refused upload made is gone");
+    assert!(!drive.directory.join(".s3lite.sys/tmp/upload").exists(), "the directory the refused upload made is gone");
 
     // A reader that breaks in the middle of an upload is answered by the error of the reader itself.
     let mut broken = BrokenReader;
@@ -1717,7 +1717,7 @@ async fn the_staged_metadata_of_a_refused_write_is_removed_from_the_temporary_vo
     disk.make_vol(&ctx, "photos".to_string()).await.unwrap();
     disk.write_all(&ctx, "photos".to_string(), "notes.txt".to_string(), b"not a directory".to_vec()).await.unwrap();
 
-    let staged = drive.directory.join(".minio.sys/tmp");
+    let staged = drive.directory.join(".s3lite.sys/tmp");
     let left = |staged: &std::path::Path| std::fs::read_dir(staged).map(|entries| entries.count()).unwrap_or(0);
 
     // A volume that names nothing is answered before the metadata is staged.
@@ -1762,7 +1762,7 @@ async fn a_whole_file_write_is_refused_for_a_call_that_is_over_and_for_a_volume_
 
     // A drive whose temporary volume directory is gone cannot stage metadata at all: the write of the staged file
     // names the missing directory and nothing is left behind.
-    std::fs::remove_dir_all(drive.directory.join(".minio.sys/tmp")).unwrap();
+    std::fs::remove_dir_all(drive.directory.join(".s3lite.sys/tmp")).unwrap();
     let error = drive.storage.write_all_meta(&ctx, "photos", "obj/xl.meta", WriteSpec { data: b"meta", sync: true, skip_parent: "" }).await.unwrap_err();
     assert_eq!(
         s3lite_errkit::find::<_, std::io::Error>(&error).and_then(std::io::Error::raw_os_error),
@@ -1781,16 +1781,16 @@ async fn the_first_metadata_of_an_upload_is_written_with_the_drive_as_its_topmos
     // The first metadata of an upload names no parent to skip, so the drive itself is the topmost directory the write
     // may create in. The metadata is bigger than the direct-I/O size, so the write goes through the direct-write path
     // of the drive, which here copies the ordinary way because this host keeps direct I/O off.
-    let mut version = inline_version(".minio.sys/multipart", "upload/obj", V1, b"hello");
+    let mut version = inline_version(".s3lite.sys/multipart", "upload/obj", V1, b"hello");
     version.metadata = (0..40).map(|index| (format!("key-{index}"), "v".repeat(200))).collect();
     version.fresh = true;
-    disk.write_metadata(&ctx, String::new(), StoragePath::new(".minio.sys/multipart", "upload/obj"), version).await.unwrap();
+    disk.write_metadata(&ctx, String::new(), StoragePath::new(".s3lite.sys/multipart", "upload/obj"), version).await.unwrap();
 
-    let on_disk = std::fs::read(drive.directory.join(".minio.sys/multipart/upload/obj/xl.meta")).unwrap();
+    let on_disk = std::fs::read(drive.directory.join(".s3lite.sys/multipart/upload/obj/xl.meta")).unwrap();
     assert!(on_disk.len() > 4096, "the metadata of the upload is big enough for the aligned write: {}", on_disk.len());
-    let read = disk.read_xl(&ctx, ".minio.sys/multipart".to_string(), "upload/obj".to_string(), true).await.unwrap();
+    let read = disk.read_xl(&ctx, ".s3lite.sys/multipart".to_string(), "upload/obj".to_string(), true).await.unwrap();
     assert_eq!(read.buf.unwrap(), on_disk, "the upload of the multipart volume reads back byte for byte, inline payload included");
-    let stripped = disk.read_xl(&ctx, ".minio.sys/multipart".to_string(), "upload/obj".to_string(), false).await.unwrap();
+    let stripped = disk.read_xl(&ctx, ".s3lite.sys/multipart".to_string(), "upload/obj".to_string(), false).await.unwrap();
     assert!(stripped.buf.unwrap().len() < on_disk.len(), "the same read without the payload answers the metadata alone");
 }
 
@@ -1802,16 +1802,16 @@ async fn a_drive_that_writes_its_own_format_remembers_it_without_reading_the_dis
     let ctx = Ctx::background();
     let rewritten = br#"{"version":"1","format":"xl","id":"d","xl":{"version":"3","this":"disk-a","sets":[["disk-a"]],"distributionAlgo":"CRCMOD"}}"#;
 
-    disk.write_all(&ctx, ".minio.sys".to_string(), "format.json".to_string(), rewritten.to_vec()).await.unwrap();
+    disk.write_all(&ctx, ".s3lite.sys".to_string(), "format.json".to_string(), rewritten.to_vec()).await.unwrap();
 
     assert_eq!(drive.storage.r_lock().format_data, rewritten.to_vec(), "the drive keeps the format it was given");
-    assert_eq!(disk.read_all(&ctx, ".minio.sys".to_string(), "format.json".to_string()).await.unwrap(), rewritten.to_vec(), "a read of the format answers what the drive remembers");
-    assert_eq!(std::fs::read(drive.directory.join(".minio.sys/format.json")).unwrap(), rewritten.to_vec(), "and the file on disk holds it as well");
+    assert_eq!(disk.read_all(&ctx, ".s3lite.sys".to_string(), "format.json".to_string()).await.unwrap(), rewritten.to_vec(), "a read of the format answers what the drive remembers");
+    assert_eq!(std::fs::read(drive.directory.join(".s3lite.sys/format.json")).unwrap(), rewritten.to_vec(), "and the file on disk holds it as well");
 
     // Another file of the system bucket is no format: it is written like any other file and changes nothing cached.
     let policy = br#"{"Version":"2012-10-17"}"#;
-    disk.write_all(&ctx, ".minio.sys".to_string(), "buckets/photos/policy.json".to_string(), policy.to_vec()).await.unwrap();
-    assert_eq!(std::fs::read(drive.directory.join(".minio.sys/buckets/photos/policy.json")).unwrap(), policy.to_vec(), "the file of the system bucket lands where it was named");
+    disk.write_all(&ctx, ".s3lite.sys".to_string(), "buckets/photos/policy.json".to_string(), policy.to_vec()).await.unwrap();
+    assert_eq!(std::fs::read(drive.directory.join(".s3lite.sys/buckets/photos/policy.json")).unwrap(), policy.to_vec(), "the file of the system bucket lands where it was named");
     assert_eq!(drive.storage.r_lock().format_data, rewritten.to_vec(), "a write below the system bucket is never taken for the format of the drive");
 }
 
@@ -1915,11 +1915,11 @@ async fn a_part_check_below_the_system_directory_skips_the_access_check_of_the_v
 
     // Nothing below the system directory is ever a missing volume: the drive never stats the directory of such a
     // volume, so a staged upload that is not there answers a missing part and nothing else.
-    let staged = inline_version(".minio.sys", "multipart/upload/obj", V1, b"hello");
+    let staged = inline_version(".s3lite.sys", "multipart/upload/obj", V1, b"hello");
     let mut on_disk = staged;
     on_disk.data = None;
     on_disk.data_dir = DATA_DIR.to_string();
-    let checked = disk.check_parts(&ctx, ".minio.sys".to_string(), "multipart/upload/obj".to_string(), on_disk).await.unwrap();
+    let checked = disk.check_parts(&ctx, ".s3lite.sys".to_string(), "multipart/upload/obj".to_string(), on_disk).await.unwrap();
     assert_eq!(checked.results, vec![CHECK_PART_FILE_NOT_FOUND]);
 }
 
@@ -2057,7 +2057,7 @@ async fn a_drive_that_stopped_reporting_an_id_is_stale_and_answers_the_error_of_
 
     // The format file of the drive is gone while an ID is remembered: the wrapper cannot compare anything, so the
     // error of reading format.json is the answer of the call rather than DiskNotFound.
-    std::fs::remove_file(drive.directory.join(".minio.sys/format.json")).unwrap();
+    std::fs::remove_file(drive.directory.join(".s3lite.sys/format.json")).unwrap();
     {
         let mut state = drive.storage.lock_exclusive();
         state.format_last_check = s3lite_time::Timestamp::default();

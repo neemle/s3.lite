@@ -31,9 +31,9 @@ pub(super) fn open_with(host: Arc<Knobs>, directory: PathBuf, cleanup: bool) -> 
 }
 
 fn write_format(directory: &Path, id: &str) {
-    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
     let layout: &[&[&str]] = &[&["disk-a", "disk-b"]];
-    std::fs::write(directory.join(".minio.sys/format.json"), format_json(id, layout, "SIPMOD+PARITY")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys/format.json"), format_json(id, layout, "SIPMOD+PARITY")).unwrap();
 }
 
 // ---- the path of the drive ----
@@ -60,7 +60,7 @@ async fn a_path_that_is_no_directory_or_no_path_at_all_is_no_drive() {
 async fn a_drive_directory_with_missing_parents_is_created() {
     let directory = fresh_dir("parents").join("a/b/c");
     let drive = open_with(Arc::new(Knobs::new()), directory.clone(), false).unwrap();
-    assert!(directory.join(".minio.sys/tmp").is_dir());
+    assert!(directory.join(".s3lite.sys/tmp").is_dir());
     let _ = std::fs::remove_dir_all(directory.parent().unwrap().parent().unwrap().parent().unwrap());
     drop(drive);
 }
@@ -219,7 +219,7 @@ async fn an_unchanged_format_file_keeps_the_cached_id_and_a_moved_drive_is_incon
 
     // The same drive ID, now at the other place of the layout: this endpoint expects disk-a at position 0.
     let layout: &[&[&str]] = &[&["disk-b", "disk-a"]];
-    std::fs::write(directory.join(".minio.sys/format.json"), format_json("disk-a", layout, "SIPMOD+PARITY")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys/format.json"), format_json("disk-a", layout, "SIPMOD+PARITY")).unwrap();
     tokio::time::sleep(Duration::from_millis(1100)).await;
     let error = drive.xl.get_disk_id().unwrap_err();
     assert!(is_storage_err(&error, &SE::InconsistentDisk), "{error:#}");
@@ -236,7 +236,7 @@ async fn a_drive_with_an_unfinished_healing_tracker_reports_healing_in_its_disk_
 
     let mut tracker = new_healing_tracker();
     tracker.id = "disk-a".to_string();
-    let path = drive.path(&format!(".minio.sys/buckets/{HEALING_TRACKER_FILENAME}"));
+    let path = drive.path(&format!(".s3lite.sys/buckets/{HEALING_TRACKER_FILENAME}"));
     std::fs::write(path, tracker.marshal_msg(Vec::new()).unwrap()).unwrap();
     tokio::time::sleep(Duration::from_millis(1100)).await;
     let info = drive.api().disk_info(&ctx(), DiskInfoOptions::default()).await.unwrap();
@@ -258,7 +258,7 @@ async fn a_disk_info_cache_that_outlives_its_drive_reports_an_error() {
 
 /// What is in the trash apart from the probe file of the O_DIRECT check made when the drive was opened.
 pub(super) fn purgeable_entries(drive: &Drive) -> usize {
-    std::fs::read_dir(drive.path(".minio.sys/tmp/.trash"))
+    std::fs::read_dir(drive.path(".s3lite.sys/tmp/.trash"))
         .unwrap()
         .filter(|entry| !entry.as_ref().unwrap().file_name().to_string_lossy().starts_with(".writable-check-"))
         .count()

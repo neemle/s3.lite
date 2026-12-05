@@ -41,7 +41,7 @@ async fn check_parts_tells_a_directory_a_file_below_a_file_and_a_path_too_long_f
 
     let results = drive.api().check_parts(&ctx(), "ghost-volume".into(), "obj".into(), file_info.clone()).await.unwrap().results;
     assert_eq!(results, vec![CHECK_PART_VOLUME_NOT_FOUND]);
-    let results = drive.api().check_parts(&ctx(), ".minio.sys/tmp".into(), "ghost".into(), file_info).await.unwrap().results;
+    let results = drive.api().check_parts(&ctx(), ".s3lite.sys/tmp".into(), "ghost".into(), file_info).await.unwrap().results;
     assert_eq!(results, vec![CHECK_PART_FILE_NOT_FOUND], "the system volumes are not checked for existence");
 }
 
@@ -275,7 +275,7 @@ async fn a_failed_metadata_replace_removes_its_temporary_file() {
     put_version(&drive, "obj", file_info.clone()).await;
     let meta = drive.path("bucket-a/obj/xl.meta");
     let saved = meta.with_extension("saved");
-    let tmp = drive.path(".minio.sys/tmp");
+    let tmp = drive.path(".s3lite.sys/tmp");
     let (sender, _receiver) = tokio::sync::mpsc::channel(1);
     let done = tokio_util::sync::CancellationToken::new().drop_guard();
     let fail_replace = Arc::new({

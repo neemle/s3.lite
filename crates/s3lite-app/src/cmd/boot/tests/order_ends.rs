@@ -48,8 +48,8 @@ fn a_stage_that_needs_the_object_layer_before_it_exists_is_a_bug_of_the_boot_ord
 async fn the_run_ends_with_an_error_when_the_object_layer_cannot_be_created() {
     let directory = TempDir::new("boot-run-refused");
     let drives: Vec<String> = (1..=4).map(|number| directory.join(&format!("drive{number}"))).collect();
-    std::fs::create_dir_all(format!("{}/.minio.sys", drives[0])).unwrap();
-    std::fs::write(format!("{}/.minio.sys/format.json", drives[0]), "{}").unwrap();
+    std::fs::create_dir_all(format!("{}/.acme.sys", drives[0])).unwrap();
+    std::fs::write(format!("{}/.acme.sys/format.json", drives[0]), "{}").unwrap();
     let app = fresh_app();
     let layouts = vec![s3lite_types::reloc::layout::PoolDisksLayout { cmdline: drives.join(" "), layout: vec![drives.clone()] }];
     *app.cells.rt.endpoints.write() = create_server_endpoints("127.0.0.1:9000", &layouts, false, &s3lite_types::cmd::EndpointCtx::default()).expect("endpoints").0;

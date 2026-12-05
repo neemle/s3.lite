@@ -33,7 +33,7 @@ async fn the_first_write_of_an_object_checks_the_original_volume_and_writes_an_x
     write_fresh(&drive, BUCKET, BUCKET, "obj", fresh("obj", "")).await.unwrap();
     assert!(get_version(&drive, "obj", "").await.is_ok());
     write_fresh(&drive, "", BUCKET, "obj2", fresh("obj2", "")).await.unwrap();
-    write_fresh(&drive, ".minio.sys/tmp", BUCKET, "obj3", fresh("obj3", "")).await.unwrap();
+    write_fresh(&drive, ".s3lite.sys/tmp", BUCKET, "obj3", fresh("obj3", "")).await.unwrap();
     let error = write_fresh(&drive, "ghost-volume", BUCKET, "obj4", fresh("obj4", "")).await.unwrap_err();
     assert!(is_storage_err(&error, &SE::VolumeNotFound), "{error:#}");
     let error = write_fresh(&drive, "../x", BUCKET, "obj5", fresh("obj5", "")).await.unwrap_err();
@@ -44,9 +44,9 @@ async fn the_first_write_of_an_object_checks_the_original_volume_and_writes_an_x
 async fn the_first_write_into_the_multipart_volume_is_synced_and_a_long_name_is_refused() {
     let drive = bucket_drive("freshmultipart").await;
     let mut file_info = fresh("upload", "");
-    file_info.volume = ".minio.sys/multipart".to_string();
-    write_fresh(&drive, "", ".minio.sys/multipart", "upload", file_info).await.unwrap();
-    assert!(drive.path(".minio.sys/multipart/upload/xl.meta").is_file());
+    file_info.volume = ".s3lite.sys/multipart".to_string();
+    write_fresh(&drive, "", ".s3lite.sys/multipart", "upload", file_info).await.unwrap();
+    assert!(drive.path(".s3lite.sys/multipart/upload/xl.meta").is_file());
     let long = "n".repeat(300);
     let error = write_fresh(&drive, "", BUCKET, &long, object_version(&long, "", 1)).await.unwrap_err();
     assert!(is_storage_err(&error, &SE::FileNameTooLong), "{error:#}");
@@ -104,7 +104,7 @@ async fn a_rename_into_a_system_volume_is_no_user_write() {
     let drive = bucket_drive("sysrename").await;
     let file_info = object_version("cfg", "", 1_700_000_000);
     stage_data(&drive, "stage-1", &file_info, &[1u8; 10]).await;
-    let mv = RenameMove { src: StoragePath::new(".minio.sys/tmp", "stage-1"), dst: StoragePath::new(".minio.sys/config", "cfg") };
+    let mv = RenameMove { src: StoragePath::new(".s3lite.sys/tmp", "stage-1"), dst: StoragePath::new(".s3lite.sys/config", "cfg") };
     drive.api().rename_data(&ctx(), mv, file_info, Default::default()).await.unwrap();
     assert_eq!(drive.disk.total_writes.load(Ordering::SeqCst), 0);
 }
@@ -157,14 +157,14 @@ fn a_callback_that_fails_does_not_stop_the_walk_and_a_name_the_os_refuses_fails_
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn other_files_of_the_meta_volume_are_written_like_any_file() {
     let drive = bucket_drive("metawrite").await;
-    drive.api().write_all(&ctx(), ".minio.sys".into(), "other.json".into(), b"x".to_vec()).await.unwrap();
-    assert_eq!(std::fs::read(drive.path(".minio.sys/other.json")).unwrap(), b"x");
+    drive.api().write_all(&ctx(), ".s3lite.sys".into(), "other.json".into(), b"x".to_vec()).await.unwrap();
+    assert_eq!(std::fs::read(drive.path(".s3lite.sys/other.json")).unwrap(), b"x");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_healing_tracker_that_is_a_directory_means_not_healing() {
     let drive = open_drive("healdir");
-    std::fs::create_dir_all(drive.path(&format!(".minio.sys/buckets/{}", s3lite_ports::cmd::healing_tracker::HEALING_TRACKER_FILENAME))).unwrap();
+    std::fs::create_dir_all(drive.path(&format!(".s3lite.sys/buckets/{}", s3lite_ports::cmd::healing_tracker::HEALING_TRACKER_FILENAME))).unwrap();
     assert!(drive.xl.healing().is_none());
 }
 

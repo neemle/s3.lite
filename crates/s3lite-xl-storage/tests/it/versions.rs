@@ -258,13 +258,13 @@ async fn stage_part(drive: &Drive, tmp_path: &str, data_dir: &str, bytes: &[u8])
         size: bytes.len() as i64,
         reader: &mut rd,
     };
-    let storage_path = StoragePath::new(".minio.sys/tmp", format!("{tmp_path}/{data_dir}/part.1"));
+    let storage_path = StoragePath::new(".s3lite.sys/tmp", format!("{tmp_path}/{data_dir}/part.1"));
     drive.api().create_file(&ctx(), String::new(), storage_path, source).await.unwrap();
 }
 
 fn staged_move(stage: &str) -> RenameMove {
     RenameMove {
-        src: StoragePath::new(".minio.sys/tmp", stage),
+        src: StoragePath::new(".s3lite.sys/tmp", stage),
         dst: StoragePath::new(BUCKET, "obj"),
     }
 }
@@ -291,7 +291,7 @@ async fn rename_data_commits_a_staged_object_and_replaces_the_old_data_dir() {
     assert_part_on_disk(&test_drive, &fi1, &bytes1);
     assert!(test_drive.path("bucket-a/obj/xl.meta").is_file());
     assert!(
-        !test_drive.path(".minio.sys/tmp/stage-1").exists(),
+        !test_drive.path(".s3lite.sys/tmp/stage-1").exists(),
         "the staging directory is consumed"
     );
 
@@ -323,7 +323,7 @@ async fn losing_the_staged_metadata_before_commit_preserves_the_committed_versio
     write(&drive, "obj", version("obj", &id, 1_700_000_100)).await;
     let committed_path = drive.path("bucket-a/obj/xl.meta");
     let committed = std::fs::read(&committed_path).unwrap();
-    let staged = drive.path(".minio.sys/tmp/stage-lost/xl.meta");
+    let staged = drive.path(".s3lite.sys/tmp/stage-lost/xl.meta");
     let (sender, _receiver) = tokio::sync::mpsc::channel(1);
     let done = tokio_util::sync::CancellationToken::new().drop_guard();
     let remove_stage = Arc::new(move |event: &admin_types::TraceInfo| {

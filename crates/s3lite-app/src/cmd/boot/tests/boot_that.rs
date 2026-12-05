@@ -256,7 +256,7 @@ fn restarted() -> Result<()> {
 pub(super) fn unconfigured(environment: &mut Environment) {
     for name in [
         "S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD", "S3LITE_ARGS", "S3LITE_VOLUMES", "S3LITE_KMS_SECRET_KEY", "S3LITE_KES_ENDPOINT", "S3LITE_DEFAULT_BUCKETS",
-        "S3LITE_SYS_DIR", "S3LITE_INTERNAL_META_PREFIX", "S3LITE_SERVER_URL", "S3LITE_DOMAIN", "S3LITE_PUBLIC_IPS", "S3LITE_API_TRUSTED_PROXIES", "S3LITE_API_ROOT_ACCESS",
+        "VENDOR_COMPAT", "S3LITE_SYS_DIR", "S3LITE_INTERNAL_META_PREFIX", "S3LITE_SERVER_URL", "S3LITE_DOMAIN", "S3LITE_PUBLIC_IPS", "S3LITE_API_TRUSTED_PROXIES", "S3LITE_API_ROOT_ACCESS",
         "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "MINIO_ARGS", "MINIO_VOLUMES",
     ] {
         environment.remove(name);
@@ -339,6 +339,9 @@ async fn a_configuration_stage_refuses_a_secret_file_that_is_a_directory_a_bad_s
     environment.set("S3LITE_SYS_DIR", "not/a/name");
     assert!(build(fresh_app(), &plain, &handles).await.err().unwrap().to_string().contains("Invalid S3LITE_SYS_DIR value"));
     environment.remove("S3LITE_SYS_DIR");
+    environment.set("VENDOR_COMPAT", "Not A Name");
+    assert!(build(fresh_app(), &plain, &handles).await.err().unwrap().to_string().contains("Invalid VENDOR_COMPAT value"));
+    environment.remove("VENDOR_COMPAT");
     let no_drives = server_arguments(&format!("server --address 127.0.0.1:0 --certs-dir {certs}"));
     assert!(matches!(build(fresh_app(), &no_drives, &handles).await.err().unwrap(), BootError::Usage(_)));
     environment.set("S3LITE_API_TRUSTED_PROXIES", "not-a-network");

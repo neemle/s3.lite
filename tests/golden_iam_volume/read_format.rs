@@ -1,7 +1,7 @@
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use s3lite_erasure::cmd::*;
-use crate::golden_common::{TempDir, gunzip, read, untar};
+use crate::golden_common::{TempDir, compat_sys_volume, gunzip, read, untar};
 use serde_json::Value;
 use s3lite_ctx::Ctx;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ pub(super) fn volume(name: &str) -> Vol {
     untar(&gunzip(&read(&fixture(&format!("{name}.tgz")))), temporary.path());
     let drives: Vec<PathBuf> = (1..=4).map(|i| temporary.path().join(format!("d{i}"))).collect();
     for drive in &drives {
-        assert!(drive.join(".minio.sys").is_dir(), "{} missing", drive.display());
+        assert!(drive.join(compat_sys_volume()).is_dir(), "{} missing", drive.display());
     }
     let manifest: Value = serde_json::from_slice(&read(&fixture(&format!("{name}.manifest.json")))).unwrap();
     Vol { _tmp: temporary, drives, manifest }
@@ -60,7 +60,7 @@ pub(super) fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, s
 fn collect_drive_entries(drives: &[PathBuf], rel: &str) -> Option<Vec<DriveEntry>> {
     let mut found = Vec::new();
     for drive in drives {
-        let meta_path = drive.join(".minio.sys").join(rel).join("xl.meta");
+        let meta_path = drive.join(compat_sys_volume()).join(rel).join("xl.meta");
         if !meta_path.exists() {
             continue;
         }
@@ -72,7 +72,7 @@ fn collect_drive_entries(drives: &[PathBuf], rel: &str) -> Option<Vec<DriveEntry
 fn load_drive_entry(meta_path: &Path, rel: &str) -> Option<DriveEntry> {
     let mut x = XlMetaV2::default();
     x.load(&read(meta_path)).ok()?;
-    let file_info = x.to_file_info_for(&FileInfoRequest { volume: ".minio.sys", path: rel, version_id: "", incl_free_vers: false, all_parts: true }).ok()?;
+    let file_info = x.to_file_info_for(&FileInfoRequest { volume: compat_sys_volume(), path: rel, version_id: "", incl_free_vers: false, all_parts: true }).ok()?;
     let vid = if file_info.version_id.is_empty() { "null".to_string() } else { file_info.version_id.clone() };
     let inline = x.data.find(&vid).map(<[u8]>::to_vec);
     Some((file_info, inline))
@@ -112,7 +112,7 @@ pub(super) fn iam_file(vol: &Vol, rel: &str, kms: Option<&s3lite_api::internal::
         }
         Some(k) => {
             assert!(std::str::from_utf8(&raw).is_err() || raw[0] == 1, "{rel} should be encrypted");
-            let ctx = s3lite_api::internal::kms::Context::from([(".minio.sys".to_string(), format!(".minio.sys/{rel}"))]);
+            let ctx = s3lite_api::internal::kms::Context::from([(compat_sys_volume().to_string(), format!("{}/{rel}", compat_sys_volume()))]);
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
             rt.block_on(s3lite_api::internal::config::decrypt_bytes(k, &raw, &ctx)).unwrap_or_else(|error| panic!("decrypt {rel}: {error:#}"))
         }
@@ -185,7 +185,7 @@ fn format_json_v3() {
 }
 
 fn read_drive_format(name: &str, drive: &Path) -> (Vec<u8>, FormatErasureV3) {
-    let raw = read(&drive.join(".minio.sys").join("format.json"));
+    let raw = read(&drive.join(compat_sys_volume()).join("format.json"));
     let f: FormatErasureV3 = serde_json::from_slice(&raw).unwrap_or_else(|error| panic!("{name}: {error}"));
     (raw, f)
 }

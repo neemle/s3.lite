@@ -34,7 +34,7 @@ impl XlStorageHost for Reentrant {
     }
     async fn walk_dir(&self, _disk: &s3lite_xl_storage::cmd::XlStorage, ctx: &Ctx, _opts: WalkDirOptions, _wr: WalkDirWriter) -> anyhow::Result<()> {
         let disk = self.disk.get().unwrap();
-        let nested = disk.stat_vol(ctx, ".minio.sys/tmp".to_string()).await.is_ok();
+        let nested = disk.stat_vol(ctx, ".s3lite.sys/tmp".to_string()).await.is_ok();
         let info = disk.disk_info(ctx, DiskInfoOptions { no_op: true, ..Default::default() }).await.unwrap();
         self.seen.lock().unwrap().push((nested, info.metrics.total_waiting));
         Ok(())

@@ -40,10 +40,10 @@ fn a_server_that_cannot_start_reports_why_and_ends_with_status_one() {
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("S3LITE_ROOT_PASSWORD", ROOT_PASSWORD) };
 
-    // a drive that holds a volume formatted under another system directory is refused and left as it is
+    // a drive that holds the system volume of another vendor name is refused and left as it is
     let drives: Vec<String> = (1..=4).map(|number| directory.join(&format!("drive{number}"))).collect();
-    std::fs::create_dir_all(format!("{}/.minio.sys", drives[1])).unwrap();
-    std::fs::write(format!("{}/.minio.sys/format.json", drives[1]), "{}").unwrap();
+    std::fs::create_dir_all(format!("{}/.acme.sys", drives[1])).unwrap();
+    std::fs::write(format!("{}/.acme.sys/format.json", drives[1]), "{}").unwrap();
     let mut arguments = vec!["--certs-dir".to_string(), certs, "server".to_string(), "--address".to_string(), address];
     arguments.extend(drives.iter().cloned());
     assert_eq!(run(&arguments), 1);

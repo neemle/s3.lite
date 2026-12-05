@@ -5,6 +5,7 @@ use s3lite_time::Timestamp;
 use chrono::DateTime;
 use serde_json::Value;
 use crate::constants::VECTORS;
+use crate::compat::compat_sys_volume;
 use crate::drive::Drive;
 use crate::legacy_host::LegacyHost;
 
@@ -223,18 +224,18 @@ fn format_json_migration_matches_go() {
                 let want = error.replace('\\', "/").replace(concat!("https://si", "lo.pgsty.com/"), "https://s3.lite/docs/");
                 assert_eq!(got, want, "{name}: error text");
                 // a refused format.json is left untouched
-                let disk = std::fs::read_to_string(drive.0.join(".minio.sys").join("format.json")).unwrap();
+                let disk = std::fs::read_to_string(drive.0.join(compat_sys_volume()).join("format.json")).unwrap();
                 assert_eq!(disk, string_field(f, "input"), "{name}: refused format.json must not be rewritten");
             }
             None => {
                 let (data, _) = test_format_erasure_migrate.unwrap_or_else(|entry| panic!("{name}: Go migrates this format.json, Rust says {entry}"));
                 assert_eq!(String::from_utf8(data).unwrap(), string_field(f, "output"), "{name}: migrated format.json");
-                let disk = std::fs::read_to_string(drive.0.join(".minio.sys").join("format.json")).unwrap();
+                let disk = std::fs::read_to_string(drive.0.join(compat_sys_volume()).join("format.json")).unwrap();
                 assert_eq!(disk, string_field(f, "output"), "{name}: format.json on disk");
             }
         }
         // V2 -> V3 moves the nested multipart layout away (to tmp/.trash); nothing else touches it
-        let moved = !drive.0.join(".minio.sys").join("multipart").join("bkt").join("obj").exists();
+        let moved = !drive.0.join(compat_sys_volume()).join("multipart").join("bkt").join("obj").exists();
         assert_eq!(moved, f["multipartDirMovedAway"].as_bool().unwrap(), "{name}: multipart dir moved away");
     }
 }

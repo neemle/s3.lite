@@ -67,6 +67,7 @@ L04 ## ^frontend-classic/ ## This file is part of MinIO Console Server|MinIO Con
 # ---------------------------------------------------------------- EXEMPT: not scanned
 EXEMPT ## ^(?:crates/s3lite-(?:kernel|auth)/)?tests/fixtures/go_(?:oracle|legacy|xml|pkgdiff|iam|jwtclaims)/[^/]+\.json$ ## - ## recorded output of the Go reference build (golden vectors and manifests), bit-identical by design
 EXEMPT ## ^go-src/ ## - ## git-ignored Go reference tree
+EXEMPT ## ^tests/fixtures/vendor_compat\.txt$ ## - ## the compatibility profile of the VENDOR_COMPAT setting (DOS-199): line 1 is the vendor name of the original server, line 2 the system volume it wrote; the one place the Rust tests read that name from, so that no Rust source holds it
 EXEMPT ## ^scripts/(?:go_oracle/go|go_policy)/.*\.go$ ## - ## Go programs compiled against go-src: they name its identifiers, packages and json tags
 EXEMPT ## ^(?:\.git|\.check|target[A-Za-z0-9_]*|node_modules|web/ng/\.angular)/ ## - ## build output and tool state
 EXEMPT ## ^arch/legacy_names_(?:allowlist\.txt|baseline\.json)$|^tests/no_legacy_names(?:\.rs|/.*)$ ## - ## the guard itself

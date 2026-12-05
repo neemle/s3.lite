@@ -55,12 +55,12 @@ fn fixture(tag: &str, timeout_ms: u64, monitored: bool) -> Fixture {
         os: OsMetrics::default(),
     });
     let endpoint = new_endpoint(directory.to_str().unwrap()).unwrap();
-    let storage = new_xl_storage(endpoint, false, host, SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let storage = new_xl_storage(endpoint, false, host, SysDirs::new(".s3lite.sys").unwrap()).unwrap();
     Fixture { directory, disk: new_xl_storage_disk_id_check(storage, monitored) }
 }
 
 fn tmp_dir(fixture: &Fixture) -> std::path::PathBuf {
-    fixture.directory.join(".minio.sys/tmp")
+    fixture.directory.join(".s3lite.sys/tmp")
 }
 
 #[tokio::test(start_paused = true)]

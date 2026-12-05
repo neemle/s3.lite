@@ -3,6 +3,7 @@ use s3lite_time::Timestamp;
 use serde_json::Value;
 use crate::read_format::{iam_file, must_read, normalize_nulls, own_state, read_obj_meta, same_json, volume};
 use crate::legacy_files::tier_manager_over;
+use crate::golden_common::compat_sys_volume;
 use crate::vol::Vol;
 use crate::constants::VOLS;
 use crate::kms_ref::KmsRef;
@@ -23,7 +24,7 @@ pub(super) fn assert_config_semantic_roundtrip(raw: &[u8], again: &[u8]) {
 /// history: each `config set` leaves a `.kv` text file
 pub(super) fn assert_config_history(vol: &Vol, k: KmsRef<'_>) {
     let mut found = 0;
-    for dir in std::fs::read_dir(vol.drives[0].join(".minio.sys/config/history")).unwrap() {
+    for dir in std::fs::read_dir(vol.drives[0].join(format!("{}/config/history", compat_sys_volume()))).unwrap() {
         let id = dir.unwrap().file_name().into_string().unwrap();
         let kv = iam_file(vol, &format!("config/history/{id}"), k);
         let txt = String::from_utf8(kv).unwrap();
@@ -198,7 +199,7 @@ fn decrypt_tier_config(data: &[u8], metadata: &std::collections::HashMap<String,
     assert!(metadata.contains_key("X-S3lite-Internal-Server-Side-Encryption-S3-Sealed-Key"), "{:?}", metadata.keys().collect::<Vec<_>>());
     let k = s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let key = rt.block_on(s3lite_api::internal::crypto::S3.unseal_object_key(Some(&*k), metadata, ".minio.sys", "config/tier-config.bin")).expect("unseal tier config key");
+    let key = rt.block_on(s3lite_api::internal::crypto::S3.unseal_object_key(Some(&*k), metadata, compat_sys_volume(), "config/tier-config.bin")).expect("unseal tier config key");
     let mut out = Vec::new();
     s3lite_sio::decrypt(&mut out, &mut std::io::Cursor::new(data), s3lite_sio::Config { key: key.0.to_vec(), min_version: s3lite_sio::VERSION20, ..Default::default() }).expect("DARE decrypt");
     out

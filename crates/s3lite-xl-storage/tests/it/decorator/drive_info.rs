@@ -137,14 +137,14 @@ async fn bulk_calls_and_part_renames_go_through_the_wrapper() {
     assert!(!drive.path("bucket-a/dir/a").exists() && !drive.path("bucket-a/dir/b").exists());
     assert!(drive.path("bucket-a/dir/c").exists());
 
-    drive.api().write_all(&ctx(), ".minio.sys/tmp".into(), "upload/part.1".into(), b"data".to_vec()).await.unwrap();
+    drive.api().write_all(&ctx(), ".s3lite.sys/tmp".into(), "upload/part.1".into(), b"data".to_vec()).await.unwrap();
     let mv = RenameMove {
-        src: StoragePath::new(".minio.sys/tmp", "upload/part.1"),
-        dst: StoragePath::new(".minio.sys/multipart", "id/part.1"),
+        src: StoragePath::new(".s3lite.sys/tmp", "upload/part.1"),
+        dst: StoragePath::new(".s3lite.sys/multipart", "id/part.1"),
     };
     drive.api().rename_part(&ctx(), mv, b"meta".to_vec(), String::new()).await.unwrap();
-    assert_eq!(std::fs::read(drive.path(".minio.sys/multipart/id/part.1")).unwrap(), b"data");
-    assert_eq!(std::fs::read(drive.path(".minio.sys/multipart/id/part.1.meta")).unwrap(), b"meta");
+    assert_eq!(std::fs::read(drive.path(".s3lite.sys/multipart/id/part.1")).unwrap(), b"data");
+    assert_eq!(std::fs::read(drive.path(".s3lite.sys/multipart/id/part.1.meta")).unwrap(), b"meta");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -258,14 +258,14 @@ async fn assert_bulk_delete_counts(drive: &Drive) {
 async fn deleting_versions_of_the_system_volumes_does_not_count_as_user_writes() {
     let drive = bucket_drive("sysdelete").await;
     let mut file_info = object_version("meta-object", "", 1);
-    file_info.volume = ".minio.sys/config".to_string();
+    file_info.volume = ".s3lite.sys/config".to_string();
     drive.api()
-        .write_metadata(&ctx(), String::new(), StoragePath::new(".minio.sys/config", "meta-object"), file_info.clone())
+        .write_metadata(&ctx(), String::new(), StoragePath::new(".s3lite.sys/config", "meta-object"), file_info.clone())
         .await
         .unwrap();
-    drive.api().delete_version(&ctx(), StoragePath::new(".minio.sys/config", "meta-object"), file_info.clone(), opts()).await.unwrap();
-    let versions = vec![FileInfoVersions { volume: ".minio.sys/config".into(), name: "other".into(), versions: vec![file_info], ..Default::default() }];
-    drive.api().delete_versions(&ctx(), ".minio.sys/config".into(), versions, DeleteOptions::default()).await;
+    drive.api().delete_version(&ctx(), StoragePath::new(".s3lite.sys/config", "meta-object"), file_info.clone(), opts()).await.unwrap();
+    let versions = vec![FileInfoVersions { volume: ".s3lite.sys/config".into(), name: "other".into(), versions: vec![file_info], ..Default::default() }];
+    drive.api().delete_versions(&ctx(), ".s3lite.sys/config".into(), versions, DeleteOptions::default()).await;
     assert_eq!((drive.disk.total_writes.load(Ordering::SeqCst), drive.disk.total_deletes.load(Ordering::SeqCst)), (0, 0));
 }
 

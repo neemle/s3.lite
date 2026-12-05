@@ -85,7 +85,7 @@ async fn a_file_in_place_of_the_legacy_directory_prevents_an_overwrite() {
     assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
     assert_eq!(std::fs::read(directory.join("part.1")).unwrap(), b"old part");
     assert!(!directory.join("xl.meta").exists());
-    let staged = drive.path(&format!(".minio.sys/tmp/stage-1/{}/part.1", version.data_dir));
+    let staged = drive.path(&format!(".s3lite.sys/tmp/stage-1/{}/part.1", version.data_dir));
     assert_eq!(std::fs::read(staged).unwrap(), vec![8; 1000]);
 }
 

@@ -39,9 +39,9 @@ fn unformatted_dir(tag: &str) -> std::path::PathBuf {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_call_made_from_inside_a_tracked_call_is_counted_but_does_not_wait_again() {
     let directory = unformatted_dir("reenter");
-    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
     let layout: &[&[&str]] = &[&["disk-a", "disk-b"]];
-    std::fs::write(directory.join(".minio.sys/format.json"), format_json("disk-a", layout, "SIPMOD+PARITY")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys/format.json"), format_json("disk-a", layout, "SIPMOD+PARITY")).unwrap();
     let host = Arc::new(Reentrant {
         disk: OnceLock::new(),
         bus: s3lite_kernel::domain::kernel::pubsub::new(8),

@@ -35,8 +35,8 @@ fn format_of(index: usize, count: usize) -> String {
 
 /// One formatted drive of a set of `count` on the directory, with the volumes of the test made.
 async fn formatted_drive(app: &'static AppState, directory: &std::path::Path, (index, count): (usize, usize), sys_dirs: &SysDirs) -> Arc<dyn StorageAPI> {
-    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
-    std::fs::write(directory.join(".minio.sys").join("format.json"), format_of(index, count)).unwrap();
+    std::fs::create_dir_all(directory.join(".s3lite.sys")).unwrap();
+    std::fs::write(directory.join(".s3lite.sys").join("format.json"), format_of(index, count)).unwrap();
     let mut endpoint = new_endpoint(directory.to_str().unwrap()).expect("local endpoint");
     endpoint.pool_idx = 0;
     endpoint.set_idx = 0;
@@ -44,7 +44,7 @@ async fn formatted_drive(app: &'static AppState, directory: &std::path::Path, (i
     let host: Arc<dyn XlStorageHost> = Arc::new(RootXlStorageHost::of(app));
     let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint, false, host, sys_dirs.clone()).expect("a drive"), false);
     disk.set_disk_id(&format!("disk-{index}"));
-    for volume in [BUCKET, ".minio.sys/multipart", ".minio.sys/tmp"] {
+    for volume in [BUCKET, ".s3lite.sys/multipart", ".s3lite.sys/tmp"] {
         let _ = disk.make_vol(&Ctx::background(), volume.to_string()).await;
     }
     disk
@@ -53,7 +53,7 @@ async fn formatted_drive(app: &'static AppState, directory: &std::path::Path, (i
 /// A set of `count` formatted drives (half of them parity) on temporary directories; the bucket exists.
 async fn wide_set(tag: &str, count: usize) -> Wide {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
-    let sys_dirs = SysDirs::new(".minio.sys").unwrap();
+    let sys_dirs = SysDirs::new(".s3lite.sys").unwrap();
     // the host of the drives of a node: it walks the directories of a drive for a listing
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     app.cells.rt.is_cicd.store(true, std::sync::atomic::Ordering::SeqCst);

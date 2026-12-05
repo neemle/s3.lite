@@ -2,6 +2,7 @@ use s3lite_api::internal::config as iamcfg;
 use s3lite_api::internal::{crypto, kms};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use crate::compat::compat_sys_volume;
 use crate::vectors::Vectors;
 use crate::rust_out::RustOut;
 
@@ -60,8 +61,8 @@ fn config_decrypts_go_kms_ciphertexts() {
     let vectors = load();
     let k = kms::parse_secret_key(&vectors.kms_secret_key).expect("secret key");
     let runtime = rt();
-    let ctx_new = kms_ctx(".minio.sys", &format!(".minio.sys/{}", vectors.iam_obj_path));
-    let ctx_old = kms_ctx(".minio.sys", &vectors.iam_obj_path);
+    let ctx_new = kms_ctx(compat_sys_volume(), &format!("{}/{}", compat_sys_volume(), vectors.iam_obj_path));
+    let ctx_old = kms_ctx(compat_sys_volume(), &vectors.iam_obj_path);
     let pt = runtime.block_on(iamcfg::decrypt_bytes(&k, &vectors.config_enc, &ctx_new)).expect("decrypt (current context)");
     assert_eq!(String::from_utf8(pt).unwrap(), vectors.plain);
     // Go falls back to the legacy associated data (object path without the bucket prefix)
@@ -142,8 +143,8 @@ fn write_rust_ciphertexts_for_go() {
     let k = kms::parse_secret_key(&vectors.kms_secret_key).unwrap();
     let runtime = rt();
     let mut out = RustOut::default();
-    out.config_enc = runtime.block_on(iamcfg::encrypt_bytes(&k, vectors.plain.as_bytes(), &kms_ctx(".minio.sys", &format!(".minio.sys/{}", vectors.iam_obj_path)))).expect("config enc");
-    out.config_enc_legacy = runtime.block_on(iamcfg::encrypt_bytes(&k, vectors.plain.as_bytes(), &kms_ctx(".minio.sys", &vectors.iam_obj_path))).expect("config enc legacy");
+    out.config_enc = runtime.block_on(iamcfg::encrypt_bytes(&k, vectors.plain.as_bytes(), &kms_ctx(compat_sys_volume(), &format!("{}/{}", compat_sys_volume(), vectors.iam_obj_path)))).expect("config enc");
+    out.config_enc_legacy = runtime.block_on(iamcfg::encrypt_bytes(&k, vectors.plain.as_bytes(), &kms_ctx(compat_sys_volume(), &vectors.iam_obj_path))).expect("config enc legacy");
     let dek = runtime
         .block_on(k.generate_key(&mut kms::GenerateKeyRequest { name: "iam-test-key".into(), associated_data: kms_ctx("bucket", "bucket/object") }))
         .expect("generate key");

@@ -6,6 +6,7 @@ use crate::pkg::{env, set};
 use crate::internal::{grid, logger};
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+use s3lite_kernel::domain::kernel::vendor::Vendor;
 use crate::cmd::bootstrap_peer_server::BootstrapRESTServer;
 use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
 use crate::cmd::bootstrap_peer_server::constants::{BINARY_CHECKSUM, BOOTSTRAP_GO_CHECKSUM_ENV, SERVER_VERIFY_HANDLER, SKIP_ENVS};
@@ -24,12 +25,13 @@ fn fmt_err_slice(items: &[Error]) -> String {
 }
 
 /// Adds the settings that all nodes of a cluster must share to the compared environment map (the existing map: no wire
-/// change). Each travels only when it differs from the upstream value, so a node with the upstream value stays
-/// indistinguishable from an upstream node and any difference between two s3.lite nodes is reported as a mismatch of
-/// the variable: `S3LITE_SYS_DIR` (the system directory is the volume name of every inter-node storage call) and
+/// change). The system directory travels unless it is the one a non-default vendor profile derives, and the metadata prefix
+/// travels only when it differs from the upstream value, so a node running the compatibility profile of an older server
+/// stays indistinguishable from that server's nodes and any difference between two s3.lite nodes is reported as a mismatch
+/// of the variable: `S3LITE_SYS_DIR` (the system directory is the volume name of every inter-node storage call) and
 /// `S3LITE_INTERNAL_META_PREFIX` (the prefix of internal metadata keys on disk and in storage calls).
-fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys_dirs: &SysDirs, metadata: MetaPrefix) {
-    if sys_dirs.meta() != s3lite_kernel::domain::kernel::sysdirs::LEGACY_SYS_DIR {
+fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys_dirs: &SysDirs, metadata: MetaPrefix, vendor: &Vendor) {
+    if vendor.is_default() || sys_dirs.meta() != vendor.sys_volume() {
         env_values.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR.to_string(), logger::hash_string(sys_dirs.meta()));
     }
     if !metadata.is_upstream() {
@@ -40,7 +42,7 @@ fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys_dirs: &
 
 // The compared environment travels with the upstream spelling of the names (`envname::wire_name`): a Go peer
 // compares by that name whichever spelling an operator used on a node.
-pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys_dirs: &SysDirs, metadata: MetaPrefix) -> ServerSystemConfig {
+pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys_dirs: &SysDirs, metadata: MetaPrefix, vendor: &Vendor) -> ServerSystemConfig {
     let envs = env::list_all(envname::PRIMARY_PREFIX);
     let mut env_values: HashMap<String, String> = HashMap::with_capacity(envs.len());
     for env_k in envs.iter() {
@@ -53,7 +55,7 @@ pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys_dirs: &SysDirs
         }
         env_values.insert(envname::wire_name(env_k), logger::hash_string(&env::get_value(env_k, "")));
     }
-    add_deployment_settings(&mut env_values, sys_dirs, metadata);
+    add_deployment_settings(&mut env_values, sys_dirs, metadata, vendor);
     let mut scfg = ServerSystemConfig { n_endpoints: endpoints.n_endpoints() as i64, srv_env: env_values, checksum: BINARY_CHECKSUM.clone(), ..Default::default() };
     let mut cmd_lines: Vec<String> = Vec::new();
     for endpoint in endpoints.iter() {

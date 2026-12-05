@@ -231,7 +231,7 @@ async fn inline_data_is_copied_into_a_clean_buffer_from_the_environment_pool() {
     drive.api().make_vol(&ctx(), "bucket-a".into()).await.unwrap();
     let file_info = inline_file_info();
     let mv = s3lite_ports::ports::storage::RenameMove {
-        src: StoragePath::new(".minio.sys/tmp", "stage-inline"),
+        src: StoragePath::new(".s3lite.sys/tmp", "stage-inline"),
         dst: StoragePath::new("bucket-a", "small"),
     };
     drive.api().rename_data(&ctx(), mv, file_info, Default::default()).await.unwrap();
