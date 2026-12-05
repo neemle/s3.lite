@@ -204,3 +204,23 @@ async fn the_loop_of_a_stream_deletes_its_mux_when_the_caller_ends_it() {
     assert_eq!((told.op, told.mux_id), (OP_DISCONNECT_SERVER_MUX, mux_id));
     manager.debug_msg(DEBUG_SHUTDOWN, &[]);
 }
+
+// The deadline of a stream ends its context by the clock alone: `Ctx::err` sees the instant as soon as it has passed, before the
+// timer task of the context got to cancel the token. This test keeps its current-thread runtime busy, so that task cannot run: the
+// loop finds the end of the responses and a context that has ended by its deadline, whatever order the scheduler would give them.
+#[tokio::test]
+async fn a_stream_whose_responses_end_after_its_deadline_passed_ends_with_the_deadline() {
+    let (manager, connection) = server_side();
+    let client = new_mux_client(Ctx::background().with_timeout(Duration::from_millis(50)), 7, connection.clone());
+    let (tx, mut rx) = mpsc::channel::<Response>(1);
+    let handler = ChanTx::new(tx);
+    let (server_tx, mut server_rx) = mpsc::channel::<Response>(1);
+    drop(server_tx); // the responses of the server ended
+    std::thread::sleep(Duration::from_millis(120)); // the deadline passes while nothing else can run
+    client.handle_one_way_stream_loop(&handler, &mut server_rx).await;
+    assert!(client.is_closed(), "the client closed itself when its stream ended");
+    let delivered = rx.recv().await.expect("the reason of the end");
+    assert_eq!(delivered.err.unwrap().to_string(), "context deadline exceeded");
+    assert_eq!(client.resp_err.lock().as_ref().map(|failure| failure.to_string()), Some("context deadline exceeded".to_string()));
+    manager.debug_msg(DEBUG_SHUTDOWN, &[]);
+}

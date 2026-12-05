@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-fn mux_with(parent: Arc<Connection>, out_block: Option<mpsc::Sender<()>>) -> MuxServer {
+pub(super) fn mux_with(parent: Arc<Connection>, out_block: Option<mpsc::Sender<()>>) -> MuxServer {
     let ctx = Ctx::background().child();
     MuxServer {
         id: 5,

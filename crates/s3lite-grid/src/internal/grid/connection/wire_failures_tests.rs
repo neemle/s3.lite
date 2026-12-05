@@ -190,6 +190,61 @@ async fn the_acknowledgement_of_a_mux_that_is_gone_is_answered_with_a_disconnect
     manager.debug_msg(DEBUG_SHUTDOWN, &[]);
 }
 
+// The wire decides whether such a message reaches a client that is gone: the end of a stream that the caller dropped races with
+// the caller's own deletion of the mux, so the real exchanges only meet one of the two cases on a given run.
+#[tokio::test]
+async fn a_message_of_the_server_for_a_mux_that_is_gone_is_answered_with_a_disconnect_unless_it_ends_the_mux() {
+    let (manager, connection) = server_side();
+    let ctx = Ctx::background();
+    // the last message of the server (end of the mux): the peer has nothing left to drop
+    connection.handle_mux_server_msg(&ctx, Message { op: OP_MUX_SERVER_MSG, mux_id: 51, flags: FLAG_EOF, payload: Some(vec![1]), ..Default::default() }).await;
+    assert!(connection.out_queue_rx.lock().await.try_recv().is_err());
+    // a message of the server for a mux this side does not know: the peer is told to drop it
+    connection.handle_mux_server_msg(&ctx, Message { op: OP_MUX_SERVER_MSG, mux_id: 52, payload: Some(vec![2]), ..Default::default() }).await;
+    let queued = connection.out_queue_rx.lock().await.try_recv().expect("a disconnect is queued");
+    let mut told = Message::default();
+    told.parse(&queued).unwrap();
+    assert_eq!((told.op, told.mux_id), (OP_DISCONNECT_CLIENT_MUX, 52));
+    manager.debug_msg(DEBUG_SHUTDOWN, &[]);
+}
+
+// The read loop runs while the connection is connected. A connection that went down before the loop looked again (the state
+// changes under the loop from the other loops, and the real exchanges meet it at a different place on each run) ends it at
+// once: the wire here is open and silent, so a loop that tried to read would wait for ever. The reader is the half of a
+// borrowed `NetConn` that `handle_messages` hands over, so this is the instance of the generic loop that the real
+// connections run (a branch of a generic function counts as covered by the instance that covers most of them).
+#[tokio::test]
+async fn the_read_loop_of_a_connection_that_is_not_connected_ends_without_reading() {
+    let (manager, connection) = server_side();
+    assert_eq!(connection.state(), STATE_UNCONNECTED);
+    let (ours, _theirs) = tokio::io::duplex(64);
+    let mut wire: NetConn = Box::new(ours);
+    let (reader, writer) = tokio::io::split(&mut wire);
+    let writer: ConnWriterRef<'_> = Arc::new(tokio::sync::Mutex::new(writer));
+    tokio::time::timeout(Duration::from_secs(5), connection.read_stream_loop(Ctx::background(), reader, writer, ConnHandle::new()))
+        .await
+        .expect("the loop ended at once");
+    manager.debug_msg(DEBUG_SHUTDOWN, &[]);
+}
+
+// The write loop checks the state once more after it took a message from the queue: a connection that went down meanwhile (the
+// other loops change the state, so the real exchanges meet this at a different place on each run) writes nothing and ends.
+#[tokio::test]
+async fn the_write_loop_of_a_connection_that_went_down_writes_nothing_and_ends() {
+    let (manager, connection) = server_side();
+    assert_eq!(connection.state(), STATE_UNCONNECTED);
+    let ctx = Ctx::background().child();
+    connection.send(&ctx, ping_frame()).await;
+    let written = Arc::new(tokio::sync::Mutex::new(Vec::<u8>::new()));
+    let writer: ConnWriterRef<'_> = written.clone();
+    tokio::time::timeout(Duration::from_secs(5), connection.write_stream_loop(ctx.clone(), writer, ConnHandle::new()))
+        .await
+        .expect("the loop ended at once");
+    assert!(written.lock().await.is_empty(), "nothing reached the wire");
+    assert!(!ctx.is_cancelled(), "only the loop ended");
+    manager.debug_msg(DEBUG_SHUTDOWN, &[]);
+}
+
 #[tokio::test]
 async fn the_first_ping_tick_of_a_connection_without_a_pong_sends_a_ping() {
     let (manager, connection) = server_side();
