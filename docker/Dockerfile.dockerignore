@@ -3,9 +3,11 @@
 !Cargo.toml
 !Cargo.lock
 !.cargo/
+!crates/
 !src/
 !LICENSE
 !NOTICE
 !frontend/
+crates/*/target
 frontend/node_modules
 frontend/dist

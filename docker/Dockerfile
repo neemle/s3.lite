@@ -15,13 +15,18 @@ COPY frontend/src src
 RUN npm run build
 
 # ---- server binary ----
-FROM rust:1.87-bookworm AS build
+# The toolchain is the one of docker/dev.Dockerfile (workspace rust-version 1.100). cmake and clang build aws-lc, protoc
+# (with the well-known-types include tree) builds the gRPC stubs of s3lite-sitepb and etcd-client.
+FROM rust:1.100.0-bookworm AS build
 RUN apt-get update \
- && apt-get install -y --no-install-recommends cmake clang pkg-config \
+ && apt-get install -y --no-install-recommends cmake clang pkg-config protobuf-compiler libprotobuf-dev \
  && rm -rf /var/lib/apt/lists/*
+ENV PROTOC=/usr/bin/protoc PROTOC_INCLUDE=/usr/include
 WORKDIR /src
+# The workspace is the root package (src/main.rs, a binary) plus every crate under crates/: all of it is the build context.
 COPY Cargo.toml Cargo.lock ./
 COPY .cargo .cargo
+COPY crates crates
 COPY src src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
