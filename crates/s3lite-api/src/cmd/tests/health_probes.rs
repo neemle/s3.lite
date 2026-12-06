@@ -37,10 +37,10 @@ async fn a_node_that_is_up_answers_every_probe_with_200() {
         }
     }
     let cluster = probe(server.app, "GET", HEALTH_CHECK_CLUSTER_PATH).await;
-    assert_eq!(cluster.header(xhttp::SRV_WRITE_QUORUM), "3");
-    assert_eq!(cluster.header(xhttp::SRV_STORAGE_CLASS_DEFAULTS), "false", "the storage class config of a booted node is initialized");
+    assert_eq!(cluster.header(xhttp::SRV_WRITE_QUORUM.get()), "3");
+    assert_eq!(cluster.header(xhttp::SRV_STORAGE_CLASS_DEFAULTS.get()), "false", "the storage class config of a booted node is initialized");
     let read = probe(server.app, "GET", HEALTH_CHECK_CLUSTER_READ_PATH).await;
-    assert_eq!(read.header(xhttp::SRV_READ_QUORUM), "2");
+    assert_eq!(read.header(xhttp::SRV_READ_QUORUM.get()), "2");
     let maintenance = probe(server.app, "GET", &format!("{HEALTH_CHECK_CLUSTER_PATH}?maintenance=true")).await;
     assert_eq!(maintenance.status, 412, "a maintenance check does not count the drives of the node it asks, so a single node cannot be taken down");
 }
@@ -49,7 +49,7 @@ async fn a_node_that_is_up_answers_every_probe_with_200() {
 async fn a_probe_of_a_peer_is_answered_without_looking_at_the_node() {
     let app = fresh();
     for path in [HEALTH_CHECK_LIVENESS_PATH, HEALTH_CHECK_READINESS_PATH] {
-        let request = http::Request::builder().uri(format!("{HEALTH_CHECK_PATH_PREFIX}{path}")).header(xhttp::SRV_PEER_CALL, "true").body(Body::empty()).unwrap();
+        let request = http::Request::builder().uri(format!("{HEALTH_CHECK_PATH_PREFIX}{path}")).header(xhttp::SRV_PEER_CALL.get(), "true").body(Body::empty()).unwrap();
         let response = health_check_router(app).oneshot(request).await.unwrap();
         assert_eq!(response.status(), 200, "{path}");
     }
@@ -60,11 +60,11 @@ async fn a_node_that_is_not_initialized_says_what_it_misses() {
     let app = fresh();
     for path in [HEALTH_CHECK_CLUSTER_PATH, HEALTH_CHECK_CLUSTER_READ_PATH] {
         let reply = probe(app, "GET", path).await;
-        assert_eq!((reply.status, reply.header(xhttp::SRV_SERVER_STATUS)), (503, UNAVAILABLE), "{path}");
+        assert_eq!((reply.status, reply.header(xhttp::SRV_SERVER_STATUS.get())), (503, UNAVAILABLE), "{path}");
     }
     for path in [HEALTH_CHECK_LIVENESS_PATH, HEALTH_CHECK_READINESS_PATH] {
         let reply = probe(app, "GET", path).await;
-        assert_eq!((reply.status, reply.header(xhttp::SRV_SERVER_STATUS)), (200, UNAVAILABLE), "{path} answers but flags the node offline");
+        assert_eq!((reply.status, reply.header(xhttp::SRV_SERVER_STATUS.get())), (200, UNAVAILABLE), "{path} answers but flags the node offline");
     }
 }
 
@@ -73,10 +73,10 @@ async fn the_cluster_probe_names_the_service_that_is_not_ready() {
     let server = TestServer::start("health-parts").await;
     let state = server.app;
     let metadata = state.buckets.bucket_metadata_sys.write().take();
-    assert_eq!(probe(state, "GET", HEALTH_CHECK_CLUSTER_PATH).await.header(xhttp::SRV_SERVER_STATUS), "bucket-metadata-offline");
+    assert_eq!(probe(state, "GET", HEALTH_CHECK_CLUSTER_PATH).await.header(xhttp::SRV_SERVER_STATUS.get()), "bucket-metadata-offline");
     *state.buckets.bucket_metadata_sys.write() = metadata;
     let iam = state.iam.iam_sys.write().take();
-    assert_eq!(probe(state, "GET", HEALTH_CHECK_CLUSTER_PATH).await.header(xhttp::SRV_SERVER_STATUS), "iam-offline");
+    assert_eq!(probe(state, "GET", HEALTH_CHECK_CLUSTER_PATH).await.header(xhttp::SRV_SERVER_STATUS.get()), "iam-offline");
     *state.iam.iam_sys.write() = iam;
     assert_eq!(probe(state, "GET", HEALTH_CHECK_CLUSTER_PATH).await.status, 200);
 }

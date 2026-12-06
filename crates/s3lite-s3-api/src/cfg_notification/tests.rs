@@ -54,7 +54,7 @@ fn queue(arn: &str, events: &[&str]) -> QueueConfiguration {
 }
 
 /// The ARN of a minio-style queue target: region, id and name of the target.
-const TARGET_ARN: &str = "arn:minio:sqs::primary:webhook";
+const TARGET_ARN: &str = "arn:s3lite:sqs::primary:webhook";
 
 struct RegisteredQueue(event::TargetID);
 
@@ -116,7 +116,7 @@ fn a_queue_naming_a_target_that_is_not_configured_is_an_invalid_argument() {
 fn a_queue_arn_that_is_not_an_arn_is_malformed() {
     let dto = NotificationConfiguration { queue_configurations: Some(vec![queue("not-an-arn", &["s3:ObjectCreated:*"])]), ..Default::default() };
     let (request, meta, _notifier) = asked("PutBucketNotificationConfiguration", http::Method::PUT, "/bucket?notification", put(dto), ScriptMetadata::default(), ScriptNotifier::default());
-    let error = s3lite_rt::block_on(put_bucket_notification_configuration(request)).expect_err("a queue is named by an arn:minio:sqs document");
+    let error = s3lite_rt::block_on(put_bucket_notification_configuration(request)).expect_err("a queue is named by an arn:s3lite:sqs document");
     assert_eq!(error.code(), from_code(ERR_MALFORMED_XML).code());
     assert!(meta.written.lock().is_empty());
 }

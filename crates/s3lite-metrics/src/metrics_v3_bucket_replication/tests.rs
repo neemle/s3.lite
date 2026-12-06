@@ -25,7 +25,7 @@ fn stats_with_target() -> BucketStats {
     target.failed.last_hour = admin_types::RStat { count: 2.0, bytes: 20 };
     target.failed.totals = admin_types::RStat { count: 3.0, bytes: 30 };
     target.latency.update(5_000, Duration::from_millis(40));
-    stats.replication_stats.stats.insert("arn:minio:replication::1:dest".to_string(), target);
+    stats.replication_stats.stats.insert("arn:s3lite:replication::1:dest".to_string(), target);
     stats
 }
 
@@ -39,13 +39,13 @@ fn a_target_that_replicated_is_reported_with_its_volume_failures_proxies_and_lat
     let latency = &metrics.values["latency_ms"];
     assert!(latency.iter().all(|sample| sample.labels["operation"] == "upload" && sample.labels["bucket"] == "alpha"));
     assert!(latency.iter().any(|sample| sample.value == 40.0), "the 5000 byte upload took 40ms");
-    assert_eq!(metrics.values["sent_bytes"][0].labels["targetArn"], "arn:minio:replication::1:dest");
+    assert_eq!(metrics.values["sent_bytes"][0].labels["targetArn"], "arn:s3lite:replication::1:dest");
 }
 
 #[test]
 fn a_bucket_whose_targets_replicated_nothing_reports_nothing() {
     let mut stats = stats_with_target();
-    stats.replication_stats.stats.insert("arn:minio:replication::1:dest".to_string(), BucketReplicationStat::default());
+    stats.replication_stats.stats.insert("arn:s3lite:replication::1:dest".to_string(), BucketReplicationStat::default());
     let mut metrics = fresh();
     set_bucket_replication_metrics(&mut metrics, "alpha", &stats);
     assert!(metrics.values.is_empty());

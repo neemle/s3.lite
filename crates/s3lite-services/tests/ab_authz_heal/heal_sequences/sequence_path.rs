@@ -47,12 +47,12 @@ async fn a_sequence_is_launched_once_per_path_and_refused_when_paths_overlap() {
 
     let again = sequence_of(server.app, "alpha", "", "token-2", true);
     let (_, error, message) = launch(again).await;
-    assert_eq!(error.code, "XMinioHealAlreadyRunning");
+    assert_eq!(error.code, "XS3liteHealAlreadyRunning");
     assert!(message.contains("Heal is already running on the given path") && message.contains("token-2"), "{message}");
 
     let nested = sequence_of(server.app, "alpha", "prefix/", "token-3", true);
     let (_, error, message) = launch(nested).await;
-    assert_eq!(error.code, "XMinioHealOverlappingPaths");
+    assert_eq!(error.code, "XS3liteHealOverlappingPaths");
     assert!(message.contains("overlaps with an existing heal path: alpha"), "{message}");
 
     // once the first sequence has ended its path is free again

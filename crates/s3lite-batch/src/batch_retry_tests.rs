@@ -491,7 +491,7 @@ async fn a_batch_job_is_refused_before_the_server_has_an_object_layer() {
     let app = state_with_batch_authz(TestIam::empty_and_ready(), TestBatchPolicies::default());
 
     let answer = refused(validate_batch_job_admin_req(app, &Ctx::background(), &start_head()).await, "nothing can run a job yet");
-    assert_eq!(answer.code, "XMinioServerNotInitialized", "the server says what is missing rather than pretending the caller is wrong");
+    assert_eq!(answer.code, "XS3liteServerNotInitialized", "the server says what is missing rather than pretending the caller is wrong");
     assert_eq!(answer.http_status_code, http_status(::http::StatusCode::SERVICE_UNAVAILABLE));
 }
 
@@ -501,7 +501,7 @@ async fn a_batch_job_is_refused_while_the_cluster_hub_is_missing() {
     app.notify.notification_sys.svc_set(None);
 
     let answer = refused(validate_batch_job_admin_req(app, &Ctx::background(), &start_head()).await, "a job reports its progress through the hub, so it cannot start without one");
-    assert_eq!(answer.code, "XMinioServerNotInitialized");
+    assert_eq!(answer.code, "XS3liteServerNotInitialized");
 }
 
 #[tokio::test]
@@ -510,7 +510,7 @@ async fn a_batch_job_is_refused_while_the_identity_store_is_still_loading() {
     app.iam.iam_sys.svc_set(Some(Arc::new(TestIam { decisions_ready: false, ..Default::default() })));
 
     let answer = refused(validate_batch_job_admin_req(app, &Ctx::background(), &start_head()).await, "no decision about a submitter is possible yet");
-    assert_eq!(answer.code, "XMinioServerNotInitialized", "the same answer as for any other missing dependency");
+    assert_eq!(answer.code, "XS3liteServerNotInitialized", "the same answer as for any other missing dependency");
 }
 
 #[tokio::test]

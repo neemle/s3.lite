@@ -54,7 +54,7 @@ pub fn prepare_multipart_checksum_reader(reader: &hash::Reader, metadata: &HashM
             bucket: bucket.to_string(),
             object: object.to_string(),
             err: Some(anyhow!("checksum missing, want {:?}, got {:?}",
-                metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default(), got.string()).into()),
+                metadata.get(hash::SRV_MULTIPART_CHECKSUM.get()).cloned().unwrap_or_default(), got.string()).into()),
             ..Default::default()
         }));
     }

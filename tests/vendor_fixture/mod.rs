@@ -1,0 +1,64 @@
+//! The compatibility profile of the parity tests, read from `tests/fixtures/vendor_compat.txt`: line 1 is the vendor name of the
+//! original server, line 2 the system volume it wrote, every further line is `<key> <original identifier>`. No Rust source holds
+//! the original names; a test binary includes this file with `#[path]`, installs the profile and compares what the code derives
+//! with what the fixture recorded.
+#![allow(dead_code)]
+use s3lite_kernel::domain::kernel::vendor::{self, Vendor};
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
+
+const FIXTURE: &str = include_str!("../fixtures/vendor_compat.txt");
+
+/// The vendor profile of the original server.
+pub fn compat_vendor() -> Vendor {
+    Vendor::new(FIXTURE.lines().next().expect("the fixture names the vendor")).expect("the fixture name is a valid vendor name")
+}
+
+/// Installs the compatibility profile as the process-global one (the first thing a parity test does; the same profile again is
+/// accepted, so every test of the binary may call it).
+pub fn install_compat() -> &'static Vendor {
+    vendor::install(compat_vendor()).expect("this binary runs under the compatibility profile only")
+}
+
+/// How many lines the fixture records whose key starts with `prefix` (a parity test compares it with the size of its table, so
+/// that an identifier added to the code without a line in the fixture is noticed).
+pub fn count(prefix: &str) -> usize {
+    FIXTURE.lines().skip(2).filter(|line| line.starts_with(prefix)).count()
+}
+
+/// Every `(key without prefix, original identifier)` pair the fixture records under keys that start with `prefix`.
+pub fn all(prefix: &str) -> Vec<(&'static str, &'static str)> {
+    FIXTURE
+        .lines()
+        .skip(2)
+        .filter_map(|line| line.strip_prefix(prefix))
+        .filter_map(|rest| rest.split_once(' '))
+        .collect()
+}
+
+/// The original identifier the fixture records under `key`.
+pub fn expect(key: &str) -> &'static str {
+    FIXTURE
+        .lines()
+        .skip(2)
+        .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' ')))
+        .unwrap_or_else(|| panic!("the fixture has no line for {key}"))
+}
+
+/// `original` with the vendor name of `from` replaced by the one of `to`, in the three spellings the identifiers use.
+pub fn translate(original: &str, from: &Vendor, to: &Vendor) -> String {
+    original.replace(&from.upper(), &to.upper()).replace(&from.title(), &to.title()).replace(from.name(), to.name())
+}
+
+/// The parity check of one crate: every identifier of `table` (`name`, static) is the original under the compatibility profile
+/// and the translated original under the default profile; the table is as long as the fixture's section `ident.<tag>.`.
+pub fn assert_parity(tag: &str, table: &[(&str, &Ident)]) {
+    let prefix = format!("ident.{tag}.");
+    assert_eq!(table.len(), count(&prefix), "the table and the fixture list the same identifiers of {tag}");
+    let (compat, default) = (compat_vendor(), Vendor::default());
+    for (name, ident) in table {
+        let original = expect(&format!("{prefix}{name}"));
+        assert_eq!(ident.build(&compat), original, "{name} under the compatibility profile");
+        assert_eq!(ident.build(&default), translate(original, &compat, &default), "{name} under the default profile");
+        assert_eq!(ident.text(), ident.build(vendor::active()), "{name} under the active profile");
+    }
+}

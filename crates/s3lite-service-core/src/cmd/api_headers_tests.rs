@@ -151,7 +151,7 @@ async fn the_user_metadata_of_an_object_becomes_reply_headers_and_the_hidden_ent
         ("X-Amz-Meta-Empty".to_string(), String::new()),
         ("X-Amz-Meta-Accent".to_string(), "\u{e9}".to_string()),
         ("X-Amz-Meta-Quote".to_string(), "a\"b".to_string()),
-        ("X-Minio-Meta-AccentQuote".to_string(), "\u{e9}\"".to_string()),
+        ("X-S3lite-Meta-AccentQuote".to_string(), "\u{e9}\"".to_string()),
     ]);
     let mut headers = ::http::HeaderMap::new();
     set_object_headers(&env, &mut headers, obj, None, options()).await.unwrap();
@@ -165,7 +165,7 @@ async fn the_user_metadata_of_an_object_becomes_reply_headers_and_the_hidden_ent
     assert_eq!(headers.get("x-amz-meta-empty").unwrap().as_bytes(), b"");
     assert_eq!(xhttp::hdr::get(&headers, "x-amz-meta-accent"), "=?UTF-8?q?=C3=A9?=", "a value that is mostly ASCII takes the Q encoding");
     assert_eq!(xhttp::hdr::get(&headers, "x-amz-meta-quote"), "a\"b", "a quote alone needs no encoding: the value is printable ASCII");
-    assert_eq!(xhttp::hdr::get(&headers, "x-minio-meta-accentquote"), "=?UTF-8?b?w6ki?=", "a value that has to be encoded and holds a character the Q encoding cannot carry takes the B encoding");
+    assert_eq!(xhttp::hdr::get(&headers, "x-s3lite-meta-accentquote"), "=?UTF-8?b?w6ki?=", "a value that has to be encoded and holds a character the Q encoding cannot carry takes the B encoding");
 }
 
 #[tokio::test]
@@ -295,7 +295,7 @@ async fn the_state_of_an_object_is_sent_with_its_version_its_replication_and_its
     set_object_headers(&env, &mut headers, plain, None, options()).await.unwrap();
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_VERSION_ID), "", "the null version is no version to name");
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_BUCKET_REPLICATION_STATUS), "", "an object no replication touched says nothing");
-    assert_eq!(xhttp::hdr::get(&headers, xhttp::SRV_COMPRESSED), "", "an object that was never compressed says nothing");
+    assert_eq!(xhttp::hdr::get(&headers, xhttp::SRV_COMPRESSED.get()), "", "an object that was never compressed says nothing");
 
     let mut replica = object(10);
     replica.version_id = "v1".to_string();
@@ -306,7 +306,7 @@ async fn the_state_of_an_object_is_sent_with_its_version_its_replication_and_its
     set_object_headers(&env, &mut headers, replica, None, options()).await.unwrap();
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_VERSION_ID), "v1");
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_BUCKET_REPLICATION_STATUS), "REPLICA");
-    assert_eq!(xhttp::hdr::get(&headers, xhttp::SRV_COMPRESSED), "gzip", "the algorithm of the compression is the last element of its path");
+    assert_eq!(xhttp::hdr::get(&headers, xhttp::SRV_COMPRESSED.get()), "gzip", "the algorithm of the compression is the last element of its path");
     assert_eq!(xhttp::hdr::get(&headers, xhttp::CONTENT_LENGTH), "20", "a compressed object is measured by its decompressed size");
 
     // a transitioned object answers with the class the client is given

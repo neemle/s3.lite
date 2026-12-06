@@ -1,6 +1,7 @@
 //! PORT OF go-src/cmd/warm-backend.go (159 lines): the WarmBackend port and the probe that checks a tier's privileges.
 //! `newWarmBackend`, which instantiates the concrete tier adapters, stays in the root crate.
 #![warn(unused_must_use)]
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use s3lite_types::cmd::{BackendDown, is_err_bucket_not_found, is_err_signature_does_not_match};
 use s3lite_types::reloc::usage::AdminError;
 use crate::prelude::Result;
@@ -18,13 +19,13 @@ pub use crate::ports::tier::WarmBackend;
 
 // error returned when remote tier bucket is not found
 pub static ERR_TIER_BUCKET_NOT_FOUND: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierBucketNotFound".to_string(),
+    code: error_code("AdminTierBucketNotFound"),
     message: "Remote tier bucket not found".to_string(),
     status_code: 400,
 });
 // error returned when remote tier credentials are invalid.
 pub static ERR_TIER_INVALID_CREDENTIALS: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierInvalidCredentials".to_string(),
+    code: error_code("AdminTierInvalidCredentials"),
     message: "Invalid remote tier credentials".to_string(),
     status_code: 400,
 });

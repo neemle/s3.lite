@@ -185,19 +185,19 @@ fn relaxed_amazon_dates_and_strict_http_dates_use_their_own_layouts() {
 #[test]
 fn role_arns_round_trip_and_reject_unsupported_resource_fields() {
     let built = arn::new_iam_role_arn("operators/read-only", "eu-west-3").unwrap();
-    let canonical = "arn:minio:iam:eu-west-3::role/operators/read-only";
+    let canonical = "arn:s3lite:iam:eu-west-3::role/operators/read-only";
     assert_eq!(built.to_string(), canonical);
     assert_eq!(arn::parse_text(canonical).unwrap(), built);
     assert!(arn::new_iam_role_arn("", "eu-west-3").is_err());
     for (invalid, reason) in [
-        ("minio:iam:eu-west-3::role/archive", "string format"),
-        ("urn:minio:iam:eu-west-3::role/archive", "string format"),
+        ("s3lite:iam:eu-west-3::role/archive", "string format"),
+        ("urn:s3lite:iam:eu-west-3::role/archive", "string format"),
         ("arn:aws:iam:eu-west-3::role/archive", "partition"),
-        ("arn:minio:s3:eu-west-3::role/archive", "service"),
-        ("arn:minio:iam:eu-west-3:1234:role/archive", "account-id"),
-        ("arn:minio:iam:eu-west-3::role", "resource does not contain"),
-        ("arn:minio:iam:eu-west-3::policy/archive", "resource type"),
-        ("arn:minio:iam:eu-west-3::role/", "resource ID"),
+        ("arn:s3lite:s3:eu-west-3::role/archive", "service"),
+        ("arn:s3lite:iam:eu-west-3:1234:role/archive", "account-id"),
+        ("arn:s3lite:iam:eu-west-3::role", "resource does not contain"),
+        ("arn:s3lite:iam:eu-west-3::policy/archive", "resource type"),
+        ("arn:s3lite:iam:eu-west-3::role/", "resource ID"),
     ] {
         assert!(arn::parse_text(invalid).unwrap_err().to_string().contains(reason), "{invalid}");
     }

@@ -48,6 +48,9 @@ mod client;
 mod object;
 mod request;
 mod transport;
+mod vendor_names;
+#[cfg(test)]
+mod vendor_idents_tests;
 pub mod signer;
 pub mod xml;
 

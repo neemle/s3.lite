@@ -49,7 +49,7 @@ async fn a_run_for_a_target_a_bucket_or_a_configuration_that_is_not_there_ends_w
     let pool = pool_of(&replication).await;
     store(&replication, &["a"]).await;
     replication.server.make_bucket("plain").await;
-    for (bucket, arn) in [(SOURCE, "arn:minio:replication::unknown:dst"), ("plain", replication.arn.as_str()), ("no-such-bucket", replication.arn.as_str())] {
+    for (bucket, arn) in [(SOURCE, "arn:s3lite:replication::unknown:dst"), ("plain", replication.arn.as_str()), ("no-such-bucket", replication.arn.as_str())] {
         let run = options(bucket, arn, "missing");
         announce(&pool, &run, RESYNC_PENDING, "");
         pool.resyncer.resync_bucket(&ctx, objects.clone(), false, run).await;
@@ -121,7 +121,7 @@ async fn a_run_for_a_target_the_configuration_names_but_nobody_holds_ends_withou
     let (ctx, objects) = (Ctx::background(), replication.server.objects());
     let pool = pool_of(&replication).await;
     let metadata = replication.server.app.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system");
-    let unheld = "arn:minio:replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst";
+    let unheld = "arn:s3lite:replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst";
     replication.server.make_bucket("orphan").await;
     metadata.update(&ctx, "orphan", "replication.xml", rules_naming(unheld).into_bytes()).await.expect("stored as it is");
     for (bucket, arn) in [("orphan", unheld)] {

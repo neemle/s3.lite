@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/arn/arn.go (133 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
+use crate::domain::kernel::vendor::active;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 
@@ -16,7 +17,6 @@ use serde::{Deserialize, Serialize};
 // Reference: https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html
 
 pub(crate) const ARN_PREFIX_ARN: &str = "arn";
-pub(crate) const ARN_PARTITION_SRV: &str = "minio";
 pub(crate) const ARN_SERVICE_IAM: &str = "iam";
 pub(crate) const ARN_RESOURCE_TYPE_ROLE: &str = "role";
 
@@ -46,7 +46,7 @@ pub fn new_iam_role_arn(resource_id: &str, server_region: &str) -> Result<ARN> {
         return Err(anyhow!("invalid resource ID: {}", resource_id));
     }
     Ok(ARN {
-        partition: ARN_PARTITION_SRV.to_string(),
+        partition: active().name().to_string(),
         service: ARN_SERVICE_IAM.to_string(),
         region: server_region.to_string(),
         resource_type: ARN_RESOURCE_TYPE_ROLE.to_string(),
@@ -82,7 +82,7 @@ pub fn parse_text(arn_str: &str) -> Result<ARN> {
         return Err(anyhow!("invalid ARN string format"));
     }
 
-    if ps[1] != ARN_PARTITION_SRV {
+    if ps[1] != active().name() {
         return Err(anyhow!("invalid ARN - bad partition field"));
     }
 
@@ -110,7 +110,7 @@ pub fn parse_text(arn_str: &str) -> Result<ARN> {
     }
 
     Ok(ARN {
-        partition: ARN_PARTITION_SRV.to_string(),
+        partition: active().name().to_string(),
         service: ARN_SERVICE_IAM.to_string(),
         region: ps[3].to_string(),
         resource_type: ARN_RESOURCE_TYPE_ROLE.to_string(),

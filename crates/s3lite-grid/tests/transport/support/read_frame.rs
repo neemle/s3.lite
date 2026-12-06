@@ -39,7 +39,7 @@ pub fn options(local: &str, hosts: Vec<String>) -> ManagerOptions {
 // The HTTP upgrade request of a websocket client.
 pub fn upgrade_request(address: &str, key: &str) -> String {
     format!(
-        "GET /minio/grid/v1 HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-Minio-Time: 1\r\n\r\n"
+        "GET /minio/grid/v1 HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-S3lite-Time: 1\r\n\r\n"
     )
 }
 

@@ -52,7 +52,7 @@ async fn legacy_replication_counters_follow_the_role_from_persisted_bucket_metad
     let objects: Arc<dyn ObjectLayer> = store.clone();
     let ctx = Ctx::background();
     let mut metadata = new_bucket_metadata("records");
-    let role = "arn:minio:replication::west:records-archive";
+    let role = "arn:s3lite:replication::west:records-archive";
     metadata.replication_config_xml = format!(
         "<ReplicationConfiguration><Role>{role}</Role><Rule><ID>backup</ID><Status>Enabled</Status><Priority>1</Priority><Destination><Bucket>arn:aws:s3:::records-archive</Bucket></Destination></Rule></ReplicationConfiguration>"
     ).into_bytes();

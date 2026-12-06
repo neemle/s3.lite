@@ -72,9 +72,9 @@ async fn the_noncurrent_versions_a_rule_expires_are_queued_together_and_alerted_
     assert_eq!(bucket.size, (b"second".len() + b"third!!".len()) as u64, "the version that goes keeps no size");
     assert_eq!(bucket.versions_count, 2);
     let versions_alert = audit.iter().find(|entry| entry.event == "scanner:manyversions").expect("an alert of many versions");
-    assert_eq!(versions_alert.tags["x-minio-versions"], serde_json::json!("2"), "two versions are left to the object");
+    assert_eq!(versions_alert.tags["x-s3lite-versions"], serde_json::json!("2"), "two versions are left to the object");
     assert_eq!(versions_alert.api.bucket, BUCKET);
-    assert!(audit.iter().any(|entry| entry.event == "scanner:largeversions" && entry.tags["x-minio-versions-count"] == serde_json::json!("2")), "{audit:?}");
+    assert!(audit.iter().any(|entry| entry.event == "scanner:largeversions" && entry.tags["x-s3lite-versions-count"] == serde_json::json!("2")), "{audit:?}");
     assert!(second.version_id != first.version_id);
 }
 

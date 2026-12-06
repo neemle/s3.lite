@@ -315,7 +315,7 @@ async fn the_report_objects_of_the_veeam_sos_api_are_never_healed() {
 }
 
 /// The second remote of a bucket with two targets; it is never reachable in these tests.
-const OTHER: &str = "arn:minio:replication::east:replica-bucket";
+const OTHER: &str = "arn:s3lite:replication::east:replica-bucket";
 
 /// A version of `BUCKET` that is a delete marker.
 fn marker(status: &str, internal: &str) -> ObjectInfo {

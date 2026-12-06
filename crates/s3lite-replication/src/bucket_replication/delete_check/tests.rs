@@ -1,7 +1,7 @@
 use super::*;
 use crate::internal::bucket::replication;
 
-const ARN: &str = "arn:minio:replication::target:dst";
+const ARN: &str = "arn:s3lite:replication::target:dst";
 
 fn decision(version: &ObjectInfo, replicate: bool) -> Option<bool> {
     let (request, options) = (ObjectToDelete::default(), ObjectOptions::default());
@@ -66,7 +66,7 @@ async fn a_delete_is_replicated_to_a_known_target_only_if_the_rule_selects_it_an
     assert!(decision.replicate, "the rule selects the delete");
     assert!(decision.synchronous, "the target was registered as a synchronous one");
 
-    let unknown = check.live_decision(app, "arn:minio:replication::nowhere:dst", true);
+    let unknown = check.live_decision(app, "arn:s3lite:replication::nowhere:dst", true);
     assert!(!unknown.replicate && !unknown.synchronous, "a target this cluster has no client for is not replicated at all");
 
     let not_selected = check.live_decision(app, ARN, false);

@@ -1,4 +1,5 @@
 use super::*;
+use crate::auth::credentials::constants::{default_access_key, default_secret_key};
 use crate::auth::credentials::ExpAny;
 use std::io::{Cursor, Read};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -39,10 +40,18 @@ fn the_length_limits_of_access_and_secret_keys() {
 }
 
 #[test]
+fn the_default_credentials_follow_the_vendor_profile() {
+    let acme = s3lite_kernel::domain::kernel::vendor::Vendor::new("acme").unwrap();
+    let cred = default_credentials_of(&acme);
+    assert_eq!((cred.access_key.as_str(), cred.secret_key.as_str()), ("acmeadmin", "acmeadmin"));
+}
+
+#[test]
 fn the_default_credentials_are_the_well_known_pair() {
     let cred = default_credentials();
-    assert_eq!(cred.access_key, DEFAULT_ACCESS_KEY);
-    assert_eq!(cred.secret_key, DEFAULT_SECRET_KEY);
+    assert_eq!(cred.access_key, default_access_key());
+    assert_eq!(cred.secret_key, default_secret_key());
+    assert_eq!(cred.access_key, format!("{}admin", s3lite_kernel::domain::kernel::vendor::active().name()));
     assert_eq!(cred.status, "", "the built-in pair carries no account state of its own");
     assert_eq!(cred.expiration, zero_time(), "the built-in pair is not a session token and never expires");
 }

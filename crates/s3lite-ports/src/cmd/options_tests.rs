@@ -7,7 +7,7 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use std::sync::Arc;
 
 const VERSION: &str = "45b474bc-d27b-4877-bab6-cd03ab20318c";
-const TARGET: &str = "arn:minio:replication:region:8ebdd365-e318-45ff-bcf9-2ce2debf9ecc:copies";
+const TARGET: &str = "arn:s3lite:replication:region:8ebdd365-e318-45ff-bcf9-2ce2debf9ecc:copies";
 
 fn decision() -> ReplicateDecision {
     let mut decision = ReplicateDecision::default();

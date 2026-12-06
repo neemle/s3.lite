@@ -112,8 +112,8 @@ async fn validates_legacy_roles_and_rule_destinations_and_rejects_invalid_arns()
     for (arn, expected) in [
         ("", ERR_REMOTE_TARGET_NOT_FOUND_ERROR),
         ("malformed", ERR_BUCKET_REMOTE_ARN_INVALID),
-        ("arn:minio:other:us-east-1:remote-id:destination", ERR_BUCKET_REMOTE_ARN_TYPE_INVALID),
-        ("arn:minio:replication:us-east-1:missing-id:destination", ERR_REMOTE_TARGET_NOT_FOUND_ERROR),
+        ("arn:s3lite:other:us-east-1:remote-id:destination", ERR_BUCKET_REMOTE_ARN_TYPE_INVALID),
+        ("arn:s3lite:replication:us-east-1:missing-id:destination", ERR_REMOTE_TARGET_NOT_FOUND_ERROR),
     ] {
         let (same, error) = validator.validate_replication_destination(&ctx, SOURCE, &role(arn), None).await;
         assert!(!same);
@@ -130,7 +130,7 @@ async fn an_endpoint_on_the_local_server_port_is_reported_as_the_same_target() {
     let admin_types::BucketTargets { mut targets } = registry.list_bucket_targets(&ctx, SOURCE).unwrap();
     let remote = admin_types::BucketTarget {
         endpoint: "127.0.0.1:9002".into(),
-        arn: "arn:minio:replication:us-east-1:second-id:archive".into(),
+        arn: "arn:s3lite:replication:us-east-1:second-id:archive".into(),
         target_bucket: "archive".into(),
         ..targets[0].clone()
     };

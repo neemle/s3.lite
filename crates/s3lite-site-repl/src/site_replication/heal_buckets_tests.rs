@@ -180,7 +180,7 @@ async fn the_cors_configuration_of_the_latest_site_is_sent_to_the_peers_and_appl
     assert!(without_bucket.meta.writes().is_empty());
 }
 
-const TARGET_ARN: &str = "arn:minio:replication::west:photos";
+const TARGET_ARN: &str = "arn:s3lite:replication::west:photos";
 
 /// A bucket with a target at `endpoint` (ARN `TARGET_ARN`) and a rule that points to `rule_arn`.
 fn replicating_to_west(world: &World, rule_arn: &str, endpoint: &str) {
@@ -225,7 +225,7 @@ async fn the_replication_of_a_bucket_is_configured_again_when_it_is_missing_stal
 
     // a rule that is disabled leads nowhere, so it cannot be stale
     let (world, _peer) = world_with_peer().await;
-    replicating_to_west(&world, "arn:minio:replication::gone:photos", &host_of(&world));
+    replicating_to_west(&world, "arn:s3lite:replication::gone:photos", &host_of(&world));
     if let Some(ReplicationAnswer::Config(config)) = world.meta.replication.lock().unwrap().as_mut() {
         config.rules[0].status = crate::s3_client::pkg::replication::DISABLED.to_string().into();
     }
@@ -249,7 +249,7 @@ async fn the_replication_of_a_bucket_is_configured_again_when_it_is_missing_stal
 
     // a rule to an ARN this site has no target for
     let (world, _peer) = world_with_peer().await;
-    replicating_to_west(&world, "arn:minio:replication::gone:photos", &host_of(&world));
+    replicating_to_west(&world, "arn:s3lite:replication::gone:photos", &host_of(&world));
     assert!(mismatch(&world, &agreeing).await, "the stale rule is replaced");
 
     // a target at an endpoint that is no site's
@@ -262,7 +262,7 @@ async fn the_replication_of_a_bucket_is_configured_again_when_it_is_missing_stal
     // a destination that does not validate
     let (world, _peer) = world_with_peer().await;
     replicating_to_west(&world, arn, &host_of(&world));
-    *world.targets.validation.lock().unwrap() = Some((false, crate::APIError { code: "XMinioAdminRemoteTargetNotVersioned".into(), ..Default::default() }));
+    *world.targets.validation.lock().unwrap() = Some((false, crate::APIError { code: "XS3liteAdminRemoteTargetNotVersioned".into(), ..Default::default() }));
     assert!(mismatch(&world, &agreeing).await);
     heal_replication(&world, &agreeing).await.unwrap();
     assert!(world.meta.writes().is_empty(), "a configuration that does not validate is not stored");

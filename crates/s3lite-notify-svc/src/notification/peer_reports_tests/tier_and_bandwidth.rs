@@ -3,7 +3,7 @@ use crate::{DailyAllTierStats, LastDayTierStats, NotificationHandle, internal::b
 use s3lite_ilm::{IlmSlots, new_transition_state};
 use s3lite_time::Timestamp;
 
-const ARN: &str = "arn:minio:replication::archive:photos";
+const ARN: &str = "arn:s3lite:replication::archive:photos";
 
 #[tokio::test]
 async fn bandwidth_reports_keep_the_selected_buckets_local_limit() {

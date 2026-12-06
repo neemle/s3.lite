@@ -79,7 +79,7 @@ async fn configured_targets_receive_only_events_matching_the_bucket_filter() {
     assert_eq!(result.s3.bucket.name, "photos");
     assert_eq!(result.s3.object.key, "published%2Fa+b.jpg");
     assert_eq!(
-        result.response_elements["x-minio-origin-endpoint"],
+        result.response_elements["x-s3lite-origin-endpoint"],
         "http://node.example.invalid:9000"
     );
     assert!(matches!(received.try_recv(), Err(mpsc::error::TryRecvError::Empty)));

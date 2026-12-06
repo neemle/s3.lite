@@ -3,7 +3,7 @@ use crate::cmd::{ObjectLayer, ObjectOptions, ReplicateObjectInfo, ReplicationCon
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-const ARCHIVE: &str = "arn:minio:replication::11111111-1111-4111-8111-111111111111:archive";
+const ARCHIVE: &str = "arn:s3lite:replication::11111111-1111-4111-8111-111111111111:archive";
 
 #[derive(Default)]
 struct Scheduling(Mutex<Vec<String>>);

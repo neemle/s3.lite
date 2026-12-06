@@ -279,7 +279,7 @@ async fn incomplete_server_credentials_leave_the_configured_tier_unchanged() {
     let creds = admin::TierCreds { access_key: "replacement".to_owned(), ..Default::default() };
     let error = manager.edit(&Ctx::background(), "COLD", creds).await.unwrap_err();
     let error = s3lite_errkit::find::<_, s3lite_types::reloc::usage::AdminError>(&error).unwrap();
-    assert_eq!(error.code, "XMinioAdminTierMissingCredentials");
+    assert_eq!(error.code, "XS3liteAdminTierMissingCredentials");
     assert_eq!(error.status_code, 403);
     assert_eq!(error.message, "Specified remote credentials are empty");
     let tiers = manager.tiers.read();

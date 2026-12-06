@@ -5,6 +5,8 @@
 //! client document ("in") and the bytes Go's `xml.Marshal` writes after parsing it ("out"); for the S3 response types it
 //! holds the bytes of `encodeResponse` / `encodeResponseList` for a fixed value. Each test parses the same input (or builds the
 //! same value) with the Rust port, runs the same marshalling step the Rust handler runs and compares the bytes exactly.
+#[path = "vendor_fixture/mod.rs"]
+mod vendor_fixture;
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use s3lite_api::internal::bucket::{encryption, lifecycle, object::lock as objectlock, replication, versioning};
@@ -16,6 +18,7 @@ use std::collections::HashMap;
 const FIXTURE: &str = include_str!("fixtures/go_xml/go_xml.json");
 
 fn fixture() -> HashMap<String, (String, String)> {
+    vendor_fixture::install_compat();
     let value: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
     value.as_object()
         .unwrap()

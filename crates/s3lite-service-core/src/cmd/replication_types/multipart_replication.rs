@@ -109,7 +109,7 @@ impl<'a> MultipartReplication<'a> {
 
     async fn part_header(&self, ssec: bool, part: &ObjectPartInfo) -> s3c::Header {
         let mut header = s3c::Header::default();
-        header.add_entry(xhttp::SRV_SOURCE_REPLICATION_REQUEST, "true");
+        header.add_entry(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get(), "true");
         if !ssec {
             let (checksums, _) = get_crc_meta(self.target.config, self.source, part.number as i32, None).await;
             for (name, value) in &checksums {
@@ -142,10 +142,10 @@ impl<'a> MultipartReplication<'a> {
     async fn completion_metadata(&self) -> HashMap<String, String> {
         let user_defined = &self.source.user_defined;
         let actual_size = user_defined.get(&format!("{RESERVED_METADATA_PREFIX}actual-size")).cloned().unwrap_or_default();
-        let mut metadata = HashMap::from([(xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.to_string(), actual_size)]);
+        let mut metadata = HashMap::from([(xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.get().to_string(), actual_size)]);
         if crypto::SSEC.is_encrypted(user_defined)
-            && let Some(checksum) = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).filter(|checksum| !checksum.is_empty()) {
-                metadata.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), checksum.clone());
+            && let Some(checksum) = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER.get()).filter(|checksum| !checksum.is_empty()) {
+                metadata.insert(REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string(), checksum.clone());
             }
         if !self.source.checksum.is_empty() {
             let (checksums, _) = get_crc_meta(self.target.config, self.source, 0, None).await;

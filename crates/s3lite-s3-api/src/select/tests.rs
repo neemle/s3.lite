@@ -452,7 +452,7 @@ async fn select_refuses_a_compressed_object_without_its_original_size() {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     let body = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
     let text = String::from_utf8_lossy(&body);
-    assert!(text.contains("<Code>XMinioInvalidDecompressedSize</Code>"), "{text}");
+    assert!(text.contains("<Code>XS3liteInvalidDecompressedSize</Code>"), "{text}");
     assert_eq!(objects.asked(), ["new_object_ns_lock records archive.csv", "get_object_info records archive.csv"]);
     assert_eq!(*objects.locker.calls.lock(), ["get_r_lock", "r_unlock"]);
     assert!(notifier.calls.lock().is_empty());

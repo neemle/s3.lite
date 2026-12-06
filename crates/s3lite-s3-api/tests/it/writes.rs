@@ -83,10 +83,10 @@ fn a_replica_that_is_stored_already_is_not_written_again() {
         let replica = |when: &str| {
             Req::put(&target)
                 .query("versionId", version)
-                .header("X-Minio-Source-Replication-Request", "true")
+                .header("X-S3lite-Source-Replication-Request", "true")
                 .header("X-Amz-Bucket-Replication-Status", "REPLICA")
-                .header("X-Minio-Source-Mtime", when)
-                .header("X-Minio-Source-Etag", &md5)
+                .header("X-S3lite-Source-Mtime", when)
+                .header("X-S3lite-Source-Etag", &md5)
                 .body("replicated")
         };
         let first = replica("2020-01-02T03:04:05.000000006Z").send(gw).await;

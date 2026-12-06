@@ -1,3 +1,4 @@
+use crate::vendor_names;
 use s3lite_time::Timestamp;
 use crate::base::Result;
 use std::collections::HashMap;
@@ -84,7 +85,7 @@ fn header_error(bucket_name: &str, object_name: &str, headers: &reqwest::header:
 fn apply_metadata_headers(oi: &mut ObjectInfo, headers: &reqwest::header::HeaderMap) {
     let (metadata, user_metadata) = collect_metadata(headers);
     oi.replication_status = header_str(headers, "x-amz-replication-status");
-    oi.replication_ready = header_str(headers, "x-minio-replication-ready") == "true";
+    oi.replication_ready = header_str(headers, vendor_names::REPLICATION_READY.get()) == "true";
     oi.storage_class = header_str(headers, "x-amz-storage-class");
     oi.expiration = expiry_date_of(&header_str(headers, "x-amz-expiration"));
     oi.metadata = metadata;
@@ -124,7 +125,7 @@ fn collect_metadata(headers: &reqwest::header::HeaderMap) -> (HashMap<String, Ve
 
 fn is_kept_header(lk: &str) -> bool {
     lk.starts_with("x-amz-")
-        || lk.starts_with("x-minio-")
+        || vendor_names::is_vendor_header(lk)
         || matches!(lk, "content-type" | "cache-control" | "content-encoding" | "content-disposition" | "content-language" | "expires" | "etag" | "last-modified" | "content-length" | "accept-ranges" | "content-range")
 }
 

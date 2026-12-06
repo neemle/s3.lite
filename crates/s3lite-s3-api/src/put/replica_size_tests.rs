@@ -62,10 +62,10 @@ async fn a_raw_customer_encrypted_replica_counts_the_original_bytes() {
         .filter_map(|(key, header)| seal.get(key).map(|value| (header.clone(), value.clone())))
         .collect();
     replica_headers.extend([
-        (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+        (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
         (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
-        (xhttp::SRV_SOURCE_E_TAG.into(), etag),
-        (xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.into(), payload.len().to_string()),
+        (xhttp::SRV_SOURCE_E_TAG.get().into(), etag),
+        (xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.get().into(), payload.len().to_string()),
     ]);
     let request = signed_peer_request(state, SignRequest {
         method: "PUT".into(), host: "s3.example".into(), path: "/records/archive".into(),

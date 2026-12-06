@@ -140,13 +140,13 @@ fn a_peer_that_may_replicate_reads_with_the_trust_of_a_replica() {
         let target = format!("{name}/obj");
         assert_eq!(Req::put(&target).body("replicated").send(gw).await.status, StatusCode::OK);
         for request in [Req::get(&target), Req::head(&target)] {
-            let read = request.header("X-Minio-Source-Replication-Request", "true").send(gw).await;
+            let read = request.header("X-S3lite-Source-Replication-Request", "true").send(gw).await;
             assert_eq!(read.status, StatusCode::OK, "{}", read.shown());
         }
         // a marker that is not exactly "true" and a caller that may not replicate are plain reads
-        let untrusted = Req::get(&target).header("X-Minio-Source-Replication-Request", "false").send(gw).await;
+        let untrusted = Req::get(&target).header("X-S3lite-Source-Replication-Request", "false").send(gw).await;
         assert_eq!(untrusted.status, StatusCode::OK, "{}", untrusted.shown());
-        let anonymous = Req::get(&target).anonymous().header("X-Minio-Source-Replication-Request", "true").send(gw).await;
+        let anonymous = Req::get(&target).anonymous().header("X-S3lite-Source-Replication-Request", "true").send(gw).await;
         assert_eq!(anonymous.status, StatusCode::FORBIDDEN, "{}", anonymous.shown());
         // the replication status of a delete marker is shown by the read that finds it
         let versioned = bucket(gw, "marker-read").await;

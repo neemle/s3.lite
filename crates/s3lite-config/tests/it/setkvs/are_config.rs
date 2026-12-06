@@ -18,9 +18,9 @@ fn available_targets_merge_store_and_env() {
 #[test]
 fn targets_named_in_either_spelling_are_found_once() {
     let _e = env_with(&[
-        ("MINIO_NOTIFY_WEBHOOK_ENDPOINT_legacy", "http://l"),
+        ("SILO_NOTIFY_WEBHOOK_ENDPOINT_legacy", "http://l"),
         ("S3LITE_NOTIFY_WEBHOOK_ENDPOINT_both", "http://p"),
-        ("MINIO_NOTIFY_WEBHOOK_ENDPOINT_both", "http://l"),
+        ("SILO_NOTIFY_WEBHOOK_ENDPOINT_both", "http://l"),
     ]);
     let targets = config::new().get_available_targets(MULTI).unwrap();
     assert_eq!(targets, vec!["_", "both", "legacy"], "dynamic target names work with both prefixes, once each");

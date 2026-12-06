@@ -18,7 +18,7 @@ const ROUTES: &[(&str, &str)] = &[
     ("GET", "/buckets/photos/replication-targets?type=replication"),
     ("PUT", "/buckets/photos/replication-targets"),
     ("PUT", "/buckets/photos/replication-targets?update=true&creds=true"),
-    ("DELETE", "/buckets/photos/replication-targets?arn=arn:minio:replication::id:photos"),
+    ("DELETE", "/buckets/photos/replication-targets?arn=arn:s3lite:replication::id:photos"),
     ("POST", "/buckets/photos/replication/diff"),
     ("POST", "/buckets/photos/replication/diff?arn=a&prefix=p&verbose=true"),
     ("GET", "/buckets/photos/replication/mrf"),

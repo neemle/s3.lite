@@ -18,10 +18,10 @@ fn a_trusted_peer_writes_a_replica_with_the_source_times_and_status() {
         let name = versioned(gw, "replica").await;
         let target = format!("{name}/obj");
         let put = Req::put(&target)
-            .header("X-Minio-Source-Replication-Request", "true")
+            .header("X-S3lite-Source-Replication-Request", "true")
             .header("X-Amz-Bucket-Replication-Status", "REPLICA")
-            .header("X-Minio-Source-Mtime", "2020-01-02T03:04:05.000000006Z")
-            .header("X-Minio-Source-Etag", "5eb63bbbe01eeed093cb22bb8f5acdc3")
+            .header("X-S3lite-Source-Mtime", "2020-01-02T03:04:05.000000006Z")
+            .header("X-S3lite-Source-Etag", "5eb63bbbe01eeed093cb22bb8f5acdc3")
             .body("hello world")
             .send(gw)
             .await;
@@ -30,8 +30,8 @@ fn a_trusted_peer_writes_a_replica_with_the_source_times_and_status() {
         assert!(head.header("last-modified").contains("2020"), "the replica keeps the source time: {}", head.header("last-modified"));
         let tagged = Req::put(&target)
             .query("tagging", "")
-            .header("X-Minio-Source-Replication-Request", "true")
-            .header("X-Minio-Source-Replication-Tagging-Timestamp", "2021-01-02T03:04:05.000000006Z")
+            .header("X-S3lite-Source-Replication-Request", "true")
+            .header("X-S3lite-Source-Replication-Tagging-Timestamp", "2021-01-02T03:04:05.000000006Z")
             .body("<Tagging><TagSet><Tag><Key>a</Key><Value>1</Value></Tag></TagSet></Tagging>")
             .send(gw)
             .await;
@@ -52,9 +52,9 @@ fn a_client_without_the_replication_permission_cannot_claim_a_replica() {
         assert_eq!(Req::put(&name).query("policy", "").body(policy).send(gw).await.status, StatusCode::NO_CONTENT);
         let anonymous = Req::put(&target)
             .anonymous()
-            .header("X-Minio-Source-Replication-Request", "true")
+            .header("X-S3lite-Source-Replication-Request", "true")
             .header("X-Amz-Bucket-Replication-Status", "REPLICA")
-            .header("X-Minio-Source-Mtime", "2020-01-02T03:04:05.000000006Z")
+            .header("X-S3lite-Source-Mtime", "2020-01-02T03:04:05.000000006Z")
             .body("claim")
             .send(gw)
             .await;
@@ -64,9 +64,9 @@ fn a_client_without_the_replication_permission_cannot_claim_a_replica() {
             assert!(!stored.header("last-modified").contains("2020"), "the claim of a replica was dropped: {:?}", stored.headers);
         }
         // a marker that is not exactly "true" is no marker
-        let marker = Req::put(&format!("{name}/other")).header("X-Minio-Source-Replication-Request", "yes").body("x").send(gw).await;
+        let marker = Req::put(&format!("{name}/other")).header("X-S3lite-Source-Replication-Request", "yes").body("x").send(gw).await;
         assert_eq!(marker.status, StatusCode::OK, "{}", marker.shown());
-        let probe = Req::put(&format!("{name}/probe")).header("X-Minio-Source-Replication-Check", "true").body("x").send(gw).await;
+        let probe = Req::put(&format!("{name}/probe")).header("X-S3lite-Source-Replication-Check", "true").body("x").send(gw).await;
         assert!(probe.status.is_client_error(), "a replication check writes nothing: {}", probe.shown());
     });
 }
@@ -79,13 +79,13 @@ fn a_trusted_peer_deletes_with_a_replicated_delete_marker() {
         let target = format!("{name}/obj");
         assert_eq!(Req::put(&target).body("data").send(gw).await.status, StatusCode::OK);
         let marker = Req::delete(&target)
-            .header("X-Minio-Source-Replication-Request", "true")
-            .header("X-Minio-Source-DeleteMarker", "true")
-            .header("X-Minio-Source-Mtime", "2022-01-02T03:04:05.000000006Z")
+            .header("X-S3lite-Source-Replication-Request", "true")
+            .header("X-S3lite-Source-DeleteMarker", "true")
+            .header("X-S3lite-Source-Mtime", "2022-01-02T03:04:05.000000006Z")
             .send(gw)
             .await;
         assert!(marker.status.is_success(), "{}", marker.shown());
-        let check = Req::delete(&target).header("X-Minio-Source-Replication-Check", "true").send(gw).await;
+        let check = Req::delete(&target).header("X-S3lite-Source-Replication-Check", "true").send(gw).await;
         assert!(check.status.is_client_error(), "a replication check deletes nothing: {}", check.shown());
     });
 }

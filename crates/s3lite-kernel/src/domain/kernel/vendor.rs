@@ -14,10 +14,10 @@
 //! * pure code takes a `&Vendor` (or a value derived from it, like [`super::sysdirs::SysDirs`]) as an explicit argument, so
 //!   one test can run the same code under two profiles without any process-global state;
 //! * code that cannot carry a value reads the process-global profile with [`active`], which [`install`] sets once at boot
-//!   (and which is the default profile until then).
+//!   (and which is the default profile until then). A name that is fixed per source line (a header, an error code) is an
+//!   [`super::vendor_ident::Ident`], which resolves against the global profile on first use and keeps the result.
 #![warn(unused_must_use)]
-use std::borrow::Cow;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 
 /// Environment variable that selects the vendor name.
 pub const ENV_VENDOR_COMPAT: &str = "VENDOR_COMPAT";
@@ -40,15 +40,22 @@ pub enum VendorError {
     AlreadyInstalled { active: String, requested: String },
 }
 
-/// A validated vendor name with the identifiers derived from it.
+/// A validated vendor name with the identifiers derived from it. The derived prefixes are built once with the value, so the
+/// accessors hand out borrows (`&'static str` when the value is the process-global profile) and never format on a hot path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Vendor {
-    name: Cow<'static, str>,
+    name: String,
+    header_prefix: String,
+    header_prefix_canonical: String,
+    error_prefix: String,
+    arn_prefix: String,
+    env_prefix: String,
+    default_credential: String,
 }
 
 impl Default for Vendor {
     fn default() -> Self {
-        Self { name: Cow::Borrowed(DEFAULT_VENDOR) }
+        Self::build(DEFAULT_VENDOR)
     }
 }
 
@@ -64,7 +71,22 @@ impl Vendor {
         if !name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit()) {
             return Err(VendorError::BadCharacters(name.to_string()));
         }
-        Ok(Self { name: Cow::Owned(name.to_string()) })
+        Ok(Self::build(name))
+    }
+
+    /// The value for a name that is already validated.
+    fn build(name: &str) -> Self {
+        let (first, rest) = name.split_at(1);
+        let title = format!("{}{rest}", first.to_ascii_uppercase());
+        Self {
+            name: name.to_string(),
+            header_prefix: format!("x-{name}-"),
+            header_prefix_canonical: format!("X-{title}-"),
+            error_prefix: format!("X{title}"),
+            arn_prefix: format!("arn:{name}:"),
+            env_prefix: format!("{}_", name.to_ascii_uppercase()),
+            default_credential: format!("{name}admin"),
+        }
     }
 
     /// Reads [`ENV_VENDOR_COMPAT`] from `lookup` (the process environment at boot; a blank or missing value means the
@@ -76,7 +98,7 @@ impl Vendor {
             .map_or_else(|| Ok(Self::default()), |value| Self::new(&value))
     }
 
-    /// The name itself, e.g. `s3lite`: the root of the reserved API paths.
+    /// The name itself, e.g. `s3lite`: the root of the reserved API paths and the ARN partition.
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -97,6 +119,36 @@ impl Vendor {
         format!(".{}.sys", self.name)
     }
 
+    /// The prefix of the vendor's own HTTP headers and metadata keys in lower case, e.g. `x-s3lite-`.
+    pub fn header_prefix(&self) -> &str {
+        &self.header_prefix
+    }
+
+    /// The same prefix in header-canonical spelling, e.g. `X-S3lite-`.
+    pub fn header_prefix_canonical(&self) -> &str {
+        &self.header_prefix_canonical
+    }
+
+    /// The prefix of the vendor's own error codes, e.g. `XS3lite` (a code is this prefix and a name: `XS3liteBackendDown`).
+    pub fn error_prefix(&self) -> &str {
+        &self.error_prefix
+    }
+
+    /// The prefix of the vendor's own ARNs, e.g. `arn:s3lite:` (the partition field is [`Self::name`]).
+    pub fn arn_prefix(&self) -> &str {
+        &self.arn_prefix
+    }
+
+    /// The prefix of the vendor's environment variables, e.g. `S3LITE_`.
+    pub fn env_prefix(&self) -> &str {
+        &self.env_prefix
+    }
+
+    /// The default root credential (the access key and the secret key are the same word), e.g. `s3liteadmin`.
+    pub fn default_credential(&self) -> &str {
+        &self.default_credential
+    }
+
     /// The root bucket name that is reserved for the server's own paths, e.g. `s3lite` (no user bucket may take it).
     pub fn reserved_root(&self) -> &str {
         &self.name
@@ -104,11 +156,11 @@ impl Vendor {
 
     /// Whether this is the default s3.lite profile.
     pub fn is_default(&self) -> bool {
-        *self == Self::default()
+        self.name == DEFAULT_VENDOR
     }
 }
 
-static DEFAULT_PROFILE: Vendor = Vendor { name: Cow::Borrowed(DEFAULT_VENDOR) };
+static DEFAULT_PROFILE: LazyLock<Vendor> = LazyLock::new(Vendor::default);
 static INSTALLED: OnceLock<Vendor> = OnceLock::new();
 
 /// The process-global profile: the one [`install`] set, else the default profile.

@@ -11,7 +11,7 @@ struct HealthProbes(parking_lot::Mutex<Vec<String>>);
 impl RoundTripper for HealthProbes {
     async fn round_trip_streaming(&self, request: Request<ReqBody>) -> Result<Response<ReqBody>> {
         assert_eq!(request.method(), ::http::Method::GET);
-        assert_eq!(request.headers()[crate::internal::http::SRV_PEER_CALL], "true");
+        assert_eq!(request.headers()[crate::internal::http::SRV_PEER_CALL.get()], "true");
         let host = request.uri().host().unwrap();
         self.0.lock().push(host.to_string());
         match host {

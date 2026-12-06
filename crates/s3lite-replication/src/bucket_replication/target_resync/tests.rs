@@ -1,7 +1,7 @@
 use super::*;
 use s3lite_types::reloc::replication::target_reset_header;
 
-const ARN: &str = "arn:minio:replication::id:dst";
+const ARN: &str = "arn:s3lite:replication::id:dst";
 const RESET_CUTOFF_SECONDS: i64 = 1_700_000_000;
 
 fn object_with(reset: Option<&str>, age_secs: i64) -> ObjectInfo {
@@ -32,7 +32,7 @@ fn an_object_is_resynced_when_it_was_never_replicated_or_a_newer_reset_asks_for_
     assert!(resync_target(&object_with(Some("2024;reset-0"), 10), ARN, "reset-1", next_day_cutoff(), &replication::COMPLETED).replicate);
     // the mark of the older servers is read too
     let mut old = object_with(None, 10);
-    old.user_defined.insert(xhttp::SRV_REPLICATION_RESET_STATUS.to_string(), "2024;reset-0".to_string());
+    old.user_defined.insert(xhttp::SRV_REPLICATION_RESET_STATUS.get().to_string(), "2024;reset-0".to_string());
     assert!(resync_target(&old, ARN, "reset-1", next_day_cutoff(), &replication::COMPLETED).replicate);
 }
 
@@ -87,7 +87,7 @@ fn a_reset_is_exclusive_at_its_cutoff_and_prefers_the_named_targets_marker() {
     }
 
     let mut object = object_with(Some("2024;new-reset"), 1);
-    object.user_defined.insert(xhttp::SRV_REPLICATION_RESET_STATUS.to_string(), "2024;old-reset".to_string());
+    object.user_defined.insert(xhttp::SRV_REPLICATION_RESET_STATUS.get().to_string(), "2024;old-reset".to_string());
     assert!(!resync_target(&object, ARN, "new-reset", cutoff, &replication::COMPLETED).replicate);
     object.user_defined.remove(&target_reset_header(ARN));
     assert!(resync_target(&object, ARN, "new-reset", cutoff, &replication::COMPLETED).replicate);

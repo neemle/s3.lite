@@ -99,7 +99,7 @@ async fn a_token_of_the_role_provider_logs_in_with_the_role_arn() {
     let token = idp.token(claims(&idp, ROLE_CLIENT_ID, json!({})));
     let reply = web_identity(&server, &token, &format!("&RoleArn={arn}")).await;
     assert_eq!(reply.status, 200, "{}", reply.text());
-    let unknown_arn = web_identity(&server, &token, "&RoleArn=arn:minio:iam:::role/nobody").await;
+    let unknown_arn = web_identity(&server, &token, "&RoleArn=arn:s3lite:iam:::role/nobody").await;
     assert_eq!(unknown_arn.status, 400, "a claim provider is configured too: the ARN is ignored and the token's client is not its own: {}", unknown_arn.text());
 }
 

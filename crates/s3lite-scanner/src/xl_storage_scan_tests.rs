@@ -11,7 +11,7 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-const TARGET: &str = "arn:minio:replication::11111111-1111-4111-8111-111111111111:archive";
+const TARGET: &str = "arn:s3lite:replication::11111111-1111-4111-8111-111111111111:archive";
 
 fn app() -> &'static AppState {
     let app = Box::leak(Box::new(AppState::new()));

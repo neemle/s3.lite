@@ -54,7 +54,7 @@ fn the_replication_header_tables_agree_with_each_other() {
         assert!(SUPPORTED_HEADERS.contains(header), "{header} is a supported header");
     }
     // The checksum header of an SSE-C replica is kept under its own name.
-    assert_eq!(REPLICATION_TO_INTERNAL_HEADERS[REPLICATION_SSEC_CHECKSUM_HEADER], REPLICATION_SSEC_CHECKSUM_HEADER);
+    assert_eq!(REPLICATION_TO_INTERNAL_HEADERS[REPLICATION_SSEC_CHECKSUM_HEADER.get()], REPLICATION_SSEC_CHECKSUM_HEADER.get());
     assert_eq!(REPLICATION_TO_INTERNAL_HEADERS.len(), VALID_SSE_REPLICATION_HEADERS.len() + 1);
 }
 
@@ -128,7 +128,7 @@ fn the_user_metadata_and_the_supported_headers_of_a_request_become_its_metadata(
             ("X-Amz-Meta-Colour", "red"),
             ("x-amz-meta-multi", "one"),
             ("x-amz-meta-multi", "two"),
-            ("X-Minio-Meta-Shape", "round"),
+            ("X-S3lite-Meta-Shape", "round"),
             ("X-Amz-Metadata", "not user metadata"),
             ("X-Custom", "ignored"),
         ],
@@ -147,7 +147,7 @@ fn expected_metadata() -> HashMap<String, String> {
         ("expires", "never"),
         ("X-Amz-Meta-Colour", "red"),
         ("X-Amz-Meta-Multi", "one,two"),
-        ("X-Minio-Meta-Shape", "round"),
+        ("X-S3lite-Meta-Shape", "round"),
     ]
     .iter()
     .map(|(key, value)| (key.to_string(), value.to_string()))

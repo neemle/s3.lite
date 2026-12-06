@@ -145,7 +145,7 @@ async fn a_trusted_replica_accepts_retention_removal_and_rejects_an_unknown_mode
     apply_lock(&app, Some(objectlock::Retention { lock_enabled: true, ..Default::default() }));
     let ctx = Ctx::background();
     let lookup = unused_lookup();
-    let remove = request("", &[(xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, "2026-11-30T10:04:00Z")]);
+    let remove = request("", &[(xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get(), "2026-11-30T10:04:00Z")]);
     let malformed = request("", &[
         (objectlock::AMZ_OBJECT_LOCK_MODE, "unknown"),
         (objectlock::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "2026-11-30T10:04:00Z"),
@@ -327,7 +327,7 @@ async fn a_trusted_replica_can_relay_an_ordered_retention_removal() {
         validity: chrono::Duration::days(7),
     }));
     let head = request("?versionId=a9d640a2-c379-470d-acec-6c3560c1c51d", &[
-        (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, "2024-01-02T03:04:05Z"),
+        (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get(), "2024-01-02T03:04:05Z"),
         (xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD, "ON"),
     ]);
     let mut check = check(&app, &ctx, &head, &lookup);

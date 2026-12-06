@@ -1,7 +1,7 @@
 //! /minio/health/* before the object layer exists (DOS-83): Go (cmd/healthcheck-handler.go, observed on the Go binary
 //! with a start that waits for a missing peer) answers
-//!   ready, live          200 with `x-minio-server-status: offline` (they only flag it, they do not fail),
-//!   cluster, cluster/read 503 with `x-minio-server-status: offline`.
+//!   ready, live          200 with `x-s3lite-server-status: offline` (they only flag it, they do not fail),
+//!   cluster, cluster/read 503 with `x-s3lite-server-status: offline`.
 //! The S3 API answers 503 until the object layer is installed; the two cluster probes are the readiness signal that fails.
 use axum::body::Body;
 use s3lite_api::cmd::*;
@@ -11,14 +11,14 @@ fn fresh() -> &'static AppState {
     Box::leak(Box::new(AppState::new()))
 }
 
-/// Status and `x-minio-server-status` of the answer of the health router to a request.
+/// Status and `x-s3lite-server-status` of the answer of the health router to a request.
 fn probe(method: &str, path: &str, peer: bool) -> (u16, String) {
     let mut req = http::Request::builder().method(method).uri(path);
     if peer {
-        req = req.header("x-minio-from-peer", "1");
+        req = req.header("x-s3lite-from-peer", "1");
     }
     let response = s3lite_rt::block_on(health_check_router(fresh()).oneshot(req.body(Body::empty()).unwrap())).unwrap();
-    let status = response.headers().get("x-minio-server-status").and_then(|headers| headers.to_str().ok()).unwrap_or_default().to_string();
+    let status = response.headers().get("x-s3lite-server-status").and_then(|headers| headers.to_str().ok()).unwrap_or_default().to_string();
     (response.status().as_u16(), status)
 }
 

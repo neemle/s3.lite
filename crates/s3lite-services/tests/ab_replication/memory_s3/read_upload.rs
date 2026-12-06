@@ -220,7 +220,7 @@ fn put_object(state: &mut State, request: &Request, bucket: &str, key: &str) -> 
         tags: request.header("x-amz-tagging").unwrap_or_default().to_string(),
         modified_unix: 1_700_000_000,
         // a replication request keeps the ETag of its source, as the servers do
-        etag_override: request.header("x-minio-source-etag").map(str::to_string),
+        etag_override: request.header("x-s3lite-source-etag").map(str::to_string),
         ..Default::default()
     };
     let etag = version.etag();

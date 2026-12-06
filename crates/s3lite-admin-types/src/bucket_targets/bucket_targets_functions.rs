@@ -9,7 +9,7 @@ use crate::bucket_targets::TargetUpdateType;
 /// ParseARN return ARN struct from string in arn format.
 pub fn parse_arn(text: &str) -> Result<ARN> {
     // ARN must be in the format of arn:minio:<Type>:<REGION>:<ID>:<remote-bucket>
-    if !text.starts_with("arn:minio:") {
+    if !text.starts_with(s3lite_kernel::domain::kernel::vendor::active().arn_prefix()) {
         return Err(anyhow!("Invalid ARN {text}"));
     }
 

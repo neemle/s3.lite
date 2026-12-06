@@ -16,7 +16,7 @@ async fn a_target_is_updated_in_place_and_a_second_one_for_the_same_endpoint_is_
     let (sys, ctx) = (system(&replication), Ctx::background());
     let existing = sys.get_remote_bucket_target_by_arn(&ctx, SOURCE, &replication.arn);
     assert_eq!(existing.target_bucket, "dst");
-    assert!(sys.get_remote_bucket_target_by_arn(&ctx, SOURCE, "arn:minio:replication::none:dst").arn.is_empty(), "an ARN nobody knows");
+    assert!(sys.get_remote_bucket_target_by_arn(&ctx, SOURCE, "arn:s3lite:replication::none:dst").arn.is_empty(), "an ARN nobody knows");
 
     // the ARN of a remote that is registered is found again; another bucket of it, or an invalid type, has none
     let (arn, known) = sys.get_remote_arn(SOURCE, Some(&existing), "deployment");
@@ -78,7 +78,7 @@ async fn a_target_is_removed_unless_the_replication_configuration_still_uses_it(
     let (sys, ctx) = (system(&replication), Ctx::background());
     assert!(sys.remove_target(&ctx, SOURCE, "").await.is_err(), "no ARN");
     assert!(sys.remove_target(&ctx, SOURCE, "garbage").await.is_err(), "an ARN that is none");
-    assert!(sys.remove_target(&ctx, SOURCE, "arn:minio:replication::unknown:dst").await.is_err(), "a target nobody has");
+    assert!(sys.remove_target(&ctx, SOURCE, "arn:s3lite:replication::unknown:dst").await.is_err(), "a target nobody has");
     assert!(sys.remove_target(&ctx, SOURCE, &replication.arn).await.is_err(), "the rule of the replication configuration names it");
     assert_eq!(sys.list_targets(&ctx, SOURCE, "").len(), 1);
 

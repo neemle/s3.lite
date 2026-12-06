@@ -1,3 +1,4 @@
+use crate::vendor_names;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
@@ -70,7 +71,7 @@ pub(super) async fn partial_stat(dest: ObjectRef<'_>, version_id: &str, resp: re
         };
     }
     let delete_marker = header_str(&headers, "x-amz-delete-marker") == "true";
-    let partial = ObjectInfo { version_id: header_str(&headers, "x-amz-version-id"), is_delete_marker: delete_marker, replication_ready: header_str(&headers, "x-minio-replication-ready") == "true", ..Default::default() };
+    let partial = ObjectInfo { version_id: header_str(&headers, "x-amz-version-id"), is_delete_marker: delete_marker, replication_ready: header_str(&headers, vendor_names::REPLICATION_READY.get()) == "true", ..Default::default() };
     let body = resp.bytes().await.unwrap_or_default();
     if status == 405 && version_id != "" && delete_marker {
         let er = ErrorResponse { status_code: 405, code: "MethodNotAllowed".into(), message: "The specified method is not allowed against this resource.".into(), bucket_name: dest.bucket_name.to_string(), key: dest.object_name.to_string(), ..Default::default() };
@@ -84,12 +85,12 @@ pub(super) fn remove_meta(bucket_name: &str, object_name: &str, options: &Remove
     let i = &options.internal;
     ReqMeta::new(bucket_name, object_name)
         .query_if(options.version_id != "", "versionId", &options.version_id)
-        .header_if(options.force_delete, "X-Minio-Force-Delete", "true")
-        .header_if(i.replication_delete_marker, "X-Minio-Source-DeleteMarker", "true")
-        .header_if(!i.replication_m_time.is_zero(), "X-Minio-Source-Mtime", &format_rfc3339_nano(&i.replication_m_time))
+        .header_if(options.force_delete, vendor_names::FORCE_DELETE.get(), "true")
+        .header_if(i.replication_delete_marker, vendor_names::SOURCE_DELETE_MARKER.get(), "true")
+        .header_if(!i.replication_m_time.is_zero(), vendor_names::SOURCE_MTIME.get(), &format_rfc3339_nano(&i.replication_m_time))
         .header_if(i.replication_status.0 != "", "X-Amz-Replication-Status", &i.replication_status.0)
-        .header_if(i.replication_request, "X-Minio-Source-Replication-Request", "true")
-        .header_if(i.replication_validity_check, "X-Minio-Source-Replication-Check", "true")
+        .header_if(i.replication_request, vendor_names::SOURCE_REPLICATION_REQUEST.get(), "true")
+        .header_if(i.replication_validity_check, vendor_names::SOURCE_REPLICATION_CHECK.get(), "true")
 }
 
 /// The `?tagging` request of an object (version); `proxyRequest` marks a replication proxy request.
@@ -97,7 +98,7 @@ pub(super) fn tagging_meta(bucket_name: &str, object_name: &str, version_id: &st
     ReqMeta::new(bucket_name, object_name)
         .query("tagging", "")
         .query_if(version_id != "", "versionId", version_id)
-        .header_if(proxy_request != "", "X-Minio-Source-Proxy-Request", proxy_request)
+        .header_if(proxy_request != "", vendor_names::SOURCE_PROXY_REQUEST.get(), proxy_request)
 }
 
 /// NewCore - Returns new initialized a Core client, this CoreClient should be
@@ -153,13 +154,13 @@ pub(super) fn copy_object_meta(dest: ObjectRef<'_>, metadata: &HashMap<String, S
     let i = &dst_opts.internal;
     let meta = sorted_headers(ReqMeta::new(dest.bucket_name, dest.object_name), metadata)
         .header_if(i.replication_status.0 != "", "X-Amz-Replication-Status", &i.replication_status.0)
-        .header_time("X-Minio-Source-Mtime", &i.source_m_time)
-        .header_if(i.source_e_tag != "", "X-Minio-Source-Etag", &i.source_e_tag)
-        .header_if(i.replication_request, "X-Minio-Source-Replication-Request", "true")
-        .header_if(i.replication_validity_check, "X-Minio-Source-Replication-Check", "true")
-        .header_time("X-Minio-Source-Replication-LegalHold-Timestamp", &i.legalhold_timestamp)
-        .header_time("X-Minio-Source-Replication-Retention-Timestamp", &i.retention_timestamp)
-        .header_time("X-Minio-Source-Replication-Tagging-Timestamp", &i.tagging_timestamp)
+        .header_time(vendor_names::SOURCE_MTIME.get(), &i.source_m_time)
+        .header_if(i.source_e_tag != "", vendor_names::SOURCE_ETAG.get(), &i.source_e_tag)
+        .header_if(i.replication_request, vendor_names::SOURCE_REPLICATION_REQUEST.get(), "true")
+        .header_if(i.replication_validity_check, vendor_names::SOURCE_REPLICATION_CHECK.get(), "true")
+        .header_time(vendor_names::SOURCE_LEGAL_HOLD_TIMESTAMP.get(), &i.legalhold_timestamp)
+        .header_time(vendor_names::SOURCE_RETENTION_TIMESTAMP.get(), &i.retention_timestamp)
+        .header_time(vendor_names::SOURCE_TAGGING_TIMESTAMP.get(), &i.tagging_timestamp)
         .header_if(!dst_opts.user_tags.is_empty(), "X-Amz-Tagging", &encode_user_tags(&dst_opts.user_tags))
         .with_sse(&dst_opts.server_side_encryption);
     meta.query_if(i.source_version_id != "", "versionId", &i.source_version_id)

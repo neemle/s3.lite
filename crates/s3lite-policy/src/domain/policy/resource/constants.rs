@@ -1,3 +1,5 @@
+use s3lite_kernel::domain::kernel::vendor::active;
+use std::sync::LazyLock;
 use crate::domain::policy::resource::ResourceARNType;
 
 /// ResourceARNPrefix - resource S3 ARN prefix as per S3 specification.
@@ -7,7 +9,7 @@ pub const RESOURCE_ARN_PREFIX: &str = "arn:aws:s3:::";
 pub const RESOURCE_ARNS3_TABLES_PREFIX: &str = "arn:aws:s3tables:::";
 
 /// ResourceARNKMSPrefix is for KMS key resources. s3.lite specific API.
-pub const RESOURCE_ARNKMS_PREFIX: &str = "arn:minio:kms:::";
+pub static RESOURCE_ARNKMS_PREFIX: LazyLock<String> = LazyLock::new(|| format!("{}kms:::", active().arn_prefix()));
 
 /// unknownARN - zero value for detecting errors.
 pub(crate) const UNKNOWN_ARN: ResourceARNType = ResourceARNType(0);
@@ -25,9 +27,9 @@ pub const RESOURCE_ARNKMS: ResourceARNType = ResourceARNType(3);
 pub const RESOURCE_ARN_ALL: ResourceARNType = ResourceARNType(4);
 
 /// ARNPrefixToType - maps prefix to types (the map's content, in the order Go's init builds it).
-pub(crate) static ARN_PREFIX_TO_TYPE: [(&str, ResourceARNType); 4] = [
+pub(crate) static ARN_PREFIX_TO_TYPE: LazyLock<[(&'static str, ResourceARNType); 4]> = LazyLock::new(|| [
     (RESOURCE_ARN_PREFIX, RESOURCE_ARNS3),
     (RESOURCE_ARNS3_TABLES_PREFIX, RESOURCE_ARNS3_TABLES),
-    (RESOURCE_ARNKMS_PREFIX, RESOURCE_ARNKMS),
+    (RESOURCE_ARNKMS_PREFIX.as_str(), RESOURCE_ARNKMS),
     ("*", RESOURCE_ARN_ALL),
-];
+]);

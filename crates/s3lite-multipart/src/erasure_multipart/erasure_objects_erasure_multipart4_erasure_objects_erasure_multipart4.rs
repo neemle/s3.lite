@@ -154,8 +154,8 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
 
         Ok(NewMultipartUploadResult {
             upload_id,
-            checksum_algo: user_defined.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default(),
-            checksum_type: user_defined.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default(),
+            checksum_algo: user_defined.get(hash::SRV_MULTIPART_CHECKSUM.get()).cloned().unwrap_or_default(),
+            checksum_type: user_defined.get(hash::SRV_MULTIPART_CHECKSUM_TYPE.get()).cloned().unwrap_or_default(),
             ..Default::default()
         })
     }

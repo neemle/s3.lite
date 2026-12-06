@@ -592,7 +592,7 @@ async fn the_replication_decision_of_the_metadata_callback_travels_with_the_dele
 }
 
 /// The options a replicated DELETE of a delete marker brings: the source says with
-/// `x-minio-source-deletemarker` that the version it names is a marker, and the
+/// `x-s3lite-source-deletemarker` that the version it names is a marker, and the
 /// If-Match header of the same request keeps the delete on the reconciled path.
 fn replicated_marker_delete(version_id: String) -> ObjectOptions {
     ObjectOptions {

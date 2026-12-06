@@ -437,7 +437,7 @@ fn the_folder_only_carries_lifecycle_and_replication_rules_relevant_to_its_prefi
     scanner.old_cache.info.life_cycle = Some(Arc::new(
         lifecycle::Lifecycle::unmarshal_xml_bytes(br#"<LifecycleConfiguration><Rule><ID>expire-a</ID><Status>Enabled</Status><Filter><Prefix>active/</Prefix></Filter><Expiration><Days>7</Days></Expiration></Rule></LifecycleConfiguration>"#).unwrap(),
     ));
-    let mut xml: &[u8] = br#"<ReplicationConfiguration><Rule><ID>replicate-a</ID><Status>Enabled</Status><Priority>1</Priority><Filter><Prefix>active/</Prefix></Filter><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Disabled</Status></DeleteReplication><Destination><Bucket>arn:minio:replication::11111111-1111-4111-8111-111111111111:archive-target</Bucket></Destination></Rule></ReplicationConfiguration>"#;
+    let mut xml: &[u8] = br#"<ReplicationConfiguration><Rule><ID>replicate-a</ID><Status>Enabled</Status><Priority>1</Priority><Filter><Prefix>active/</Prefix></Filter><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Disabled</Status></DeleteReplication><Destination><Bucket>arn:s3lite:replication::11111111-1111-4111-8111-111111111111:archive-target</Bucket></Destination></Rule></ReplicationConfiguration>"#;
     scanner.old_cache.info.replication.config = Some(replication::parse_config(&mut xml).unwrap());
 
     let ctx = Ctx::background();

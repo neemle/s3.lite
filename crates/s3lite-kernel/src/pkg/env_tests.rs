@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn a_successful_remote_lookup_caches_the_resolving_spelling_for_an_outage() {
     const PRIMARY: &str = "S3LITE_NOTIFY_WEBHOOK_AUTH_TOKEN_coverage_cache";
-    const LEGACY: &str = "MINIO_NOTIFY_WEBHOOK_AUTH_TOKEN_coverage_cache";
-    const CACHE: &str = "_MINIO_NOTIFY_WEBHOOK_AUTH_TOKEN_coverage_cache";
+    const LEGACY: &str = "SILO_NOTIFY_WEBHOOK_AUTH_TOKEN_coverage_cache";
+    const CACHE: &str = "_SILO_NOTIFY_WEBHOOK_AUTH_TOKEN_coverage_cache";
     const URL: &str = "env+tls://operator:example@config.example/variables";
     struct DropOverrides;
     impl Drop for DropOverrides {
@@ -90,7 +90,7 @@ fn configured_numbers_trim_spaces_and_distinguish_missing_invalid_and_overflowin
 #[test]
 fn listing_configuration_reports_each_aliased_name_once() {
     const PRIMARY: &str = "S3LITE_KERNEL_TEST_ENDPOINTS_PRIMARY";
-    const ALIAS: &str = "MINIO_KERNEL_TEST_ENDPOINTS_PRIMARY";
+    const ALIAS: &str = "SILO_KERNEL_TEST_ENDPOINTS_PRIMARY";
     struct DropOverrides;
     impl Drop for DropOverrides {
         fn drop(&mut self) {
@@ -101,7 +101,7 @@ fn listing_configuration_reports_each_aliased_name_once() {
     let _overrides = DropOverrides;
     envname::override_var(PRIMARY, Some("east"));
     envname::override_var(ALIAS, Some("west"));
-    assert_eq!(list_all("MINIO_KERNEL_TEST_ENDPOINTS_PRIMARY"), [PRIMARY]);
+    assert_eq!(list_all("SILO_KERNEL_TEST_ENDPOINTS_PRIMARY"), [PRIMARY]);
 }
 
 #[test]

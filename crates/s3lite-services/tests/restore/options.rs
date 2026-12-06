@@ -63,12 +63,12 @@ async fn a_get_on_a_versioned_bucket_sees_the_bucket_versioned() {
 #[tokio::test(flavor = "multi_thread")]
 async fn only_a_trusted_replication_get_reads_the_delete_marker_header() {
     let node = setup("opts-get-trusted").await;
-    let request = head(&format!("/{BUCKET}/o"), &[("x-minio-source-deletemarker", "true"), ("X-Minio-Check-Replication-Ready", "true")]);
+    let request = head(&format!("/{BUCKET}/o"), &[("x-s3lite-source-deletemarker", "true"), ("X-S3lite-Check-Replication-Ready", "true")]);
     let plain = get_opts(&node.server.app.buckets, &Ctx::background(), &request, BUCKET, "o").await.unwrap();
     assert!(!plain.delete_marker && plain.check_dm_replication_ready);
     let replicated = get_opts(&node.server.app.buckets, &trusted(&request), &request, BUCKET, "o").await.unwrap();
     assert!(replicated.delete_marker && replicated.replication_request);
-    let garbled = head(&format!("/{BUCKET}/o"), &[("x-minio-source-deletemarker", "maybe")]);
+    let garbled = head(&format!("/{BUCKET}/o"), &[("x-s3lite-source-deletemarker", "maybe")]);
     let error = get_opts(&node.server.app.buckets, &trusted(&garbled), &garbled, BUCKET, "o").await.err().expect("an error");
     assert!(find::<_, InvalidArgument>(&error).is_some_and(|invalid| invalid.object == "o"));
 }
@@ -76,10 +76,10 @@ async fn only_a_trusted_replication_get_reads_the_delete_marker_header() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_proxy_marker_and_the_speed_test_header_reach_the_options() {
     let node = setup("opts-proxy").await;
-    let request = head(&format!("/{BUCKET}/o"), &[("X-Minio-Source-Proxy-Request", "true"), ("X-Amz-Meta-Minio-Object-Perf", "1")]);
+    let request = head(&format!("/{BUCKET}/o"), &[("X-S3lite-Source-Proxy-Request", "true"), ("X-Amz-Meta-S3lite-Object-Perf", "1")]);
     let options = get_opts(&node.server.app.buckets, &Ctx::background(), &request, BUCKET, "o").await.unwrap();
     assert!(options.proxy_header_set && options.proxy_request && options.speedtest);
-    let other = head(&format!("/{BUCKET}/o"), &[("X-Minio-Source-Proxy-Request", "no")]);
+    let other = head(&format!("/{BUCKET}/o"), &[("X-S3lite-Source-Proxy-Request", "no")]);
     let options = get_opts(&node.server.app.buckets, &Ctx::background(), &other, BUCKET, "o").await.unwrap();
     assert!(options.proxy_header_set && !options.proxy_request && !options.speedtest);
 }

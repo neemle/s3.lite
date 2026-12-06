@@ -5,6 +5,8 @@
 mod queue_worker;
 
 mod constants;
+#[cfg(test)]
+mod vendor_idents_tests;
 mod log_chan;
 mod payload;
 mod log_once_fn;

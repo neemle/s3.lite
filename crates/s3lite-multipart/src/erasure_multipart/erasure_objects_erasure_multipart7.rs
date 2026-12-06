@@ -18,8 +18,8 @@ impl ErasureObjectsErasureMultipart7 for ErasureObjects {
             max_parts,
             part_number_marker,
             user_defined: clone_mss(&file_info.metadata),
-            checksum_algorithm: file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default(),
-            checksum_type: file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default(),
+            checksum_algorithm: file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM.get()).cloned().unwrap_or_default(),
+            checksum_type: file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE.get()).cloned().unwrap_or_default(),
             ..Default::default()
         }
     }

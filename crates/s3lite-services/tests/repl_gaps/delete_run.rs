@@ -8,7 +8,7 @@ use crate::replication::{Replication, SOURCE};
 use s3lite_services::internal::bucket::replication as bucket_replication;
 use s3lite_testkit::faulty_objects::FaultyObjects;
 
-const UNHELD: &str = "arn:minio:replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst";
+const UNHELD: &str = "arn:s3lite:replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst";
 
 /// The delete of an object (a version) of the source as the delete handler hands it to the replication.
 pub async fn delete_task(replication: &Replication, object: &str, version_id: &str) -> DeletedObjectReplicationInfo {
@@ -100,7 +100,7 @@ async fn a_delete_for_other_targets_a_target_nobody_holds_and_a_delete_without_a
     assert!(run(&replication, declined).await.targets.is_empty(), "the decision refuses the target");
 
     let mut elsewhere = task.clone();
-    elsewhere.target_arn = "arn:minio:replication::other:dst".to_string();
+    elsewhere.target_arn = "arn:s3lite:replication::other:dst".to_string();
     assert!(run(&replication, elsewhere).await.targets.is_empty(), "the delete names another target");
 
     let mut unheld = task.clone();

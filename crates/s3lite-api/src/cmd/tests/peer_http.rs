@@ -37,7 +37,7 @@ impl PeerCalls {
         let query: Vec<String> = query.iter().map(|(key, value)| format!("{key}={}", percent_encoding::utf8_percent_encode(value, percent_encoding::NON_ALPHANUMERIC))).collect();
         let peer_time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos().to_string();
         let uri = format!("{PEER_REST_PATH}{call}?{}", query.join("&"));
-        let request = http::Request::builder().method(method).uri(uri).header("authorization", format!("Bearer {token}")).header("x-minio-time", peer_time).header("content-length", body.len()).body(Body::from(body)).unwrap();
+        let request = http::Request::builder().method(method).uri(uri).header("authorization", format!("Bearer {token}")).header("x-s3lite-time", peer_time).header("content-length", body.len()).body(Body::from(body)).unwrap();
         let response = self.router.clone().oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
         Reply { status: parts.status.as_u16(), body: axum::body::to_bytes(body, 64 << 20).await.unwrap().to_vec() }

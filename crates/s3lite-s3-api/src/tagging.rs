@@ -221,6 +221,6 @@ impl Target {
 /// The response header that tells the request was proxied.
 pub(crate) fn proxied<T>(out: T) -> S3Response<T> {
     let mut response = S3Response::new(out);
-    put(&mut response.headers, xhttp::SRV_TAGGING_PROXIED, "true");
+    put(&mut response.headers, xhttp::SRV_TAGGING_PROXIED.get(), "true");
     response
 }

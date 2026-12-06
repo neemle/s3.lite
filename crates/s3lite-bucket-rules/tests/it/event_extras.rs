@@ -8,7 +8,7 @@ use std::sync::Arc;
 fn queue_with_events(names: &[&str]) -> Queue {
     let mut queue = Queue::default();
     queue.common.events = names.iter().map(|name| parse_name(name).expect("a known event name")).collect();
-    queue.arn = parse_arn("arn:minio:sqs::1:webhook").expect("an ARN");
+    queue.arn = parse_arn("arn:s3lite:sqs::1:webhook").expect("an ARN");
     queue
 }
 
@@ -22,7 +22,7 @@ fn every_event_error_says_what_it_is_and_is_recognised() {
         (ErrDuplicateEventName { event_name: OBJECT_CREATED_PUT }.into(), "duplicate event name 's3:ObjectCreated:Put' found"),
         (ErrUnsupportedConfiguration {}.into(), "topic or cloud function configuration is not supported"),
         (ErrUnknownRegion { region: "mars".into() }.into(), "unknown region 'mars'"),
-        (ErrARNNotFound { arn: parse_arn("arn:minio:sqs::1:webhook").expect("an ARN") }.into(), "ARN 'arn:minio:sqs::1:webhook' not found"),
+        (ErrARNNotFound { arn: parse_arn("arn:s3lite:sqs::1:webhook").expect("an ARN") }.into(), "ARN 'arn:s3lite:sqs::1:webhook' not found"),
         (ErrInvalidARN { arn: "nonsense".into() }.into(), "invalid ARN 'nonsense'"),
         (ErrInvalidEventName { name: "s3:Nope".into() }.into(), "invalid event name 's3:Nope'"),
     ];
@@ -97,11 +97,11 @@ fn the_target_lookup_can_be_a_reference_or_an_arc() {
 fn arns_with_missing_parts_print_and_parse_as_documented() {
     let arn = |id: &str, name: &str, region: &str| ARN { target_id: tid(id, name), region: region.to_string() };
     assert_eq!(arn("", "", "").string(), "");
-    assert_eq!(arn("", "", "r").string(), "arn:minio:sqs:r::");
-    assert_eq!(arn("i", "", "").string(), "arn:minio:sqs::i:");
-    assert_eq!(arn("", "n", "").string(), "arn:minio:sqs:::n");
-    assert!(parse_arn("arn:minio:sqs:r::t").is_err(), "no id");
-    assert!(parse_arn("arn:minio:sqs:r:i:").is_err(), "no type");
+    assert_eq!(arn("", "", "r").string(), "arn:s3lite:sqs:r::");
+    assert_eq!(arn("i", "", "").string(), "arn:s3lite:sqs::i:");
+    assert_eq!(arn("", "n", "").string(), "arn:s3lite:sqs:::n");
+    assert!(parse_arn("arn:s3lite:sqs:r::t").is_err(), "no id");
+    assert!(parse_arn("arn:s3lite:sqs:r:i:").is_err(), "no type");
 }
 
 #[test]
@@ -114,11 +114,11 @@ fn two_queues_differing_only_in_the_region_are_duplicates_when_the_first_has_non
         let body = format!("{}{}", queue(first), queue(second));
         parse_config(format!("<NotificationConfiguration>{body}</NotificationConfiguration>").as_bytes(), "", &known)
     };
-    let error = parse("arn:minio:sqs::1:webhook", "arn:minio:sqs:us-east-1:1:webhook").expect_err("the same queue twice");
+    let error = parse("arn:s3lite:sqs::1:webhook", "arn:s3lite:sqs:us-east-1:1:webhook").expect_err("the same queue twice");
     assert!(error.to_string().contains("duplicate queue configuration"), "{error}");
-    let error = parse("arn:minio:sqs:us-east-1:1:webhook", "arn:minio:sqs:us-east-1:1:webhook").expect_err("the same queue twice");
+    let error = parse("arn:s3lite:sqs:us-east-1:1:webhook", "arn:s3lite:sqs:us-east-1:1:webhook").expect_err("the same queue twice");
     assert!(error.to_string().contains("duplicate queue configuration"), "{error}");
-    parse("arn:minio:sqs:us-east-1:1:webhook", "arn:minio:sqs::1:webhook").expect("a region on the first queue only keeps them apart");
+    parse("arn:s3lite:sqs:us-east-1:1:webhook", "arn:s3lite:sqs::1:webhook").expect("a region on the first queue only keeps them apart");
 }
 
 #[test]

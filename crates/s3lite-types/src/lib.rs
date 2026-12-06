@@ -60,6 +60,8 @@ mod latency_tests;
 #[cfg(test)]
 mod usage_tests;
 #[cfg(test)]
+mod vendor_idents_tests;
+#[cfg(test)]
 mod usage_cache_tests;
 #[cfg(test)]
 mod replication_vocab_tests;

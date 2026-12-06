@@ -17,7 +17,7 @@ use crate::cmd::peer_rest_server::reply::Reply;
 impl PeerRESTServer {
 /// Authenticates the request: a valid token of the root credentials and a time within the skew.
     pub(super) fn valid(&self, rest_request: &RestReq) -> std::result::Result<(), PeerErr> {
-        storage_request_validate(&self.app.iam, rest_request.header("authorization"), rest_request.header("x-minio-time"))?;
+        storage_request_validate(&self.app.iam, rest_request.header("authorization"), rest_request.header(crate::internal::http::SRV_TIME.get()))?;
         Ok(())
     }
 

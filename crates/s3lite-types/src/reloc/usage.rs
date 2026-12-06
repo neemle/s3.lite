@@ -1,5 +1,6 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![warn(unused_must_use)]
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use s3lite_time::Timestamp;
 use crate::reloc::replication::{ReplicationState, VersionPurgeStatusType};
 use s3lite_bucket_rules::internal::bucket::replication;
@@ -28,31 +29,31 @@ impl std::fmt::Display for AdminError {
 impl std::error::Error for AdminError {}
 
 pub static ERR_TIER_MISSING_CREDENTIALS: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierMissingCredentials".to_string(),
+    code: error_code("AdminTierMissingCredentials"),
     message: "Specified remote credentials are empty".to_string(),
     status_code: 403, // http.StatusForbidden
 });
 
 pub static ERR_TIER_BACKEND_IN_USE: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierBackendInUse".to_string(),
+    code: error_code("AdminTierBackendInUse"),
     message: "Specified remote tier is already in use".to_string(),
     status_code: 409, // http.StatusConflict
 });
 
 pub static ERR_TIER_TYPE_UNSUPPORTED: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierTypeUnsupported".to_string(),
+    code: error_code("AdminTierTypeUnsupported"),
     message: "Specified tier type is unsupported".to_string(),
     status_code: 400, // http.StatusBadRequest
 });
 
 pub static ERR_TIER_BACKEND_NOT_EMPTY: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierBackendNotEmpty".to_string(),
+    code: error_code("AdminTierBackendNotEmpty"),
     message: "Specified remote backend is not empty".to_string(),
     status_code: 400,
 });
 
 pub static ERR_TIER_INVALID_CONFIG: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierInvalidConfig".to_string(),
+    code: error_code("AdminTierInvalidConfig"),
     message: "Unable to setup remote tier, check tier configuration".to_string(),
     status_code: 400,
 });

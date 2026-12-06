@@ -16,9 +16,9 @@ const SECRET: &str = "radmroot-secret-key";
 /// Every route: method and a request that matches it.
 const ROUTES: &[(&str, &str)] = &[
     ("PUT", "/buckets/photos/replication/reset"),
-    ("PUT", "/buckets/photos/replication/reset?arn=arn:minio:replication::id:photos&older-than=24h&reset-id=r1"),
+    ("PUT", "/buckets/photos/replication/reset?arn=arn:s3lite:replication::id:photos&older-than=24h&reset-id=r1"),
     ("GET", "/buckets/photos/replication/reset-status"),
-    ("GET", "/buckets/photos/replication/reset-status?arn=arn:minio:replication::id:photos"),
+    ("GET", "/buckets/photos/replication/reset-status?arn=arn:s3lite:replication::id:photos"),
     ("GET", "/buckets/photos/replication/metrics"),
     ("GET", "/buckets/photos/replication/check"),
 ];

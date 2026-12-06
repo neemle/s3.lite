@@ -74,7 +74,7 @@ impl RemoteTargetCatalog for FakeTargets {
         let existing = self.targets.lock().unwrap().get(bucket).and_then(|targets| targets.iter().find(|held| target.is_some_and(|wanted| held.endpoint == wanted.endpoint && held.deployment_id == wanted.deployment_id)).map(|held| held.arn.clone()));
         match existing {
             Some(arn) => (arn, true),
-            None => (format!("arn:minio:replication::{depl_id}:{bucket}"), false),
+            None => (format!("arn:s3lite:replication::{depl_id}:{bucket}"), false),
         }
     }
 }

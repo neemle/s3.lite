@@ -85,9 +85,9 @@ fn the_replica_and_proxy_counters_of_a_bucket_carry_the_bucket_label_except_the_
 
 #[test]
 fn the_replication_of_a_bucket_to_a_target_has_its_failures_its_volume_and_its_latency() {
-    let metrics = bucket_target_metrics("alpha", "arn:minio:replication::1:dest", &target_stat());
+    let metrics = bucket_target_metrics("alpha", "arn:s3lite:replication::1:dest", &target_stat());
     assert_eq!(metrics.len(), 9, "eight counters and the latency of the uploads");
-    assert!(metrics.iter().all(|metric| metric.variable_labels["bucket"] == "alpha" && metric.variable_labels["targetArn"] == "arn:minio:replication::1:dest"));
+    assert!(metrics.iter().all(|metric| metric.variable_labels["bucket"] == "alpha" && metric.variable_labels["targetArn"] == "arn:s3lite:replication::1:dest"));
     let latency = metrics.last().unwrap();
     assert_eq!(latency.variable_labels["operation"], "upload");
     assert_eq!(latency.histogram_bucket_label, "range");

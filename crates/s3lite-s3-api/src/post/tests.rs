@@ -226,7 +226,7 @@ async fn a_browser_form_cannot_use_a_session_token_with_static_credentials() {
 async fn an_invalid_tagging_document_and_the_retired_fanout_are_refused_before_a_write() {
     for (field, value, code) in [
         ("tagging", "<Tagging><TagSet>", ERR_MALFORMED_POST_REQUEST),
-        (FANOUT_FIELD, "[]", ERR_NOT_IMPLEMENTED),
+        (fanout_field(), "[]", ERR_NOT_IMPLEMENTED),
     ] {
         let (request, objects, notifier) = form(&[(field, value)]);
 

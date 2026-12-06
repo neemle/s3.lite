@@ -100,7 +100,7 @@ async fn remove_object_sends_the_replication_headers_of_its_options() {
     c.remove_object(&(), "bucket", "o", RemoveObjectOptions::default()).await.unwrap();
     let plain = fake.last();
     assert_eq!(plain.method, "DELETE");
-    assert!(!plain.has_query("versionId") && plain.headers.iter().all(|(name, _)| !name.starts_with("x-minio-")));
+    assert!(!plain.has_query("versionId") && plain.headers.iter().all(|(name, _)| !name.starts_with("x-s3lite-")));
     let options = RemoveObjectOptions {
         force_delete: true,
         version_id: "v1".into(),
@@ -116,12 +116,12 @@ async fn remove_object_sends_the_replication_headers_of_its_options() {
     let request = fake.last();
     assert_eq!(request.query_value("versionId"), Some("v1"));
     for (name, value) in [
-        ("x-minio-force-delete", "true"),
-        ("x-minio-source-deletemarker", "true"),
-        ("x-minio-source-mtime", "2024-01-02T03:04:05Z"),
+        ("x-s3lite-force-delete", "true"),
+        ("x-s3lite-source-deletemarker", "true"),
+        ("x-s3lite-source-mtime", "2024-01-02T03:04:05Z"),
         ("x-amz-replication-status", "REPLICA"),
-        ("x-minio-source-replication-request", "true"),
-        ("x-minio-source-replication-check", "true"),
+        ("x-s3lite-source-replication-request", "true"),
+        ("x-s3lite-source-replication-check", "true"),
     ] {
         assert_eq!(request.header(name), Some(value), "{name}");
     }
@@ -157,7 +157,7 @@ async fn the_low_level_client_copies_lists_and_reads_through_the_store() {
     assert!(request.header("x-amz-copy-source").unwrap().ends_with("?versionId=sv"));
     assert_eq!(request.query_value("versionId"), Some("dv"));
     assert_eq!((request.header("x-amz-meta-a"), request.header("x-amz-meta-b"), request.header("x-amz-tagging")), (Some("1"), Some("2"), Some("t=1")));
-    for name in ["x-amz-replication-status", "x-minio-source-etag", "x-minio-source-replication-request", "x-minio-source-replication-check", "x-minio-source-mtime", "x-minio-source-replication-legalhold-timestamp", "x-minio-source-replication-retention-timestamp", "x-minio-source-replication-tagging-timestamp"] {
+    for name in ["x-amz-replication-status", "x-s3lite-source-etag", "x-s3lite-source-replication-request", "x-s3lite-source-replication-check", "x-s3lite-source-mtime", "x-s3lite-source-replication-legalhold-timestamp", "x-s3lite-source-replication-retention-timestamp", "x-s3lite-source-replication-tagging-timestamp"] {
         assert!(request.header(name).is_some(), "{name}");
     }
     core.copy_object(&(), ObjectRef::new("bucket", "src.txt"), ObjectRef::new("bucket", "plain.txt"), Default::default()).await.unwrap();

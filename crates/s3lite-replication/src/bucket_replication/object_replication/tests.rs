@@ -28,7 +28,7 @@ use std::collections::HashMap;
 /// The bucket whose version is replicated.
 const BUCKET: &str = "source-bucket";
 /// A second target of the same bucket, which this node has no client for.
-const OTHER: &str = "arn:minio:replication::east:replica-bucket";
+const OTHER: &str = "arn:s3lite:replication::east:replica-bucket";
 /// The body of the version stored at the source.
 const BODY: &[u8] = b"hello";
 
@@ -54,7 +54,7 @@ fn replica_head() -> Response<ReqBody> {
 
 /// The answer of a replica that does not hold the version at all.
 fn missing_version() -> Response<ReqBody> {
-    reply(StatusCode::NOT_FOUND, &[("x-minio-error-code", "NoSuchVersion")], "")
+    reply(StatusCode::NOT_FOUND, &[("x-s3lite-error-code", "NoSuchVersion")], "")
 }
 
 /// The answer of a replica that accepted the uploaded version.

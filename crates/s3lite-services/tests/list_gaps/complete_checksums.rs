@@ -149,7 +149,7 @@ async fn a_part_stored_without_its_checksum_cannot_be_named_in_a_completion_of_a
     let part = put_part(&set, ("obj", &upload_id), 1, &pattern(300, 6), None).await;
     // the upload turns out to have been opened for a checksum, but its part carries none
     rewrite_uploads(&set, &[0, 1, 2, 3], |_, file_info| {
-        file_info.metadata.insert(hash::SRV_MULTIPART_CHECKSUM.to_string(), "CRC32".to_string());
+        file_info.metadata.insert(hash::SRV_MULTIPART_CHECKSUM.get().to_string(), "CRC32".to_string());
     })
     .await;
     let refused = complete(&set, "obj", &upload_id, &[named(&part)], ObjectOptions::default()).await.unwrap_err();

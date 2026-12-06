@@ -64,7 +64,7 @@ async fn the_provider_info_of_an_access_key_names_the_provider_and_its_specifics
     populate_provider_info_from_claims(&auth, &claims(&[(LDAP_USER, DN)]), admin_types::LDAP_PROVIDER, &mut ldap);
     assert_eq!((ldap.user_provider.as_str(), ldap.ldap_specific_info.username.as_str()), (admin_types::LDAP_PROVIDER, DN));
     let mut open_id = InfoAccessKeyResp::default();
-    populate_provider_info_from_claims(&auth, &claims(&[(ROLE_ARN_CLAIM, "arn:minio:iam:::role/unknown")]), admin_types::OPEN_ID_PROVIDER, &mut open_id);
+    populate_provider_info_from_claims(&auth, &claims(&[(ROLE_ARN_CLAIM, "arn:s3lite:iam:::role/unknown")]), admin_types::OPEN_ID_PROVIDER, &mut open_id);
     assert_eq!(open_id.user_provider, admin_types::OPEN_ID_PROVIDER);
     assert_eq!(open_id.open_id_specific_info.config_name, "", "no OpenID configuration answers to the role");
     let mut builtin = InfoAccessKeyResp::default();

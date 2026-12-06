@@ -197,7 +197,7 @@ async fn a_target_referenced_by_the_bucket_configuration_cannot_be_removed() {
     let error = admin.remove_target(&ctx, SOURCE, ARN).await.unwrap_err();
     assert_eq!(error.downcast_ref::<BucketRemoteRemoveDisallowed>().unwrap().bucket, SOURCE);
     assert!(registry.arn_remotes_map.lock().contains_key(ARN));
-    let other = "arn:minio:replication:us-east-1:other-id:other-destination";
+    let other = "arn:s3lite:replication:us-east-1:other-id:other-destination";
     assert!(registry.refuse_removal_in_use(&ctx, SOURCE, other).await.is_ok());
 
     registry.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(BucketDocuments::default())));
@@ -220,7 +220,7 @@ async fn removing_an_invalid_or_unknown_target_preserves_the_catalog() {
     }
     let missing = registry.remove_target(&ctx, "missing-source", ARN).await.unwrap_err();
     assert_eq!(missing.downcast_ref::<BucketRemoteTargetNotFound>().unwrap().bucket, "missing-source");
-    let other = "arn:minio:legacy:us-east-1:remote-id:destination";
+    let other = "arn:s3lite:legacy:us-east-1:remote-id:destination";
     let error = registry.remove_target(&ctx, SOURCE, other).await.unwrap_err();
     assert_eq!(error.downcast_ref::<BucketRemoteTargetNotFound>().unwrap().bucket, SOURCE);
     assert!(registry.arn_remotes_map.lock().contains_key(ARN));

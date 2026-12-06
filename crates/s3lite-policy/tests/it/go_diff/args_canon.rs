@@ -5,7 +5,19 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use crate::go_diff::res::Res;
 
+#[path = "../../../../../tests/vendor_fixture/mod.rs"]
+mod vendor_fixture;
+
+/// The recorded Go documents name the ARNs of the original vendor; the engine under test reads the ones of the active profile.
+fn in_active_profile(text: String) -> String {
+    text.replace(vendor_fixture::expect("arn_prefix"), s3lite_kernel::domain::kernel::vendor::active().arn_prefix())
+}
+
 pub(super) fn fixture(name: &str) -> String {
+    in_active_profile(read_fixture(name))
+}
+
+fn read_fixture(name: &str) -> String {
     let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go_policy");
     let zst = directory.join(format!("{}.zst", name));
     if zst.exists() {

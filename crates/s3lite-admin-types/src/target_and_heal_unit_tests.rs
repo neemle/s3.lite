@@ -4,7 +4,7 @@ use std::time::Duration;
 
 #[test]
 fn a_replication_arn_preserves_an_unspecified_region_and_rejects_missing_parts() {
-    let text = "arn:minio:replication::e86003e9:reports-copy";
+    let text = "arn:s3lite:replication::e86003e9:reports-copy";
     let arn = parse_arn(text).unwrap();
     assert!(arn.type_.is_valid());
     assert!(!arn.empty());
@@ -17,9 +17,9 @@ fn a_replication_arn_preserves_an_unspecified_region_and_rejects_missing_parts()
 
     for invalid in [
         "arn:aws:s3:::reports-copy",
-        "arn:minio:replication::e86003e9",
-        "arn:minio:replication:::reports-copy",
-        "arn:minio:replication::e86003e9:",
+        "arn:s3lite:replication::e86003e9",
+        "arn:s3lite:replication:::reports-copy",
+        "arn:s3lite:replication::e86003e9:",
     ] {
         assert!(parse_arn(invalid).is_err(), "{invalid}");
     }

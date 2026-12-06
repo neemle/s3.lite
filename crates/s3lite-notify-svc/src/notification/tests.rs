@@ -350,7 +350,7 @@ fn removing_all_targets_closes_each_once_and_clears_the_arn_list() {
         .unwrap();
     let mut arns = notifier.get_arn_list();
     arns.sort();
-    assert_eq!(arns, ["arn:minio:sqs::archive:webhook", "arn:minio:sqs::index:webhook"]);
+    assert_eq!(arns, ["arn:s3lite:sqs::archive:webhook", "arn:s3lite:sqs::index:webhook"]);
     assert_eq!(notifier.targets().len(), 2);
 
     notifier.remove_all_bucket_targets();

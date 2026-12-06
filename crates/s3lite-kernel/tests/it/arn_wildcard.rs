@@ -3,16 +3,16 @@ use s3lite_kernel::domain::kernel::{arn, wildcard};
 #[test]
 fn iam_role_arn_string_and_parse_roundtrip() {
     let iam_role_arn = arn::new_iam_role_arn("my-role/x.y_z", "us-east-1").unwrap();
-    assert_eq!(iam_role_arn.partition, "minio");
+    assert_eq!(iam_role_arn.partition, "s3lite");
     assert_eq!(iam_role_arn.service, "iam");
     assert_eq!(iam_role_arn.resource_type, "role");
-    assert_eq!(iam_role_arn.string(), "arn:minio:iam:us-east-1::role/my-role/x.y_z");
+    assert_eq!(iam_role_arn.string(), "arn:s3lite:iam:us-east-1::role/my-role/x.y_z");
     assert_eq!(iam_role_arn.to_string(), iam_role_arn.string());
     assert_eq!(arn::parse_text(&iam_role_arn.string()).unwrap(), iam_role_arn);
     // empty region is allowed
     let role_arn = arn::new_iam_role_arn("r", "").unwrap();
-    assert_eq!(role_arn.string(), "arn:minio:iam:::role/r");
-    assert_eq!(arn::parse_text("arn:minio:iam:::role/r").unwrap(), role_arn);
+    assert_eq!(role_arn.string(), "arn:s3lite:iam:::role/r");
+    assert_eq!(arn::parse_text("arn:s3lite:iam:::role/r").unwrap(), role_arn);
 }
 
 #[test]
@@ -29,15 +29,15 @@ fn new_arn_rejects_ids_not_ending_in_the_valid_alphabet() {
 fn parse_reports_the_first_bad_field() {
     let cases = [
         ("", "invalid ARN string format"),
-        ("arn:minio:iam:us:role", "invalid ARN string format"),
-        ("arn:minio:iam:us::role/x:extra", "invalid ARN string format"),
+        ("arn:s3lite:iam:us:role", "invalid ARN string format"),
+        ("arn:s3lite:iam:us::role/x:extra", "invalid ARN string format"),
         ("urn:aws:iam:us::role/x", "invalid ARN string format"),
         ("arn:aws:iam:us::role/x", "invalid ARN - bad partition field"),
-        ("arn:minio:s3:us::role/x", "invalid ARN - bad service field"),
-        ("arn:minio:iam:us:123:role/x", "invalid ARN - unsupported account-id field"),
-        ("arn:minio:iam:us::role", "invalid ARN - resource does not contain a \"/\""),
-        ("arn:minio:iam:us::user/x", "invalid ARN: resource type is invalid"),
-        ("arn:minio:iam:us::role/bad!", "invalid resource ID: bad!"),
+        ("arn:s3lite:s3:us::role/x", "invalid ARN - bad service field"),
+        ("arn:s3lite:iam:us:123:role/x", "invalid ARN - unsupported account-id field"),
+        ("arn:s3lite:iam:us::role", "invalid ARN - resource does not contain a \"/\""),
+        ("arn:s3lite:iam:us::user/x", "invalid ARN: resource type is invalid"),
+        ("arn:s3lite:iam:us::role/bad!", "invalid resource ID: bad!"),
     ];
     for (input, want) in cases {
         assert_eq!(arn::parse_text(input).unwrap_err().to_string(), want, "{input:?}");
@@ -46,7 +46,7 @@ fn parse_reports_the_first_bad_field() {
 
 #[test]
 fn parse_keeps_slashes_inside_the_resource_id() {
-    let parsed = arn::parse_text("arn:minio:iam:eu::role/a/b/c").unwrap();
+    let parsed = arn::parse_text("arn:s3lite:iam:eu::role/a/b/c").unwrap();
     assert_eq!(parsed.resource_id, "a/b/c");
     assert_eq!(parsed.region, "eu");
 }

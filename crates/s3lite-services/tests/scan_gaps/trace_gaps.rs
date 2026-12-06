@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 use s3lite_testkit::services_server::TestServer;
 
 fn replication_rules(status: &str) -> String {
-    let arn = format!("arn:{}{}:replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst", "mini", "o");
+    let arn = format!("{}replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst", s3lite_kernel::domain::kernel::vendor::active().arn_prefix());
     format!(r#"<ReplicationConfiguration xmlns="{NS}"><Rule><ID>r</ID><Status>{status}</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>{arn}</Bucket></Destination></Rule></ReplicationConfiguration>"#)
 }
 

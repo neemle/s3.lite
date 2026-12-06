@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use crate::cmd::*;
 use crate::prelude::*;
 use s3lite_urlkit as url;
@@ -91,7 +92,7 @@ impl AdminAPIHandlers {
             return Ok(());
         }
         let message = format!("{} does not have read and write access to '{}' bucket", creds.access_key, GLOBAL_OBJECT_PERF_BUCKET);
-        Err(call.fail_err(&anyhow::Error::from(AdminError { code: "XMinioSpeedtestInsufficientPermissions".to_string(), message: message, status_code: STATUS_FORBIDDEN })))
+        Err(call.fail_err(&anyhow::Error::from(AdminError { code: error_code("SpeedtestInsufficientPermissions"), message: message, status_code: STATUS_FORBIDDEN })))
     }
 
 /// Makes sure the cluster has the room for the test; the bucket of the test is created when the caller named none.
@@ -100,7 +101,7 @@ impl AdminAPIHandlers {
         let storage_info = object_api.storage_info(&call.ctx, false).await;
         let (sufficient_capacity, can_autotune, capacity_err_msg) = validate_obj_perf_options(&call.ctx, &storage_info, params.concurrent, params.size, params.autotune);
         if !sufficient_capacity {
-            return Err(call.fail_err(&anyhow::Error::from(AdminError { code: "XMinioSpeedtestInsufficientCapacity".to_string(), message: capacity_err_msg, status_code: STATUS_INSUFFICIENT_STORAGE })));
+            return Err(call.fail_err(&anyhow::Error::from(AdminError { code: error_code("SpeedtestInsufficientCapacity"), message: capacity_err_msg, status_code: STATUS_INSUFFICIENT_STORAGE })));
         }
         params.autotune &= can_autotune;
         if !params.bucket.is_empty() {

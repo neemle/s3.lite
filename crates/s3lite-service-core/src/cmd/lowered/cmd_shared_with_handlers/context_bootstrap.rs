@@ -228,11 +228,11 @@ pub fn new_http_server_of(infra: &InfraState, life: &LifeState) -> Option<Arc<xh
 // multipart upload was created. The boolean reports whether an algorithm was
 // recorded at all.
 pub fn multipart_checksum_type(metadata: &HashMap<String, String>) -> (hash::ChecksumType, bool) {
-    let algorithm = metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default();
+    let algorithm = metadata.get(hash::SRV_MULTIPART_CHECKSUM.get()).cloned().unwrap_or_default();
     if algorithm.is_empty() {
         return (hash::CHECKSUM_NONE, false);
     }
-    let checksum_type = hash::new_checksum_type(&algorithm, &metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default());
+    let checksum_type = hash::new_checksum_type(&algorithm, &metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE.get()).cloned().unwrap_or_default());
     if !checksum_type.is_set() {
         return (checksum_type, true);
     }

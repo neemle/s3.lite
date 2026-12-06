@@ -43,7 +43,7 @@ async fn the_options_of_a_request_with_a_wrong_key_or_a_wrong_flag_are_not_made(
     assert!(get_default_opts(&half_a_key.headers, None).is_err());
     assert!(get_opts(&state.buckets, &ctx, &half_a_key, "b", "o").await.is_err());
 
-    let wrong_flag = head_of("/b/o", &[(xhttp::SRV_CHECK_DM_REPLICATION_READY, "perhaps")]);
+    let wrong_flag = head_of("/b/o", &[(xhttp::SRV_CHECK_DM_REPLICATION_READY.get(), "perhaps")]);
     assert!(get_opts(&state.buckets, &ctx, &wrong_flag, "b", "o").await.is_err());
 }
 

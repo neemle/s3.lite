@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/crypto/metadata.go (174 lines)
 #![warn(unused_must_use)]
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::internal::crypto::sse::Type;
 use crate::internal::crypto::sse_c::SSEC;
 use crate::internal::crypto::sse_kms::S3KMS;
@@ -36,7 +37,7 @@ pub const META_KEY_ID: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encrypti
 pub const META_DATA_ENCRYPTION_KEY: &str = concatcp!(LOGICAL_CANONICAL, "Server-Side-Encryption-S3-Kms-Sealed-Key");
 
 // MetaSsecCRC is the encrypted checksum of the SSE-C encrypted object.
-pub const META_SSEC_CRC: &str = "X-Minio-Replication-Ssec-Crc";
+pub static META_SSEC_CRC: Ident = Ident::header_canonical("Replication-Ssec-Crc");
 
 // MetaContext is the KMS context provided by a client when encrypting an
 // object with SSE-KMS. A client may not send a context in which case the
@@ -96,7 +97,7 @@ pub fn remove_internal_entries(metadata: &mut HashMap<String, String>) {
     metadata.remove(META_SEALED_KEY_KMS);
     metadata.remove(META_KEY_ID);
     metadata.remove(META_DATA_ENCRYPTION_KEY);
-    metadata.remove(META_SSEC_CRC);
+    metadata.remove(META_SSEC_CRC.get());
 }
 
 // IsSourceEncrypted returns true if the source is encrypted

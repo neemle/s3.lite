@@ -47,15 +47,15 @@ async fn version_purge_sends_a_versioned_delete_and_records_only_purge_status() 
     assert_eq!(request.method(), Method::DELETE);
     assert_version_address(request);
     assert_eq!(request.headers()["x-amz-replication-status"], "REPLICA");
-    assert_eq!(request.headers()["x-minio-source-replication-request"], "true");
-    assert!(!request.headers().contains_key("x-minio-source-deletemarker"));
+    assert_eq!(request.headers()["x-s3lite-source-replication-request"], "true");
+    assert!(!request.headers().contains_key("x-s3lite-source-deletemarker"));
 }
 
 #[tokio::test]
 async fn resync_creates_a_missing_delete_marker_at_its_original_time_and_records_the_reset() {
     let (app, _) = app_with_events();
     let (mut target, wire) = remote(vec![
-        reply(StatusCode::NOT_FOUND, &[("x-minio-error-code", "NoSuchVersion")], ""),
+        reply(StatusCode::NOT_FOUND, &[("x-s3lite-error-code", "NoSuchVersion")], ""),
         reply(StatusCode::NO_CONTENT, &[], ""),
     ]);
     target.reset_id = "reset-replica".into();
@@ -75,10 +75,10 @@ async fn resync_creates_a_missing_delete_marker_at_its_original_time_and_records
     assert_eq!(delete.method(), Method::DELETE);
     assert_version_address(probe);
     assert_version_address(delete);
-    assert_eq!(probe.headers()["x-minio-check-replication-ready"], "true");
-    assert_eq!(probe.headers()["x-minio-source-proxy-request"], "false");
-    assert_eq!(delete.headers()["x-minio-source-deletemarker"], "true");
-    assert_eq!(delete.headers()["x-minio-source-mtime"], "2023-11-14T22:13:20Z");
+    assert_eq!(probe.headers()["x-s3lite-check-replication-ready"], "true");
+    assert_eq!(probe.headers()["x-s3lite-source-proxy-request"], "false");
+    assert_eq!(delete.headers()["x-s3lite-source-deletemarker"], "true");
+    assert_eq!(delete.headers()["x-s3lite-source-mtime"], "2023-11-14T22:13:20Z");
 }
 
 #[tokio::test]
@@ -105,7 +105,7 @@ async fn a_destination_refusal_without_readiness_preserves_the_probe_error() {
     let (app, _) = app_with_events();
     let (target, wire) = remote(vec![reply(
         StatusCode::FORBIDDEN,
-        &[("x-minio-error-code", "AccessDenied")],
+        &[("x-s3lite-error-code", "AccessDenied")],
         "",
     )]);
     let result = TargetDeletion::new(app, &Ctx::background(), &delete_marker(), &target)
@@ -182,7 +182,7 @@ async fn a_replica_marked_offline_is_not_asked_for_a_delete() {
 async fn a_replica_that_is_ready_for_the_marker_gets_the_delete_after_all() {
     let (app, _) = app_with_events();
     let (target, wire) = remote(vec![
-        reply(StatusCode::FORBIDDEN, &[("x-minio-error-code", "AccessDenied"), ("x-minio-replication-ready", "true")], ""),
+        reply(StatusCode::FORBIDDEN, &[("x-s3lite-error-code", "AccessDenied"), ("x-s3lite-replication-ready", "true")], ""),
         reply(StatusCode::NO_CONTENT, &[], ""),
     ]);
 
@@ -212,5 +212,5 @@ async fn a_delete_that_names_no_marker_version_is_sent_as_it_is_and_records_no_r
     assert_eq!(requests[0].method(), Method::DELETE);
     assert_eq!(requests[0].uri().path(), TARGET_PATH);
     assert!(!requests[0].uri().query().unwrap_or_default().contains("versionId"), "nothing names a version, so the delete is addressed to the object itself");
-    assert!(!requests[0].headers().contains_key("x-minio-source-deletemarker"), "with no marker version there is no marker creation to ask for");
+    assert!(!requests[0].headers().contains_key("x-s3lite-source-deletemarker"), "with no marker version there is no marker creation to ask for");
 }

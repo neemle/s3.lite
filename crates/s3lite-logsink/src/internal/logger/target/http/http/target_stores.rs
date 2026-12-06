@@ -112,9 +112,9 @@ pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, 
 // buildRequest is the POST of one payload with the headers the log endpoint expects.
     pub(super) fn build_request(&self, payload: &Payload<'_>) -> Result<::http::Request<Bytes>> {
         let mut req = ::http::Request::post(self.endpoint())
-            .header(WEBHOOK_EVENT_PAYLOAD_COUNT, payload.count.to_string())
-            .header(SRV_VERSION, logger::server_version())
-            .header(SRV_DEPLOYMENT_ID, logger::deployment_id())
+            .header(WEBHOOK_EVENT_PAYLOAD_COUNT.get(), payload.count.to_string())
+            .header(SRV_VERSION.get(), logger::server_version())
+            .header(SRV_DEPLOYMENT_ID.get(), logger::deployment_id())
             // Set user-agent to indicate s3.lite release
             // version to the configured log endpoint
             .header("User-Agent", self.config.user_agent.as_str());

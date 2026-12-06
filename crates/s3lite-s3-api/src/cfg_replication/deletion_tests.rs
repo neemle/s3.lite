@@ -17,7 +17,7 @@ async fn deletion_preserves_a_target_that_a_concurrent_replication_configuration
     use s3s::S3 as _;
     use std::sync::Arc;
 
-    const ARN: &str = "arn:minio:replication:us-east-1:records-peer:backup";
+    const ARN: &str = "arn:s3lite:replication:us-east-1:records-peer:backup";
     let xml = format!("<ReplicationConfiguration><Role>{ARN}</Role><Rule><ID>backup</ID>
         <Status>Enabled</Status><Priority>1</Priority><Filter><Prefix/></Filter>
         <Destination><Bucket>{ARN}</Bucket></Destination></Rule></ReplicationConfiguration>");
@@ -90,7 +90,7 @@ async fn concurrent_deletes_succeed_when_one_has_already_removed_the_remote_targ
     use s3lite_services::admin_types::BucketTarget;
     use std::sync::Arc;
 
-    const ARN: &str = "arn:minio:replication:us-east-1:records-peer:backup";
+    const ARN: &str = "arn:s3lite:replication:us-east-1:records-peer:backup";
     let (template, _, metadata) = request_with_metadata(
         "DeleteBucketReplication", ("records", ""), Method::DELETE, "/records?replication", headers(&[]), (),
         ScriptedObjects { bucket: Some(BucketInfo::default()), ..Default::default() },

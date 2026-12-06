@@ -194,15 +194,15 @@ fn accept_key_matches_the_rfc6455_example() {
 
 #[test]
 fn client_request_text() {
-    // grid.go ConnectWSWithRoutePath: URL = remote with http->ws + RoutePath; headers Authorization and X-Minio-Time.
+    // grid.go ConnectWSWithRoutePath: URL = remote with http->ws + RoutePath; headers Authorization and X-S3lite-Time.
     let test_ws_parse_url = ws_parse_url("ws://node1:9000/minio/grid/v1").unwrap();
     assert_eq!((test_ws_parse_url.secure, test_ws_parse_url.address.as_str(), test_ws_parse_url.host_header.as_str(), test_ws_parse_url.request_uri.as_str()), (false, "node1:9000", "node1:9000", "/minio/grid/v1"));
     let request = ws_client_request(
         &test_ws_parse_url,
         "dGhlIHNhbXBsZSBub25jZQ==",
-        &[("Authorization".to_string(), "Bearer abc".to_string()), ("X-Minio-Time".to_string(), "1700000000123456789".to_string())],
+        &[("Authorization".to_string(), "Bearer abc".to_string()), ("X-S3lite-Time".to_string(), "1700000000123456789".to_string())],
     );
-    let want = "GET /minio/grid/v1 HTTP/1.1\r\nHost: node1:9000\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer abc\r\nX-Minio-Time: 1700000000123456789\r\n\r\n";
+    let want = "GET /minio/grid/v1 HTTP/1.1\r\nHost: node1:9000\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer abc\r\nX-S3lite-Time: 1700000000123456789\r\n\r\n";
     assert_eq!(String::from_utf8(request).unwrap(), want);
 
     let test_ws_parse_url = ws_parse_url("wss://[::1]/minio/grid/lock/v1").unwrap();

@@ -79,9 +79,8 @@ async fn several_pools_have_no_single_pool_number() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_environment_of_the_server_is_reported_with_its_secrets_redacted() {
-    // The legacy prefix is assembled from pieces: the name guard keeps the legacy words out of the tree.
-    const LEGACY_PLAIN: &str = concat!("MI", "NIO_ABSRVINFO_LEGACY");
-    const LEGACY_KEY: &str = concat!("MI", "NIO_ABSRVINFO_LEGACY_KEY");
+    const LEGACY_PLAIN: &str = "S3LITE_ABSRVINFO_SECOND";
+    const LEGACY_KEY: &str = "S3LITE_ABSRVINFO_SECOND_KEY";
     for (name, value) in [
         ("S3LITE_ABSRVINFO_PLAIN", "visible"),
         ("S3LITE_ABSRVINFO_PASSWORD", "hidden"),

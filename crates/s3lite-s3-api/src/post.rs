@@ -16,6 +16,7 @@ use crate::put::{put_object_as, Origin};
 use crate::sure::sure;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_services::cmd::{get_object_location, trim_leading_slash};
+use s3lite_services::internal::http as xhttp;
 use s3lite_services::s3_client::pkg::tags;
 use s3lite_types::reloc::api_errors::{ERR_MALFORMED_POST_REQUEST, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{ETag, PostObjectInput, PostObjectOutput, PutObjectInput, PutObjectOutput};
@@ -39,14 +40,18 @@ const HEADER_FIELDS: [&str; 11] = [
     "x-amz-sdk-checksum-algorithm",
     "x-amz-checksum-algorithm",
 ];
-const HEADER_PREFIXES: [&str; 4] = ["x-amz-meta-", "x-minio-meta-", "x-amz-server-side-encryption", "x-amz-checksum-"];
+fn header_prefixes() -> [&'static str; 4] {
+    ["x-amz-meta-", xhttp::SRV_USER_META_PREFIX.get(), "x-amz-server-side-encryption", "x-amz-checksum-"]
+}
 
 /// The legacy fan-out form (several objects from one upload) is dropped.
-const FANOUT_FIELD: &str = "x-minio-fanout-list";
+fn fanout_field() -> &'static str {
+    xhttp::SRV_FANOUT_LIST.get()
+}
 
 pub(crate) async fn post_object(mut request: S3Request<PostObjectInput>) -> S3Result<S3Response<PostObjectOutput>> {
     let fields = form_fields(&request);
-    if fields.contains_key(FANOUT_FIELD) {
+    if fields.contains_key(fanout_field()) {
         return Err(from_code(ERR_NOT_IMPLEMENTED));
     }
     form_headers(&mut request.headers, &fields)?;
@@ -110,7 +115,7 @@ fn typed_fields(i: &PostObjectInput) -> BTreeMap<String, String> {
 }
 
 fn is_header_field(name: &str) -> bool {
-    HEADER_FIELDS.contains(&name) || HEADER_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+    HEADER_FIELDS.contains(&name) || header_prefixes().iter().any(|prefix| name.starts_with(prefix))
 }
 
 /// The request headers of the write: the multipart content type of the request itself is replaced by the one of the form,

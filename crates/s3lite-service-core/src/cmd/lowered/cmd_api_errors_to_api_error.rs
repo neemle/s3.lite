@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/api_errors/part_05_to_api_error` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::vendor::active;
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use s3lite_types::cmd::InvalidArgument;
 use s3lite_types::reloc::api_errors::APIError;
 use crate::cmd::BatchReplicationJobError;
@@ -107,7 +109,7 @@ pub const INTERNAL_ERROR_INTERPRETERS: &[fn(&Error) -> Option<APIError>] = &[
     |err| {
         s3lite_errkit::find::<_, url::EscapeError>(err).map(|escape_error| {
             let description = format!("{} ({})", ERROR_CODES[&ERR_INVALID_OBJECT_NAME].description, escape_error);
-            bad_request("XMinioInvalidObjectName", description)
+            bad_request(error_code("InvalidObjectName"), description)
         })
     },
     |err| {
@@ -119,7 +121,7 @@ pub const INTERNAL_ERROR_INTERPRETERS: &[fn(&Error) -> Option<APIError>] = &[
     |err| s3lite_errkit::find::<_, replication::Error>(err).map(|replication_error| bad_request("MalformedXML", replication_error.to_string())),
     |err| s3lite_errkit::find::<_, tags::Error>(err).map(|tags_error| bad_request(tags_error.code(), tags_error.to_string())),
     |err| s3lite_errkit::find::<_, policy::Error>(err).map(|policy_error| bad_request("MalformedPolicy", policy_error.to_string())),
-    |err| s3lite_errkit::find::<_, crypto::Error>(err).map(|crypto_error| bad_request("XMinioEncryptionError", crypto_error.to_string())),
+    |err| s3lite_errkit::find::<_, crypto::Error>(err).map(|crypto_error| bad_request(error_code("EncryptionError"), crypto_error.to_string())),
     |err| s3lite_errkit::find::<_, s3c::ErrorResponse>(err).map(remote_error_response),
     |err| is_range_error(err).then(|| bad_request("BadRequest", err.to_string())),
 ];
@@ -178,7 +180,7 @@ pub fn to_api_error(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError
                 ..Default::default()
             };
         }
-        "XMinioBackendDown" => {
+        code if active().strip_error_prefix(code) == Some("BackendDown") => {
             api_err.description = format!("{} ({})", api_err.description, err);
         }
         "InternalError" => api_err = interpret_internal_error(&api_err, err),

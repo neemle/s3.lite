@@ -299,10 +299,10 @@ async fn a_replica_metadata_copy_retries_an_unreadable_destination_and_preserves
                     xhttp::AMZ_COPY_SOURCE.into(),
                     format!("/records/source?versionId={VERSION}"),
                 ),
-                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
                 (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
-                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.into(), OLD.into()),
-                (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.into(), OLD.into()),
+                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get().into(), OLD.into()),
+                (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get().into(), OLD.into()),
                 (xhttp::AMZ_OBJECT_TAGGING.into(), "review=draft".into()),
                 (xhttp::AMZ_TAG_DIRECTIVE.into(), "REPLACE".into()),
                 (xhttp::AMZ_METADATA_DIRECTIVE.into(), "REPLACE".into()),
@@ -410,10 +410,10 @@ async fn replica_copy_authorizes_the_newer_tags_it_preserves_on_the_destination(
             query: vec![("versionId".into(), VERSION.into())],
             headers: vec![
                 (xhttp::AMZ_COPY_SOURCE.into(), format!("/records/source?versionId={VERSION}")),
-                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
                 (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
                 (xhttp::AMZ_METADATA_DIRECTIVE.into(), "REPLACE".into()),
-                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.into(), "2025-09-22T00:00:00Z".into()),
+                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get().into(), "2025-09-22T00:00:00Z".into()),
             ],
         }, bytes::Bytes::new(), &credentials);
 
@@ -481,7 +481,7 @@ async fn a_replica_with_an_invalid_sse_c_copy_key_cannot_rewrap_the_metadata() {
     stored.version_id = VERSION.into();
     let mut headers = rotation_headers(&[19; 32], &[42; 32]);
     headers.insert(xhttp::AMZ_COPY_SOURCE, format!("/records/source?versionId={VERSION}").parse().unwrap());
-    headers.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST, http::HeaderValue::from_static("true"));
+    headers.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get(), http::HeaderValue::from_static("true"));
     headers.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS, http::HeaderValue::from_static("REPLICA"));
     headers.insert(xhttp::AMZ_METADATA_DIRECTIVE, http::HeaderValue::from_static("REPLACE"));
 
@@ -643,7 +643,7 @@ async fn a_copy_refuses_a_compressed_source_without_a_logical_length() {
 
     let error = Adapter.copy_object(request).await.unwrap_err();
 
-    assert_eq!(error.code().as_str(), "XMinioInvalidDecompressedSize");
+    assert_eq!(error.code().as_str(), "XS3liteInvalidDecompressedSize");
     assert_eq!(objects.asked(), ["lock_objects 2", "get_object_n_info records source"]);
     assert!(objects.copy_writes.lock().is_empty());
     assert_eq!(*objects.locker.calls.lock(), ["unlock_objects"]);
@@ -1229,7 +1229,7 @@ fn part_input() -> UploadPartCopyInput {
 #[tokio::test]
 async fn a_part_copy_refuses_an_upload_with_an_unrecognized_stored_checksum_algorithm() {
     let mut script = loaded_copy(source_info(), TARGET);
-    script.upload.user_defined.insert(hash::SRV_MULTIPART_CHECKSUM.into(), "UNRECOGNIZED".into());
+    script.upload.user_defined.insert(hash::SRV_MULTIPART_CHECKSUM.get().into(), "UNRECOGNIZED".into());
     let (request, objects, _) = copy_request(
         "UploadPartCopy", TARGET, PART_URI, part_input(), headers(&[("x-amz-copy-source", "/records/source")]), script,
     );
@@ -1397,7 +1397,7 @@ async fn upload_part_copy_needs_the_logical_length_of_a_compressed_source() {
 
     let error = Adapter.upload_part_copy(request).await.unwrap_err();
 
-    assert_eq!(error.code().as_str(), "XMinioInvalidDecompressedSize");
+    assert_eq!(error.code().as_str(), "XS3liteInvalidDecompressedSize");
     assert_eq!(objects.asked(), ["get_object_n_info records source"]);
     assert!(objects.copied_parts.lock().is_empty());
 }
@@ -1580,7 +1580,7 @@ async fn copying_a_part_uses_the_uploads_encryption_and_compression() {
         let mut upload = MultipartInfo::default();
         upload
             .user_defined
-            .insert(hash::SRV_MULTIPART_CHECKSUM.into(), "CRC32".into());
+            .insert(hash::SRV_MULTIPART_CHECKSUM.get().into(), "CRC32".into());
         if compressed {
             upload.user_defined.insert(
                 format!("{RESERVED_METADATA_PREFIX}compression"),

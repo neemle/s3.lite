@@ -23,7 +23,7 @@ const BUCKET: &str = "photos";
 /// The reset the target of these tests is resynced under.
 const RESET: &str = "reset-1";
 /// A second destination of the same bucket, which no resync of these tests names.
-const OTHER: &str = "arn:minio:replication::east:replica-bucket";
+const OTHER: &str = "arn:s3lite:replication::east:replica-bucket";
 /// The two versions a listing hands out, in the order it yields them.
 const FIRST: &str = "year/a.csv";
 const SECOND: &str = "year/b.csv";

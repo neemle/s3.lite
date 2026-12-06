@@ -198,7 +198,7 @@ fn a_body_that_ends_short_is_an_incomplete_body_and_a_flag_that_is_no_flag_fails
 #[tokio::test]
 async fn the_options_of_a_request_with_a_flag_that_is_no_flag_are_not_made() {
     let mut map = ::http::HeaderMap::new();
-    map.insert(::http::HeaderName::from_bytes(s3lite_services::internal::http::SRV_CHECK_DM_REPLICATION_READY.to_ascii_lowercase().as_bytes()).unwrap(), "perhaps".parse().unwrap());
+    map.insert(::http::HeaderName::from_bytes(s3lite_services::internal::http::SRV_CHECK_DM_REPLICATION_READY.get().to_ascii_lowercase().as_bytes()).unwrap(), "perhaps".parse().unwrap());
     let head = ReqHead::new(&::http::Method::GET, &"/b/o".parse::<::http::Uri>().unwrap(), &map, "10.0.0.1:1234", false);
     assert!(get_opts(&app().buckets, &Ctx::background(), &head, "b", "o").await.is_err());
 }

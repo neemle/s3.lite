@@ -15,7 +15,7 @@ use ::http::StatusCode;
 fn grid_auth_req(app: &'static AppState) -> grid::AuthReqFn {
     Arc::new(move |request: &grid::HttpRequest| -> Result<()> {
         let header = |name: &str| request.header.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str()).unwrap_or_default();
-        storage_request_validate(&app.iam, header("authorization"), header("x-minio-time"))
+        storage_request_validate(&app.iam, header("authorization"), header(xhttp::SRV_TIME.get()))
     })
 }
 

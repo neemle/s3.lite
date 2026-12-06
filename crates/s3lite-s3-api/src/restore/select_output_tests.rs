@@ -225,7 +225,7 @@ async fn a_select_restore_refuses_corrupt_compression_size_metadata() {
     let error = run_select_restore(&request, info, &std::env::temp_dir()).await.unwrap_err();
 
     let api = s3lite_services::cmd::to_api_error(&s3lite_ctx::Ctx::background(), &error);
-    assert_eq!(api.code, "XMinioInvalidDecompressedSize");
+    assert_eq!(api.code, "XS3liteInvalidDecompressedSize");
     assert!(objects.put_writes.lock().is_empty());
 }
 

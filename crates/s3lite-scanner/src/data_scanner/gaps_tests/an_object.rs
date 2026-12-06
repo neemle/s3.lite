@@ -37,7 +37,7 @@ fn retention(enabled: bool) -> lock::Retention {
 
 fn replication_config() -> replication::Config {
     let document = format!(
-        "<ReplicationConfiguration xmlns=\"{NAMESPACE}\"><Role>arn:minio:replication::11111111-1111-4111-8111-111111111111:target</Role><Rule><ID>all</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Enabled</Status></DeleteReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:minio:replication::11111111-1111-4111-8111-111111111111:target</Bucket></Destination></Rule></ReplicationConfiguration>"
+        "<ReplicationConfiguration xmlns=\"{NAMESPACE}\"><Role>arn:s3lite:replication::11111111-1111-4111-8111-111111111111:target</Role><Rule><ID>all</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Enabled</Status></DeleteReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:s3lite:replication::11111111-1111-4111-8111-111111111111:target</Bucket></Destination></Rule></ReplicationConfiguration>"
     );
     replication::parse_config(&mut document.as_bytes()).expect("a replication configuration")
 }

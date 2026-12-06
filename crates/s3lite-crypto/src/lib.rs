@@ -90,3 +90,5 @@ mod prelude;
 
 pub mod internal;
 pub mod kms_go;
+#[cfg(test)]
+mod vendor_idents_tests;

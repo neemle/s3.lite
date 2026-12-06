@@ -125,7 +125,7 @@ async fn a_kms_that_lists_and_creates_keys_is_asked_for_them() {
 async fn a_policy_decides_per_key_name_what_a_caller_creates_and_lists() {
     let server = server_with_kms("kms-key-names", Probe::Healthy).await;
     assert_eq!(server.put("/api/v1/users/keeper", r#"{"secretKey":"keeper-secret-12","status":"enabled"}"#).await.status, 200);
-    let policy = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["kms:CreateKey","kms:ListKeys"],"Resource":["arn:minio:kms:::alpha","arn:minio:kms:::new-*"]}]}"#;
+    let policy = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["kms:CreateKey","kms:ListKeys"],"Resource":["arn:s3lite:kms:::alpha","arn:s3lite:kms:::new-*"]}]}"#;
     assert_eq!(server.put("/api/v1/policies/keeper", policy).await.status, 200);
     assert_eq!(server.put("/api/v1/policy-mappings?policyName=keeper&userOrGroup=keeper&isGroup=false", "").await.status, 200);
     let as_keeper = |method: &'static str, path: &'static str| server.send(server.call(method, path).as_user("keeper", "keeper-secret-12"));

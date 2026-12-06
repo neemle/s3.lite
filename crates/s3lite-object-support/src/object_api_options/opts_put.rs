@@ -38,7 +38,7 @@ pub async fn del_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead,
     let mut options = get_opts(buckets, ctx, request_head, bucket, object).await?;
     let headers = &request_head.headers;
 
-    let force_delete = xhttp::hdr::get(headers, xhttp::SRV_FORCE_DELETE);
+    let force_delete = xhttp::hdr::get(headers, xhttp::SRV_FORCE_DELETE.get());
     if !force_delete.is_empty() {
         options.delete_prefix = s3lite_kernel::domain::kernel::parse::parse_bool(&force_delete)?;
     }
@@ -54,7 +54,7 @@ pub async fn del_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead,
     }
 
     if is_trusted_replication(ctx) {
-        options.m_time = parse_source_time(headers, xhttp::SRV_SOURCE_M_TIME).map_err(|error| invalid_argument(bucket, object, error))?;
+        options.m_time = parse_source_time(headers, xhttp::SRV_SOURCE_M_TIME.get()).map_err(|error| invalid_argument(bucket, object, error))?;
     }
     Ok(options)
 }
@@ -146,7 +146,7 @@ pub fn complete_multipart_opts(ctx: &Ctx, request_head: &ReqHead, bucket: &str, 
     let trusted_replication = is_trusted_replication(ctx);
     let mut options = ObjectOptions::default();
     if trusted_replication {
-        options.m_time = parse_source_time(headers, xhttp::SRV_SOURCE_M_TIME).map_err(|error| invalid_argument(bucket, object, error))?;
+        options.m_time = parse_source_time(headers, xhttp::SRV_SOURCE_M_TIME.get()).map_err(|error| invalid_argument(bucket, object, error))?;
     }
 
     options.want_checksum_type = xhttp::hdr::get(headers, xhttp::AMZ_CHECKSUM_TYPE);
@@ -163,10 +163,10 @@ pub fn complete_multipart_opts(ctx: &Ctx, request_head: &ReqHead, bucket: &str, 
         }
     if trusted_replication {
         options.replication_request = true;
-        options.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"), xhttp::hdr::get(headers, xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE));
-        let ssec_checksum = xhttp::hdr::get(headers, REPLICATION_SSEC_CHECKSUM_HEADER);
+        options.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"), xhttp::hdr::get(headers, xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.get()));
+        let ssec_checksum = xhttp::hdr::get(headers, REPLICATION_SSEC_CHECKSUM_HEADER.get());
         if !ssec_checksum.is_empty() {
-            options.user_defined.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), ssec_checksum);
+            options.user_defined.insert(REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string(), ssec_checksum);
         }
     }
     Ok(options)

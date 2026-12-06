@@ -183,7 +183,7 @@ async fn a_target_nobody_holds_is_passed_over_and_a_condition_that_fails_stops_t
     let (reader, proxy, error) = proxy_get_to_replication_target(app.host_ports(), &app.repl, &request, None, ::http::HeaderMap::new()).await;
     assert!(reader.is_none() && proxy.proxy && error.is_some(), "the object was found, and the condition of the request does not hold for it");
 
-    let unheld = admin_types::BucketTargets { targets: vec![admin_types::BucketTarget { arn: "arn:minio:replication::unheld:dst".to_string(), ..Default::default() }], ..Default::default() };
+    let unheld = admin_types::BucketTargets { targets: vec![admin_types::BucketTarget { arn: "arn:s3lite:replication::unheld:dst".to_string(), ..Default::default() }], ..Default::default() };
     let options = ObjectOptions::default();
     let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "there", options: &options, targets: &unheld };
     let (info, proxy) = proxy_head_to_replication_target(&app.repl, &request, None).await;

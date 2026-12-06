@@ -23,8 +23,8 @@ fn upload_metadata(algorithm: &str, mode: &str) -> FileInfo {
     FileInfo {
         name: "report".into(),
         metadata: HashMap::from([
-            (hash::SRV_MULTIPART_CHECKSUM.to_owned(), algorithm.to_owned()),
-            (hash::SRV_MULTIPART_CHECKSUM_TYPE.to_owned(), mode.to_owned()),
+            (hash::SRV_MULTIPART_CHECKSUM.get().to_owned(), algorithm.to_owned()),
+            (hash::SRV_MULTIPART_CHECKSUM_TYPE.get().to_owned(), mode.to_owned()),
         ]),
         ..Default::default()
     }

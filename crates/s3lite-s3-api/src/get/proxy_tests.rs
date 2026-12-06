@@ -23,7 +23,7 @@ use s3s::{S3, S3ErrorCode, S3Request};
 use std::sync::Arc;
 
 const PEER: &str = "replica.example:9000";
-const ARN: &str = "arn:minio:replication:us-east-1:peer-id:replica-records";
+const ARN: &str = "arn:s3lite:replication:us-east-1:peer-id:replica-records";
 const PAYLOAD: &[u8] = b"replicated record";
 const ETAG: &str = "4a72f9621dbe453fa134889ba7e13cb6";
 const ACCESS_KEY: &str = "fixture-replication";
@@ -69,7 +69,7 @@ impl RoundTripper for Replica {
             let (head, body) = request.into_parts();
             let body = body.collect().await?.to_bytes();
             assert_eq!(body.as_ref(), PAYLOAD);
-            assert_eq!(head.headers["x-minio-source-replication-request"], "true");
+            assert_eq!(head.headers["x-s3lite-source-replication-request"], "true");
             return Ok(Response::builder().header("etag", format!("\"{ETAG}\""))
                 .body(full_body(Bytes::new()))?);
         }
@@ -162,7 +162,7 @@ async fn a_put_selected_for_synchronous_replication_copies_the_new_version() {
 
 impl Replica {
     async fn tagging(&self, request: Request<ReqBody>) -> anyhow::Result<Response<ReqBody>> {
-        assert_eq!(request.headers()["x-minio-source-proxy-request"], "true");
+        assert_eq!(request.headers()["x-s3lite-source-proxy-request"], "true");
         let (status, xml) = match *request.method() {
             Method::GET if *self.tag_read_status.lock() == StatusCode::NOT_FOUND => (
                 StatusCode::NOT_FOUND,
@@ -661,7 +661,7 @@ async fn get_object_tagging_reads_the_replica_when_the_local_object_is_absent() 
             value: Some("archived".into())
         }]
     );
-    assert_eq!(response.headers["x-minio-tagging-proxied"], "true");
+    assert_eq!(response.headers["x-s3lite-tagging-proxied"], "true");
     assert_eq!(*replica.calls.lock(), [Method::GET]);
     assert_eq!(objects.asked(), ["get_object_tags records archive"]);
     assert!(notifier.calls.lock().is_empty());
@@ -802,7 +802,7 @@ async fn a_lost_local_object_is_tagged_on_the_replica_and_emits_the_proxied_resp
 
     let response = Adapter.put_object_tagging(request).await.unwrap();
 
-    assert_eq!(response.headers["x-minio-tagging-proxied"], "true");
+    assert_eq!(response.headers["x-s3lite-tagging-proxied"], "true");
     assert_eq!(objects.asked(), ["get_object_info records archive"]);
     assert_eq!(*replica.calls.lock(), [Method::GET, Method::PUT]);
     assert_eq!(
@@ -848,7 +848,7 @@ async fn tagging_a_local_version_stamps_pending_and_brings_the_replica_tags_up_t
     let [copy] = copies.as_slice() else { panic!("expected one metadata copy") };
     assert_eq!(copy[xhttp::AMZ_OBJECT_TAGGING], "state=complete");
     assert_eq!(copy[xhttp::AMZ_TAG_DIRECTIVE], "REPLACE");
-    assert_eq!(copy[xhttp::SRV_SOURCE_REPLICATION_REQUEST], "true");
+    assert_eq!(copy[xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()], "true");
     assert!(copy[xhttp::AMZ_COPY_SOURCE].to_str().unwrap().contains(VERSION));
     let stamp = |name| format!("{RESERVED_METADATA_PREFIX_LOWER}{name}");
     let writes = objects.tag_options.lock();
@@ -876,7 +876,7 @@ async fn delete_tagging_reads_the_replica_before_asking_it_to_remove_the_tags() 
 
     let response = Adapter.delete_object_tagging(request).await.unwrap();
 
-    assert_eq!(response.headers["x-minio-tagging-proxied"], "true");
+    assert_eq!(response.headers["x-s3lite-tagging-proxied"], "true");
     assert_eq!(objects.asked(), ["get_object_info records archive"]);
     assert_eq!(*replica.calls.lock(), [Method::GET, Method::DELETE]);
     assert_eq!(

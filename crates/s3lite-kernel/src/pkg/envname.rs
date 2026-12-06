@@ -1,9 +1,11 @@
 //! Names of environment variables: one place that knows the spellings.
 //!
 //! `S3LITE_*` is the primary spelling of every variable the process reads. The spellings of the products s3.lite stays
-//! compatible with are legacy aliases of the same variable: `MINIO_X` and `SILO_X` are read as `S3LITE_X` (the
-//! underscore-led debug switches too: `_MINIO_X` is `_S3LITE_X`). When several spellings are set the first non-blank one in
-//! the order `S3LITE_`, `MINIO_`, `SILO_` wins; a blank value (empty or white space) counts as unset, as in `pkg::env`.
+//! compatible with are legacy aliases of the same variable: `{VENDOR}_X` (the prefix of the vendor name the deployment runs
+//! under, see [`crate::domain::kernel::vendor`]; it is the primary prefix itself in the default profile) and `SILO_X` are read
+//! as `S3LITE_X` (the underscore-led debug switches too: `_{VENDOR}_X` is `_S3LITE_X`). When several spellings are set the
+//! first non-blank one in the order `S3LITE_`, `{VENDOR}_`, `SILO_` wins; a blank value (empty or white space) counts as
+//! unset, as in `pkg::env`.
 //!
 //! Every reader goes through this module (`pkg::env::{Get, LookupEnv, List}` for the lookups of the config subsystems, the
 //! functions below for the code that cannot use `pkg::env`), so a new variable is spelled once, with the primary prefix, and
@@ -14,6 +16,8 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
+
+use crate::domain::kernel::vendor::{self, Vendor};
 
 /// What the tests say the environment holds. Changing the environment of a running process is a race with every reader of it
 /// in C code (the resolver, the TLS library), which crashes a test process that runs many tests in threads; a test sets a value
@@ -60,13 +64,25 @@ pub fn all_vars_os() -> Vec<(OsString, OsString)> {
 
 /// The primary prefix of every variable of the process.
 pub const PRIMARY_PREFIX: &str = "S3LITE_";
-/// The legacy prefixes, consulted in this order after the primary one.
-const LEGACY_PREFIXES: [&str; 2] = ["MINIO_", "SILO_"];
+/// The prefix of the older product, the last legacy spelling.
+const OLDER_PREFIX: &str = "SILO_";
+
+/// The legacy prefixes of `vendor`, consulted in this order after the primary one: its own spelling (none in the default
+/// profile, whose spelling is the primary one) and the older product's.
+fn legacy_prefixes_of(vendor: &Vendor) -> impl Iterator<Item = &str> {
+    let own = vendor.env_prefix();
+    (own != PRIMARY_PREFIX).then_some(own).into_iter().chain(std::iter::once(OLDER_PREFIX))
+}
+
+/// The legacy prefixes of the process-global vendor profile.
+fn legacy_prefixes() -> impl Iterator<Item = &'static str> {
+    legacy_prefixes_of(vendor::active())
+}
 
 /// The part of `name` after the prefix of one of the spellings, and the `_` that leads a debug switch (`""` or `"_"`).
 fn split(name: &str) -> Option<(&str, &str)> {
     let (lead, body) = name.strip_prefix('_').map_or(("", name), |rest| ("_", rest));
-    std::iter::once(PRIMARY_PREFIX).chain(LEGACY_PREFIXES).find_map(|prefix| body.strip_prefix(prefix)).map(|rest| (lead, rest))
+    std::iter::once(PRIMARY_PREFIX).chain(legacy_prefixes()).find_map(|prefix| body.strip_prefix(prefix)).map(|rest| (lead, rest))
 }
 
 /// The primary spelling of `name` (the name itself when it is not a legacy spelling or not a name of the family).
@@ -80,13 +96,13 @@ pub fn canonical(name: &str) -> Cow<'_, str> {
 /// Whether `name` carries a legacy prefix.
 pub(crate) fn is_legacy(name: &str) -> bool {
     let body = name.strip_prefix('_').unwrap_or(name);
-    LEGACY_PREFIXES.iter().any(|prefix| body.starts_with(prefix))
+    legacy_prefixes().any(|prefix| body.starts_with(prefix))
 }
 
 /// Every spelling of the variable `name` belongs to, primary first. A name of no family has only itself.
 pub(crate) fn spellings(name: &str) -> Vec<String> {
     match split(name) {
-        Some((lead, rest)) => std::iter::once(PRIMARY_PREFIX).chain(LEGACY_PREFIXES).map(|prefix| format!("{lead}{prefix}{rest}")).collect(),
+        Some((lead, rest)) => std::iter::once(PRIMARY_PREFIX).chain(legacy_prefixes()).map(|prefix| format!("{lead}{prefix}{rest}")).collect(),
         None => vec![name.to_string()],
     }
 }
@@ -203,11 +219,11 @@ pub fn legacy_warning(from_files: &[String]) -> Option<String> {
     legacy_warning_text(&legacy_use(from_files))
 }
 
-/// The name a variable carries on the wire to a peer that expects the upstream spelling (the bootstrap verification
-/// compares the environment of the nodes by name): the legacy spelling of the primary name.
+/// The name a variable carries on the wire to a peer (the bootstrap verification compares the environment of the nodes by
+/// name): the spelling of the vendor name the deployment runs under.
 pub fn wire_name(name: &str) -> String {
     match split(name) {
-        Some((lead, rest)) => format!("{lead}{}{rest}", LEGACY_PREFIXES[0]),
+        Some((lead, rest)) => format!("{lead}{}{rest}", vendor::active().env_prefix()),
         None => name.to_string(),
     }
 }

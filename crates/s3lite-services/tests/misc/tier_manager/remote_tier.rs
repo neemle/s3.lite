@@ -28,10 +28,10 @@ async fn an_added_tier_is_probed_on_the_remote_and_listed() {
 async fn a_tier_name_is_upper_case_and_unique() {
     let bed = TierBed::start("tiers-names").await;
     let lower = bed.manager().add_entry(&bed.ctx(), bed.s3_tier("cold"), false).await.unwrap_err();
-    assert_eq!(admin_code(&lower), "XMinioAdminTierNameNotUpperCase");
+    assert_eq!(admin_code(&lower), "XS3liteAdminTierNameNotUpperCase");
     bed.add_s3_tier("COLD").await;
     let again = bed.manager().add_entry(&bed.ctx(), bed.s3_tier("COLD"), false).await.unwrap_err();
-    assert_eq!(admin_code(&again), "XMinioAdminTierAlreadyExists");
+    assert_eq!(admin_code(&again), "XS3liteAdminTierAlreadyExists");
     assert_eq!(bed.manager().list_tiers().len(), 1);
 }
 
@@ -40,7 +40,7 @@ async fn a_remote_that_holds_objects_is_refused_unless_forced() {
     let bed = TierBed::start("tiers-in-use").await;
     bed.remote.put(TIER_BUCKET, "tier/somebody-elses", crate::memory_s3::ObjectSpec::new(b"data"));
     let refused = bed.manager().add_entry(&bed.ctx(), bed.s3_tier("COLD"), false).await.unwrap_err();
-    assert_eq!(admin_code(&refused), "XMinioAdminTierBackendInUse");
+    assert_eq!(admin_code(&refused), "XS3liteAdminTierBackendInUse");
     assert!(bed.manager().empty());
     bed.manager().add_entry(&bed.ctx(), bed.s3_tier("COLD"), true).await.unwrap();
     assert_eq!(bed.manager().list_tiers().len(), 1);
@@ -79,7 +79,7 @@ async fn a_tier_with_an_unusable_configuration_is_invalid() {
     });
     for (label, tier) in cases {
         let error = bed.manager().add_entry(&bed.ctx(), tier, true).await.unwrap_err();
-        assert_eq!(admin_code(&error), "XMinioAdminTierInvalidConfig", "{label}: {error:#}");
+        assert_eq!(admin_code(&error), "XS3liteAdminTierInvalidConfig", "{label}: {error:#}");
     }
     assert!(bed.manager().empty());
 }
@@ -104,7 +104,7 @@ async fn removing_a_tier_needs_an_empty_remote_unless_forced() {
     bed.add_s3_tier("COLD").await;
     bed.remote.put(TIER_BUCKET, "tier/moved-object", crate::memory_s3::ObjectSpec::new(b"data"));
     let refused = bed.manager().remove_entries(&bed.ctx(), "COLD", false).await.unwrap_err();
-    assert_eq!(admin_code(&refused), "XMinioAdminTierBackendNotEmpty");
+    assert_eq!(admin_code(&refused), "XS3liteAdminTierBackendNotEmpty");
     assert_eq!(bed.manager().list_tiers().len(), 1);
     bed.manager().remove_entries(&bed.ctx(), "COLD", true).await.unwrap();
     assert!(bed.manager().empty());
@@ -127,7 +127,7 @@ async fn verifying_a_tier_runs_the_probe_again() {
     bed.manager().verify(&bed.ctx(), "COLD").await.unwrap();
     assert_eq!(remote_paths(&bed, "PUT").len(), before + 1);
     let missing = bed.manager().verify(&bed.ctx(), "NOPE").await.unwrap_err();
-    assert_eq!(admin_code(&missing), "XMinioAdminTierNotFound");
+    assert_eq!(admin_code(&missing), "XS3liteAdminTierNotFound");
 }
 
 fn s3_credentials(access_key: &str, secret_key: &str) -> TierCreds {
@@ -142,7 +142,7 @@ async fn editing_a_tier_signs_the_next_calls_with_the_new_keys() {
     let last = bed.remote.requests().into_iter().rev().find(|request| request.method == "PUT").unwrap();
     assert!(last.header("authorization").unwrap().contains("Credential=rotated-access/"), "{:?}", last.header("authorization"));
     let missing = bed.manager().edit(&bed.ctx(), "NOPE", s3_credentials("a", "b")).await.unwrap_err();
-    assert_eq!(admin_code(&missing), "XMinioAdminTierNotFound");
+    assert_eq!(admin_code(&missing), "XS3liteAdminTierNotFound");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -167,7 +167,7 @@ async fn a_server_tier_takes_both_keys_or_none() {
     assert_eq!(bed.manager().tier_type("WARM"), "minio");
     for incomplete in [s3_credentials("only-access", ""), s3_credentials("", "only-secret")] {
         let error = bed.manager().edit(&bed.ctx(), "WARM", incomplete).await.unwrap_err();
-        assert_eq!(admin_code(&error), "XMinioAdminTierMissingCredentials");
+        assert_eq!(admin_code(&error), "XS3liteAdminTierMissingCredentials");
     }
     bed.manager().edit(&bed.ctx(), "WARM", s3_credentials("new-access", "new-secret")).await.unwrap();
     let last = bed.remote.requests().into_iter().rev().find(|request| request.method == "PUT").unwrap();
@@ -186,7 +186,7 @@ async fn a_cloud_tier_without_new_credentials_is_refused() {
     };
     bed.manager().tiers.write().insert("GCS".to_string(), gcs);
     let error = bed.manager().edit(&bed.ctx(), "GCS", TierCreds::default()).await.unwrap_err();
-    assert_eq!(admin_code(&error), "XMinioAdminTierMissingCredentials");
+    assert_eq!(admin_code(&error), "XS3liteAdminTierMissingCredentials");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -205,7 +205,7 @@ async fn the_credentials_of_a_cloud_tier_are_replaced_before_the_backend_is_buil
         ..Default::default()
     };
     let error = bed.manager().edit(&bed.ctx(), "AZ", service_principal).await.unwrap_err();
-    assert_eq!(admin_code(&error), "XMinioAdminTierInvalidConfig", "an account key and a service principal together are no configuration: {error:#}");
+    assert_eq!(admin_code(&error), "XS3liteAdminTierInvalidConfig", "an account key and a service principal together are no configuration: {error:#}");
     let stored = bed.manager().tiers.read().get("AZ").cloned().unwrap();
     assert_eq!(stored.azure.unwrap().sp_auth.tenant_id, "", "a refused edit leaves the stored tier alone");
 }

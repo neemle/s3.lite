@@ -1,8 +1,8 @@
 use super::*;
 use std::io::{self, Read};
 
-const ARCHIVE_ARN: &str = "arn:minio:replication::archive";
-const DISASTER_ARN: &str = "arn:minio:replication::disaster";
+const ARCHIVE_ARN: &str = "arn:s3lite:replication::archive";
+const DISASTER_ARN: &str = "arn:s3lite:replication::disaster";
 
 fn destination(arn: &str) -> Destination {
     super::destination::parse_destination(arn).unwrap()
@@ -42,7 +42,7 @@ fn tag(key: &str, value: &str) -> Tag {
 fn replication_xml_round_trips_defaults_explicit_statuses_and_storage_classes() {
     let xml = r#"<ReplicationConfiguration><Role>backup-role</Role>
         <Rule><ID>legacy-target</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><Destination><Bucket>arn:aws:s3:::archive</Bucket><StorageClass>STANDARD</StorageClass></Destination><Filter><Prefix>reports/</Prefix></Filter></Rule>
-        <Rule><Status>Disabled</Status><Priority>2</Priority><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Enabled</Status></DeleteReplication><Destination><Bucket>arn:minio:replication::secondary</Bucket><StorageClass>REDUCED_REDUNDANCY</StorageClass></Destination><SourceSelectionCriteria><ReplicaModifications><Status>Disabled</Status></ReplicaModifications></SourceSelectionCriteria><ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication></Rule>
+        <Rule><Status>Disabled</Status><Priority>2</Priority><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Enabled</Status></DeleteReplication><Destination><Bucket>arn:s3lite:replication::secondary</Bucket><StorageClass>REDUCED_REDUNDANCY</StorageClass></Destination><SourceSelectionCriteria><ReplicaModifications><Status>Disabled</Status></ReplicaModifications></SourceSelectionCriteria><ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication></Rule>
         <Rule><Priority>3</Priority><Destination><Bucket>arn:aws:s3:::archive</Bucket></Destination><SourceSelectionCriteria/><DeleteReplication/><ExistingObjectReplication/></Rule>
         </ReplicationConfiguration>"#;
     let config = parse_config(&mut xml.as_bytes()).unwrap();

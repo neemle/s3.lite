@@ -16,7 +16,7 @@ fn bandwidth(limit: u64) -> admin_types::BucketBandwidth {
 }
 
 fn target(bucket: &str, host: &str) -> admin_types::BucketTarget {
-    admin_types::BucketTarget { source_bucket: bucket.into(), target_bucket: bucket.into(), endpoint: host.into(), secure: false, type_: admin_types::REPLICATION_SERVICE, arn: format!("arn:minio:replication::west:{bucket}:{host}"), deployment_id: "west".into(), ..Default::default() }
+    admin_types::BucketTarget { source_bucket: bucket.into(), target_bucket: bucket.into(), endpoint: host.into(), secure: false, type_: admin_types::REPLICATION_SERVICE, arn: format!("arn:s3lite:replication::west:{bucket}:{host}"), deployment_id: "west".into(), ..Default::default() }
 }
 
 #[tokio::test]

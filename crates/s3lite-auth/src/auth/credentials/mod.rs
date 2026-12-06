@@ -12,12 +12,12 @@ mod credential_error;
 
 pub use constants::{
     ACCESS_KEY_MAX_LEN, ACCESS_KEY_MIN_LEN, ACCOUNT_OFF, ACCOUNT_ON, ALPHA_NUMERIC_TABLE,
-    ALPHA_NUMERIC_TABLE_LEN, DEFAULT_ACCESS_KEY, DEFAULT_SECRET_KEY, IAM_POLICY_CLAIM_NAME_SA,
+    ALPHA_NUMERIC_TABLE_LEN, default_access_key, default_secret_key, IAM_POLICY_CLAIM_NAME_SA,
     RESERVED_CHARS, SECRET_KEY_MAX_LEN, SECRET_KEY_MIN_LEN,
 };
 pub use credentials_key::{
     anonymous_credentials, contains_reserved_chars, create_new_credentials_with_metadata,
-    default_credentials, exp_to_int64, generate_access_key, generate_credentials,
+    default_credentials, default_credentials_of, exp_to_int64, generate_access_key, generate_credentials,
     generate_credentials_from, generate_secret_key, get_new_credentials_with_metadata,
     get_new_credentials_with_metadata_from, is_access_key_valid, is_secret_key_valid,
     jwt_sign_with_access_key, time_sentinel, zero_time,

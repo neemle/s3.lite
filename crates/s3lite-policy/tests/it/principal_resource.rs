@@ -35,7 +35,7 @@ fn parse_resource_recognises_every_prefix() {
     assert_eq!((resource.type_, resource.pattern.as_str()), (RESOURCE_ARNS3, "bucket/*"));
     let resource = parse_resource("arn:aws:s3tables:::bucket/wh/table/*").unwrap();
     assert_eq!((resource.type_, resource.pattern.as_str()), (RESOURCE_ARNS3_TABLES, "bucket/wh/table/*"));
-    let resource = parse_resource("arn:minio:kms:::key-1").unwrap();
+    let resource = parse_resource("arn:s3lite:kms:::key-1").unwrap();
     assert_eq!((resource.type_, resource.pattern.as_str()), (RESOURCE_ARNKMS, "key-1"));
     let resource = parse_resource("*").unwrap();
     assert_eq!((resource.type_, resource.pattern.as_str()), (RESOURCE_ARN_ALL, "*"));
@@ -67,7 +67,7 @@ fn a_resource_without_an_arn_type_is_invalid() {
 fn bare_arn_detection() {
     assert!(parse_resource("arn:aws:s3:::").unwrap().is_bare_arn());
     assert!(parse_resource("arn:aws:s3tables:::").unwrap().is_bare_arn());
-    assert!(parse_resource("arn:minio:kms:::").unwrap().is_bare_arn());
+    assert!(parse_resource("arn:s3lite:kms:::").unwrap().is_bare_arn());
     assert!(!parse_resource("*").unwrap().is_bare_arn(), "the plain star names every resource");
     assert!(!parse_resource("arn:aws:s3:::b").unwrap().is_bare_arn());
     assert!(!Resource { pattern: "other".into(), type_: RESOURCE_ARN_ALL }.is_bare_arn());

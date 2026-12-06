@@ -46,7 +46,7 @@ async fn a_request_with_a_signature_that_does_not_verify_is_refused() {
 async fn a_server_that_is_not_up_does_not_take_the_request() {
     let _server = TestServer::start("admin-request-down").await;
     let error = validate_batch_job_admin_req(bare_state(), &Ctx::background(), &signed_as(&root_credentials())).await.err().expect("an error");
-    assert_eq!(error.code, "XMinioServerNotInitialized");
+    assert_eq!(error.code, "XS3liteServerNotInitialized");
 }
 
 #[test]

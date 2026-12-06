@@ -80,11 +80,11 @@ fn tags_reply() -> http::Response<ReqBody> {
 }
 
 fn missing_reply() -> http::Response<ReqBody> {
-    reply(StatusCode::NOT_FOUND, &[("x-minio-error-code", "NoSuchVersion")], "")
+    reply(StatusCode::NOT_FOUND, &[("x-s3lite-error-code", "NoSuchVersion")], "")
 }
 
 fn refused_reply() -> http::Response<ReqBody> {
-    reply(StatusCode::FORBIDDEN, &[("x-minio-error-code", "AccessDenied")], "")
+    reply(StatusCode::FORBIDDEN, &[("x-s3lite-error-code", "AccessDenied")], "")
 }
 
 fn written_reply() -> http::Response<ReqBody> {
@@ -118,7 +118,7 @@ async fn the_tags_of_a_replica_answer_the_tagging_read_of_a_version_this_node_do
     assert_eq!(requests[0].uri().path(), TARGET_PATH, "the version is asked for at the bucket of the replica");
     assert!(requests[0].uri().query().unwrap().contains("tagging"), "the request is a tagging read");
     assert!(requests[0].uri().query().unwrap().contains(&format!("versionId={VERSION}")), "of exactly this version");
-    assert_eq!(requests[0].headers()["x-minio-source-proxy-request"], "true", "the replica is told that this node proxies the read");
+    assert_eq!(requests[0].headers()["x-s3lite-source-proxy-request"], "true", "the replica is told that this node proxies the read");
 }
 
 #[tokio::test]

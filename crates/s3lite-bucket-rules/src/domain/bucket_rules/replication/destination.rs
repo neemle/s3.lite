@@ -11,7 +11,8 @@ use crate::pkg::wildcard;
 pub(crate) const DESTINATION_ARN_PREFIX: &str = "arn:aws:s3:::";
 
 /// DestinationARNSrvPrefix - destination ARN prefix for s3.lite.
-pub(crate) const DESTINATION_ARN_SRV_PREFIX: &str = "arn:minio:replication:";
+pub(crate) static DESTINATION_ARN_SRV_PREFIX: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!("{}replication:", s3lite_kernel::domain::kernel::vendor::active().arn_prefix()));
 
 /// Destination - destination in ReplicationConfiguration.
 // XMLName `xml:"Destination" json:"Destination"` is expressed with serde rename.
@@ -54,7 +55,7 @@ impl Destination {
     /// TargetArn returns true if arn format has prefix  "arn:minio:replication:::"
     /// used for multi-destination targets
     pub(crate) fn target_arn(&self) -> bool {
-        self.arn.starts_with(DESTINATION_ARN_SRV_PREFIX)
+        self.arn.starts_with(DESTINATION_ARN_SRV_PREFIX.as_str())
     }
 
     fn from_sub(dest: PlainDestination) -> Result<Destination> {
@@ -115,7 +116,7 @@ impl<'de> Deserialize<'de> for Destination {
 
 /// parseDestination - parses string to Destination.
 pub(crate) fn parse_destination(text: &str) -> Result<Destination> {
-    if !text.starts_with(DESTINATION_ARN_PREFIX) && !text.starts_with(DESTINATION_ARN_SRV_PREFIX) {
+    if !text.starts_with(DESTINATION_ARN_PREFIX) && !text.starts_with(DESTINATION_ARN_SRV_PREFIX.as_str()) {
         return Err(errorf(format!("invalid destination '{}'", text)));
     }
 

@@ -53,7 +53,7 @@ fn an_object_the_source_does_not_hold_is_read_from_the_target() {
         assert!(tags.text().contains("<Key>k</Key>"), "{}", tags.shown());
         let tagged = Req::put(&pair.key("only-there.txt")).query("tagging", "").body(TAGS).send(pair.source).await;
         assert_eq!(tagged.status, StatusCode::OK, "{}", tagged.shown());
-        assert_eq!(tagged.header("x-minio-tagging-proxied"), "true");
+        assert_eq!(tagged.header("x-s3lite-tagging-proxied"), "true");
         let untagged = Req::delete(&pair.key("only-there.txt")).query("tagging", "").send(pair.source).await;
         assert!(untagged.status.is_success(), "{}", untagged.shown());
         let absent = Req::get(&pair.key("nowhere.txt")).send(pair.source).await;
@@ -214,9 +214,9 @@ fn a_bucket_without_a_replication_target_proxies_nothing() {
         // a request that is itself a proxied one is not proxied again
         let stored = Req::put(&pair.remote_key("there.txt")).body("held by the target").send(pair.remote.gateway).await;
         assert_eq!(stored.status, StatusCode::OK);
-        let again = Req::get(&pair.key("there.txt")).header("x-minio-source-proxy-request", "true").send(pair.source).await;
+        let again = Req::get(&pair.key("there.txt")).header("x-s3lite-source-proxy-request", "true").send(pair.source).await;
         assert_eq!(again.error_code(), "NoSuchKey", "{}", again.shown());
-        let marked = Req::head(&pair.key("there.txt")).header("x-minio-source-proxy-request", "true").send(pair.source).await;
+        let marked = Req::head(&pair.key("there.txt")).header("x-s3lite-source-proxy-request", "true").send(pair.source).await;
         assert_eq!(marked.status, StatusCode::NOT_FOUND, "{}", marked.shown());
         // the replication configuration is read back and removed with its targets
         let config = Req::get(&pair.bucket).query("replication", "").send(pair.source).await;

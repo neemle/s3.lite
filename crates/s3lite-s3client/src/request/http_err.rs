@@ -1,3 +1,4 @@
+use crate::vendor_names;
 use s3lite_time::Timestamp;
 use crate::base::Result;
 use std::time::Duration;
@@ -129,11 +130,11 @@ fn cut_body(body: &[u8]) -> String {
 
 /// Fills what the error document left empty from the response headers (and the S3.lite error headers).
 fn apply_error_headers(err_resp: &mut ErrorResponse, headers: &reqwest::header::HeaderMap) {
-    let code = header_str(headers, "x-minio-error-code");
+    let code = header_str(headers, vendor_names::ERROR_CODE.get());
     if code != "" {
         err_resp.code = code;
     }
-    let desc = header_str(headers, "x-minio-error-desc");
+    let desc = header_str(headers, vendor_names::ERROR_DESC.get());
     if desc != "" {
         err_resp.message = desc.trim_matches('"').to_string();
     }

@@ -58,7 +58,7 @@ async fn a_matching_replica_completes_the_pending_source_status_without_uploadin
     assert_eq!(requests[0].method(), Method::HEAD);
     assert_version_address(&requests[0]);
     assert_eq!(requests[0].headers()["x-amz-tagging-directive"], "ACCESS");
-    assert_eq!(requests[0].headers()["x-minio-source-proxy-request"], "false");
+    assert_eq!(requests[0].headers()["x-s3lite-source-proxy-request"], "false");
 }
 
 #[tokio::test]
@@ -66,7 +66,7 @@ async fn a_missing_remote_version_needs_a_full_upload() {
     let (app, notices) = app_with_events();
     let (target, wire) = remote(vec![reply(
         StatusCode::NOT_FOUND,
-        &[("x-minio-error-code", "NoSuchVersion")],
+        &[("x-s3lite-error-code", "NoSuchVersion")],
         "",
     )]);
     let action = TargetComparison::new(app, &Ctx::background(), &task(), &target, &source())
@@ -84,7 +84,7 @@ async fn access_denied_defers_replication_and_reports_the_source_version() {
     let (app, notices) = app_with_events();
     let (target, wire) = remote(vec![reply(
         StatusCode::FORBIDDEN,
-        &[("x-minio-error-code", "AccessDenied")],
+        &[("x-s3lite-error-code", "AccessDenied")],
         "",
     )]);
     let action = TargetComparison::new(app, &Ctx::background(), &task(), &target, &source())
@@ -127,7 +127,7 @@ async fn metadata_replication_sends_source_headers_in_a_copy_of_the_same_replica
         copied.headers()["x-amz-copy-source"],
         format!("replica-bucket/{OBJECT}?versionId={VERSION}")
     );
-    assert_eq!(copied.headers()["x-minio-source-replication-request"], "true");
+    assert_eq!(copied.headers()["x-s3lite-source-replication-request"], "true");
     assert_eq!(copied.headers()["x-amz-meta-owner"], "reports");
     assert_eq!(copied.headers()["x-amz-tagging"], "state=published");
     assert_eq!(copied.headers()["x-amz-metadata-directive"], "REPLACE");
@@ -199,8 +199,8 @@ async fn a_replica_that_refuses_an_encrypted_version_needs_a_full_upload() {
     let (target, wire) = planned(vec![Ok(
         Response::builder()
             .status(StatusCode::BAD_REQUEST)
-            .header("x-minio-error-code", refused.code.as_str())
-            .header("x-minio-error-desc", refused.description.as_str())
+            .header("x-s3lite-error-code", refused.code.as_str())
+            .header("x-s3lite-error-desc", refused.description.as_str())
             .body(full_body(Bytes::new()))
             .unwrap(),
     )]);
@@ -217,7 +217,7 @@ async fn a_replica_that_refuses_an_encrypted_version_needs_a_full_upload() {
 #[tokio::test]
 async fn a_replica_that_refuses_the_head_of_a_version_needs_a_full_upload() {
     let (app, notices) = app_with_events();
-    let (target, wire) = remote(vec![reply(StatusCode::METHOD_NOT_ALLOWED, &[("x-minio-error-code", "MethodNotAllowed")], "")]);
+    let (target, wire) = remote(vec![reply(StatusCode::METHOD_NOT_ALLOWED, &[("x-s3lite-error-code", "MethodNotAllowed")], "")]);
     let action = TargetComparison::new(app, &Ctx::background(), &task(), &target, &source()).decide().await;
     assert!(matches!(action, HeadOutcome::Apply(action) if action.0 == REPLICATE_ALL.0), "a target that refuses a versioned head takes the whole version");
     let requests = wire.take_requests();

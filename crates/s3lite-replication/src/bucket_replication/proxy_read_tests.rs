@@ -36,7 +36,7 @@ fn head_reply(extra: &[(&str, &str)]) -> Response<ReqBody> {
 
 /// The answer of a replica that does not hold the version at all.
 fn missing_head() -> Response<ReqBody> {
-    reply(StatusCode::NOT_FOUND, &[("x-minio-error-code", "NoSuchVersion")], "")
+    reply(StatusCode::NOT_FOUND, &[("x-s3lite-error-code", "NoSuchVersion")], "")
 }
 
 fn registered_target() -> admin_types::BucketTarget {
@@ -93,7 +93,7 @@ async fn the_head_of_a_replica_is_read_from_the_target_and_keeps_only_the_header
     assert_eq!(requests[0].method(), Method::HEAD);
     assert_eq!(requests[0].uri().path(), TARGET_PATH);
     assert_eq!(requests[0].headers()["x-amz-tagging-directive"], "ACCESS");
-    assert_eq!(requests[0].headers()["x-minio-source-proxy-request"], "true");
+    assert_eq!(requests[0].headers()["x-s3lite-source-proxy-request"], "true");
 }
 
 #[tokio::test]
@@ -131,7 +131,7 @@ async fn a_target_that_may_not_be_proxied_is_skipped_and_the_error_of_the_one_th
 async fn an_unsatisfiable_range_stops_the_search_at_the_target_that_reports_it() {
     let app = Box::leak(Box::new(AppState::new()));
     with_bucket_configs(app, BucketConfigs::default());
-    let (target, wire) = remote(vec![reply(StatusCode::RANGE_NOT_SATISFIABLE, &[("x-minio-error-code", "InvalidRange"), ("x-minio-error-desc", "range not satisfiable")], "")]);
+    let (target, wire) = remote(vec![reply(StatusCode::RANGE_NOT_SATISFIABLE, &[("x-s3lite-error-code", "InvalidRange"), ("x-s3lite-error-desc", "range not satisfiable")], "")]);
     target_registry(app, target);
     let ctx = Ctx::background();
     let (options, targets) = (ObjectOptions::default(), one_target());
@@ -218,7 +218,7 @@ async fn a_ranged_read_of_a_replica_reports_the_size_of_the_whole_object_from_th
 async fn a_read_of_a_replica_that_the_target_refuses_is_reported_and_nothing_is_proxied() {
     let app = Box::leak(Box::new(AppState::new()));
     with_bucket_configs(app, BucketConfigs::default());
-    let (target, _) = remote(vec![head_reply(&[]), reply(StatusCode::FORBIDDEN, &[("x-minio-error-code", "AccessDenied")], "")]);
+    let (target, _) = remote(vec![head_reply(&[]), reply(StatusCode::FORBIDDEN, &[("x-s3lite-error-code", "AccessDenied")], "")]);
     target_registry(app, target);
     let ctx = Ctx::background();
     let (options, targets) = (ObjectOptions::default(), one_target());

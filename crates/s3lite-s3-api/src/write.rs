@@ -88,7 +88,7 @@ impl Write {
     }
 
     pub(crate) fn refuse_replication_probe(&self) -> S3Result<()> {
-        if self.head.headers.contains_key(xhttp::SRV_SOURCE_REPLICATION_CHECK) {
+        if self.head.headers.contains_key(xhttp::SRV_SOURCE_REPLICATION_CHECK.get()) {
             return Err(from_code(ERR_REPLICATION_PERMISSION_CHECK_ERROR));
         }
         Ok(())

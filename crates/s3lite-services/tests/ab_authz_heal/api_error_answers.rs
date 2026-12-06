@@ -24,7 +24,7 @@ fn the_not_implemented_and_backend_down_answers_name_their_cause() {
     assert_eq!(not_implemented.code, "NotImplemented");
     assert!(not_implemented.description.ends_with("(feature x)"), "{}", not_implemented.description);
     let down = answer(Error::new(BackendDown { err: "no drives".into() }));
-    assert_eq!(down.code, "XMinioBackendDown");
+    assert_eq!(down.code, "XS3liteBackendDown");
     assert!(down.description.ends_with("(no drives)"), "{}", down.description);
 }
 
@@ -87,13 +87,13 @@ fn an_error_the_table_maps_to_internal_error_is_interpreted_by_its_type() {
     let tag_code: &'static str = tag_error.code().leak();
     let rows: Vec<(Error, &str, i32)> = vec![
         (Error::new(s3lite_xmlio::SyntaxError { msg: "unexpected EOF".into(), line: 3 }), "MalformedXML", 400),
-        (Error::new(s3lite_urlkit::EscapeError("%zz".into())), "XMinioInvalidObjectName", 400),
+        (Error::new(s3lite_urlkit::EscapeError("%zz".into())), "XS3liteInvalidObjectName", 400),
         (versioning::errorf("bad status".into()), "IllegalVersioningConfigurationException", 400),
         (lifecycle::errorf("bad rule".into()), "InvalidArgument", 400),
         (replication::errorf("bad rule".into()), "MalformedXML", 400),
         (Error::new(tag_error), tag_code, 400),
         (policy::errorf("bad policy"), "MalformedPolicy", 400),
-        (Error::new(crypto::errorf("bad key".into())), "XMinioEncryptionError", 400),
+        (Error::new(crypto::errorf("bad key".into())), "XS3liteEncryptionError", 400),
     ];
     for (index, (error, code, status)) in rows.into_iter().enumerate() {
         let described = answer(error);

@@ -165,7 +165,7 @@ pub(super) fn bucket_cases() -> Vec<Case> {
         }),
         case("delete bucket", started(Start::Bucket), |name| Req::delete(name)),
         case("delete a versioned bucket", started(Start::Versioned), |name| Req::delete(name)),
-        case("delete a bucket and force it", started(Start::Versioned), |name| Req::delete(name).header("x-minio-force-delete", "true")),
+        case("delete a bucket and force it", started(Start::Versioned), |name| Req::delete(name).header("x-s3lite-force-delete", "true")),
         case("head bucket", started(Start::Bucket), |name| Req::head(name)),
         case("list buckets", started(Start::Bucket), |_| Req::get("")),
         case("bucket location", started(Start::Bucket), |name| Req::get(name).query("location", "")),

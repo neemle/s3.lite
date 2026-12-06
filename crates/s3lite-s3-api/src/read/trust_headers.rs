@@ -58,10 +58,10 @@ pub(super) fn response_overrides(w: &mut HeaderMap, form: &s3lite_urlkit::Values
 pub(super) fn marker_headers(headers: &mut HeaderMap, oi: &ObjectInfo, exclusive: bool) {
     let purge = !oi.version_purge_status.empty();
     if purge {
-        put(headers, xhttp::SRV_DELETE_REPLICATION_STATUS, &oi.version_purge_status.to_string());
+        put(headers, xhttp::SRV_DELETE_REPLICATION_STATUS.get(), &oi.version_purge_status.to_string());
     }
     if !oi.replication_status.empty() && oi.delete_marker && !(exclusive && purge) {
-        put(headers, xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS, &oi.replication_status.to_string());
+        put(headers, xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS.get(), &oi.replication_status.to_string());
     }
     if !oi.version_id.is_empty() && oi.delete_marker {
         put(headers, xhttp::AMZ_VERSION_ID, &oi.version_id);

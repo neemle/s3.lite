@@ -59,7 +59,7 @@ async fn a_get_failure_names_the_missing_bucket_or_the_bad_credentials() {
     let fake_warm_backend = FakeWarmBackend { get_err: Some(bucket_missing), ..Default::default() };
     let error = check_warm_backend(&fake_warm_backend).await.unwrap_err();
     let admin = s3lite_errkit::find::<_, AdminError>(&error).expect("AdminError");
-    assert_eq!(admin.code, "XMinioAdminTierBucketNotFound");
+    assert_eq!(admin.code, "XS3liteAdminTierBucketNotFound");
     assert_eq!(admin.status_code, 400);
     assert_eq!(admin.code, ERR_TIER_BUCKET_NOT_FOUND.code);
     assert_eq!(
@@ -71,7 +71,7 @@ async fn a_get_failure_names_the_missing_bucket_or_the_bad_credentials() {
     let fake_warm_backend = FakeWarmBackend { get_err: Some(bad_signature), ..Default::default() };
     let error = check_warm_backend(&fake_warm_backend).await.unwrap_err();
     let admin = s3lite_errkit::find::<_, AdminError>(&error).expect("AdminError");
-    assert_eq!(admin.code, "XMinioAdminTierInvalidCredentials");
+    assert_eq!(admin.code, "XS3liteAdminTierInvalidCredentials");
     assert_eq!(admin.message, ERR_TIER_INVALID_CREDENTIALS.message);
 
     let fake_warm_backend = FakeWarmBackend { get_err: Some(plain), ..Default::default() };
@@ -89,7 +89,7 @@ async fn a_get_failure_names_the_missing_bucket_or_the_bad_credentials() {
 async fn a_failed_cleanup_after_a_failed_get_does_not_hide_the_get_error() {
     let fake_warm_backend = FakeWarmBackend { get_err: Some(bucket_missing), remove_err: Some(plain), ..Default::default() };
     let error = check_warm_backend(&fake_warm_backend).await.unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, AdminError>(&error).expect("AdminError").code, "XMinioAdminTierBucketNotFound");
+    assert_eq!(s3lite_errkit::find::<_, AdminError>(&error).expect("AdminError").code, "XS3liteAdminTierBucketNotFound");
     assert_eq!(calls(&fake_warm_backend).len(), 3, "the removal was attempted");
 }
 

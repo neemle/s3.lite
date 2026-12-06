@@ -57,7 +57,7 @@ fn a_service_that_is_not_installed_is_a_503_and_not_a_crash() {
         site.state.buckets.policy_sys.svc_set(None);
         let refused = Req::get(&name).query("policy", "").send(&site).await;
         assert_eq!(refused.status, StatusCode::SERVICE_UNAVAILABLE, "{}", refused.shown());
-        assert_eq!(refused.error_code(), "XMinioServerNotInitialized");
+        assert_eq!(refused.error_code(), "XS3liteServerNotInitialized");
         assert!(refused.element("RequestId").is_some_and(|id| !id.is_empty()), "{}", refused.shown());
     });
 }
@@ -130,7 +130,7 @@ fn a_hard_quota_refuses_what_does_not_fit() {
         assert_eq!(fits.status, StatusCode::OK, "{}", fits.shown());
         let refused = Req::put(&format!("{name}/large")).body("this is far more than ten bytes").send(&site).await;
         assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.shown());
-        assert_eq!(refused.error_code(), "XMinioAdminBucketQuotaExceeded", "{}", refused.shown());
+        assert_eq!(refused.error_code(), "XS3liteAdminBucketQuotaExceeded", "{}", refused.shown());
         let upload = Req::post(&format!("{name}/part")).query("uploads", "").send(&site).await;
         let id = upload.element("UploadId").unwrap();
         let part = Req::put(&format!("{name}/part")).query("partNumber", "1").query("uploadId", &id).body("this is far more than ten bytes").send(&site).await;

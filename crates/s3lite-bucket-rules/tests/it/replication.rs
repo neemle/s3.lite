@@ -2,7 +2,7 @@
 use super::common::*;
 use s3lite_bucket_rules::internal::bucket::replication::*;
 
-const ARN: &str = "arn:minio:replication::6f1c1e5d-9a0e-4cf1-a2f7-3a63b7d6f001:dest";
+const ARN: &str = "arn:s3lite:replication::6f1c1e5d-9a0e-4cf1-a2f7-3a63b7d6f001:dest";
 
 fn rule(id: &str, priority: u32, filter: &str, extra: &str) -> String {
     format!(

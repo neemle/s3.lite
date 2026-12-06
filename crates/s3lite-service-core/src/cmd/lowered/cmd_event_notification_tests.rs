@@ -55,8 +55,8 @@ fn object_creation_events_identify_the_bucket_request_and_escaped_object() {
     assert_eq!(record.s3.object.user_metadata, HashMap::from([("x-amz-meta-camera".into(), "compact".into())]));
     assert_eq!(record.response_elements["x-amz-request-id"], "request-a");
     assert_eq!(record.response_elements["x-amz-id-2"], "node-a");
-    assert_eq!(record.response_elements["x-minio-deployment-id"], "deployment-a");
-    assert_eq!(record.response_elements["x-minio-origin-endpoint"], "https://storage.example.test");
+    assert_eq!(record.response_elements["x-s3lite-deployment-id"], "deployment-a");
+    assert_eq!(record.response_elements["x-s3lite-origin-endpoint"], "https://storage.example.test");
     assert_eq!(record.response_elements["content-length"], "280");
     assert_eq!(record.source.host, "192.0.2.10");
     assert_eq!(record.source.user_agent, "photo-uploader/1.0");
@@ -80,7 +80,7 @@ fn object_removal_events_report_the_version_without_upload_metadata() {
         assert_eq!(record.s3.object.size, 0);
         assert!(record.s3.object.user_metadata.is_empty());
         assert!(!record.response_elements.contains_key("content-length"));
-        assert_eq!(record.response_elements["x-minio-origin-endpoint"], "http://storage.example.test:9000");
+        assert_eq!(record.response_elements["x-s3lite-origin-endpoint"], "http://storage.example.test:9000");
     }
 }
 
@@ -149,7 +149,7 @@ fn event_delivery_uses_the_actual_size_and_suppresses_replica_creations() {
         ..Default::default()
     };
     let mut replicated = event.clone();
-    replicated.req_params.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into());
+    replicated.req_params.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into());
 
     send_event_to(&app, replicated);
     send_event_to(&app, event);

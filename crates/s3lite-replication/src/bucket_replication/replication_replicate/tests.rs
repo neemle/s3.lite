@@ -65,7 +65,7 @@ fn only_the_entries_the_replication_keeps_in_sync_are_compared_and_an_empty_lock
 /// The bucket of these tests.
 const BUCKET: &str = "photos";
 /// The destination one rule of these tests replicates to.
-const ARN: &str = "arn:minio:replication::west:replica-bucket";
+const ARN: &str = "arn:s3lite:replication::west:replica-bucket";
 
 /// The replication config of a bucket: one enabled rule that replicates deletes under `prefix` to `ARN`.
 fn rule_under(prefix: &str) -> replication::Config {

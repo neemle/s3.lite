@@ -34,11 +34,11 @@ fn an_admin_error_is_its_message() {
 #[test]
 fn the_tier_errors_carry_their_codes_and_statuses() {
     let errors = [
-        (&*ERR_TIER_MISSING_CREDENTIALS, "XMinioAdminTierMissingCredentials", 403),
-        (&*ERR_TIER_BACKEND_IN_USE, "XMinioAdminTierBackendInUse", 409),
-        (&*ERR_TIER_TYPE_UNSUPPORTED, "XMinioAdminTierTypeUnsupported", 400),
-        (&*ERR_TIER_BACKEND_NOT_EMPTY, "XMinioAdminTierBackendNotEmpty", 400),
-        (&*ERR_TIER_INVALID_CONFIG, "XMinioAdminTierInvalidConfig", 400),
+        (&*ERR_TIER_MISSING_CREDENTIALS, "XS3liteAdminTierMissingCredentials", 403),
+        (&*ERR_TIER_BACKEND_IN_USE, "XS3liteAdminTierBackendInUse", 409),
+        (&*ERR_TIER_TYPE_UNSUPPORTED, "XS3liteAdminTierTypeUnsupported", 400),
+        (&*ERR_TIER_BACKEND_NOT_EMPTY, "XS3liteAdminTierBackendNotEmpty", 400),
+        (&*ERR_TIER_INVALID_CONFIG, "XS3liteAdminTierInvalidConfig", 400),
     ];
     for (error, code, status) in errors {
         assert_eq!((error.code.as_str(), error.status_code), (code, status));

@@ -208,7 +208,7 @@ fn a_browser_form_uploads_an_object_under_a_signed_policy() {
         let forged = signed_fields(&name, "forged", "forged-secret-key", &[], 300);
         let refused = Req::post(&name).anonymous().header("Content-Type", &format!("multipart/form-data; boundary={boundary}")).body(form_body(boundary, &forged, b"x")).send(gw).await;
         assert_eq!(refused.error_code(), "SignatureDoesNotMatch", "{}", refused.shown());
-        let fanout = [("x-minio-fanout-list", "[]".to_string())];
+        let fanout = [("x-s3lite-fanout-list", "[]".to_string())];
         let mut fields = signed_fields(&name, "fan", super::gateway::ROOT_SECRET, &[], 300);
         fields.extend(fanout);
         let unsupported = Req::post(&name).anonymous().header("Content-Type", &format!("multipart/form-data; boundary={boundary}")).body(form_body(boundary, &fields, b"x")).send(gw).await;

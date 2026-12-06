@@ -168,7 +168,7 @@ async fn a_delete_is_pushed_to_an_s3_service_without_a_version_and_a_purge_in_pr
     let deletes = env.remote.requests_of("DELETE", "remote/gone");
     assert_eq!(deletes.len(), 1);
     assert!(!deletes[0].has_query("versionId"), "an S3 service gets no version id");
-    assert_eq!(deletes[0].header("x-minio-source-deletemarker"), None);
+    assert_eq!(deletes[0].header("x-s3lite-source-deletemarker"), None);
 
     let to_cluster = Copy::new(&env, Plan::push(REMOTE_TYPE, "local", "remote").definition(&env), env.root_submitter());
     let purging = ObjectInfo { name: "gone".into(), version_id: version(1), version_purge_status: VersionPurgeStatusType("PENDING".into()), ..Default::default() };
@@ -176,11 +176,11 @@ async fn a_delete_is_pushed_to_an_s3_service_without_a_version_and_a_purge_in_pr
     let deletes = env.remote.requests_of("DELETE", "remote/gone");
     assert_eq!(deletes.len(), 2);
     assert_eq!(deletes[1].query_value("versionId"), Some(version(1).as_str()));
-    assert_eq!(deletes[1].header("x-minio-source-deletemarker"), None, "a purge is not a delete marker");
+    assert_eq!(deletes[1].header("x-s3lite-source-deletemarker"), None, "a purge is not a delete marker");
 
     let unversioned = ObjectInfo { name: "gone".into(), delete_marker: true, ..Default::default() };
     to_cluster.push(&unversioned, false).await.unwrap();
-    assert_eq!(env.remote.requests_of("DELETE", "remote/gone")[2].header("x-minio-source-deletemarker"), None, "a marker without a version id is not sent as one");
+    assert_eq!(env.remote.requests_of("DELETE", "remote/gone")[2].header("x-s3lite-source-deletemarker"), None, "a marker without a version id is not sent as one");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

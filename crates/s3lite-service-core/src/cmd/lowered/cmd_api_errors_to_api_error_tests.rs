@@ -37,7 +37,7 @@ fn malformed_xml_and_bad_url_escapes_are_client_errors() {
     let response = reply(escape_error);
     assert_eq!(
         (response.code.as_str(), response.http_status_code),
-        ("XMinioInvalidObjectName", 400)
+        ("XS3liteInvalidObjectName", 400)
     );
     assert!(response.description.contains("%z5"));
 }
@@ -226,7 +226,7 @@ fn unsupported_and_unavailable_operations_keep_the_backend_diagnostic() {
     assert!(response.description.ends_with(&format!("({reason})")));
 
     let unavailable = reply(BackendDown { err: "replication target refused the connection".into() });
-    assert_eq!((unavailable.code.as_str(), unavailable.http_status_code), ("XMinioBackendDown", 400));
+    assert_eq!((unavailable.code.as_str(), unavailable.http_status_code), ("XS3liteBackendDown", 400));
     assert!(unavailable.description.ends_with("(replication target refused the connection)"));
 }
 
@@ -264,6 +264,6 @@ fn an_unreadable_customer_seal_reports_an_encryption_error() {
     let error = crypto::SSEC.parse_metadata(&metadata).err().unwrap();
 
     let response = reply(error);
-    assert_eq!((response.code.as_str(), response.http_status_code), ("XMinioEncryptionError", 400));
+    assert_eq!((response.code.as_str(), response.http_status_code), ("XS3liteEncryptionError", 400));
     assert_eq!(response.description, "The object metadata is missing the internal sealed key for SSE-C");
 }

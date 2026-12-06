@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use http::StatusCode;
 use std::collections::HashMap;
 use super::{
@@ -225,37 +226,37 @@ pub(super) fn insert_from_parse_expected_left_paren_value_constructor(errors: &m
         ..Default::default()
     });
     errors.insert(ERR_INVALID_DECOMPRESSED_SIZE, APIError {
-        code: "XMinioInvalidDecompressedSize".to_string(),
+        code: error_code("InvalidDecompressedSize"),
         description: "The data provided is unfit for decompression".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_ADD_USER_INVALID_ARGUMENT, APIError {
-        code: "XMinioInvalidIAMCredentials".to_string(),
+        code: error_code("InvalidIAMCredentials"),
         description: "Credential is not allowed to be same as admin access key".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
     errors.insert(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT, APIError {
-        code: "XMinioInvalidResource".to_string(),
+        code: error_code("InvalidResource"),
         description: "Policy, user or group names are not allowed to begin or end with space characters".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_ADMIN_ACCOUNT_NOT_ELIGIBLE, APIError {
-        code: "XMinioInvalidIAMCredentials".to_string(),
+        code: error_code("InvalidIAMCredentials"),
         description: "The administrator key is not eligible for this operation".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
     errors.insert(ERR_ACCOUNT_NOT_ELIGIBLE, APIError {
-        code: "XMinioInvalidIAMCredentials".to_string(),
+        code: error_code("InvalidIAMCredentials"),
         description: "The account key is not eligible for this operation".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
     errors.insert(ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND, APIError {
-        code: "XMinioInvalidIAMCredentials".to_string(),
+        code: error_code("InvalidIAMCredentials"),
         description: "The specified service account is not found".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()

@@ -10,7 +10,7 @@ use s3lite_testkit::faulty_objects::FaultyObjects;
 use std::collections::HashMap;
 
 pub const DATA: &[u8] = b"the data of the version";
-const UNHELD: &str = "arn:minio:replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst";
+const UNHELD: &str = "arn:s3lite:replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst";
 
 /// 2024-01-02 03:04:05 UTC: the time the scripted remote reports for every version it holds.
 pub fn reported_time() -> s3lite_time::Timestamp {

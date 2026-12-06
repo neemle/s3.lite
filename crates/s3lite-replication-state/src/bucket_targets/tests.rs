@@ -15,7 +15,7 @@ fn target(endpoint: &str, bucket: &str) -> admin_types::BucketTarget {
         endpoint: endpoint.to_string(),
         target_bucket: bucket.to_string(),
         type_: admin_types::REPLICATION_SERVICE,
-        arn: format!("arn:minio:replication::{endpoint}:{bucket}"),
+        arn: format!("arn:s3lite:replication::{endpoint}:{bucket}"),
         ..Default::default()
     }
 }
@@ -215,7 +215,7 @@ fn target_lookup_reuses_a_matching_arn_or_uses_the_supplied_deployment_id() {
     different_account.credentials.access_key = "fixture-access-two".into();
     assert_eq!(
         registry.get_remote_arn("catalog", Some(&different_account), "fixed-id"),
-        ("arn:minio:replication:us-east-1:fixed-id:catalog".into(), false),
+        ("arn:s3lite:replication:us-east-1:fixed-id:catalog".into(), false),
     );
     different_account.type_ = Default::default();
     assert_eq!(registry.get_remote_arn("catalog", Some(&different_account), "fixed-id"), (String::new(), false));
@@ -244,7 +244,7 @@ fn target_registry_tracks_refresh_failures_and_marks_known_endpoints_offline() {
     assert_eq!(health["peer.example:9000"].scheme, "https");
     assert!(!health["peer.example:9000"].online);
 
-    let arn = "arn:minio:replication:us-east-1:fixed-id:catalog";
+    let arn = "arn:s3lite:replication:us-east-1:fixed-id:catalog";
     registry.mark_refresh_done("catalog", arn);
     registry.inc_target_err("catalog", arn);
     assert!(!registry.is_reloading_target("catalog", arn));

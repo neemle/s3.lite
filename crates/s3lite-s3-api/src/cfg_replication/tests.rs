@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 const BUCKET: &str = "records";
 const DESTINATION: &str = "arn:aws:s3:::replica-records";
-const TARGET_ARN: &str = "arn:minio:replication:us-east-1:records-peer:replica-records";
+const TARGET_ARN: &str = "arn:s3lite:replication:us-east-1:records-peer:replica-records";
 const ENDPOINT: &str = "127.0.0.1:9100";
 const XML: &[u8] = b"<ReplicationConfiguration><Role>arn:aws:iam::123456789012:role/replicate</Role><Rule>\
     <ID>archive</ID><Priority>1</Priority><Status>Enabled</Status><Filter><Prefix>archive/</Prefix></Filter>\

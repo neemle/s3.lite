@@ -125,7 +125,7 @@ async fn every_operation_of_a_target_update_changes_its_own_field() {
     assert_eq!((stored[0]["replicationSync"].clone(), stored[0]["disableProxy"].clone(), stored[0]["path"].clone()), (true.into(), true.into(), "on".into()), "{stored}");
     let nothing = source.put(&format!("{path}?update=true"), full_target(&arn, target.address(), r#","bandwidthlimit":999999999999"#)).await;
     assert_eq!(nothing.status, 200, "an update without an operation changes nothing: {}", nothing.text());
-    let unknown = source.put(&format!("{path}?update=true&sync=true"), full_target("arn:minio:replication:us-east-1:nobody:copy", target.address(), "")).await;
+    let unknown = source.put(&format!("{path}?update=true&sync=true"), full_target("arn:s3lite:replication:us-east-1:nobody:copy", target.address(), "")).await;
     assert_eq!(unknown.status / 100, 4, "{}", unknown.text());
 }
 
@@ -146,7 +146,7 @@ async fn the_differences_and_the_retry_queue_of_the_replication_are_streamed() {
     assert_eq!(diff.status, 200, "{}", diff.text());
     let everything = source.post("/api/v1/buckets/docs/replication/diff?verbose=true&prefix=rep", "").await;
     assert_eq!(everything.status, 200, "{}", everything.text());
-    let unknown = source.post("/api/v1/buckets/docs/replication/diff?arn=arn:minio:replication:us-east-1:nobody:copy", "").await;
+    let unknown = source.post("/api/v1/buckets/docs/replication/diff?arn=arn:s3lite:replication:us-east-1:nobody:copy", "").await;
     assert_eq!(unknown.status, 400, "{}", unknown.text());
     let missing_bucket = source.post("/api/v1/buckets/nosuchbucket/replication/diff", "").await;
     assert_eq!(missing_bucket.status, 404, "{}", missing_bucket.text());

@@ -75,7 +75,7 @@ async fn requests_carry_a_bearer_token_from_the_auth_callback_and_a_nanosecond_t
     assert_eq!(seen.auth.as_deref(), Some("Bearer tok-123"));
     let ns: i64 = seen.stamp.unwrap().parse().unwrap();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as i64;
-    assert!((now - ns).abs() < 60_000_000_000, "X-Minio-Time is not the current time in ns: {ns} vs {now}");
+    assert!((now - ns).abs() < 60_000_000_000, "X-S3lite-Time is not the current time in ns: {ns} vs {now}");
 }
 
 #[tokio::test]

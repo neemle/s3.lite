@@ -59,9 +59,9 @@ async fn a_single_entry_is_posted_as_json_with_the_identification_headers() {
     assert!(request.head.starts_with("POST /logs HTTP/1.1"), "{}", request.head);
     assert_eq!(serde_json::from_str::<serde_json::Value>(request.body.trim()).unwrap(), json!({"hello": "world"}));
     assert_eq!(request.header("content-type").as_deref(), Some("application/json"));
-    assert_eq!(request.header("x-minio-webhook-payload-count").as_deref(), Some("1"));
-    assert_eq!(request.header("x-minio-deployment-id").as_deref(), Some("dep-7"));
-    assert_eq!(request.header("x-minio-version").as_deref(), Some("RELEASE.test"));
+    assert_eq!(request.header("x-s3lite-webhook-payload-count").as_deref(), Some("1"));
+    assert_eq!(request.header("x-s3lite-deployment-id").as_deref(), Some("dep-7"));
+    assert_eq!(request.header("x-s3lite-version").as_deref(), Some("RELEASE.test"));
     assert_eq!(request.header("user-agent").as_deref(), Some("s3lite-test"));
     assert_eq!(request.header("authorization").as_deref(), Some("Bearer secret"));
     wait_for("online", || mem_sink.is_online(CancellationToken::new()));
@@ -80,7 +80,7 @@ async fn a_batch_is_one_request_with_one_line_per_entry_and_no_content_type() {
     }
     wait_for("the batch", || !srv.reqs.lock().is_empty());
     let request = srv.reqs.lock()[0].clone();
-    assert_eq!(request.header("x-minio-webhook-payload-count").as_deref(), Some("3"));
+    assert_eq!(request.header("x-s3lite-webhook-payload-count").as_deref(), Some("3"));
     assert_eq!(request.header("content-type"), None);
     let lines: Vec<serde_json::Value> = request.body.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     assert_eq!(lines, vec![json!({"n": 0}), json!({"n": 1}), json!({"n": 2})]);

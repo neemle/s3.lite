@@ -47,3 +47,5 @@ mod tier_slot_tests;
 mod warm_backends_tests;
 #[cfg(test)]
 mod tier_transport_tests;
+#[cfg(test)]
+mod vendor_idents_tests;

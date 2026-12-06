@@ -238,7 +238,7 @@ async fn listing_cache_stays_bound_to_its_node_and_routes_prefix_removal_when_po
     assert!(matches!(host.delete_all_support(), DeleteAllSupport::Supported));
 
     let policy = b"<LifecycleConfiguration><Rule><ID>expire-archive</ID><Status>Enabled</Status><Filter><Prefix>archive/</Prefix></Filter><Expiration><Days>14</Days></Expiration></Rule></LifecycleConfiguration>";
-    let target_arn = "arn:minio:replication::00000000-0000-4000-8000-000000000001:archive";
+    let target_arn = "arn:s3lite:replication::00000000-0000-4000-8000-000000000001:archive";
     let replication_xml = format!("<ReplicationConfiguration><Rule><ID>copy-archive</ID><Status>Enabled</Status><Priority>1</Priority><Filter><Prefix>archive/</Prefix></Filter><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><Destination><Bucket>{target_arn}</Bucket></Destination></Rule></ReplicationConfiguration>");
     let target = crate::admin_types::BucketTarget { source_bucket: "photos".into(), target_bucket: "archive".into(), endpoint: "archive-2.invalid:9000".into(), arn: target_arn.into(), ..Default::default() };
     let configuration = Arc::new(ListingBucketConfig {

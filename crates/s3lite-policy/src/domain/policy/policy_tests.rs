@@ -164,7 +164,7 @@ fn administrative_sts_and_kms_resources_follow_their_own_scope() {
     let kms_statement = Statement {
         effect: ALLOW,
         actions: new_action_set(kms),
-        resources: new_resource_set(parse_resource("arn:minio:kms:::archive-key").unwrap()),
+        resources: new_resource_set(parse_resource("arn:s3lite:kms:::archive-key").unwrap()),
         ..Default::default()
     };
     assert!(kms_statement.validate_strict().is_ok());
@@ -237,7 +237,7 @@ fn statement_validation_reports_conflicting_fields_and_incompatible_action_scope
         "Resource and NotResource cannot be specified in the same admin statement"
     );
     let mismatched = Statement {
-        resources: new_resource_set(parse_resource("arn:minio:kms:::archive-key").unwrap()),
+        resources: new_resource_set(parse_resource("arn:s3lite:kms:::archive-key").unwrap()),
         ..admin
     };
     assert!(
@@ -403,7 +403,7 @@ fn merging_policies_deduplicates_by_permissions_and_preserves_the_first_version(
 fn role_and_policy_claims_accept_the_supported_idp_shapes() {
     let claims = HashMap::from([
         ("policy".into(), serde_json::json!([" readonly, , audit ", "audit", 3])),
-        ("roleArn".into(), serde_json::json!("arn:minio:iam::role/archiver")),
+        ("roleArn".into(), serde_json::json!("arn:s3lite:iam::role/archiver")),
     ]);
     let args = Args {
         claims,
@@ -412,7 +412,7 @@ fn role_and_policy_claims_accept_the_supported_idp_shapes() {
     let (names, present) = args.get_policies("policy");
     assert!(present);
     assert_eq!(names.to_slice(), ["audit", "readonly"]);
-    assert_eq!(args.get_role_arn(), "arn:minio:iam::role/archiver");
+    assert_eq!(args.get_role_arn(), "arn:s3lite:iam::role/archiver");
     assert!(!args.get_policies("missing").1);
     assert_eq!(Args::default().get_role_arn(), "");
     let ordered = BTreeMap::from([("policy".into(), serde_json::json!("audit, readonly"))]);
@@ -632,7 +632,7 @@ fn statement_validation_applies_resource_and_condition_checks_for_the_selected_s
     };
     assert!(unscoped_admin.validate_strict().is_ok());
     let read = allow(GET_OBJECT_ACTION, "archive/*");
-    let key_arn = new_resource_set(parse_resource("arn:minio:kms:::archive-key").unwrap());
+    let key_arn = new_resource_set(parse_resource("arn:s3lite:kms:::archive-key").unwrap());
     assert!(
         Statement {
             resources: key_arn.clone(),

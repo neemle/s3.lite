@@ -23,7 +23,7 @@ impl ARN {
 
 /// String returns string representation of the ARN
     pub fn string(&self) -> String {
-        format!("arn:minio:{}:{}:{}:{}", self.type_, self.region, self.id, self.bucket)
+        format!("{}{}:{}:{}:{}", s3lite_kernel::domain::kernel::vendor::active().arn_prefix(), self.type_, self.region, self.id, self.bucket)
     }
 }
 

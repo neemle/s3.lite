@@ -13,7 +13,7 @@ use tokio::io::AsyncReadExt;
 mod comparison;
 mod deletion;
 
-pub(super) const ARN: &str = "arn:minio:replication::west:replica-bucket";
+pub(super) const ARN: &str = "arn:s3lite:replication::west:replica-bucket";
 pub(super) const OBJECT: &str = "year/report.csv";
 pub(super) const VERSION: &str = "00000000-0000-4000-8000-000000000001";
 pub(super) const TARGET_PATH: &str = "/replica-bucket/year/report.csv";

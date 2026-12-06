@@ -29,7 +29,7 @@ fn known() -> Targets {
     Targets::of(&[tid("1", "webhook")])
 }
 
-const ARN1: &str = "arn:minio:sqs::1:webhook";
+const ARN1: &str = "arn:s3lite:sqs::1:webhook";
 
 #[test]
 fn an_aws_shaped_document_parses_and_builds_the_rules_map() {
@@ -53,24 +53,24 @@ fn an_aws_shaped_document_parses_and_builds_the_rules_map() {
 #[test]
 fn the_server_region_is_stamped_on_every_arn() {
     let config = parse(&queue("q", ARN1, &["s3:ObjectCreated:*"], ""), "us-east-1", &known()).unwrap();
-    assert_eq!(config.queue_list[0].arn.string(), "arn:minio:sqs:us-east-1:1:webhook");
+    assert_eq!(config.queue_list[0].arn.string(), "arn:s3lite:sqs:us-east-1:1:webhook");
 }
 
 #[test]
 fn validation_checks_target_existence_and_region() {
-    let body = queue("q", "arn:minio:sqs:us-east-1:1:webhook", &["s3:ObjectCreated:*"], "");
+    let body = queue("q", "arn:s3lite:sqs:us-east-1:1:webhook", &["s3:ObjectCreated:*"], "");
     let config = parse(&body, "us-east-1", &known()).unwrap();
     config.ensure_valid("us-east-1", &known()).unwrap();
     config.ensure_valid("", &known()).unwrap();
     let error = config.ensure_valid("eu-west-1", &known()).expect_err("foreign region");
     assert!(error.to_string().contains("us-east-1"), "{error}");
     let error = config.ensure_valid("us-east-1", &Targets::of(&[])).expect_err("unknown target");
-    assert!(is_event_error(&error) && error.to_string().contains("arn:minio:sqs:us-east-1:1:webhook"), "{error}");
+    assert!(is_event_error(&error) && error.to_string().contains("arn:s3lite:sqs:us-east-1:1:webhook"), "{error}");
 }
 
 #[test]
 fn parse_config_rejects_a_queue_whose_target_does_not_exist() {
-    let body = queue("q", "arn:minio:sqs::9:kafka", &["s3:ObjectCreated:*"], "");
+    let body = queue("q", "arn:s3lite:sqs::9:kafka", &["s3:ObjectCreated:*"], "");
     let error = parse(&body, "", &known()).expect_err("no such target");
     assert!(error.to_string().contains("9:kafka"), "{error}");
 }
@@ -128,7 +128,7 @@ fn serializing_a_configuration_keeps_the_aws_element_names() {
     for part in [
         "<NotificationConfiguration",
         "<QueueConfiguration>",
-        "<Queue>arn:minio:sqs::1:webhook</Queue>",
+        "<Queue>arn:s3lite:sqs::1:webhook</Queue>",
         "<Event>s3:ObjectCreated:*</Event>",
         "<Name>prefix</Name>",
         "<Value>images/</Value>",

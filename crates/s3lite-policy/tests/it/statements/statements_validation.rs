@@ -97,7 +97,7 @@ fn sts_statements_ignore_resources() {
 
 #[test]
 fn kms_statements_use_the_slash_sentinel_and_key_resources() {
-    let kms = r#"{"Effect":"Allow","Action":["kms:CreateKey"],"Resource":["arn:minio:kms:::key-*"]}"#;
+    let kms = r#"{"Effect":"Allow","Action":["kms:CreateKey"],"Resource":["arn:s3lite:kms:::key-*"]}"#;
     // no resource at all: the statement is evaluated through its conditions only
     assert!(allows(kms, &args(Action("kms:CreateKey"), "", "")));
     assert!(allows(kms, &args(Action("kms:CreateKey"), "key-1", "")));
@@ -142,7 +142,7 @@ fn a_valid_statement_of_every_namespace_validates() {
         r#"{"Effect":"Allow","Action":["admin:CreateUser"]}"#,
         r#"{"Effect":"Allow","Action":["admin:Heal"],"Resource":["arn:aws:s3:::b/*"]}"#,
         r#"{"Effect":"Allow","Action":["sts:AssumeRole"]}"#,
-        r#"{"Effect":"Allow","Action":["kms:*"],"Resource":["arn:minio:kms:::k"]}"#,
+        r#"{"Effect":"Allow","Action":["kms:*"],"Resource":["arn:s3lite:kms:::k"]}"#,
         r#"{"Effect":"Allow","Action":["s3tables:GetTable"],"Resource":["arn:aws:s3tables:::bucket/wh/table/t"]}"#,
         r#"{"Effect":"Allow","Action":["s3vectors:PutVectors"],"Resource":["arn:aws:s3:::vb/*"]}"#,
     ] {

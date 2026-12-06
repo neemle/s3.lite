@@ -26,7 +26,7 @@ const REQUESTS_DEADLINE: Duration = Duration::from_secs(10);
 pub(crate) async fn throttle(Extension(call): Extension<SharedCall>, req: Request, next: Next) -> Response {
     let state = call.state;
     state.tele.http_stats.inc_s3_requests_incoming();
-    if !req.headers().contains_key(GLOBAL_OBJECT_PERF_USER_METADATA) {
+    if !req.headers().contains_key(GLOBAL_OBJECT_PERF_USER_METADATA.get()) {
         wait_for_thaw(&state.life).await;
     }
     let Some(pool) = call.host.api.snapshot().get_requests_pool() else {

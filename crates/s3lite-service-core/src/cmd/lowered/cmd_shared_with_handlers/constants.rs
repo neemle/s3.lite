@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use crate::cmd::{
     DailyAllTierStats,
     LocalLockMap, MetricV2, RealtimeMetrics, SRMetricsSummary,
@@ -71,21 +72,21 @@ pub const HEALTH_CHECK_READINESS_PATH: &str = "/ready";
 
 // error returned when remote tier is not found
 pub static ERR_TIER_NOT_FOUND: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierNotFound".to_string(),
+    code: error_code("AdminTierNotFound"),
     message: "Specified remote tier was not found".to_string(),
     status_code: 404, // http.StatusNotFound
 });
 
 // error returned when remote tier name is not in uppercase
 pub static ERR_TIER_NAME_NOT_UPPERCASE: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierNameNotUpperCase".to_string(),
+    code: error_code("AdminTierNameNotUpperCase"),
     message: "Tier name must be in uppercase".to_string(),
     status_code: 400, // http.StatusBadRequest
 });
 
 // error returned when remote tier already exists
 pub static ERR_TIER_ALREADY_EXISTS: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierAlreadyExists".to_string(),
+    code: error_code("AdminTierAlreadyExists"),
     message: "Specified remote tier already exists".to_string(),
     status_code: 409, // http.StatusConflict
 });

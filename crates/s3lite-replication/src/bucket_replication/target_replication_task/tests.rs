@@ -109,7 +109,7 @@ async fn a_new_version_is_uploaded_to_the_target_and_recorded_completed() {
     assert_eq!(requests[0].method(), Method::PUT);
     assert_eq!(requests[0].uri().path(), TARGET_PATH);
     assert!(requests[0].body().starts_with(BODY), "the body of the source version is sent");
-    assert_eq!(requests[0].headers()["x-minio-source-replication-request"], "true");
+    assert_eq!(requests[0].headers()["x-s3lite-source-replication-request"], "true");
     assert_eq!(requests[0].headers()["x-amz-replication-status"], "REPLICA");
     assert!(layer.closed.load(std::sync::atomic::Ordering::SeqCst), "the read of the source is closed");
     assert!(notices.0.lock().unwrap().is_empty(), "a completed replication reports nothing");
@@ -253,7 +253,7 @@ async fn a_compressed_version_without_a_recorded_size_is_not_sent() {
 async fn an_upload_the_target_refuses_marks_the_version_failed() {
     let (app, notices) = app_with_events();
     with_replication_state(app);
-    let (target, wire) = remote(vec![reply(StatusCode::INTERNAL_SERVER_ERROR, &[("x-minio-error-code", "InternalError")], "")]);
+    let (target, wire) = remote(vec![reply(StatusCode::INTERNAL_SERVER_ERROR, &[("x-s3lite-error-code", "InternalError")], "")]);
     let result = send(app, &task(), stored(), &target).await;
 
     assert_eq!(result.replication_status, replication::FAILED.clone());
@@ -281,7 +281,7 @@ async fn a_target_whose_host_is_down_is_marked_offline() {
 async fn a_precondition_failure_at_the_target_keeps_the_version_completed() {
     let (app, _) = app_with_events();
     with_replication_state(app);
-    let (target, wire) = remote(vec![reply(StatusCode::PRECONDITION_FAILED, &[("x-minio-error-code", "PreconditionFailed")], "")]);
+    let (target, wire) = remote(vec![reply(StatusCode::PRECONDITION_FAILED, &[("x-s3lite-error-code", "PreconditionFailed")], "")]);
     let result = send(app, &task(), stored(), &target).await;
 
     assert_eq!(result.replication_status, replication::COMPLETED.clone(), "the target already holds the version");
@@ -373,7 +373,7 @@ async fn a_heal_of_a_matching_replica_of_a_version_with_no_recorded_status_recor
 async fn a_heal_of_a_missing_replica_uploads_the_whole_version() {
     let (app, notices) = app_with_events();
     with_replication_state(app);
-    let (target, wire) = remote(vec![reply(StatusCode::NOT_FOUND, &[("x-minio-error-code", "NoSuchVersion")], ""), accepted()]);
+    let (target, wire) = remote(vec![reply(StatusCode::NOT_FOUND, &[("x-s3lite-error-code", "NoSuchVersion")], ""), accepted()]);
     let result = heal(app, &task(), stored(), &target).await;
 
     assert_eq!(result.replication_action.0, REPLICATE_ALL.0);
@@ -413,7 +413,7 @@ async fn a_heal_of_a_replica_that_only_lacks_metadata_sends_a_copy() {
 async fn a_refused_metadata_copy_marks_the_version_failed() {
     let (app, notices) = app_with_events();
     with_replication_state(app);
-    let (target, wire) = remote(vec![replica_head(), reply(StatusCode::INTERNAL_SERVER_ERROR, &[("x-minio-error-code", "InternalError")], "")]);
+    let (target, wire) = remote(vec![replica_head(), reply(StatusCode::INTERNAL_SERVER_ERROR, &[("x-s3lite-error-code", "InternalError")], "")]);
     let layer = Arc::new(SourceObjects::default());
     let mut object = source_object();
     object.user_defined.insert("x-amz-meta-owner".into(), "reports".into());
@@ -432,7 +432,7 @@ async fn a_refused_metadata_copy_marks_the_version_failed() {
 async fn a_head_the_target_refuses_leaves_the_version_failed() {
     let (app, notices) = app_with_events();
     with_replication_state(app);
-    let (target, wire) = remote(vec![reply(StatusCode::FORBIDDEN, &[("x-minio-error-code", "AccessDenied")], "")]);
+    let (target, wire) = remote(vec![reply(StatusCode::FORBIDDEN, &[("x-s3lite-error-code", "AccessDenied")], "")]);
     let result = heal(app, &task(), stored(), &target).await;
 
     assert_eq!(result.replication_status, replication::FAILED.clone());
@@ -518,7 +518,7 @@ async fn a_heal_without_a_destination_bucket_asks_the_target_nothing() {
 async fn a_heal_of_an_encrypted_version_sends_the_size_it_is_stored_with() {
     let (app, notices) = app_with_events();
     with_replication_state(app);
-    let (target, wire) = remote(vec![reply(StatusCode::NOT_FOUND, &[("x-minio-error-code", "NoSuchVersion")], ""), accepted()]);
+    let (target, wire) = remote(vec![reply(StatusCode::NOT_FOUND, &[("x-s3lite-error-code", "NoSuchVersion")], ""), accepted()]);
     let layer = Arc::new(SourceObjects::default());
     let mut object = source_object();
     object.user_defined.insert(crate::internal::crypto::META_SEALED_KEY_SSEC.into(), "sealed".into());

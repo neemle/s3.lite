@@ -69,7 +69,7 @@ struct WebhookRequests(Mutex<Vec<String>>);
 #[async_trait::async_trait]
 impl RoundTripper for WebhookRequests {
     async fn round_trip_streaming(&self, request: Request<ReqBody>) -> anyhow::Result<Response<ReqBody>> {
-        let count = request.headers()["x-minio-webhook-payload-count"].to_str()?;
+        let count = request.headers()["x-s3lite-webhook-payload-count"].to_str()?;
         self.0.lock().push(count.to_string());
         Ok(Response::new(empty_body()))
     }

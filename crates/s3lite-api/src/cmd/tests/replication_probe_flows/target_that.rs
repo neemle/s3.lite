@@ -142,7 +142,7 @@ async fn the_check_refuses_a_rule_with_a_target_that_is_not_registered_or_has_no
     assert_eq!(without_config.status, 404, "{}", without_config.text());
     // the role is the target the config is validated against; the rule has a target of its own
     let docs_arn = set_target(&source, target.address(), ("docs", "copy")).await;
-    set_config(&source, "docs", config_xml(&docs_arn, "arn:minio:replication::stale:copy", "Enabled")).await;
+    set_config(&source, "docs", config_xml(&docs_arn, "arn:s3lite:replication::stale:copy", "Enabled")).await;
     let stale = source.get("/api/v1/buckets/docs/replication/check").await;
     assert_eq!(stale.status, 404, "{}", stale.text());
     assert!(stale.text().contains("has a stale target"), "{}", stale.text());
@@ -182,7 +182,7 @@ async fn a_reset_needs_one_enabled_target_and_names_it_when_there_are_several() 
     let server = TestServer::start("repl-reset-targets").await;
     versioned_bucket(&server, "multi", false).await;
     versioned_bucket(&server, "off", false).await;
-    let (first, second) = ("arn:minio:replication::one:dest", "arn:minio:replication::two:dest");
+    let (first, second) = ("arn:s3lite:replication::one:dest", "arn:s3lite:replication::two:dest");
     set_config(&server, "multi", rules_xml("", &[("Enabled", first, 1), ("Enabled", second, 2)])).await;
     set_config(&server, "off", rules_xml("", &[("Disabled", first, 1)])).await;
     let several = server.put("/api/v1/buckets/multi/replication/reset", "").await;
@@ -234,7 +234,7 @@ async fn a_reset_is_refused_when_its_target_is_gone_and_names_the_failing_step_w
 async fn the_status_of_a_reset_is_refused_when_the_resync_state_cannot_be_read() {
     let server = TestServer::start("repl-status-fails").await;
     versioned_bucket(&server, "docs", false).await;
-    let arn = "arn:minio:replication::target-id:dest";
+    let arn = "arn:s3lite:replication::target-id:dest";
     set_config(&server, "docs", config_xml(arn, arn, "Enabled")).await;
     let faulty = FaultyObjects::install(server.app);
     faulty.fail("get_object_n_info");

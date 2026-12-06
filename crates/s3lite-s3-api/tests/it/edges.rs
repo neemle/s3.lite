@@ -74,7 +74,7 @@ fn configuration_documents_that_the_server_cannot_accept_are_refused_with_their_
         assert!(hold.status.is_client_error(), "{}", hold.shown());
         // a notification configuration that still names a target that is gone is shown without it
         let metadata = gw.state.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system");
-        let stale = "<NotificationConfiguration><QueueConfiguration><Id>gone</Id><Queue>arn:minio:sqs:us-east-1:gone:webhook</Queue><Event>s3:ObjectCreated:*</Event></QueueConfiguration></NotificationConfiguration>";
+        let stale = "<NotificationConfiguration><QueueConfiguration><Id>gone</Id><Queue>arn:s3lite:sqs:us-east-1:gone:webhook</Queue><Event>s3:ObjectCreated:*</Event></QueueConfiguration></NotificationConfiguration>";
         metadata.update(&s3lite_ctx::Ctx::background(), &name, "notification.xml", stale.as_bytes().to_vec()).await.expect("stored");
         let shown = Req::get(&name).query("notification", "").send(gw).await;
         assert_eq!(shown.status, StatusCode::OK, "{}", shown.shown());
@@ -102,14 +102,14 @@ fn a_caller_with_a_part_of_the_permissions_is_refused_where_the_rest_is_needed()
         assert_eq!(acl.error_code(), "AccessDenied", "{}", acl.shown());
         let (deleter, deleter_secret) =
             user_with_document(gw, "object-deleter", &format!(r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Action":["s3:DeleteObject"],"Resource":["arn:aws:s3:::{name}/*"]}}]}}"#)).await;
-        let replica = Req::delete(&format!("{name}/obj")).header("X-Minio-Source-Replication-Request", "true").user(&deleter, &deleter_secret).send(gw).await;
+        let replica = Req::delete(&format!("{name}/obj")).header("X-S3lite-Source-Replication-Request", "true").user(&deleter, &deleter_secret).send(gw).await;
         assert!(replica.status.is_client_error() || replica.status.is_success(), "{}", replica.shown());
         // force delete is not for a bucket with object lock
         let lock_bucket = gw.bucket_name("force-lock");
         assert_eq!(Req::put(&lock_bucket).header("x-amz-bucket-object-lock-enabled", "true").send(gw).await.status, StatusCode::OK);
-        let forced = Req::delete(&format!("{lock_bucket}/prefix/")).header("x-minio-force-delete", "true").send(gw).await;
-        assert_eq!(forced.error_code(), "XMinioAdminInvalidArgument", "{}", forced.shown());
-        let not_forced = Req::delete(&format!("{lock_bucket}/prefix/")).header("x-minio-force-delete", "false").send(gw).await;
+        let forced = Req::delete(&format!("{lock_bucket}/prefix/")).header("x-s3lite-force-delete", "true").send(gw).await;
+        assert_eq!(forced.error_code(), "XS3liteAdminInvalidArgument", "{}", forced.shown());
+        let not_forced = Req::delete(&format!("{lock_bucket}/prefix/")).header("x-s3lite-force-delete", "false").send(gw).await;
         assert_eq!(not_forced.status, StatusCode::NO_CONTENT, "{}", not_forced.shown());
         // a bucket with versions that is not empty says what to delete
         let versions = gw.bucket_name("versions-left");

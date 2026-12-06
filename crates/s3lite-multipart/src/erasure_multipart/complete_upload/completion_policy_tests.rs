@@ -117,7 +117,7 @@ async fn sse_c_completion_needs_the_customer_key_when_a_checksum_must_be_sealed(
     assert!(!encryption.is_sse_s3);
     assert!(upload.options.encrypt_fn.is_none());
 
-    file.metadata.insert(hash::SRV_MULTIPART_CHECKSUM.into(), "CRC32".into());
+    file.metadata.insert(hash::SRV_MULTIPART_CHECKSUM.get().into(), "CRC32".into());
     let checksum = CompletionChecksum::start("photos", &file, &upload.options).unwrap();
     let error = upload.prepare_encryption(&file, &checksum).await.err().unwrap();
     assert!(s3lite_errkit::has(&error, &crypto::SseError::MissingCustomerKey), "{error:#}");

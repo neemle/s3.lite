@@ -16,7 +16,7 @@ fn b64(text: &str) -> String {
 
 const POLICY: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::photos/*"]}]}"#;
 const CORS: &str = "<CORSConfiguration><CORSRule><AllowedOrigin>https://example.com</AllowedOrigin><AllowedMethod>GET</AllowedMethod></CORSRule></CORSConfiguration>";
-const REPLICATION: &str = "<ReplicationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Rule><ID>site-repl-a</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:minio:replication::6b9f2c1e-7a53-4f0e-9a41-0d2c3b4a5f60:photos</Bucket></Destination></Rule></ReplicationConfiguration>";
+const REPLICATION: &str = "<ReplicationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Rule><ID>site-repl-a</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:s3lite:replication::6b9f2c1e-7a53-4f0e-9a41-0d2c3b4a5f60:photos</Bucket></Destination></Rule></ReplicationConfiguration>";
 
 #[test]
 fn the_configurations_of_a_site_that_all_parse_are_kept_in_the_tally() {

@@ -49,7 +49,7 @@ async fn the_resync_of_a_configuration_decides_only_for_the_targets_it_holds_and
     // a rule that is switched off selects no delete marker for a resync
     let metadata = app.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system");
     replication.server.make_bucket("orphan").await;
-    metadata.update(&ctx, "orphan", "replication.xml", rules_naming("arn:minio:replication::other:dst").replace("<Status>Enabled</Status><Priority>", "<Status>Disabled</Status><Priority>").into_bytes()).await.expect("stored as it is");
+    metadata.update(&ctx, "orphan", "replication.xml", rules_naming("arn:s3lite:replication::other:dst").replace("<Status>Enabled</Status><Priority>", "<Status>Disabled</Status><Priority>").into_bytes()).await.expect("stored as it is");
     let narrow = ReplicationConfig { remotes: Some(admin_types::BucketTargets::default()), ..config_of(&replication, "orphan").await };
     assert!(narrow.resync_with_state(app, &marker, &ReplicateDecision::default(), &HashMap::new()).await.empty());
 
@@ -86,7 +86,7 @@ async fn the_facts_the_heal_takes_from_a_version_follow_its_configuration_and_it
     assert!(!plain.ssec && plain.checksum.is_empty());
     let metadata = app.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system");
     replication.server.make_bucket("orphan").await;
-    metadata.update(&ctx, "orphan", "replication.xml", rules_naming("arn:minio:replication::other:dst").into_bytes()).await.expect("stored as it is");
+    metadata.update(&ctx, "orphan", "replication.xml", rules_naming("arn:s3lite:replication::other:dst").into_bytes()).await.expect("stored as it is");
     let without_role = config_of(&replication, "orphan").await;
     let mut marker = version(&replication, "marker");
     marker.delete_marker = true;

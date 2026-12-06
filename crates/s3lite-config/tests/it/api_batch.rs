@@ -91,10 +91,8 @@ fn api_env_overrides_the_kvs() {
 
 #[test]
 fn api_env_names_follow_the_primary_prefix_with_the_legacy_ones_as_aliases() {
-    let mut env = env_with(&[("MINIO_API_REQUESTS_MAX", "8")]);
-    assert_eq!(api::lookup_config(&api::DEFAULT_KVS).unwrap().requests_max, 8, "the legacy spelling is read");
-    env.set("SILO_API_REQUESTS_MAX", "7");
-    assert_eq!(api::lookup_config(&api::DEFAULT_KVS).unwrap().requests_max, 8, "MINIO_ beats SILO_");
+    let mut env = env_with(&[("SILO_API_REQUESTS_MAX", "7")]);
+    assert_eq!(api::lookup_config(&api::DEFAULT_KVS).unwrap().requests_max, 7, "the legacy spelling is read");
     env.set("S3LITE_API_REQUESTS_MAX", "9");
     assert_eq!(api::lookup_config(&api::DEFAULT_KVS).unwrap().requests_max, 9, "the primary spelling wins");
 }

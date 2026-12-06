@@ -82,7 +82,7 @@ pub(super) fn is_storage_class_header(lk: &str) -> bool {
 }
 
 pub(super) fn is_srv_header(lk: &str) -> bool {
-    lk.starts_with("x-minio-")
+    crate::vendor_names::is_vendor_header(lk)
 }
 
 pub(super) fn is_standard_header(lk: &str) -> bool {

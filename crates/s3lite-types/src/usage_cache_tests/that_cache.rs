@@ -213,7 +213,7 @@ fn a_scan_replicates_only_with_a_config() {
     let none = ReplicationConfig::default();
     assert!(none.empty());
 
-    let xml = r#"<ReplicationConfiguration><Role>arn:minio:replication::id:target</Role><Rule><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><Destination><Bucket>arn:minio:replication::id:target</Bucket></Destination><Filter><Prefix>logs/</Prefix></Filter></Rule></ReplicationConfiguration>"#;
+    let xml = r#"<ReplicationConfiguration><Role>arn:s3lite:replication::id:target</Role><Rule><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><Destination><Bucket>arn:s3lite:replication::id:target</Bucket></Destination><Filter><Prefix>logs/</Prefix></Filter></Rule></ReplicationConfiguration>"#;
     let config = replication::parse_config(&mut xml.as_bytes()).unwrap();
     let configured = ReplicationConfig { config: Some(config), remotes: None };
     assert!(!configured.empty());

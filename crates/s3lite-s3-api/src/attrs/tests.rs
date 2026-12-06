@@ -268,7 +268,7 @@ async fn attributes_require_the_customer_key_and_report_plaintext_part_sizes() {
 
         assert_eq!(objects.asked(), ["get_object_info records archive"]);
         if corrupt_part {
-            assert_eq!(response.unwrap_err().code().as_str(), "XMinioObjectTampered");
+            assert_eq!(response.unwrap_err().code().as_str(), "XS3liteObjectTampered");
             assert!(notifier.calls.lock().is_empty());
         } else {
             let parts = response.unwrap().output.object_parts.unwrap().parts.unwrap();

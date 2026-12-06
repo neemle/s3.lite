@@ -2,8 +2,12 @@
 #![warn(unused_must_use)]
 use crate::internal::event::errors::ErrInvalidARN;
 use crate::internal::event::targetid::TargetID;
+use s3lite_kernel::domain::kernel::vendor::active;
+use std::sync::LazyLock;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
+
+pub(crate) static SQS_ARN_PREFIX: LazyLock<String> = LazyLock::new(|| format!("{}sqs:", active().arn_prefix()));
 
 // ARN - SQS resource name representation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
@@ -39,14 +43,14 @@ impl ARN {
             return String::new();
         }
 
-        "arn:minio:sqs:".to_string() + &self.region + ":" + &self.target_id.string()
+        SQS_ARN_PREFIX.clone() + &self.region + ":" + &self.target_id.string()
     }
 }
 
 // parseARN - parses string to ARN.
 pub fn parse_arn(text: &str) -> Result<ARN> {
     // ARN must be in the format of arn:minio:sqs:<REGION>:<ID>:<TYPE>
-    if !text.starts_with("arn:minio:sqs:") {
+    if !text.starts_with(SQS_ARN_PREFIX.as_str()) {
         return Err(ErrInvalidARN { arn: text.to_string() }.into());
     }
 

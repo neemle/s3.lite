@@ -19,7 +19,7 @@ use std::sync::Arc;
 /// The bucket whose delete is replicated.
 const BUCKET: &str = "source-bucket";
 /// A second target of the same bucket, which this node has no client for.
-const OTHER: &str = "arn:minio:replication::east:replica-bucket";
+const OTHER: &str = "arn:s3lite:replication::east:replica-bucket";
 
 /// The rule of `BUCKET`: one enabled rule that replicates deletes to `ARN`.
 fn rule() -> replication::Config {

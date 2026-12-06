@@ -133,7 +133,7 @@ async fn is_put_action_allowed_caller_using(
     if action == policy::PUT_OBJECT_RETENTION_ACTION &&
         xhttp::hdr::get(&request_head.headers, xhttp::AMZ_OBJECT_LOCK_MODE).is_empty() &&
         xhttp::hdr::get(&request_head.headers, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).is_empty() &&
-        xhttp::hdr::get(&request_head.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).is_empty() {
+        xhttp::hdr::get(&request_head.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get()).is_empty() {
         return ERR_NONE;
     }
 

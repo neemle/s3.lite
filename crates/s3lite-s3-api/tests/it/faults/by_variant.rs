@@ -621,34 +621,34 @@ fn the_reads_survive_a_failing_call_without_a_key_service_and_without_tls() {
 }
 
 const REPLICA: Headers = &[
-    ("X-Minio-Source-Replication-Request", "true"),
+    ("X-S3lite-Source-Replication-Request", "true"),
     ("X-Amz-Bucket-Replication-Status", "REPLICA"),
-    ("X-Minio-Source-Mtime", "2020-01-02T03:04:05.000000006Z"),
-    ("X-Minio-Source-Etag", "5eb63bbbe01eeed093cb22bb8f5acdc3"),
+    ("X-S3lite-Source-Mtime", "2020-01-02T03:04:05.000000006Z"),
+    ("X-S3lite-Source-Etag", "5eb63bbbe01eeed093cb22bb8f5acdc3"),
 ];
 const REPLICA_TAGGED: Headers = &[
-    ("X-Minio-Source-Replication-Request", "true"),
+    ("X-S3lite-Source-Replication-Request", "true"),
     ("X-Amz-Bucket-Replication-Status", "REPLICA"),
-    ("X-Minio-Source-Replication-Tagging-Timestamp", "2031-01-02T03:04:05.000000006Z"),
+    ("X-S3lite-Source-Replication-Tagging-Timestamp", "2031-01-02T03:04:05.000000006Z"),
     ("x-amz-tagging", "a=b"),
 ];
 const REPLICA_LOCKED: Headers = &[
-    ("X-Minio-Source-Replication-Request", "true"),
+    ("X-S3lite-Source-Replication-Request", "true"),
     ("X-Amz-Bucket-Replication-Status", "REPLICA"),
     ("x-amz-object-lock-mode", "GOVERNANCE"),
     ("x-amz-object-lock-retain-until-date", "2037-01-01T00:00:00.000Z"),
     ("x-amz-object-lock-legal-hold", "ON"),
-    ("X-Minio-Source-Replication-Retention-Timestamp", "2031-01-02T03:04:05.000000006Z"),
-    ("X-Minio-Source-Replication-LegalHold-Timestamp", "2031-01-02T03:04:05.000000006Z"),
+    ("X-S3lite-Source-Replication-Retention-Timestamp", "2031-01-02T03:04:05.000000006Z"),
+    ("X-S3lite-Source-Replication-LegalHold-Timestamp", "2031-01-02T03:04:05.000000006Z"),
 ];
 const REPLICA_MARKER: Headers = &[
-    ("X-Minio-Source-Replication-Request", "true"),
-    ("X-Minio-Source-DeleteMarker", "true"),
-    ("X-Minio-Source-Mtime", "2022-01-02T03:04:05.000000006Z"),
+    ("X-S3lite-Source-Replication-Request", "true"),
+    ("X-S3lite-Source-DeleteMarker", "true"),
+    ("X-S3lite-Source-Mtime", "2022-01-02T03:04:05.000000006Z"),
 ];
-const REPLICA_CHECK: Headers = &[("X-Minio-Source-Replication-Check", "true")];
-const REPLICA_PROXY: Headers = &[("X-Minio-Source-Proxy-Request", "true")];
-const MARKER_ONLY: Headers = &[("X-Minio-Source-Replication-Request", "yes")];
+const REPLICA_CHECK: Headers = &[("X-S3lite-Source-Replication-Check", "true")];
+const REPLICA_PROXY: Headers = &[("X-S3lite-Source-Proxy-Request", "true")];
+const MARKER_ONLY: Headers = &[("X-S3lite-Source-Replication-Request", "yes")];
 
 pub(super) fn replica_variants() -> Vec<Case> {
     let mut sealed = Vec::from(SSEC);
@@ -657,7 +657,7 @@ pub(super) fn replica_variants() -> Vec<Case> {
     vec![
         case("put as a replica", sources(), |name| with_headers(Req::put(&format!("{name}/plain.txt")), REPLICA).body("replicated")),
         case("put as a replica over an object with the same tag", sources(), |name| {
-            with_headers(Req::put(&format!("{name}/plain.txt")), &[("X-Minio-Source-Replication-Request", "true"), ("X-Amz-Bucket-Replication-Status", "REPLICA"), ("X-Minio-Source-Etag", "5eb63bbbe01eeed093cb22bb8f5acdc3")]).body("replicated")
+            with_headers(Req::put(&format!("{name}/plain.txt")), &[("X-S3lite-Source-Replication-Request", "true"), ("X-Amz-Bucket-Replication-Status", "REPLICA"), ("X-S3lite-Source-Etag", "5eb63bbbe01eeed093cb22bb8f5acdc3")]).body("replicated")
         }),
         case("put as a replica with tags", sources(), |name| with_headers(Req::put(&format!("{name}/tagged")), REPLICA_TAGGED).body("replicated")),
         case("put as a replica under a lock", sources_in(Start::Locked), |name| with_headers(Req::put(&format!("{name}/new")), REPLICA_LOCKED).body("replicated")),
@@ -665,13 +665,13 @@ pub(super) fn replica_variants() -> Vec<Case> {
         case("put as a replica with a customer key under a condition", sources(), move |name| with_headers(Req::put(&format!("{name}/sealed")), sealed).header("if-match", "*").body("replicated")),
         case("put as a replica with a customer key under a condition that cannot hold", sources(), move |name| with_headers(Req::put(&format!("{name}/sealed")), sealed).header("if-none-match", "*").body("replicated")),
         case("put as a replica over a delete marker", with_marker(), |name| with_headers(Req::put(&format!("{name}/obj")), REPLICA).body("replicated")),
-        case("put as a replica of a managed key", sources(), |name| with_headers(Req::put(&format!("{name}/managed")), &[("X-Minio-Source-Replication-Request", "true"), ("X-Amz-Bucket-Replication-Status", "REPLICA"), ("x-amz-server-side-encryption", "AES256")]).body("replicated")),
+        case("put as a replica of a managed key", sources(), |name| with_headers(Req::put(&format!("{name}/managed")), &[("X-S3lite-Source-Replication-Request", "true"), ("X-Amz-Bucket-Replication-Status", "REPLICA"), ("x-amz-server-side-encryption", "AES256")]).body("replicated")),
         case("put with the marker of a replica only", sources(), |name| with_headers(Req::put(&format!("{name}/other")), MARKER_ONLY).body("x")),
         case("put with a probe of the replication settings", sources(), |name| with_headers(Req::put(&format!("{name}/probe")), REPLICA_CHECK).body("x")),
         case("put with a proxy request", sources(), |name| with_headers(Req::put(&format!("{name}/proxy")), REPLICA_PROXY).body("x")),
         case("delete as a replica", sources(), |name| with_headers(Req::delete(&format!("{name}/plain.txt")), REPLICA_MARKER)),
         case("delete a marker as a replica", sources(), |name| {
-            with_headers(Req::delete(&format!("{name}/plain.txt")), &[("X-Minio-Source-Replication-Request", "true"), ("X-Minio-Source-DeleteMarker", "true"), ("X-Minio-Source-DeleteMarker-Delete", "true")])
+            with_headers(Req::delete(&format!("{name}/plain.txt")), &[("X-S3lite-Source-Replication-Request", "true"), ("X-S3lite-Source-DeleteMarker", "true"), ("X-S3lite-Source-DeleteMarker-Delete", "true")])
         }),
         case("delete with a probe of the replication settings", sources(), |name| with_headers(Req::delete(&format!("{name}/plain.txt")), REPLICA_CHECK)),
         case("copy as a replica", sources(), |name| {
@@ -793,9 +793,9 @@ pub(super) fn delete_variants() -> Vec<Case> {
         case("delete a customer key object with a condition", sources(), |name| Req::delete(&format!("{name}/sealed")).header("if-match", "\"0123456789abcdef0123456789abcdef\"")),
         case("delete a key that is not an object", sources(), |name| Req::delete(&format!("{name}/absent/"))),
         case("delete a version that is not an id", sources(), |name| Req::delete(&format!("{name}/plain.txt")).query("versionId", "not-an-id")),
-        case("delete with a force header", sources(), |name| Req::delete(&format!("{name}/prefix/")).header("x-minio-force-delete", "true")),
-        case("delete with a force header on a locked bucket", sources_in(Start::Locked), |name| Req::delete(&format!("{name}/prefix/")).header("x-minio-force-delete", "true")),
-        case("delete with a force header that is not a switch", sources(), |name| Req::delete(&format!("{name}/prefix/")).header("x-minio-force-delete", "maybe")),
+        case("delete with a force header", sources(), |name| Req::delete(&format!("{name}/prefix/")).header("x-s3lite-force-delete", "true")),
+        case("delete with a force header on a locked bucket", sources_in(Start::Locked), |name| Req::delete(&format!("{name}/prefix/")).header("x-s3lite-force-delete", "true")),
+        case("delete with a force header that is not a switch", sources(), |name| Req::delete(&format!("{name}/prefix/")).header("x-s3lite-force-delete", "maybe")),
         case("delete a locked object", sources_in(Start::Locked), |name| Req::delete(&format!("{name}/obj"))),
         case("delete a locked version", sources_in(Start::Locked), |name| Req::delete(&format!("{name}/obj")).query("versionId", "null")),
         case("delete with a mode of the bypass that is not valid", sources_in(Start::Locked), |name| Req::delete(&format!("{name}/obj")).header("x-amz-bypass-governance-retention", "sometimes")),
@@ -1127,7 +1127,7 @@ pub(super) fn creation_variants() -> Vec<Case> {
         case("create an upload under a lock", started(Start::Locked), create(&[("x-amz-object-lock-mode", "COMPLIANCE"), ("x-amz-object-lock-retain-until-date", "2037-01-01T00:00:00.000Z"), ("x-amz-object-lock-legal-hold", "ON")])),
         case("create an upload with a lock that is wrong", started(Start::Locked), create(&[("x-amz-object-lock-mode", "COMPLIANCE")])),
         case("create an upload with a lock in a bucket without one", started(Start::Bucket), create(&[("x-amz-object-lock-legal-hold", "ON")])),
-        case("create an upload with a tagging timestamp", started(Start::Locked), create(&[("X-Minio-Source-Replication-Request", "true"), ("X-Amz-Bucket-Replication-Status", "REPLICA"), ("X-Minio-Source-Replication-Tagging-Timestamp", "2031-01-02T03:04:05.000000006Z"), ("x-amz-tagging", "a=b")])),
+        case("create an upload with a tagging timestamp", started(Start::Locked), create(&[("X-S3lite-Source-Replication-Request", "true"), ("X-Amz-Bucket-Replication-Status", "REPLICA"), ("X-S3lite-Source-Replication-Tagging-Timestamp", "2031-01-02T03:04:05.000000006Z"), ("x-amz-tagging", "a=b")])),
         case("create an upload over an object that is there", sources(), |name| Req::post(&format!("{name}/plain.txt")).query("uploads", "")),
         case("create an upload with a condition", sources(), create(&[("if-none-match", "*")])),
         case("complete an upload without parts", upload_with("big", NONE, None), range("<CompleteMultipartUpload></CompleteMultipartUpload>")),

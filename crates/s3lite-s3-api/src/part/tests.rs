@@ -88,7 +88,7 @@ async fn a_part_with_a_different_checksum_algorithm_is_rejected_before_storage()
     let mut upload = MultipartInfo::default();
     upload
         .user_defined
-        .insert(hash::SRV_MULTIPART_CHECKSUM.to_owned(), "CRC32".into());
+        .insert(hash::SRV_MULTIPART_CHECKSUM.get().to_owned(), "CRC32".into());
     let (request, objects) = request(
         "UploadPart",
         ("records", "archive"),
@@ -167,7 +167,7 @@ async fn a_compressed_part_rejects_bad_digests_and_an_algorithm_mismatch_before_
     ] {
         let mut upload = MultipartInfo::default();
         upload.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}compression"), COMPRESSION_ALGORITHM_V2.into());
-        upload.user_defined.insert(hash::SRV_MULTIPART_CHECKSUM.into(), "CRC32".into());
+        upload.user_defined.insert(hash::SRV_MULTIPART_CHECKSUM.get().into(), "CRC32".into());
         let (request, objects) = request(
             "UploadPart",
             ("records", "archive"),
@@ -195,7 +195,7 @@ async fn a_part_echoes_a_verified_checksum_and_refuses_a_checksum_mismatch() {
         let mut upload = MultipartInfo::default();
         upload
             .user_defined
-            .insert(hash::SRV_MULTIPART_CHECKSUM.into(), "SHA256".into());
+            .insert(hash::SRV_MULTIPART_CHECKSUM.get().into(), "SHA256".into());
         let (request, objects) = request(
             "UploadPart",
             ("records", "archive"),
@@ -386,7 +386,7 @@ async fn a_trusted_sse_c_replica_part_preserves_the_sources_ciphertext() {
                 ("partNumber".into(), "4".into()),
                 ("uploadId".into(), "upload-1".into()),
             ],
-            headers: vec![(xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into())],
+            headers: vec![(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into())],
         },
         ciphertext.clone(),
     );

@@ -33,7 +33,7 @@ impl RoundTripper for MultipartTarget {
         match *request.method() {
             Method::POST if matches!(query, "uploads" | "uploads=") => {
                 self.operations.lock().push("start");
-                assert!(!request.headers().contains_key("x-minio-source-mtime"));
+                assert!(!request.headers().contains_key("x-s3lite-source-mtime"));
                 if self.result == TargetResult::AlreadyPresent {
                     return reply(StatusCode::PRECONDITION_FAILED, b"<Error><Code>PreconditionFailed</Code></Error>");
                 }
@@ -49,7 +49,7 @@ impl RoundTripper for MultipartTarget {
                 self.operations.lock().push("part");
                 assert!(query.contains("uploadId=replica-upload"));
                 assert!(query.contains("partNumber=1"));
-                assert_eq!(request.headers()[xhttp::SRV_SOURCE_REPLICATION_REQUEST], "true");
+                assert_eq!(request.headers()[xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()], "true");
                 let mut bytes = Vec::new();
                 body_reader(request.into_body()).read_to_end(&mut bytes).await?;
                 assert_eq!(bytes, self.payload);
@@ -61,9 +61,9 @@ impl RoundTripper for MultipartTarget {
             Method::POST => {
                 self.operations.lock().push("complete");
                 assert_eq!(query, "uploadId=replica-upload");
-                assert_eq!(request.headers()["x-minio-source-mtime"], "2026-11-30T10:02:00Z");
-                assert_eq!(request.headers()["x-minio-source-etag"], "8d777f385d3dfec8815d20f7496026dc-1");
-                assert_eq!(request.headers()[xhttp::SRV_SOURCE_REPLICATION_REQUEST], "true");
+                assert_eq!(request.headers()["x-s3lite-source-mtime"], "2026-11-30T10:02:00Z");
+                assert_eq!(request.headers()["x-s3lite-source-etag"], "8d777f385d3dfec8815d20f7496026dc-1");
+                assert_eq!(request.headers()[xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()], "true");
                 let mut bytes = Vec::new();
                 body_reader(request.into_body()).read_to_end(&mut bytes).await?;
                 let xml = std::str::from_utf8(&bytes)?;
@@ -205,7 +205,7 @@ impl RoundTripper for CompletionTarget {
         assert_eq!(request.method(), Method::POST);
         assert_eq!(request.uri().path(), "/replica/report.txt");
         assert_eq!(request.uri().query(), Some("uploadId=replica-upload"));
-        let checksum = request.headers().get(REPLICATION_SSEC_CHECKSUM_HEADER)
+        let checksum = request.headers().get(REPLICATION_SSEC_CHECKSUM_HEADER.get())
             .map(|value| value.to_str().map(str::to_owned)).transpose()?;
         self.checksums.lock().push(checksum);
         reply(StatusCode::OK, b"<CompleteMultipartUploadResult><ETag>replica-etag</ETag></CompleteMultipartUploadResult>")
@@ -231,7 +231,7 @@ async fn encrypted_multipart_completion_forwards_a_checksum_retained_in_source_m
     for stored in [Some(checksum.as_str()), None, Some("")] {
         let mut user_defined = crypto::SSEC.create_metadata(None, &sealed);
         if let Some(stored) = stored {
-            user_defined.insert(REPLICATION_SSEC_CHECKSUM_HEADER.into(), stored.into());
+            user_defined.insert(REPLICATION_SSEC_CHECKSUM_HEADER.get().into(), stored.into());
         }
         let source = ObjectInfo { bucket: "records".into(), name: "report.txt".into(), user_defined, ..Default::default() };
         let target = UploadTarget { config: app.host_ports(), ctx: &ctx, core: &core, bucket: "replica", object: "report.txt" };

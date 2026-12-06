@@ -138,7 +138,7 @@ async fn local_multipart_uploads_record_only_matching_replication_targets() {
         }
     }
 
-    const ARN: &str = "arn:minio:replication:us-east-1:records-peer:backup";
+    const ARN: &str = "arn:s3lite:replication:us-east-1:records-peer:backup";
     const PEER: &str = "replica.example:9000";
     let xml = format!(
         "<ReplicationConfiguration><Role>{ARN}</Role><Rule><ID>reports</ID><Status>Enabled</Status>\
@@ -290,10 +290,10 @@ async fn a_replica_multipart_upload_records_the_source_tag_time_and_preserves_ne
             path: "/records/archive".into(),
             query: vec![("uploads".into(), String::new()), ("versionId".into(), VERSION.into())],
             headers: vec![
-                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
                 (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
-                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.into(), ACCEPTED_UPDATE.into()),
-                (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.into(), STALE_UPDATE.into()),
+                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get().into(), ACCEPTED_UPDATE.into()),
+                (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get().into(), STALE_UPDATE.into()),
                 (xhttp::AMZ_OBJECT_TAGGING.into(), "class=report".into()),
             ],
         },
@@ -416,7 +416,7 @@ async fn a_raw_sse_c_replica_keeps_its_original_multipart_seal() {
         .filter_map(|(stored, wire)| seal.get(stored).map(|value| (wire.clone(), value.clone())))
         .collect();
     headers.extend([
-        (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+        (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
         (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
     ]);
     let request = signed_peer_request(state, SignRequest {
@@ -930,7 +930,7 @@ async fn a_replica_completion_counts_the_logical_size_of_the_completed_object() 
             query: vec![("uploadId".into(), UPLOAD.into())],
             headers: vec![
                 ("content-type".into(), "application/xml".into()),
-                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
                 (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
             ],
         },

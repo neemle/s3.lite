@@ -12,7 +12,7 @@ fn the_notification_configuration_names_only_known_targets() {
         let name = bucket(gw, "notif").await;
         let empty = Req::get(&name).query("notification", "").send(gw).await;
         assert_eq!(empty.status, StatusCode::OK, "{}", empty.shown());
-        let unknown = "<NotificationConfiguration><QueueConfiguration><Queue>arn:minio:sqs::1:webhook</Queue><Event>s3:ObjectCreated:*</Event></QueueConfiguration></NotificationConfiguration>";
+        let unknown = "<NotificationConfiguration><QueueConfiguration><Queue>arn:s3lite:sqs::1:webhook</Queue><Event>s3:ObjectCreated:*</Event></QueueConfiguration></NotificationConfiguration>";
         let refused = Req::put(&name).query("notification", "").body(unknown).send(gw).await;
         assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.shown());
         let blank = Req::put(&name).query("notification", "").body("<NotificationConfiguration></NotificationConfiguration>").send(gw).await;
@@ -25,7 +25,7 @@ fn replication_needs_versioning_and_a_valid_document() {
     run(async {
         let gw = gateway().await;
         let name = bucket(gw, "repl").await;
-        let document = "<ReplicationConfiguration><Role>arn:minio:replication::id:dest</Role><Rule><ID>r</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:minio:replication::id:dest</Bucket></Destination></Rule></ReplicationConfiguration>";
+        let document = "<ReplicationConfiguration><Role>arn:s3lite:replication::id:dest</Role><Rule><ID>r</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:s3lite:replication::id:dest</Bucket></Destination></Rule></ReplicationConfiguration>";
         let unversioned = Req::put(&name).query("replication", "").body(document).send(gw).await;
         assert_eq!(unversioned.error_code(), "InvalidRequest", "{}", unversioned.shown());
         assert_eq!(Req::put(&name).query("versioning", "").body(VERSIONING_ON).send(gw).await.status, StatusCode::OK);

@@ -113,7 +113,7 @@ async fn a_retention_change_passes_pending_replication_to_storage_for_a_matching
     use s3lite_ctx::Ctx;
     use s3lite_services::cmd::new_bucket_target_sys;
 
-    const ARN: &str = "arn:minio:replication:us-east-1:records-peer:backup";
+    const ARN: &str = "arn:s3lite:replication:us-east-1:records-peer:backup";
     const VERSION: &str = "97c2cb5e-9c50-4ff6-adc9-6af663355201";
     let xml = format!(
         "<ReplicationConfiguration><Role>{ARN}</Role><Rule><ID>archive-rule</ID><Status>Enabled</Status>\

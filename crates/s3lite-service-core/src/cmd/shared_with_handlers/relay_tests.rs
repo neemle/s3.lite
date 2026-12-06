@@ -88,17 +88,17 @@ fn multipart_checksum_preparation_installs_the_expected_hasher_and_refuses_an_al
     prepare_multipart_checksum_reader(&reader, &HashMap::new(), "records", "audit.log").unwrap();
     assert!(!reader.server_side_checksum_type().is_set());
 
-    let crc32c = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.into(), "CRC32C".into())]);
+    let crc32c = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.get().into(), "CRC32C".into())]);
     prepare_multipart_checksum_reader(&reader, &crc32c, "records", "audit.log").unwrap();
     assert_eq!(reader.server_side_checksum_type().base(), hash::CHECKSUM_CRC32_C);
     prepare_multipart_checksum_reader(&reader, &crc32c, "records", "audit.log").unwrap();
 
-    let crc32 = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.into(), "CRC32".into())]);
+    let crc32 = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.get().into(), "CRC32".into())]);
     let error = prepare_multipart_checksum_reader(&reader, &crc32, "records", "audit.log").unwrap_err();
     let invalid = error.downcast_ref::<InvalidArgument>().unwrap();
     assert_eq!((&*invalid.bucket, &*invalid.object), ("records", "audit.log"));
 
-    let unsupported = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.into(), "unsupported".into())]);
+    let unsupported = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.get().into(), "unsupported".into())]);
     let error = prepare_multipart_checksum_reader(&reader, &unsupported, "records", "audit.log").unwrap_err();
     assert!(error.downcast_ref::<InvalidArgument>().is_some());
 }
@@ -116,7 +116,7 @@ async fn multipart_checksum_preparation_keeps_the_checksum_supplied_with_the_req
     let mut headers = ::http::HeaderMap::new();
     headers.insert(algorithm.key().parse::<::http::HeaderName>().unwrap(), checksum.encoded.parse().unwrap());
     reader.add_checksum_no_trailer(&headers, false).unwrap();
-    let metadata = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.into(), "CRC32C".into())]);
+    let metadata = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.get().into(), "CRC32C".into())]);
 
     prepare_multipart_checksum_reader(&reader, &metadata, "records", "audit.log").unwrap();
 

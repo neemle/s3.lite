@@ -40,7 +40,7 @@ async fn the_calls_that_need_the_policies_of_a_user_say_so_when_the_mapping_of_t
 #[tokio::test(flavor = "multi_thread")]
 async fn an_account_of_a_role_that_the_server_does_not_know_has_no_policy_to_show() {
     let server = start_with_users("leftovers-role").await;
-    let accounts = r#"{"rolekey1":{"parent":"alice","accessKey":"rolekey1","secretKey":"rolekey-secret-12","claims":{"sa-policy":"inherited-policy","roleArn":"arn:minio:iam:::role/nobody"},"status":"on"}}"#;
+    let accounts = r#"{"rolekey1":{"parent":"alice","accessKey":"rolekey1","secretKey":"rolekey-secret-12","claims":{"sa-policy":"inherited-policy","roleArn":"arn:s3lite:iam:::role/nobody"},"status":"on"}}"#;
     let imported = server.put("/api/v1/iam/import", zip_of(&[(ALL_SVC_ACCTS_FILE, accounts.to_string())])).await;
     assert_eq!(imported.json()["added"]["serviceAccounts"], json!(["rolekey1"]), "{}", imported.text());
     let role = Who { access_key: "rolekey1".to_string(), secret_key: "rolekey-secret-12".to_string(), session_token: String::new() };

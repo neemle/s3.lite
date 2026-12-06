@@ -81,7 +81,7 @@ impl Calls {
     }
 
     fn authorized(&self, request: http::request::Builder) -> http::request::Builder {
-        request.header("authorization", format!("Bearer {}", self.token)).header("x-minio-time", now_nanos())
+        request.header("authorization", format!("Bearer {}", self.token)).header("x-s3lite-time", now_nanos())
     }
 
     /// A call with its length declared.
@@ -287,7 +287,7 @@ async fn a_read_stream_that_breaks_off_ends_the_reply_with_the_failure() {
     let router = storage_http_router(StorageHttp { servers: HashMap::from([(key.clone(), std::sync::Arc::new(storage))]) });
     let token = authenticate_node("rootaccesskey", "rootsecretkey1234").expect("a token");
     let uri = format!("{key}/{STORAGE_REST_VERSION}{STORAGE_REST_METHOD_READ_FILE_STREAM}?{STORAGE_REST_VOLUME}=vol&{STORAGE_REST_FILE_PATH}=file&{STORAGE_REST_OFFSET}=0&{STORAGE_REST_LENGTH}=100");
-    let request = http::Request::builder().method("GET").uri(uri).header("authorization", format!("Bearer {token}")).header("x-minio-time", now_nanos()).body(Body::empty()).unwrap();
+    let request = http::Request::builder().method("GET").uri(uri).header("authorization", format!("Bearer {token}")).header("x-s3lite-time", now_nanos()).body(Body::empty()).unwrap();
     let response = router.oneshot(request).await.unwrap();
     assert_eq!(response.status(), 200, "the reply starts before the read breaks off");
     assert!(axum::body::to_bytes(response.into_body(), 1 << 20).await.is_err(), "the body ends with the failure of the read");

@@ -737,12 +737,12 @@ async fn legacy_documents_are_routed_and_parsed_into_their_current_metadata_fiel
     use s3lite_host_ports::HostBed;
 
     let notification = br#"<NotificationConfiguration><QueueConfiguration><Id>report-events</Id>
-        <Queue>arn:minio:sqs::1:webhook</Queue><Event>s3:ObjectCreated:Put</Event></QueueConfiguration></NotificationConfiguration>"#;
+        <Queue>arn:s3lite:sqs::1:webhook</Queue><Event>s3:ObjectCreated:Put</Event></QueueConfiguration></NotificationConfiguration>"#;
     let lifecycle = br#"<LifecycleConfiguration><Rule><ID>expire-reports</ID><Status>Enabled</Status>
         <Filter><Prefix>reports/</Prefix></Filter><Expiration><Days>7</Days></Expiration></Rule></LifecycleConfiguration>"#;
     let replication = br#"<ReplicationConfiguration><Rule><ID>reports-replica</ID><Status>Enabled</Status><Priority>1</Priority>
         <DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><Filter><Prefix>reports/</Prefix></Filter>
-        <Destination><Bucket>arn:minio:replication::6f1c1e5d-9a0e-4cf1-a2f7-3a63b7d6f001:dest</Bucket></Destination></Rule></ReplicationConfiguration>"#;
+        <Destination><Bucket>arn:s3lite:replication::6f1c1e5d-9a0e-4cf1-a2f7-3a63b7d6f001:dest</Bucket></Destination></Rule></ReplicationConfiguration>"#;
     let targets = br#"{"Targets":[{"sourcebucket":"reports","targetbucket":"dest","endpoint":"example.invalid","type":"replication"}]}"#;
     let legacy = HashMap::from([
         (BUCKET_NOTIFICATION_CONFIG.into(), notification.to_vec()),
@@ -771,7 +771,7 @@ async fn legacy_documents_are_routed_and_parsed_into_their_current_metadata_fiel
     metadata.parse_all_configs(HostBed::new().ports()).await.unwrap();
     let notification = &metadata.notification_config.unwrap().queue_list[0];
     assert_eq!(notification.common.id, "report-events");
-    assert_eq!(notification.arn.string(), "arn:minio:sqs::1:webhook");
+    assert_eq!(notification.arn.string(), "arn:s3lite:sqs::1:webhook");
     assert_eq!(notification.common.events[0].string(), "s3:ObjectCreated:Put");
     let lifecycle = metadata.lifecycle_config.unwrap();
     assert_eq!(lifecycle.rules[0].id, "expire-reports");

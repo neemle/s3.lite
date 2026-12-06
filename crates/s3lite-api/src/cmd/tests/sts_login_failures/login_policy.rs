@@ -64,8 +64,8 @@ async fn a_request_whose_form_version_or_action_is_not_the_routes_is_refused_by_
         ("a malformed query of a custom token", server.send_unsigned_sts_query("Action=AssumeRoleWithCustomToken&Version=2011-06-15&bad=%zz", None).await, 400, "InvalidParameterValue", "invalid URL escape"),
         ("a version that is not the API's", server.send_unsigned_sts("Action=AssumeRoleWithWebIdentity&Version=1999&WebIdentityToken=a.b.c").await, 400, "MissingParameter", "Invalid STS API version 1999"),
         ("an ldap login without a password", server.send_unsigned_sts("Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername=alice&LDAPPassword=").await, 400, "MissingParameter", "cannot be empty"),
-        ("a role that is not known without a claim provider", web_identity(&server, "a.b.c", "&RoleArn=arn:minio:iam:::role/nobody").await, 400, "InvalidParameterValue", "Error processing RoleArn parameter"),
-        ("a custom token without a plugin", server.send_unsigned_sts_query("Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t&RoleArn=arn:minio:iam:::role/x", None).await, 503, "STSNotInitialized", "is disabled"),
+        ("a role that is not known without a claim provider", web_identity(&server, "a.b.c", "&RoleArn=arn:s3lite:iam:::role/nobody").await, 400, "InvalidParameterValue", "Error processing RoleArn parameter"),
+        ("a custom token without a plugin", server.send_unsigned_sts_query("Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t&RoleArn=arn:s3lite:iam:::role/x", None).await, 503, "STSNotInitialized", "is disabled"),
     ];
     for (what, reply, status, code, message) in cases {
         assert_eq!((reply.status, error_code(&reply).as_str()), (status, code), "{what}: {}", reply.text());

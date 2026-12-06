@@ -15,7 +15,7 @@ use url::Url;
 
 use crate::internal::bucket::replication::{Config, StatusType};
 
-const TARGET_ARN: &str = "arn:minio:replication::photos-west:photos";
+const TARGET_ARN: &str = "arn:s3lite:replication::photos-west:photos";
 const TARGET_ENDPOINT: &str = "https://west.example.test:9000";
 
 struct ReplicationReport;

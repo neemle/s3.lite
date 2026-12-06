@@ -84,7 +84,7 @@ fn a_statement_of_s3_tables_actions_is_never_ruled_out_by_its_resource() {
 
 #[test]
 fn a_statement_about_a_resource_of_another_kind_is_not_matched_against_the_bucket() {
-    let statement = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:minio:kms:::photos/a.jpg"]}"#);
+    let statement = statement_of(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:s3lite:kms:::photos/a.jpg"]}"#);
     assert!(batch_statement_may_apply(&statement, &object_args()), "a key resource is not a bucket path, so the statement stays a candidate for the decision");
 }
 

@@ -55,7 +55,7 @@ async fn a_site_in_a_replication_pair_takes_no_new_target_and_updates_only_known
     let added = first.put("/api/v1/buckets/docs/replication-targets", target_json(second.address(), "docs")).await;
     assert_eq!(added.status, 400, "{}", added.text());
     assert!(added.text().contains("cluster replication setup"), "{}", added.text());
-    let unknown = target_json(second.address(), "docs").replacen("{", r#"{"arn":"arn:minio:replication::unknown:docs","#, 1);
+    let unknown = target_json(second.address(), "docs").replacen("{", r#"{"arn":"arn:s3lite:replication::unknown:docs","#, 1);
     let updated = first.put("/api/v1/buckets/docs/replication-targets?update=true&sync=true", unknown).await;
     assert_eq!(updated.status, 404, "{}", updated.text());
 }

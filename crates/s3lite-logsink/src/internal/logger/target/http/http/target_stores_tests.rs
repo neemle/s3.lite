@@ -53,7 +53,7 @@ fn webhook_requests_keep_the_payload_and_configured_headers() {
     assert_eq!(request.headers()["user-agent"], "archive-client");
     assert_eq!(request.headers()["authorization"], "Bearer audit-fixture");
     assert_eq!(request.headers()["content-type"], "application/json");
-    assert_eq!(request.headers()["x-minio-webhook-payload-count"], "1");
+    assert_eq!(request.headers()["x-s3lite-webhook-payload-count"], "1");
     assert_eq!(request.body().as_ref(), payload.bytes);
 }
 

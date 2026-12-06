@@ -50,11 +50,11 @@ fn configured_role_lookup_keeps_the_complete_role_identity() {
     iam.roles_map.write().insert(configured.clone(), "audit-read,inventory".into());
     let queries: &dyn crate::PolicyEntityQueries = &iam;
 
-    let (role, policies) = queries.get_role_policy("arn:minio:iam:us-east-1::role/audit/reader").unwrap();
+    let (role, policies) = queries.get_role_policy("arn:s3lite:iam:us-east-1::role/audit/reader").unwrap();
     assert_eq!(role, configured);
     assert_eq!(policies, "audit-read,inventory");
 
-    let missing = "arn:minio:iam:us-west-2::role/audit/reader";
+    let missing = "arn:s3lite:iam:us-west-2::role/audit/reader";
     assert_eq!(iam.get_role_policy(missing).unwrap_err().to_string(), format!("RoleARN {missing} is not defined."));
     assert_eq!(iam.get_role_policy("audit/reader").unwrap_err().to_string(), "RoleARN parse err: invalid ARN string format");
 }
@@ -339,6 +339,6 @@ async fn an_sts_role_uses_its_mapped_policy_instead_of_the_parent_users_policy()
     let outside_role = policy::Args { object_name: "private/report.csv".into(), ..read.clone() };
     assert!(!iam.is_allowed_sts(outside_role, "audit-user").await);
     let mut outside_region = read;
-    outside_region.claims.insert("roleArn".into(), json!("arn:minio:iam:us-west-2::role/audit/reader"));
+    outside_region.claims.insert("roleArn".into(), json!("arn:s3lite:iam:us-west-2::role/audit/reader"));
     assert!(!iam.is_allowed_sts(outside_region, "audit-user").await);
 }

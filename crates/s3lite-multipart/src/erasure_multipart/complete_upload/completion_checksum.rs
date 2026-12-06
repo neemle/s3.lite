@@ -13,9 +13,9 @@ impl CompletionChecksum {
 /// Takes the checksum type set when the upload started and checks it against what the request wants.
     pub(super) fn start(bucket: &str, file_info: &FileInfo, options: &ObjectOptions) -> Result<Self> {
         let mut checksum_type = hash::ChecksumType::default();
-        let recorded_algorithm = file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default();
+        let recorded_algorithm = file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM.get()).cloned().unwrap_or_default();
         if !recorded_algorithm.is_empty() {
-            checksum_type = hash::new_checksum_type(&recorded_algorithm, &file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default());
+            checksum_type = hash::new_checksum_type(&recorded_algorithm, &file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE.get()).cloned().unwrap_or_default());
             Self::check_wanted(bucket, file_info, options, checksum_type | hash::CHECKSUM_MULTIPART | hash::CHECKSUM_INCLUDES_MULTIPART)?;
             checksum_type |= hash::CHECKSUM_MULTIPART | hash::CHECKSUM_INCLUDES_MULTIPART;
         }

@@ -4,6 +4,8 @@
 
 mod log_if_fn;
 mod constants;
+#[cfg(test)]
+mod vendor_idents_tests;
 mod checksum_read;
 mod checksum_header;
 mod algorithm_checksum;

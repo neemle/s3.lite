@@ -24,7 +24,7 @@ async fn stat_object_rejects_malformed_responses_and_errors() {
 async fn stat_object_partial_returns_what_the_failed_response_carries() {
     let fake = Fake::start(|item| match item.query_value("versionId") {
         Some("dm") => Resp::new(405).header("x-amz-delete-marker", "true").header("x-amz-version-id", "dm"),
-        Some("gone") => Resp::new(404).header("x-amz-version-id", "gone").header("x-minio-replication-ready", "true"),
+        Some("gone") => Resp::new(404).header("x-amz-version-id", "gone").header("x-s3lite-replication-ready", "true"),
         Some("bad") => Resp::ok().header("Content-Length", "1").header("Last-Modified", "garbage"),
         _ => Resp::ok().header("Content-Length", "3").header("ETag", "\"e\""),
     })
@@ -71,23 +71,23 @@ async fn check_get_tagging_with_options(fake: &Fake, test_client: &Client) {
     let object_tagging = test_client.get_object_tagging(&(), "bucket", "o", crate::GetObjectTaggingOptions { version_id: "v".into(), internal: crate::AdvancedObjectTaggingOptions { replication_proxy_request: "yes".into() } }).await.unwrap();
     assert_eq!(object_tagging.to_map().get("k").map(String::as_str), Some("v"));
     let value = fake.last();
-    assert_eq!((value.query_value("tagging"), value.query_value("versionId"), value.header("x-minio-source-proxy-request")), (Some(""), Some("v"), Some("yes")));
+    assert_eq!((value.query_value("tagging"), value.query_value("versionId"), value.header("x-s3lite-source-proxy-request")), (Some(""), Some("v"), Some("yes")));
 }
 
 async fn check_put_and_remove_tagging_with_options(fake: &Fake, test_client: &Client, new: &tags::Tags) {
     test_client.put_object_tagging(&(), ObjectRef::new("bucket", "o"), new, crate::PutObjectTaggingOptions { version_id: "v2".into(), internal: crate::AdvancedObjectTaggingOptions { replication_proxy_request: "p".into() } }).await.unwrap();
     let value = fake.last();
-    assert_eq!((value.method.as_str(), value.query_value("versionId"), value.header("x-minio-source-proxy-request")), ("PUT", Some("v2"), Some("p")));
+    assert_eq!((value.method.as_str(), value.query_value("versionId"), value.header("x-s3lite-source-proxy-request")), ("PUT", Some("v2"), Some("p")));
     assert!(value.body_str().contains("<Key>a</Key><Value>b</Value>"));
     test_client.remove_object_tagging(&(), "bucket", "o", crate::RemoveObjectTaggingOptions { version_id: "v3".into(), internal: crate::AdvancedObjectTaggingOptions { replication_proxy_request: "q".into() } }).await.unwrap();
     let value = fake.last();
-    assert_eq!((value.method.as_str(), value.query_value("versionId"), value.header("x-minio-source-proxy-request")), ("DELETE", Some("v3"), Some("q")));
+    assert_eq!((value.method.as_str(), value.query_value("versionId"), value.header("x-s3lite-source-proxy-request")), ("DELETE", Some("v3"), Some("q")));
 }
 
 async fn check_tagging_defaults(fake: &Fake, test_client: &Client, new: &tags::Tags) {
     // defaults carry no version or proxy header
     test_client.get_object_tagging(&(), "bucket", "o", Default::default()).await.unwrap();
-    assert!(fake.last().header("x-minio-source-proxy-request").is_none());
+    assert!(fake.last().header("x-s3lite-source-proxy-request").is_none());
     test_client.put_object_tagging(&(), ObjectRef::new("bucket", "o"), new, Default::default()).await.unwrap();
     test_client.remove_object_tagging(&(), "bucket", "o", Default::default()).await.unwrap();
     assert!(!fake.last().has_query("versionId"));

@@ -68,7 +68,7 @@ async fn a_push_copies_the_objects_with_their_data_and_metadata() {
     assert!(copied.headers.iter().any(|(name, value)| name == "x-amz-meta-color" && value == "blue"), "{:?}", copied.headers);
     assert_eq!(env.remote.latest("remote", "dir/b").unwrap().data(), b"bee");
     let puts = env.remote.requests_of("PUT", "remote/a");
-    assert!(puts[0].headers.iter().any(|(name, _)| name.starts_with("x-minio-source")), "the copy says where it comes from: {:?}", puts[0].headers);
+    assert!(puts[0].headers.iter().any(|(name, _)| name.starts_with("x-s3lite-source")), "the copy says where it comes from: {:?}", puts[0].headers);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -113,7 +113,7 @@ async fn a_delete_marker_is_sent_to_a_cluster_as_a_delete_marker_and_skipped_for
     let deletes = env.remote.requests_of("DELETE", "remote/gone");
     assert_eq!(deletes.len(), 1);
     assert_eq!(deletes[0].query_value("versionId"), Some(marker.version_id.as_str()));
-    assert_eq!(deletes[0].header("x-minio-source-deletemarker"), Some("true"));
+    assert_eq!(deletes[0].header("x-s3lite-source-deletemarker"), Some("true"));
 
     let s3 = pair("push-markers-s3", true).await;
     store(&s3, "gone", b"was here", HashMap::new(), true).await;

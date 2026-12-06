@@ -39,11 +39,11 @@ async fn a_put_names_no_version_unless_the_peer_is_trusted_replication() {
 async fn a_trusted_replica_write_keeps_the_version_and_the_source_timestamps() {
     let node = server("opts-put-replica").await;
     let pairs = [
-        ("x-minio-source-mtime", STAMP),
-        ("X-Minio-Source-Replication-Retention-Timestamp", STAMP),
-        ("X-Minio-Source-Replication-LegalHold-Timestamp", STAMP),
-        ("X-Minio-Source-Replication-Tagging-Timestamp", STAMP),
-        ("x-minio-source-etag", "abc"),
+        ("x-s3lite-source-mtime", STAMP),
+        ("X-S3lite-Source-Replication-Retention-Timestamp", STAMP),
+        ("X-S3lite-Source-Replication-LegalHold-Timestamp", STAMP),
+        ("X-S3lite-Source-Replication-Tagging-Timestamp", STAMP),
+        ("x-s3lite-source-etag", "abc"),
     ];
     let request = head(&format!("/versioned/o?versionId={VERSION}"), &pairs);
     let options = put_opts_from_req(&node.app.buckets, &trusted(&request), &request, object("versioned", "o"), None).await.unwrap();
@@ -58,9 +58,9 @@ async fn a_trusted_replica_write_keeps_the_version_and_the_source_timestamps() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_source_timestamp_that_is_not_rfc3339_is_an_invalid_argument() {
     let node = server("opts-put-stamp").await;
-    let request = head(&format!("/{BUCKET}/o"), &[("x-minio-source-mtime", "yesterday")]);
+    let request = head(&format!("/{BUCKET}/o"), &[("x-s3lite-source-mtime", "yesterday")]);
     let error = put_opts_from_req(&node.app.buckets, &trusted(&request), &request, object(BUCKET, "o"), None).await.err().expect("an error");
-    assert!(error.to_string().contains("Unable to parse x-minio-source-mtime"), "{error:#}");
+    assert!(error.to_string().contains("Unable to parse x-s3lite-source-mtime"), "{error:#}");
     let ignored = put_opts_from_req(&node.app.buckets, &Ctx::background(), &request, object(BUCKET, "o"), None).await.unwrap();
     assert_eq!(ignored.m_time.unix_nanos(), s3lite_time::Timestamp::default().unix_nanos());
 }
@@ -97,13 +97,13 @@ async fn a_put_can_ask_for_a_kms_key_with_a_context() {
 async fn a_delete_reads_the_force_flag_and_the_versioning_of_the_bucket() {
     let node = server("opts-delete").await;
     let buckets = &node.app.buckets;
-    let forced = head(&format!("/{BUCKET}/dir/"), &[("x-minio-force-delete", "true")]);
+    let forced = head(&format!("/{BUCKET}/dir/"), &[("x-s3lite-force-delete", "true")]);
     let options = del_opts(buckets, &Ctx::background(), &forced, BUCKET, "dir/").await.unwrap();
     assert!(options.delete_prefix && !options.versioned);
     assert_eq!(options.version_id, NULL_VERSION_ID, "a directory object is deleted for good");
     let versioned = del_opts(buckets, &Ctx::background(), &forced, "versioned", "o").await.unwrap();
     assert!(versioned.versioned && !versioned.version_suspended);
-    let garbled = head(&format!("/{BUCKET}/o"), &[("x-minio-force-delete", "perhaps")]);
+    let garbled = head(&format!("/{BUCKET}/o"), &[("x-s3lite-force-delete", "perhaps")]);
     assert!(del_opts(buckets, &Ctx::background(), &garbled, BUCKET, "o").await.is_err());
     let missing = head("/missing/o", &[]);
     let unversioned = del_opts(buckets, &Ctx::background(), &missing, "missing", "o").await.expect("a bucket without configuration is not versioned");
@@ -114,14 +114,14 @@ async fn a_delete_reads_the_force_flag_and_the_versioning_of_the_bucket() {
 async fn a_trusted_replicated_delete_carries_the_marker_and_the_source_time() {
     let node = server("opts-delete-replica").await;
     let buckets = &node.app.buckets;
-    let pairs = [("x-minio-source-deletemarker", "true"), ("x-minio-source-mtime", STAMP)];
+    let pairs = [("x-s3lite-source-deletemarker", "true"), ("x-s3lite-source-mtime", STAMP)];
     let request = head(&format!("/{BUCKET}/o"), &pairs);
     let options = del_opts(buckets, &trusted(&request), &request, BUCKET, "o").await.unwrap();
     assert!(options.delete_marker && options.m_time.unix_nanos() == STAMP_NANOS);
-    let bad_time = head(&format!("/{BUCKET}/o"), &[("x-minio-source-mtime", "soon")]);
+    let bad_time = head(&format!("/{BUCKET}/o"), &[("x-s3lite-source-mtime", "soon")]);
     let error = del_opts(buckets, &trusted(&bad_time), &bad_time, BUCKET, "o").await.err().expect("an error");
     assert!(find::<_, InvalidArgument>(&error).is_some());
-    let bad_marker = head(&format!("/{BUCKET}/o"), &[("x-minio-source-deletemarker", "later")]);
+    let bad_marker = head(&format!("/{BUCKET}/o"), &[("x-s3lite-source-deletemarker", "later")]);
     assert!(del_opts(buckets, &trusted(&bad_marker), &bad_marker, BUCKET, "o").await.is_err());
 }
 
@@ -155,23 +155,23 @@ fn completing_an_upload_accepts_the_two_checksum_types_and_a_key() {
 
 #[test]
 fn completing_an_upload_as_a_replica_keeps_the_source_size_and_checksum_and_time() {
-    let pairs = [("x-minio-source-mtime", STAMP), ("X-Minio-Replication-Actual-Object-Size", "42"), ("X-Minio-Replication-Ssec-Crc", "crc")];
+    let pairs = [("x-s3lite-source-mtime", STAMP), ("X-S3lite-Replication-Actual-Object-Size", "42"), ("X-S3lite-Replication-Ssec-Crc", "crc")];
     let request = head("/b/o", &pairs);
     let options = complete_multipart_opts(&trusted(&request), &request, "b", "o").unwrap();
     assert!(options.replication_request && options.m_time.unix_nanos() == STAMP_NANOS);
     assert_eq!(options.user_defined.get(&format!("{}Actual-Object-Size", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX)).map(String::as_str), Some("42"));
-    assert_eq!(options.user_defined.get("X-Minio-Replication-Ssec-Crc").map(String::as_str), Some("crc"));
-    let without_crc = head("/b/o", &[("x-minio-source-mtime", STAMP)]);
+    assert_eq!(options.user_defined.get("X-S3lite-Replication-Ssec-Crc").map(String::as_str), Some("crc"));
+    let without_crc = head("/b/o", &[("x-s3lite-source-mtime", STAMP)]);
     let options = complete_multipart_opts(&trusted(&without_crc), &without_crc, "b", "o").unwrap();
-    assert!(!options.user_defined.contains_key("X-Minio-Replication-Ssec-Crc"));
-    let bad_time = head("/b/o", &[("x-minio-source-mtime", "soon")]);
+    assert!(!options.user_defined.contains_key("X-S3lite-Replication-Ssec-Crc"));
+    let bad_time = head("/b/o", &[("x-s3lite-source-mtime", "soon")]);
     assert!(complete_multipart_opts(&trusted(&bad_time), &bad_time, "b", "o").is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replica_write_refuses_every_source_timestamp_that_is_not_rfc3339() {
     let node = server("opts-put-stamps").await;
-    for header in ["X-Minio-Source-Replication-Retention-Timestamp", "X-Minio-Source-Replication-LegalHold-Timestamp", "X-Minio-Source-Replication-Tagging-Timestamp"] {
+    for header in ["X-S3lite-Source-Replication-Retention-Timestamp", "X-S3lite-Source-Replication-LegalHold-Timestamp", "X-S3lite-Source-Replication-Tagging-Timestamp"] {
         let request = head(&format!("/{BUCKET}/o"), &[(header, "never")]);
         let error = put_opts_from_req(&node.app.buckets, &trusted(&request), &request, object(BUCKET, "o"), None).await.err().expect("an error");
         assert!(error.to_string().contains("Unable to parse"), "{header}: {error:#}");

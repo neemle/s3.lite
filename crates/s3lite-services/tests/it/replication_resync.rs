@@ -105,7 +105,7 @@ async fn a_resync_that_cannot_start_says_why() {
     };
     assert!(refused(ResyncOpts { bucket: String::new(), ..options(&replication, "x") }).await.contains("bucket name is empty"));
     assert!(refused(ResyncOpts { arn: String::new(), ..options(&replication, "x") }).await.contains("ARN specified for resync is empty"));
-    assert!(refused(ResyncOpts { arn: "arn:minio:replication::unknown:dst".to_string(), ..options(&replication, "x") }).await.contains("not found in replication config"));
+    assert!(refused(ResyncOpts { arn: "arn:s3lite:replication::unknown:dst".to_string(), ..options(&replication, "x") }).await.contains("not found in replication config"));
     replication.server.make_bucket("plain").await;
     assert!(!refused(ResyncOpts { bucket: "plain".to_string(), ..options(&replication, "x") }).await.is_empty(), "a bucket without a replication configuration");
 
@@ -183,7 +183,7 @@ async fn the_difference_lists_the_objects_the_target_does_not_have_and_those_it_
     assert!(verbose.len() >= missing.len());
     let under_prefix = sorted_diff(&replication, &ctx, admin_types::ReplDiffOpts { prefix: "dir/".to_string(), ..Default::default() }).await;
     assert_eq!(under_prefix.len(), 1);
-    let other_target = sorted_diff(&replication, &ctx, admin_types::ReplDiffOpts { arn: "arn:minio:replication::other:dst".to_string(), ..Default::default() }).await;
+    let other_target = sorted_diff(&replication, &ctx, admin_types::ReplDiffOpts { arn: "arn:s3lite:replication::other:dst".to_string(), ..Default::default() }).await;
     assert!(other_target.iter().all(|info| info.targets.is_empty()), "only the targets asked for are reported");
 
     replication.server.make_bucket("plain").await;

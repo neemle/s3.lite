@@ -70,9 +70,9 @@ impl EventArgs {
         let mut elements: HashMap<String, String> = HashMap::from([
             ("x-amz-request-id".to_string(), lookup(&self.resp_elements, "requestId")),
             ("x-amz-id-2".to_string(), lookup(&self.resp_elements, "nodeId")),
-            ("x-minio-origin-endpoint".to_string(), self.origin_endpoint(app.host_ports())), // s3.lite specific custom elements.
+            (xhttp::SRV_ORIGIN_ENDPOINT.get().to_string(), self.origin_endpoint(app.host_ports())), // s3.lite specific custom elements.
             // Add deployment as part of response elements.
-            ("x-minio-deployment-id".to_string(), host.node.deployment_id()),
+            (xhttp::SRV_DEPLOYMENT_ID.get().to_string(), host.node.deployment_id()),
         ]);
         let content_length = lookup(&self.resp_elements, "content-length");
         if !content_length.is_empty() {
@@ -124,7 +124,7 @@ pub fn lookup(values: &HashMap<String, String>, key: &str) -> String {
 pub fn send_event_to(app: &AppState, mut args: EventArgs) {
     let notify = &app.notify;
     // avoid generating a notification for REPLICA creation event.
-    if args.req_params.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST) {
+    if args.req_params.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()) {
         return;
     }
 

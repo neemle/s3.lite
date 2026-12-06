@@ -5,17 +5,17 @@ use std::collections::HashMap;
 fn resource_namespaces_keep_bucket_objects_table_resources_and_keys_distinct() {
     let s3 = parse_resource("arn:aws:s3:::audit-logs/events/*").unwrap();
     let table = parse_resource("arn:aws:s3tables:::bucket/warehouse/table/table-01").unwrap();
-    let kms = parse_resource("arn:minio:kms:::audit-key").unwrap();
+    let kms = parse_resource("arn:s3lite:kms:::audit-key").unwrap();
     assert_eq!(s3.type_, RESOURCE_ARNS3);
     assert_eq!(table.type_, RESOURCE_ARNS3_TABLES);
     assert_eq!(kms.type_, RESOURCE_ARNKMS);
     assert_eq!(table, new_s3_tables_resource("bucket/warehouse/table/table-01"));
-    assert_eq!(kms.to_string(), "arn:minio:kms:::audit-key");
+    assert_eq!(kms.to_string(), "arn:s3lite:kms:::audit-key");
     assert_eq!(ResourceARNType::default().string(), "");
     assert!(!Resource::default().is_valid());
     assert!(!new_resource("").is_valid());
     assert!(!new_resource("/audit-logs").is_valid());
-    assert!(!parse_resource("arn:minio:kms:::archive.key").unwrap().is_valid());
+    assert!(!parse_resource("arn:s3lite:kms:::archive.key").unwrap().is_valid());
     assert!(
         parse_resource("arn:aws:s3:::/audit-logs")
             .unwrap_err()

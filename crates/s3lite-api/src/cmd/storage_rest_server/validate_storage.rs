@@ -137,7 +137,7 @@ pub(crate) fn storage_request_validate(iam: &IamState, authorization: &str, peer
 }
 
 pub(super) fn validate_headers(iam: &IamState, rest_request: &RestReq) -> Result<()> {
-    storage_request_validate(iam, rest_request.header("authorization"), rest_request.header("x-minio-time"))
+    storage_request_validate(iam, rest_request.header("authorization"), rest_request.header(crate::internal::http::SRV_TIME.get()))
 }
 
 async fn storage_dispatch(State(routes): State<Arc<StorageHttp>>, req: axum::extract::Request) -> Response {

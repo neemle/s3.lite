@@ -167,19 +167,16 @@ fn server_address() -> String {
 #[test]
 fn a_legacy_spelling_of_the_variable_feeds_the_flag_and_the_primary_one_wins() {
     let _guard = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "MINIO_ADDRESS", "SILO_ADDRESS"]);
+    let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "SILO_ADDRESS"]);
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("SILO_ADDRESS", ":9300") };
     assert_eq!(server_address(), ":9300", "the oldest spelling works");
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("MINIO_ADDRESS", ":9301") };
-    assert_eq!(server_address(), ":9301", "the upstream spelling beats the oldest one");
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("S3LITE_ADDRESS", ":9302") };
     assert_eq!(server_address(), ":9302", "the primary spelling wins");
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("S3LITE_ADDRESS", "") };
-    assert_eq!(server_address(), ":9301", "an empty primary value does not shadow a legacy one");
+    assert_eq!(server_address(), ":9300", "an empty primary value does not shadow a legacy one");
 }
 
 // Removes the variables of the environment test, also when it fails.

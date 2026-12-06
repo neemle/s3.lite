@@ -34,7 +34,7 @@ fn neutral_request_headers_are_copied_to_their_upstream_names() {
     let mut headers = http::HeaderMap::new();
     headers.insert("x-s3lite-force-delete", "true".parse().unwrap());
     x::alias_request_headers(&mut headers);
-    assert_eq!(headers[x::SRV_FORCE_DELETE], "true");
+    assert_eq!(headers[x::SRV_FORCE_DELETE.get()], "true");
     assert_eq!(headers["x-s3lite-force-delete"], "true", "the neutral header stays");
     let mut none = http::HeaderMap::new();
     x::alias_request_headers(&mut none);

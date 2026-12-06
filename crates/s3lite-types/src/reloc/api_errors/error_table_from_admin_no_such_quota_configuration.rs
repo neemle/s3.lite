@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use http::StatusCode;
 use std::collections::HashMap;
 use super::{
@@ -20,13 +21,13 @@ use super::{
 
 pub(super) fn insert_from_admin_no_such_quota_configuration(errors: &mut HashMap<APIErrorCode, APIError>) {
     errors.insert(ERR_ADMIN_NO_SUCH_QUOTA_CONFIGURATION, APIError {
-        code: "XMinioAdminNoSuchQuotaConfiguration".to_string(),
+        code: error_code("AdminNoSuchQuotaConfiguration"),
         description: "The quota configuration does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
     errors.insert(ERR_INSECURE_CLIENT_REQUEST, APIError {
-        code: "XMinioInsecureClientRequest".to_string(),
+        code: error_code("InsecureClientRequest"),
         description: "Cannot respond to plain-text request from TLS-encrypted server".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
@@ -66,74 +67,74 @@ pub(super) fn insert_from_admin_no_such_quota_configuration(errors: &mut HashMap
     // (since ca6b4773e, 2017), which lets SDKs accept the XML error document
     // as object content; s3.lite deliberately diverges and returns 500.
     errors.insert(ERR_OBJECT_TAMPERED, APIError {
-        code: "XMinioObjectTampered".to_string(),
+        code: error_code("ObjectTampered"),
         description: TamperError::ObjectTampered.to_string(),
         http_status_code: http_status(StatusCode::INTERNAL_SERVER_ERROR),
         ..Default::default()
     });
 
     errors.insert(ERR_SITE_REPLICATION_INVALID_REQUEST, APIError {
-        code: "XMinioSiteReplicationInvalidRequest".to_string(),
+        code: error_code("SiteReplicationInvalidRequest"),
         description: "Invalid site-replication request".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_SITE_REPLICATION_PEER_RESP, APIError {
-        code: "XMinioSiteReplicationPeerResp".to_string(),
+        code: error_code("SiteReplicationPeerResp"),
         description: "Error received when contacting a peer site".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_SITE_REPLICATION_BACKEND_ISSUE, APIError {
-        code: "XMinioSiteReplicationBackendIssue".to_string(),
+        code: error_code("SiteReplicationBackendIssue"),
         description: "Error when requesting object layer backend".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
     errors.insert(ERR_SITE_REPLICATION_SERVICE_ACCOUNT_ERROR, APIError {
-        code: "XMinioSiteReplicationServiceAccountError".to_string(),
+        code: error_code("SiteReplicationServiceAccountError"),
         description: "Site replication related service account error".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
     errors.insert(ERR_SITE_REPLICATION_BUCKET_CONFIG_ERROR, APIError {
-        code: "XMinioSiteReplicationBucketConfigError".to_string(),
+        code: error_code("SiteReplicationBucketConfigError"),
         description: "Error while configuring replication on a bucket".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
     errors.insert(ERR_SITE_REPLICATION_BUCKET_META_ERROR, APIError {
-        code: "XMinioSiteReplicationBucketMetaError".to_string(),
+        code: error_code("SiteReplicationBucketMetaError"),
         description: "Error while replicating bucket metadata".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
     errors.insert(ERR_SITE_REPLICATION_IAM_ERROR, APIError {
-        code: "XMinioSiteReplicationIAMError".to_string(),
+        code: error_code("SiteReplicationIAMError"),
         description: "Error while replicating an IAM item".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
     errors.insert(ERR_SITE_REPLICATION_CONFIG_MISSING, APIError {
-        code: "XMinioSiteReplicationConfigMissingError".to_string(),
+        code: error_code("SiteReplicationConfigMissingError"),
         description: "Site not found in site replication configuration".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_SITE_REPLICATION_IAM_CONFIG_MISMATCH, APIError {
-        code: "XMinioSiteReplicationIAMConfigMismatch".to_string(),
+        code: error_code("SiteReplicationIAMConfigMismatch"),
         description: "IAM configuration mismatch between sites".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_ADMIN_REBALANCE_ALREADY_STARTED, APIError {
-        code: "XMinioAdminRebalanceAlreadyStarted".to_string(),
+        code: error_code("AdminRebalanceAlreadyStarted"),
         description: "Pool rebalance is already started".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
     errors.insert(ERR_ADMIN_REBALANCE_NOT_STARTED, APIError {
-        code: "XMinioAdminRebalanceNotStarted".to_string(),
+        code: error_code("AdminRebalanceNotStarted"),
         description: "Pool rebalance is not started".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
@@ -155,43 +156,43 @@ pub(super) fn insert_from_admin_no_such_quota_configuration(errors: &mut HashMap
         ..Default::default()
     });
     errors.insert(ERR_HEAL_NOT_IMPLEMENTED, APIError {
-        code: "XMinioHealNotImplemented".to_string(),
+        code: error_code("HealNotImplemented"),
         description: "This server does not implement heal functionality.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_HEAL_NO_SUCH_PROCESS, APIError {
-        code: "XMinioHealNoSuchProcess".to_string(),
+        code: error_code("HealNoSuchProcess"),
         description: "No such heal process is running on the server".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_HEAL_INVALID_CLIENT_TOKEN, APIError {
-        code: "XMinioHealInvalidClientToken".to_string(),
+        code: error_code("HealInvalidClientToken"),
         description: "Client token mismatch".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_HEAL_MISSING_BUCKET, APIError {
-        code: "XMinioHealMissingBucket".to_string(),
+        code: error_code("HealMissingBucket"),
         description: "A heal start request with a non-empty object-prefix parameter requires a bucket to be specified.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_HEAL_ALREADY_RUNNING, APIError {
-        code: "XMinioHealAlreadyRunning".to_string(),
+        code: error_code("HealAlreadyRunning"),
         description: "".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_HEAL_OVERLAPPING_PATHS, APIError {
-        code: "XMinioHealOverlappingPaths".to_string(),
+        code: error_code("HealOverlappingPaths"),
         description: "".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_BACKEND_DOWN, APIError {
-        code: "XMinioBackendDown".to_string(),
+        code: error_code("BackendDown"),
         description: "Remote backend is unreachable".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()

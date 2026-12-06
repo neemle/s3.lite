@@ -26,7 +26,7 @@ fn target_to(world: &World, bucket: &str) -> admin_types::BucketTarget {
         endpoint: endpoint.trim_start_matches("http://").to_string(),
         secure: false,
         type_: admin_types::REPLICATION_SERVICE,
-        arn: format!("arn:minio:replication::west:{bucket}"),
+        arn: format!("arn:s3lite:replication::west:{bucket}"),
         deployment_id: "west".into(),
         ..Default::default()
     }
@@ -44,7 +44,7 @@ async fn replicating_group() -> (World, Arc<PeerState>) {
         let target = target_to(&world, bucket);
         world.targets.hold(bucket, target);
     }
-    *world.meta.replication.lock().unwrap() = Some(ReplicationAnswer::Config(sreplication::Config { rules: vec![rule_to("arn:minio:replication::west:photos", "to-photos")], ..Default::default() }));
+    *world.meta.replication.lock().unwrap() = Some(ReplicationAnswer::Config(sreplication::Config { rules: vec![rule_to("arn:s3lite:replication::west:photos", "to-photos")], ..Default::default() }));
     (world, peer)
 }
 
@@ -68,7 +68,7 @@ async fn a_removed_peer_is_unlinked_and_the_replication_towards_it_is_cleared() 
     assert_eq!(asked[0].requesting_deployment_id, LOCAL_ID, "the peer is told who asks");
     let mut gone = world.targets.removed.lock().unwrap().clone();
     gone.sort();
-    assert_eq!(gone, vec![("logs".to_string(), "arn:minio:replication::west:logs".to_string()), ("photos".to_string(), "arn:minio:replication::west:photos".to_string())]);
+    assert_eq!(gone, vec![("logs".to_string(), "arn:s3lite:replication::west:logs".to_string()), ("photos".to_string(), "arn:s3lite:replication::west:photos".to_string())]);
     let deletions = world.meta.writes().into_iter().filter(|write| matches!(write, Write::Delete { file, .. } if file == BUCKET_REPLICATION_CONFIG)).count();
     assert_eq!(deletions, 2, "a bucket whose rules all led to the peer has no replication configuration left");
     assert!(world.meta.writes().iter().any(|write| matches!(write, Write::Update { file, .. } if file == BUCKET_TARGETS_FILE)), "the targets are stored again");
@@ -78,7 +78,7 @@ async fn a_removed_peer_is_unlinked_and_the_replication_towards_it_is_cleared() 
 #[tokio::test]
 async fn the_rules_that_lead_elsewhere_are_kept() {
     let (world, _peer) = replicating_group().await;
-    *world.meta.replication.lock().unwrap() = Some(ReplicationAnswer::Config(sreplication::Config { rules: vec![rule_to("arn:minio:replication::west:photos", "to-photos"), rule_to("arn:aws:s3:::elsewhere", "to-elsewhere")], ..Default::default() }));
+    *world.meta.replication.lock().unwrap() = Some(ReplicationAnswer::Config(sreplication::Config { rules: vec![rule_to("arn:s3lite:replication::west:photos", "to-photos"), rule_to("arn:aws:s3:::elsewhere", "to-elsewhere")], ..Default::default() }));
     remove(&world, removal(&["Dublin"], false)).await.unwrap();
     let kept = world.meta.writes().into_iter().find_map(|write| if let Write::Update { file, data, .. } = write { (file == BUCKET_REPLICATION_CONFIG).then_some(data) } else { None }).expect("the replication configuration is stored again");
     let kept = String::from_utf8(kept).unwrap();
@@ -183,11 +183,11 @@ async fn a_peer_asked_to_remove_sites_validates_the_request_and_clears_its_side(
 async fn the_removal_of_a_target_or_its_rules_tolerates_what_is_gone_already() {
     let (world, _peer) = replicating_group().await;
     let ghost = admin_types::BucketTarget { source_bucket: "photos".into(), ..Default::default() };
-    world.site.remove_bucket_target(repl_of(&world), "arn:minio:replication::west:ghost", &ghost).await.unwrap();
+    world.site.remove_bucket_target(repl_of(&world), "arn:s3lite:replication::west:ghost", &ghost).await.unwrap();
     world.targets.refuse_remove();
-    assert!(world.site.remove_bucket_target(repl_of(&world), "arn:minio:replication::west:photos", &target_to(&world, "photos")).await.is_err());
+    assert!(world.site.remove_bucket_target(repl_of(&world), "arn:s3lite:replication::west:photos", &target_to(&world, "photos")).await.is_err());
 
-    let doomed = std::collections::HashMap::from([("arn:minio:replication::west:photos".to_string(), target_to(&world, "photos"))]);
+    let doomed = std::collections::HashMap::from([("arn:s3lite:replication::west:photos".to_string(), target_to(&world, "photos"))]);
     *world.meta.replication.lock().unwrap() = Some(ReplicationAnswer::NotConfigured);
     world.site.remove_replication_rules_to("photos", &doomed).await.unwrap();
     *world.meta.replication.lock().unwrap() = Some(ReplicationAnswer::Failing);

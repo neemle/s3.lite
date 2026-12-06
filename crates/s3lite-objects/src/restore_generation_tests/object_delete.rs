@@ -286,7 +286,7 @@ async fn an_erasure_set_cannot_apply_a_pool_wide_version_purge() {
 async fn a_delete_metadata_callback_records_the_selected_replication_target() {
     let info = object_info();
     let set = erasure_set_with_version(&info);
-    let arn = "arn:minio:replication::1fa23619-0e84-4cd0-88d2-0479b1554e3f:reports";
+    let arn = "arn:s3lite:replication::1fa23619-0e84-4cd0-88d2-0479b1554e3f:reports";
     let mut expected = ReplicateDecision::default();
     expected.set(ReplicateTargetDecision {
         arn: arn.into(),
@@ -507,7 +507,7 @@ async fn removing_a_named_null_marker_in_a_suspended_bucket_reports_the_removed_
 async fn a_replicating_purge_keeps_the_named_version_until_the_target_confirms_removal() {
     let info = object_info();
     let set = erasure_set_with_version(&info);
-    let arn = "arn:minio:replication::1fa23619-0e84-4cd0-88d2-0479b1554e3f:reports";
+    let arn = "arn:s3lite:replication::1fa23619-0e84-4cd0-88d2-0479b1554e3f:reports";
     let mut decision = ReplicateDecision::default();
     decision.set(ReplicateTargetDecision { arn: arn.into(), replicate: true, ..Default::default() });
     let version = ObjectOptions { versioned: true, version_id: info.version_id.clone(), ..Default::default() };

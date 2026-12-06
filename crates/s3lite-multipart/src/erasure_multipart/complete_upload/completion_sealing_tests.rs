@@ -135,8 +135,8 @@ fn seal_records_final_metadata_and_cleans_only_skipped_part_bodies() {
     );
     assert_eq!(final_info.metadata["content-type"], "text/plain");
     for key in [
-        hash::SRV_MULTIPART_CHECKSUM,
-        hash::SRV_MULTIPART_CHECKSUM_TYPE,
+        hash::SRV_MULTIPART_CHECKSUM.get(),
+        hash::SRV_MULTIPART_CHECKSUM_TYPE.get(),
         MULTIPART_META_BUCKET,
         MULTIPART_META_OBJECT,
     ] {

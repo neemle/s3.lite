@@ -69,35 +69,35 @@ fn new_upload_metadata_consumes_replicated_checksum_and_records_public_headers()
         ..Default::default()
     };
     let mut metadata = HashMap::from([
-        (REPLICATION_SSEC_CHECKSUM_HEADER.into(), "YWJj".into()),
+        (REPLICATION_SSEC_CHECKSUM_HEADER.get().into(), "YWJj".into()),
         (xhttp::AMZ_STORAGE_CLASS.into(), "STANDARD".into()),
     ]);
     let info = new_upload_file_info("photos", "image.jpg", &options, (2, 2), &mut metadata);
     assert_eq!(info.version_id, options.version_id);
     assert!(uuid::Uuid::parse_str(&info.data_dir).is_ok());
     assert_eq!(info.checksum.as_deref(), Some(b"abc".as_slice()));
-    assert!(!metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER));
+    assert!(!metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()));
 
     complete_upload_metadata("image.jpg", &options, &mut metadata);
     assert_eq!(metadata["content-type"], "image/jpeg");
-    assert_eq!(metadata[hash::SRV_MULTIPART_CHECKSUM], "CRC32");
+    assert_eq!(metadata[hash::SRV_MULTIPART_CHECKSUM.get()], "CRC32");
     assert!(!metadata.contains_key(xhttp::AMZ_STORAGE_CLASS));
 }
 
 #[test]
 fn malformed_replicated_checksum_is_consumed_without_overwriting_custom_metadata() {
     let mut metadata = HashMap::from([
-        (REPLICATION_SSEC_CHECKSUM_HEADER.into(), "bad*encoding".into()),
+        (REPLICATION_SSEC_CHECKSUM_HEADER.get().into(), "bad*encoding".into()),
         ("content-type".into(), "application/octet-stream".into()),
         (xhttp::AMZ_STORAGE_CLASS.into(), "REDUCED_REDUNDANCY".into()),
     ]);
     assert!(take_replicated_checksum(&mut metadata).is_none());
-    assert!(!metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER));
+    assert!(!metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()));
 
     complete_upload_metadata("image.jpg", &ObjectOptions::default(), &mut metadata);
     assert_eq!(metadata["content-type"], "application/octet-stream");
     assert_eq!(metadata[xhttp::AMZ_STORAGE_CLASS], "REDUCED_REDUNDANCY");
-    assert!(!metadata.contains_key(hash::SRV_MULTIPART_CHECKSUM));
+    assert!(!metadata.contains_key(hash::SRV_MULTIPART_CHECKSUM.get()));
 }
 
 #[test]
@@ -105,6 +105,6 @@ fn an_unset_checksum_does_not_mark_an_upload_as_checksummed() {
     let options = ObjectOptions { want_checksum: Some(hash::Checksum::default()), ..Default::default() };
     let mut metadata = HashMap::new();
     complete_upload_metadata("image.jpg", &options, &mut metadata);
-    assert!(!metadata.contains_key(hash::SRV_MULTIPART_CHECKSUM));
-    assert!(!metadata.contains_key(hash::SRV_MULTIPART_CHECKSUM_TYPE));
+    assert!(!metadata.contains_key(hash::SRV_MULTIPART_CHECKSUM.get()));
+    assert!(!metadata.contains_key(hash::SRV_MULTIPART_CHECKSUM_TYPE.get()));
 }

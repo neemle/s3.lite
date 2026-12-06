@@ -163,7 +163,7 @@ async fn a_server_whose_iam_did_not_start_refuses_every_login_with_its_reason() 
         assert_eq!(reply.status, 503, "{what}: {}", reply.text());
         assert!(reply.text().contains("IAM sub-system is being initialized"), "{what}: {}", reply.text());
     }
-    let custom = server.send_unsigned_sts_query("Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t&RoleArn=arn:minio:iam:::role/x", None).await;
+    let custom = server.send_unsigned_sts_query("Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t&RoleArn=arn:s3lite:iam:::role/x", None).await;
     assert_eq!(custom.status, 503, "{}", custom.text());
     *iam_system(&server.app.iam).store.write() = saved;
     assert_eq!(server.send_sts(server.call("POST", "/").body("Action=AssumeRole&Version=2011-06-15").for_service("sts", "application/x-www-form-urlencoded")).await.status, 200);

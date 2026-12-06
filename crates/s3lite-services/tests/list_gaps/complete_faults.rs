@@ -7,7 +7,7 @@ use futures::FutureExt as _;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-const REPLICATION_CHECKSUM_HEADER: &str = "X-Minio-Replication-Ssec-Crc";
+const REPLICATION_CHECKSUM_HEADER: &str = "X-S3lite-Replication-Ssec-Crc";
 
 /// A resolver of the object across the pools that always gives this answer.
 fn resolver_of(answer: impl Fn() -> Result<ObjectInfo> + Send + Sync + 'static) -> GetObjectInfoFn {

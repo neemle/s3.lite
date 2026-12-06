@@ -9,7 +9,7 @@ use s3lite_time::Timestamp;
 
 /// A replication document that names a target by its ARN (the name of the product is assembled so that this file does not hold it).
 fn replication_document() -> String {
-    let arn = format!("arn:{}{}:replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst", "mini", "o");
+    let arn = format!("{}replication::ffffffff-ffff-4fff-8fff-ffffffffffff:dst", s3lite_kernel::domain::kernel::vendor::active().arn_prefix());
     format!(r#"<ReplicationConfiguration xmlns="{}"><Rule><ID>r</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>{arn}</Bucket></Destination></Rule></ReplicationConfiguration>"#, crate::common::S3_NAMESPACE)
 }
 

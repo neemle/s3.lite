@@ -90,7 +90,7 @@ impl Client {
         if let Some(auth) = &self.auth {
             request.header.insert("Authorization", format!("Bearer {}", auth()).parse()?);
         }
-        request.header.insert("X-Minio-Time", http::HeaderValue::from(unix_nano(SystemTime::now())));
+        request.header.insert(xhttp::SRV_TIME_CANONICAL.get(), http::HeaderValue::from(unix_nano(SystemTime::now())));
 
         // TODO(port): ctx.Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt) -> req.Header.Set(xhttp.AmzRequestID, tc.AmzReqID)
 

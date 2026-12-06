@@ -313,7 +313,7 @@ fn rule_to(arn: &str, id: &str) -> crate::internal::bucket::replication::Rule {
 #[tokio::test]
 async fn the_rules_towards_a_removed_site_stay_where_the_metadata_system_cannot_change_them() {
     use super::world_tests::ReplicationAnswer;
-    let towards = "arn:minio:replication::west:photos";
+    let towards = "arn:s3lite:replication::west:photos";
     let config = |rules| Some(ReplicationAnswer::Config(crate::internal::bucket::replication::Config { rules, ..Default::default() }));
 
     // the buckets cannot be listed
@@ -357,7 +357,7 @@ async fn a_rule_of_the_bucket_that_is_no_valid_rule_fails_the_setup_of_replicati
     use super::world_tests::ReplicationAnswer;
     let (world, _peer) = world_with_peer().await;
     world.objects.add_bucket("photos", at(100));
-    let arn = "arn:minio:replication::west:photos";
+    let arn = "arn:s3lite:replication::west:photos";
     let host = world.site.cluster_info().sites.into_iter().find(|site| site.deployment_id == "west").unwrap().endpoint.trim_start_matches("http://").to_string();
     world.targets.hold("photos", admin_types::BucketTarget { source_bucket: "photos".into(), target_bucket: "photos".into(), endpoint: host, type_: admin_types::REPLICATION_SERVICE, arn: arn.into(), deployment_id: "west".into(), ..Default::default() });
     // a rule that was stored without a status

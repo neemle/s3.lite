@@ -100,7 +100,7 @@ async fn writes_that_exceed_the_destination_quota_stop_before_storing_content() 
 
     let error = Adapter.put_object(put).await.unwrap_err();
 
-    assert_eq!(error.code().as_str(), "XMinioAdminBucketQuotaExceeded");
+    assert_eq!(error.code().as_str(), "XS3liteAdminBucketQuotaExceeded");
     assert!(objects.asked().is_empty());
     assert!(objects.put_writes.lock().is_empty());
 
@@ -116,7 +116,7 @@ async fn writes_that_exceed_the_destination_quota_stop_before_storing_content() 
 
     let error = Adapter.upload_part(part).await.unwrap_err();
 
-    assert_eq!(error.code().as_str(), "XMinioAdminBucketQuotaExceeded");
+    assert_eq!(error.code().as_str(), "XS3liteAdminBucketQuotaExceeded");
     assert!(objects.asked().is_empty());
 
     let copy = CopyObjectInput::builder().bucket(key.0.into()).key(key.1.into())
@@ -140,7 +140,7 @@ async fn writes_that_exceed_the_destination_quota_stop_before_storing_content() 
 
     let error = Adapter.copy_object(copy).await.unwrap_err();
 
-    assert_eq!(error.code().as_str(), "XMinioAdminBucketQuotaExceeded");
+    assert_eq!(error.code().as_str(), "XS3liteAdminBucketQuotaExceeded");
     assert_eq!(objects.asked(), ["lock_objects 2", "get_object_n_info records source"]);
     assert_eq!(*objects.locker.calls.lock(), ["unlock_objects"]);
     assert!(objects.copy_writes.lock().is_empty());
@@ -162,7 +162,7 @@ async fn upload_part_copy_checks_quota_against_the_copied_range() {
         .await
         .err()
         .expect("the part exceeds the remaining quota");
-    assert_eq!(error.code().as_str(), "XMinioAdminBucketQuotaExceeded");
+    assert_eq!(error.code().as_str(), "XS3liteAdminBucketQuotaExceeded");
 }
 
 #[tokio::test]

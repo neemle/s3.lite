@@ -20,7 +20,7 @@ fn dublin() -> admin_types::PeerInfo {
 }
 
 fn arn_of(bucket: &str) -> String {
-    format!("arn:minio:replication::west:{bucket}")
+    format!("arn:s3lite:replication::west:{bucket}")
 }
 
 /// A group whose peer is replicated to by the buckets in `buckets`, and a pool that records the resyncs it is asked for.

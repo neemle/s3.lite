@@ -18,7 +18,7 @@ const BUCKET: &str = "photos";
 /// The reset the registered replica of the bucket is resynced under.
 const RESET: &str = "reset-1";
 /// A second destination, which the configuration of the bucket does not name.
-const OTHER: &str = "arn:minio:replication::east:replica-bucket";
+const OTHER: &str = "arn:s3lite:replication::east:replica-bucket";
 /// The instant the versions of these tests were written.
 const BEFORE: i64 = 1_700_000_000;
 

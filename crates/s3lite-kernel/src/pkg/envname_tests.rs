@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn process_writes_use_the_primary_spelling_and_skip_unchanged_values() {
     const PRIMARY: &str = "S3LITE_NOTIFY_WEBHOOK_ENABLE_coverage_reload";
-    const LEGACY: &str = "MINIO_NOTIFY_WEBHOOK_ENABLE_coverage_reload";
+    const LEGACY: &str = "SILO_NOTIFY_WEBHOOK_ENABLE_coverage_reload";
     let mut writes = Vec::new();
     let mut write = |name: &str, value: &OsStr| writes.push((name.to_owned(), value.to_os_string()));
 
@@ -22,34 +22,33 @@ fn process_writes_use_the_primary_spelling_and_skip_unchanged_values() {
 #[test]
 fn removing_a_configuration_family_only_writes_for_present_process_names() {
     const PRIMARY: &str = "S3LITE_NOTIFY_WEBHOOK_ENABLE_coverage_removal";
-    const MINIO: &str = "MINIO_NOTIFY_WEBHOOK_ENABLE_coverage_removal";
     const SILO: &str = "SILO_NOTIFY_WEBHOOK_ENABLE_coverage_removal";
     struct DropOverride;
     impl Drop for DropOverride {
         fn drop(&mut self) {
-            drop_override(MINIO);
+            drop_override(SILO);
         }
     }
 
     let _override = DropOverride;
-    override_var(MINIO, Some("on"));
+    override_var(SILO, Some("on"));
     let mut removals = Vec::new();
-    remove_var_with(MINIO, &|name| [PRIMARY, SILO].contains(&name), &mut |name| {
+    remove_var_with(SILO, &|name| name == PRIMARY, &mut |name| {
         removals.push(name.to_owned());
     });
 
-    assert_eq!(removals, [PRIMARY, SILO]);
-    assert_eq!(read_os(MINIO), None);
+    assert_eq!(removals, [PRIMARY]);
+    assert_eq!(read_os(SILO), None);
 }
 
 #[test]
 fn legacy_spellings_map_to_the_primary_one() {
     for (legacy, primary) in [
-        ("MINIO_ROOT_USER", "S3LITE_ROOT_USER"),
+        ("SILO_ROOT_USER", "S3LITE_ROOT_USER"),
         ("SILO_DEFAULT_BUCKETS", "S3LITE_DEFAULT_BUCKETS"),
-        ("_MINIO_DSYNC_TRACE", "_S3LITE_DSYNC_TRACE"),
-        ("MINIO_NOTIFY_WEBHOOK_ENABLE_primary", "S3LITE_NOTIFY_WEBHOOK_ENABLE_primary"),
-        ("MINIO_", "S3LITE_"),
+        ("_SILO_DSYNC_TRACE", "_S3LITE_DSYNC_TRACE"),
+        ("SILO_NOTIFY_WEBHOOK_ENABLE_primary", "S3LITE_NOTIFY_WEBHOOK_ENABLE_primary"),
+        ("SILO_", "S3LITE_"),
     ] {
         assert_eq!(canonical(legacy), primary, "{legacy}");
         assert!(is_legacy(legacy), "{legacy}");
@@ -69,24 +68,34 @@ fn other_names_are_left_alone() {
 
 #[test]
 fn spellings_list_the_primary_name_first() {
-    assert_eq!(spellings("S3LITE_X"), ["S3LITE_X", "MINIO_X", "SILO_X"]);
-    assert_eq!(spellings("MINIO_X"), ["S3LITE_X", "MINIO_X", "SILO_X"]);
-    assert_eq!(spellings("_SILO_X"), ["_S3LITE_X", "_MINIO_X", "_SILO_X"]);
+    assert_eq!(spellings("S3LITE_X"), ["S3LITE_X", "SILO_X"]);
+    assert_eq!(spellings("SILO_X"), ["S3LITE_X", "SILO_X"]);
+    assert_eq!(spellings("_SILO_X"), ["_S3LITE_X", "_SILO_X"]);
 }
 
 #[test]
-fn the_wire_name_is_the_upstream_spelling() {
-    assert_eq!(wire_name("S3LITE_ROOT_USER"), "MINIO_ROOT_USER");
-    assert_eq!(wire_name("SILO_ROOT_USER"), "MINIO_ROOT_USER");
+fn the_legacy_prefixes_follow_the_vendor_profile() {
+    let default = Vendor::default();
+    assert_eq!(legacy_prefixes_of(&default).collect::<Vec<_>>(), ["SILO_"], "the default profile's own spelling is the primary one");
+    let other = Vendor::new("acme").unwrap();
+    assert_eq!(legacy_prefixes_of(&other).collect::<Vec<_>>(), ["ACME_", "SILO_"]);
+    assert_eq!(legacy_prefixes().collect::<Vec<_>>(), ["SILO_"], "this process runs the default profile");
+}
+
+#[test]
+fn the_wire_name_is_the_spelling_of_the_vendor_name() {
+    assert_eq!(wire_name("S3LITE_ROOT_USER"), "S3LITE_ROOT_USER");
+    assert_eq!(wire_name("SILO_ROOT_USER"), "S3LITE_ROOT_USER");
+    assert_eq!(wire_name("_SILO_ROOT_USER"), "_S3LITE_ROOT_USER");
     assert_eq!(wire_name("PATH"), "PATH");
 }
 
 #[test]
 fn the_warning_text_names_variables_and_never_values() {
     assert_eq!(legacy_warning_text(&LegacyUse::default()), None);
-    let usage = LegacyUse { used: vec!["MINIO_ROOT_USER".into(), "SILO_X".into()], shadowed: vec!["MINIO_Y".into()] };
+    let usage = LegacyUse { used: vec!["SILO_ROOT_USER".into(), "SILO_X".into()], shadowed: vec!["SILO_Y".into()] };
     let text = legacy_warning_text(&usage).unwrap();
-    for part in ["MINIO_ROOT_USER, SILO_X", "S3LITE_ROOT_USER, S3LITE_X", "ignored because the S3LITE_ name is set too: MINIO_Y"] {
+    for part in ["SILO_ROOT_USER, SILO_X", "S3LITE_ROOT_USER, S3LITE_X", "ignored because the S3LITE_ name is set too: SILO_Y"] {
         assert!(text.contains(part), "{part} in {text}");
     }
 }
@@ -94,14 +103,14 @@ fn the_warning_text_names_variables_and_never_values() {
 #[test]
 fn the_deprecation_notice_names_what_is_used_and_what_is_shadowed() {
     assert_eq!(legacy_warning_text(&LegacyUse::default()), None);
-    let used = legacy_warning_text(&LegacyUse { used: vec!["MINIO_ROOT_USER".into()], shadowed: Vec::new() }).unwrap();
-    assert!(used.contains(": MINIO_ROOT_USER (rename to S3LITE_ROOT_USER)"), "{used}");
+    let used = legacy_warning_text(&LegacyUse { used: vec!["SILO_ROOT_USER".into()], shadowed: Vec::new() }).unwrap();
+    assert!(used.contains(": SILO_ROOT_USER (rename to S3LITE_ROOT_USER)"), "{used}");
     assert!(!used.contains("ignored because"), "{used}");
-    let shadowed = legacy_warning_text(&LegacyUse { used: Vec::new(), shadowed: vec!["MINIO_ROOT_PASSWORD".into()] }).unwrap();
-    assert!(shadowed.contains("ignored because the S3LITE_ name is set too: MINIO_ROOT_PASSWORD"), "{shadowed}");
+    let shadowed = legacy_warning_text(&LegacyUse { used: Vec::new(), shadowed: vec!["SILO_ROOT_PASSWORD".into()] }).unwrap();
+    assert!(shadowed.contains("ignored because the S3LITE_ name is set too: SILO_ROOT_PASSWORD"), "{shadowed}");
     assert!(!shadowed.contains("rename to"), "{shadowed}");
-    let both = legacy_warning_text(&LegacyUse { used: vec!["MINIO_A".into()], shadowed: vec!["MINIO_B".into()] }).unwrap();
-    assert!(both.contains("rename to S3LITE_A") && both.contains("MINIO_B"), "{both}");
+    let both = legacy_warning_text(&LegacyUse { used: vec!["SILO_A".into()], shadowed: vec!["SILO_B".into()] }).unwrap();
+    assert!(both.contains("rename to S3LITE_A") && both.contains("SILO_B"), "{both}");
 }
 
 #[test]
@@ -116,8 +125,8 @@ fn configuration_aliases_prefer_nonblank_variables_and_publish_names_only() {
     }
 
     let names = ScopedOverrides(spellings("S3LITE_NOTIFY_WEBHOOK_ENABLE_coverage_target"));
-    let [primary, minio, silo] = names.0.as_slice() else {
-        panic!("expected three spellings for a webhook target")
+    let [primary, silo] = names.0.as_slice() else {
+        panic!("expected two spellings for a webhook target in the default profile")
     };
     for name in &names.0 {
         override_var(name, None);
@@ -125,22 +134,20 @@ fn configuration_aliases_prefer_nonblank_variables_and_publish_names_only() {
     assert_eq!(resolve(primary), None);
 
     override_var(primary, Some("  "));
-    assert_eq!(resolve(minio), Some((primary.clone(), "  ".into())));
+    assert_eq!(resolve(silo), Some((primary.clone(), "  ".into())));
     override_var(silo, Some("silo-setting"));
     assert_eq!(resolve(primary), Some((silo.clone(), "silo-setting".into())));
-    override_var(minio, Some("minio-setting"));
-    assert_eq!(var(silo).as_deref(), Some("minio-setting"));
+    assert_eq!(var(silo).as_deref(), Some("silo-setting"));
     let aliases = legacy_use(&[]);
-    assert!(aliases.used.contains(minio));
     assert!(aliases.used.contains(silo));
 
     override_var(primary, Some("primary-setting"));
-    assert_eq!(var_os(minio), Some("primary-setting".into()));
-    let aliases = legacy_use(std::slice::from_ref(minio));
-    assert!(aliases.used.contains(minio));
+    assert_eq!(var_os(silo), Some("primary-setting".into()));
+    let aliases = legacy_use(&[]);
     assert!(aliases.shadowed.contains(silo));
-    let warning = legacy_warning(std::slice::from_ref(minio)).unwrap();
-    assert!(warning.contains(minio));
+    let aliases = legacy_use(std::slice::from_ref(silo));
+    assert!(aliases.used.contains(silo));
+    let warning = legacy_warning(std::slice::from_ref(silo)).unwrap();
     assert!(warning.contains(silo));
     assert!(!warning.contains("-setting"));
 

@@ -96,7 +96,7 @@ async fn a_rule_that_points_to_a_target_nobody_knows_is_a_replication_to_set_up_
     let Linked { first, second: _second, .. } = linked("cov-gap2-stale-rule").await;
     make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
     let (sys, objects, ctx) = (system(&first), first.server.objects(), Ctx::background());
-    let rule = "<ReplicationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Rule><ID>site-repl-elsewhere</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:minio:replication::6b9f2c1e-7a53-4f0e-9a41-0d2c3b4a5f60:photos</Bucket></Destination></Rule></ReplicationConfiguration>";
+    let rule = "<ReplicationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Rule><ID>site-repl-elsewhere</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>arn:s3lite:replication::6b9f2c1e-7a53-4f0e-9a41-0d2c3b4a5f60:photos</Bucket></Destination></Rule></ReplicationConfiguration>";
     first.server.app.buckets.bucket_metadata_sys.update(&ctx, "photos", BUCKET_REPLICATION_CONFIG, rule.as_bytes().to_vec()).await.expect("a configuration that names a target that is not there");
     let options = ValidateReplicationDestinationOptions::default();
     let _ = sys.heal_bucket_replication_config(&objects, "photos", &SrStatusInfo::default(), &options).await;

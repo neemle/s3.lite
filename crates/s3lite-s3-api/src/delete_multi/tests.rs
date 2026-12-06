@@ -627,7 +627,7 @@ async fn replication_disabled_for_delete_markers_leaves_the_local_marker_unqueue
     assert!(objects.bulk_deletes.lock()[0][0].replication_state().targets.is_empty());
 }
 
-const DELETE_TARGET: &str = "arn:minio:replication:us-east-1:peer-id:backup";
+const DELETE_TARGET: &str = "arn:s3lite:replication:us-east-1:peer-id:backup";
 
 fn deletion_rules(markers: &str, versions: &str) -> ScriptMetadata {
     use s3lite_services::internal::bucket::replication;

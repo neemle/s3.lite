@@ -1,0 +1,50 @@
+//! Tests of [`super::vendor_ident`].
+use super::vendor::{Vendor, active};
+use super::vendor_ident::*;
+use super::vendor_tests::{compat_expect, compat_fixture};
+
+static LOWER: Ident = Ident::header("deployment-id");
+static CANONICAL: Ident = Ident::header_canonical("Replication-Ready");
+static META: Ident = Ident::amz_meta("Object-Perf");
+static CODE: Ident = Ident::error_code("BackendDown");
+
+#[test]
+fn every_form_puts_the_vendor_name_where_the_original_has_it() {
+    let default = Vendor::default();
+    assert_eq!(LOWER.build(&default), "x-s3lite-deployment-id");
+    assert_eq!(CANONICAL.build(&default), "X-S3lite-Replication-Ready");
+    assert_eq!(META.build(&default), "X-Amz-Meta-S3lite-Object-Perf");
+    assert_eq!(CODE.build(&default), "XS3liteBackendDown");
+}
+
+#[test]
+fn the_compat_profile_builds_the_original_names() {
+    let (compat, _) = compat_fixture();
+    assert_eq!(LOWER.build(&compat), format!("{}deployment-id", compat_expect("header_prefix")));
+    assert_eq!(CANONICAL.build(&compat), format!("{}Replication-Ready", compat_expect("header_prefix_canonical")));
+    assert_eq!(META.build(&compat), format!("X-Amz-Meta-{}-Object-Perf", compat.title()));
+    assert_eq!(CODE.build(&compat), format!("{}BackendDown", compat_expect("error_prefix")));
+}
+
+#[test]
+fn the_global_text_is_built_once_from_the_active_profile() {
+    assert_eq!(LOWER.get(), "x-s3lite-deployment-id");
+    assert!(std::ptr::eq(LOWER.get(), LOWER.text()));
+    assert_eq!(LOWER.to_string(), LOWER.get());
+    assert_eq!(format!("{CODE:?}"), "Ident(\"XS3liteBackendDown\")");
+    assert_eq!(META.get(), META.build(active()));
+}
+
+#[test]
+fn error_codes_are_built_and_taken_apart_by_profile() {
+    let default = Vendor::default();
+    assert_eq!(default.error_code("InvalidObjectName"), "XS3liteInvalidObjectName");
+    assert_eq!(error_code("InvalidObjectName"), "XS3liteInvalidObjectName");
+    assert_eq!(default.strip_error_prefix("XS3liteBackendDown"), Some("BackendDown"));
+    assert_eq!(default.strip_error_prefix("BackendDown"), None);
+    let (compat, _) = compat_fixture();
+    let original = compat.error_code("BackendDown");
+    assert_eq!(original, format!("{}BackendDown", compat_expect("error_prefix")));
+    assert_eq!(compat.strip_error_prefix(&original), Some("BackendDown"));
+    assert_eq!(default.strip_error_prefix(&original), None);
+}

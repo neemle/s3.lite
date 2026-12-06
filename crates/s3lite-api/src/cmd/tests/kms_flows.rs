@@ -55,7 +55,7 @@ async fn the_keys_of_the_kms_are_listed_and_probed() {
 async fn a_user_needs_the_kms_actions_for_the_keys_it_names() {
     let server = server_with_kms("kms-actions").await;
     assert_eq!(server.put("/api/v1/users/kmsuser", r#"{"secretKey":"kmsuser-secret-12","status":"enabled"}"#).await.status, 200);
-    let policy = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["kms:KeyStatus","kms:ListKeys"],"Resource":["arn:minio:kms:::default-*"]}]}"#;
+    let policy = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["kms:KeyStatus","kms:ListKeys"],"Resource":["arn:s3lite:kms:::default-*"]}]}"#;
     assert_eq!(server.put("/api/v1/policies/kmsread", policy).await.status, 200);
     assert_eq!(server.put("/api/v1/policy-mappings?policyName=kmsread&userOrGroup=kmsuser&isGroup=false", "").await.status, 200);
     let as_user = |path: String| {

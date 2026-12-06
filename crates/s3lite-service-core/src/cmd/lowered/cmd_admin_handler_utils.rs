@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/admin_handler_utils` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use crate::cmd::lowered::cmd_api_errors_err_parse_invalid_context_for_wildcard_i::ErrorCodeMapExt;
 use s3lite_ports::cmd::err_is_tier_perm_error;
 use s3lite_types::reloc::api_errors::APIError;
@@ -26,7 +27,7 @@ use s3lite_types::reloc::usage::AdminError;
 // the error's own message.
 pub struct KnownErrorAnswer {
     pub matches: fn(&Error) -> bool,
-    pub code: &'static str,
+    pub code_suffix: &'static str,
     pub status: ::http::StatusCode,
     pub fixed_description: Option<&'static str>,
 }
@@ -34,7 +35,7 @@ pub struct KnownErrorAnswer {
 impl KnownErrorAnswer {
     pub fn answer(&self, err: &Error) -> APIError {
         APIError {
-            code: self.code.to_string(),
+            code: error_code(self.code_suffix),
             description: self.fixed_description.map_or_else(|| err.to_string(), str::to_string),
             http_status_code: http_status(self.status),
             ..Default::default()
@@ -44,40 +45,40 @@ impl KnownErrorAnswer {
 
 macro_rules! known_error {
     ($matcher:expr => $code:literal, $status:ident) => {
-        KnownErrorAnswer { matches: $matcher, code: $code, status: ::http::StatusCode::$status, fixed_description: None }
+        KnownErrorAnswer { matches: $matcher, code_suffix: $code, status: ::http::StatusCode::$status, fixed_description: None }
     };
     ($matcher:expr => $code:literal, $status:ident, $description:literal) => {
-        KnownErrorAnswer { matches: $matcher, code: $code, status: ::http::StatusCode::$status, fixed_description: Some($description) }
+        KnownErrorAnswer { matches: $matcher, code_suffix: $code, status: ::http::StatusCode::$status, fixed_description: Some($description) }
     };
 }
 
 // Errors of a known value, checked in order after the typed errors.
 pub const KNOWN_ERRORS: &[KnownErrorAnswer] = &[
-    known_error!(|err| s3lite_errkit::has(err, &IamError::TooManyPolicies) => "XMinioAdminInvalidRequest", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &PoolOpError::DecommissionAlreadyRunning) => "XMinioDecommissionNotAllowed", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &PoolOpError::DecommissionComplete) => "XMinioDecommissionNotAllowed", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &PoolOpError::DecommissionRebalanceAlreadyRunning) => "XMinioDecommissionNotAllowed", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &PoolOpError::RebalanceDecommissionAlreadyRunning) => "XMinioRebalanceNotAllowed", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &ConfigError::NotFound) => "XMinioConfigError", NOT_FOUND),
-    known_error!(|err| s3lite_errkit::has(err, &IamError::IAMActionNotAllowed) => "XMinioIAMActionNotAllowed", FORBIDDEN),
-    known_error!(|err| s3lite_errkit::has(err, &IamError::IAMServiceAccountNotAllowed) => "XMinioIAMServiceAccountNotAllowed", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &IamError::IAMNotInitialized) => "XMinioIAMNotInitialized", SERVICE_UNAVAILABLE),
-    known_error!(|err| s3lite_errkit::has(err, &IamError::PolicyInUse) => "XMinioIAMPolicyInUse", BAD_REQUEST, "The policy cannot be removed, as it is in use"),
-    known_error!(|err| s3lite_errkit::has(err, &IamError::SessionPolicyTooLarge) => "XMinioIAMServiceAccountSessionPolicyTooLarge", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &kes::ERR_KEY_EXISTS) => "XMinioKMSKeyExists", CONFLICT),
+    known_error!(|err| s3lite_errkit::has(err, &IamError::TooManyPolicies) => "AdminInvalidRequest", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &PoolOpError::DecommissionAlreadyRunning) => "DecommissionNotAllowed", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &PoolOpError::DecommissionComplete) => "DecommissionNotAllowed", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &PoolOpError::DecommissionRebalanceAlreadyRunning) => "DecommissionNotAllowed", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &PoolOpError::RebalanceDecommissionAlreadyRunning) => "RebalanceNotAllowed", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &ConfigError::NotFound) => "ConfigError", NOT_FOUND),
+    known_error!(|err| s3lite_errkit::has(err, &IamError::IAMActionNotAllowed) => "IAMActionNotAllowed", FORBIDDEN),
+    known_error!(|err| s3lite_errkit::has(err, &IamError::IAMServiceAccountNotAllowed) => "IAMServiceAccountNotAllowed", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &IamError::IAMNotInitialized) => "IAMNotInitialized", SERVICE_UNAVAILABLE),
+    known_error!(|err| s3lite_errkit::has(err, &IamError::PolicyInUse) => "IAMPolicyInUse", BAD_REQUEST, "The policy cannot be removed, as it is in use"),
+    known_error!(|err| s3lite_errkit::has(err, &IamError::SessionPolicyTooLarge) => "IAMServiceAccountSessionPolicyTooLarge", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &kes::ERR_KEY_EXISTS) => "KMSKeyExists", CONFLICT),
     // Tier admin API errors
-    known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::NameEmpty) => "XMinioAdminTierNameEmpty", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::InvalidConfig) => "XMinioAdminTierInvalidConfig", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::InvalidConfigVersion) => "XMinioAdminTierInvalidConfigVersion", BAD_REQUEST),
-    known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::TypeUnsupported) => "XMinioAdminTierTypeUnsupported", BAD_REQUEST),
-    known_error!(err_is_tier_perm_error => "XMinioAdminTierInsufficientPermissions", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::NameEmpty) => "AdminTierNameEmpty", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::InvalidConfig) => "AdminTierInvalidConfig", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::InvalidConfigVersion) => "AdminTierInvalidConfigVersion", BAD_REQUEST),
+    known_error!(|err| s3lite_errkit::has(err, &admin_types::TierConfigError::TypeUnsupported) => "AdminTierTypeUnsupported", BAD_REQUEST),
+    known_error!(err_is_tier_perm_error => "AdminTierInsufficientPermissions", BAD_REQUEST),
 ];
 
 // Errors that carry their own answer, checked in order before the known values.
 pub const TYPED_ERRORS: &[fn(&Error) -> Option<APIError>] = &[
     |err| {
         s3lite_errkit::find::<_, policy::Error>(err).map(|policy_error| APIError {
-            code: "XMinioMalformedIAMPolicy".to_string(),
+            code: error_code("MalformedIAMPolicy"),
             description: policy_error.error(),
             http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
@@ -85,7 +86,7 @@ pub const TYPED_ERRORS: &[fn(&Error) -> Option<APIError>] = &[
     },
     |err| {
         s3lite_errkit::find::<_, config::ErrConfigNotFound>(err).map(|config_error| APIError {
-            code: "XMinioConfigNotFoundError".to_string(),
+            code: error_code("ConfigNotFoundError"),
             description: config_error.error(),
             http_status_code: http_status(::http::StatusCode::NOT_FOUND),
             ..Default::default()
@@ -93,7 +94,7 @@ pub const TYPED_ERRORS: &[fn(&Error) -> Option<APIError>] = &[
     },
     |err| {
         s3lite_errkit::find::<_, config::ErrConfigGeneric>(err).map(|config_error| APIError {
-            code: "XMinioConfigError".to_string(),
+            code: error_code("ConfigError"),
             description: config_error.error(),
             http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
@@ -110,7 +111,7 @@ pub const TYPED_ERRORS: &[fn(&Error) -> Option<APIError>] = &[
     |err| s3lite_errkit::find::<_, SRError>(err).map(|replication_error| ERROR_CODES.to_api_err_with_err(replication_error.code, Some(replication_error.cause.as_ref()))),
     |err| {
         s3lite_errkit::find::<_, DecomError>(err).map(|decommission_error| APIError {
-            code: "XMinioDecommissionNotAllowed".to_string(),
+            code: error_code("DecommissionNotAllowed"),
             description: decommission_error.err.clone(),
             http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()

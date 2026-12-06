@@ -18,11 +18,11 @@ pub(super) fn from_headers(headers: &::http::HeaderMap, trusted_replication: boo
             return Ok(ReplicationSource { m_time: Timestamp::default(), retention_timestamp: Timestamp::default(), legal_hold_timestamp: Timestamp::default(), tagging_timestamp: Timestamp::default(), etag: String::new() });
         }
         Ok(ReplicationSource {
-            m_time: parse_source_time(headers, xhttp::SRV_SOURCE_M_TIME)?,
-            retention_timestamp: parse_source_time(headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP)?,
-            legal_hold_timestamp: parse_source_time(headers, xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP)?,
-            tagging_timestamp: parse_source_time(headers, xhttp::SRV_SOURCE_TAGGING_TIMESTAMP)?,
-            etag: xhttp::hdr::get(headers, xhttp::SRV_SOURCE_E_TAG).trim().to_string(),
+            m_time: parse_source_time(headers, xhttp::SRV_SOURCE_M_TIME.get())?,
+            retention_timestamp: parse_source_time(headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get())?,
+            legal_hold_timestamp: parse_source_time(headers, xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP.get())?,
+            tagging_timestamp: parse_source_time(headers, xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get())?,
+            etag: xhttp::hdr::get(headers, xhttp::SRV_SOURCE_E_TAG.get()).trim().to_string(),
         })
     }
 }

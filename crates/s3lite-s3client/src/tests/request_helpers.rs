@@ -19,7 +19,7 @@ fn error_responses_are_built_from_documents_statuses_and_headers() {
     let from_headers = resp_to_error(500, &headers(&[("x-amz-request-id", "req"), ("x-amz-id-2", "host"), ("x-amz-bucket-region", "us-west-2")]), b"<Error><Code>X</Code></Error>", "b", "o");
     assert_eq!((from_headers.request_id.as_str(), from_headers.host_id.as_str(), from_headers.region.as_str()), ("req", "host", "us-west-2"));
     // the s3.lite error headers replace code and description
-    let replaced = resp_to_error(400, &headers(&[("x-minio-error-code", "Custom"), ("x-minio-error-desc", "\"described\"")]), b"", "b", "o");
+    let replaced = resp_to_error(400, &headers(&[("x-s3lite-error-code", "Custom"), ("x-s3lite-error-desc", "\"described\"")]), b"", "b", "o");
     assert_eq!((replaced.code.as_str(), replaced.message.as_str()), ("Custom", "described"));
     // a region mismatch names the region the server expects
     let mismatch = resp_to_error(400, &headers(&[("x-amz-bucket-region", "eu-west-1")]), b"<Error><Code>InvalidRegion</Code></Error>", "b", "o");

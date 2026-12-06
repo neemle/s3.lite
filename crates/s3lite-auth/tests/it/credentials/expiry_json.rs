@@ -79,10 +79,10 @@ fn anonymous_and_default_credentials() {
     let def = default_credentials();
     assert_eq!(
         (def.access_key.as_str(), def.secret_key.as_str()),
-        (DEFAULT_ACCESS_KEY, DEFAULT_SECRET_KEY)
+        (default_access_key(), default_secret_key())
     );
     assert!(def.is_valid());
-    assert_eq!(DEFAULT_ACCESS_KEY, "minioadmin");
+    assert_eq!(default_access_key(), format!("{}admin", s3lite_kernel::domain::kernel::vendor::active().name()));
 }
 
 #[test]

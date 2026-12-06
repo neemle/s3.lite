@@ -120,7 +120,7 @@ fn the_codes_of_an_object_become_the_errors_of_that_object() {
     let prefix = s3lite_errkit::find::<_, PrefixAccessDenied>(&denied).expect("a denied prefix names what was denied");
     assert_eq!((prefix.bucket.as_str(), prefix.object.as_str()), ("bucket", "key"));
 
-    let name = object_err("XMinioInvalidObjectName", 400, &["bucket", "key"]);
+    let name = object_err("XS3liteInvalidObjectName", 400, &["bucket", "key"]);
     assert!(s3lite_errkit::find::<_, ObjectNameInvalid>(&name).is_some());
 
     let sha = object_err("XAmzContentSHA256Mismatch", 400, &["bucket", "key"]);

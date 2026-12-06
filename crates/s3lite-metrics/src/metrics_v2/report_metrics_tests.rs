@@ -155,7 +155,7 @@ async fn a_scrape_before_the_collector_exists_is_answered_not_initialized() {
     for source in [metrics_server_handler(&app.tele), metrics_bucket_handler(&app.tele), metrics_node_handler(&app.tele), metrics_resource_handler(&app.tele)] {
         let error = source.scrape().await.expect_err("no collector yet");
         assert_eq!(error.http_status_code, 503, "{}", source.func_name);
-        assert_eq!(error.code, "XMinioServerNotInitialized", "{}", source.func_name);
+        assert_eq!(error.code, "XS3liteServerNotInitialized", "{}", source.func_name);
     }
 }
 

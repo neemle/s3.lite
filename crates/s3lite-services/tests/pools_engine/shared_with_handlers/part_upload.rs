@@ -176,10 +176,10 @@ fn the_http_statistics_and_the_properties_of_a_server_keep_their_wire_names() {
 fn metadata(algorithm: &str, kind: &str) -> HashMap<String, String> {
     let mut metadata = HashMap::new();
     if !algorithm.is_empty() {
-        metadata.insert(hash::SRV_MULTIPART_CHECKSUM.to_string(), algorithm.to_string());
+        metadata.insert(hash::SRV_MULTIPART_CHECKSUM.get().to_string(), algorithm.to_string());
     }
     if !kind.is_empty() {
-        metadata.insert(hash::SRV_MULTIPART_CHECKSUM_TYPE.to_string(), kind.to_string());
+        metadata.insert(hash::SRV_MULTIPART_CHECKSUM_TYPE.get().to_string(), kind.to_string());
     }
     metadata
 }

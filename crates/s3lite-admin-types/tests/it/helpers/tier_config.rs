@@ -71,13 +71,13 @@ fn tier_azure_and_gcs_helpers() {
 
 #[test]
 fn arn_parsing_and_formatting() {
-    let arn = parse_arn("arn:minio:replication:us-east-1:uuid-1:dest").unwrap();
+    let arn = parse_arn("arn:s3lite:replication:us-east-1:uuid-1:dest").unwrap();
     assert_eq!((arn.type_.as_str(), arn.region.as_str(), arn.id.as_str(), arn.bucket.as_str()), ("replication", "us-east-1", "uuid-1", "dest"));
     assert!(arn.type_.is_valid() && !arn.empty());
-    assert_eq!(arn.string(), "arn:minio:replication:us-east-1:uuid-1:dest");
+    assert_eq!(arn.string(), "arn:s3lite:replication:us-east-1:uuid-1:dest");
     assert_eq!(arn.to_string(), arn.string());
     assert!(ARN::default().empty());
-    for bad in ["arn:aws:replication:r:i:b", "arn:minio:replication:r:i", "arn:minio:replication:r::b", "arn:minio:replication:r:i:", "arn:minio:a:b:c:d:e"] {
+    for bad in ["arn:aws:replication:r:i:b", "arn:s3lite:replication:r:i", "arn:s3lite:replication:r::b", "arn:s3lite:replication:r:i:", "arn:s3lite:a:b:c:d:e"] {
         assert!(parse_arn(bad).is_err(), "{}", bad);
     }
     assert!(!ServiceType::from("other").is_valid());

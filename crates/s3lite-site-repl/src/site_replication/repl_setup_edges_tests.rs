@@ -12,7 +12,7 @@ fn repl_of(world: &World) -> &'static crate::ReplState {
 }
 
 fn arn() -> String {
-    format!("arn:minio:replication::west:{BUCKET}")
+    format!("arn:s3lite:replication::west:{BUCKET}")
 }
 
 /// A group whose peer is already replicated to: the rule of the peer in the bucket configuration and the target it points to.

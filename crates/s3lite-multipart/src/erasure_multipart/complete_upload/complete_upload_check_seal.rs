@@ -11,7 +11,7 @@ impl<'a> CompleteUpload<'a> {
 /// Removes the internal headers and records the size, modification time, ETag and actual size of the final object.
     pub(super) fn seal_metadata(&self, file_info: &mut FileInfo, totals: &PartTotals) {
         // Remove superfluous internal headers.
-        for header in [hash::SRV_MULTIPART_CHECKSUM, hash::SRV_MULTIPART_CHECKSUM_TYPE, MULTIPART_META_BUCKET, MULTIPART_META_OBJECT] {
+        for header in [hash::SRV_MULTIPART_CHECKSUM.get(), hash::SRV_MULTIPART_CHECKSUM_TYPE.get(), MULTIPART_META_BUCKET, MULTIPART_META_OBJECT] {
             file_info.metadata.remove(header);
         }
 

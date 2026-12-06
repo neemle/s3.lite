@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 
 pub(super) const S3_NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
-const ARN: &str = "arn:minio:replication::target-id:dest";
+const ARN: &str = "arn:s3lite:replication::target-id:dest";
 
 pub(super) fn archive(entries: &[(&str, String)]) -> Vec<u8> {
     let mut zip = rest_kit::ZipBuf::new();

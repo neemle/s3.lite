@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use http::StatusCode;
 use std::collections::HashMap;
 use super::{
@@ -21,13 +22,13 @@ pub(super) fn insert_from_lambda_arn_invalid(errors: &mut HashMap<APIErrorCode, 
         ..Default::default()
     });
     errors.insert(ERR_POLICY_ALREADY_ATTACHED, APIError {
-        code: "XMinioPolicyAlreadyAttached".to_string(),
+        code: error_code("PolicyAlreadyAttached"),
         description: "The specified policy is already attached.".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
     errors.insert(ERR_POLICY_NOT_ATTACHED, APIError {
-        code: "XMinioPolicyNotAttached".to_string(),
+        code: error_code("PolicyNotAttached"),
         description: "The specified policy is not found.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
@@ -39,25 +40,25 @@ pub(super) fn insert_from_lambda_arn_invalid(errors: &mut HashMap<APIErrorCode, 
         ..Default::default()
     });
     errors.insert(ERR_ADMIN_LDAP_NOT_ENABLED, APIError {
-        code: "XMinioLDAPNotEnabled".to_string(),
+        code: error_code("LDAPNotEnabled"),
         description: "LDAP is not enabled. LDAP must be enabled to make LDAP requests.".to_string(),
         http_status_code: http_status(StatusCode::NOT_IMPLEMENTED),
         ..Default::default()
     });
     errors.insert(ERR_ADMIN_LDAP_EXPECTED_LOGIN_NAME, APIError {
-        code: "XMinioLDAPExpectedLoginName".to_string(),
+        code: error_code("LDAPExpectedLoginName"),
         description: "Expected LDAP short username but was given full DN.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_ADMIN_INVALID_GROUP_NAME, APIError {
-        code: "XMinioInvalidGroupName".to_string(),
+        code: error_code("InvalidGroupName"),
         description: "The group name is invalid.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_ADD_USER_VALID_UTF, APIError {
-        code: "XMinioInvalidUTF".to_string(),
+        code: error_code("InvalidUTF"),
         description: "Invalid UTF-8 character detected.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()

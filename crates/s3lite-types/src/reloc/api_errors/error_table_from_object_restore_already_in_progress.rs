@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use http::StatusCode;
 use std::collections::HashMap;
 use super::{
@@ -238,7 +239,7 @@ pub(super) fn insert_from_object_restore_already_in_progress(errors: &mut HashMa
         ..Default::default()
     });
     errors.insert(ERR_ADMIN_NO_SUCH_ACCESS_KEY, APIError {
-        code: "XMinioAdminNoSuchAccessKey".to_string(),
+        code: error_code("AdminNoSuchAccessKey"),
         description: "The specified access key does not exist.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
@@ -260,7 +261,7 @@ pub(super) fn insert_from_object_restore_already_in_progress(errors: &mut HashMa
 
     // s3.lite extensions.
     errors.insert(ERR_STORAGE_FULL, APIError {
-        code: "XMinioStorageFull".to_string(),
+        code: error_code("StorageFull"),
         description: "Storage backend has reached its minimum free drive threshold. Please delete a few objects to proceed.".to_string(),
         http_status_code: http_status(StatusCode::INSUFFICIENT_STORAGE),
         ..Default::default()

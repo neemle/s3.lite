@@ -1,13 +1,14 @@
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::internal::hash::checksum::LogIfFn;
 use crate::internal::hash::checksum::ChecksumType;
 
 pub(super) static LOG_IF_HOOK: std::sync::OnceLock<LogIfFn> = std::sync::OnceLock::new();
 
 // SrvMultipartChecksum is as metadata on multipart uploads to indicate checksum type.
-pub const SRV_MULTIPART_CHECKSUM: &str = "x-minio-multipart-checksum";
+pub static SRV_MULTIPART_CHECKSUM: Ident = Ident::header("multipart-checksum");
 
 // SrvMultipartChecksumType is as metadata on multipart uploads to indicate checksum type.
-pub const SRV_MULTIPART_CHECKSUM_TYPE: &str = "x-minio-multipart-checksum-type";
+pub static SRV_MULTIPART_CHECKSUM_TYPE: Ident = Ident::header("multipart-checksum-type");
 
 // ChecksumTrailing indicates the checksum will be sent in the trailing header.
 // Another checksum type will be set.

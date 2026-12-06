@@ -192,7 +192,7 @@ async fn explicit_retention_requires_permission_while_the_bucket_default_does_no
     for (name, value) in [
         ("x-amz-object-lock-mode", "GOVERNANCE"),
         ("x-amz-object-lock-retain-until-date", "2030-01-01T00:00:00Z"),
-        ("x-minio-source-replication-retention-timestamp", "2024-01-01T00:00:00Z"),
+        ("x-s3lite-source-replication-retention-timestamp", "2024-01-01T00:00:00Z"),
     ] {
         let mut headers = HeaderMap::new();
         headers.insert(name, value.parse().unwrap());

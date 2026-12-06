@@ -128,7 +128,7 @@ async fn a_folder_with_more_subfolders_than_the_scanner_tolerates_is_reported() 
 
     assert_eq!(usage.buckets_usage[BUCKET].objects_count, 3);
     let reported = audit.iter().find(|entry| entry.event == "scanner:manyprefixes").expect("the folder is reported");
-    assert_eq!(reported.tags["x-minio-prefixes-total"], serde_json::json!("3"));
+    assert_eq!(reported.tags["x-s3lite-prefixes-total"], serde_json::json!("3"));
     // the report names the root of the drive in place of the bucket
     assert!(drive_paths(&server).iter().any(|drive| drive.to_str() == Some(reported.api.bucket.as_str())), "{}", reported.api.bucket);
     assert_eq!(reported.api.objects[0].object_name, format!("{BUCKET}/"));

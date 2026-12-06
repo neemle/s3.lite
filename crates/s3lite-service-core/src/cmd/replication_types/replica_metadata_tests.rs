@@ -44,7 +44,7 @@ async fn a_replication_target_reads_retention_for_the_named_remote_version() {
         replicate_sync: false,
         storage_class: "STANDARD".into(),
         disable_proxy: false,
-        arn: "arn:minio:replication:west::archive".into(),
+        arn: "arn:s3lite:replication:west::archive".into(),
         reset_id: String::new(),
         endpoint: "west.example.test".into(),
         secure: false,

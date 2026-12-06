@@ -30,10 +30,13 @@ pub const ALPHA_NUMERIC_TABLE_LEN: u8 = ALPHA_NUMERIC_TABLE.len() as u8;
 
 pub const RESERVED_CHARS: &str = "=,";
 
-// Default access and secret keys.
-pub const DEFAULT_ACCESS_KEY: &str = "minioadmin";
+pub fn default_access_key() -> &'static str {
+    s3lite_kernel::domain::kernel::vendor::active().default_credential()
+}
 
-pub const DEFAULT_SECRET_KEY: &str = "minioadmin";
+pub fn default_secret_key() -> &'static str {
+    s3lite_kernel::domain::kernel::vendor::active().default_credential()
+}
 
 /// claim key found in credentials which are service accounts
 pub const IAM_POLICY_CLAIM_NAME_SA: &str = "sa-policy";

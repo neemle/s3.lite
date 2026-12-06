@@ -97,7 +97,7 @@ pub(super) fn delete_object(state: &mut State, request: &Request, bucket: &str, 
     let marker_id = format!("version-{}", state.next_id);
     let found = state.buckets.get_mut(bucket).expect("bucket");
     match request.query_value("versionId") {
-        Some(version_id) if request.header("x-minio-source-deletemarker") == Some("true") => {
+        Some(version_id) if request.header("x-s3lite-source-deletemarker") == Some("true") => {
             let marker = StoredVersion { version_id: version_id.to_string(), delete_marker: true, modified_unix: 1_700_000_000, ..Default::default() };
             store_version(found, key, marker);
             Reply::new(204).header("x-amz-delete-marker", "true").header("x-amz-version-id", version_id)

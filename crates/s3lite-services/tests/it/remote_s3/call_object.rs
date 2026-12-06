@@ -31,7 +31,7 @@ pub(super) fn decoded_body(request: &Req) -> Vec<u8> {
 }
 
 pub(super) fn stored_headers(request: &Req) -> Vec<(String, String)> {
-    request.headers.iter().filter(|(name, _)| name.starts_with("x-amz-meta-") || name.starts_with("x-minio-") || matches!(name.as_str(), "content-type" | "x-amz-storage-class" | "x-amz-tagging" | "x-amz-object-lock-mode" | "x-amz-object-lock-retain-until-date" | "x-amz-object-lock-legal-hold")).cloned().collect()
+    request.headers.iter().filter(|(name, _)| name.starts_with("x-amz-meta-") || name.starts_with("x-s3lite-") || matches!(name.as_str(), "content-type" | "x-amz-storage-class" | "x-amz-tagging" | "x-amz-object-lock-mode" | "x-amz-object-lock-retain-until-date" | "x-amz-object-lock-legal-hold")).cloned().collect()
 }
 
 fn percent_decoded(text: &str) -> String {
@@ -61,8 +61,8 @@ fn take_injected(state: &mut RemoteState, request: &Req) -> Option<Resp> {
     let injected = state.injected.iter().find(|injected| injected.method == request.method && request.path.contains(injected.path_contains) && (injected.query.is_empty() || request.has_query(injected.query)))?;
     let failure = error(injected.status, injected.code, injected.message);
     // a HEAD has no body: the error code travels in the header the servers of s3.lite set
-    let failure = if request.method == "HEAD" { failure.header("x-minio-error-code", injected.code).header("x-minio-error-desc", injected.message) } else { failure };
-    Some(if injected.ready { failure.header("x-minio-replication-ready", "true") } else { failure })
+    let failure = if request.method == "HEAD" { failure.header("x-s3lite-error-code", injected.code).header("x-s3lite-error-desc", injected.message) } else { failure };
+    Some(if injected.ready { failure.header("x-s3lite-replication-ready", "true") } else { failure })
 }
 
 pub(super) fn error(status: u16, code: &str, message: &str) -> Resp {
@@ -193,7 +193,7 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     if let Some((first, _)) = range
         && first >= version.data.len()
     {
-        return if head { Resp::new(416).header("x-minio-error-code", "InvalidRange") } else { error(416, "InvalidRange", "the requested range is not satisfiable") };
+        return if head { Resp::new(416).header("x-s3lite-error-code", "InvalidRange") } else { error(416, "InvalidRange", "the requested range is not satisfiable") };
     }
     let (body, response) = ranged_response(&version, range, state.drop_content_range);
     let response = with_object_headers(response, &version, body.len());
@@ -205,7 +205,7 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
 
 fn delete_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     if let Some(version_id) = request.query_value("versionId") {
-        if request.header("x-minio-source-deletemarker") == Some("true") {
+        if request.header("x-s3lite-source-deletemarker") == Some("true") {
             // a replicated delete marker keeps the version ID it has at the source
             state.versions.entry(key.to_string()).or_default().push(RemoteVersion { version_id: version_id.to_string(), delete_marker: true, ..Default::default() });
             return Resp::new(204).header("x-amz-delete-marker", "true").header("x-amz-version-id", version_id);

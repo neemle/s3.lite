@@ -152,7 +152,7 @@ async fn a_signed_replica_read_streams_the_object_without_a_client_access_event(
             method: "GET".into(),
             host: "s3.example".into(),
             path: "/bucket/key".into(),
-            headers: vec![(xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into())],
+            headers: vec![(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into())],
             ..Default::default()
         },
         Bytes::new(),
@@ -639,8 +639,8 @@ async fn a_trusted_get_rejects_an_invalid_replication_marker_before_opening_the_
             host: "s3.example".into(),
             path: "/bucket/key".into(),
             headers: vec![
-                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
-                (xhttp::SRV_SOURCE_DELETE_MARKER.into(), "yes".into()),
+                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
+                (xhttp::SRV_SOURCE_DELETE_MARKER.get().into(), "yes".into()),
             ],
             ..Default::default()
         },

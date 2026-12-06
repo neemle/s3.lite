@@ -96,10 +96,10 @@ fn put_options_turn_into_headers() {
         ("X-Amz-Object-Lock-Legal-Hold", "ON"),
         ("X-Amz-Storage-Class", "COLD"),
         ("X-Amz-Tagging", "t=1"),
-        ("X-Minio-Source-Mtime", "2024-05-06T07:08:09Z"),
-        ("X-Minio-Source-Replication-Request", "true"),
-        ("X-Minio-Source-Replication-Check", "true"),
-        ("X-Minio-Source-Etag", "etag"),
+        ("X-S3lite-Source-Mtime", "2024-05-06T07:08:09Z"),
+        ("X-S3lite-Source-Replication-Request", "true"),
+        ("X-S3lite-Source-Replication-Check", "true"),
+        ("X-S3lite-Source-Etag", "etag"),
     ] {
         assert_eq!(header.get(name).map(Vec::as_slice), Some(&[value.to_string()][..]), "{name}");
     }

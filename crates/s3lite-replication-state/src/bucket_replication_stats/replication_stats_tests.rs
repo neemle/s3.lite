@@ -11,7 +11,7 @@ use unused_objects::UnusedObjects;
 use usage_peers::UsagePeers;
 
 const BUCKET: &str = "source";
-const ARN: &str = "arn:minio:replication:us-east-1:destination-id:destination";
+const ARN: &str = "arn:s3lite:replication:us-east-1:destination-id:destination";
 
 fn stats() -> Arc<ReplicationStats> {
     let app = Box::leak(Box::new(AppState::new()));

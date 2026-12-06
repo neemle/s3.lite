@@ -58,7 +58,7 @@ async fn a_custom_token_login_is_refused_with_the_reason_of_the_plugin_or_of_the
         ("a plugin that breaks", custom_token_form("other", &arn, ""), 400, "Invalid status code 500 from auth plugin"),
         ("no token", custom_token_form("", &arn, ""), 400, "Invalid empty `Token` parameter provided"),
         ("a duration that is no number", custom_token_form("good", &arn, "&DurationSeconds=soon"), 400, "Invalid requested duration: soon"),
-        ("an unknown role", custom_token_form("good", "arn:minio:iam:::role/nobody", ""), 400, "RoleARN arn:minio:iam:::role/nobody is not defined."),
+        ("an unknown role", custom_token_form("good", "arn:s3lite:iam:::role/nobody", ""), 400, "RoleARN arn:s3lite:iam:::role/nobody is not defined."),
         ("a role that is no ARN", custom_token_form("good", "role", ""), 400, "RoleARN parse err"),
         ("another action", "Action=AssumeRoleWithWebIdentity&Version=2011-06-15&Token=good".to_string(), 404, "requested API does not exist"),
     ];

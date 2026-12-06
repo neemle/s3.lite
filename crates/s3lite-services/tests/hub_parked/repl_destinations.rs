@@ -36,9 +36,9 @@ async fn a_destination_that_names_no_known_replication_target_is_refused_with_th
     assert!(!no_rule.code.is_empty(), "a configuration without a destination has no target");
     let named = |arn: &str| replication::Config { role_arn: arn.to_string(), ..Default::default() };
     assert_eq!(validate(&bed, &named("not an arn"), None).await.1.code, code_of(ERR_BUCKET_REMOTE_ARN_INVALID));
-    let wrong_type = validate(&bed, &named("arn:minio:ilm::id:dst"), None).await.1;
+    let wrong_type = validate(&bed, &named("arn:s3lite:ilm::id:dst"), None).await.1;
     assert!(!wrong_type.code.is_empty() && wrong_type.code != code_of(ERR_BUCKET_REMOTE_ARN_INVALID), "a target of another service");
-    let unknown = validate(&bed, &named("arn:minio:replication::unknown-id:dst"), None).await.1;
+    let unknown = validate(&bed, &named("arn:s3lite:replication::unknown-id:dst"), None).await.1;
     assert!(!unknown.code.is_empty() && unknown.code != wrong_type.code, "a replication target that is not set up");
 }
 

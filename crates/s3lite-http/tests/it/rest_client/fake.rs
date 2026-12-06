@@ -24,7 +24,7 @@ impl RoundTripper for Fake {
                 method: request.method.clone(),
                 url: request.url.to_string(),
                 auth: hdr("Authorization"),
-                stamp: hdr("X-Minio-Time"),
+                stamp: hdr("X-S3lite-Time"),
                 body,
                 content_length: request.content_length,
             });

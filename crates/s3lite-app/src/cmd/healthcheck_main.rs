@@ -182,10 +182,10 @@ async fn fetch_probe(client: reqwest::Result<reqwest::Client>, probe_url: &str, 
     let hdr = |k: &str| response.headers().get(k).and_then(|header_value| header_value.to_str().ok()).unwrap_or("").to_string();
     res.status_code = status;
     res.healthy = status == ::http::StatusCode::OK.as_u16() as i64;
-    res.server_status = hdr(xhttp::SRV_SERVER_STATUS);
-    res.write_quorum = hdr(xhttp::SRV_WRITE_QUORUM);
-    res.read_quorum = hdr(xhttp::SRV_READ_QUORUM);
-    res.healing_drives = hdr(xhttp::SRV_HEALING_DRIVES);
+    res.server_status = hdr(xhttp::SRV_SERVER_STATUS.get());
+    res.write_quorum = hdr(xhttp::SRV_WRITE_QUORUM.get());
+    res.read_quorum = hdr(xhttp::SRV_READ_QUORUM.get());
+    res.healing_drives = hdr(xhttp::SRV_HEALING_DRIVES.get());
     let _ = response.bytes().await;
 }
 

@@ -59,7 +59,7 @@ async fn stored_entries_are_replayed_in_batches_and_a_failure_keeps_them() {
     assert!(store_dir.join("2:batch.http.log").exists(), "a refused batch stays stored");
     target.send_from_store(batch).unwrap();
     assert!(!store_dir.join("2:batch.http.log").exists());
-    let counted = transport.requests.lock().iter().map(|request| request.headers().get("x-minio-webhook-payload-count").and_then(|value| value.to_str().ok()).map(str::to_string)).collect::<Vec<_>>();
+    let counted = transport.requests.lock().iter().map(|request| request.headers().get("x-s3lite-webhook-payload-count").and_then(|value| value.to_str().ok()).map(str::to_string)).collect::<Vec<_>>();
     assert_eq!(counted, [Some("2".to_string()), Some("2".to_string())], "the count of a batch is the number before the colon");
     let _ = std::fs::remove_dir_all(&directory);
 }

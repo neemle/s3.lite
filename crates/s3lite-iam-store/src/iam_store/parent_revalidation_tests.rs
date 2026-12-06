@@ -99,7 +99,7 @@ async fn add_temporary_key(store: &IAMStoreSys, ctx: &Ctx, key: &str, parent: &s
     let mut claims = Map::from_iter([
         (PARENT_CLAIM.to_owned(), json!(parent)),
         (SUB_CLAIM.to_owned(), json!(subject)),
-        (ROLE_ARN_CLAIM.to_owned(), json!("arn:minio:iam:us-east-1::role/directory-reader")),
+        (ROLE_ARN_CLAIM.to_owned(), json!("arn:s3lite:iam:us-east-1::role/directory-reader")),
         ("exp".to_owned(), json!(expires_at)),
     ]);
     let mut cred = auth::create_new_credentials_with_metadata(key, "unit-directory-sts-key", &mut claims, ROOT_SECRET)

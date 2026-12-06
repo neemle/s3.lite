@@ -139,7 +139,7 @@ fn inbox_of(versions: Vec<ReplicateObjectInfo>) -> tokio::sync::mpsc::Receiver<R
 
 #[tokio::test]
 async fn the_resync_of_a_delete_marker_the_replica_does_not_hold_creates_it_there() {
-    let node = node(vec![Ok(reply(StatusCode::NOT_FOUND, &[("x-minio-error-code", "NoSuchVersion")], "")), Ok(reply(StatusCode::NO_CONTENT, &[], ""))]);
+    let node = node(vec![Ok(reply(StatusCode::NOT_FOUND, &[("x-s3lite-error-code", "NoSuchVersion")], "")), Ok(reply(StatusCode::NO_CONTENT, &[], ""))]);
     node.holds_marker();
     let (results, mut received) = tokio::sync::mpsc::channel(4);
 
@@ -152,8 +152,8 @@ async fn the_resync_of_a_delete_marker_the_replica_does_not_hold_creates_it_ther
     assert_eq!(requests.len(), 2, "the replica is asked about the marker before it is created there");
     assert_eq!(requests[1].method(), Method::DELETE);
     assert_eq!(requests[1].uri().query().unwrap(), format!("versionId={VERSION}"), "the marker created at the replica is the version of the source");
-    assert_eq!(requests[1].headers()["x-minio-source-deletemarker"], "true", "and it is created as a delete marker");
-    assert_eq!(requests[1].headers()["x-minio-source-mtime"], "2023-11-14T22:13:20Z", "at the instant the source wrote it");
+    assert_eq!(requests[1].headers()["x-s3lite-source-deletemarker"], "true", "and it is created as a delete marker");
+    assert_eq!(requests[1].headers()["x-s3lite-source-mtime"], "2023-11-14T22:13:20Z", "at the instant the source wrote it");
     assert_eq!(node.events(), [event::OBJECT_REPLICATION_COMPLETE], "the bucket is told the delete is replicated");
 }
 
@@ -170,7 +170,7 @@ async fn the_resync_of_a_purged_version_sends_only_the_purge_to_the_replica() {
     assert_eq!(requests.len(), 1, "a purged version is not probed at the replica, it is only purged there");
     assert_eq!(requests[0].method(), Method::DELETE);
     assert_eq!(requests[0].uri().query().unwrap(), format!("versionId={VERSION}"), "the version the source purged is purged at the replica");
-    assert!(!requests[0].headers().contains_key("x-minio-source-deletemarker"), "a purge does not create a marker at the replica");
+    assert!(!requests[0].headers().contains_key("x-s3lite-source-deletemarker"), "a purge does not create a marker at the replica");
 }
 
 #[tokio::test]
@@ -190,7 +190,7 @@ async fn a_resync_worker_whose_run_was_canceled_leaves_the_version_it_took_alone
 
 #[tokio::test]
 async fn a_resync_worker_stops_when_the_run_no_longer_listens_for_its_result() {
-    let node = node(vec![Ok(reply(StatusCode::NOT_FOUND, &[("x-minio-error-code", "NoSuchVersion")], "")), Ok(reply(StatusCode::NO_CONTENT, &[], ""))]);
+    let node = node(vec![Ok(reply(StatusCode::NOT_FOUND, &[("x-s3lite-error-code", "NoSuchVersion")], "")), Ok(reply(StatusCode::NO_CONTENT, &[], ""))]);
     node.holds_marker();
     let (results, received) = tokio::sync::mpsc::channel(1);
     drop(received);

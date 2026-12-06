@@ -160,7 +160,7 @@ fn legacy_heal_metadata_qualifies_statuses_and_moves_the_reset_to_its_target() {
     use super::heal_candidate::HealCandidate;
 
     let app = Box::leak(Box::new(AppState::new()));
-    let arn = "arn:minio:replication::11111111-1111-4111-8111-111111111111:archive";
+    let arn = "arn:s3lite:replication::11111111-1111-4111-8111-111111111111:archive";
     let legacy_reset = format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_RESET}").to_ascii_uppercase();
     let mut original = ObjectInfo {
         replication_status: replication::FAILED.clone(),
@@ -249,9 +249,9 @@ async fn a_marker_resync_uses_current_rules_and_only_admits_matching_configured_
     use crate::admin_types::{BucketTarget, BucketTargets};
     use std::collections::HashMap;
 
-    const PRIMARY: &str = "arn:minio:replication::11111111-1111-4111-8111-111111111111:archive-a";
-    const NO_MARKERS: &str = "arn:minio:replication::22222222-2222-4222-8222-222222222222:archive-b";
-    const NO_RULE: &str = "arn:minio:replication::33333333-3333-4333-8333-333333333333:archive-c";
+    const PRIMARY: &str = "arn:s3lite:replication::11111111-1111-4111-8111-111111111111:archive-a";
+    const NO_MARKERS: &str = "arn:s3lite:replication::22222222-2222-4222-8222-222222222222:archive-b";
+    const NO_RULE: &str = "arn:s3lite:replication::33333333-3333-4333-8333-333333333333:archive-c";
     let xml = format!(r#"<ReplicationConfiguration>
         <Rule><ID>primary</ID><Priority>2</Priority><Status>Enabled</Status><Filter><Prefix>daily/</Prefix></Filter>
           <ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication>
@@ -315,7 +315,7 @@ async fn a_configuration_that_never_resolved_its_targets_admits_no_resync_target
     use crate::bucket_replication::ReplicationConfigResync;
     use std::collections::HashMap;
 
-    const PRIMARY: &str = "arn:minio:replication::11111111-1111-4111-8111-111111111111:archive-a";
+    const PRIMARY: &str = "arn:s3lite:replication::11111111-1111-4111-8111-111111111111:archive-a";
     let xml = format!(r#"<ReplicationConfiguration>
         <Rule><ID>primary</ID><Priority>2</Priority><Status>Enabled</Status><Filter><Prefix>daily/</Prefix></Filter>
           <ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication>

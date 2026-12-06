@@ -66,7 +66,7 @@ impl BucketVersioningQueries for SourceVersioning {
 
 pub(super) const SOURCE: &str = "source";
 pub(super) const REMOTE: &str = "destination";
-pub(super) const ARN: &str = "arn:minio:replication:us-east-1:remote-id:destination";
+pub(super) const ARN: &str = "arn:s3lite:replication:us-east-1:remote-id:destination";
 
 pub(super) fn target() -> admin_types::BucketTarget {
     let mut target = admin_types::BucketTarget {
@@ -221,7 +221,7 @@ async fn metadata_reload_replaces_stale_clients_and_skips_an_unusable_endpoint()
     let admin: &dyn RemoteTargetAdministration = &registry;
     let valid = target();
     let mut malformed = valid.clone();
-    malformed.arn = "arn:minio:replication::invalid:destination".into();
+    malformed.arn = "arn:s3lite:replication::invalid:destination".into();
     malformed.endpoint.clear();
     let configurations = admin_types::BucketTargets { targets: vec![valid.clone(), malformed.clone()] };
     let mut metadata = new_bucket_metadata(SOURCE);

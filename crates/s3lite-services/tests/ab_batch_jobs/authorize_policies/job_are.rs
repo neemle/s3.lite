@@ -69,7 +69,7 @@ fn the_resources_of_a_statement_are_matched_for_an_object_and_for_a_bucket_reque
     let tables = first(serde_json::json!({"Effect": "Allow", "Action": ["s3tables:GetTable"], "Resource": ["arn:aws:s3tables:::bucket/x"]}));
     assert!(batch_statement_may_apply(&tables, &object_request));
     // a resource of another kind than S3
-    let other_kind = first(serde_json::json!({"Effect": "Allow", "Action": ["kms:KeyStatus"], "Resource": ["arn:minio:kms:::key-1"]}));
+    let other_kind = first(serde_json::json!({"Effect": "Allow", "Action": ["kms:KeyStatus"], "Resource": ["arn:s3lite:kms:::key-1"]}));
     assert!(batch_statement_may_apply(&other_kind, &object_request));
 }
 

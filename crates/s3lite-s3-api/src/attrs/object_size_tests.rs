@@ -30,7 +30,7 @@ async fn attributes_report_an_error_when_the_requested_object_size_is_unreadable
 
     let error = Adapter.get_object_attributes(request).await.unwrap_err();
 
-    assert_eq!(error.code().as_str(), "XMinioInvalidDecompressedSize");
+    assert_eq!(error.code().as_str(), "XS3liteInvalidDecompressedSize");
     assert_eq!(objects.asked(), ["get_object_info records archive"]);
     assert!(notifier.calls.lock().is_empty());
 }

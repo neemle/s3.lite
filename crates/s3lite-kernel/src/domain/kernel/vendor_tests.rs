@@ -1,14 +1,20 @@
 //! Tests of [`super::vendor`].
 use super::vendor::*;
 
+const FIXTURE: &str = include_str!("../../../../../tests/fixtures/vendor_compat.txt");
+
 /// The profile of the older server whose data must stay readable, with the system volume it wrote: both lines come from the
 /// shared fixture, so that no Rust source holds the name. Kernel unit tests build their second profile from it.
 pub(crate) fn compat_fixture() -> (Vendor, String) {
-    let text = include_str!("../../../../../tests/fixtures/vendor_compat.txt");
-    let mut lines = text.lines();
+    let mut lines = FIXTURE.lines();
     let name = lines.next().expect("the fixture names the vendor");
     let volume = lines.next().expect("the fixture names the system volume");
     (Vendor::new(name).expect("the fixture name is a valid vendor name"), volume.to_string())
+}
+
+/// The original identifier the fixture records under `key` (the lines after the first two are `key value`).
+pub(crate) fn compat_expect(key: &str) -> &'static str {
+    FIXTURE.lines().skip(2).find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' '))).unwrap_or_else(|| panic!("the fixture has no line for {key}"))
 }
 
 #[test]
@@ -32,6 +38,30 @@ fn the_compat_profile_derives_the_identifiers_recorded_in_the_fixture() {
     assert!(vendor.title().starts_with(&vendor.name()[..1].to_uppercase()));
     assert_eq!(vendor.title().to_lowercase(), vendor.name());
     assert!(!vendor.is_default());
+}
+
+#[test]
+fn the_default_profile_derives_the_s3lite_prefixes() {
+    let vendor = Vendor::default();
+    assert_eq!(vendor.header_prefix(), "x-s3lite-");
+    assert_eq!(vendor.header_prefix_canonical(), "X-S3lite-");
+    assert_eq!(vendor.error_prefix(), "XS3lite");
+    assert_eq!(vendor.arn_prefix(), "arn:s3lite:");
+    assert_eq!(vendor.env_prefix(), "S3LITE_");
+    assert_eq!(vendor.default_credential(), "s3liteadmin");
+    assert_eq!(Vendor::new("s3lite").unwrap().header_prefix(), "x-s3lite-");
+}
+
+#[test]
+fn the_compat_profile_derives_the_prefixes_recorded_in_the_fixture() {
+    let (vendor, _) = compat_fixture();
+    assert_eq!(vendor.header_prefix(), compat_expect("header_prefix"));
+    assert_eq!(vendor.header_prefix_canonical(), compat_expect("header_prefix_canonical"));
+    assert_eq!(vendor.error_prefix(), compat_expect("error_prefix"));
+    assert_eq!(vendor.arn_prefix(), compat_expect("arn_prefix"));
+    assert_eq!(vendor.env_prefix(), compat_expect("env_prefix"));
+    assert_eq!(vendor.default_credential(), compat_expect("default_credential"));
+    assert!(std::panic::catch_unwind(|| compat_expect("no_such_key")).is_err());
 }
 
 #[test]

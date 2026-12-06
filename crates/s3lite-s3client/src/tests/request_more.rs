@@ -65,13 +65,13 @@ async fn reading_treats_an_unexpected_end_as_the_end_and_other_failures_as_error
 #[test]
 fn headers_of_the_server_are_kept_in_the_metadata_of_an_object() {
     let mut headers = reqwest::header::HeaderMap::new();
-    headers.insert("x-minio-internal-thing", "1".parse().unwrap());
+    headers.insert("x-s3lite-internal-thing", "1".parse().unwrap());
     headers.insert("x-unrelated", "2".parse().unwrap());
     headers.insert("content-type", "text/plain".parse().unwrap());
     headers.insert("x-amz-tagging", "a=1".parse().unwrap());
     let info = to_object_info("bucket", "o", &headers).unwrap();
     assert_eq!(info.user_tags["a"], "1");
-    assert!(info.metadata.contains_key("X-Minio-Internal-Thing") && info.metadata.contains_key("Content-Type") && !info.metadata.contains_key("X-Unrelated"));
+    assert!(info.metadata.contains_key("X-S3lite-Internal-Thing") && info.metadata.contains_key("Content-Type") && !info.metadata.contains_key("X-Unrelated"));
 }
 
 #[test]

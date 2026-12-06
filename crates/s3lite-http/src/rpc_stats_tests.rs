@@ -117,7 +117,7 @@ async fn rpc_calls_send_sorted_query_authentication_and_replayable_body() {
         assert_eq!(request.url.query(), Some("key=part+one&key=part%2Ftwo&version=7"));
         assert_eq!(request.host, "node1:9000");
         assert_eq!(request.header["authorization"], "Bearer test-credential");
-        assert!(request.header["x-minio-time"].to_str().unwrap().parse::<u64>().unwrap() > 0);
+        assert!(request.header["x-s3lite-time"].to_str().unwrap().parse::<u64>().unwrap() > 0);
         assert_eq!(request.content_length, 7);
         assert!(!request.context().is_cancelled());
         let mut replay = request.get_body.as_ref().unwrap()()?;

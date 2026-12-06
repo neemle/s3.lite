@@ -148,13 +148,13 @@ async fn replace_with(
             .collect(),
         headers: vec![
             (xhttp::AMZ_COPY_SOURCE.into(), source_path),
-            (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+            (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
             (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
             (xhttp::AMZ_METADATA_DIRECTIVE.into(), "REPLACE".into()),
             (xhttp::AMZ_OBJECT_TAGGING.into(), String::new()),
             (xhttp::AMZ_TAG_DIRECTIVE.into(), "REPLACE".into()),
-            (xhttp::SRV_SOURCE_E_TAG.into(), etag),
-            (xhttp::SRV_SOURCE_M_TIME.into(), mod_time),
+            (xhttp::SRV_SOURCE_E_TAG.get().into(), etag),
+            (xhttp::SRV_SOURCE_M_TIME.get().into(), mod_time),
             ("x-amz-meta-project".into(), "archive".into()),
         ],
     };
@@ -339,7 +339,7 @@ async fn a_replica_can_replace_tags_while_copying_the_source_metadata() {
         &[
             (xhttp::AMZ_METADATA_DIRECTIVE, "COPY"),
             (xhttp::AMZ_OBJECT_TAGGING, "review=approved"),
-            (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP, "2025-09-22T00:00:00Z"),
+            (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get(), "2025-09-22T00:00:00Z"),
         ],
         None,
     )

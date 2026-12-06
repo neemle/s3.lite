@@ -88,10 +88,10 @@ async fn a_replica_with_other_metadata_than_the_source_gets_the_metadata_in_a_co
     assert_eq!(copy.header("x-amz-tagging-directive"), Some("REPLACE"));
     assert_eq!(copy.header("content-type"), Some("text/plain"));
     assert_eq!(copy.header("x-amz-object-lock-legal-hold"), Some("ON"));
-    assert_eq!(copy.header(&xhttp::SRV_SOURCE_REPLICATION_REQUEST.to_ascii_lowercase()), Some("true"), "the target is told that the copy is a replication");
+    assert_eq!(copy.header(&xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().to_ascii_lowercase()), Some("true"), "the target is told that the copy is a replication");
     let stamp = |name: &str| copy.header(&name.to_ascii_lowercase()).map(str::to_string);
-    assert!(stamp(xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).is_some_and(|value| value.starts_with("2024-02-03T04:05:06")), "the stamp the object keeps wins over the time of the object: {:?}", copy.headers);
-    assert!(stamp(xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP).is_some_and(|value| value.starts_with("2024-03-04T05:06:07")), "{:?}", copy.headers);
+    assert!(stamp(xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get()).is_some_and(|value| value.starts_with("2024-02-03T04:05:06")), "the stamp the object keeps wins over the time of the object: {:?}", copy.headers);
+    assert!(stamp(xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP.get()).is_some_and(|value| value.starts_with("2024-03-04T05:06:07")), "{:?}", copy.headers);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -102,7 +102,7 @@ async fn a_lock_without_a_stamp_of_its_own_is_copied_with_the_time_of_the_object
     heal(&replication).await;
     replication.wait_for_status("obj", "COMPLETED").await;
     let copy = replication.remote.fake.requests().into_iter().rfind(|request| request.method == "PUT" && request.header("x-amz-copy-source").is_some()).expect("a copy request");
-    for name in [xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP] {
+    for name in [xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get(), xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP.get()] {
         let value = copy.header(&name.to_ascii_lowercase()).unwrap_or_default();
         assert!(value.starts_with("2024-01-02T03:04:05"), "{name} is the time of the object: {value:?}");
     }
@@ -225,7 +225,7 @@ async fn lock_stamps_that_are_not_times_fall_back_to_the_time_of_the_object() {
     heal(&replication).await;
     replication.wait_for_status("obj", "COMPLETED").await;
     let copy = replication.remote.fake.requests().into_iter().rfind(|request| request.method == "PUT" && request.header("x-amz-copy-source").is_some()).expect("a copy request");
-    for name in [xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP] {
+    for name in [xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get(), xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP.get()] {
         let value = copy.header(&name.to_ascii_lowercase()).unwrap_or_default();
         assert!(value.starts_with("2024-01-02T03:04:05"), "{name} is the time of the object when the stamp is none: {value:?}");
     }

@@ -48,7 +48,7 @@ async fn a_retention_request_is_not_checked_when_it_carries_no_retention_at_all(
         ReqHead::new(&::http::Method::PUT, &"/bucket/key".parse().unwrap(), &headers, "10.0.0.1:1", false)
     };
     // each header alone makes the permission necessary, and this user has none
-    for name in ["x-amz-object-lock-retain-until-date", "x-minio-source-replication-retention-timestamp"] {
+    for name in ["x-amz-object-lock-retain-until-date", "x-s3lite-source-replication-retention-timestamp"] {
         let caller = PutCaller { bucket_name: "bucket", object_name: "key", request_tags: None, cred: &user, owner: false };
         let code = is_put_action_allowed_caller_with(&auth, &with(name), policy::PUT_OBJECT_RETENTION_ACTION, caller).await;
         assert_eq!(code, ERR_ACCESS_DENIED, "{name}");

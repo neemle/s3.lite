@@ -150,7 +150,7 @@ async fn one_version_of_the_source_is_read_here_and_put_there() {
     assert_eq!(asked[1].method, "PUT");
     assert_eq!(asked[1].uri, "https://target.example.com/archive/a.txt?versionId=v1", "the version is put under its own version ID into the target bucket: {}", asked[1].uri);
     assert_eq!(asked[1].body, b"hello", "the bytes of the version are what is sent");
-    assert!(asked[1].authorization.contains("x-minio-source-replication-request"), "the target is told this is a replica, not a user write: {}", asked[1].authorization);
+    assert!(asked[1].authorization.contains("x-s3lite-source-replication-request"), "the target is told this is a replica, not a user write: {}", asked[1].authorization);
 
     let info = h.run.progress.0.get();
     assert_eq!((info.objects, info.objects_failed), (1, 0), "the copied version is counted done");
@@ -1057,10 +1057,10 @@ async fn a_delete_marker_of_the_source_is_removed_at_the_target_under_its_versio
     let removed = asked_of(&h.far, "DELETE");
     assert_eq!(removed.len(), 1, "the removal of the version is repeated at the target: {removed:?}");
     assert_eq!(removed[0].uri, "https://target.example.com/archive/a.txt?versionId=v9", "the removal names the version it removes: {}", removed[0].uri);
-    assert_eq!(header_of(&removed[0], "X-Minio-Source-DeleteMarker"), "true", "the target keeps the removal as a marker of that version");
+    assert_eq!(header_of(&removed[0], "X-S3lite-Source-DeleteMarker"), "true", "the target keeps the removal as a marker of that version");
     assert_eq!(header_of(&removed[0], "X-Amz-Replication-Status"), "REPLICA", "the marker arrives as a replica, not as a user delete");
-    assert_eq!(header_of(&removed[0], "X-Minio-Source-Replication-Request"), "true", "the target is told this is replication");
-    assert!(!header_of(&removed[0], "X-Minio-Source-Mtime").is_empty(), "the target learns when the source removed the version");
+    assert_eq!(header_of(&removed[0], "X-S3lite-Source-Replication-Request"), "true", "the target is told this is replication");
+    assert!(!header_of(&removed[0], "X-S3lite-Source-Mtime").is_empty(), "the target learns when the source removed the version");
 
     let info = h.run.progress.0.get();
     assert_eq!((info.delete_markers, info.delete_markers_failed), (1, 0), "the removed marker is counted once");
@@ -1079,7 +1079,7 @@ async fn a_purged_key_of_the_source_is_removed_at_the_target_without_a_version()
     let removed = asked_of(&h.far, "DELETE");
     assert_eq!(removed.len(), 1, "a purged key is removed at the target too: {removed:?}");
     assert!(!removed[0].uri.contains("versionId="), "the source has no version left to name, so the whole key goes: {}", removed[0].uri);
-    assert_eq!(header_of(&removed[0], "X-Minio-Source-DeleteMarker"), "", "a purged key is really deleted at the target, no marker is left");
+    assert_eq!(header_of(&removed[0], "X-S3lite-Source-DeleteMarker"), "", "a purged key is really deleted at the target, no marker is left");
     assert_eq!(header_of(&removed[0], "X-Amz-Replication-Status"), "REPLICA", "the removal is still a replica write");
 
     let info = h.run.progress.0.get();
@@ -1136,7 +1136,7 @@ async fn a_purged_key_pushed_to_an_s3_service_is_removed_without_a_version() {
     let removed = asked_of(&h.far, "DELETE");
     assert_eq!(removed.len(), 1, "an S3 target is asked to remove the purged key: {removed:?}");
     assert!(!removed[0].uri.contains("versionId="), "an S3 service is not told about a version of this cluster: {}", removed[0].uri);
-    assert_eq!(header_of(&removed[0], "X-Minio-Source-DeleteMarker"), "", "an S3 service is not asked to keep a marker of a version it never had");
+    assert_eq!(header_of(&removed[0], "X-S3lite-Source-DeleteMarker"), "", "an S3 service is not asked to keep a marker of a version it never had");
     assert_eq!(header_of(&removed[0], "X-Amz-Replication-Status"), "REPLICA", "the removal is still marked as a replica");
 }
 
@@ -1151,7 +1151,7 @@ async fn a_push_to_an_s3_service_sends_no_internal_replication_headers() {
     assert_eq!(puts.len(), 1, "the version is put once: {puts:?}");
     assert_eq!(puts[0].uri, "https://target.example.com/archive/a.txt", "an S3 service is given the key, not a version of this cluster: {}", puts[0].uri);
     assert_eq!(puts[0].body, b"hello", "the bytes of the version are what is sent");
-    for name in ["X-Minio-Source-Mtime", "X-Minio-Source-Etag", "X-Minio-Source-Replication-Request"] {
+    for name in ["X-S3lite-Source-Mtime", "X-S3lite-Source-Etag", "X-S3lite-Source-Replication-Request"] {
         assert_eq!(header_of(&puts[0], name), "", "{name} is an s3.lite header: an S3 service would not understand it");
     }
 

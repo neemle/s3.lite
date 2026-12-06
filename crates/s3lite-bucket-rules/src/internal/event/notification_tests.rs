@@ -27,15 +27,15 @@ fn event_names_and_destination_identifiers_keep_their_serialized_values() {
     let id = target("archiver:webhook");
     let arn = id.to_arn("eu-west-3");
     assert_eq!(id.to_string(), "archiver:webhook");
-    assert_eq!(arn.to_string(), "arn:minio:sqs:eu-west-3:archiver:webhook");
+    assert_eq!(arn.to_string(), "arn:s3lite:sqs:eu-west-3:archiver:webhook");
     assert_eq!(parse_arn(&arn.string()).unwrap(), arn);
     let serialized = serde_json::to_string(&arn).unwrap();
     assert_eq!(serde_json::from_str::<ARN>(&serialized).unwrap(), arn);
     for invalid in [
         "arn:aws:sqs::queue:name",
-        "arn:minio:sqs:queue:name",
-        "arn:minio:sqs:::webhook",
-        "arn:minio:sqs::queue:",
+        "arn:s3lite:sqs:queue:name",
+        "arn:s3lite:sqs:::webhook",
+        "arn:s3lite:sqs::queue:",
     ] {
         assert_eq!(
             parse_arn(invalid).unwrap_err().to_string(),
@@ -52,12 +52,12 @@ fn event_names_and_destination_identifiers_keep_their_serialized_values() {
         },
         ..Default::default()
     };
-    assert_eq!(incomplete.to_string(), "arn:minio:sqs:::webhook");
+    assert_eq!(incomplete.to_string(), "arn:s3lite:sqs:::webhook");
     let regional = ARN {
         region: "eu-west-3".into(),
         ..Default::default()
     };
-    assert_eq!(regional.to_string(), "arn:minio:sqs:eu-west-3::");
+    assert_eq!(regional.to_string(), "arn:s3lite:sqs:eu-west-3::");
     assert_eq!(
         serde_json::from_str::<TargetID>(&serde_json::to_string(&id).unwrap()).unwrap(),
         id
@@ -171,7 +171,7 @@ fn parse(xml: &str, region: &str, targets: &dyn TargetLookup) -> anyhow::Result<
 }
 
 const CREATE_EVENT: &str = "<Event>s3:ObjectCreated:Put</Event>";
-const ARCHIVE_ARN: &str = "arn:minio:sqs::archive:webhook";
+const ARCHIVE_ARN: &str = "arn:s3lite:sqs::archive:webhook";
 
 #[test]
 fn notification_configuration_checks_targets_and_builds_prefix_and_suffix_rules() {
@@ -186,7 +186,7 @@ fn notification_configuration_checks_targets_and_builds_prefix_and_suffix_rules(
     );
     let first = queue(ARCHIVE_ARN, &format!("{CREATE_EVENT}{}", filter(&restricted)));
     let second = queue(
-        "arn:minio:sqs:eu-west-3:audit:kafka",
+        "arn:s3lite:sqs:eu-west-3:audit:kafka",
         "<Event>s3:ObjectRemoved:Delete</Event>",
     );
     let config = parse(&document(&format!("{first}{second}"), ""), "eu-west-3", &targets_ref).unwrap();
@@ -215,7 +215,7 @@ fn notification_configuration_checks_targets_and_builds_prefix_and_suffix_rules(
 fn notification_errors_keep_validation_order_and_reject_duplicate_queues() {
     let targets = Targets(new_target_id_set(&[target("archive:webhook")]));
     let good = queue(ARCHIVE_ARN, CREATE_EVENT);
-    let regional = queue("arn:minio:sqs:eu-west-3:archive:webhook", CREATE_EVENT);
+    let regional = queue("arn:s3lite:sqs:eu-west-3:archive:webhook", CREATE_EVENT);
     let invalid_name = filter(&filter_rule("directory", "archive/"));
     let prefixes = filter(&format!(
         "{}{}",

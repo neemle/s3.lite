@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::error_code;
 use http::StatusCode;
 use std::collections::HashMap;
 use super::{
@@ -125,73 +126,73 @@ pub(super) fn insert_from_max_versions_exceeded(errors: &mut HashMap<APIErrorCod
         ..Default::default()
     });
     errors.insert(ERR_REMOTE_TARGET_NOT_FOUND_ERROR, APIError {
-        code: "XMinioAdminRemoteTargetNotFoundError".to_string(),
+        code: error_code("AdminRemoteTargetNotFoundError"),
         description: "The remote target does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
     errors.insert(ERR_REPLICATION_REMOTE_CONNECTION_ERROR, APIError {
-        code: "XMinioAdminReplicationRemoteConnectionError".to_string(),
+        code: error_code("AdminReplicationRemoteConnectionError"),
         description: "Remote service connection error".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
     errors.insert(ERR_REPLICATION_BANDWIDTH_LIMIT_ERROR, APIError {
-        code: "XMinioAdminReplicationBandwidthLimitError".to_string(),
+        code: error_code("AdminReplicationBandwidthLimitError"),
         description: "Bandwidth limit for remote target must be at least 100MBps".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_REPLICATION_NO_EXISTING_OBJECTS, APIError {
-        code: "XMinioReplicationNoExistingObjects".to_string(),
+        code: error_code("ReplicationNoExistingObjects"),
         description: "No matching ExistingObjects rule enabled".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_REMOTE_TARGET_DENY_ADD_ERROR, APIError {
-        code: "XMinioAdminRemoteTargetDenyAdd".to_string(),
+        code: error_code("AdminRemoteTargetDenyAdd"),
         description: "Cannot add remote target endpoint since this server is in a cluster replication setup".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_REPLICATION_DENY_EDIT_ERROR, APIError {
-        code: "XMinioReplicationDenyEdit".to_string(),
+        code: error_code("ReplicationDenyEdit"),
         description: "Cannot alter local replication config since this server is in a cluster replication setup".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE, APIError {
-        code: "XMinioAdminRemoteIdenticalToSource".to_string(),
+        code: error_code("AdminRemoteIdenticalToSource"),
         description: "The remote target cannot be identical to source".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_BUCKET_REMOTE_ALREADY_EXISTS, APIError {
-        code: "XMinioAdminBucketRemoteAlreadyExists".to_string(),
+        code: error_code("AdminBucketRemoteAlreadyExists"),
         description: "The remote target already exists".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_BUCKET_REMOTE_LABEL_IN_USE, APIError {
-        code: "XMinioAdminBucketRemoteLabelInUse".to_string(),
+        code: error_code("AdminBucketRemoteLabelInUse"),
         description: "The remote target with this label already exists".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_BUCKET_REMOTE_REMOVE_DISALLOWED, APIError {
-        code: "XMinioAdminRemoteRemoveDisallowed".to_string(),
+        code: error_code("AdminRemoteRemoveDisallowed"),
         description: "This ARN is in use by an existing configuration".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_BUCKET_REMOTE_ARN_TYPE_INVALID, APIError {
-        code: "XMinioAdminRemoteARNTypeInvalid".to_string(),
+        code: error_code("AdminRemoteARNTypeInvalid"),
         description: "The bucket remote ARN type is not valid".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     errors.insert(ERR_BUCKET_REMOTE_ARN_INVALID, APIError {
-        code: "XMinioAdminRemoteArnInvalid".to_string(),
+        code: error_code("AdminRemoteArnInvalid"),
         description: "The bucket remote ARN does not have correct format".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
@@ -228,7 +229,7 @@ pub(super) fn insert_from_max_versions_exceeded(errors: &mut HashMap<APIErrorCod
     });
     errors.insert(ERR_REPLICATION_PERMISSION_CHECK_ERROR, APIError {
         code: "ReplicationPermissionCheck".to_string(),
-        description: "X-Minio-Source-Replication-Check cannot be specified in request. Request cannot be completed".to_string(),
+        description: format!("{} cannot be specified in request. Request cannot be completed", s3lite_http::internal::http::SRV_SOURCE_REPLICATION_CHECK.get()),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });

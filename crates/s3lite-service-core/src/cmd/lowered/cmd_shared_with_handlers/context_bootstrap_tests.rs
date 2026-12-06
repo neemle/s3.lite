@@ -119,11 +119,11 @@ fn listing_tokens_keep_the_node_suffix_only_when_it_can_be_read() {
 fn stored_multipart_checksums_report_the_base_algorithm_and_record_presence() {
     assert_eq!(multipart_checksum_type(&HashMap::new()), (hash::CHECKSUM_NONE, false));
     let full_object = HashMap::from([
-        (hash::SRV_MULTIPART_CHECKSUM.into(), "CRC32C".into()),
-        (hash::SRV_MULTIPART_CHECKSUM_TYPE.into(), "FULL_OBJECT".into()),
+        (hash::SRV_MULTIPART_CHECKSUM.get().into(), "CRC32C".into()),
+        (hash::SRV_MULTIPART_CHECKSUM_TYPE.get().into(), "FULL_OBJECT".into()),
     ]);
     assert_eq!(multipart_checksum_type(&full_object), (hash::CHECKSUM_CRC32_C, true));
-    let unknown = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.into(), "unknown".into())]);
+    let unknown = HashMap::from([(hash::SRV_MULTIPART_CHECKSUM.get().into(), "unknown".into())]);
     let (algorithm, present) = multipart_checksum_type(&unknown);
     assert!(present);
     assert!(!algorithm.is_set());

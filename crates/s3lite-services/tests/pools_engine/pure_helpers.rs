@@ -31,7 +31,7 @@ fn the_error_code_of_a_target_converts_to_the_object_layer_error_it_names() {
     assert_converts_to!("InvalidBucketName", BucketNameInvalid);
     assert_converts_to!("NoSuchBucket", BucketNotFound);
     assert_converts_to!("InvalidPart", InvalidPart);
-    assert_converts_to!("XMinioInvalidObjectName", ObjectNameInvalid);
+    assert_converts_to!("XS3liteInvalidObjectName", ObjectNameInvalid);
     assert_converts_to!("AccessDenied", PrefixAccessDenied);
     assert_converts_to!("XAmzContentSHA256Mismatch", hash::SHA256Mismatch);
     assert_converts_to!("NoSuchUpload", InvalidUploadID);

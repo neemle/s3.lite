@@ -327,8 +327,8 @@ async fn excess_live_versions_publish_the_counts_and_size_of_the_object() {
     let received = events.0.lock().unwrap();
     assert_eq!(received.len(), 2);
     assert_eq!(received[0].event_name, event::OBJECT_MANY_VERSIONS);
-    assert_eq!(received[0].resp_elements["x-minio-versions"], "2");
+    assert_eq!(received[0].resp_elements["x-s3lite-versions"], "2");
     assert_eq!(received[1].event_name, event::OBJECT_LARGE_VERSIONS);
-    assert_eq!(received[1].resp_elements["x-minio-versions-size"], "50");
+    assert_eq!(received[1].resp_elements["x-s3lite-versions-size"], "50");
     assert!(received.iter().all(|entry| entry.object.name == "photos/doc"));
 }

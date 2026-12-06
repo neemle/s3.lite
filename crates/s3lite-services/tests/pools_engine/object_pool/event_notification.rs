@@ -93,7 +93,7 @@ async fn the_event_carries_the_object_the_request_and_the_server() {
     assert_eq!(event.response_elements["x-amz-request-id"], "req-1");
     assert_eq!(event.response_elements["x-amz-id-2"], "node-7");
     assert_eq!(event.response_elements["content-length"], "5");
-    assert_eq!(event.response_elements["x-minio-origin-endpoint"], "http://node-1:9000");
+    assert_eq!(event.response_elements["x-s3lite-origin-endpoint"], "http://node-1:9000");
     assert_eq!((event.source.host.as_str(), event.source.user_agent.as_str()), ("client.example", "agent/1"));
 
     let unescaped = args.to_event(app, false);
@@ -109,7 +109,7 @@ async fn an_event_without_modification_time_is_ordered_by_its_own_time_and_a_rem
     let event = args.to_event(app, true);
     assert!(!event.s3.object.sequencer.is_empty());
     assert!(!event.response_elements.contains_key("content-length"));
-    assert!(event.response_elements["x-minio-origin-endpoint"].starts_with("http"), "without a configured endpoint the first local address is reported");
+    assert!(event.response_elements["x-s3lite-origin-endpoint"].starts_with("http"), "without a configured endpoint the first local address is reported");
 
     for removal in [event::OBJECT_REMOVED_DELETE, event::OBJECT_REMOVED_DELETE_MARKER_CREATED, event::OBJECT_REMOVED_NO_OP] {
         args.event_name = removal;
@@ -207,7 +207,7 @@ async fn an_event_of_a_replica_creation_is_not_published_and_the_sensitive_metad
     *app.notify.event_notifier.write() = Some(notifier);
 
     let mut replica = put_args("photos", "key");
-    replica.req_params.insert(s3lite_services::internal::http::SRV_SOURCE_REPLICATION_REQUEST.to_string(), "true".to_string());
+    replica.req_params.insert(s3lite_services::internal::http::SRV_SOURCE_REPLICATION_REQUEST.get().to_string(), "true".to_string());
     send_event_to(app, replica);
     assert!(target.saved.lock().is_empty());
 

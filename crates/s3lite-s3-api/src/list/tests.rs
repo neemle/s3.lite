@@ -173,7 +173,7 @@ fn a_listing_reports_an_unavailable_kms_when_an_etag_needs_unsealing() {
 
     let error = result.unwrap_err();
 
-    assert_eq!(error.code().as_str(), "XMinioEncryptionError");
+    assert_eq!(error.code().as_str(), "XS3liteEncryptionError");
     assert_eq!(objects.asked(), ["get_bucket_info bucket", "list_objects_v2   1000"]);
 }
 
@@ -198,8 +198,8 @@ fn legacy_and_version_listings_report_an_unavailable_kms() {
         (Adapter.list_objects(legacy).await.unwrap_err(), Adapter.list_object_versions(versions).await.unwrap_err())
     });
 
-    assert_eq!(legacy_error.code().as_str(), "XMinioEncryptionError");
-    assert_eq!(versions_error.code().as_str(), "XMinioEncryptionError");
+    assert_eq!(legacy_error.code().as_str(), "XS3liteEncryptionError");
+    assert_eq!(versions_error.code().as_str(), "XS3liteEncryptionError");
     assert_eq!(objects.asked(), ["get_bucket_info bucket", "list_objects   1000"]);
     assert_eq!(versioned_objects.asked(), ["get_bucket_info bucket", "list_object_versions    1000"]);
 }

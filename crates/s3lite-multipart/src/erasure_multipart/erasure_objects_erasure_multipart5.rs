@@ -93,7 +93,7 @@ impl ErasureObjectsErasureMultipart5 for ErasureObjects {
         if checksum_enabled {
             let got = reader.content_checksum_type();
             if !expected_checksum_type.is_set() || !got.is_set() || got.base() != expected_checksum_type {
-                let missing = anyhow!("checksum missing, want {:?}, got {:?}", file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default(), got.string());
+                let missing = anyhow!("checksum missing, want {:?}, got {:?}", file_info.metadata.get(hash::SRV_MULTIPART_CHECKSUM.get()).cloned().unwrap_or_default(), got.string());
                 return Err(InvalidArgument { bucket: upload.bucket.to_string(), object: file_info.name.clone(), err: Some(missing.into()), ..Default::default() }.into());
             }
         }

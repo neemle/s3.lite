@@ -19,24 +19,24 @@ pub static SUPPORTED_HEADERS: LazyLock<Vec<String>> = LazyLock::new(|| vec![
     xhttp::AMZ_STORAGE_CLASS.to_string(),
     xhttp::AMZ_OBJECT_TAGGING.to_string(),
     "expires".to_string(),
-    "X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string(),
-    "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string(),
-    "X-Minio-Replication-Server-Side-Encryption-Iv".to_string(),
-    "X-Minio-Replication-Encrypted-Multipart".to_string(),
-    "X-Minio-Replication-Actual-Object-Size".to_string(),
-    REPLICATION_SSEC_CHECKSUM_HEADER.to_string(),
+    xhttp::SRV_REPLICATION_SSE_SEALED_KEY.get().to_string(),
+    xhttp::SRV_REPLICATION_SSE_SEAL_ALGORITHM.get().to_string(),
+    xhttp::SRV_REPLICATION_SSE_IV.get().to_string(),
+    xhttp::SRV_REPLICATION_ENCRYPTED_MULTIPART.get().to_string(),
+    xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.get().to_string(),
+    REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string(),
     // Add more supported headers here.
 ]);
 
 // mapping of replication headers to internal headers
 pub static REPLICATION_TO_INTERNAL_HEADERS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let mut m = HashMap::new();
-    m.insert("X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Sealed-Key"));
-    m.insert("X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Seal-Algorithm"));
-    m.insert("X-Minio-Replication-Server-Side-Encryption-Iv".to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Iv"));
-    m.insert("X-Minio-Replication-Encrypted-Multipart".to_string(), format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"));
-    m.insert("X-Minio-Replication-Actual-Object-Size".to_string(), format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"));
-    m.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), REPLICATION_SSEC_CHECKSUM_HEADER.to_string());
+    m.insert(xhttp::SRV_REPLICATION_SSE_SEALED_KEY.get().to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Sealed-Key"));
+    m.insert(xhttp::SRV_REPLICATION_SSE_SEAL_ALGORITHM.get().to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Seal-Algorithm"));
+    m.insert(xhttp::SRV_REPLICATION_SSE_IV.get().to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Iv"));
+    m.insert(xhttp::SRV_REPLICATION_ENCRYPTED_MULTIPART.get().to_string(), format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"));
+    m.insert(xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.get().to_string(), format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"));
+    m.insert(REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string(), REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string());
     // Add more supported headers here.
     m
 });
@@ -46,5 +46,5 @@ pub static REPLICATION_TO_INTERNAL_HEADERS: LazyLock<HashMap<String, String>> = 
 // must be extracted from the header.
 pub static USER_METADATA_KEY_PREFIXES: LazyLock<Vec<String>> = LazyLock::new(|| vec![
     "x-amz-meta-".to_string(),
-    "x-minio-meta-".to_string(),
+    xhttp::SRV_USER_META_PREFIX.get().to_string(),
 ]);

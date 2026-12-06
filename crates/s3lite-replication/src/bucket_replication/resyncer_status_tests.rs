@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 const BUCKET: &str = "photos";
 const RESET: &str = "reset-1";
-const OTHER_ARN: &str = "arn:minio:replication::east:other-bucket";
+const OTHER_ARN: &str = "arn:s3lite:replication::east:other-bucket";
 /// The instant before which the resyncs of these tests copy the objects of a bucket.
 const BEFORE: i64 = 1_700_000_000;
 

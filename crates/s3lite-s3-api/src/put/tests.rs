@@ -446,12 +446,12 @@ async fn a_replica_put_retries_an_unreadable_version_and_then_updates_its_tags()
             path: "/records/archive".into(),
             query: vec![("versionId".into(), VERSION.into())],
             headers: vec![
-                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
                 (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
-                (xhttp::SRV_SOURCE_M_TIME.into(), mtime.to_rfc3339_nano()),
-                (xhttp::SRV_SOURCE_E_TAG.into(), etag.clone()),
+                (xhttp::SRV_SOURCE_M_TIME.get().into(), mtime.to_rfc3339_nano()),
+                (xhttp::SRV_SOURCE_E_TAG.get().into(), etag.clone()),
                 (
-                    xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.into(),
+                    xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get().into(),
                     tagging_time.to_rfc3339_nano(),
                 ),
                 (xhttp::AMZ_OBJECT_TAGGING.into(), "review=approved".into()),
@@ -505,7 +505,7 @@ async fn replication_permission_probes_and_unauthorized_replica_writes_leave_sto
     let payload = Bytes::from_static(b"report");
     for (header, expected) in [
         (
-            (xhttp::SRV_SOURCE_REPLICATION_CHECK, "true"),
+            (xhttp::SRV_SOURCE_REPLICATION_CHECK.get(), "true"),
             ERR_REPLICATION_PERMISSION_CHECK_ERROR,
         ),
         ((xhttp::AMZ_BUCKET_REPLICATION_STATUS, "REPLICA"), ERR_ACCESS_DENIED),

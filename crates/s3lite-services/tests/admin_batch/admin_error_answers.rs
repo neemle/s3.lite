@@ -14,20 +14,20 @@ fn answer(error: Error) -> APIError {
 #[test]
 fn errors_with_their_own_answer_keep_it() {
     let malformed = answer(policy::errorf("bad policy"));
-    assert_eq!((malformed.code.as_str(), malformed.http_status_code), ("XMinioMalformedIAMPolicy", 400));
+    assert_eq!((malformed.code.as_str(), malformed.http_status_code), ("XS3liteMalformedIAMPolicy", 400));
     assert!(malformed.description.contains("bad policy"));
 
     let not_found = answer(Error::new(config::ErrConfigNotFound { err_config_generic: config::ErrConfigGeneric { msg: "no such key".into() } }));
-    assert_eq!((not_found.code.as_str(), not_found.http_status_code, not_found.description.as_str()), ("XMinioConfigNotFoundError", 404, "no such key"));
+    assert_eq!((not_found.code.as_str(), not_found.http_status_code, not_found.description.as_str()), ("XS3liteConfigNotFoundError", 404, "no such key"));
 
     let generic = answer(Error::new(config::ErrConfigGeneric { msg: "broken value".into() }));
-    assert_eq!((generic.code.as_str(), generic.http_status_code, generic.description.as_str()), ("XMinioConfigError", 400, "broken value"));
+    assert_eq!((generic.code.as_str(), generic.http_status_code, generic.description.as_str()), ("XS3liteConfigError", 400, "broken value"));
 
     let admin = answer(Error::new(AdminError { code: "MyCode".into(), message: "my message".into(), status_code: 418 }));
     assert_eq!((admin.code.as_str(), admin.http_status_code, admin.description.as_str()), ("MyCode", 418, "my message"));
 
     let decommission = answer(Error::new(DecomError { err: "pool is busy".into() }));
-    assert_eq!((decommission.code.as_str(), decommission.http_status_code, decommission.description.as_str()), ("XMinioDecommissionNotAllowed", 400, "pool is busy"));
+    assert_eq!((decommission.code.as_str(), decommission.http_status_code, decommission.description.as_str()), ("XS3liteDecommissionNotAllowed", 400, "pool is busy"));
 
     let site = answer(Error::new(SRError { cause: std::sync::Arc::new(anyhow!("peer said no")), code: ERR_ACCESS_DENIED }));
     assert_eq!(site.code, "AccessDenied");
@@ -36,24 +36,24 @@ fn errors_with_their_own_answer_keep_it() {
 #[test]
 fn known_error_values_have_a_fixed_code_and_status() {
     let rows: Vec<(Error, &str, i32)> = vec![
-        (IamError::TooManyPolicies.into(), "XMinioAdminInvalidRequest", 400),
-        (PoolOpError::DecommissionAlreadyRunning.into(), "XMinioDecommissionNotAllowed", 400),
-        (PoolOpError::DecommissionComplete.into(), "XMinioDecommissionNotAllowed", 400),
-        (PoolOpError::DecommissionRebalanceAlreadyRunning.into(), "XMinioDecommissionNotAllowed", 400),
-        (PoolOpError::RebalanceDecommissionAlreadyRunning.into(), "XMinioRebalanceNotAllowed", 400),
-        (ConfigError::NotFound.into(), "XMinioConfigError", 404),
-        (IamError::IAMActionNotAllowed.into(), "XMinioIAMActionNotAllowed", 403),
-        (IamError::IAMServiceAccountNotAllowed.into(), "XMinioIAMServiceAccountNotAllowed", 400),
-        (IamError::IAMNotInitialized.into(), "XMinioIAMNotInitialized", 503),
-        (IamError::PolicyInUse.into(), "XMinioIAMPolicyInUse", 400),
-        (IamError::SessionPolicyTooLarge.into(), "XMinioIAMServiceAccountSessionPolicyTooLarge", 400),
-        (kes::ERR_KEY_EXISTS.clone().into(), "XMinioKMSKeyExists", 409),
-        (TierConfigError::NameEmpty.into(), "XMinioAdminTierNameEmpty", 400),
-        (TierConfigError::InvalidConfig.into(), "XMinioAdminTierInvalidConfig", 400),
-        (TierConfigError::InvalidConfigVersion.into(), "XMinioAdminTierInvalidConfigVersion", 400),
-        (TierConfigError::TypeUnsupported.into(), "XMinioAdminTierTypeUnsupported", 400),
-        (Error::new(TierPermErr { op: TIER_PUT, err: anyhow!("denied") }), "XMinioAdminTierInsufficientPermissions", 400),
-        (Error::new(ERR_TIER_INVALID_CONFIG.clone()), "XMinioAdminTierInvalidConfig", 400),
+        (IamError::TooManyPolicies.into(), "XS3liteAdminInvalidRequest", 400),
+        (PoolOpError::DecommissionAlreadyRunning.into(), "XS3liteDecommissionNotAllowed", 400),
+        (PoolOpError::DecommissionComplete.into(), "XS3liteDecommissionNotAllowed", 400),
+        (PoolOpError::DecommissionRebalanceAlreadyRunning.into(), "XS3liteDecommissionNotAllowed", 400),
+        (PoolOpError::RebalanceDecommissionAlreadyRunning.into(), "XS3liteRebalanceNotAllowed", 400),
+        (ConfigError::NotFound.into(), "XS3liteConfigError", 404),
+        (IamError::IAMActionNotAllowed.into(), "XS3liteIAMActionNotAllowed", 403),
+        (IamError::IAMServiceAccountNotAllowed.into(), "XS3liteIAMServiceAccountNotAllowed", 400),
+        (IamError::IAMNotInitialized.into(), "XS3liteIAMNotInitialized", 503),
+        (IamError::PolicyInUse.into(), "XS3liteIAMPolicyInUse", 400),
+        (IamError::SessionPolicyTooLarge.into(), "XS3liteIAMServiceAccountSessionPolicyTooLarge", 400),
+        (kes::ERR_KEY_EXISTS.clone().into(), "XS3liteKMSKeyExists", 409),
+        (TierConfigError::NameEmpty.into(), "XS3liteAdminTierNameEmpty", 400),
+        (TierConfigError::InvalidConfig.into(), "XS3liteAdminTierInvalidConfig", 400),
+        (TierConfigError::InvalidConfigVersion.into(), "XS3liteAdminTierInvalidConfigVersion", 400),
+        (TierConfigError::TypeUnsupported.into(), "XS3liteAdminTierTypeUnsupported", 400),
+        (Error::new(TierPermErr { op: TIER_PUT, err: anyhow!("denied") }), "XS3liteAdminTierInsufficientPermissions", 400),
+        (Error::new(ERR_TIER_INVALID_CONFIG.clone()), "XS3liteAdminTierInvalidConfig", 400),
     ];
     for (index, (error, code, status)) in rows.into_iter().enumerate() {
         let described = answer(error);
@@ -68,7 +68,7 @@ fn a_lost_write_quorum_is_a_configuration_quorum_error_and_other_errors_map_like
     let ctx = Ctx::background();
     assert_eq!(to_admin_api_err_code(&ctx, &ErasureError::WriteQuorum.into()), ERR_ADMIN_CONFIG_NO_QUORUM);
     assert_eq!(to_admin_api_err_code(&ctx, &IamError::NoSuchUser.into()), ERR_ADMIN_NO_SUCH_USER);
-    assert_eq!(answer(ErasureError::WriteQuorum.into()).code, "XMinioAdminConfigNoQuorum");
+    assert_eq!(answer(ErasureError::WriteQuorum.into()).code, "XS3liteAdminConfigNoQuorum");
     assert_eq!(answer(anyhow!("unknown")).code, "InternalError");
 }
 

@@ -76,7 +76,7 @@ async fn a_part_cannot_be_written_if_the_stored_checksum_algorithm_is_unrecogniz
     let ctx = Ctx::background();
     for drive in &drives {
         let mut meta = drive.metadata(set.sys().multipart(), &path).unwrap();
-        meta.metadata.insert(hash::SRV_MULTIPART_CHECKSUM.into(), "UNRECOGNIZED".into());
+        meta.metadata.insert(hash::SRV_MULTIPART_CHECKSUM.get().into(), "UNRECOGNIZED".into());
         drive.write_metadata(&ctx, BUCKET.into(), StoragePath::new(set.sys().multipart(), &path), meta).await.unwrap();
     }
     let upload = UploadRef::new(BUCKET, OBJECT, &started.upload_id);

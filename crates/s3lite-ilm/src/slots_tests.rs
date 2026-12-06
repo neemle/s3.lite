@@ -340,7 +340,7 @@ fn version_expiry_waits_for_a_pending_purge_when_replication_applies_to_that_key
 
     let ctx = Ctx::background();
     let retention = lock::Retention { lock_enabled: true, ..Default::default() };
-    let config = br#"<ReplicationConfiguration><Rule><ID>archive</ID><Status>Enabled</Status><Priority>1</Priority><Filter><Prefix>archive/</Prefix></Filter><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Enabled</Status></DeleteReplication><Destination><Bucket>arn:minio:replication::11111111-1111-4111-8111-111111111111:backup</Bucket></Destination></Rule></ReplicationConfiguration>"#;
+    let config = br#"<ReplicationConfiguration><Rule><ID>archive</ID><Status>Enabled</Status><Priority>1</Priority><Filter><Prefix>archive/</Prefix></Filter><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Enabled</Status></DeleteReplication><Destination><Bucket>arn:s3lite:replication::11111111-1111-4111-8111-111111111111:backup</Bucket></Destination></Rule></ReplicationConfiguration>"#;
     let config = replication::parse_config(&mut config.as_slice()).unwrap();
     let mut version = ObjectInfo { name: "archive/report".into(), ..Default::default() };
     assert!(version_expiry_blocked(&ctx, &retention, None, &version));

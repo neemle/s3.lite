@@ -397,7 +397,7 @@ async fn a_head_of_a_delete_marker_reports_its_version_and_replication_readiness
         let failure = with_object_info(marker, MethodNotAllowed { bucket: "bucket".into(), object: "key".into(), ..Default::default() }.into());
         let input = HeadObjectInput { bucket: "bucket".into(), key: "key".into(), version_id: Some(VERSION.into()), ..Default::default() };
         let (request, objects, _, notifier) = request_with_notifier(
-            "HeadObject", ("bucket", "key"), Method::HEAD, &uri, headers(&[("x-minio-check-replication-ready", "true")]), input,
+            "HeadObject", ("bucket", "key"), Method::HEAD, &uri, headers(&[("x-s3lite-check-replication-ready", "true")]), input,
             ScriptedObjects { object_info_error: parking_lot::Mutex::new(Some(failure)), object: latest_exists.then(stored), ..Default::default() },
             ScriptPolicy::default(), ScriptMetadata::default(), ScriptNotifier::default(),
         );
@@ -408,7 +408,7 @@ async fn a_head_of_a_delete_marker_reports_its_version_and_replication_readiness
         let headers = error.headers().unwrap();
         assert_eq!(headers["x-amz-delete-marker"], "true");
         assert_eq!(headers["x-amz-version-id"], VERSION);
-        assert_eq!(headers.get("x-minio-replication-ready").and_then(|value| value.to_str().ok()), latest_exists.then_some("true"));
+        assert_eq!(headers.get("x-s3lite-replication-ready").and_then(|value| value.to_str().ok()), latest_exists.then_some("true"));
         assert_eq!(objects.asked(), ["get_object_info bucket key", "get_object_info bucket key"]);
         assert_eq!(*objects.object_info_versions.lock(), [VERSION, ""]);
         assert!(notifier.calls.lock().is_empty());

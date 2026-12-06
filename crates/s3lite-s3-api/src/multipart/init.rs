@@ -83,7 +83,7 @@ pub(super) async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> 
         }
         let headers = &self.w.head.headers;
         let stamp = |name: &str| s3lite_time::Timestamp::parse_rfc3339(xhttp::hdr::get(headers, name).trim()).unwrap_or_default();
-        let source = (stamp(xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP), stamp(xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP));
+        let source = (stamp(xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get()), stamp(xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP.get()));
         let version = self.w.head.form().get_value(xhttp::VERSION_ID).trim().to_string();
         let stored = crate::put_lock::stored(&self.w, info, !version.is_empty(), &version).await?;
         Ok((stored, source))

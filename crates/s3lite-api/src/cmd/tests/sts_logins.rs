@@ -13,7 +13,7 @@ async fn a_login_without_a_provider_is_refused_with_its_reason() {
         ("ldap", "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername=u&LDAPPassword=p"),
         ("ldap without user", "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15"),
         ("certificate", "Action=AssumeRoleWithCertificate&Version=2011-06-15"),
-        ("custom token", "Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t&RoleArn=arn:minio:iam:::role/x"),
+        ("custom token", "Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t&RoleArn=arn:s3lite:iam:::role/x"),
         ("custom token without arn", "Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t"),
     ] {
         let reply = server.send_unsigned_sts(form).await;
