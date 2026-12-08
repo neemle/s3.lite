@@ -81,8 +81,13 @@ fn legacy_prefixes() -> impl Iterator<Item = &'static str> {
 
 /// The part of `name` after the prefix of one of the spellings, and the `_` that leads a debug switch (`""` or `"_"`).
 fn split(name: &str) -> Option<(&str, &str)> {
+    split_of(vendor::active(), name)
+}
+
+/// [`split`] for the spellings of `vendor`.
+fn split_of<'n>(vendor: &Vendor, name: &'n str) -> Option<(&'n str, &'n str)> {
     let (lead, body) = name.strip_prefix('_').map_or(("", name), |rest| ("_", rest));
-    std::iter::once(PRIMARY_PREFIX).chain(legacy_prefixes()).find_map(|prefix| body.strip_prefix(prefix)).map(|rest| (lead, rest))
+    std::iter::once(PRIMARY_PREFIX).chain(legacy_prefixes_of(vendor)).find_map(|prefix| body.strip_prefix(prefix)).map(|rest| (lead, rest))
 }
 
 /// The primary spelling of `name` (the name itself when it is not a legacy spelling or not a name of the family).
@@ -101,8 +106,13 @@ pub(crate) fn is_legacy(name: &str) -> bool {
 
 /// Every spelling of the variable `name` belongs to, primary first. A name of no family has only itself.
 pub(crate) fn spellings(name: &str) -> Vec<String> {
-    match split(name) {
-        Some((lead, rest)) => std::iter::once(PRIMARY_PREFIX).chain(legacy_prefixes()).map(|prefix| format!("{lead}{prefix}{rest}")).collect(),
+    spellings_of(vendor::active(), name)
+}
+
+/// [`spellings`] for the spellings of `vendor`.
+fn spellings_of(vendor: &Vendor, name: &str) -> Vec<String> {
+    match split_of(vendor, name) {
+        Some((lead, rest)) => std::iter::once(PRIMARY_PREFIX).chain(legacy_prefixes_of(vendor)).map(|prefix| format!("{lead}{prefix}{rest}")).collect(),
         None => vec![name.to_string()],
     }
 }
@@ -114,7 +124,17 @@ fn is_blank(value: &OsString) -> bool {
 /// The spelling that carries the value of `name` and the value: the first non-blank one, else the first one that is set
 /// (blank). The returned name is the one to quote when the value is fetched from a remote server or cached.
 pub fn resolve(name: &str) -> Option<(String, OsString)> {
-    let set: Vec<(String, OsString)> = spellings(name).into_iter().filter_map(|n| read_os(&n).map(|value| (n, value))).collect();
+    first_set(spellings(name))
+}
+
+/// [`resolve`] for code that runs to find the vendor name: the spellings of the default profile, without using the
+/// process-global one.
+pub(crate) fn resolve_before_vendor(name: &str) -> Option<(String, OsString)> {
+    first_set(spellings_of(&Vendor::default(), name))
+}
+
+fn first_set(spellings: Vec<String>) -> Option<(String, OsString)> {
+    let set: Vec<(String, OsString)> = spellings.into_iter().filter_map(|n| read_os(&n).map(|value| (n, value))).collect();
     let first_blank = set.first().cloned();
     set.into_iter().find(|(_, value)| !is_blank(value)).or(first_blank)
 }

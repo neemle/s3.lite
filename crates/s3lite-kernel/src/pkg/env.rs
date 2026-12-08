@@ -9,6 +9,7 @@ use hmac::KeyInit as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use super::envname;
+use crate::domain::kernel::vendor;
 use crate::domain::kernel::vendor_ident::Ident;
 use std::ffi::{OsStr, OsString};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,6 +62,18 @@ pub fn get_value(key: &str, default_value: &str) -> String {
 // strings.TrimSpace (unicode.IsSpace set).
 fn wire_trim_space(text: &str) -> &str {
     text.trim_matches(|character: char| matches!(character, '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{85}' | '\u{a0}') || (character as u32 > 0xff && character.is_whitespace()))
+}
+
+/// [`get_value`] (without a default) for what is read to find the vendor name: `VENDOR_COMPAT` itself and the name of the config
+/// environment file. It never uses the process-global vendor profile, so the profile can still be installed afterwards; the
+/// spellings looked up are the ones of the default profile.
+pub fn get_value_before_vendor(key: &str) -> String {
+    let mut write_cached = envname::WRITE_PROCESS_VALUE;
+    let found = follow_remote(envname::resolve_before_vendor(key), &get_env_value_from_http, &|name| std::env::var_os(name), &mut write_cached);
+    match found {
+        Ok((value, _, _)) if !ENV_OFF.load(Ordering::SeqCst) => wire_trim_space(&value).to_owned(),
+        _ => String::new(),
+    }
 }
 
 /// GetInt returns an integer if found in the environment
@@ -117,7 +130,9 @@ fn b64url(bytes: &[u8]) -> String {
 fn sign_env_token(username: &str, env_key: &str, password: &str) -> String {
     use hmac::{Hmac, Mac};
     let exp = (std::time::SystemTime::now() + Duration::from_secs(15 * 60)).duration_since(std::time::UNIX_EPOCH).map(|duration| duration.as_secs()).unwrap_or_default();
-    let header = serde_json::json!({"alg": "HS512", "kid": JWT_KEY_ID.get(), "typ": "JWT"});
+    // The lookup that finds the vendor name signs a token too: with the default name, without settling it.
+    let key_id = JWT_KEY_ID.build(&vendor::installed().cloned().unwrap_or_default());
+    let header = serde_json::json!({"alg": "HS512", "kid": key_id, "typ": "JWT"});
     let claims = serde_json::json!({"iss": username, "sub": env_key, "exp": exp});
     let signing = format!("{}.{}", b64url(header.to_string().as_bytes()), b64url(claims.to_string().as_bytes()));
     let mut mac = Hmac::<sha2::Sha512>::new_from_slice(password.as_bytes()).expect("HMAC accepts keys of any length");
@@ -243,8 +258,18 @@ fn lookup_env_with(
     read_cached: &dyn Fn(&str) -> Option<OsString>,
     write_cached: &mut dyn FnMut(&str, &OsStr),
 ) -> Result<(String, String, String)> {
-    // `key` is quoted to the remote server and cached under the spelling that carries the value.
-    let (key, resolved_value) = match envname::resolve(key) {
+    follow_remote(envname::resolve(key), fetch, read_cached, write_cached)
+}
+
+/// The value of the spelling `resolved` found, fetched from the remote server it names when it names one.
+fn follow_remote(
+    resolved: Option<(String, OsString)>,
+    fetch: &dyn Fn(&str, &str) -> Result<(String, String, String)>,
+    read_cached: &dyn Fn(&str) -> Option<OsString>,
+    write_cached: &mut dyn FnMut(&str, &OsStr),
+) -> Result<(String, String, String)> {
+    // The key is quoted to the remote server and cached under the spelling that carries the value.
+    let (key, resolved_value) = match resolved {
         None => return Ok((String::new(), String::new(), String::new())),
         Some((name, raw_value)) => (name, raw_value.to_string_lossy().into_owned()),
     };

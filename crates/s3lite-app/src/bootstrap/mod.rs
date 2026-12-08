@@ -11,11 +11,19 @@ use s3lite_api::internal;
 use s3lite_api::prelude::Error;
 use s3lite_ctx::Ctx;
 
-use crate::cmd::App;
+use crate::cmd::{init_vendor_before_files, App};
 
-/// Runs every `init()` equivalent. The process entry calls it exactly once, before anything else.
-pub(crate) fn init_all(app: App) {
+/// What comes before any other code of the process, the process state included: the process hooks, then the vendor name.
+/// Every name derived from the vendor, the spelling of the environment variables among them, is kept from its first use, so
+/// the vendor name is installed before anything can ask for one.
+pub(crate) fn init_before_app() {
     install_process_hooks();
+    // A bad vendor name is reported by the command that runs.
+    let _ = init_vendor_before_files();
+}
+
+/// Runs every `init()` equivalent. The process entry calls it exactly once, after `init_before_app`.
+pub(crate) fn init_all(app: App) {
     install_log_sinks(app);
     run_package_inits(app);
 }

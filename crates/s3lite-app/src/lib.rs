@@ -14,6 +14,7 @@ pub use s3lite_services::cmd::restart_process;
 /// is the command line (the program name first), `restart` starts the process again when the admin API asks for a restart.
 /// Returns the exit status of the process.
 pub fn main(arguments: Vec<String>, restart: RestartFn) -> std::io::Result<i32> {
+    bootstrap::init_before_app();
     // The one process state: built here, leaked for the life of the process and handed down (there is no accessor).
     let app: &'static s3lite_api::cmd::AppState = Box::leak(Box::new(s3lite_api::cmd::AppState::new()));
     bootstrap::init_all(app);

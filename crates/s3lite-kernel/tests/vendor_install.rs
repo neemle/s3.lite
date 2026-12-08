@@ -6,8 +6,6 @@ use s3lite_kernel::domain::kernel::vendor::{self, Vendor, VendorError};
 #[test]
 fn an_installed_profile_is_what_every_derivation_reads_and_it_cannot_change() {
     let acme = Vendor::new("acme").unwrap();
-    assert!(vendor::active().is_default(), "before the install the default profile is active");
-
     let installed = vendor::install(acme.clone()).unwrap();
     assert_eq!(installed, &acme);
     assert_eq!(vendor::active(), &acme);

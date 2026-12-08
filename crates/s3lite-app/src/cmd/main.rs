@@ -45,9 +45,6 @@ fn command_not_found(app_name: &str, command: &str) {
 
 /// Parses the command line and runs the command it names; returns the exit status of the process.
 fn run(app: App, restart: RestartFn, app_name: &str, args: &[String]) -> i32 {
-    // The command line takes defaults from environment variables, which may be spelled with the vendor's prefix. A bad vendor
-    // name is reported by the command that runs.
-    let _ = init_vendor_before_files();
     let parsed = match cli::parse(app_name, args) {
         Ok(Some(parsed)) => parsed,
         Ok(None) => return 0,

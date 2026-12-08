@@ -169,10 +169,11 @@ pub(crate) fn warn_legacy_env_names(from_files: &[String]) {
     }
 }
 
-/// Installs the vendor name before anything reads a variable by the vendor's spelling: the name the process environment sets,
-/// else the one the config environment file sets. Without either nothing is installed here (see `init_vendor`).
+/// Installs the vendor name before anything derives a name from it (the process entry does this first of all): the name the
+/// process environment sets, else the one the config environment file sets. Without either nothing is installed here (see
+/// `init_vendor`). Nothing on this path may use the process-global profile: that would settle it on the default one.
 pub(crate) fn init_vendor_before_files() -> BootResult<()> {
-    let mut name = env::get_value(vendor::ENV_VENDOR_COMPAT, "");
+    let mut name = env::get_value_before_vendor(vendor::ENV_VENDOR_COMPAT);
     if name.is_empty() {
         name = vendor_name_of_config_env_file();
     }
@@ -185,10 +186,11 @@ pub(crate) fn init_vendor_before_files() -> BootResult<()> {
 /// The vendor name the config environment file sets (its last entry wins, as when it is loaded); empty without one. A file
 /// that cannot be read is reported when it is loaded.
 fn vendor_name_of_config_env_file() -> String {
-    if !env::is_set(config::ENV_CONFIG_ENV_FILE) {
+    let file = env::get_value_before_vendor(config::ENV_CONFIG_ENV_FILE);
+    if file.is_empty() {
         return String::new();
     }
-    let entries = srv_environ_from_file(&env::get_value(config::ENV_CONFIG_ENV_FILE, "")).unwrap_or_default();
+    let entries = srv_environ_from_file(&file).unwrap_or_default();
     entries.into_iter().rev().find(|entry| entry.key == vendor::ENV_VENDOR_COMPAT).map_or_else(String::new, |entry| entry.value.trim().to_string())
 }
 
@@ -201,7 +203,7 @@ fn install_vendor(lookup: impl Fn(&str) -> Option<String>) -> BootResult<&'stati
 /// Reads `VENDOR_COMPAT` once (the vendor name every vendor identifier is derived from; default `s3lite`), validates it and
 /// installs it as the process-global profile before anything uses it; an invalid value stops the server.
 pub(crate) fn init_vendor() -> BootResult<()> {
-    let active = install_vendor(|name| Some(env::get_value(name, "")))?;
+    let active = install_vendor(|name| Some(env::get_value_before_vendor(name)))?;
     logger::info(&format!("Vendor name: {} (set VENDOR_COMPAT to change it; all nodes of a cluster must use the same value and the drives are only opened under the name they were written with)", active.name()), &[]);
     Ok(())
 }

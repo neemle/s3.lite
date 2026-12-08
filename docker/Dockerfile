@@ -1,8 +1,10 @@
 # s3.lite (Rust port) container image.
 #   docker build -f docker/Dockerfile -t s3.lite .
-#   docker run -p 9000:9000 -v s3lite-data:/data -e MINIO_ROOT_USER=admin -e MINIO_ROOT_PASSWORD=change-me-please s3.lite
-# Drop-in for the s3.lite / s3.lite (Go) image: same port, same /data volume, same MINIO_* environment, same
-# `server /data` arguments. Build context: the repository root (docker/Dockerfile.dockerignore trims it).
+#   docker run -p 9000:9000 -v s3lite-data:/data -e S3LITE_ROOT_USER=admin -e S3LITE_ROOT_PASSWORD=change-me-please s3.lite
+# Variables are spelled S3LITE_*. Under the default vendor name the prefix of an original server is NOT read, and without
+# S3LITE_ROOT_USER the server runs with the public default credentials. To take over the drives of an original server, set
+# VENDOR_COMPAT to its vendor name: its variable names are then read too. Same port, /data volume and `server /data`
+# arguments. Build context: the repository root (docker/Dockerfile.dockerignore trims it).
 
 # ---- web console (the Angular front end that the server serves under /_console/) ----
 FROM node:22-bookworm-slim AS console
@@ -47,7 +49,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /data /licenses && chmod 0777 /data
 
-# Same secret-file convention as the Go image: MINIO_ROOT_USER_FILE=access_key means /run/secrets/access_key
+# Secret-file convention: a *_FILE variable of the root user or password set to access_key means /run/secrets/access_key
 # (docker/kubernetes secrets), resolved by the server itself at startup.
 ENV SILO_ACCESS_KEY_FILE=access_key \
     SILO_SECRET_KEY_FILE=secret_key \

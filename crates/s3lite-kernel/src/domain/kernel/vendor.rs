@@ -13,11 +13,15 @@
 //! Two ways to use a profile:
 //! * pure code takes a `&Vendor` (or a value derived from it, like [`super::sysdirs::SysDirs`]) as an explicit argument, so
 //!   one test can run the same code under two profiles without any process-global state;
-//! * code that cannot carry a value reads the process-global profile with [`active`], which [`install`] sets once at boot
-//!   (and which is the default profile until then). A name that is fixed per source line (a header, an error code) is an
+//! * code that cannot carry a value reads the process-global profile with [`active`], which [`install`] sets once, as the first
+//!   thing the process does. A name that is fixed per source line (a header, an error code) is an
 //!   [`super::vendor_ident::Ident`], which resolves against the global profile on first use and keeps the result.
+//!
+//! The first [`active`] without an install settles the process on the default profile: names derived from it may already be
+//! kept, so [`install`] refuses any other profile afterwards. Code that runs to find the vendor name must not call [`active`]
+//! (see [`crate::pkg::env::get_value_before_vendor`]).
 #![warn(unused_must_use)]
-use std::sync::{LazyLock, OnceLock};
+use std::sync::OnceLock;
 
 /// Environment variable that selects the vendor name.
 pub const ENV_VENDOR_COMPAT: &str = "VENDOR_COMPAT";
@@ -170,16 +174,22 @@ impl Vendor {
     }
 }
 
-static DEFAULT_PROFILE: LazyLock<Vendor> = LazyLock::new(Vendor::default);
 static INSTALLED: OnceLock<Vendor> = OnceLock::new();
 
-/// The process-global profile: the one [`install`] set, else the default profile.
+/// The process-global profile: the one [`install`] set, else the default profile, which the process keeps from then on.
 pub fn active() -> &'static Vendor {
-    INSTALLED.get().unwrap_or(&DEFAULT_PROFILE)
+    INSTALLED.get_or_init(Vendor::default)
+}
+
+/// The profile [`install`] or an earlier [`active`] settled, `None` while the process has none: for code that runs to find the
+/// vendor name and must not settle it.
+pub(crate) fn installed() -> Option<&'static Vendor> {
+    INSTALLED.get()
 }
 
 /// Sets the process-global profile once, at boot, before anything reads [`active`]. Installing the profile that is already
-/// active succeeds; any other profile is refused, because identifiers derived from two names would mix in one process.
+/// active succeeds; any other profile is refused, also one that comes after a read of the default profile, because identifiers
+/// derived from two names would mix in one process.
 pub fn install(vendor: Vendor) -> Result<&'static Vendor, VendorError> {
     INSTALLED.set(vendor.clone()).ok();
     let current = active();
