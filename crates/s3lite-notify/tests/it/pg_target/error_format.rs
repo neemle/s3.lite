@@ -143,7 +143,7 @@ pub(super) fn quiet() -> s3lite_logger::internal::logger::LogOnce {
 }
 
 pub(super) fn args_for(address: &str, format: &str) -> PostgreSQLArgs {
-    PostgreSQLArgs { enable: true, format: format.to_string(), connection_string: format!("host=127.0.0.1 port={} user=events dbname=events", address.rsplit(':').next().unwrap()), table: "events".to_string(), ..Default::default() }
+    PostgreSQLArgs { enable: true, format: format.to_string(), connection_string: format!("host=127.0.0.1 port={} user=events dbname=events sslmode=disable", address.rsplit(':').next().unwrap()), table: "events".to_string(), ..Default::default() }
 }
 
 pub(super) fn target_for(address: &str, format: &str, tweak: impl FnOnce(&mut PostgreSQLArgs)) -> Arc<PostgreSQLTarget> {
@@ -236,6 +236,7 @@ async fn the_password_is_answered_in_clear_text() {
         args.username = "events".to_string();
         args.password = "s3cret".to_string();
         args.database = "it's events".to_string();
+        args.connection_string = format!("{} sslmode=disable", target::psql_conn_string(args));
     });
     assert!(good.is_active().unwrap());
     let bad = target_for(&postgres.address, NAMESPACE_FORMAT, |args| args.connection_string.push_str(" password=wrong"));

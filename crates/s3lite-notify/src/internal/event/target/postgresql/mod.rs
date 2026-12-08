@@ -2,6 +2,10 @@
 #![warn(unused_must_use)]
 
 mod psql_stmt;
+#[cfg(feature = "postgres")]
+mod psql_options;
+#[cfg(feature = "postgres")]
+mod psql_tls;
 mod psql_conn;
 mod constants;
 mod postgre_sql_args;

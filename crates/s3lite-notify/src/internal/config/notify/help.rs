@@ -111,13 +111,13 @@ pub static HELP_MQTT: LazyLock<HelpKVS> = LazyLock::new(|| {
 
 pub static HELP_POSTGRES: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
-        hkv(target::POSTGRES_CONNECTION_STRING, r#"Postgres server connection-string e.g. "host=localhost port=5432 dbname=events user=postgres password=password sslmode=disable""#, false, "string", Sensitive),
+        hkv(target::POSTGRES_CONNECTION_STRING, r#"Postgres server connection-string e.g. "host=localhost port=5432 dbname=events user=postgres password=password sslmode=verify-full". Without sslmode the connection requires TLS; sslmode=disable sends it in plain text"#, false, "string", Sensitive),
         hkv(target::POSTGRES_TABLE, "DB table name to store/update events, table is auto-created", false, "string", Plain),
         hkv(target::POSTGRES_FORMAT, FORMAT_COMMENT, false, "namespace*|access", Plain),
         hkv(target::POSTGRES_QUEUE_DIR, QUEUE_DIR_COMMENT, true, "path", Plain),
         hkv(target::POSTGRES_QUEUE_LIMIT, QUEUE_LIMIT_COMMENT, true, "number", Plain),
         hkv(config::COMMENT, config::DEFAULT_COMMENT, true, "sentence", Plain),
-        hkv(target::POSTGRES_MAX_OPEN_CONNECTIONS, "To set the maximum number of open connections to the database. The value is set to `2` by default.", true, "number", Plain),
+        hkv(target::POSTGRES_MAX_OPEN_CONNECTIONS, "To set the maximum number of open connections to the database. The target keeps a single connection.", true, "number", Plain),
     ])
 });
 
