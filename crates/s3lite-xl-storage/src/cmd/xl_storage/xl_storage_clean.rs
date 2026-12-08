@@ -48,9 +48,12 @@ impl XlStorage {
 
         // Delete excessive inline entries.
         let dir_refs: Vec<&str> = stale_inline.iter().map(std::string::String::as_str).collect();
-        // The keys come from the list of this very data, so they are there to remove (the list names a key that is not
-        // UTF-8 by its lossy form, which no writer produces: the keys are version ids).
-        xl.data.remove(&dir_refs);
+        // The list names a key that is not UTF-8 by its lossy form, which no stored key matches. No writer produces such
+        // a key, but the checksum of xl.meta does not cover the inline data: a damaged file is left as it is.
+        if !xl.data.remove(&dir_refs) {
+            meta_data_pool_put(buffer);
+            return Ok(());
+        }
         // The metadata that goes back to the drive is the cleaned one, not the bytes that were read.
         let wbuf = marshal_xl_meta(&xl);
         let result = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), wbuf.clone()).await;

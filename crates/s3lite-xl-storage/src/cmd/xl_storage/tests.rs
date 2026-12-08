@@ -33,6 +33,7 @@ use s3lite_types::cmd::{new_file_info, ObjectPartInfo, RenameDataResp, XlMetaV2}
 use std::sync::Arc;
 use super::*;
 
+mod damaged_inline;
 mod failing_reads;
 mod os_faults;
 mod refused_access;
