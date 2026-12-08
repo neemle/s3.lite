@@ -7,7 +7,8 @@ use axum::extract::{Extension, Request};
 use axum::middleware::Next;
 use axum::response::Response;
 use base64::Engine as _;
-use http::{HeaderMap, StatusCode};
+use http::{HeaderMap, StatusCode, header};
+use http_body_util::Limited;
 
 /// The middleware: a request about a remote upload is answered by the peer that owns it.
 pub(crate) async fn forward_uploads(Extension(call): Extension<SharedCall>, req: Request, next: Next) -> Response {
@@ -47,36 +48,37 @@ fn deployment_of(upload_id: &str) -> Option<String> {
     text.split_once('.').map(|(deployment, _)| deployment.to_string())
 }
 
-/// The most a forwarded request carries: a part of 5 GiB and the form of a browser upload. The forwarder buffers the body,
-/// as the old chain's did, so what is buffered is bounded (and the throttle has admitted the request).
+/// The most a forwarded request carries: a part of 5 GiB and the form of a browser upload.
 const BODY_LIMIT: usize = (5 << 30) + (64 << 20);
 
 /// The request as it came (the client signed the host it used: the Host header goes along) sent to the peer; its answer is
 /// the answer.
 async fn forward(call: &Call, req: Request, site: &(String, String)) -> Response {
     let (parts, body) = req.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, BODY_LIMIT).await else {
-        return bad_gateway();
-    };
     let target = parts.uri.path_and_query().map(|path_and_query| path_and_query.as_str()).unwrap_or("/");
     let mut out = http::Request::builder().method(parts.method).uri(format!("{}://{}{target}", site.0, site.1));
     let headers = without_hop_headers(parts.headers);
     for (name, value) in &headers {
         out = out.header(name, value); // a repeated header stays repeated
     }
-    let (Ok(out), Some(forwarder)) = (out.body(bytes), call.state.infra.forwarder.read().clone()) else {
+    let body = Body::new(Limited::new(body, BODY_LIMIT));
+    let (Ok(out), Some(forwarder)) = (out.body(body), call.state.infra.forwarder.read().clone()) else {
         return bad_gateway();
     };
     let (head, body) = forwarder.serve_http(out).await.into_parts();
-    let mut resp = Response::new(Body::from(body));
+    let mut resp = Response::new(body);
     *resp.status_mut() = head.status;
     *resp.headers_mut() = without_hop_headers(head.headers);
     resp
 }
 
-/// The headers that describe one connection, not the message (and the length of a body that is sent again with its own).
+/// The headers without those that describe one connection. The declared length stays with the body it describes, unless
+/// the message is framed in chunks.
 fn without_hop_headers(mut headers: HeaderMap) -> HeaderMap {
-    for name in ["connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "content-length"] {
+    if headers.contains_key(header::TRANSFER_ENCODING) {
+        headers.remove(header::CONTENT_LENGTH);
+    }
+    for name in ["connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"] {
         headers.remove(name);
     }
     headers
@@ -90,3 +92,6 @@ fn bad_gateway() -> Response {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod streaming_tests;

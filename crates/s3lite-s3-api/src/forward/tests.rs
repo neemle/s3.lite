@@ -29,7 +29,15 @@ fn hop_by_hop_headers_do_not_travel_back() {
     headers.insert("content-length", "3".parse().unwrap());
     headers.insert("etag", "\"x\"".parse().unwrap());
     let kept = without_hop_headers(headers);
-    assert!(kept.contains_key("etag") && !kept.contains_key("connection") && !kept.contains_key("content-length"));
+    assert!(kept.contains_key("etag") && !kept.contains_key("connection"));
+    assert_eq!(kept["content-length"], "3");
+}
+
+#[test]
+fn a_chunked_message_does_not_keep_a_declared_length() {
+    let headers = crate::doubles_tests::headers(&[("transfer-encoding", "chunked"), ("content-length", "3")]);
+
+    assert!(without_hop_headers(headers).is_empty());
 }
 
 #[test]
@@ -185,20 +193,20 @@ struct UploadPeer {
 
 #[async_trait::async_trait]
 impl ForwardTransport for UploadPeer {
-    async fn forward(&self, outgoing: http::Request<Bytes>) -> anyhow::Result<http::Response<Bytes>> {
+    async fn forward(&self, outgoing: http::Request<Body>) -> anyhow::Result<http::Response<Body>> {
         assert_eq!(outgoing.method(), http::Method::PUT);
         assert_eq!(outgoing.uri().to_string(), self.target);
         assert_eq!(outgoing.headers()["host"], "uploads.example");
         let labels: Vec<_> = outgoing.headers().get_all("x-amz-meta-label").iter().collect();
         assert_eq!(labels, ["first", "second"]);
         assert!(!outgoing.headers().contains_key("connection"));
-        assert!(!outgoing.headers().contains_key("content-length"));
-        assert_eq!(outgoing.body(), "part bytes");
+        assert_eq!(outgoing.headers()["content-length"], "10");
+        assert_eq!(axum::body::to_bytes(outgoing.into_body(), 64).await?, "part bytes");
         Ok(http::Response::builder()
             .status(StatusCode::FORBIDDEN)
             .header("connection", "close")
             .header("x-amz-request-id", "at-peer")
-            .body(Bytes::from_static(b"<Error><Code>AccessDenied</Code></Error>"))
+            .body(Body::from("<Error><Code>AccessDenied</Code></Error>"))
             .unwrap())
     }
 }

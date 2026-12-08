@@ -1,31 +1,32 @@
 use super::*;
+use bytes::Bytes;
 use http::{Method, Request, Response, StatusCode};
 
-struct BufferedPeer;
+struct ScriptedPeer;
 
 #[async_trait::async_trait]
-impl ForwardTransport for BufferedPeer {
-    async fn forward(&self, request: Request<Bytes>) -> Result<Response<Bytes>, Error> {
+impl ForwardTransport for ScriptedPeer {
+    async fn forward(&self, request: Request<Body>) -> Result<Response<Body>, Error> {
         assert_eq!(request.method(), Method::PUT);
         assert_eq!(request.uri(), "https://upstream.example/object");
         assert_eq!(request.headers()["host"], "public.example");
         assert_eq!(request.headers()["x-forwarded-proto"], "https");
-        assert_eq!(request.body(), "part bytes");
+        assert_eq!(axum::body::to_bytes(request.into_body(), 64).await?, "part bytes");
         Ok(Response::builder()
             .status(StatusCode::CREATED)
             .header("etag", "\"peer-etag\"")
-            .body(Bytes::from_static(b"created"))
+            .body(Body::from("created"))
             .unwrap())
     }
 }
 
 #[tokio::test]
-async fn the_buffered_transport_receives_the_rewritten_request_and_returns_its_response() {
+async fn the_given_transport_receives_the_rewritten_request_and_returns_its_response() {
     let forwarder = Forwarder {
         pass_host: true,
         ..Default::default()
     }
-    .with_transport(Arc::new(BufferedPeer));
+    .with_transport(Arc::new(ScriptedPeer));
     let mut request = Request::put("https://upstream.example/object")
         .header("host", "public.example")
         .body(Bytes::from_static(b"part bytes"))
@@ -36,5 +37,5 @@ async fn the_buffered_transport_receives_the_rewritten_request_and_returns_its_r
 
     assert_eq!(response.status(), StatusCode::CREATED);
     assert_eq!(response.headers()["etag"], "\"peer-etag\"");
-    assert_eq!(response.body(), "created");
+    assert_eq!(axum::body::to_bytes(response.into_body(), 64).await.unwrap(), "created");
 }
