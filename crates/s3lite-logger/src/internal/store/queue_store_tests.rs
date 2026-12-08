@@ -178,6 +178,26 @@ fn set_modified(directory: &QueueDirectory, key: &Key, seconds_after_epoch: u64)
         .unwrap();
 }
 
+#[test]
+fn queued_entries_and_their_directories_are_closed_to_other_users() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = QueueDirectory::new();
+    let spool = directory.path().join("spool");
+    let events = spool.join("events");
+    let queue = new_queue_store::<String>(&events.to_string_lossy(), 8, ".log");
+    queue.open().unwrap();
+
+    let single = queue.put("sent once".to_owned()).unwrap();
+    let batch = queue.put_multiple(vec!["first".to_owned()]).unwrap();
+
+    let entries = [single, batch].map(|key| events.join(key.string()));
+    for path in [spool, events.clone()].iter().chain(&entries) {
+        let mode = std::fs::metadata(path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o007, 0, "{} is open to other users: {mode:o}", path.display());
+        assert_eq!(mode & 0o600, 0o600, "{} is closed to its owner: {mode:o}", path.display());
+    }
+}
+
 fn assert_missing(queue: &QueueStore<String>, key: &Key) {
     let error = queue.get_raw(key).unwrap_err();
     assert_eq!(
