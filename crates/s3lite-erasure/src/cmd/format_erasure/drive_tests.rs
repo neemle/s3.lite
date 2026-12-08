@@ -116,6 +116,17 @@ fn healing_formats_a_replacement_and_preserves_the_report_of_the_healthy_drive()
     assert!(should_init_erasure_disks(&fresh));
 }
 
+/// Formats with a fixed parity. [`init_format_erasure`] takes it from the storage class variable, which another test of
+/// this binary overrides for the whole process; a test that is not about the variable must not read it.
+async fn init_format_on_single_drive_sets(
+    ctx: &Ctx,
+    disks: &[Option<Arc<dyn StorageAPI>>],
+    layout: &FormatLayout<'_>,
+    dirs: &SysDirs,
+) -> Result<super::FormatErasureV3> {
+    super::format_erasure_quorum::init_format_with_parity(ctx, disks, layout, dirs, |_| Ok(0)).await
+}
+
 #[tokio::test]
 async fn a_format_written_on_the_drives_can_be_loaded_for_startup_or_healing() {
     let ctx = Ctx::background();
@@ -128,7 +139,7 @@ async fn a_format_written_on_the_drives_can_be_loaded_for_startup_or_healing() {
         set_drive_count: 1,
         deployment_id: "cluster",
     };
-    let reference = init_format_erasure(&ctx, &disks, &layout, &dirs).await.unwrap();
+    let reference = init_format_on_single_drive_sets(&ctx, &disks, &layout, &dirs).await.unwrap();
     assert_eq!(reference.drives(), 2);
     assert_eq!(reference.format_meta_v1.id, "cluster");
     assert!(reference.erasure.this.is_empty());
@@ -185,7 +196,7 @@ async fn format_initialization_rejects_missing_drives_and_propagates_write_failu
     assert!(s3lite_errkit::has(&error, &RequestError::InvalidArgument));
     let mut failing = drive("/data/full");
     failing.write_error = Some(StorageError::DiskFull);
-    let error = init_format_erasure(&ctx, &[Some(Arc::new(failing))], &layout, &dirs)
+    let error = init_format_on_single_drive_sets(&ctx, &[Some(Arc::new(failing))], &layout, &dirs)
         .await
         .unwrap_err();
     assert!(s3lite_errkit::has(&error, &StorageError::DiskFull));

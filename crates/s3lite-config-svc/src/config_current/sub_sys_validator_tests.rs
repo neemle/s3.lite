@@ -11,6 +11,11 @@ use std::sync::Arc;
 #[tokio::test]
 async fn disabled_ldap_validates_without_opening_a_connection() {
     let state = AppState::new();
+    {
+        // the keys of a subsystem are checked against the process-wide registry, which this test fills itself
+        let _help = crate::HELP_REGISTRY_TEST_LOCK.lock().unwrap();
+        crate::init_help(state.host_ports());
+    }
     let ctx = Ctx::background();
     let config = config::Config::default();
 
