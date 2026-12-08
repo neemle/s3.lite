@@ -187,7 +187,7 @@ async fn a_scanner_that_finds_the_scan_canceled_takes_no_further_bucket() {
 async fn a_scan_that_cannot_deliver_its_totals_stops_when_the_request_is_canceled() {
     use std::sync::atomic::Ordering;
 
-    const BUCKETS: [&str; 8] = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"];
+    const BUCKETS: [&str; 8] = ["alpha", "beta", "gamma", "delta", "iota", "zeta", "eta", "theta"];
     let usable = drive::MetadataDrive::new(Err(StorageError::FileNotFound)).with_probe(Ok(DiskInfo::default()));
     for bucket in BUCKETS {
         usable.report_usage(bucket, Ok(DataUsageEntry { objects: 1, size: 1024, ..Default::default() }));

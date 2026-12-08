@@ -146,7 +146,7 @@ fn legacy_cbc_modes_decrypt_to_the_original_private_key_bytes() {
 fn encrypted_key_file_uses_the_configured_password() {
     let _environment = crate::pkg::env::lock_set_env();
     let _password = EnvOverride::hide(ENV_CERT_PASSWORD);
-    let _silo_alias = EnvOverride::hide("SILO_CERT_PASSWD");
+    let _older_alias = EnvOverride::hide("SILO_CERT_PASSWD");
     let &(mode, iv, ciphertext) = LEGACY_KEYS.last().unwrap();
     let key = FixtureFile::new(pem::encode(&encrypted_key(mode, iv, ciphertext)).as_bytes());
     let cert = FixtureFile::new(LEAF_CERT);

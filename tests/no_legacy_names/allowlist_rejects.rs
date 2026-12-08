@@ -14,8 +14,14 @@ fn allowlist_accepts_contracts_and_rejects_brand_text() {
         format!("arn:{legacy_word}:sqs::1:webhook"),
         format!("// Copyright (c) 2015-2024 {}, Inc.", concat!("Mi", "nIO")),
     ];
+    let notice = good.last().expect("the licence notice is listed");
+    assert_eq!(residual(notice, &rules_for("src/cmd/x.rs"), &w), 0, "{} must pass", notice);
+    // the contracts of the original product are allowed in the ops scripts only; the sources derive them from the vendor name
     for line in &good {
-        assert_eq!(residual(line, &rules_for("src/cmd/x.rs"), &w), 0, "{} must pass", line);
+        assert_eq!(residual(line, &rules_for("scripts/smoke/x.sh"), &w), 0, "{} must pass in scripts", line);
+    }
+    for line in &good[..good.len() - 1] {
+        assert!(residual(line, &rules_for("src/cmd/x.rs"), &w) > 0, "{} must fail in sources", line);
     }
     // the legacy variable names are an allowed contract in the ops scripts only, never in the sources
     let var = format!("{}_ROOT_USER", legacy_word.to_uppercase());

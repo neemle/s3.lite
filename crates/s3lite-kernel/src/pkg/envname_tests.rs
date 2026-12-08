@@ -22,23 +22,23 @@ fn process_writes_use_the_primary_spelling_and_skip_unchanged_values() {
 #[test]
 fn removing_a_configuration_family_only_writes_for_present_process_names() {
     const PRIMARY: &str = "S3LITE_NOTIFY_WEBHOOK_ENABLE_coverage_removal";
-    const SILO: &str = "SILO_NOTIFY_WEBHOOK_ENABLE_coverage_removal";
+    const OLDER: &str = "SILO_NOTIFY_WEBHOOK_ENABLE_coverage_removal";
     struct DropOverride;
     impl Drop for DropOverride {
         fn drop(&mut self) {
-            drop_override(SILO);
+            drop_override(OLDER);
         }
     }
 
     let _override = DropOverride;
-    override_var(SILO, Some("on"));
+    override_var(OLDER, Some("on"));
     let mut removals = Vec::new();
-    remove_var_with(SILO, &|name| name == PRIMARY, &mut |name| {
+    remove_var_with(OLDER, &|name| name == PRIMARY, &mut |name| {
         removals.push(name.to_owned());
     });
 
     assert_eq!(removals, [PRIMARY]);
-    assert_eq!(read_os(SILO), None);
+    assert_eq!(read_os(OLDER), None);
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn configuration_aliases_prefer_nonblank_variables_and_publish_names_only() {
     }
 
     let names = ScopedOverrides(spellings("S3LITE_NOTIFY_WEBHOOK_ENABLE_coverage_target"));
-    let [primary, silo] = names.0.as_slice() else {
+    let [primary, older] = names.0.as_slice() else {
         panic!("expected two spellings for a webhook target in the default profile")
     };
     for name in &names.0 {
@@ -134,25 +134,25 @@ fn configuration_aliases_prefer_nonblank_variables_and_publish_names_only() {
     assert_eq!(resolve(primary), None);
 
     override_var(primary, Some("  "));
-    assert_eq!(resolve(silo), Some((primary.clone(), "  ".into())));
-    override_var(silo, Some("silo-setting"));
-    assert_eq!(resolve(primary), Some((silo.clone(), "silo-setting".into())));
-    assert_eq!(var(silo).as_deref(), Some("silo-setting"));
+    assert_eq!(resolve(older), Some((primary.clone(), "  ".into())));
+    override_var(older, Some("older-setting"));
+    assert_eq!(resolve(primary), Some((older.clone(), "older-setting".into())));
+    assert_eq!(var(older).as_deref(), Some("older-setting"));
     let aliases = legacy_use(&[]);
-    assert!(aliases.used.contains(silo));
+    assert!(aliases.used.contains(older));
 
     override_var(primary, Some("primary-setting"));
-    assert_eq!(var_os(silo), Some("primary-setting".into()));
+    assert_eq!(var_os(older), Some("primary-setting".into()));
     let aliases = legacy_use(&[]);
-    assert!(aliases.shadowed.contains(silo));
-    let aliases = legacy_use(std::slice::from_ref(silo));
-    assert!(aliases.used.contains(silo));
-    let warning = legacy_warning(std::slice::from_ref(silo)).unwrap();
-    assert!(warning.contains(silo));
+    assert!(aliases.shadowed.contains(older));
+    let aliases = legacy_use(std::slice::from_ref(older));
+    assert!(aliases.used.contains(older));
+    let warning = legacy_warning(std::slice::from_ref(older)).unwrap();
+    assert!(warning.contains(older));
     assert!(!warning.contains("-setting"));
 
-    override_var(silo, None);
-    assert!(all_vars_os().into_iter().all(|(name, _)| name != silo.as_str()));
+    override_var(older, None);
+    assert!(all_vars_os().into_iter().all(|(name, _)| name != older.as_str()));
 }
 
 #[test]
