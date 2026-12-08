@@ -1,5 +1,5 @@
-//! msgp codecs (MarshalMsg / UnmarshalMsg), emitted by scripts/msgp_gen.py from scripts/msgp_model.json. Edit the model and
-//! regenerate; only the part after the HAND-PORTED marker is written by hand.
+//! msgp codecs (MarshalMsg / UnmarshalMsg), emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use crate::cmd::object_api_datatypes::PartInfo;
 use crate::prelude::Result;
