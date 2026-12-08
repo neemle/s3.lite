@@ -14,7 +14,8 @@ async fn a_failure_other_than_no_server_is_logged_when_the_target_starts() {
     broken.user_credentials = "/nonexistent/user.creds".to_string();
     let target = target::new_nats_target("2", broken, logger).unwrap();
     assert!(target.is_active().is_err());
-    assert_eq!(lines.lock().len(), 1, "{:?}", lines.lock());
+    let logged = lines.lock().clone();
+    assert_eq!(logged.len(), 1, "{logged:?}");
     let (logger, lines) = recording_logger();
     let target = target::new_nats_target("3", args_for(&dead_addr()), logger).unwrap();
     assert!(target.is_active().is_err());

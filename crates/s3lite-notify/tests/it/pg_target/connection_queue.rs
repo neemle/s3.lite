@@ -136,6 +136,7 @@ async fn a_server_that_cannot_answer_the_first_ping_is_logged() {
     let (logger, lines) = recording_logger();
     let target = target::new_postgre_sql_target("5", args_for(&postgres.address, NAMESPACE_FORMAT), logger).unwrap();
     assert!(format!("{:#}", target.is_active().unwrap_err()).contains("starting up"));
-    assert_eq!(lines.lock().len(), 1, "{:?}", lines.lock());
+    let logged = lines.lock().clone();
+    assert_eq!(logged.len(), 1, "{logged:?}");
     target.close().unwrap();
 }

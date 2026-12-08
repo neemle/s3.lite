@@ -140,7 +140,8 @@ async fn a_dsn_that_is_not_one_and_a_refused_login_are_logged_and_a_refused_conn
     broken.dsn = "no slash".to_string();
     let target = target::new_my_sql_target("3", broken, logger).unwrap();
     assert!(target.is_active().is_err());
-    assert_eq!(lines.lock().len(), 1, "{:?}", lines.lock());
+    let logged = lines.lock().clone();
+    assert_eq!(logged.len(), 1, "{logged:?}");
     let (logger, lines) = recording_logger();
     let offline = target::new_my_sql_target("4", args_for(&dead_addr(), NAMESPACE_FORMAT), logger).unwrap();
     assert!(offline.is_active().is_err());

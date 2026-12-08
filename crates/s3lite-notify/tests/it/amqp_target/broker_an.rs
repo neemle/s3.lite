@@ -26,7 +26,9 @@ async fn a_refused_connection_is_logged_when_the_target_starts() {
     let (logger, lines) = recording_logger();
     let target = target::new_amqp_target("6", args_for(&dead_addr()), logger).unwrap();
     assert!(target.is_active().is_err());
-    assert_eq!(lines.lock().len(), 1, "{:?}", lines.lock());
+    // a copy: the message of a failed assertion must not lock the lines the comparison still holds
+    let logged = lines.lock().clone();
+    assert_eq!(logged.len(), 1, "{logged:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
