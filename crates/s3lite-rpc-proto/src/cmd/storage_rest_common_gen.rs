@@ -72,6 +72,7 @@ const NS_SCANNER_RESP_FIELDS: &[msgp::FieldDecoder<NsScannerResp>] = &[
     msgp::FieldDecoder { name: "f", bit: 0, decode: NsScannerResp::decode_field_final_ },
 ];
 
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file) =====
 #[cfg(test)]
 #[path = "storage_rest_common_gen_tests.rs"]
 mod storage_rest_common_gen_tests;

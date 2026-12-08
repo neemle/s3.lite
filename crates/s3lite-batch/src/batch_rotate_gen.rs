@@ -266,6 +266,7 @@ impl BatchKeyRotationType {
     }
 }
 
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file) =====
 #[cfg(test)]
 #[path = "batch_rotate_gen_tests.rs"]
 mod batch_rotate_gen_tests;

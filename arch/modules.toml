@@ -352,7 +352,7 @@ description = "BucketMetadataSys and the per-bucket config subsystems"
 modules = [
   "cmd::bucket_encryption", "cmd::bucket_metadata", "cmd::bucket_metadata_gen",
   "cmd::bucket_metadata_replication", "cmd::bucket_metadata_sys", "cmd::bucket_object_lock",
-  "cmd::bucket_policy", "cmd::bucket_quota", "cmd::bucket_versioning", "cmd::policy_strict",
+  "cmd::bucket_object_lock_sys", "cmd::bucket_policy", "cmd::bucket_quota", "cmd::bucket_versioning", "cmd::policy_strict",
   "internal::bucket::bandwidth",
 ]
 
@@ -592,7 +592,7 @@ modules = [
   "cmd::erasure_metadata_utils", "cmd::erasure_multipart", "cmd::erasure_multipart_listing",
   "cmd::erasure_object", "cmd::erasure_server_pool", "cmd::erasure_server_pool_consistency",
   "cmd::erasure_server_pool_decom", "cmd::erasure_server_pool_decom_gen",
-  "cmd::erasure_server_pool_lifecycle",
+  "cmd::erasure_server_pool_delete_all", "cmd::erasure_server_pool_lifecycle",
   "cmd::erasure_server_pool_locks", "cmd::erasure_server_pool_migration",
   "cmd::erasure_server_pool_rebalance", "cmd::erasure_server_pool_rebalance_gen",
   "cmd::erasure_server_pool_tier_ownership", "cmd::erasure_sets", "cmd::erasure_utils",
@@ -901,7 +901,7 @@ validation = [
 ]
 logic = [
   "cmd::bucket_metadata", "cmd::bucket_metadata_replication", "cmd::bucket_metadata_sys",
-  "cmd::bucket_policy", "cmd::bucket_quota", "cmd::bucket_versioning", "cmd::bucket_object_lock",
+  "cmd::bucket_policy", "cmd::bucket_quota", "cmd::bucket_versioning", "cmd::bucket_object_lock", "cmd::bucket_object_lock_sys",
   "cmd::bucket_encryption", "internal::bucket::bandwidth",
 ]
 persistence = []

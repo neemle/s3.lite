@@ -11,7 +11,7 @@ impl BucketReplicationResyncStatus {
         output = msgp::append_string(output, "v");
         output = msgp::append_int(output, self.version as i64);
         output = msgp::append_string(output, "brs");
-        output = msgp::append_map_of(output, self.targets_map.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output)).unwrap_or_default(); // the encoders of the values cannot fail
+        output = msgp::append_map_with(output, self.targets_map.iter(), |output, key| msgp::append_string(output, key), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "id");
         output = msgp::append_int(output, self.id as i64);
         output = msgp::append_string(output, "lu");
@@ -53,7 +53,7 @@ impl MRFReplicateEntries {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "e");
-        output = msgp::append_map_of(output, self.entries.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output)).unwrap_or_default(); // the encoders of the values cannot fail
+        output = msgp::append_map_with(output, self.entries.iter(), |output, key| msgp::append_string(output, key), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "v");
         output = msgp::append_int(output, self.version as i64);
         Ok(output)
@@ -79,8 +79,8 @@ const MRF_REPLICATE_ENTRIES_FIELDS: &[msgp::FieldDecoder<MRFReplicateEntries>] =
 ];
 
 impl MRFReplicateEntry {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "b");
         output = msgp::append_string(output, &self.bucket);
@@ -88,7 +88,12 @@ impl MRFReplicateEntry {
         output = msgp::append_string(output, &self.object);
         output = msgp::append_string(output, "rc");
         output = msgp::append_int(output, self.retry_count as i64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -116,8 +121,8 @@ const MRF_REPLICATE_ENTRY_FIELDS: &[msgp::FieldDecoder<MRFReplicateEntry>] = &[
 ];
 
 impl ResyncTarget {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 11);
         output = msgp::append_string(output, "Arn");
         output = msgp::append_string(output, &self.arn);
@@ -141,7 +146,12 @@ impl ResyncTarget {
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "Object");
         output = msgp::append_string(output, &self.object);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -213,7 +223,7 @@ impl ResyncTargetsInfo {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let mut output = msgp::append_map_header(bytes, 1);
         output = msgp::append_string(output, "Targets");
-        output = msgp::append_array_of(output, self.targets.iter(), |output, item| item.marshal_msg(output)).unwrap_or_default(); // the encoders of the items cannot fail
+        output = msgp::append_array_with(output, self.targets.iter(), |output, item| item.encode_msg(output));
         Ok(output)
     }
 

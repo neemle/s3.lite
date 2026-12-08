@@ -1,10 +1,10 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg), emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
-
 use crate::bucket_meta_types::BucketMetadata;
 use s3lite_msgp as msgp;
 use anyhow::Result;
+
 impl BucketMetadata {
     /// EncodeMsg appends the encoding (it cannot fail)
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {

@@ -19,7 +19,6 @@ mod local_locker;
 pub use local_locker::*;
 mod local_locker_calls;
 mod local_locker_gen;
-pub use local_locker_gen::*;
 mod local_locker_msgp;
 pub use local_locker_msgp::*;
 mod namespace_lock;

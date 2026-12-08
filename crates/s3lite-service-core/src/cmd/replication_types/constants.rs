@@ -56,19 +56,5 @@ pub static STANDARD_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec!
     xhttp::AMZ_SERVER_SIDE_ENCRYPTION,
 ]);
 
-pub(super) const TARGET_REPLICATION_RESYNC_STATUS_FIELDS: &[msgp::FieldDecoder<TargetReplicationResyncStatus>] = &[
-    msgp::FieldDecoder { name: "st", bit: 0, decode: TargetReplicationResyncStatus::decode_field_start_time },
-    msgp::FieldDecoder { name: "lst", bit: 0, decode: TargetReplicationResyncStatus::decode_field_last_update },
-    msgp::FieldDecoder { name: "id", bit: 0, decode: TargetReplicationResyncStatus::decode_field_resync_id },
-    msgp::FieldDecoder { name: "rdt", bit: 0, decode: TargetReplicationResyncStatus::decode_field_resync_before_date },
-    msgp::FieldDecoder { name: "rst", bit: 0, decode: TargetReplicationResyncStatus::decode_field_resync_status },
-    msgp::FieldDecoder { name: "fs", bit: 0, decode: TargetReplicationResyncStatus::decode_field_failed_size },
-    msgp::FieldDecoder { name: "frc", bit: 0, decode: TargetReplicationResyncStatus::decode_field_failed_count },
-    msgp::FieldDecoder { name: "rs", bit: 0, decode: TargetReplicationResyncStatus::decode_field_replicated_size },
-    msgp::FieldDecoder { name: "rrc", bit: 0, decode: TargetReplicationResyncStatus::decode_field_replicated_count },
-    msgp::FieldDecoder { name: "bkt", bit: 0, decode: TargetReplicationResyncStatus::decode_field_bucket },
-    msgp::FieldDecoder { name: "obj", bit: 0, decode: TargetReplicationResyncStatus::decode_field_object },
-];
-
 /// NoResync - no resync in progress
 pub const NO_RESYNC: ResyncStatusType = ResyncStatusType(0);

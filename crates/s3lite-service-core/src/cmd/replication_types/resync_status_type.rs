@@ -25,19 +25,6 @@ use crate::cmd::replication_types::constants::{NO_RESYNC, RESYNC_CANCELED, RESYN
 #[serde(transparent)]
 pub struct ResyncStatusType(pub i32);
 
-impl ResyncStatusType {
-    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
-        msgp::append_int(bytes, self.0 as i64)
-    }
-
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(self.encode_msg(bytes))
-    }
-
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_int_bytes), &["ResyncStatusType"])
-    }
-}
 
 impl ResyncStatusType {
     pub fn is_valid(&self) -> bool {

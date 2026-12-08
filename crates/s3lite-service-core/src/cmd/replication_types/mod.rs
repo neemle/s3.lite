@@ -15,6 +15,7 @@ mod repl_stat;
 mod resync_opts;
 mod resync_status_type;
 mod target_replication_resync_status;
+mod resync_status_gen;
 mod constants;
 mod case_insensitive_map;
 mod upload_target;
@@ -57,7 +58,7 @@ pub use object_retention_getter::ObjectRetentionGetter;
 pub use validate_replication_destination_options::ValidateReplicationDestinationOptions;
 pub use crate::admin_types::ProxyMetric;
 
-use constants::{TARGET_REPLICATION_RESYNC_STATUS_FIELDS, UPLOAD_ATTEMPTS};
+use constants::UPLOAD_ATTEMPTS;
 use put_replication::{retry_pause};
 use replica_put_options::{ReplicaPutOptions};
 

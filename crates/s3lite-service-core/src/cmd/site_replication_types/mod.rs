@@ -23,6 +23,8 @@ mod sr_status;
 mod site_resync_metrics_state;
 mod resync_state;
 mod site_resync_status;
+mod site_resync_status_gen;
+mod sr_metrics_gen;
 mod self_action_fn;
 mod peer_action_fn;
 mod sr_stats_on_wire;

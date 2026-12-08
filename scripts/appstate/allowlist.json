@@ -11,14 +11,13 @@
     "crates/s3lite-logger/src/internal/logger/hooks.rs": [
      "HOOKS"
     ],
-    "crates/s3lite-logger/src/internal/logger/logger/part_01_magic_highway_hash256_key.rs": [
+    "crates/s3lite-logger/src/internal/logger/logger/constants.rs": [
      "DISABLE_LOG",
      "OUTPUT",
      "ANON_FLAG",
      "ERROR_FMT_FUNC",
      "JSON_FLAG",
-     "QUIET_FLAG",
-     "TRIM_STRINGS"
+     "QUIET_FLAG"
     ],
     "crates/s3lite-logger/src/internal/logger/targets.rs": [
      "CONSOLE_TGT",
@@ -29,26 +28,15 @@
   {
    "reason": "log-sink hook a lower crate cannot name the logger for; installed once by the composition root (design section 7)",
    "files": {
-    "crates/s3lite-config/src/internal/config/storageclass/storage_class/part_02_lookup_config.rs": [
+    "crates/s3lite-config/src/internal/config/storageclass/storage_class/constants.rs": [
      "LOG_ONCE_HOOK"
     ],
-    "crates/s3lite-hash/src/internal/hash/checksum/part_01_hash_log_if.rs": [
+    "crates/s3lite-hash/src/internal/hash/checksum/constants.rs": [
      "LOG_IF_HOOK"
     ],
     "crates/s3lite-http/src/internal/rest/log_hook.rs": [
      "LOG_EVENT_HOOK",
      "LOG_ONCE_HOOK"
-    ],
-    "crates/s3lite-rt/src/supervisor.rs": [
-     "SINK"
-    ]
-   }
-  },
-  {
-   "reason": "tokio runtime handle of the process (design section 7)",
-   "files": {
-    "crates/s3lite-rt/src/lib.rs": [
-     "RT_HANDLE"
     ]
    }
   },
@@ -63,10 +51,10 @@
   {
    "reason": "registry filled once at start (help text of deprecated sub-systems, JWT/OpenID signing methods) (design section 7)",
    "files": {
-    "crates/s3lite-config/src/internal/config/config/part_01_error_config.rs": [
+    "crates/s3lite-config/src/internal/config/config/constants_default.rs": [
      "HELP_DEPRECATED_SUB_SYS_MAP"
     ],
-    "crates/s3lite-auth/src/jwt_v4/part_01_validation_error_malformed.rs": [
+    "crates/s3lite-auth/src/jwt_v4/constants.rs": [
      "SIGNING_METHODS"
     ],
     "crates/s3lite-idp/src/internal/config/identity/openid/ecdsa_sha3_contrib.rs": [
@@ -113,7 +101,7 @@
   {
    "reason": "diagnostic limiter of the stack dumps written to stderr over the process lifetime",
    "files": {
-    "crates/s3lite-kernel/src/internal/ioutil/ioutil/part_01_io_closer.rs": [
+    "crates/s3lite-kernel/src/internal/ioutil/ioutil/constants.rs": [
      "DEADLINE_WORK_PANICS"
     ]
    }
@@ -121,16 +109,8 @@
   {
    "reason": "OS signal registration itself (design section 7): whether SIGHUP is taken by the certificate reloader",
    "files": {
-    "crates/s3lite-http/src/pkg/certs/part_01_cert_pool.rs": [
+    "crates/s3lite-http/src/pkg/certs/constants.rs": [
      "SIGHUP_RELOADS"
-    ]
-   }
-  },
-  {
-   "reason": "compat switch read once from the S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH environment variable",
-   "files": {
-    "crates/s3lite-policy/src/domain/policy/statement.rs": [
-     "LEGACY_BUCKET_RESOURCE_MATCH"
     ]
    }
   }

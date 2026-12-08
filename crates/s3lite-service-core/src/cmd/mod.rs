@@ -57,6 +57,7 @@ pub use replication_types::*;
 pub mod scanner_types;
 pub use scanner_types::*;
 pub mod heal_types;
+mod heal_types_gen;
 #[cfg(test)]
 mod heal_types_tests;
 pub use heal_types::*;

@@ -53,7 +53,6 @@ pub use metrics_v3_types_new_metrics_group::*;
 mod tier_last_day_stats;
 pub use tier_last_day_stats::*;
 mod tier_last_day_stats_gen;
-pub use tier_last_day_stats_gen::*;
 pub mod server_http_stats;
 pub use server_http_stats::*;
 mod metrics_group_v2;

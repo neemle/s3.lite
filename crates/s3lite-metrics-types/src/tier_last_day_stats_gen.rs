@@ -1,11 +1,11 @@
-//! Items lowered out of `cmd/tier_last_day_stats_gen` so that the crates form a DAG (services split, phase A).
-
-
-
+//! msgp codecs (MarshalMsg / UnmarshalMsg), emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
+#![warn(unused_must_use)]
 use s3lite_msgp as msgp;
 use crate::cmd::DailyAllTierStats;
 use crate::cmd::LastDayTierStats;
 use anyhow::Result;
+
 impl DailyAllTierStats {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let output = bytes;
@@ -33,16 +33,16 @@ impl LastDayTierStats {
         msgp::read_map_fields(self, bytes, LAST_DAY_TIER_STATS_FIELDS)
     }
 
-    pub fn decode_field_bins<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    fn decode_field_bins<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_fixed_array_into(bytes, &mut self.bins[..], |bytes, slot| slot.unmarshal_msg(bytes)), &["Bins"])
     }
 
-    pub fn decode_field_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    fn decode_field_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.updated_at, msgp::read_wire_time_bytes), &["UpdatedAt"])
     }
 }
 
-pub const LAST_DAY_TIER_STATS_FIELDS: &[msgp::FieldDecoder<LastDayTierStats>] = &[
+const LAST_DAY_TIER_STATS_FIELDS: &[msgp::FieldDecoder<LastDayTierStats>] = &[
     msgp::FieldDecoder { name: "Bins", bit: 0, decode: LastDayTierStats::decode_field_bins },
     msgp::FieldDecoder { name: "UpdatedAt", bit: 0, decode: LastDayTierStats::decode_field_updated_at },
 ];

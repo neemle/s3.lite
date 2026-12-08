@@ -75,7 +75,14 @@ CANNOT_FAIL_FILES = 'crates/s3lite-types/'
 # the site replication statistics of s3lite-admin-types encode the same way (their `encode_msg` is hand written)
 CANNOT_FAIL_ENCODERS = {'madmin.RStat', 'madmin.TimedErrStats', 'madmin.LatencyStat', 'ProxyMetric', 'BucketMetadata', 'metacache', 'listPathOptions', 'healingTracker', 'MetricDescription', 'MetricV2', 'MetricsGroupOpts', 'MetricsGroupV2',
                        # the pool decommission and rebalance records of s3lite-pools (and the hand written PoolStatus / RebalStatus they hold)
-                       'PoolStatus', 'poolMeta', 'poolSpaceInfo', 'rebalStatus', 'rebalanceInfo', 'rebalanceMeta', 'rebalanceMetrics', 'rebalanceStats', 'rstats'}
+                       'PoolStatus', 'poolMeta', 'poolSpaceInfo', 'rebalStatus', 'rebalanceInfo', 'rebalanceMeta', 'rebalanceMetrics', 'rebalanceStats', 'rstats',
+                       # the batch job definitions and records of s3lite-batch
+                       'batchJobSubmitter', 'batchJobInfo', 'BatchJobPrefix', 'BatchJobRequest', 'BatchJobExpire', 'BatchJobExpireFilter', 'BatchJobExpirePurge',
+                       'BatchJobKeyRotateEncryption', 'BatchJobKeyRotateFlags', 'BatchJobKeyRotateV1', 'BatchKeyRotateFilter', 'BatchKeyRotateNotification', 'BatchKeyRotationType',
+                       'BatchJobReplicateCredentials', 'BatchJobReplicateFlags', 'BatchJobReplicateResourceType', 'BatchJobReplicateSource', 'BatchJobReplicateTarget',
+                       'BatchJobReplicateV1', 'BatchReplicateFilter',
+                       # the resync and site replication statistics values of s3lite-service-core
+                       'ResyncStatusType', 'TargetReplicationResyncStatus', 'ResyncTarget', 'MRFReplicateEntry', 'SiteResyncStatus', 'SRMetric'}
 INFALLIBLE_ENCODERS = {'allTierStats', 'currentScannerCycle', 'dataUsageCache', 'dataUsageCacheInfo', 'dataUsageEntry',
                        'dataUsageHash', 'sizeHistogram', 'tierStats', 'versionsHistogram'}
 

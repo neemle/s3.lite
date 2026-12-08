@@ -6,9 +6,5 @@
 
 // ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file) =====
 
-
-
-
-
 #[cfg(test)]
 mod tests;

@@ -2,8 +2,5 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 
-
-
-
 #[cfg(test)]
 mod tests;
