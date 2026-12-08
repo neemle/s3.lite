@@ -196,3 +196,5 @@ fn reply(response: S3Response<PutObjectOutput>, location: Option<String>) -> S3R
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod customer_key_tests;
