@@ -219,7 +219,7 @@ fn a_transitioned_object_uses_its_data_directory_only_while_a_restored_copy_is_o
     assert!(tiered.uses_data_dir(), "the restored copy is on disk");
     // The same key in the upstream spelling is found as well.
     let mut upstream = stored_object();
-    upstream.meta_sys = sys(&[("x-minio-internal-transition-status".to_string(), "complete")]);
+    upstream.meta_sys = sys(&[("x-older-internal-transition-status".to_string(), "complete")]);
     assert!(!upstream.uses_data_dir());
 }
 
@@ -227,7 +227,7 @@ fn a_transitioned_object_uses_its_data_directory_only_while_a_restored_copy_is_o
 fn inline_data_is_marked_in_the_system_metadata_and_can_be_cleared() {
     let mut inline = stored_object();
     assert!(!inline.inline_data());
-    inline.meta_sys = sys(&[(key("inline-data"), "true"), ("x-minio-internal-inline-data".to_string(), "true"), ("keep".to_string(), "me")]);
+    inline.meta_sys = sys(&[(key("inline-data"), "true"), ("x-older-internal-inline-data".to_string(), "true"), ("keep".to_string(), "me")]);
     assert!(inline.inline_data());
     inline.reset_inline_data();
     assert!(!inline.inline_data());

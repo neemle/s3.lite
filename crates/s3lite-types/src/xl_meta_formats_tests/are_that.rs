@@ -106,9 +106,9 @@ fn the_older_object_is_read_from_its_json_with_missing_keys_as_zero() {
 
 #[test]
 fn the_indexes_of_a_file_written_with_the_upstream_prefix_are_repaired_as_well() {
-    let mut meta = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream);
+    let mut meta = XlMetaV2::with_prefix(upstream());
     meta.insert_version(compressed_object(WINDOW, &[1 << 20, 1 << 20], vec![vec![1], vec![2]])).unwrap();
-    let needle = b"\xbcX-Minio-Internal-compression";
+    let needle = b"\xbcX-Older-Internal-compression";
     assert!(meta.versions[0].meta.windows(needle.len()).any(|window| window == needle), "stored with the upstream prefix");
     let mut loaded = XlMetaV2::default();
     loaded.load(&with_meta_version(&encoded(&meta), 2)).unwrap();
@@ -152,4 +152,9 @@ fn a_compressed_object_that_has_no_index_field_is_left_alone() {
     let mut version = compressed_object(WINDOW, &[1 << 20], Vec::new());
     version.object_v2.as_mut().unwrap().part_indices = msgp::Nilable::nil();
     assert!(indexes_after_load(version, 2).is_empty());
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> s3lite_kernel::domain::kernel::metaprefix::MetaPrefix {
+    s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

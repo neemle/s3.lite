@@ -370,15 +370,15 @@ async fn the_internal_prefix_is_refused_under_either_spelling() {
     for key in [
         "X-S3lite-Internal-Server-Side-Encryption-Context",
         "x-s3lite-internal-compression",
-        "X-Minio-Internal-Server-Side-Encryption-Context",
-        "x-minio-internal-compression",
-        "X-MINIO-INTERNAL-actual-size",
+        "X-Older-Internal-Server-Side-Encryption-Context",
+        "x-older-internal-compression",
+        "X-OLDER-INTERNAL-actual-size",
     ] {
         let (head, _) = answer(&stack, request(Method::PUT, "/photos/cat.png", &[(key, "x")])).await;
         assert_eq!(head.status, StatusCode::BAD_REQUEST, "{key} must be refused");
     }
     for key in [
-        "X-Minio-Internal-Server-Side-Encryption-Sealed-Key",
+        "X-Older-Internal-Server-Side-Encryption-Sealed-Key",
         "X-S3lite-Internal-Server-Side-Encryption-Sealed-Key",
     ] {
         let (head, _) = answer(&stack, request(Method::PUT, "/photos/cat.png", &[(key, "x")])).await;

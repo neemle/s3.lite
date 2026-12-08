@@ -116,7 +116,7 @@ async fn a_ranged_read_the_target_answers_without_the_size_of_the_whole_object_i
     replication.remote.state.lock().drop_content_range = false;
 
     // a replica that carries the marks of a sealed object
-    let marks = [("x-minio-internal-server-side-encryption-seal-algorithm", "DAREv2-HMAC-SHA256"), ("x-minio-internal-server-side-encryption-iv", "aXY=")];
+    let marks = [("x-older-internal-server-side-encryption-seal-algorithm", "DAREv2-HMAC-SHA256"), ("x-older-internal-server-side-encryption-iv", "aXY=")];
     replication.remote.store("sealed", b"0123456789", &marks);
     let targets = get_proxy_targets(app, &ctx, SOURCE, "sealed", &ObjectOptions::default()).await;
     let request = ProxyRequest { ctx: &ctx, bucket: SOURCE, object: "sealed", options: &options, targets: &targets };

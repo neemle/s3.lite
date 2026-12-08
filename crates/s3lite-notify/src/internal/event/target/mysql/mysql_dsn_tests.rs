@@ -113,7 +113,7 @@ async fn mysql_creates_its_named_queue_and_reports_a_directory_that_cannot_be_op
     };
     args.ensure_valid().unwrap();
     let target = new_my_sql_target("archive", args.clone(), Arc::new(|_, _, _, _| {})).unwrap();
-    assert!(directory.path().join("minio-mysql-archive").is_dir());
+    assert!(directory.path().join("s3lite-mysql-archive").is_dir());
     assert_eq!(target.store().unwrap().length(), 0);
     target.close().unwrap();
 

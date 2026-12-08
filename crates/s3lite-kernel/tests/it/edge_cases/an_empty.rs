@@ -235,7 +235,8 @@ fn an_empty_text_is_the_default_host_and_url() {
 #[test]
 fn only_the_upstream_spelling_is_upstream() {
     use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-    assert!(MetaPrefix::Upstream.is_upstream());
+    let older = s3lite_kernel::domain::kernel::vendor::Vendor::new("older").unwrap();
+    assert!(MetaPrefix::upstream_of(&older).is_upstream());
     assert!(!MetaPrefix::S3lite.is_upstream());
 }
 

@@ -216,10 +216,10 @@ fn a_legacy_object_skips_the_fields_of_its_nested_maps_that_it_does_not_know() {
     let mut legacy = legacy();
     legacy.srv.release = "r".into();
     let bytes = legacy.encode_msg(Vec::new());
-    let marker: &[u8] = b"\xa5Minio\x81\xa7Release\xa1r";
+    let marker: &[u8] = b"\xa6S3lite\x81\xa7Release\xa1r";
     let at = bytes.windows(marker.len()).position(|window| window == marker).unwrap();
     let mut extended = bytes[..at].to_vec();
-    extended.extend_from_slice(b"\xa5Minio\x82\xa7Release\xa1r\xa2zz\x01");
+    extended.extend_from_slice(b"\xa6S3lite\x82\xa7Release\xa1r\xa2zz\x01");
     extended.extend_from_slice(&bytes[at + marker.len()..]);
     let mut decoded = XlMetaV1Object::default();
     assert!(decoded.unmarshal_msg(&extended).unwrap().is_empty());
@@ -232,15 +232,15 @@ fn a_legacy_object_refuses_a_cut_inside_its_nested_map() {
     let mut legacy = legacy();
     legacy.srv.release = "r".into();
     let bytes = legacy.encode_msg(Vec::new());
-    let marker: &[u8] = b"\xa5Minio\x81\xa7Release\xa1r";
+    let marker: &[u8] = b"\xa6S3lite\x81\xa7Release\xa1r";
     let at = bytes.windows(marker.len()).position(|window| window == marker).unwrap();
     let mut extended = bytes[..at].to_vec();
-    extended.extend_from_slice(b"\xa5Minio\x82\xa7Release\xa1r\xa2zz\xde");
+    extended.extend_from_slice(b"\xa6S3lite\x82\xa7Release\xa1r\xa2zz\xde");
     extended.extend_from_slice(&bytes[at + marker.len()..]);
     assert!(XlMetaV1Object::default().unmarshal_msg(&extended).is_err());
     // A key that is no text in the nested map.
     let mut no_key = bytes[..at].to_vec();
-    no_key.extend_from_slice(b"\xa5Minio\x81\x01\x01");
+    no_key.extend_from_slice(b"\xa6S3lite\x81\x01\x01");
     no_key.extend_from_slice(&bytes[at + marker.len()..]);
     assert!(XlMetaV1Object::default().unmarshal_msg(&no_key).is_err());
 }

@@ -10,14 +10,19 @@ use s3lite_kernel::domain::kernel::vendor::Vendor;
 fn nodes_with_a_different_prefix_do_not_join_and_the_message_names_the_variable() {
     let (eps, sys, vendor) = (EndpointServerPools::default(), SysDirs::standard(), Vendor::default());
     let own = get_server_system_cfg(&eps, &sys, MetaPrefix::S3lite, &vendor);
-    let upstream = get_server_system_cfg(&eps, &sys, MetaPrefix::Upstream, &vendor);
+    let older = get_server_system_cfg(&eps, &sys, upstream(), &vendor);
 
     assert!(own.diff(&get_server_system_cfg(&eps, &sys, MetaPrefix::S3lite, &vendor)).is_ok(), "same prefix: the nodes join");
-    assert!(upstream.diff(&get_server_system_cfg(&eps, &sys, MetaPrefix::Upstream, &vendor)).is_ok());
-    for (left, right) in [(&own, &upstream), (&upstream, &own)] {
+    assert!(older.diff(&get_server_system_cfg(&eps, &sys, upstream(), &vendor)).is_ok());
+    for (left, right) in [(&own, &older), (&older, &own)] {
         let error = left.diff(right).expect_err("a different prefix must be refused").to_string();
         assert!(error.contains(ENV_INTERNAL_META_PREFIX), "{error}");
     }
     assert!(own.srv_env.contains_key(ENV_INTERNAL_META_PREFIX), "the default is part of the compared settings");
-    assert!(!upstream.srv_env.contains_key(ENV_INTERNAL_META_PREFIX), "an upstream-prefix node sends what an upstream node sends");
+    assert!(!older.srv_env.contains_key(ENV_INTERNAL_META_PREFIX), "an upstream-prefix node sends what an upstream node sends");
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> MetaPrefix {
+    MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

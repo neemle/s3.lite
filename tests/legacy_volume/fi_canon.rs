@@ -92,6 +92,7 @@ fn check_fi(what: &str, file_info: &FileInfo, go: &Value) {
 
 #[test]
 fn legacy_xl_json_decodes_like_go() {
+    crate::compat::install_compat();
     let test_vectors = vectors();
     let docs = test_vectors["xlJson"].as_array().unwrap();
     assert!(docs.len() >= 13);
@@ -110,7 +111,7 @@ fn legacy_xl_json_decodes_like_go() {
         }
         assert_eq!(fivs.versions.len(), 1, "{what}: a legacy object has exactly one version");
         // the xl.meta Go writes when the legacy object is converted: the legacy version in a v2 container
-        let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
+        let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&crate::compat::compat_vendor())); // the bytes Go writes carry the upstream prefix
         xl.load_or_convert(buffer).unwrap();
         let rust = xl.append_to(Vec::new()).unwrap();
         let go = hex::decode(string_field(doc, "xlMetaHex")).unwrap();
@@ -120,6 +121,7 @@ fn legacy_xl_json_decodes_like_go() {
 
 #[test]
 fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
+    crate::compat::install_compat();
     let test_vectors = vectors();
     for document in test_vectors["documents"].as_array().unwrap() {
         let name = string_field(document, "name");
@@ -133,7 +135,7 @@ fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
             None => {
                 let file_info = test_file_info.unwrap_or_else(|entry| panic!("{name}: Go accepts this document, Rust says {entry}"));
                 check_fi(name, &file_info, &document["fileInfo"]);
-                let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
+                let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&crate::compat::compat_vendor())); // the bytes Go writes carry the upstream prefix
                 xl.load_or_convert(buffer).unwrap();
                 let rust = xl.append_to(Vec::new()).unwrap();
                 let go = hex::decode(string_field(document, "xlMetaHex")).unwrap();
@@ -210,6 +212,7 @@ pub(super) fn rand_suffix() -> u128 {
 
 #[test]
 fn format_json_migration_matches_go() {
+    crate::compat::install_compat();
     let test_vectors = vectors();
     for f in test_vectors["formatMigrate"].as_array().unwrap() {
         let name = string_field(f, "name");

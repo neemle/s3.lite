@@ -49,12 +49,12 @@ RUN apt-get update \
 
 # Same secret-file convention as the Go image: MINIO_ROOT_USER_FILE=access_key means /run/secrets/access_key
 # (docker/kubernetes secrets), resolved by the server itself at startup.
-ENV MINIO_ACCESS_KEY_FILE=access_key \
-    MINIO_SECRET_KEY_FILE=secret_key \
-    MINIO_ROOT_USER_FILE=access_key \
-    MINIO_ROOT_PASSWORD_FILE=secret_key \
-    MINIO_KMS_SECRET_KEY_FILE=kms_master_key \
-    MINIO_CONFIG_ENV_FILE=config.env \
+ENV SILO_ACCESS_KEY_FILE=access_key \
+    SILO_SECRET_KEY_FILE=secret_key \
+    SILO_ROOT_USER_FILE=access_key \
+    SILO_ROOT_PASSWORD_FILE=secret_key \
+    SILO_KMS_SECRET_KEY_FILE=kms_master_key \
+    SILO_CONFIG_ENV_FILE=config.env \
     S3LITE_CONSOLE_DIR=/usr/share/s3lite/console \
     HOME=/tmp
 

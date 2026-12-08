@@ -40,6 +40,13 @@ pub fn all(prefix: &str) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
+/// The bytes of a file of `tests/fixtures/vendor_compat_bytes/` (hexadecimal text): what the build before DOS-199 stage A4
+/// wrote for a fixed value, whatever its profile.
+pub fn unhex(text: &str) -> Vec<u8> {
+    let text = text.trim();
+    (0..text.len()).step_by(2).map(|at| u8::from_str_radix(&text[at..at + 2], 16).expect("hexadecimal text")).collect()
+}
+
 /// The original identifier the fixture records under `key`.
 pub fn expect(key: &str) -> &'static str {
     FIXTURE

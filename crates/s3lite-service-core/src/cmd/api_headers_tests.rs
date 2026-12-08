@@ -141,7 +141,7 @@ async fn the_user_metadata_of_an_object_becomes_reply_headers_and_the_hidden_ent
     obj.user_defined = HashMap::from([
         (xhttp::AMZ_OBJECT_LOCK_MODE.to_string(), "GOVERNANCE".to_string()),
         (xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_string(), String::new()),
-        ("x-minio-internal-inline-data".to_string(), "1".to_string()),
+        ("x-older-internal-inline-data".to_string(), "1".to_string()),
         (xhttp::AMZ_TAG_COUNT.to_string(), "2".to_string()),
         (xhttp::AMZ_OBJECT_TAGGING.to_string(), "a=b".to_string()),
         (xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH.to_string(), "10".to_string()),
@@ -157,7 +157,7 @@ async fn the_user_metadata_of_an_object_becomes_reply_headers_and_the_hidden_ent
     set_object_headers(&env, &mut headers, obj, None, options()).await.unwrap();
 
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_OBJECT_LOCK_MODE), "GOVERNANCE", "an object-lock entry that has a value is sent under its own name");
-    for name in [xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "x-minio-internal-inline-data", xhttp::AMZ_TAG_COUNT, xhttp::AMZ_OBJECT_TAGGING, xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5] {
+    for name in [xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "x-older-internal-inline-data", xhttp::AMZ_TAG_COUNT, xhttp::AMZ_OBJECT_TAGGING, xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5] {
         assert_eq!(xhttp::hdr::get(&headers, name), "", "{name} never reaches the client");
     }
     assert_eq!(xhttp::hdr::get(&headers, "Cache-Control"), "no-cache", "an entry that is no user metadata keeps its name and its value");

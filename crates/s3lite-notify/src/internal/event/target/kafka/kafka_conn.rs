@@ -2,9 +2,8 @@ use s3lite_kafka as sk;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::time::Duration;
-use std::path::Path;
 use s3lite_logger::internal::store::Store;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
+use crate::internal::event::target::mqtt::store_dir;
 use std::sync::Arc;
 use crate::internal::{event, logger, store};
 use crate::internal::event::target::kafka::KafkaArgs;
@@ -80,7 +79,7 @@ fn open_kafka_queue_store(id: &str, args: &KafkaArgs) -> Result<Option<Arc<dyn s
     if args.queue_dir.is_empty() {
         return Ok(None);
     }
-    let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-kafka-", id));
+    let queue_dir = store_dir(&args.queue_dir, "kafka", id);
     let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
     if let Err(error) = qs.open() {
         return Err(anyhow!("unable to initialize the queue store of Kafka `{id}`: {error}"));

@@ -111,7 +111,7 @@ async fn an_event_is_published_to_the_exchange_with_the_routing_key() {
     let record: serde_json::Value = serde_json::from_slice(&message.body).unwrap();
     assert_eq!(record["Key"], "photos/holiday pics/cat.png");
     let header = String::from_utf8_lossy(&message.header).to_string();
-    assert!(header.contains("application/json") && header.contains("minio-bucket") && header.contains("photos"), "{header}");
+    assert!(header.contains("application/json") && header.contains("s3lite-bucket") && header.contains("photos"), "{header}");
     assert_eq!(broker.exchanges.lock()[0], ("events".to_string(), "direct".to_string()));
     target.close().unwrap();
 }

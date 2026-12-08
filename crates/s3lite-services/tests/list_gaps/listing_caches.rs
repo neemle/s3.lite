@@ -59,7 +59,7 @@ fn cache_dirs(cluster: &Cluster, pool: usize) -> Vec<std::path::PathBuf> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_marker_that_names_a_cache_this_node_does_not_know_goes_on_listing_after_the_marker() {
     let cluster = filled("lg-cache-unknown", 1).await;
-    let unknown = "k02[minio_cache:v2,id:6b9f2c1e-7a53-4f0e-9a41-0d2c3b4a5f60,p:0,s:0]";
+    let unknown = "k02[s3lite_cache:v2,id:6b9f2c1e-7a53-4f0e-9a41-0d2c3b4a5f60,p:0,s:0]";
     let rest = page(&cluster, unknown, 100).await;
     assert_eq!((names(&rest), rest.is_truncated), (vec!["k03", "k04", "k05", "k06"], false), "a node that restarted has no memory of the cache the client names");
 }
@@ -147,7 +147,7 @@ async fn a_listing_cache_that_failed_to_be_written_is_not_used_by_the_next_page(
     cluster.faults.clear();
 
     // the marker that names the failed cache, as the second page gives it when it was made first
-    let marker = format!("k04[minio_cache:v2,id:{id},p:0,s:0]");
+    let marker = format!("k04[s3lite_cache:v2,id:{id},p:0,s:0]");
     let third = page(&cluster, &marker, 2).await;
     assert_eq!((names(&third), third.is_truncated), (vec!["k05", "k06"], false), "a cache that failed is left aside");
     if second.next_marker.contains("id:") {

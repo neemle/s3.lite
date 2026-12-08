@@ -30,10 +30,10 @@ fn a_state_of_a_node_has_its_cells_and_the_facts_the_boot_code_has_not_set_are_t
     assert!(cells.rt.certs_manager().is_none(), "no certificates are loaded");
     let _ = cells.rt.certs_ca_dir();
     // the prefix of the internal metadata is set once; the same value again is no change, another one is refused
-    assert!(cells.rt.set_meta_prefix(MetaPrefix::Upstream).is_ok());
-    assert!(cells.rt.set_meta_prefix(MetaPrefix::Upstream).is_ok());
+    assert!(cells.rt.set_meta_prefix(upstream()).is_ok());
+    assert!(cells.rt.set_meta_prefix(upstream()).is_ok());
     assert_eq!(cells.rt.set_meta_prefix(MetaPrefix::S3lite), Err(MetaPrefix::S3lite));
-    assert_eq!(cells.rt.meta_prefix(), MetaPrefix::Upstream);
+    assert_eq!(cells.rt.meta_prefix(), upstream());
 
     let app = AppState::new();
     assert!(app.life.current_release_time.read().is_zero());
@@ -81,4 +81,9 @@ fn a_body_that_is_shorter_than_its_declared_length_is_an_incomplete_body_and_a_d
     let expired = Ctx::background().with_timeout(std::time::Duration::from_millis(1));
     std::thread::sleep(std::time::Duration::from_millis(20));
     assert_ne!(to_api_error_code(&expired, anyhow::anyhow!("something else")), ERR_CLIENT_DISCONNECTED, "the deadline of a context is not a client that went away");
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> s3lite_kernel::domain::kernel::metaprefix::MetaPrefix {
+    s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

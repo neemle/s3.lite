@@ -1,7 +1,7 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/xl-storage-format-v1_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
-use crate::cmd::xl_storage_format_v1::{StatInfo, XlMetaV1Object, XlMetaV1ObjectSrv};
+use crate::cmd::xl_storage_format_v1::{StatInfo, XlMetaV1Object, XlMetaV1ObjectSrv, XL_V1_SECTION_MSGP};
 use crate::prelude::Result;
 use crate::reloc::usage_cache::msgp;
 
@@ -96,7 +96,7 @@ impl XlMetaV1Object {
         output = self.stat.encode_msg(output);
         output = msgp::append_string(output, "Erasure");
         output = self.erasure.encode_msg(output);
-        output = msgp::append_string(output, "Minio");
+        output = msgp::append_string(output, XL_V1_SECTION_MSGP.get());
         output = self.srv.encode_msg(output);
         output = msgp::append_string(output, "Meta");
         output = msgp::append_option_or_with(output, self.meta.as_ref(), |output| msgp::append_map_header(output, 0), |output, value| msgp::append_map_with(output, value.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value)));
@@ -116,7 +116,7 @@ impl XlMetaV1Object {
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::read_map_fields(self, bytes, XL_META_V1_OBJECT_FIELDS)
+        msgp::read_map_fields(self, bytes, &XL_META_V1_OBJECT_FIELDS)
     }
 
     fn decode_field_version<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -136,7 +136,7 @@ impl XlMetaV1Object {
     }
 
     fn decode_field_srv<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(self.srv.unmarshal_msg(bytes), &["Minio"])
+        msgp::wrap(self.srv.unmarshal_msg(bytes), &[XL_V1_SECTION_MSGP.get()])
     }
 
     fn decode_field_meta<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -156,14 +156,14 @@ impl XlMetaV1Object {
     }
 }
 
-const XL_META_V1_OBJECT_FIELDS: &[msgp::FieldDecoder<XlMetaV1Object>] = &[
+static XL_META_V1_OBJECT_FIELDS: std::sync::LazyLock<Vec<msgp::FieldDecoder<XlMetaV1Object>>> = std::sync::LazyLock::new(|| vec![
     msgp::FieldDecoder { name: "Version", bit: 0, decode: XlMetaV1Object::decode_field_version },
     msgp::FieldDecoder { name: "Format", bit: 0, decode: XlMetaV1Object::decode_field_format },
     msgp::FieldDecoder { name: "Stat", bit: 0, decode: XlMetaV1Object::decode_field_stat },
     msgp::FieldDecoder { name: "Erasure", bit: 0, decode: XlMetaV1Object::decode_field_erasure },
-    msgp::FieldDecoder { name: "Minio", bit: 0, decode: XlMetaV1Object::decode_field_srv },
+    msgp::FieldDecoder { name: XL_V1_SECTION_MSGP.get(), bit: 0, decode: XlMetaV1Object::decode_field_srv },
     msgp::FieldDecoder { name: "Meta", bit: 0, decode: XlMetaV1Object::decode_field_meta },
     msgp::FieldDecoder { name: "Parts", bit: 0, decode: XlMetaV1Object::decode_field_parts },
     msgp::FieldDecoder { name: "VersionID", bit: 0, decode: XlMetaV1Object::decode_field_version_id },
     msgp::FieldDecoder { name: "DataDir", bit: 0, decode: XlMetaV1Object::decode_field_data_dir },
-];
+]);

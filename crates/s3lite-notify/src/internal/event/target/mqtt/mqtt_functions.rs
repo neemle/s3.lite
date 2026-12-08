@@ -4,9 +4,8 @@ use crate::prelude::Result;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use crate::internal::{event, logger, store};
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use crate::internal::event::target::mqtt::constants::{RECONNECT_INTERVAL, STORE_PREFIX};
+use crate::internal::event::target::mqtt::constants::{store_dir, RECONNECT_INTERVAL};
 use crate::internal::event::target::mqtt::MQTTArgs;
 #[cfg(feature = "mqtt")]
 use crate::internal::event::target::mqtt::MQTTTarget;
@@ -122,7 +121,7 @@ pub fn new_mqtt_target(id: &str, args: MQTTArgs, logger_once: logger::LogOnce) -
 
     let mut queue_store: Option<Arc<dyn store::Store<event::Event>>> = None;
     if args.queue_dir != "" {
-        let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-mqtt-", id));
+        let queue_dir = store_dir(&args.queue_dir, "mqtt", id);
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
         if let Err(error) = qs.open() {
             return Err(anyhow!("unable to initialize the queue store of MQTT `{id}`: {error}"));

@@ -99,7 +99,7 @@ pub(super) fn sys_text(version: &XlMetaV2Version, name: &str) -> Option<String> 
 fn the_replication_timestamps_of_a_marker_of_metadata_version_one_are_converted_to_utc() {
     let timestamp = key("replication-timestamp");
     let replica = key("replica-timestamp");
-    let upstream = "x-minio-internal-replication-timestamp";
+    let upstream = "x-older-internal-replication-timestamp";
     let stored = marker_with(&[(&timestamp, "2024-01-02T03:04:05+02:00"), (&replica, "2024-01-02T03:04:05.120+01:00"), ("other", "2024-01-02T03:04:05+02:00")]);
     let bytes = stored.encode_msg(Vec::new());
 

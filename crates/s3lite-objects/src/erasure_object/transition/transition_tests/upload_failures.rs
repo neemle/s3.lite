@@ -141,7 +141,7 @@ async fn a_legacy_version_that_cannot_be_healed_stops_the_transition_before_the_
                 "erasure":{{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,
                            "blockSize":{},"index":{},"distribution":[{}],
                            "checksum":[{{"name":"part.1","algorithm":"sha256","hash":"{}"}}]}},
-                "minio":{{"release":"RELEASE.2021-12-10T23-03-39Z"}},
+                "s3lite":{{"release":"RELEASE.2021-12-10T23-03-39Z"}},
                 "meta":{{"content-type":"text/csv","etag":"{}"}},
                 "parts":[{{"number":1,"size":{},"actualSize":{}}}]
             }}"#,

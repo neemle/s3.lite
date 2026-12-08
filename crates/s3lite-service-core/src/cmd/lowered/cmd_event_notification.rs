@@ -2,6 +2,7 @@
 
 use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::cmd::AppState;
 use std::collections::HashMap;
 use s3lite_types::cmd::ObjectInfo;
@@ -11,6 +12,9 @@ use s3lite_crypto::internal::crypto;
 use crate::internal::event;
 use crate::internal::http as xhttp;
 use s3lite_policy::domain::policy;
+
+/// `eventSource` of every notification event.
+pub static EVENT_SOURCE: Ident = Ident::name(":s3");
 
 #[derive(Debug, Clone, Default)]
 pub struct EventArgs {
@@ -31,7 +35,7 @@ impl EventArgs {
 
         event::Event {
             event_version: "2.0".to_string(),
-            event_source: "minio:s3".to_string(),
+            event_source: EVENT_SOURCE.to_string(),
             aws_region: lookup(&self.req_params, "region"),
             event_time: event_time.format(event::AMZ_TIME_FORMAT_CHRONO).to_string(),
             event_name: self.event_name,

@@ -28,14 +28,19 @@ fn rpc_clients_see_transport_and_token_changes_after_host_creation() {
     *app.cells.rt.srv_port.write() = "9443".into();
     app.cells.rt.is_tls.store(true, Ordering::SeqCst);
     app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
-    app.cells.rt.set_meta_prefix(MetaPrefix::Upstream).unwrap();
+    app.cells.rt.set_meta_prefix(upstream()).unwrap();
     assert!(Arc::ptr_eq(&host.internode_transport().unwrap(), &transport));
     assert_eq!(token(), "rotated-token");
     assert_eq!(host.srv_port(), "9443");
     assert!(host.is_tls() && host.is_dist_erasure());
-    assert_eq!(host.meta_prefix(), MetaPrefix::Upstream);
+    assert_eq!(host.meta_prefix(), upstream());
     assert_eq!(
         host.drive_max_timeout(),
         app.host_ports().drive_config.snapshot().get_max_timeout()
     );
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> MetaPrefix {
+    MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

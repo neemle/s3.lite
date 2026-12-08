@@ -1,5 +1,6 @@
 //! msgp codecs of the tier configuration (moved from cmd::tier_gen: inherent impls must live next to their types).
 use crate::prelude::Result;
+use s3lite_kernel::domain::kernel::vendor;
 use s3lite_msgp as msgp;
 
 // PORTED(msgp): admin_types.TierConfig and its parts. UNVERIFIED: the madmin-go module (v3.0.110) is not vendored in
@@ -197,7 +198,7 @@ impl crate::TierConfig {
             None => msgp::append_nil(remaining),
             Some(tier) => tier.encode_msg(remaining),
         };
-        remaining = msgp::append_string(remaining, "MinIO");
+        remaining = msgp::append_string(remaining, crate::tier::srv_section_key::KEY.text());
         remaining = match &self.srv {
             None => msgp::append_nil(remaining),
             Some(tier) => tier.encode_msg(remaining),
@@ -218,8 +219,14 @@ impl crate::TierConfig {
             "S3" => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierS3::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.s3 = Some(tier); Ok(Some(n)) },
             "Azure" => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierAzure::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.azure = Some(tier); Ok(Some(n)) },
             "GCS" => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierGCS::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.gcs = Some(tier); Ok(Some(n)) },
-            "MinIO" => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierSrv::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.srv = Some(tier); Ok(Some(n)) },
+            _ if is_srv_section(crate::tier::srv_section_key::KEY.text(), vendor::active().is_default(), k, rest) => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierSrv::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.srv = Some(tier); Ok(Some(n)) },
             _ => Ok(None),
         })
     }
+}
+
+/// Whether the member `key` holds the section of a remote tier of the same product: written under `own`; the default profile
+/// (`any_name`) takes a section under any other name too, which is where an earlier build put it.
+pub(crate) fn is_srv_section(own: &str, any_name: bool, key: &str, value: &[u8]) -> bool {
+    key == own || (any_name && msgp::read_map_header_bytes(value).is_ok())
 }

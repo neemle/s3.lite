@@ -137,3 +137,5 @@ mod type_stems_tests;
 
 #[cfg(test)]
 mod xl_meta_settings_tests;
+#[cfg(test)]
+mod vendor_stored_tests;

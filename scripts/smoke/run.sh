@@ -323,7 +323,7 @@ scenario_interop() {
 scenario_mixed() {
   echo "### mixed cluster attempt: one Rust node and one Go node (upstream server from go install, not the Go oracle binary) in ONE erasure set"
   [ -f "${SMOKE_GO:-/nonexistent}/minio" ] || { echo "SKIP mixed: no ${SMOKE_GO:-<unset>}/minio"; return; }
-  sm_net; SM_ENV=($KMS -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- -e S3LITE_BOOTSTRAP_GO_CHECKSUM="$(md5sum "$SMOKE_GO/minio" | cut -d" " -f1)")   # the Go node speaks the .minio.sys layout and checks the binary checksum
+  sm_net; SM_ENV=($KMS -e VENDOR_COMPAT=minio -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- -e S3LITE_BOOTSTRAP_GO_CHECKSUM="$(md5sum "$SMOKE_GO/minio" | cut -d" " -f1)")   # the Go node speaks the .minio.sys layout and checks the binary checksum
   local n1="$SMOKE_PREFIX-m1" n2="$SMOKE_PREFIX-m2" args="http://$SMOKE_PREFIX-m{1...2}/data{1...2}"
   docker volume create "$SMOKE_PREFIX-m1a" >/dev/null; docker volume create "$SMOKE_PREFIX-m1b" >/dev/null
   docker volume create "$SMOKE_PREFIX-m2a" >/dev/null; docker volume create "$SMOKE_PREFIX-m2b" >/dev/null

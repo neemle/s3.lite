@@ -168,7 +168,7 @@ async fn webhook_creates_its_queue_and_reports_an_unusable_directory() {
         ..args("https://events.example/notifications")
     };
     let target = target(settings.clone());
-    assert!(directory.path().join("minio-webhook-archive").is_dir());
+    assert!(directory.path().join("s3lite-webhook-archive").is_dir());
     assert_eq!(target.store().unwrap().length(), 0);
     target.close().unwrap();
 

@@ -25,7 +25,6 @@ pub use tier_gcs::TierGCS;
 pub use tier_srv::TierSrv;
 pub use tier_s3::TierS3;
 pub use tier_config::TierConfig;
-#[cfg(test)]
 pub(crate) use tier_config::srv_section_key;
 pub use tier_stats::TierStats;
 pub use daily_tier_stats::DailyTierStats;

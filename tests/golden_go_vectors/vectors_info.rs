@@ -159,6 +159,7 @@ fn check_version_vectors(vid2: [u8; 16]) {
 
 #[test]
 fn go_vectors_xl_meta_types() {
+    crate::compat::install_compat();
     let vid1 = uid("11111111-2222-3333-4444-555555555555");
     let vid2 = uid("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
 
@@ -209,6 +210,7 @@ fn xl_meta_v1_object_value() -> XlMetaV1Object {
 
 #[test]
 fn go_vectors_legacy_v1_types() {
+    crate::compat::install_compat();
     check_erasure_checksum_stat_vectors();
     check_object_part_info_vectors();
     msgp_vector!("xlMetaV1Object", XlMetaV1Object, xl_meta_v1_object_value());

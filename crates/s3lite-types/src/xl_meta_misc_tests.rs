@@ -34,7 +34,7 @@ fn the_stored_metadata_of_a_marker_is_kept_but_for_the_keys_of_the_operation_its
         (key(TIER_FVID), "id"),
         (key(TIER_FV_MARKER), ""),
         (key(TIER_SKIP_FVID), ""),
-        (format!("x-minio-internal-{TIER_FVID}"), "upstream spelling"),
+        (format!("x-older-internal-{TIER_FVID}"), "upstream spelling"),
     ]);
     let metadata = delete_marker_metadata(file_info);
     let mut names: Vec<_> = metadata.keys().cloned().collect();
@@ -98,8 +98,8 @@ fn a_marker_with_replication_state_that_is_healed_or_moved_or_has_metadata_uses_
 #[test]
 fn the_keys_of_a_map_are_rewritten_to_the_prefix_asked_for() {
     let mut metadata = HashMap::from([
-        ("x-minio-internal-actual-size".to_string(), "1".to_string()),
-        ("X-Minio-Internal-Compression".to_string(), "2".to_string()),
+        ("x-older-internal-actual-size".to_string(), "1".to_string()),
+        ("X-Older-Internal-Compression".to_string(), "2".to_string()),
         (key("replication-status"), "3".to_string()),
         ("content-type".to_string(), "4".to_string()),
     ]);
@@ -107,11 +107,11 @@ fn the_keys_of_a_map_are_rewritten_to_the_prefix_asked_for() {
     let mut names: Vec<_> = metadata.keys().cloned().collect();
     names.sort();
     assert_eq!(names, ["X-S3lite-Internal-Compression", "content-type", "x-s3lite-internal-actual-size", "x-s3lite-internal-replication-status"]);
-    rekey_metadata(&mut metadata, MetaPrefix::Upstream);
-    assert!(metadata.contains_key("x-minio-internal-actual-size") && metadata.contains_key("X-Minio-Internal-Compression"));
+    rekey_metadata(&mut metadata, upstream());
+    assert!(metadata.contains_key("x-older-internal-actual-size") && metadata.contains_key("X-Older-Internal-Compression"));
     assert_eq!(metadata["content-type"], "4");
     let before = metadata.clone();
-    rekey_metadata(&mut metadata, MetaPrefix::Upstream);
+    rekey_metadata(&mut metadata, upstream());
     assert_eq!(metadata, before, "nothing changes when the prefix is the one asked for");
 }
 
@@ -119,19 +119,19 @@ fn the_keys_of_a_map_are_rewritten_to_the_prefix_asked_for() {
 fn a_file_info_travels_under_the_prefix_of_the_wire_and_comes_back_logical() {
     let mut file_info = object(FIRST_VERSION, FIRST_DIR, 1_000);
     file_info.metadata.insert(key("actual-size"), "10".to_string());
-    let wire = file_info.clone().for_wire(MetaPrefix::Upstream);
-    assert!(wire.metadata.contains_key("x-minio-internal-actual-size"));
+    let wire = file_info.clone().for_wire(upstream());
+    assert!(wire.metadata.contains_key("x-older-internal-actual-size"));
     assert_eq!(wire.from_wire().metadata, file_info.metadata);
 
     let versions = FileInfoVersions { versions: vec![file_info.clone()], ..Default::default() };
-    let on_wire = versions.for_wire(MetaPrefix::Upstream);
-    assert!(on_wire.versions[0].metadata.contains_key("x-minio-internal-actual-size"));
+    let on_wire = versions.for_wire(upstream());
+    assert!(on_wire.versions[0].metadata.contains_key("x-older-internal-actual-size"));
     assert_eq!(on_wire.from_wire().versions[0].metadata, file_info.metadata);
 }
 
 #[test]
 fn the_metadata_of_a_legacy_object_is_read_in_the_logical_prefix() {
-    let legacy = XlMetaV1Object { meta: Some(HashMap::from([("x-minio-internal-actual-size".to_string(), "1".to_string())])), ..Default::default() };
+    let legacy = XlMetaV1Object { meta: Some(HashMap::from([("x-older-internal-actual-size".to_string(), "1".to_string())])), ..Default::default() };
     assert_eq!(legacy.logical_meta(), HashMap::from([(format!("{RESERVED_METADATA_PREFIX_LOWER}actual-size"), "1".to_string())]));
     assert!(XlMetaV1Object::default().logical_meta().is_empty());
 }
@@ -161,4 +161,9 @@ fn the_pool_keeps_the_metadata_buffers_of_a_useful_size_only() {
         assert!(buffer.is_empty());
         assert!(buffer.capacity() >= META_DATA_READ_DEFAULT && buffer.capacity() < META_DATA_READ_DEFAULT * 4, "{}", buffer.capacity());
     }
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> MetaPrefix {
+    MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

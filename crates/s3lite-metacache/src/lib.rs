@@ -135,3 +135,5 @@ pub(crate) mod pkg {
     
 }
 pub(crate) use s3lite_kernel::domain;
+#[cfg(test)]
+mod vendor_idents_tests;

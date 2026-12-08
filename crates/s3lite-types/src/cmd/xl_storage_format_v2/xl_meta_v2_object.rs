@@ -2,7 +2,7 @@ use s3lite_msgp as msgp;
 use crate::internal::http as xhttp;
 use crate::cmd::xl_storage_format_v1::ObjectPartInfo;
 use s3lite_kernel::domain::kernel::metaprefix::{
-    MetaPrefix, has_internal_prefix, to_logical,
+    has_internal_prefix, to_logical,
 };
 use indexmap::IndexMap;
 use crate::cmd::storage_datatypes::FileInfo;
@@ -18,7 +18,7 @@ use crate::reloc::erasure::{
 use crate::reloc::replication::equals;
 use crate::internal::config::storageclass;
 use crate::cmd::xl_storage_format_v2::constants::{META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID};
-use crate::cmd::xl_storage_format_v2::sys_meta::{is_free_version_bookkeeping_key, meta_data_pool_get, meta_data_pool_put, sys_get, sys_has, time_unix_nano, uuid_string};
+use crate::cmd::xl_storage_format_v2::sys_meta::{is_free_version_bookkeeping_key, meta_data_pool_get, meta_data_pool_put, sys_get, sys_has, sys_key, time_unix_nano, uuid_string};
 use crate::cmd::xl_storage_format_v2::ErasureAlgo;
 use crate::cmd::xl_storage_format_v2::ChecksumAlgo;
 
@@ -71,7 +71,9 @@ pub(crate) fn reset_inline_data(&mut self) {
         let j = self;
         let key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "inline-data");
         j.meta_sys.swap_remove(&key);
-        j.meta_sys.swap_remove(&*MetaPrefix::Upstream.to_stored(&key));
+        if let Some(other) = sys_key(&j.meta_sys, &key).cloned() {
+            j.meta_sys.swap_remove(&other);
+        }
     }
 }
 

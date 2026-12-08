@@ -30,8 +30,8 @@ fn amqp_event_properties_expose_the_bucket_event_name_and_configured_delivery_mo
     let properties = target.publish_properties(&entry);
 
     let mut expected_headers = FieldTable::default();
-    expected_headers.insert("minio-bucket".into(), AMQPValue::LongString("archive".into()));
-    expected_headers.insert("minio-event".into(), AMQPValue::LongString("s3:ObjectCreated:Put".into()));
+    expected_headers.insert("s3lite-bucket".into(), AMQPValue::LongString("archive".into()));
+    expected_headers.insert("s3lite-event".into(), AMQPValue::LongString("s3:ObjectCreated:Put".into()));
     assert_eq!(properties.headers().as_ref(), Some(&expected_headers));
     assert_eq!(properties.delivery_mode().as_ref(), Some(&2));
     assert_eq!(properties.content_type().as_ref().unwrap().as_str(), "application/json");

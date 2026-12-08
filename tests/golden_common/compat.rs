@@ -2,7 +2,7 @@
 //! volume it wrote. Both come from `tests/fixtures/vendor_compat.txt` (line 1: the vendor name, line 2: the system volume),
 //! so that no Rust source holds the name; the volume is the independent expectation the derivation is checked against.
 #![allow(dead_code)]
-use s3lite_kernel::domain::kernel::vendor::Vendor;
+use s3lite_kernel::domain::kernel::vendor::{self, Vendor};
 
 const FIXTURE: &str = include_str!("../fixtures/vendor_compat.txt");
 
@@ -15,6 +15,12 @@ pub fn compat_vendor() -> Vendor {
 /// The system volume at the root of every golden drive, as the fixture records it.
 pub fn compat_sys_volume() -> &'static str {
     FIXTURE.lines().nth(1).expect("the fixture names the system volume")
+}
+
+/// Installs that profile as the process-global one: the first thing of every test in a binary that reads or writes names the
+/// codecs derive from the vendor name (the same profile again is accepted).
+pub fn install_compat() {
+    vendor::install(compat_vendor()).expect("this binary runs under the compatibility profile only");
 }
 
 #[test]

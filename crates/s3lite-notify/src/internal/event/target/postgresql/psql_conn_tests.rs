@@ -127,7 +127,7 @@ async fn postgres_constructs_its_named_disk_queue_and_reports_an_unusable_queue_
         ..Default::default()
     };
     let target = new_postgre_sql_target("archive", args.clone(), Arc::new(|_, _, _, _| {})).unwrap();
-    assert!(root.path().join("minio-postgresql-archive").is_dir());
+    assert!(root.path().join("s3lite-postgresql-archive").is_dir());
     assert_eq!(target.store().unwrap().length(), 0);
     target.close().unwrap();
 

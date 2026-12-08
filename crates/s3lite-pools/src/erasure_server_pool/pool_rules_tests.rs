@@ -227,8 +227,8 @@ fn the_marker_of_the_next_page_jumps_over_the_entries_a_rule_hid() {
     let options = ListPathOptions { id: String::new(), ..Default::default() };
     let last = ObjectInfo { name: "a/b.txt".to_string(), ..Default::default() };
 
-    assert_eq!(next_list_marker(&last, "a/c.txt", &options), "a/c.txt[minio_cache:v2,return:]", "an entry an ILM rule hid is above the last one returned, so the next page starts after it");
-    assert_eq!(next_list_marker(&last, "a/a.txt", &options), "a/b.txt[minio_cache:v2,return:]");
+    assert_eq!(next_list_marker(&last, "a/c.txt", &options), "a/c.txt[s3lite_cache:v2,return:]", "an entry an ILM rule hid is above the last one returned, so the next page starts after it");
+    assert_eq!(next_list_marker(&last, "a/a.txt", &options), "a/b.txt[s3lite_cache:v2,return:]");
     assert_eq!(next_list_marker(&ObjectInfo::default(), "", &options), "", "an empty page does not move the marker at all");
 }
 

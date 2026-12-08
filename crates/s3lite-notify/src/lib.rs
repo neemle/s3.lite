@@ -63,3 +63,5 @@
 pub mod internal;
 pub mod pkg;
 mod prelude;
+#[cfg(test)]
+mod vendor_idents_tests;

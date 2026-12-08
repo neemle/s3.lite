@@ -131,6 +131,7 @@ fn pool_meta_value() -> PoolMeta {
 
 #[test]
 fn go_vectors_file_info_bucket_metadata_pool_meta() {
+    crate::compat::install_compat();
     check_file_info_vectors();
     check_bucket_metadata_vectors();
     // PoolMeta encodes into memory and cannot fail: its encoder returns the bytes.
@@ -241,6 +242,7 @@ fn check_after_delete_version_container() {
 /// Whole xl.meta files (header + versions + inline data + CRC) built through AddVersion/AppendTo.
 #[test]
 fn go_vectors_xl_meta_containers() {
+    crate::compat::install_compat();
     check_container("xlmeta_inline_single", vec![inline_file_info(CONTAINER_VID1, ETAG1)]);
     check_container("xlmeta_inline_nullver", vec![inline_file_info("null", ("content-type", "text/plain"))]);
     check_container("xlmeta_versions_with_delete", vec![inline_file_info(CONTAINER_VID1, ETAG1), delete_marker_file_info(), three_part_file_info()]);

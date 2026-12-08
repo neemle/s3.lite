@@ -61,7 +61,7 @@ fn put_args(bucket: &str, name: &str) -> EventArgs {
             e_tag: "etag".to_string(),
             content_type: "text/plain".to_string(),
             version_id: "v1".to_string(),
-            user_defined: HashMap::from([("X-Amz-Meta-Colour".to_string(), "red".to_string()), (s3lite_services::internal::http::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY.to_string(), "secret".to_string()), ("x-minio-internal-note".to_string(), "hidden".to_string())]),
+            user_defined: HashMap::from([("X-Amz-Meta-Colour".to_string(), "red".to_string()), (s3lite_services::internal::http::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY.to_string(), "secret".to_string()), ("x-older-internal-note".to_string(), "hidden".to_string())]),
             ..Default::default()
         },
         req_params: HashMap::from([("principalId".to_string(), "alice".to_string()), ("region".to_string(), "eu-west-1".to_string())]),
@@ -89,7 +89,7 @@ async fn the_event_carries_the_object_the_request_and_the_server() {
     assert_eq!(event.s3.object.sequencer, sequencer, "an object with a modification time is ordered by it");
     assert_eq!((event.s3.object.size, event.s3.object.e_tag.as_str(), event.s3.object.content_type.as_str(), event.s3.object.version_id.as_str()), (5, "etag", "text/plain", "v1"));
     assert_eq!(event.s3.object.user_metadata.get("X-Amz-Meta-Colour").map(String::as_str), Some("red"));
-    assert!(!event.s3.object.user_metadata.keys().any(|key| key.to_lowercase().starts_with("x-minio-internal")), "internal metadata is not reported");
+    assert!(!event.s3.object.user_metadata.keys().any(|key| key.to_lowercase().starts_with("x-older-internal")), "internal metadata is not reported");
     assert_eq!(event.response_elements["x-amz-request-id"], "req-1");
     assert_eq!(event.response_elements["x-amz-id-2"], "node-7");
     assert_eq!(event.response_elements["content-length"], "5");

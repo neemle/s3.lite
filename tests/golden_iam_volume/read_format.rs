@@ -166,6 +166,7 @@ fn show_diff(what: &str, go: &[u8], rust: &[u8]) -> String {
 
 #[test]
 fn format_json_v3() {
+    crate::golden_common::install_compat();
     for name in VOLS {
         let vol = volume(name);
         let mut ids = std::collections::HashSet::new();
@@ -208,6 +209,7 @@ fn assert_format_reencodes(f: &FormatErasureV3, raw: &[u8]) {
 
 #[test]
 fn iam_identity_and_policy_files() {
+    crate::golden_common::install_compat();
     // the IAM types are registered with the dynamic json registry by the iam stores; this test bypasses them
     for name in VOLS {
         let vol = volume(name);
@@ -226,6 +228,7 @@ fn iam_identity_and_policy_files() {
 
 #[test]
 fn server_config_and_history() {
+    crate::golden_common::install_compat();
     for name in VOLS {
         let vol = volume(name);
         let kms = kms_for(name);

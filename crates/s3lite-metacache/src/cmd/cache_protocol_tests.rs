@@ -61,8 +61,8 @@ fn a_client_resumes_the_named_collection_and_can_request_a_new_cache() {
 
     for marker in [
         ListPathOptions::default().encode_marker("annual/report.pdf"),
-        "annual/report.pdf[minio_cache:v2,id:cached-archives,p:unknown,skipped]".into(),
-        "annual/report.pdf[minio_cache:v2,token:legacy,id:cached-archives,s:unknown]".into(),
+        "annual/report.pdf[s3lite_cache:v2,id:cached-archives,p:unknown,skipped]".into(),
+        "annual/report.pdf[s3lite_cache:v2,token:legacy,id:cached-archives,s:unknown]".into(),
     ] {
         let mut listing = ListPathOptions { marker, ..Default::default() };
         listing.parse_marker();
@@ -74,7 +74,7 @@ fn a_client_resumes_the_named_collection_and_can_request_a_new_cache() {
 
 #[test]
 fn marker_syntax_in_an_object_name_does_not_imply_a_cache_when_the_tag_is_incomplete() {
-    for object in ["annual/report.pdf", "annual/report.pdf[minio_cache:v1]", "record][minio_cache:v2"] {
+    for object in ["annual/report.pdf", "annual/report.pdf[s3lite_cache:v1]", "record][s3lite_cache:v2"] {
         let mut listing = ListPathOptions { marker: object.into(), ..Default::default() };
         listing.parse_marker();
         assert_eq!(listing.marker, object);
@@ -89,5 +89,5 @@ fn a_peer_reply_with_a_delimiter_in_its_id_retains_the_current_marker_encoding()
     let mut cached = Metacache::default();
     cached.unmarshal_msg(&reply).unwrap();
     let options = ListPathOptions { id: cached.id, pool: 1, set: 2, ..Default::default() };
-    assert_eq!(options.encode_marker("rollup"), "rollup[minio_cache:v2,id:remote,cache,p:1,s:2]");
+    assert_eq!(options.encode_marker("rollup"), "rollup[s3lite_cache:v2,id:remote,cache,p:1,s:2]");
 }

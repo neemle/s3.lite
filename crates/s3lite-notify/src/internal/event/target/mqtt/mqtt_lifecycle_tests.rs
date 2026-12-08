@@ -73,7 +73,7 @@ async fn mqtt_creates_its_queue_and_rejects_an_unusable_directory() {
     };
     args.ensure_valid().unwrap();
     let target = new_mqtt_target("archive", args.clone(), Arc::new(|_, _, _, _| {})).unwrap();
-    assert!(directory.path().join("minio-mqtt-archive").is_dir());
+    assert!(directory.path().join("s3lite-mqtt-archive").is_dir());
     assert_eq!(target.store().unwrap().length(), 0);
     assert_eq!(target.args.keep_alive, Duration::from_secs(20));
     assert_eq!(target.args.max_reconnect_interval, Duration::from_secs(30));

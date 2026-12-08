@@ -63,8 +63,8 @@ fn object_listing_segments_are_extracted_after_the_mount_prefix() {
 #[test]
 fn configured_values_report_unknown_metadata_prefixes_and_invalid_boolean_flags() {
     let err = MetaPrefix::parse("other").unwrap_err();
-    assert_eq!(err.to_string(), "S3LITE_INTERNAL_META_PREFIX \"other\" is not one of \"x-s3lite-internal-\" or \"x-minio-internal-\"");
-    assert!(MetaPrefix::Upstream.is_upstream());
+    assert_eq!(err.to_string(), "S3LITE_INTERNAL_META_PREFIX \"other\" is not \"x-s3lite-internal-\" nor the internal prefix of the VENDOR_COMPAT name this process runs with");
+    assert!(MetaPrefix::upstream_of(&crate::domain::kernel::vendor_tests::compat_fixture().0).is_upstream());
     assert!(!MetaPrefix::S3lite.is_upstream());
     assert_eq!(parse::parse_bool("on").unwrap_err().to_string(), "invalid boolean value \"on\"");
     assert_eq!(u16::from(Port(9000)), 9000);

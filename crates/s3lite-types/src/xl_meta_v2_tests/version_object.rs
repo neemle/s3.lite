@@ -161,11 +161,11 @@ fn a_replaced_version_moves_when_its_time_changes() {
 
 #[test]
 fn a_version_is_stored_in_the_configured_prefix_and_read_in_the_logical_one() {
-    let mut meta = XlMetaV2::with_prefix(MetaPrefix::Upstream);
+    let mut meta = XlMetaV2::with_prefix(upstream());
     let mut file_info = object(FIRST_VERSION, FIRST_DIR, 1_000);
     file_info.metadata.insert(key("custom"), "v".to_string());
     meta.add_version(file_info).unwrap();
-    assert!(meta.versions[0].meta.windows(6).any(|window| window == b"minio-"), "stored with the upstream prefix");
+    assert!(meta.versions[0].meta.windows(6).any(|window| window == b"older-"), "stored with the upstream prefix");
     let read = meta.to_file_info_for(&request("")).unwrap();
     assert_eq!(read.metadata.get(&key("custom")).map(String::as_str), Some("v"), "read with the logical prefix");
 }
@@ -194,7 +194,7 @@ fn a_destination_with_content_receives_the_file_after_it() {
 
 #[test]
 fn encoding_fresh_file_info_matches_checked_append_with_inline_data() {
-    let settings = XlMetaSettings { meta_prefix: MetaPrefix::Upstream, version_unix: 42, ..Default::default() };
+    let settings = XlMetaSettings { meta_prefix: upstream(), version_unix: 42, ..Default::default() };
     let data = b"object data";
     for (version_id, inline_key) in [(FIRST_VERSION, FIRST_VERSION), ("", "null")] {
         let mut file = object(version_id, FIRST_DIR, 1_000);
@@ -288,4 +288,9 @@ fn damaged_inline_data_is_repaired_on_load() {
     loaded.load(&buffer).unwrap();
     assert!(loaded.data.is_empty(), "what cannot be read is dropped");
     assert_eq!(ids(&loaded), [FIRST_VERSION]);
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> MetaPrefix {
+    MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

@@ -3,9 +3,8 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use crate::internal::{event, logger, store};
-use std::path::Path;
 use s3lite_logger::internal::store::Store;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
+use crate::internal::event::target::mqtt::store_dir;
 #[cfg(feature = "nats")]
 use crate::internal::event::target::nats::constants::FLUSH_TIMEOUT;
 #[cfg(feature = "nats")]
@@ -54,7 +53,7 @@ pub(super) fn not_connected_if_no_servers(error: Error) -> Error {
 pub fn new_nats_target(id: &str, args: NATSArgs, logger_once: logger::LogOnce) -> Result<Arc<NATSTarget>> {
     let mut queue_store: Option<Arc<dyn store::Store<event::Event>>> = None;
     if args.queue_dir != "" {
-        let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-nats-", id));
+        let queue_dir = store_dir(&args.queue_dir, "nats", id);
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
         if let Err(error) = qs.open() {
             return Err(anyhow!("unable to initialize the queue store of NATS `{id}`: {error}"));

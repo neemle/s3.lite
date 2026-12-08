@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use s3lite_kernel::domain::kernel::metaprefix::{
-    MetaPrefix, has_internal_prefix_longer, to_logical,
+    has_internal_prefix_longer, to_logical,
 };
 use indexmap::IndexMap;
 use crate::cmd::storage_errors::StorageError;
@@ -42,7 +42,12 @@ pub(super) fn uuid_string(bytes: [u8; 16]) -> String {
 // them in that spelling; one decoded by the plain msgp codec still has what is stored, which may be the upstream
 // spelling, so the lookups try both.
 pub(crate) fn sys_get<'a>(map: &'a IndexMap<String, Vec<u8>>, key: &str) -> Option<&'a Vec<u8>> {
-    map.get(key).or_else(|| map.get(&*MetaPrefix::Upstream.to_stored(key)))
+    sys_key(map, key).map(|stored| &map[stored])
+}
+
+/// The key under which `map` holds the internal metadata `key`: `key` itself, else its spelling with another prefix.
+pub(crate) fn sys_key<'a>(map: &'a IndexMap<String, Vec<u8>>, key: &str) -> Option<&'a String> {
+    map.get_key_value(key).map(|(stored, _)| stored).or_else(|| map.keys().find(|stored| to_logical(stored) == key))
 }
 
 pub(crate) fn sys_has(map: &IndexMap<String, Vec<u8>>, key: &str) -> bool {
@@ -239,6 +244,5 @@ pub(super) fn append_meta_crc(destination: &mut Vec<u8>, data_offset: usize) {
 /// Whether the marshaled version carries a part index and was compressed with s2.
 pub(super) fn has_compressed_part_index(metadata: &[u8]) -> bool {
     bytes_contains(metadata, b"\xa7PartIdx")
-        && (bytes_contains(metadata, b"\xbcX-Minio-Internal-compression\xc4\x15klauspost/compress/s2")
-            || bytes_contains(metadata, b"\xbdX-S3lite-Internal-compression\xc4\x15klauspost/compress/s2"))
+        && bytes_contains(metadata, b"-Internal-compression\xc4\x15klauspost/compress/s2")
 }

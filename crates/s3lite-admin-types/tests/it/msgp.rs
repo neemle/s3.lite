@@ -200,7 +200,7 @@ fn check_tier_config_rejects_mistyped_fields() {
     test_append_map_header = msgp::append_string(test_append_map_header, "Type");
     test_append_map_header = msgp::append_string(test_append_map_header, "s3");
     assert!(TierConfig::default().unmarshal_msg(&test_append_map_header).is_err());
-    for section in ["S3", "Azure", "GCS", "MinIO"] {
+    for section in ["S3", "Azure", "GCS", "S3lite"] {
         let mut test_append_map_header = msgp::append_map_header(Vec::new(), 1);
         test_append_map_header = msgp::append_string(test_append_map_header, section);
         test_append_map_header = msgp::append_int(test_append_map_header, 1);

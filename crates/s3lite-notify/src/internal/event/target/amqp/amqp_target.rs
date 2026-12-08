@@ -11,6 +11,14 @@ use crate::internal::event::target::amqp::AmqpConnection;
 #[cfg(feature = "amqp")]
 pub use s3lite_notify_adapters::amqp::{AmqpPublisher, AmqpSession, AmqpSessionChannel, Publication};
 use crate::internal::event::target::amqp::AMQPArgs;
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
+
+/// Message header that names the bucket of the event.
+#[cfg(feature = "amqp")]
+pub(crate) static BUCKET_HEADER: Ident = Ident::name("-bucket");
+/// Message header that names the event.
+#[cfg(feature = "amqp")]
+pub(crate) static EVENT_HEADER: Ident = Ident::name("-event");
 
 #[cfg(all(test, feature = "amqp"))]
 #[path = "amqp_target_tests.rs"]
@@ -152,8 +160,8 @@ pub fn check_active(&self) -> Result<()> {
 fn publish_properties(&self, event_data: &event::Event) -> lapin::BasicProperties {
         let mut headers = lapin::types::FieldTable::default(); // amqp091.Table
         // Add more information here as required, but be aware to not overload headers
-        headers.insert("minio-bucket".into(), lapin::types::AMQPValue::LongString(event_data.s3.bucket.name.clone().into()));
-        headers.insert("minio-event".into(), lapin::types::AMQPValue::LongString(event_data.event_name.string().into()));
+        headers.insert(BUCKET_HEADER.get().into(), lapin::types::AMQPValue::LongString(event_data.s3.bucket.name.clone().into()));
+        headers.insert(EVENT_HEADER.get().into(), lapin::types::AMQPValue::LongString(event_data.event_name.string().into()));
         lapin::BasicProperties::default()
             .with_headers(headers)
             .with_content_type("application/json".into())

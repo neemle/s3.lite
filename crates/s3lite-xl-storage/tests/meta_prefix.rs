@@ -99,12 +99,12 @@ fn contains(buffer: &[u8], needle: &str) -> bool {
 fn assert_logical(file_info: &FileInfo) {
     assert_eq!(file_info.metadata.get(&format!("{RESERVED_METADATA_PREFIX}compression")).map(String::as_str), Some("klauspost/compress/s2"));
     assert_eq!(file_info.metadata.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}actual-size")).map(String::as_str), Some("1000"));
-    assert!(file_info.metadata.keys().all(|k| !k.to_ascii_lowercase().starts_with("x-minio-internal-")), "{:?}", file_info.metadata.keys());
+    assert!(file_info.metadata.keys().all(|k| !k.to_ascii_lowercase().starts_with("x-older-internal-")), "{:?}", file_info.metadata.keys());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_drive_stores_the_configured_prefix_and_reads_it_back_as_the_logical_one() {
-    for prefix in [MetaPrefix::S3lite, MetaPrefix::Upstream] {
+    for prefix in [MetaPrefix::S3lite, upstream()] {
         let directory = drive_dir(&format!("roundtrip-{prefix:?}"));
         let disk_id_check = open(&directory.0, prefix);
         make_bucket(&disk_id_check).await;
@@ -113,7 +113,7 @@ async fn the_drive_stores_the_configured_prefix_and_reads_it_back_as_the_logical
         write(&disk_id_check, file_info).await;
 
         let raw = raw_xl_meta(&directory.0, "photos/cat.jpg");
-        let other = if prefix == MetaPrefix::S3lite { MetaPrefix::Upstream } else { MetaPrefix::S3lite };
+        let other = if prefix == MetaPrefix::S3lite { upstream() } else { MetaPrefix::S3lite };
         assert!(contains(&raw, &format!("{}compression", prefix.canonical())), "{prefix:?}: stored under the configured prefix");
         assert!(!contains(&raw, other.canonical()) && !contains(&raw, other.lower()), "{prefix:?}: no trace of the other prefix");
         assert_logical(&read(&disk_id_check, "photos/cat.jpg", &vid).await);
@@ -123,12 +123,12 @@ async fn the_drive_stores_the_configured_prefix_and_reads_it_back_as_the_logical
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_mixed_volume_serves_objects_of_both_prefixes() {
     let directory = drive_dir("mixed");
-    let up = open(&directory.0, MetaPrefix::Upstream);
+    let up = open(&directory.0, upstream());
     make_bucket(&up).await;
     let old = version("old-object", 1_700_000_000);
     let old_id = old.version_id.clone();
     write(&up, old).await;
-    assert!(contains(&raw_xl_meta(&directory.0, "old-object"), MetaPrefix::Upstream.canonical()));
+    assert!(contains(&raw_xl_meta(&directory.0, "old-object"), upstream().canonical()));
     drop(up);
 
     // The same drive, now served with the default prefix: the old object reads correctly, a new one is written with the
@@ -138,7 +138,7 @@ async fn a_mixed_volume_serves_objects_of_both_prefixes() {
     let new_id = new.version_id.clone();
     write(&own, new).await;
     assert!(contains(&raw_xl_meta(&directory.0, "new-object"), MetaPrefix::S3lite.canonical()));
-    assert!(!contains(&raw_xl_meta(&directory.0, "new-object"), MetaPrefix::Upstream.canonical()));
+    assert!(!contains(&raw_xl_meta(&directory.0, "new-object"), upstream().canonical()));
     assert_logical(&read(&own, "old-object", &old_id).await);
     assert_logical(&read(&own, "new-object", &new_id).await);
 
@@ -148,13 +148,18 @@ async fn a_mixed_volume_serves_objects_of_both_prefixes() {
     let path = StoragePath::new(BUCKET, "old-object");
     api(&own).update_metadata(&Ctx::background(), path, file_info, UpdateMetadataOpts::default()).await.unwrap();
     let raw = raw_xl_meta(&directory.0, "old-object");
-    assert!(contains(&raw, MetaPrefix::S3lite.canonical()) && !contains(&raw, MetaPrefix::Upstream.canonical()));
+    assert!(contains(&raw, MetaPrefix::S3lite.canonical()) && !contains(&raw, upstream().canonical()));
     let back = read(&own, "old-object", &old_id).await;
     assert_logical(&back);
     assert_eq!(back.metadata.get("x-amz-meta-note").map(String::as_str), Some("n"));
     drop(own);
 
     // And served with the upstream prefix again, the object written under the default one still reads.
-    let up = open(&directory.0, MetaPrefix::Upstream);
+    let up = open(&directory.0, upstream());
     assert_logical(&read(&up, "new-object", &new_id).await);
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> MetaPrefix {
+    MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

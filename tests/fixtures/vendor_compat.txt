@@ -218,3 +218,10 @@ ident.metrics-types.NODE_METRIC_NAMESPACE minio_node
 ident.metrics-types.METRIC_PREFIX minio_
 ident.types.SRV_USERS_SYS_TYPE MinIOUsersSys
 brand MinIO
+ident.types.XL_V1_SECTION_JSON minio
+ident.types.XL_V1_SECTION_MSGP Minio
+ident.metacache.LIST_CACHE_TAG minio_cache
+ident.service-core.EVENT_SOURCE minio:s3
+ident.notify.BUCKET_HEADER minio-bucket
+ident.notify.EVENT_HEADER minio-event
+ident.notify.STORE_PREFIX minio

@@ -105,3 +105,5 @@ mod target_and_heal_unit_tests;
 mod tier_contract_tests;
 #[cfg(test)]
 mod vendor_idents_tests;
+#[cfg(test)]
+mod tier_stored_tests;

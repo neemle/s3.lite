@@ -38,13 +38,13 @@ fn runtime_ports_publish_boot_values_and_refuse_replacing_the_storage_namespace(
     rt.set_sys_dirs(legacy.clone()).unwrap();
     rt.set_sys_dirs(legacy.clone()).unwrap();
     assert_eq!(rt.set_sys_dirs(SysDirs::standard()), Err(SysDirs::standard()));
-    rt.set_meta_prefix(MetaPrefix::Upstream).unwrap();
-    rt.set_meta_prefix(MetaPrefix::Upstream).unwrap();
+    rt.set_meta_prefix(upstream()).unwrap();
+    rt.set_meta_prefix(upstream()).unwrap();
     assert_eq!(rt.set_meta_prefix(MetaPrefix::S3lite), Err(MetaPrefix::S3lite));
     rt.record_deployment_id("deployment-west");
 
     assert_eq!(host.node.sys_dirs(), legacy);
-    assert_eq!(host.node.meta_prefix(), MetaPrefix::Upstream);
+    assert_eq!(host.node.meta_prefix(), upstream());
     assert_eq!(host.node.deployment_id(), "deployment-west");
 }
 
@@ -145,4 +145,9 @@ fn runtime_accessors_expose_the_configured_domain_addresses_and_endpoint_health_
     assert!(host.options.domain_ips().includes("192.0.2.66"));
     assert!(std::ptr::eq(host.options.endpoint_errors(), &*runtime.print_endpoint_error_state));
     assert!(host.tls.public_certs().is_empty());
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> MetaPrefix {
+    MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

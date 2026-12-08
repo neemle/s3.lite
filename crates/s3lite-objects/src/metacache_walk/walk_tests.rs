@@ -585,7 +585,7 @@ async fn a_walk_on_a_legacy_drive_can_list_the_xl_json_of_an_unmigrated_object()
         "version":"1.0.1","format":"xl","stat":{"size":4,"modTime":"2023-11-14T22:13:20Z"},
         "erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,
                    "blockSize":1048576,"index":1,"distribution":[1,2,3,4]},
-        "minio":{"release":"RELEASE.2021-12-10T23-03-39Z"},
+        "s3lite":{"release":"RELEASE.2021-12-10T23-03-39Z"},
         "meta":{"content-type":"text/csv"},
         "parts":[{"number":1,"size":4,"actualSize":4}]
     }"#;

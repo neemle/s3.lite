@@ -28,7 +28,7 @@ pub(super) fn drive_reply(
 #[tokio::test]
 async fn inline_version_reads_restore_legacy_internal_metadata_keys() {
     let grid = DisconnectedGrid::new();
-    let old_key = "x-minio-internal-inline-data";
+    let old_key = "x-older-internal-inline-data";
     let version = FileInfo {
         name: "report.csv".into(),
         data: Some(b"each,part".to_vec()),

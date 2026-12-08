@@ -3,7 +3,7 @@
 use s3lite_time::Timestamp;
 use crate::cmd::xl_storage_format_v2::{
     DELETE_TYPE, VersionType, XL_HEADER_VERSION, XL_META_VERSION, XlFlags, XlMetaV2Version,
-    XlMetaV2VersionHeader, rfc3339_nano,
+    XlMetaV2VersionHeader, rfc3339_nano, sys_key,
 };
 use crate::prelude::Result;
 use crate::reloc::replication::{REPLICATION_TIMESTAMP, REPLICA_TIMESTAMP};
@@ -14,8 +14,7 @@ use indexmap::IndexMap;
 
 /// Rewrites the RFC 3339 timestamp stored under `key` (logical spelling; the upstream spelling is found as well) to UTC.
 fn utc_timestamp_key(sys: &mut msgp::Nilable<IndexMap<String, Vec<u8>>>, key: &str) {
-    let stored = [key.to_string(), MetaPrefix::Upstream.to_stored(key).into_owned()];
-    let Some(key) = stored.into_iter().find(|k| sys.contains_key(k)) else {
+    let Some(key) = sys_key(sys, key).cloned() else {
         return;
     };
     let value = sys[&key].clone();

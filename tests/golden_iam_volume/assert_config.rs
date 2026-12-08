@@ -36,6 +36,7 @@ pub(super) fn assert_config_history(vol: &Vol, k: KmsRef<'_>) {
 
 #[test]
 fn bucket_metadata_bin_from_go() {
+    crate::golden_common::install_compat();
     for name in VOLS {
         check_bucket_metadata_volume(name);
     }
@@ -126,6 +127,7 @@ fn assert_kms_encryption_configs(vol: &Vol) {
 /// bucket whose lifecycle had a prefix-filtered rule).
 #[test]
 fn lifecycle_from_go_evaluates_like_go() {
+    crate::golden_common::install_compat();
     use s3lite_api::internal::bucket::lifecycle as lc;
     let vol = volume("vol_plain");
     let data = must_read(&vol, "buckets/data1/.metadata.bin");
@@ -160,6 +162,7 @@ fn lifecycle_from_go_evaluates_like_go() {
 
 #[test]
 fn tier_config_bin_from_go() {
+    crate::golden_common::install_compat();
     for name in VOLS {
         check_tier_config_volume(name);
     }
@@ -169,7 +172,7 @@ fn assert_warm_tier(mgr: &TierConfigMgr) {
     let tiers = mgr.tiers.read();
     let test_tiers = tiers.get("WARMTIER").expect("WARMTIER");
     assert_eq!(test_tiers.name, "WARMTIER");
-    assert_eq!(test_tiers.type_.string(), "s3lite");
+    assert_eq!(test_tiers.type_.string(), crate::golden_common::compat_vendor().name());
     let srv = test_tiers.srv.as_ref().expect("s3.lite tier");
     assert_eq!(srv.bucket, "tierbkt");
     assert_eq!(srv.prefix, "tier/");
@@ -207,6 +210,7 @@ fn decrypt_tier_config(data: &[u8], metadata: &std::collections::HashMap<String,
 
 #[test]
 fn site_replication_state_from_go() {
+    crate::golden_common::install_compat();
     let vol = volume("vol_sr");
     let raw = must_read(&vol, "config/site-replication/state.json");
     let sd: SrStateData = serde_json::from_slice(&raw).unwrap_or_else(|error| panic!("state.json: {}\n{}", error, String::from_utf8_lossy(&raw)));

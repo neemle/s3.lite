@@ -9,7 +9,7 @@ fn a_variable_that_may_differ_between_the_nodes_is_left_out_of_the_report() {
     // the names are the process environment of this test alone (an override, never a change of the environment of the process)
     s3lite_kernel::pkg::envname::override_var("S3LITE_OPTS", Some("private"));
     s3lite_kernel::pkg::envname::override_var("S3LITE_KE_BOOT_PROBE", Some("probe"));
-    let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::standard(), MetaPrefix::Upstream, s3lite_kernel::domain::kernel::vendor::active());
+    let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::standard(), upstream(), s3lite_kernel::domain::kernel::vendor::active());
     assert!(!report.srv_env.keys().any(|name| name.ends_with("_OPTS")), "{:?}", report.srv_env.keys());
     assert!(report.srv_env.keys().any(|name| name.ends_with("KE_BOOT_PROBE")), "a variable that is compared is reported");
 }
@@ -69,4 +69,9 @@ fn the_environment_names_two_reports_share_are_compared_by_value() {
     let report = |entries: &[(&str, &str)]| ServerSystemConfig { srv_env: entries.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect(), checksum: "abc".to_string(), ..Default::default() };
     let refused = report(&[("S3LITE_A", "h1"), ("S3LITE_B", "h2")]).diff(&report(&[("S3LITE_A", "h1"), ("S3LITE_B", "other")])).expect_err("a value differs");
     assert_eq!(refused.to_string(), "Expected environment names and values across all servers to be same: Mismatching environment values: [S3LITE_B].");
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> MetaPrefix {
+    MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

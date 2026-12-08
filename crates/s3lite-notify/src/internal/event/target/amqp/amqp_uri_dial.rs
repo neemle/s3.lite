@@ -1,11 +1,10 @@
 use s3lite_logger::internal::store::Store;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
+use crate::internal::event::target::mqtt::store_dir;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::Deserialize;
 use std::sync::Arc;
 use crate::internal::{event, logger, store};
-use std::path::Path;
 use std::str::FromStr;
 use crate::internal::event::target::amqp::AmqpURI;
 use crate::internal::event::target::amqp::amqp_uri_obj::AmqpUriObj;
@@ -106,7 +105,7 @@ fn dial_amqp_with<T>(url: &str, connect: impl FnOnce(lapin::uri::AMQPUri) -> Res
 pub fn new_amqp_target(id: &str, args: AMQPArgs, logger_once: logger::LogOnce) -> Result<Arc<AMQPTarget>> {
     let mut queue_store: Option<Arc<dyn store::Store<event::Event>>> = None;
     if args.queue_dir != "" {
-        let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-amqp-", id));
+        let queue_dir = store_dir(&args.queue_dir, "amqp", id);
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
         if let Err(error) = qs.open() {
             return Err(anyhow!("unable to initialize the queue store of AMQP `{id}`: {error}"));

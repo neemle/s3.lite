@@ -74,7 +74,7 @@ async fn redis_creates_its_queue_and_validates_that_the_directory_can_be_opened(
     };
     args.ensure_valid().unwrap();
     let target = new_redis_target("archive", args.clone(), Arc::new(|_, _, _, _| {})).unwrap();
-    assert!(directory.path().join("minio-redis-archive").is_dir());
+    assert!(directory.path().join("s3lite-redis-archive").is_dir());
     assert_eq!(target.store().unwrap().length(), 0);
     target.close().unwrap();
 

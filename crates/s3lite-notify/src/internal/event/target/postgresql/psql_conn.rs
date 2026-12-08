@@ -3,9 +3,8 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use crate::internal::{event, logger, store};
-use std::path::Path;
 use s3lite_logger::internal::store::Store;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
+use crate::internal::event::target::mqtt::store_dir;
 use crate::internal::event::target::postgresql::PsqlStmt;
 use crate::internal::event::target::postgresql::PostgreSQLArgs;
 #[cfg(feature = "postgres")]
@@ -94,7 +93,7 @@ fn open_psql_queue_store(id: &str, args: &PostgreSQLArgs) -> Result<Option<Arc<d
     if args.queue_dir.is_empty() {
         return Ok(None);
     }
-    let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-postgresql-", id));
+    let queue_dir = store_dir(&args.queue_dir, "postgresql", id);
     let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
     if let Err(error) = qs.open() {
         return Err(anyhow!("unable to initialize the queue store of PostgreSQL `{id}`: {error}"));

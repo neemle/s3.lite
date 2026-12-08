@@ -19,7 +19,7 @@ pub(crate) use constants::{
     MQTT_QO_S, MQTT_QUEUE_DIR, MQTT_QUEUE_LIMIT, MQTT_RECONNECT_INTERVAL, MQTT_TOPIC,
     MQTT_USERNAME,
 };
-pub use constants::STORE_PREFIX;
+pub use constants::{store_dir, STORE_PREFIX};
 pub use mqtt_args::MQTTArgs;
 #[cfg(feature = "mqtt")]
 pub use mqtt_client::MQTTClient;

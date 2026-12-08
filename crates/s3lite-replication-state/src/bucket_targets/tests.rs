@@ -139,7 +139,7 @@ async fn the_stored_target_configuration_is_parsed_when_there_is_one() {
     assert!(parse_bucket_target_config(app.host_ports(), "bkt", &stored, b"{}").await.unwrap().is_some(), "metadata that says nothing about encryption");
     assert!(parse_bucket_target_config(app.host_ports(), "bkt", &stored, b"not json").await.is_err());
     assert!(parse_bucket_target_config(app.host_ports(), "bkt", b"not json", &[]).await.is_err());
-    let sealed = br#"{"X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key":"x","X-Minio-Internal-Server-Side-Encryption-Seal-Algorithm":"DAREv2-HMAC-SHA256","X-Minio-Internal-Server-Side-Encryption-Iv":"x","X-Minio-Internal-Server-Side-Encryption-S3-Kms-Key-Id":"k","X-Minio-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key":"x"}"#;
+    let sealed = br#"{"X-Older-Internal-Server-Side-Encryption-S3-Sealed-Key":"x","X-Older-Internal-Server-Side-Encryption-Seal-Algorithm":"DAREv2-HMAC-SHA256","X-Older-Internal-Server-Side-Encryption-Iv":"x","X-Older-Internal-Server-Side-Encryption-S3-Kms-Key-Id":"k","X-Older-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key":"x"}"#;
     assert!(parse_bucket_target_config(app.host_ports(), "bkt", &stored, sealed).await.is_err(), "sealed by a KMS that is not there");
 }
 

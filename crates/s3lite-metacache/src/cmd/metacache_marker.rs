@@ -5,16 +5,20 @@ use crate::cmd::support::bug_log_if;
 use s3lite_types::reloc::misc::must_get_uuid;
 use anyhow::anyhow;
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 
 // markerTagVersion is the marker version.
 // Should not need to be updated unless a fundamental change is made to the marker format.
 pub const MARKER_TAG_VERSION: &str = "v2";
 
+/// The name of the marker tag that carries the listing cache of a continuation marker.
+pub(crate) static LIST_CACHE_TAG: Ident = Ident::name("_cache");
+
 impl ListPathOptions {
     // parseMarker will parse a marker possibly encoded with encodeMarker
     pub fn parse_marker(&mut self) {
         let marker = self.marker.clone();
-        if !marker.contains(&format!("[minio_cache:{MARKER_TAG_VERSION}")) {
+        if !marker.contains(&format!("[{LIST_CACHE_TAG}:{MARKER_TAG_VERSION}")) {
             return;
         }
         // A marker comes from the client: an unterminated or reversed tag (`x[minio_cache:v2`, `a]b[minio_cache:v2`) is
@@ -37,8 +41,6 @@ impl ListPathOptions {
             return;
         }
         match kv[0] {
-            // The version tag was checked by the caller, nothing to apply.
-            "minio_cache" => {}
             "id" => self.id = kv[1].to_string(),
             "return" => self.restart_listing(),
             // pool
@@ -67,11 +69,11 @@ impl ListPathOptions {
     pub fn encode_marker(&self, marker: &str) -> String {
         if self.id == "" {
             // Mark as returning listing...
-            return format!("{marker}[minio_cache:{MARKER_TAG_VERSION},return:]");
+            return format!("{marker}[{LIST_CACHE_TAG}:{MARKER_TAG_VERSION},return:]");
         }
         if self.id.contains(['[', ':', ',']) {
             bug_log_if(&Ctx::background(), Some(&anyhow!("encodeMarker: uuid {} contained invalid characters", self.id)), &[]);
         }
-        format!("{}[minio_cache:{},id:{},p:{},s:{}]", marker, MARKER_TAG_VERSION, self.id, self.pool, self.set)
+        format!("{}[{LIST_CACHE_TAG}:{},id:{},p:{},s:{}]", marker, MARKER_TAG_VERSION, self.id, self.pool, self.set)
     }
 }

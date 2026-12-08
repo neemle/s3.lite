@@ -40,7 +40,7 @@ pub use constants::{
     XL_FLAG_FREE_VERSION, XL_FLAG_INLINE_DATA, XL_FLAG_USES_DATA_DIR, XL_META_VERSION,
     XL_VERSION_CURRENT,
 };
-pub(crate) use sys_meta::{rfc3339_nano, sys_has};
+pub(crate) use sys_meta::{rfc3339_nano, sys_has, sys_key};
 pub use sys_meta::{
     check_xl2_v1, decode_xl_headers, is_indexed_meta_v2, is_xl2_v1_format, meta_data_pool_get,
     meta_data_pool_put, read_xl_meta_no_data,

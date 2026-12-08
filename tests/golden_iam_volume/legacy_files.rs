@@ -8,6 +8,7 @@ use crate::vol::Vol;
 
 #[test]
 fn legacy_layouts_written_by_old_releases() {
+    crate::golden_common::install_compat();
     let vol = volume("vol_legacy");
     check_legacy_format_migration(&vol);
     check_legacy_bucket_folding(&vol);

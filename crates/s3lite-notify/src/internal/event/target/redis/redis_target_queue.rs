@@ -1,11 +1,10 @@
 use s3lite_logger::internal::store::Store;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
+use crate::internal::event::target::mqtt::store_dir;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use crate::internal::{event, logger, store};
-use std::path::Path;
 use crate::internal::event::target::redis::RedisArgs;
 #[cfg(feature = "redis")]
 use crate::internal::event::target::redis::RedisConn;
@@ -55,7 +54,7 @@ fn open_redis_queue_store(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn s
     if args.queue_dir.is_empty() {
         return Ok(None);
     }
-    let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-redis-", id));
+    let queue_dir = store_dir(&args.queue_dir, "redis", id);
     let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
     if let Err(error) = qs.open() {
         return Err(anyhow!("unable to initialize the queue store of Redis `{id}`: {error}"));

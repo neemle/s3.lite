@@ -12,7 +12,7 @@ mod object_part_info;
 mod checksum_info;
 mod checksum_info_json;
 
-pub use constants::{LEGACY_DATA_DIR, XL_STORAGE_FORMAT_FILE_V1};
+pub use constants::{LEGACY_DATA_DIR, XL_STORAGE_FORMAT_FILE_V1, XL_V1_SECTION_JSON, XL_V1_SECTION_MSGP};
 pub use xl_meta_v1_object::XlMetaV1Object;
 pub(crate) use xl_meta::is_xl_meta_erasure_info_valid;
 #[cfg(test)]

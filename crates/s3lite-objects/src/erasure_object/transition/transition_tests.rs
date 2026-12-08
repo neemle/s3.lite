@@ -348,7 +348,7 @@ async fn transition_migrates_a_legacy_version_before_archiving_its_bytes() {
                 "erasure":{{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,
                            "blockSize":{block_size},"index":{index},"distribution":[{distribution}],
                            "checksum":[{{"name":"part.1","algorithm":"sha256","hash":"{checksum}"}}]}},
-                "minio":{{"release":"RELEASE.2021-12-10T23-03-39Z"}},
+                "s3lite":{{"release":"RELEASE.2021-12-10T23-03-39Z"}},
                 "meta":{{"content-type":"text/csv","etag":"{etag}"}},
                 "parts":[{{"number":1,"size":{size},"actualSize":{size}}}]
             }}"#

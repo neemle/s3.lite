@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::cmd::xl_storage_format_v1::xl_meta::{is_xl_meta_erasure_info_valid, is_xl_meta_format_valid};
 use crate::cmd::xl_storage_format_v1::XlMetaV1ObjectSrv;
 use crate::cmd::xl_storage_format_v1::StatInfo;
+use crate::cmd::xl_storage_format_v1::XL_V1_SECTION_JSON;
 use crate::cmd::xl_storage_format_v1::ErasureInfo;
 use crate::cmd::xl_storage_format_v1::ObjectPartInfo;
 
@@ -35,7 +36,7 @@ pub struct XlMetaV1Object {
     #[serde(rename = "erasure")]
     pub erasure: ErasureInfo,
     // s3.lite release tag for current object `xl.meta`.
-    #[serde(rename = "minio")]
+    #[serde(flatten, with = "server_section")]
     pub srv: XlMetaV1ObjectSrv,
     // Metadata map for current object `xl.meta`.
     #[serde(rename = "meta", default, skip_serializing_if = "Option::is_none")]
@@ -49,6 +50,25 @@ pub struct XlMetaV1Object {
     pub version_id: String,
     #[serde(rename = "dataDir", default, skip_serializing_if = "String::is_empty")]
     pub data_dir: String, // always points to "legacy"
+}
+
+/// The server section of an `xl.json` document: the member named after the vendor ([`XL_V1_SECTION_JSON`]).
+mod server_section {
+    use super::{XL_V1_SECTION_JSON, XlMetaV1ObjectSrv};
+    use serde::de::{Deserialize, Deserializer, Error};
+    use serde::ser::Serializer;
+
+    pub(super) fn serialize<S: Serializer>(section: &XlMetaV1ObjectSrv, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(std::iter::once((XL_V1_SECTION_JSON.text(), section)))
+    }
+
+    /// Reads the members no other field of the document took.
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<XlMetaV1ObjectSrv, D::Error> {
+        serde_json::Map::<String, serde_json::Value>::deserialize(deserializer).and_then(|mut members| match members.remove(XL_V1_SECTION_JSON.text()) {
+            Some(section) => serde_json::from_value(section).map_err(D::Error::custom),
+            None => Ok(XlMetaV1ObjectSrv::default()),
+        })
+    }
 }
 
 impl XlMetaV1Object {

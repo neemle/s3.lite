@@ -4,6 +4,7 @@ use crate::vectors_info::vec_bytes;
 /// format.json as written by Go (encoding/json of formatErasureV3).
 #[test]
 fn go_vectors_format_json() {
+    crate::compat::install_compat();
     let go = vec_bytes("format_erasure_json");
     let f: FormatErasureV3 = serde_json::from_slice(&go).unwrap();
     assert_eq!(f.erasure.sets[0].len(), 4);

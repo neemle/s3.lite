@@ -281,7 +281,7 @@ async fn elasticsearch_creates_its_queue_and_reports_an_unusable_directory() {
         ..args("namespace")
     };
     let target = new_elasticsearch_target("archive", settings.clone(), Arc::new(|_, _, _, _| {})).unwrap();
-    assert!(directory.path().join("minio-elasticsearch-archive").is_dir());
+    assert!(directory.path().join("s3lite-elasticsearch-archive").is_dir());
     assert_eq!(target.store().unwrap().length(), 0);
     target.close().unwrap();
 

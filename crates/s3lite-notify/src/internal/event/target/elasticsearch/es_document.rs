@@ -1,10 +1,9 @@
 use s3lite_logger::internal::store::Store;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
+use crate::internal::event::target::mqtt::store_dir;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
 use crate::internal::{event, logger, store};
-use std::path::Path;
 use base64::Engine;
 use highway::HighwayHash;
 use crate::internal::event::target::elasticsearch::constants::{MAGIC_HIGHWAY_HASH256_KEY, OLDEST_SUPPORTED_MAJOR_VERSION};
@@ -36,7 +35,7 @@ pub(super) fn check_server_version(version: &str) -> Result<()> {
 pub fn new_elasticsearch_target(id: &str, args: ElasticsearchArgs, logger_once: logger::LogOnce) -> Result<Arc<ElasticsearchTarget>> {
     let mut queue_store: Option<Arc<dyn store::Store<event::Event>>> = None;
     if args.queue_dir != "" {
-        let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-elasticsearch-", id));
+        let queue_dir = store_dir(&args.queue_dir, "elasticsearch", id);
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
         if let Err(error) = qs.open() {
             return Err(anyhow!("unable to initialize the queue store of Elasticsearch `{id}`: {error}"));

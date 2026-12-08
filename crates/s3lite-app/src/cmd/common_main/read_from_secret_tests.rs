@@ -127,8 +127,10 @@ fn the_system_directory_and_the_meta_prefix_are_read_once_and_a_bad_value_stops_
     assert!(init_sys_dirs(fresh_app()).unwrap_err().to_string().contains("Invalid S3LITE_SYS_DIR value"));
     environment.remove("S3LITE_SYS_DIR");
 
-    environment.set("S3LITE_INTERNAL_META_PREFIX", "x-minio-internal-");
-    let error = init_meta_prefix(app).unwrap_err().to_string();
+    let older = s3lite_kernel::domain::kernel::vendor::Vendor::new("older").unwrap();
+    let configured = fresh_app();
+    configured.cells.rt.set_meta_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&older)).unwrap();
+    let error = init_meta_prefix(configured).unwrap_err().to_string();
     assert!(error.contains("Unable to set the internal metadata prefix"), "{error}");
     environment.set("S3LITE_INTERNAL_META_PREFIX", "not a prefix");
     assert!(init_meta_prefix(fresh_app()).unwrap_err().to_string().contains("Invalid S3LITE_INTERNAL_META_PREFIX value"));

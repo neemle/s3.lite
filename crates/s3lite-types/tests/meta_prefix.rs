@@ -5,7 +5,9 @@ use s3lite_time::Timestamp;
 use s3lite_types::cmd::*;
 use s3lite_types::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 
-const PREFIXES: [MetaPrefix; 2] = [MetaPrefix::S3lite, MetaPrefix::Upstream];
+fn prefixes() -> [MetaPrefix; 2] {
+    [MetaPrefix::S3lite, upstream()]
+}
 
 fn contains(buffer: &[u8], needle: &str) -> bool {
     buffer.windows(needle.len()).any(|w| w == needle.as_bytes())
@@ -56,11 +58,11 @@ fn assert_logical(file_info: &FileInfo) {
 #[test]
 fn write_and_read_round_trip_under_each_prefix() {
     let version_id = uuid::Uuid::new_v4().to_string();
-    for prefix in PREFIXES {
+    for prefix in prefixes() {
         let mut x = XlMetaV2::with_prefix(prefix);
         x.add_version(version("obj", &version_id, 1_700_000_000)).unwrap();
         let buffer = x.append_to(Vec::new()).unwrap();
-        let other = if prefix == MetaPrefix::S3lite { MetaPrefix::Upstream } else { MetaPrefix::S3lite };
+        let other = if prefix == MetaPrefix::S3lite { upstream() } else { MetaPrefix::S3lite };
         assert!(contains(&buffer, &format!("{}compression", prefix.canonical())), "{prefix:?}: stored under its prefix");
         assert!(contains(&buffer, &format!("{}actual-size", prefix.lower())), "{prefix:?}: lower-case keys keep their style");
         assert!(!contains(&buffer, other.canonical()) && !contains(&buffer, other.lower()), "{prefix:?}: nothing of the other prefix");
@@ -71,17 +73,17 @@ fn write_and_read_round_trip_under_each_prefix() {
 #[test]
 fn a_mixed_volume_reads_both_prefixes_and_rewrites_with_the_configured_one() {
     let (v1, v2) = (uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string());
-    let mut old = XlMetaV2::with_prefix(MetaPrefix::Upstream);
+    let mut old = XlMetaV2::with_prefix(upstream());
     old.add_version(version("obj", &v1, 1_700_000_000)).unwrap();
     let old_buf = old.append_to(Vec::new()).unwrap();
-    assert!(contains(&old_buf, MetaPrefix::Upstream.canonical()));
+    assert!(contains(&old_buf, upstream().canonical()));
 
     // A server on the default prefix opens that xl.meta and adds a newer version: the versions stay as stored.
     let mut x = XlMetaV2::with_prefix(MetaPrefix::S3lite);
     x.load(&old_buf).unwrap();
     x.add_version(version("obj", &v2, 1_700_000_100)).unwrap();
     let mixed = x.append_to(Vec::new()).unwrap();
-    assert!(contains(&mixed, MetaPrefix::Upstream.canonical()) && contains(&mixed, MetaPrefix::S3lite.canonical()));
+    assert!(contains(&mixed, upstream().canonical()) && contains(&mixed, MetaPrefix::S3lite.canonical()));
     for version_id in [&v1, &v2] {
         assert_logical(&read(&mixed, version_id));
     }
@@ -98,14 +100,14 @@ fn a_mixed_volume_reads_both_prefixes_and_rewrites_with_the_configured_one() {
     file_info.metadata.insert("x-amz-meta-note".to_string(), "n".to_string());
     upd.update_object_version(file_info).unwrap();
     let updated = upd.append_to(Vec::new()).unwrap();
-    assert!(!contains(&updated, MetaPrefix::Upstream.canonical()) && !contains(&updated, MetaPrefix::Upstream.lower()));
+    assert!(!contains(&updated, upstream().canonical()) && !contains(&updated, upstream().lower()));
     assert_logical(&read(&updated, &v1));
 }
 
 #[test]
 fn delete_marker_replication_state_survives_both_prefixes() {
     let vid = uuid::Uuid::new_v4().to_string();
-    for prefix in PREFIXES {
+    for prefix in prefixes() {
         let mut file_info = new_file_info("obj", 2, 2);
         file_info.volume = "bucket".to_string();
         file_info.version_id = vid.clone();
@@ -122,11 +124,11 @@ fn delete_marker_replication_state_survives_both_prefixes() {
     }
 }
 
-const LEGACY_JSON: &str = r#"{"version":"1.0.1","format":"xl","stat":{"size":100,"modTime":"2026-11-13T21:41:08.847087893Z"},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":1048576,"index":1,"distribution":[1,2,3,4],"checksum":[{"name":"part.1","algorithm":"highwayhash256S"}]},"meta":{"content-type":"binary/octet-stream","etag":"dc7c4408c448df478dcc4428388cc66c","x-minio-internal-inline-data":"true","X-Minio-Internal-actual-size":"100"},"parts":[{"number":1,"name":"part.1","etag":"","size":100,"actualSize":100}]}"#;
+const LEGACY_JSON: &str = r#"{"version":"1.0.1","format":"xl","stat":{"size":100,"modTime":"2026-11-13T21:41:08.847087893Z"},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":1048576,"index":1,"distribution":[1,2,3,4],"checksum":[{"name":"part.1","algorithm":"highwayhash256S"}]},"meta":{"content-type":"binary/octet-stream","etag":"dc7c4408c448df478dcc4428388cc66c","x-older-internal-inline-data":"true","X-Older-Internal-actual-size":"100"},"parts":[{"number":1,"name":"part.1","etag":"","size":100,"actualSize":100}]}"#;
 
 #[test]
 fn legacy_json_metadata_is_read_with_either_prefix() {
-    for prefix in PREFIXES {
+    for prefix in prefixes() {
         let mut x = XlMetaV2::with_prefix(prefix);
         x.load_or_convert(LEGACY_JSON.as_bytes()).unwrap();
         let file_info = x.to_file_info_for(&file_info_request("")).unwrap();
@@ -140,12 +142,17 @@ fn legacy_json_metadata_is_read_with_either_prefix() {
 #[test]
 fn file_info_changes_prefix_on_the_wire_and_back() {
     let file_info = version("obj", &uuid::Uuid::new_v4().to_string(), 1_700_000_000);
-    let wire = file_info.clone().for_wire(MetaPrefix::Upstream);
-    assert!(wire.metadata.contains_key("X-Minio-Internal-compression") && wire.metadata.contains_key("x-minio-internal-actual-size"));
+    let wire = file_info.clone().for_wire(upstream());
+    assert!(wire.metadata.contains_key("X-Older-Internal-compression") && wire.metadata.contains_key("x-older-internal-actual-size"));
     assert!(wire.metadata.contains_key("etag"), "plain keys are not touched");
     assert_eq!(wire.from_wire().metadata, file_info.metadata);
     assert_eq!(file_info.clone().for_wire(MetaPrefix::S3lite).metadata, file_info.metadata);
     let versions = FileInfoVersions { versions: vec![file_info.clone()], ..Default::default() };
-    assert!(versions.clone().for_wire(MetaPrefix::Upstream).versions[0].metadata.contains_key("X-Minio-Internal-compression"));
-    assert_eq!(versions.for_wire(MetaPrefix::Upstream).from_wire().versions[0].metadata, file_info.metadata);
+    assert!(versions.clone().for_wire(upstream()).versions[0].metadata.contains_key("X-Older-Internal-compression"));
+    assert_eq!(versions.for_wire(upstream()).from_wire().versions[0].metadata, file_info.metadata);
+}
+
+/// The prefix of the vendor name of an older server (any name that is not the default one).
+fn upstream() -> MetaPrefix {
+    MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

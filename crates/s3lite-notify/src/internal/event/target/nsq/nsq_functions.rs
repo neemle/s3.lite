@@ -1,11 +1,10 @@
 use s3lite_logger::internal::store::Store;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
+use crate::internal::event::target::mqtt::store_dir;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
 use crate::internal::{event, logger, store};
 use std::io::{Read, Write};
-use std::path::Path;
 use crate::internal::event::target::nsq::MAX_RESPONSE_FRAME;
 use crate::internal::event::target::nsq::NSQArgs;
 #[cfg(feature = "nsq")]
@@ -66,7 +65,7 @@ pub(super) fn read_reply(stream: &mut dyn Wire) -> std::io::Result<Result<()>> {
 pub fn new_nsq_target(id: &str, args: NSQArgs, logger_once: logger::LogOnce) -> Result<Arc<NSQTarget>> {
     let mut queue_store: Option<Arc<dyn store::Store<event::Event>>> = None;
     if args.queue_dir != "" {
-        let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-nsq-", id));
+        let queue_dir = store_dir(&args.queue_dir, "nsq", id);
         let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
         if let Err(error) = qs.open() {
             return Err(anyhow!("unable to initialize the queue store of NSQ `{id}`: {error}"));

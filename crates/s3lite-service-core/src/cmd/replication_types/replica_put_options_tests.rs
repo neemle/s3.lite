@@ -116,11 +116,11 @@ async fn the_metadata_of_a_replica_is_the_custom_metadata_of_the_source_and_its_
         content_type: "text/plain".into(),
         storage_class: "STANDARD".into(),
         user_tags: "team=blue".into(),
-        ..object(&[("x-amz-meta-color", "blue"), ("X-Minio-Internal-secret", "1"), ("Content-Type", "text/plain"), ("Content-Language", "en"), ("Cache-Control", "no-cache"), ("Content-Disposition", "inline")])
+        ..object(&[("x-amz-meta-color", "blue"), ("X-Older-Internal-secret", "1"), ("Content-Type", "text/plain"), ("Content-Language", "en"), ("Cache-Control", "no-cache"), ("Content-Disposition", "inline")])
     };
     let options = options_of(&source, "").await.unwrap();
     assert_eq!(options.user_metadata.get("x-amz-meta-color").map(String::as_str), Some("blue"));
-    assert!(!options.user_metadata.contains_key("X-Minio-Internal-secret") && !options.user_metadata.contains_key("Content-Type"));
+    assert!(!options.user_metadata.contains_key("X-Older-Internal-secret") && !options.user_metadata.contains_key("Content-Type"));
     assert_eq!((options.content_language.as_str(), options.cache_control.as_str(), options.content_disposition.as_str()), ("en", "no-cache", "inline"));
     assert_eq!(options.storage_class, "STANDARD", "a standard class of the source is kept when the target names none");
     assert_eq!(options.user_tags.get("team").map(String::as_str), Some("blue"));

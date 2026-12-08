@@ -57,7 +57,7 @@ fn xl_json_v1_keeps_its_release_section_key() {
     let mut x = XlMetaV1Object::default();
     x.srv.release = "RELEASE.y".into();
     let test_json = json(&x);
-    assert_eq!(test_json["minio"]["release"], "RELEASE.y");
+    assert_eq!(test_json["s3lite"]["release"], "RELEASE.y");
     let back: XlMetaV1Object = serde_json::from_value(test_json).unwrap();
     assert_eq!(back.srv.release, "RELEASE.y");
 }

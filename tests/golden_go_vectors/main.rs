@@ -12,6 +12,8 @@ macro_rules! msgp_vector {
     };
 }
 
+#[path = "../golden_common/compat.rs"]
+mod compat;
 mod constants;
 mod vectors_info;
 mod file_info;
