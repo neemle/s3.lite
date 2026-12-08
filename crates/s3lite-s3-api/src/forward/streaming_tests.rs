@@ -32,33 +32,31 @@ fn held_open(go: oneshot::Receiver<()>) -> Body {
     Body::from_stream(first.chain(rest))
 }
 
+async fn report_first_chunk(request: Request, arrived: mpsc::Sender<Bytes>) -> String {
+    let length = request.headers()["content-length"].to_str().unwrap().to_string();
+    let mut chunks = request.into_body().into_data_stream();
+    let mut received = chunks.next().await.unwrap().unwrap().to_vec();
+    arrived.send(Bytes::from(received.clone())).await.unwrap();
+    while let Some(chunk) = chunks.next().await {
+        received.extend_from_slice(&chunk.unwrap());
+    }
+    format!("{length}:{}", String::from_utf8(received).unwrap())
+}
+
+fn part_upload(body: Body) -> Request {
+    let builder = Request::builder().method(http::Method::PUT).uri("/bucket/object?partNumber=1&uploadId=u");
+    builder.header("content-length", "10").body(body).unwrap()
+}
+
 #[tokio::test]
 async fn a_part_reaches_the_peer_while_the_client_is_still_sending_it() {
-    let (arrived, first_chunk) = mpsc::channel::<Bytes>(1);
-    let peer = serve(axum::Router::new().fallback(move |request: Request| {
-        let arrived = arrived.clone();
-        async move {
-            let length = request.headers()["content-length"].to_str().unwrap().to_string();
-            let mut chunks = request.into_body().into_data_stream();
-            let mut received = chunks.next().await.unwrap().unwrap().to_vec();
-            arrived.send(Bytes::from(received.clone())).await.unwrap();
-            while let Some(chunk) = chunks.next().await {
-                received.extend_from_slice(&chunk.unwrap());
-            }
-            format!("{length}:{}", String::from_utf8(received).unwrap())
-        }
-    }))
-    .await;
+    let (arrived, mut first_chunk) = mpsc::channel::<Bytes>(1);
+    let handler = move |request: Request| report_first_chunk(request, arrived.clone());
+    let peer = serve(axum::Router::new().fallback(handler)).await;
     let (go, held) = oneshot::channel();
-    let request = Request::builder()
-        .method(http::Method::PUT)
-        .uri("/bucket/object?partNumber=1&uploadId=u")
-        .header("content-length", "10")
-        .body(held_open(held))
-        .unwrap();
+    let request = part_upload(held_open(held));
     let call = call_of(&request);
 
-    let mut first_chunk = first_chunk;
     let release = async move {
         let seen = first_chunk.recv().await.unwrap();
         go.send(()).unwrap();
