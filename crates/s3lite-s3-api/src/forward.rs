@@ -48,7 +48,6 @@ fn deployment_of(upload_id: &str) -> Option<String> {
     text.split_once('.').map(|(deployment, _)| deployment.to_string())
 }
 
-/// The most a forwarded request carries: a part of 5 GiB and the form of a browser upload.
 const BODY_LIMIT: usize = (5 << 30) + (64 << 20);
 
 /// The request as it came (the client signed the host it used: the Host header goes along) sent to the peer; its answer is
@@ -72,8 +71,6 @@ async fn forward(call: &Call, req: Request, site: &(String, String)) -> Response
     resp
 }
 
-/// The headers without those that describe one connection. The declared length stays with the body it describes, unless
-/// the message is framed in chunks.
 fn without_hop_headers(mut headers: HeaderMap) -> HeaderMap {
     if headers.contains_key(header::TRANSFER_ENCODING) {
         headers.remove(header::CONTENT_LENGTH);

@@ -10,7 +10,6 @@ use std::sync::Arc;
 // http.ResponseWriter-ish error handler: (w, r, err) -> response
 pub type ForwarderErrorHandler = Arc<dyn Fn(&http::Request<()>, Error) -> http::Response<Body> + Send + Sync>;
 
-/// The HTTP transaction made by a forwarder.
 #[doc(hidden)]
 #[async_trait::async_trait]
 pub trait ForwardTransport: Send + Sync {
@@ -48,20 +47,17 @@ pub fn new_forwarder(mut forwarder: Forwarder) -> Forwarder {
     forwarder
 }
 
-// The signed Host header of the client goes along as a header, so the forwarder speaks HTTP/1.1 only.
 fn http1_client() -> reqwest::Client {
     reqwest::Client::builder().http1_only().build().expect("the TLS backend of the HTTP client initializes")
 }
 
 impl Forwarder {
-    /// Configures the forwarder with a caller-provided transport.
     #[doc(hidden)]
     pub fn with_transport(mut self, transport: Arc<dyn ForwardTransport>) -> Self {
         self.rewriter = Some(HeaderRewriter { trust: self.source_trust.clone(), transport: Some(transport) });
         self
     }
 
-    // ServeHTTP forwards HTTP traffic using the configured transport. Both bodies are relayed as they arrive.
     pub async fn serve_http<B: Into<Body>>(&self, in_req: http::Request<B>) -> http::Response<Body> {
         let in_req = in_req.map(Into::into);
         let in_head = head_of(&in_req);
@@ -110,7 +106,6 @@ impl Forwarder {
         }
     }
 
-    // The request sent upstream: the incoming one aimed at the incoming target, with the forwarding headers rewritten.
     fn outgoing_request<B>(&self, mut out_req: http::Request<B>) -> http::Request<B> {
         let target = out_req.uri().clone();
         // Director: f.modifyRequest(req, inReq.URL)
@@ -145,7 +140,6 @@ impl Forwarder {
     }
 }
 
-// The head of the incoming request, which the error handler sees after the body went upstream.
 fn head_of<B>(request: &http::Request<B>) -> http::Request<()> {
     let mut head = http::Request::new(());
     *head.method_mut() = request.method().clone();
@@ -156,8 +150,6 @@ fn head_of<B>(request: &http::Request<B>) -> http::Request<()> {
     head
 }
 
-// The body of the upstream request: none when there is nothing to send. A body of a known length declares it, so that
-// it is not sent in chunks.
 fn upstream_body(headers: &mut http::HeaderMap, body: Body) -> Option<reqwest::Body> {
     if body.is_end_stream() {
         return None;
@@ -168,7 +160,6 @@ fn upstream_body(headers: &mut http::HeaderMap, body: Body) -> Option<reqwest::B
     Some(reqwest::Body::wrap_stream(body.into_data_stream()))
 }
 
-// The upstream answer as the response of the forwarder.
 fn relayed(response: reqwest::Response) -> http::Response<Body> {
     http::Response::<reqwest::Body>::from(response).map(Body::new)
 }

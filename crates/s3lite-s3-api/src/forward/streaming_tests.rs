@@ -23,7 +23,6 @@ fn call_of(request: &Request) -> Call {
     call
 }
 
-/// A body that ends only after `go` fired: a relay that waits for the whole of it never gets there on its own.
 fn held_open(go: oneshot::Receiver<()>) -> Body {
     let first = futures::stream::once(async { Ok::<_, std::io::Error>(Bytes::from_static(b"first|")) });
     let rest = futures::stream::once(async move {
