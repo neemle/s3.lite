@@ -221,6 +221,10 @@ fn healthcheck_check_name(args: &HealthcheckArgs) -> std::result::Result<String,
 
 /// Runs `s3lite healthcheck` and returns the exit status of the command: 0 for a healthy server, else 1.
 pub(crate) fn healthcheck_main(app: App, global: &GlobalArgs, args: &HealthcheckArgs) -> i32 {
+    // The health paths and the headers of the answer are spelled with the vendor name of the server this probe belongs to.
+    if let Err(error) = init_vendor_before_files() {
+        return healthcheck_fail(&error.to_string());
+    }
     let check = match healthcheck_check_name(args) {
         Ok(check) => check,
         Err(message) => return healthcheck_fail(&message),

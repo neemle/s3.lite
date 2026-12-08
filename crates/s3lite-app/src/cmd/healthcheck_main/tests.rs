@@ -67,9 +67,17 @@ fn an_explicit_url_wins_and_is_reduced_to_scheme_host_and_port() {
 
 #[test]
 fn cluster_healthcheck_rejects_an_invalid_target_with_its_default_timeout() {
+    let _environment = crate::testkit::Environment::lock();
     let mut args = healthcheck_args(&["cluster"], true);
     args.url = "ftp://node1:21".into();
     assert_eq!(healthcheck_main(crate::testkit::fresh_app(), &GlobalArgs::default(), &args), 1);
+}
+
+#[test]
+fn a_vendor_name_that_is_not_one_fails_the_command_before_anything_is_probed() {
+    let mut environment = crate::testkit::Environment::lock();
+    environment.set("VENDOR_COMPAT", "Not A Name");
+    assert_eq!(healthcheck_main(crate::testkit::fresh_app(), &GlobalArgs::default(), &healthcheck_args(&["live"], false)), 1);
 }
 
 #[test]
@@ -143,6 +151,7 @@ async fn a_client_that_could_not_be_built_is_reported_like_a_server_that_cannot_
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_command_ends_with_zero_for_a_healthy_server_and_with_one_for_one_that_is_not_there() {
+    let _environment = crate::testkit::Environment::lock();
     let (address, server) = serve_once(200, vec![]).await;
     let healthy = HealthcheckArgs { address: ":9000".to_string(), url: address, maintenance: false, timeout: Some(Duration::from_secs(5)), check: vec!["live".to_string()] };
     let app: App = Box::leak(Box::new(AppState::new()));

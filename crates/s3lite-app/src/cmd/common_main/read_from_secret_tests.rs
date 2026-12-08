@@ -170,6 +170,38 @@ fn the_vendor_name_of_the_process_applies_before_the_files_are_loaded() {
     assert!(error.contains("Invalid VENDOR_COMPAT value"), "{error}");
 }
 
+#[test]
+fn the_vendor_name_of_the_config_environment_file_applies_before_its_entries_are_loaded() {
+    let mut environment = clean_environment();
+    init_vendor().unwrap();
+    let directory = TempDir::new("vendor-file");
+    let file = directory.join("config.env");
+    environment.set("S3LITE_CONFIG_ENV_FILE", &file);
+
+    std::fs::write(&file, "VENDOR_COMPAT=s3lite
+").unwrap();
+    init_vendor_before_files().unwrap();
+    // the last entry wins, as when the file is loaded
+    std::fs::write(&file, "VENDOR_COMPAT=s3lite
+VENDOR_COMPAT=acme
+").unwrap();
+    let error = load_env_vars_from_files().unwrap_err().to_string();
+    assert!(error.contains("Unable to set the vendor name"), "{error}");
+    std::fs::write(&file, "VENDOR_COMPAT=Not A Name
+").unwrap();
+    let error = init_vendor_before_files().unwrap_err().to_string();
+    assert!(error.contains("Invalid VENDOR_COMPAT value"), "{error}");
+    // the process environment names it: the file is not asked
+    environment.set("VENDOR_COMPAT", "s3lite");
+    init_vendor_before_files().unwrap();
+    environment.remove("VENDOR_COMPAT");
+    // a file that cannot be read is reported by the loading, not here
+    std::fs::write(&file, "not an entry
+").unwrap();
+    init_vendor_before_files().unwrap();
+    assert!(s3lite_kernel::domain::kernel::vendor::active().is_default());
+}
+
 #[tokio::test]
 async fn the_environment_of_a_server_that_sets_nothing_is_accepted() {
     let _environment = clean_environment();
