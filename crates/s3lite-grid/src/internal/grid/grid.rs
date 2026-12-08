@@ -215,7 +215,7 @@ pub fn connect_ws_with_route_path(dial: Option<ContextDialer>, auth: AuthFn, tls
 // ConnectWS returns a function that dials a websocket connection to the given address.
 // Route and auth are added to the connection.
 pub fn connect_ws(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rustls::ClientConfig>>) -> ConnDialer {
-    connect_ws_with_route_path(dial, auth, tls, ROUTE_PATH)
+    connect_ws_with_route_path(dial, auth, tls, ROUTE_PATH.get())
 }
 
 // wsDialTLS wraps a dialed stream in TLS for wss:// targets.

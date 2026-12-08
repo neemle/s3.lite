@@ -142,7 +142,7 @@ impl IAMStoreSys {
 
         let cache = self.rlock();
 
-        if self.get_users_sys_type() != SRV_USERS_SYS_TYPE {
+        if self.get_users_sys_type() != SRV_USERS_SYS_TYPE.get() {
             return self.external_user_info(&cache, name).await;
         }
 

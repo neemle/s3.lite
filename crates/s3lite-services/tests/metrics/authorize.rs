@@ -23,7 +23,7 @@ fn head(bearer: Option<&str>) -> ReqHead {
     if let Some(bearer) = bearer {
         headers.insert("authorization", format!("Bearer {bearer}").parse().unwrap());
     }
-    ReqHead::new(&Method::GET, &"/minio/v2/metrics/cluster".parse::<Uri>().unwrap(), &headers, "10.0.0.7:5000", false)
+    ReqHead::new(&Method::GET, &"/s3lite/v2/metrics/cluster".parse::<Uri>().unwrap(), &headers, "10.0.0.7:5000", false)
 }
 
 async fn authorize(server: &TestServer, bearer: Option<&str>) -> Result<(), APIError> {

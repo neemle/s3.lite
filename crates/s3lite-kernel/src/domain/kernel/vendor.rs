@@ -114,6 +114,16 @@ impl Vendor {
         format!("{}{rest}", first.to_ascii_uppercase())
     }
 
+    /// The name in the spelling of a brand: [`Self::title`], with a trailing `io` initialism in capitals. It is the spelling of
+    /// the few identifiers that are case-sensitive and write the initialism that way.
+    pub fn brand(&self) -> String {
+        let title = self.title();
+        match title.strip_suffix("io").filter(|stem| !stem.is_empty()) {
+            Some(stem) => format!("{stem}IO"),
+            None => title,
+        }
+    }
+
     /// The system volume at the root of every drive, e.g. `.s3lite.sys`.
     pub fn sys_volume(&self) -> String {
         format!(".{}.sys", self.name)

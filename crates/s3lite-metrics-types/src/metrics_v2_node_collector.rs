@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/metrics_v2/part_01_node_collector` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -17,7 +18,7 @@ pub type MetricNamespace = Cow<'static, str>;
 // MetricSubsystem is the sub grouping for metrics within a namespace.
 pub type MetricSubsystem = Cow<'static, str>;
 
-pub const NODE_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_node");
+pub static NODE_METRIC_NAMESPACE: Ident = Ident::name("_node");
 
 pub const DRIVE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("drive");
 

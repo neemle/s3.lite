@@ -172,7 +172,7 @@ fn local_etcd() -> (IAMEtcdStore, Arc<MemoryKv>) {
 fn etcd_in_app(app: &'static AppState) -> (IAMEtcdStore, Arc<MemoryKv>) {
     let backend = Arc::new(MemoryKv::default());
     let client = EtcdClient::with_backend(backend.clone(), "tenant/");
-    let store = new_iam_etcd_store(Arc::new(client), SRV_USERS_SYS_TYPE.to_owned(), AuthCtx::of(app));
+    let store = new_iam_etcd_store(Arc::new(client), SRV_USERS_SYS_TYPE.get().to_owned(), AuthCtx::of(app));
     (store, backend)
 }
 

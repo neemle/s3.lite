@@ -242,7 +242,7 @@ async fn v2_site_replication_reports_zero_receipts_if_replication_is_disabled() 
     let report = get_replication_site_metrics(app, MetricsGroupOpts::default())
         .get_value()
         .await;
-    let received = crate::get_rep_received_bytes_md(crate::CLUSTER_METRIC_NAMESPACE);
+    let received = crate::get_rep_received_bytes_md(crate::CLUSTER_METRIC_NAMESPACE.get().into());
     let sample = report
         .iter()
         .find(|metric| metric.description.name == received.name)
@@ -260,11 +260,11 @@ async fn v2_site_replication_reports_the_receipts_supplied_by_the_site() {
         .await;
     for (description, value) in [
         (
-            crate::get_rep_received_bytes_md(crate::CLUSTER_METRIC_NAMESPACE),
+            crate::get_rep_received_bytes_md(crate::CLUSTER_METRIC_NAMESPACE.get().into()),
             2048.0,
         ),
         (
-            crate::get_rep_received_operations_md(crate::CLUSTER_METRIC_NAMESPACE),
+            crate::get_rep_received_operations_md(crate::CLUSTER_METRIC_NAMESPACE.get().into()),
             2.0,
         ),
     ] {

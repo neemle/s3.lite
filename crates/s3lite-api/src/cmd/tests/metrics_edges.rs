@@ -19,12 +19,12 @@ async fn get(router: &axum::Router, path: &str, content_type: Option<&str>) -> (
 async fn public_endpoints_are_scraped_without_a_token() {
     let server = TestServer::start("metrics-public").await;
     let router = metrics_router_with(server.app, false);
-    for path in ["/minio/prometheus/metrics", "/minio/v2/metrics/cluster", "/minio/v2/metrics/bucket", "/minio/v2/metrics/node", "/minio/v2/metrics/resource", "/minio/metrics/v3/system/drive"] {
+    for path in ["/s3lite/prometheus/metrics", "/s3lite/v2/metrics/cluster", "/s3lite/v2/metrics/bucket", "/s3lite/v2/metrics/node", "/s3lite/v2/metrics/resource", "/s3lite/metrics/v3/system/drive"] {
         let (status, body) = get(&router, path, None).await;
         assert_eq!(status, 200, "{path}: {body}");
     }
     let guarded = metrics_router_with(server.app, true);
-    for path in ["/minio/prometheus/metrics", "/minio/metrics/v3/system/drive"] {
+    for path in ["/s3lite/prometheus/metrics", "/s3lite/metrics/v3/system/drive"] {
         assert_eq!(get(&guarded, path, None).await.0, 403, "{path}");
     }
 }
@@ -33,7 +33,7 @@ async fn public_endpoints_are_scraped_without_a_token() {
 async fn a_scrape_before_the_collectors_exist_says_the_server_is_not_initialized() {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
     let router = metrics_router_with(state, false);
-    let (status, body) = get(&router, "/minio/v2/metrics/cluster", None).await;
+    let (status, body) = get(&router, "/s3lite/v2/metrics/cluster", None).await;
     assert_eq!(status, 503, "{body}");
     assert!(body.contains("Server not initialized"), "{body}");
 }
@@ -42,13 +42,13 @@ async fn a_scrape_before_the_collectors_exist_says_the_server_is_not_initialized
 async fn the_v3_list_is_json_for_a_json_caller_and_a_table_for_the_others() {
     let server = TestServer::start("metrics-v3-list").await;
     let router = metrics_router_with(server.app, false);
-    let (status, body) = get(&router, "/minio/metrics/v3/system/drive?list", Some("application/json")).await;
+    let (status, body) = get(&router, "/s3lite/metrics/v3/system/drive?list", Some("application/json")).await;
     assert_eq!(status, 200, "{body}");
     let metrics: serde_json::Value = serde_json::from_str(&body).expect("a JSON list");
     assert!(metrics.as_array().is_some_and(|list| !list.is_empty() && list[0]["name"].is_string()), "{body}");
-    let (status, buckets) = get(&router, "/minio/metrics/v3/bucket/api/docs?list", Some("application/json")).await;
+    let (status, buckets) = get(&router, "/s3lite/metrics/v3/bucket/api/docs?list", Some("application/json")).await;
     assert_eq!(status, 200, "{buckets}");
-    let (status, table) = get(&router, "/minio/metrics/v3/system/drive?list", None).await;
+    let (status, table) = get(&router, "/s3lite/metrics/v3/system/drive?list", None).await;
     assert_eq!(status, 200, "{table}");
     assert!(table.starts_with("| Name | Type | Help | Labels |\n| ---- | ---- | ---- | ------ |\n"), "{table}");
 }

@@ -35,10 +35,10 @@ fn tls_arguments(directory: &TempDir, address: &str, admin_address: &str) -> Vec
 
 async fn exercise_tls(address: &str, admin_address: &str) {
     let client = http_client();
-    wait_until("the server answers its liveness probe over TLS", Duration::from_secs(120), || async { status_of(&client, &format!("https://{address}/minio/health/live")).await == Some(200) }).await;
+    wait_until("the server answers its liveness probe over TLS", Duration::from_secs(120), || async { status_of(&client, &format!("https://{address}/s3lite/health/live")).await == Some(200) }).await;
 
     // a plain HTTP request to the TLS listener is answered with "bad request", not served
-    assert_eq!(status_of(&client, &format!("http://{address}/minio/health/live")).await, Some(400));
+    assert_eq!(status_of(&client, &format!("http://{address}/s3lite/health/live")).await, Some(400));
 
     check_management_listener(&client, admin_address).await;
     survive_a_hangup(&client, address).await;
@@ -54,9 +54,9 @@ async fn survive_a_hangup(client: &reqwest::Client, address: &str) {
     // a hangup reloads the certificates and the server goes on
     signal_this_process("HUP");
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(status_of(client, &format!("https://{address}/minio/health/live")).await, Some(200));
+    assert_eq!(status_of(client, &format!("https://{address}/s3lite/health/live")).await, Some(200));
 
-    assert_eq!(status_of(client, &format!("https://{address}/minio/health/ready")).await, Some(200));
+    assert_eq!(status_of(client, &format!("https://{address}/s3lite/health/ready")).await, Some(200));
 }
 
 #[test]

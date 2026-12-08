@@ -1,9 +1,10 @@
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use s3lite_promkit as prom;
 use std::sync::LazyLock;
 
 pub static SRV_VERSION_INFO: LazyLock<prom::GaugeVec> = LazyLock::new(|| {
     prom::GaugeVec::new(
-        prom::Opts::new("version_info", "Version of current s3.lite server instance").namespace("minio"),
+        prom::Opts::new("version_info", "Version of current s3.lite server instance").namespace(SRV_NAMESPACE.get()),
         // current version, commit-id of the current version
         &["version", "commit"],
     )
@@ -16,7 +17,7 @@ pub const S3_NAMESPACE: &str = "s3";
 
 pub const BUCKET_NAMESPACE: &str = "bucket";
 
-pub const SRV_NAMESPACE: &str = "minio";
+pub static SRV_NAMESPACE: Ident = Ident::name("");
 
 pub const DISK_NAMESPACE: &str = "disk";
 

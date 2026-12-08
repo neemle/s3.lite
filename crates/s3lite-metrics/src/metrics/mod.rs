@@ -9,6 +9,8 @@ mod storage_metrics_prometheus_tests;
 
 mod constants;
 mod metrics_prometheus;
+#[cfg(test)]
+pub(crate) use metrics_prometheus::SRV_COLLECTOR_NAME;
 
 pub use constants::{
     BUCKET_NAMESPACE, DISK_NAMESPACE, HEAL_METRICS_NAMESPACE, INTER_NODE_NAMESPACE,

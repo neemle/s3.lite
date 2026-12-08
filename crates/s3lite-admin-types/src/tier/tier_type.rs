@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor;
 use serde::{Deserialize, Serialize};
 use crate::tier::constants::{AZURE, GCS, S3, SRV, UNSUPPORTED};
 
@@ -22,18 +23,19 @@ impl TierType {
             S3 => "s3".to_string(),
             AZURE => "azure".to_string(),
             GCS => "gcs".to_string(),
-            SRV => "minio".to_string(),
+            SRV => vendor::active().name().to_string(),
             _ => "unsupported".to_string(),
         }
     }
 
 /// NewTierType creates a TierType from its name (Go: ParseTierType-ish switch in UnmarshalJSON).
     pub fn from_name(name: &str) -> TierType {
+        let vendor = vendor::active();
         match name {
             "s3" | "S3" => S3,
             "azure" | "Azure" => AZURE,
             "gcs" | "GCS" => GCS,
-            "minio" | "MinIO" => SRV,
+            own if own == vendor.name() || own == vendor.brand() => SRV,
             _ => UNSUPPORTED,
         }
     }

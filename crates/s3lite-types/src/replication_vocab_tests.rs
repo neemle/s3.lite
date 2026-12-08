@@ -200,7 +200,7 @@ fn the_reserved_prefixes_are_case_variants_of_each_other() {
     assert_eq!(RESERVED_METADATA_PREFIX.to_lowercase(), RESERVED_METADATA_PREFIX_LOWER);
     assert!(RESERVED_METADATA_PREFIX.ends_with('-') && RESERVED_METADATA_PREFIX_LOWER.starts_with("x-s3lite-internal-"));
     assert!(has_internal_prefix(RESERVED_METADATA_PREFIX) && has_internal_prefix(RESERVED_METADATA_PREFIX_LOWER));
-    assert_eq!(SYS_RESERVED_BUCKET_PATH, format!("/{}", SYS_RESERVED_BUCKET));
+    assert_eq!(SYS_RESERVED_BUCKET_PATH.get(), format!("/{}", SYS_RESERVED_BUCKET));
     assert_eq!(ACCESS_DIRECTIVE, "ACCESS");
 }
 

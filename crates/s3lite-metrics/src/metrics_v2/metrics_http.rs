@@ -100,9 +100,9 @@ pub fn get_dist_lock_metrics(app: &'static AppState, options: MetricsGroupOpts) 
         let state = app.infra.lock_server.read().clone().unwrap().stats();
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
-        metrics.push(MetricV2::of(MetricDescription::new(SRV_NAMESPACE.into(), "locks".into(), "total".into(), "Number of current locks on this peer".to_string(), GAUGE_METRIC), state.total as f64));
-        metrics.push(MetricV2::of(MetricDescription::new(SRV_NAMESPACE.into(), "locks".into(), "write_total".into(), "Number of current WRITE locks on this peer".to_string(), GAUGE_METRIC), state.writes as f64));
-        metrics.push(MetricV2::of(MetricDescription::new(SRV_NAMESPACE.into(), "locks".into(), "read_total".into(), "Number of current READ locks on this peer".to_string(), GAUGE_METRIC), state.reads as f64));
+        metrics.push(MetricV2::of(MetricDescription::new(SRV_NAMESPACE.get().into(), "locks".into(), "total".into(), "Number of current locks on this peer".to_string(), GAUGE_METRIC), state.total as f64));
+        metrics.push(MetricV2::of(MetricDescription::new(SRV_NAMESPACE.get().into(), "locks".into(), "write_total".into(), "Number of current WRITE locks on this peer".to_string(), GAUGE_METRIC), state.writes as f64));
+        metrics.push(MetricV2::of(MetricDescription::new(SRV_NAMESPACE.get().into(), "locks".into(), "read_total".into(), "Number of current READ locks on this peer".to_string(), GAUGE_METRIC), state.reads as f64));
         metrics
     });
     Arc::new(mg)
@@ -114,12 +114,12 @@ pub(super) fn notify_target_metrics(notify: &NotifyState) -> Vec<MetricV2> {
         return Vec::new();
     };
     let stats = event_notifier.target_list().stats();
-    let notify = |name: &str, help: &str, type_: MetricTypeV2| MetricDescription::new(SRV_NAMESPACE.into(), NOTIFY_SUBSYSTEM, Cow::Owned(name.to_string()), help, type_);
+    let notify = |name: &str, help: &str, type_: MetricTypeV2| MetricDescription::new(SRV_NAMESPACE.get().into(), NOTIFY_SUBSYSTEM, Cow::Owned(name.to_string()), help, type_);
     let mut metrics = vec![
-        MetricV2::of(notify("current_send_in_progress", "Number of concurrent async Send calls active to all targets (deprecated, please use 'minio_notify_target_current_send_in_progress' instead)", GAUGE_METRIC), stats.current_send_calls as f64),
+        MetricV2::of(notify("current_send_in_progress", &format!("Number of concurrent async Send calls active to all targets (deprecated, please use '{SRV_NAMESPACE}_notify_target_current_send_in_progress' instead)"), GAUGE_METRIC), stats.current_send_calls as f64),
         MetricV2::of(notify("events_skipped_total", "Events that were skipped to be sent to the targets due to the in-memory queue being full", COUNTER_METRIC), stats.events_skipped as f64),
-        MetricV2::of(notify("events_errors_total", "Events that were failed to be sent to the targets (deprecated, please use 'minio_notify_target_failed_events' instead)", COUNTER_METRIC), stats.events_errors_total as f64),
-        MetricV2::of(notify("events_sent_total", "Total number of events sent to the targets (deprecated, please use 'minio_notify_target_total_events' instead)", COUNTER_METRIC), stats.total_events as f64),
+        MetricV2::of(notify("events_errors_total", &format!("Events that were failed to be sent to the targets (deprecated, please use '{SRV_NAMESPACE}_notify_target_failed_events' instead)"), COUNTER_METRIC), stats.events_errors_total as f64),
+        MetricV2::of(notify("events_sent_total", &format!("Total number of events sent to the targets (deprecated, please use '{SRV_NAMESPACE}_notify_target_total_events' instead)"), COUNTER_METRIC), stats.total_events as f64),
     ];
     for (id, state) in stats.target_stats.iter() {
         let samples = [
@@ -135,7 +135,7 @@ pub(super) fn notify_target_metrics(notify: &NotifyState) -> Vec<MetricV2> {
 
 /// The metrics of the audit and system log targets.
 pub(super) fn audit_target_metrics() -> Vec<MetricV2> {
-    let audit = |name: &str, help: &str, type_: MetricTypeV2| MetricDescription::new(SRV_NAMESPACE.into(), AUDIT_SUBSYSTEM, Cow::Owned(name.to_string()), help, type_);
+    let audit = |name: &str, help: &str, type_: MetricTypeV2| MetricDescription::new(SRV_NAMESPACE.get().into(), AUDIT_SUBSYSTEM, Cow::Owned(name.to_string()), help, type_);
     let mut metrics = Vec::new();
     for (id, state) in logger::current_stats().iter() {
         let samples = [

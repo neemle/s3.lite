@@ -16,7 +16,7 @@ fn resource_paths_use_the_bucket_only_for_a_configured_virtual_host() {
         "/records/audit/monthly.json"
     );
     assert_eq!(
-        get_resource("/health/live", "minio.files.example.net", &domains).unwrap(),
+        get_resource("/health/live", "s3lite.files.example.net", &domains).unwrap(),
         "/health/live"
     );
 }

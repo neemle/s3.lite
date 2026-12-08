@@ -1,29 +1,29 @@
-//! The legacy endpoint (`/minio/prometheus/metrics`): the default registry with the collectors `init_metrics` registers.
+//! The legacy endpoint (`/s3lite/prometheus/metrics`): the default registry with the collectors `init_metrics` registers.
 //! The registry is process wide and takes the collectors once, so one node serves the whole scrape.
 use crate::support::*;
 use s3lite_services::cmd::*;
 
 fn assert_capacity_and_drives(exposition: &Exposition) {
-    assert!(exposition.value("minio_capacity_raw_total", &[]) > 0.0);
-    assert!(exposition.value("minio_capacity_raw_free_total", &[]) > 0.0);
-    assert!(exposition.value("minio_capacity_usable_total", &[]) > 0.0);
-    assert!(exposition.value("minio_capacity_usable_free_total", &[]) > 0.0);
-    assert_eq!(exposition.value("minio_drives_total", &[]), 4.0);
-    assert_eq!(exposition.value("minio_disks_offline", &[]), 0.0);
+    assert!(exposition.value("s3lite_capacity_raw_total", &[]) > 0.0);
+    assert!(exposition.value("s3lite_capacity_raw_free_total", &[]) > 0.0);
+    assert!(exposition.value("s3lite_capacity_usable_total", &[]) > 0.0);
+    assert!(exposition.value("s3lite_capacity_usable_free_total", &[]) > 0.0);
+    assert_eq!(exposition.value("s3lite_drives_total", &[]), 4.0);
+    assert_eq!(exposition.value("s3lite_disks_offline", &[]), 0.0);
     for name in ["disk_storage_total", "disk_storage_used", "disk_storage_available"] {
         assert_eq!(exposition.of(name).len(), 4, "{name}");
     }
-    assert_eq!(exposition.kind("minio_capacity_raw_total"), Some("gauge"));
+    assert_eq!(exposition.kind("s3lite_capacity_raw_total"), Some("gauge"));
 }
 
 fn assert_nodes_version_and_traffic(exposition: &Exposition) {
-    assert_eq!(exposition.value("minio_nodes_online", &[]), 1.0);
-    assert_eq!(exposition.value("minio_nodes_offline", &[]), 0.0);
+    assert_eq!(exposition.value("s3lite_nodes_online", &[]), 1.0);
+    assert_eq!(exposition.value("s3lite_nodes_offline", &[]), 0.0);
     assert_eq!(exposition.value("s3_rx_bytes_total", &[]), 10.0);
     assert_eq!(exposition.value("s3_tx_bytes_total", &[]), 20.0);
     assert_eq!(exposition.value("internode_rx_bytes_total", &[]), 30.0);
     assert_eq!(exposition.value("internode_tx_bytes_total", &[]), 40.0);
-    assert_eq!(exposition.of("minio_version_info").len(), 1);
+    assert_eq!(exposition.of("s3lite_version_info").len(), 1);
 }
 
 fn assert_requests(exposition: &Exposition) {

@@ -3,7 +3,6 @@ use crate::common::*;
 use crate::prelude::*;
 use crate::memory_s3::{FailRule, ObjectSpec};
 
-const REMOTE_TYPE: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_REMOTE;
 const S3: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_S3;
 
 async fn versioned_pair(tag: &str) -> Env {
@@ -41,7 +40,7 @@ async fn a_pull_from_a_cluster_copies_every_version_with_its_id_and_metadata() {
     env.remote.put("src", "a", ObjectSpec::new(b"two!").version(&version(2)).modified(1_700_000_002));
     env.remote.put("src", "dir/b", ObjectSpec::new(b"bee").version(&version(3)));
 
-    run(&env, "pull-versions", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap();
+    run(&env, "pull-versions", &Plan::pull(batch_job_replicate_resource_remote(), "src", "dest")).await.unwrap();
 
     let outcome = report(&env, "pull-versions");
     assert_eq!((outcome.objects, outcome.objects_failed), (3, 0), "{outcome:?}");
@@ -60,7 +59,7 @@ async fn a_pull_from_a_cluster_copies_every_version_with_its_id_and_metadata() {
 
     // a finished job is not run again
     let before = env.remote.requests().len();
-    run(&env, "pull-versions", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap();
+    run(&env, "pull-versions", &Plan::pull(batch_job_replicate_resource_remote(), "src", "dest")).await.unwrap();
     assert_eq!(env.remote.requests().len(), before);
 }
 
@@ -70,7 +69,7 @@ async fn a_pull_goes_through_the_prefixes_and_writes_under_the_target_prefix() {
     for (key, number) in [("dir/b", 1), ("other/c", 2), ("a", 3)] {
         env.remote.put("src", key, ObjectSpec::new(key.as_bytes()).version(&version(number)));
     }
-    let plan = Plan::pull(REMOTE_TYPE, "src", "dest").prefixes(&["dir/", "other/"]).target_prefix("copy");
+    let plan = Plan::pull(batch_job_replicate_resource_remote(), "src", "dest").prefixes(&["dir/", "other/"]).target_prefix("copy");
     run(&env, "pull-prefixes", &plan).await.unwrap();
     assert!(exists(&env, "copy/dir/b").await && exists(&env, "copy/other/c").await);
     assert!(!exists(&env, "copy/a").await && !exists(&env, "a").await);
@@ -82,7 +81,7 @@ async fn a_pull_keeps_the_delete_markers_of_a_cluster_as_delete_markers() {
     let env = versioned_pair("pull-markers").await;
     env.remote.put("src", "gone", ObjectSpec::new(b"was here").version(&version(1)).modified(1_700_000_001));
     env.remote.put("src", "gone", ObjectSpec::delete_marker().version(&version(2)).modified(1_700_000_002));
-    run(&env, "pull-markers", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap();
+    run(&env, "pull-markers", &Plan::pull(batch_job_replicate_resource_remote(), "src", "dest")).await.unwrap();
     let outcome = report(&env, "pull-markers");
     assert_eq!((outcome.objects, outcome.delete_markers), (1, 1), "{outcome:?}");
     assert!(env.local_info("dest", "gone").await.is_err(), "the newest version is a marker");
@@ -179,7 +178,7 @@ async fn a_multipart_object_is_pulled_part_by_part() {
     let env = versioned_pair("pull-multipart").await;
     let first = vec![b'x'; 5 << 20];
     env.remote.put("src", "big", ObjectSpec::multipart(&[&first, b"tail"]).version(&version(1)));
-    run(&env, "pull-multipart", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap();
+    run(&env, "pull-multipart", &Plan::pull(batch_job_replicate_resource_remote(), "src", "dest")).await.unwrap();
     assert!(report(&env, "pull-multipart").complete);
     let copied = env.local_info("dest", "big").await.unwrap();
     assert_eq!(copied.size, (5 << 20) + 4);
@@ -194,7 +193,7 @@ async fn a_multipart_pull_that_fails_in_a_part_leaves_nothing_behind() {
     let first = vec![b'x'; 5 << 20];
     env.remote.put("src", "big", ObjectSpec::multipart(&[&first, b"tail"]).version(&version(1)));
     env.remote.fail(FailRule::new("GET", "src/big", 500, "InternalError").with_query_value("partNumber", "2"));
-    run(&env, "pull-multipart-fail", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap();
+    run(&env, "pull-multipart-fail", &Plan::pull(batch_job_replicate_resource_remote(), "src", "dest")).await.unwrap();
     let outcome = report(&env, "pull-multipart-fail");
     assert_eq!((outcome.objects, outcome.objects_failed), (0, 1), "{outcome:?}");
     assert!(outcome.failed && !outcome.complete);
@@ -261,11 +260,11 @@ async fn a_listing_that_fails_pauses_the_job_and_a_missing_remote_bucket_ends_it
     let env = versioned_pair("pull-listing-fails").await;
     env.remote.put("src", "a", ObjectSpec::new(b"1").version(&version(1)));
     env.remote.fail(FailRule::new("GET", "src", 500, "InternalError").with_query("versions"));
-    let paused = run(&env, "pull-listing-fails", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap_err();
+    let paused = run(&env, "pull-listing-fails", &Plan::pull(batch_job_replicate_resource_remote(), "src", "dest")).await.unwrap_err();
     assert!(is_batch_job_unavailable(&paused), "{paused}");
 
     let missing = versioned_pair("pull-no-bucket").await;
-    let ended = run(&missing, "pull-no-bucket", &Plan::pull(REMOTE_TYPE, "elsewhere", "dest")).await;
+    let ended = run(&missing, "pull-no-bucket", &Plan::pull(batch_job_replicate_resource_remote(), "elsewhere", "dest")).await;
     assert!(ended.is_err());
 }
 

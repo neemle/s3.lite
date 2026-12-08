@@ -114,20 +114,20 @@ pub(super) fn bucket_usage_metrics(bucket: &str, usage: &BucketUsageInfo, quota_
 pub(super) fn bucket_replica_metrics(bucket: &str, stats: &BucketStats) -> Vec<MetricV2> {
     let (replication, proxy) = (&stats.replication_stats, &stats.proxy_stats);
     let labelled = [
-        (get_rep_received_bytes_md(BUCKET_METRIC_NAMESPACE), replication.replica_size as f64),
-        (get_rep_received_operations_md(BUCKET_METRIC_NAMESPACE), replication.replica_count as f64),
-        (get_cluster_repl_proxied_get_operations_md(BUCKET_METRIC_NAMESPACE), proxy.get_total as f64),
-        (get_cluster_repl_proxied_head_operations_md(BUCKET_METRIC_NAMESPACE), proxy.head_total as f64),
-        (get_cluster_repl_proxied_put_tagging_operations_md(BUCKET_METRIC_NAMESPACE), proxy.put_tag_total as f64),
-        (get_cluster_repl_proxied_get_tagging_operations_md(BUCKET_METRIC_NAMESPACE), proxy.get_tag_total as f64),
-        (get_cluster_repl_proxied_rmv_tagging_operations_md(BUCKET_METRIC_NAMESPACE), proxy.rmv_tag_total as f64),
+        (get_rep_received_bytes_md(BUCKET_METRIC_NAMESPACE.get().into()), replication.replica_size as f64),
+        (get_rep_received_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), replication.replica_count as f64),
+        (get_cluster_repl_proxied_get_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.get_total as f64),
+        (get_cluster_repl_proxied_head_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.head_total as f64),
+        (get_cluster_repl_proxied_put_tagging_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.put_tag_total as f64),
+        (get_cluster_repl_proxied_get_tagging_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.get_tag_total as f64),
+        (get_cluster_repl_proxied_rmv_tagging_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.rmv_tag_total as f64),
     ];
     let unlabelled = [
-        (get_cluster_repl_proxied_get_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.get_failed_total as f64),
-        (get_cluster_repl_proxied_head_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.head_failed_total as f64),
-        (get_cluster_repl_proxied_put_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.put_tag_failed_total as f64),
-        (get_cluster_repl_proxied_get_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.get_tag_failed_total as f64),
-        (get_cluster_repl_proxied_rmv_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE), proxy.rmv_tag_failed_total as f64),
+        (get_cluster_repl_proxied_get_failed_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.get_failed_total as f64),
+        (get_cluster_repl_proxied_head_failed_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.head_failed_total as f64),
+        (get_cluster_repl_proxied_put_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.put_tag_failed_total as f64),
+        (get_cluster_repl_proxied_get_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.get_tag_failed_total as f64),
+        (get_cluster_repl_proxied_rmv_tagging_failed_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), proxy.rmv_tag_failed_total as f64),
     ];
     let mut metrics: Vec<MetricV2> = labelled.into_iter().map(|(description, value)| MetricV2::of(description, value).labelled([("bucket", bucket.to_string())])).collect();
     metrics.extend(unlabelled.into_iter().map(|(description, value)| MetricV2::of(description, value)));
@@ -137,20 +137,20 @@ pub(super) fn bucket_replica_metrics(bucket: &str, stats: &BucketStats) -> Vec<M
 /// The metrics of the replication of one bucket to one target.
 pub(super) fn bucket_target_metrics(bucket: &str, target_arn: &str, stat: &BucketReplicationStat) -> Vec<MetricV2> {
     let samples = [
-        (get_rep_failed_bytes_last_minute_md(BUCKET_METRIC_NAMESPACE), stat.failed.last_minute.bytes as f64),
-        (get_rep_failed_operations_last_minute_md(BUCKET_METRIC_NAMESPACE), stat.failed.last_minute.count),
-        (get_rep_failed_bytes_last_hour_md(BUCKET_METRIC_NAMESPACE), stat.failed.last_hour.bytes as f64),
-        (get_rep_failed_operations_last_hour_md(BUCKET_METRIC_NAMESPACE), stat.failed.last_hour.count),
-        (get_rep_failed_bytes_total_md(BUCKET_METRIC_NAMESPACE), stat.failed.totals.bytes as f64),
-        (get_rep_failed_operations_total_md(BUCKET_METRIC_NAMESPACE), stat.failed.totals.count),
-        (get_rep_sent_bytes_md(BUCKET_METRIC_NAMESPACE), stat.replicated_size as f64),
-        (get_rep_sent_operations_md(BUCKET_METRIC_NAMESPACE), stat.replicated_count as f64),
+        (get_rep_failed_bytes_last_minute_md(BUCKET_METRIC_NAMESPACE.get().into()), stat.failed.last_minute.bytes as f64),
+        (get_rep_failed_operations_last_minute_md(BUCKET_METRIC_NAMESPACE.get().into()), stat.failed.last_minute.count),
+        (get_rep_failed_bytes_last_hour_md(BUCKET_METRIC_NAMESPACE.get().into()), stat.failed.last_hour.bytes as f64),
+        (get_rep_failed_operations_last_hour_md(BUCKET_METRIC_NAMESPACE.get().into()), stat.failed.last_hour.count),
+        (get_rep_failed_bytes_total_md(BUCKET_METRIC_NAMESPACE.get().into()), stat.failed.totals.bytes as f64),
+        (get_rep_failed_operations_total_md(BUCKET_METRIC_NAMESPACE.get().into()), stat.failed.totals.count),
+        (get_rep_sent_bytes_md(BUCKET_METRIC_NAMESPACE.get().into()), stat.replicated_size as f64),
+        (get_rep_sent_operations_md(BUCKET_METRIC_NAMESPACE.get().into()), stat.replicated_count as f64),
     ];
     let labels = || [("bucket", bucket.to_string()), ("targetArn", target_arn.to_string())];
     let mut metrics: Vec<MetricV2> = samples.into_iter().map(|(description, value)| MetricV2::of(description, value).labelled(labels())).collect();
     metrics.push(MetricV2::histogram(get_bucket_rep_latency_md(), "range", stat.latency.get_upload_latency()).labelled([("bucket", bucket.to_string()), ("operation", "upload".to_string()), ("targetArn", target_arn.to_string())]));
     if let Some(denied) = stat.failed.err_counts.get("AccessDenied") {
-        metrics.push(MetricV2::of(get_cluster_rep_credential_errors_md(BUCKET_METRIC_NAMESPACE), *denied as f64).labelled(labels()));
+        metrics.push(MetricV2::of(get_cluster_rep_credential_errors_md(BUCKET_METRIC_NAMESPACE.get().into()), *denied as f64).labelled(labels()));
     }
     metrics
 }
@@ -220,15 +220,15 @@ pub fn get_bucket_usage_metrics(app: &'static AppState, options: MetricsGroupOpt
 }
 
 pub fn get_cluster_transitioned_bytes_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_BYTES, "Total bytes transitioned to a tier".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), ILM_SUBSYSTEM, TRANSITIONED_BYTES, "Total bytes transitioned to a tier".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_cluster_transitioned_objects_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_OBJECTS, "Total number of objects transitioned to a tier".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), ILM_SUBSYSTEM, TRANSITIONED_OBJECTS, "Total number of objects transitioned to a tier".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_cluster_transitioned_versions_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_VERSIONS, "Total number of versions transitioned to a tier".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), ILM_SUBSYSTEM, TRANSITIONED_VERSIONS, "Total number of versions transitioned to a tier".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_cluster_tier_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {

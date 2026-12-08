@@ -98,7 +98,7 @@ async fn the_speed_tests_report_their_results_as_lines() {
 async fn the_health_info_reports_every_kind_of_data_it_is_asked_for() {
     let server = TestServer::start("ops-health").await;
     assert!(server.get("/api/v1/health-info?deadline=nonsense").await.status >= 400);
-    let kinds = "syscpu=true&sysdrivehw=true&sysnet=true&sysosinfo=true&sysmem=true&sysprocess=true&minioconfig=true&syserrors=true&sysservices=true&sysconfig=true&minioinfo=true&anonymize=strict";
+    let kinds = "syscpu=true&sysdrivehw=true&sysnet=true&sysosinfo=true&sysmem=true&sysprocess=true&s3liteconfig=true&syserrors=true&sysservices=true&sysconfig=true&s3liteinfo=true&anonymize=strict";
     let reply = server.get(&format!("/api/v1/health-info?{kinds}")).await;
     assert_eq!(reply.status, 200, "{}", reply.text());
     let last: serde_json::Value = serde_json::from_str(reply.text().lines().rev().find(|line| line.trim().starts_with('{')).expect("a report")).unwrap();

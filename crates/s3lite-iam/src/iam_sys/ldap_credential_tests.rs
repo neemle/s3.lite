@@ -156,7 +156,7 @@ async fn a_parent_whose_token_carries_an_empty_subject_is_asked_about_by_its_sto
 
 #[tokio::test]
 async fn a_key_that_is_not_a_service_account_is_left_alone_by_the_service_account_deletion() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     iam.create_user(&ctx, "builtin-not-service", admin_types::AddOrUpdateUserReq { secret_key: "unit-builtin-not-service-key".to_owned(), ..Default::default() }).await.unwrap();
 
@@ -167,15 +167,15 @@ async fn a_key_that_is_not_a_service_account_is_left_alone_by_the_service_accoun
 
 #[tokio::test]
 async fn a_replicated_deletion_removes_the_record_even_when_this_node_never_had_it() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background().with_value(IamReplicationAt(Timestamp::now()));
     iam.delete_service_account(&ctx, "never-stored-key", false).await.unwrap();
 }
 
 #[tokio::test]
 async fn a_temporary_account_is_loaded_from_storage_when_this_node_cache_misses_it() {
-    let writer = stored_iam_for(SRV_USERS_SYS_TYPE).await;
-    let reader = iam_over_client(stored_client(&writer), SRV_USERS_SYS_TYPE).await;
+    let writer = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let reader = iam_over_client(stored_client(&writer), SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     let root_secret = writer.auth.active_cred().read().secret_key.clone();
     let mut claims = serde_json::Map::from_iter([

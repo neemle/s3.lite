@@ -533,7 +533,7 @@ fn v3_cluster_health_distinguishes_raw_capacity_from_data_shards() {
         ("capacity_raw_total_bytes", 3_072.0), ("capacity_raw_free_bytes", 2_304.0),
         ("capacity_usable_total_bytes", 2_048.0), ("capacity_usable_free_bytes", 1_536.0),
     ] {
-        let metric = format!("minio_cluster_health_{name}");
+        let metric = format!("s3lite_cluster_health_{name}");
         assert_eq!(samples.iter().find(|sample| sample.name == metric).unwrap().value, expected, "{name}");
     }
 }
@@ -544,7 +544,7 @@ fn v3_drive_group_gets_its_capacity_from_the_local_object_layer() {
     let groups = crate::new_metric_groups(app);
     let samples = groups.mg_map[&crate::CollectorPath("/system/drive")].collect_samples();
     let total = samples.iter().find(|sample| {
-        sample.name == "minio_system_drive_total_bytes"
+        sample.name == "s3lite_system_drive_total_bytes"
             && sample.labels.iter().any(|(key, value)| key == "drive" && value == "/data/primary")
     }).unwrap();
     assert_eq!(total.value, 1_024.0);

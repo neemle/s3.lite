@@ -105,7 +105,7 @@ pub async fn look_up_bucket(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &
     let (_, lookup_errs) = fan_out_to(local_drives, disk_not_found, 0, |local_drive| {
         let (ctx, bucket) = (ctx.clone(), bucket.to_string());
         async move {
-            if bucket == SYS_RESERVED_BUCKET {
+            if bucket == SYS_RESERVED_BUCKET.get() {
                 return Ok(());
             }
             local_drive.stat_vol(&ctx, bucket).await.map(drop)

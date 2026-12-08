@@ -85,7 +85,7 @@ fn a_pull_asks_for_no_values_of_tags_that_do_not_parse() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_push_asks_for_reads_of_the_version_its_tags_and_its_lock() {
     let env = Env::start("repl-push-authz").await;
-    let definition = Plan::push(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "local", "remote").definition(&env);
+    let definition = Plan::push(batch_job_replicate_resource_remote(), "local", "remote").definition(&env);
     let plain = ObjectInfo { name: "key".into(), ..Default::default() };
     let requests = definition.push_authz_requests(&plain);
     assert_eq!(actions_of(&requests), vec![policy::GET_OBJECT_ACTION, policy::GET_OBJECT_VERSION_ACTION]);
@@ -227,7 +227,7 @@ async fn a_notification_that_nobody_takes_is_an_error_and_an_empty_endpoint_send
 async fn a_client_for_the_remote_end_signs_with_the_credentials_of_the_job() {
     let env = Env::start("repl-connect").await;
     env.remote.make_bucket("remote", true);
-    let definition = Plan::pull(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "remote", "local").definition(&env);
+    let definition = Plan::pull(batch_job_replicate_resource_remote(), "remote", "local").definition(&env);
     let core = definition.connect(RemoteEndpoint::of_source(&definition.source), &env.server.app.repl, "job-7").unwrap();
     core.get_bucket_versioning(&Ctx::background(), "remote").await.unwrap();
     // the client looks up the region of the bucket first, then asks for the versioning

@@ -445,7 +445,7 @@ async fn requests_of_no_known_operation_are_s3_error_documents() {
     let shapes = [
         (Method::POST, "/photos?bogus"),
         (Method::PATCH, "/photos/cat.png"),
-        (Method::GET, "/minio/anything/at/all"),
+        (Method::GET, "/s3lite/anything/at/all"),
         (Method::PUT, "/photos/cat.png?torrent"),
         (Method::GET, "//"),
     ];

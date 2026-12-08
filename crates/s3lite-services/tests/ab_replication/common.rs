@@ -117,11 +117,11 @@ impl Plan {
                     creds: remote_credentials(),
                     snowball: snowball_defaults(),
                 },
-                BatchJobReplicateTarget { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE, bucket: self.local_bucket.clone(), prefix: self.target_prefix.clone(), ..Default::default() },
+                BatchJobReplicateTarget { type_: batch_job_replicate_resource_remote(), bucket: self.local_bucket.clone(), prefix: self.target_prefix.clone(), ..Default::default() },
             )
         } else {
             (
-                BatchJobReplicateSource { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE, bucket: self.local_bucket.clone(), prefix: BatchJobPrefix(self.source_prefixes.clone()), snowball: snowball_defaults(), ..Default::default() },
+                BatchJobReplicateSource { type_: batch_job_replicate_resource_remote(), bucket: self.local_bucket.clone(), prefix: BatchJobPrefix(self.source_prefixes.clone()), snowball: snowball_defaults(), ..Default::default() },
                 BatchJobReplicateTarget {
                     type_: self.remote_type.clone(),
                     bucket: self.remote_bucket.clone(),

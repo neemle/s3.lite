@@ -26,7 +26,7 @@ async fn a_server_without_an_object_layer_is_initializing_and_one_with_a_broken_
     objects.fail("get_object_n_info");
     let info = server.get("/api/v1/info").await.json();
     assert!(info["buckets"]["error"].as_str().is_some_and(|error| !error.is_empty()), "{info}");
-    let written = reports(&server, "minioconfig=true", None).await;
+    let written = reports(&server, "s3liteconfig=true", None).await;
     assert!(written.last().is_some_and(|report| !report.srv.config.error.is_empty()), "the configuration that cannot be read is reported");
     *server.app.infra.objects.write() = None;
     let initializing = server.get("/api/v1/info").await.json();

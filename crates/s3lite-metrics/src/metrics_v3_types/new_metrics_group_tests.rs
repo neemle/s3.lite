@@ -66,7 +66,7 @@ fn extra_labels_without_a_value_are_a_bug() {
 #[test]
 fn the_fully_qualified_name_of_a_metric_is_known_for_the_metrics_of_the_group_only() {
     let group = level_group();
-    assert_eq!(group.metric_fqn("level"), "minio_test_level_level");
+    assert_eq!(group.metric_fqn("level"), "s3lite_test_level_level");
     assert_eq!(group.metric_fqn("unknown"), "");
 }
 
@@ -76,7 +76,7 @@ fn a_group_describes_its_metrics_with_the_extra_labels_as_constant_labels() {
     group.add_extra_labels(&["server", "node-1"]);
     let descriptions = group.describe();
     assert_eq!(descriptions.len(), 1);
-    assert_eq!(descriptions[0].fq_name, "minio_test_level_level");
+    assert_eq!(descriptions[0].fq_name, "s3lite_test_level_level");
     assert_eq!(descriptions[0].help, "The level of a pool");
     assert_eq!(descriptions[0].variable_labels, ["pool"]);
     assert_eq!(descriptions[0].const_label_pairs.len(), 1);
@@ -88,7 +88,7 @@ fn a_scrape_of_a_group_runs_its_loader_and_exports_the_values_with_the_extra_lab
     group.add_extra_labels(&["server", "node-1"]);
     let samples = group.collect_samples();
     assert_eq!(samples.len(), 1);
-    assert_eq!((samples[0].name.as_str(), samples[0].value), ("minio_test_level_level", 4.0));
+    assert_eq!((samples[0].name.as_str(), samples[0].value), ("s3lite_test_level_level", 4.0));
     assert_eq!(samples[0].labels, [("pool".to_string(), "1".to_string()), ("server".to_string(), "node-1".to_string())]);
 }
 
@@ -99,7 +99,7 @@ fn the_collector_of_a_group_answers_with_its_families_and_describes_them_once() 
     assert_eq!(prom::Collector::desc(&group).len(), 1, "the descriptors are built on first use");
     let families = prom::Collector::collect(&group);
     assert_eq!(families.len(), 1);
-    assert_eq!(families[0].name(), "minio_test_level_level");
+    assert_eq!(families[0].name(), "s3lite_test_level_level");
 }
 
 #[test]

@@ -33,7 +33,7 @@ fn counting_group(app: &'static AppState, options: MetricsGroupOpts, reads: &Arc
         let reads = reads.clone();
         async move {
             reads.fetch_add(1, Ordering::SeqCst);
-            vec![MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, Cow::Borrowed("used"), "Used", GAUGE_METRIC), 7.0)]
+            vec![MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed("used"), "Used", GAUGE_METRIC), 7.0)]
         }
     });
     group
@@ -97,7 +97,7 @@ async fn a_group_whose_services_are_down_reports_nothing_and_reads_nothing() {
 
 #[test]
 fn a_copy_of_a_metric_is_independent_of_the_original() {
-    let mut original = MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, Cow::Borrowed("used"), "Used", GAUGE_METRIC), 7.0).labelled([("drive", "/d1".to_string())]);
+    let mut original = MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed("used"), "Used", GAUGE_METRIC), 7.0).labelled([("drive", "/d1".to_string())]);
     original.static_labels.insert("tier".to_string(), "hot".to_string());
     original.histogram_bucket_label = "le".to_string();
     original.histogram.insert("1".to_string(), 4);
@@ -121,42 +121,42 @@ fn assert_named(cases: Vec<(MetricDescription, &str)>) {
 #[test]
 fn the_cluster_capacity_descriptions_are_named_by_their_cluster_namespace() {
     assert_named(vec![
-        (get_cluster_buckets_total_md(), "minio_cluster_bucket_total"),
-        (get_cluster_capacity_total_bytes_md(), "minio_cluster_capacity_raw_total_bytes"),
-        (get_cluster_capacity_free_bytes_md(), "minio_cluster_capacity_raw_free_bytes"),
-        (get_cluster_capacity_usage_bytes_md(), "minio_cluster_capacity_usable_total_bytes"),
-        (get_cluster_capacity_usage_free_bytes_md(), "minio_cluster_capacity_usable_free_bytes"),
+        (get_cluster_buckets_total_md(), "s3lite_cluster_bucket_total"),
+        (get_cluster_capacity_total_bytes_md(), "s3lite_cluster_capacity_raw_total_bytes"),
+        (get_cluster_capacity_free_bytes_md(), "s3lite_cluster_capacity_raw_free_bytes"),
+        (get_cluster_capacity_usage_bytes_md(), "s3lite_cluster_capacity_usable_total_bytes"),
+        (get_cluster_capacity_usage_free_bytes_md(), "s3lite_cluster_capacity_usable_free_bytes"),
     ]);
 }
 
 #[test]
 fn the_drive_descriptions_are_named_by_their_cluster_or_node_namespace() {
     assert_named(vec![
-        (get_node_drive_api_latency_md(), "minio_node_drive_latency_us"),
-        (get_node_drive_used_bytes_md(), "minio_node_drive_used_bytes"),
-        (get_node_drive_timeout_errors_md(), "minio_node_drive_errors_timeout"),
-        (get_node_drive_io_errors_md(), "minio_node_drive_errors_ioerror"),
-        (get_node_drive_availability_errors_md(), "minio_node_drive_errors_availability"),
-        (get_node_drive_waiting_iomd(), "minio_node_drive_io_waiting"),
-        (get_node_drive_free_bytes_md(), "minio_node_drive_free_bytes"),
-        (get_cluster_drives_offline_total_md(), "minio_cluster_drive_offline_total"),
-        (get_cluster_drives_online_total_md(), "minio_cluster_drive_online_total"),
-        (get_cluster_drives_total_md(), "minio_cluster_drive_total"),
-        (get_node_drives_offline_total_md(), "minio_node_drive_offline_total"),
-        (get_node_drives_online_total_md(), "minio_node_drive_online_total"),
-        (get_node_drives_total_md(), "minio_node_drive_total"),
-        (get_node_drives_free_inodes_md(), "minio_node_drive_free_inodes"),
-        (get_node_drive_total_bytes_md(), "minio_node_drive_total_bytes"),
+        (get_node_drive_api_latency_md(), "s3lite_node_drive_latency_us"),
+        (get_node_drive_used_bytes_md(), "s3lite_node_drive_used_bytes"),
+        (get_node_drive_timeout_errors_md(), "s3lite_node_drive_errors_timeout"),
+        (get_node_drive_io_errors_md(), "s3lite_node_drive_errors_ioerror"),
+        (get_node_drive_availability_errors_md(), "s3lite_node_drive_errors_availability"),
+        (get_node_drive_waiting_iomd(), "s3lite_node_drive_io_waiting"),
+        (get_node_drive_free_bytes_md(), "s3lite_node_drive_free_bytes"),
+        (get_cluster_drives_offline_total_md(), "s3lite_cluster_drive_offline_total"),
+        (get_cluster_drives_online_total_md(), "s3lite_cluster_drive_online_total"),
+        (get_cluster_drives_total_md(), "s3lite_cluster_drive_total"),
+        (get_node_drives_offline_total_md(), "s3lite_node_drive_offline_total"),
+        (get_node_drives_online_total_md(), "s3lite_node_drive_online_total"),
+        (get_node_drives_total_md(), "s3lite_node_drive_total"),
+        (get_node_drives_free_inodes_md(), "s3lite_node_drive_free_inodes"),
+        (get_node_drive_total_bytes_md(), "s3lite_node_drive_total_bytes"),
     ]);
 }
 
 #[test]
 fn the_parity_and_usage_descriptions_are_named_by_their_node_or_bucket_namespace() {
     assert_named(vec![
-        (get_node_standard_parity_md(), "minio_node_storage_class_standard_parity"),
-        (get_node_rrs_parity_md(), "minio_node_storage_class_rrs_parity"),
-        (get_usage_last_scan_activity_md(), "minio_usage_last_activity_nano_seconds"),
-        (get_bucket_usage_last_scan_activity_md(), "minio_bucket_usage_last_activity_nano_seconds"),
-        (get_bucket_usage_quota_total_bytes_md(), "minio_bucket_quota_total_bytes"),
+        (get_node_standard_parity_md(), "s3lite_node_storage_class_standard_parity"),
+        (get_node_rrs_parity_md(), "s3lite_node_storage_class_rrs_parity"),
+        (get_usage_last_scan_activity_md(), "s3lite_usage_last_activity_nano_seconds"),
+        (get_bucket_usage_last_scan_activity_md(), "s3lite_bucket_usage_last_activity_nano_seconds"),
+        (get_bucket_usage_quota_total_bytes_md(), "s3lite_bucket_quota_total_bytes"),
     ]);
 }

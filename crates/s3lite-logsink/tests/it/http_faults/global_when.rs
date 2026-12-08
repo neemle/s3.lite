@@ -18,7 +18,7 @@ fn a_global_buffer_grows_with_the_queue_of_the_next_target_and_keeps_what_it_hol
     let mut bigger = config(&transport, "grow");
     bigger.queue_size = 10;
     let (small_target, big_target) = (http::new(first).unwrap(), http::new(bigger).unwrap());
-    let name = "minio-http-grow";
+    let name = "s3lite-http-grow";
     http::create_or_adjust_global_buffer(&small_target, &big_target);
     assert_eq!(http::LOG_CH_BUFFERS.lock().get(name).unwrap().1.capacity(), Some(2 + 16));
     http::LOG_CH_BUFFERS.lock().get(name).unwrap().0.send(json!(1)).unwrap();
@@ -47,7 +47,7 @@ async fn stored_entries_are_replayed_in_batches_and_a_failure_keeps_them() {
     target.initialize(&ctx()).await.unwrap();
     // cancelled at once: the test replays by hand, and a worker or the replay task would race it
     stop(&target).await;
-    let store_dir = directory.join("minio-http-stored");
+    let store_dir = directory.join("s3lite-http-stored");
     std::fs::write(store_dir.join("2:batch.http.log"), b"{\"a\":1}\n{\"a\":2}\n").unwrap();
     std::fs::write(store_dir.join("odd:name.http.log"), b"{}").unwrap();
     std::fs::create_dir(store_dir.join("unreadable.http.log")).unwrap();
@@ -82,7 +82,7 @@ async fn the_log_sink_interface_forwards_to_the_target() {
     sink.deliver_entry(&ctx(), &s3lite_admin_types::logger::audit::Entry::default()).unwrap();
     sink.deliver_entry(&ctx(), &s3lite_admin_types::logger::log::Entry::default()).unwrap();
     let by_name: Arc<dyn s3lite_logger::internal::store::Target> = target.clone();
-    assert_eq!(by_name.name(), "minio-http-iface");
+    assert_eq!(by_name.name(), "s3lite-http-iface");
     sink.cancel();
 }
 
@@ -102,7 +102,7 @@ async fn a_replay_that_fails_is_logged_through_the_callback_of_the_configuration
     silent.initialize(&ctx()).await.unwrap();
     loud.deliver_entry(CancellationToken::new(), json!({"n": 1})).unwrap();
     silent.deliver_entry(CancellationToken::new(), json!({"n": 1})).unwrap();
-    wait_for("the replay of the stored entry to be logged", || logged.lock().iter().any(|line| line.contains("unable to send log entry to 'minio-http-with-callback'")));
+    wait_for("the replay of the stored entry to be logged", || logged.lock().iter().any(|line| line.contains("unable to send log entry to 's3lite-http-with-callback'")));
     wait_for("the silent target to try", || !silent_transport.requests.lock().is_empty());
     stop(&loud).await;
     stop(&silent).await;
@@ -126,7 +126,7 @@ async fn a_batch_that_is_still_being_collected_is_given_to_the_global_buffer_whe
     }
     wait_for("the worker to take the entries", || target.stats().queue_length == 0);
     stop(&target).await;
-    let name = "minio-http-collecting";
+    let name = "s3lite-http-collecting";
     assert_eq!(http::LOG_CH_BUFFERS.lock().get(name).unwrap().1.len(), 3, "the entries of the unfinished batch are not lost");
     http::LOG_CH_BUFFERS.lock().remove(name);
     let _ = std::fs::remove_dir_all(&directory);
@@ -147,7 +147,7 @@ async fn the_queue_behind_a_hanging_request_is_given_to_the_global_buffer_when_t
         target.deliver_entry(CancellationToken::new(), json!({ "n": n })).unwrap();
     }
     stop(&target).await;
-    let name = "minio-http-behind";
+    let name = "s3lite-http-behind";
     assert_eq!(http::LOG_CH_BUFFERS.lock().get(name).unwrap().1.len(), 4);
     http::LOG_CH_BUFFERS.lock().remove(name);
 }
@@ -168,5 +168,5 @@ async fn a_helper_worker_hands_what_it_holds_over_when_it_is_stopped() {
     }
     wait_for("the helper to hang on its request", || transport.requests.lock().len() >= 3);
     stop(&target).await;
-    http::LOG_CH_BUFFERS.lock().remove("minio-http-helpers");
+    http::LOG_CH_BUFFERS.lock().remove("s3lite-http-helpers");
 }

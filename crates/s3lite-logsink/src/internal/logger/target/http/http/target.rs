@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::internal::logger::target::loggertypes as types;
 use s3lite_ctx::Ctx;
 use anyhow::anyhow;
@@ -115,10 +116,13 @@ impl crate::internal::logger::Target for Target {
     }
 }
 
+/// The name of a webhook target, also the directory of its queue: `{vendor}-http-` and the configured name.
+pub(crate) static NAME_PREFIX: Ident = Ident::name("-http-");
+
 impl Target {
 // Name returns the name of the target
     pub fn name(&self) -> String {
-        "minio-http-".to_string() + &self.config.name
+        NAME_PREFIX.get().to_string() + &self.config.name
     }
 
 // Type - returns type of the target

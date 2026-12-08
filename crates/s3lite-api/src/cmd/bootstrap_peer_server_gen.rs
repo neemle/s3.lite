@@ -2,6 +2,7 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
+use crate::cmd::bootstrap_peer_server::server_system_config::srv_env_key;
 use crate::prelude::*;
 
 impl ServerSystemConfig {
@@ -12,7 +13,7 @@ impl ServerSystemConfig {
         output = msgp::append_int(output, self.n_endpoints as i64);
         output = msgp::append_string(output, "CmdLines");
         output = msgp::append_array_with(output, self.cmd_lines.iter(), |output, item| msgp::append_string(output, item));
-        output = msgp::append_string(output, "MinioEnv");
+        output = msgp::append_string(output, srv_env_key::KEY.get());
         output = msgp::append_map_with(output, self.srv_env.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value));
         output = msgp::append_string(output, "Checksum");
         output = msgp::append_string(output, &self.checksum);
@@ -21,7 +22,7 @@ impl ServerSystemConfig {
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::read_map_fields(self, bytes, SERVER_SYSTEM_CONFIG_FIELDS)
+        msgp::read_map_fields(self, bytes, &SERVER_SYSTEM_CONFIG_FIELDS)
     }
 
     fn decode_field_n_endpoints<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -33,7 +34,7 @@ impl ServerSystemConfig {
     }
 
     fn decode_field_srv_env<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_map_into(bytes, &mut self.srv_env, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &["MinioEnv"])
+        msgp::wrap(msgp::read_map_into(bytes, &mut self.srv_env, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &[srv_env_key::KEY.get()])
     }
 
     fn decode_field_checksum<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -41,9 +42,9 @@ impl ServerSystemConfig {
     }
 }
 
-const SERVER_SYSTEM_CONFIG_FIELDS: &[msgp::FieldDecoder<ServerSystemConfig>] = &[
+static SERVER_SYSTEM_CONFIG_FIELDS: std::sync::LazyLock<Vec<msgp::FieldDecoder<ServerSystemConfig>>> = std::sync::LazyLock::new(|| vec![
     msgp::FieldDecoder { name: "NEndpoints", bit: 0, decode: ServerSystemConfig::decode_field_n_endpoints },
     msgp::FieldDecoder { name: "CmdLines", bit: 0, decode: ServerSystemConfig::decode_field_cmd_lines },
-    msgp::FieldDecoder { name: "MinioEnv", bit: 0, decode: ServerSystemConfig::decode_field_srv_env },
+    msgp::FieldDecoder { name: srv_env_key::KEY.get(), bit: 0, decode: ServerSystemConfig::decode_field_srv_env },
     msgp::FieldDecoder { name: "Checksum", bit: 0, decode: ServerSystemConfig::decode_field_checksum },
-];
+]);

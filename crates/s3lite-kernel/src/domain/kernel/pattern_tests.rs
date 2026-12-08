@@ -149,9 +149,9 @@ fn bucket_listing_accepts_legacy_names_while_creation_uses_dns_style_names() {
     assert!(!bucketname::is_valid_bucket_name_strict("Legacy_Archive"));
     assert!(!bucketname::is_reserved_or_invalid_bucket("Legacy_Archive/", false, &system));
     assert!(bucketname::is_reserved_or_invalid_bucket("Legacy_Archive/", true, &system));
-    assert!(bucketname::is_reserved_or_invalid_bucket("minio/", false, &system));
+    assert!(bucketname::is_reserved_or_invalid_bucket("s3lite/", false, &system));
     assert!(bucketname::is_sys_meta_bucket(&system, system.meta()));
-    assert!(bucketname::is_sys_reserved_bucket("minio"));
+    assert!(bucketname::is_sys_reserved_bucket("s3lite"));
     assert!(bucketname::check_valid_bucket_name_strict("archive-2026").is_ok());
     assert!(bucketname::check_valid_bucket_name("vault:archive").is_ok());
     assert_eq!(bucketname::check_valid_bucket_name("192.0.2.10").unwrap_err().to_string(), "Bucket name cannot be an ip address");

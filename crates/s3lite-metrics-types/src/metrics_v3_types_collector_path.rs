@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/metrics_v3_types/part_01_collector_path` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use std::sync::Arc;
 use std::collections::{HashMap, HashSet};
 use crate::cmd::{MetricDescription, MetricName, MetricsCache, get_histogram_metrics};
@@ -7,6 +8,9 @@ use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_ctx::Ctx;
 use s3lite_promkit as prom;
+
+/// What every metric name of the third version starts with: `{vendor}_`.
+pub(crate) static METRIC_PREFIX: Ident = Ident::name("_");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CollectorPath(pub &'static str);
@@ -19,7 +23,7 @@ impl CollectorPath {
         let trimmed = self.0.strip_prefix(SLASH_SEPARATOR).unwrap_or(self.0);
         let trimmed = trimmed.replace(SLASH_SEPARATOR, "_");
         let trimmed = trimmed.replace("-", "_");
-        "minio_".to_string() + &trimmed
+        METRIC_PREFIX.get().to_string() + &trimmed
     }
 
     // isDescendantOf returns true if it is a descendant of (or the same as)

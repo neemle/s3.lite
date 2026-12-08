@@ -96,7 +96,7 @@ async fn tls_client_against_a_plain_http_server() {
 #[tokio::test]
 async fn plain_http_request_on_a_tls_port_gets_the_net_http_answer() {
     let (mut client_end, server_end) = tokio::io::duplex(16 << 10);
-    client_end.write_all(b"GET /minio/health/live HTTP/1.1\r\nHost: node2\r\n\r\n").await.unwrap();
+    client_end.write_all(b"GET /s3lite/health/live HTTP/1.1\r\nHost: node2\r\n\r\n").await.unwrap();
     assert!(accept_tls(Box::new(server_end)).await.is_err());
     let mut answer = String::new();
     client_end.read_to_string(&mut answer).await.unwrap();

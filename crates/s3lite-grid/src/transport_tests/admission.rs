@@ -19,7 +19,7 @@ fn upgrade_request_of(address: &str, upgrade: Option<UpgradeFn>) -> HttpRequest 
     .collect();
     HttpRequest {
         method: "GET".into(),
-        url: "/minio/grid/v1".into(),
+        url: "/s3lite/grid/v1".into(),
         remote_addr: "127.0.0.1:1".into(),
         header,
         ctx: Ctx::background(),

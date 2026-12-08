@@ -9,6 +9,7 @@ pub mod global_context;
 pub mod objnames;
 pub mod vendor;
 pub mod vendor_ident;
+pub mod vendor_serde;
 pub mod sysdirs;
 pub mod metaprefix;
 pub mod miscutil;
@@ -45,6 +46,8 @@ pub mod dynamic_timeouts;
 pub(crate) mod vendor_tests;
 #[cfg(test)]
 mod vendor_ident_tests;
+#[cfg(test)]
+mod vendor_serde_tests;
 #[cfg(test)]
 mod small_helpers_tests;
 #[cfg(test)]

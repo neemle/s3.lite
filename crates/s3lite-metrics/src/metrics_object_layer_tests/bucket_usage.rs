@@ -84,7 +84,7 @@ async fn v2_usage_groups_publish_scan_totals_and_the_bucket_quota() {
     for (description, value) in [
         (crate::get_bucket_usage_total_bytes_md(), 512.0),
         (crate::get_bucket_usage_quota_total_bytes_md(), 4096.0),
-        (crate::get_rep_sent_bytes_md(crate::BUCKET_METRIC_NAMESPACE), 128.0),
+        (crate::get_rep_sent_bytes_md(crate::BUCKET_METRIC_NAMESPACE.get().into()), 128.0),
     ] {
         let metric = bucket
             .iter()
@@ -107,7 +107,7 @@ async fn bucket_usage_keeps_capacity_but_omits_bucket_replication_in_site_mode()
         .get_value()
         .await;
     let usage = crate::get_bucket_usage_total_bytes_md();
-    let replication = crate::get_rep_sent_bytes_md(crate::BUCKET_METRIC_NAMESPACE);
+    let replication = crate::get_rep_sent_bytes_md(crate::BUCKET_METRIC_NAMESPACE.get().into());
     assert!(bucket.iter().any(|metric| metric.description.name == usage.name
         && metric.value == 512.0
         && metric.variable_labels["bucket"] == "photos"));
@@ -188,7 +188,7 @@ fn registered_v3_usage_group_exports_bucket_sizes_and_the_configured_quota() {
     let groups = new_metric_groups(app);
     let samples = groups.mg_map[&CLUSTER_USAGE_BUCKETS_COLLECTOR_PATH].collect_samples();
     for (suffix, value) in [("total_bytes", 512.0), ("quota_total_bytes", 4096.0)] {
-        let metric = format!("minio_cluster_usage_buckets_{suffix}");
+        let metric = format!("s3lite_cluster_usage_buckets_{suffix}");
         let sample = samples.iter().find(|sample| sample.name == metric).unwrap();
         assert_eq!(sample.value, value);
         assert!(

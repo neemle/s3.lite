@@ -143,7 +143,7 @@ async fn updating_webhooks_retains_other_sinks_and_drains_the_replaced_queue() {
     assert!(
         errors[1]
             .to_string()
-            .contains("unable to initialize the queue store of minio-http-unusable-queue")
+            .contains("unable to initialize the queue store of s3lite-http-unusable-queue")
     );
     assert_eq!(current.len(), 3);
     assert!(current[..2].iter().any(|target| target.string() == "registry-reload"));

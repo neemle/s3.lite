@@ -24,7 +24,7 @@ fn app_named(name: &str) -> &'static AppState {
 }
 
 fn gauge(name: &'static str, value: f64) -> MetricV2 {
-    MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, Cow::Borrowed(name), "A test gauge", GAUGE_METRIC), value)
+    MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed(name), "A test gauge", GAUGE_METRIC), value)
 }
 
 fn group_of(app: &'static AppState, metrics: Vec<MetricV2>) -> Arc<MetricsGroupV2> {
@@ -132,7 +132,7 @@ async fn the_node_collector_adds_its_server_name_and_the_version_to_the_samples(
     let samples = prom::SampleSource::samples(&*collector).await;
     assert_eq!(samples.len(), 1);
     let sample = &samples[0];
-    assert_eq!((sample.name.as_str(), sample.value, sample.kind), ("minio_node_drive_used", 10.0, prom::Kind::Gauge));
+    assert_eq!((sample.name.as_str(), sample.value, sample.kind), ("s3lite_node_drive_used", 10.0, prom::Kind::Gauge));
     let labels: HashMap<&str, &str> = sample.labels.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
     assert_eq!(labels, HashMap::from([("drive", "/d1"), ("server", "node-3")]));
 }
@@ -145,7 +145,7 @@ async fn the_cluster_and_bucket_collectors_answer_with_their_own_samples_while_t
     let bucket = prom::SampleSource::samples(&*new_srv_bucket_collector(app, groups)).await;
     for samples in [cluster, bucket] {
         assert_eq!(samples.len(), 1);
-        assert_eq!((samples[0].name.as_str(), samples[0].value), ("minio_node_drive_used", 10.0));
+        assert_eq!((samples[0].name.as_str(), samples[0].value), ("s3lite_node_drive_used", 10.0));
     }
 }
 
@@ -166,8 +166,8 @@ async fn a_scrape_serves_the_samples_of_the_collector_that_exists_by_then() {
     assert_eq!(source.func_name, "handler.MetricsNode");
     *app.tele.node_collector.write() = Some(new_srv_collector_node(app, vec![group_of(app, vec![gauge("used", 10.0)])]));
     let body = String::from_utf8(source.scrape().await.expect("served")).unwrap();
-    assert!(body.contains("minio_node_drive_used{server=\"node-9\"} 10"), "{body}");
-    assert!(body.contains("# TYPE minio_node_drive_used gauge"), "{body}");
+    assert!(body.contains("s3lite_node_drive_used{server=\"node-9\"} 10"), "{body}");
+    assert!(body.contains("# TYPE s3lite_node_drive_used gauge"), "{body}");
 }
 
 #[tokio::test]
@@ -179,7 +179,7 @@ async fn cluster_and_bucket_scrapes_include_local_metrics_with_an_empty_peer_dir
     *app.tele.bucket_collector.write() = Some(new_srv_bucket_collector(app, groups));
     for handler in [metrics_server_handler(&app.tele), metrics_bucket_handler(&app.tele)] {
         let body = String::from_utf8(handler.scrape().await.unwrap()).unwrap();
-        assert!(body.contains("# TYPE minio_node_drive_used gauge"), "{body}");
-        assert!(body.lines().any(|line| line.starts_with("minio_node_drive_used") && line.ends_with(" 10")), "{body}");
+        assert!(body.contains("# TYPE s3lite_node_drive_used gauge"), "{body}");
+        assert!(body.lines().any(|line| line.starts_with("s3lite_node_drive_used") && line.ends_with(" 10")), "{body}");
     }
 }

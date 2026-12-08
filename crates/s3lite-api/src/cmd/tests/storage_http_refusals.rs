@@ -63,7 +63,7 @@ impl Calls {
         if let Some(path) = drive_path {
             endpoint.url.path = path.to_string();
         }
-        let key = path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]);
+        let key = path_join(&[STORAGE_REST_PREFIX.get(), endpoint.path.as_str()]);
         let storage = StorageRESTServer { endpoint, drives: server.app.infra.drives.clone(), meta: server.app.cells.rt.meta_prefix(), app: server.app };
         let router = storage_http_router(StorageHttp { servers: HashMap::from([(key.clone(), std::sync::Arc::new(storage))]) });
         Calls { router, prefix: format!("{key}/{STORAGE_REST_VERSION}"), token: server.internode_token() }
@@ -282,7 +282,7 @@ async fn a_read_stream_that_breaks_off_ends_the_reply_with_the_failure() {
     let drive = ScriptedDrive::with_resetting_streams("/mnt/resetting");
     let endpoint = drive.endpoint();
     app.infra.drives.replace_map(HashMap::from([(endpoint.string(), std::sync::Arc::new(drive) as std::sync::Arc<dyn StorageAPI>)]));
-    let key = path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]);
+    let key = path_join(&[STORAGE_REST_PREFIX.get(), endpoint.path.as_str()]);
     let storage = StorageRESTServer { endpoint, drives: app.infra.drives.clone(), meta: app.cells.rt.meta_prefix(), app };
     let router = storage_http_router(StorageHttp { servers: HashMap::from([(key.clone(), std::sync::Arc::new(storage))]) });
     let token = authenticate_node("rootaccesskey", "rootsecretkey1234").expect("a token");

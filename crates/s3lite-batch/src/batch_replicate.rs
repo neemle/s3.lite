@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/batch-replicate.go (184 lines)
 #![warn(unused_must_use)]
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
@@ -84,7 +85,7 @@ pub struct BatchJobReplicateResourceType(pub Cow<'static, str>);
 impl BatchJobReplicateResourceType {
     // Validate validates if the replicate resource type is recognized and supported
     pub fn ensure_valid(&self) -> Result<()> {
-        if *self == BATCH_JOB_REPLICATE_RESOURCE_REMOTE {
+        if self.is_srv() {
         } else if *self == BATCH_JOB_REPLICATE_RESOURCE_S3 {
         } else {
             return Err(RequestError::InvalidArgument.into());
@@ -93,13 +94,16 @@ impl BatchJobReplicateResourceType {
     }
 
     pub fn is_srv(&self) -> bool {
-        *self == BATCH_JOB_REPLICATE_RESOURCE_REMOTE
+        self.0 == BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME.get()
     }
 }
 
 // Different types of batch jobs..
-pub const BATCH_JOB_REPLICATE_RESOURCE_REMOTE: BatchJobReplicateResourceType =
-    BatchJobReplicateResourceType(Cow::Borrowed("minio"));
+pub static BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME: Ident = Ident::name("");
+/// The resource of a server of the same product, named after the vendor.
+pub fn batch_job_replicate_resource_remote() -> BatchJobReplicateResourceType {
+    BatchJobReplicateResourceType(Cow::Borrowed(BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME.get()))
+}
 pub const BATCH_JOB_REPLICATE_RESOURCE_S3: BatchJobReplicateResourceType =
     BatchJobReplicateResourceType(Cow::Borrowed("s3"));
 

@@ -32,7 +32,7 @@ async fn kafka_disk_replay_retains_a_failed_entry_and_deletes_it_after_delivery(
     let keys = state.list_all();
     assert_eq!(keys.len(), 1);
     let store: &dyn crate::internal::store::Target = target.as_ref();
-    assert_eq!(store.name(), "minio-kafka-audit");
+    assert_eq!(store.name(), "s3lite-kafka-audit");
 
     producer.unavailable_topic.store(true, Ordering::SeqCst);
     assert!(store.send_from_store(keys[0].clone()).is_err());
@@ -61,7 +61,7 @@ async fn kafka_queue_open_failure_is_returned_before_connecting_to_the_broker() 
     );
     let error = target.initialize(&Ctx::background()).await.unwrap_err();
 
-    assert!(error.to_string().contains("unable to initialize the queue store of minio-kafka-audit"));
+    assert!(error.to_string().contains("unable to initialize the queue store of s3lite-kafka-audit"));
     assert!(connections.lock().is_empty());
     assert!(target.store.read().is_none());
 }
@@ -183,7 +183,7 @@ async fn kafka_initialization_passes_broker_credentials_to_the_producer() {
     assert_eq!(sink.type_(), TARGET_KAFKA);
     assert_eq!(sink.endpoint(), "kafka");
     assert_eq!(sink.string(), "kafka");
-    assert_eq!(target.name(), "minio-kafka-audit");
+    assert_eq!(target.name(), "s3lite-kafka-audit");
     assert!(sink.as_any().is::<Target>());
     assert!(
         target

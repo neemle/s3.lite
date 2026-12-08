@@ -49,7 +49,7 @@ pub(crate) fn local_objects() -> (IAMObjectStore, Arc<fixture::MemoryObjects>) {
 
 fn objects_in_app(app: &'static AppState) -> (IAMObjectStore, Arc<fixture::MemoryObjects>) {
     let objects = Arc::new(fixture::MemoryObjects::default());
-    let store = new_iam_object_store(Some(objects.clone()), SRV_USERS_SYS_TYPE.to_owned(), AuthCtx::of(app));
+    let store = new_iam_object_store(Some(objects.clone()), SRV_USERS_SYS_TYPE.get().to_owned(), AuthCtx::of(app));
     (store, objects)
 }
 
@@ -109,7 +109,7 @@ async fn object_cache_rebuild_recovers_persisted_users_groups_and_mapped_policie
     let key = MappedPolicyKey { name: "readers", user_type: REG_USER, is_group: true };
     store.policy_db_set(&ctx, key, "audit").await.unwrap();
 
-    let reopened = new_iam_object_store(Some(records), SRV_USERS_SYS_TYPE.to_owned(), store.auth);
+    let reopened = new_iam_object_store(Some(records), SRV_USERS_SYS_TYPE.get().to_owned(), store.auth);
     let loaded = object_store_sys(reopened);
     loaded.load_iam_cache(&ctx, true).await.unwrap();
 

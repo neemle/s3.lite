@@ -13,6 +13,11 @@ pub fn compat_vendor() -> Vendor {
     Vendor::new(FIXTURE.lines().next().expect("the fixture names the vendor")).expect("the fixture name is a valid vendor name")
 }
 
+/// The vendor name of the original server, for a test that hands it to another process.
+pub fn compat_vendor_name() -> String {
+    compat_vendor().name().to_string()
+}
+
 /// Installs the compatibility profile as the process-global one (the first thing a parity test does; the same profile again is
 /// accepted, so every test of the binary may call it).
 pub fn install_compat() -> &'static Vendor {
@@ -44,9 +49,9 @@ pub fn expect(key: &str) -> &'static str {
         .unwrap_or_else(|| panic!("the fixture has no line for {key}"))
 }
 
-/// `original` with the vendor name of `from` replaced by the one of `to`, in the three spellings the identifiers use.
+/// `original` with the vendor name of `from` replaced by the one of `to`, in the spellings the identifiers use.
 pub fn translate(original: &str, from: &Vendor, to: &Vendor) -> String {
-    original.replace(&from.upper(), &to.upper()).replace(&from.title(), &to.title()).replace(from.name(), to.name())
+    original.replace(&from.upper(), &to.upper()).replace(&from.brand(), &to.brand()).replace(&from.title(), &to.title()).replace(from.name(), to.name())
 }
 
 /// The parity check of one crate: every identifier of `table` (`name`, static) is the original under the compatibility profile
@@ -69,7 +74,7 @@ fn check_parity(tag: &str, table: &[(&str, &Ident)], fold: bool) {
         let original = expect(&format!("{prefix}{name}"));
         let (built, translated) = (ident.build(&compat), ident.build(&default));
         assert!(same(&built, original), "{name} under the compatibility profile: {built} is not {original}");
-        // `translate` knows three spellings of the vendor name; a header may use a fourth (a capital inside the name), so the
+        // `translate` knows the upper, brand, title and lower spellings of the vendor name; a header may use another (a capital inside the name), so the
         // folded comparison translates the folded original.
         let source = if fold { original.to_ascii_lowercase() } else { original.to_string() };
         let wanted = translate(&source, &compat, &default);

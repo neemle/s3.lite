@@ -140,7 +140,7 @@ async fn the_health_report_leaves_out_what_the_query_does_not_ask_for() {
 async fn the_health_report_has_a_section_for_every_kind_of_data_asked() {
     let server = TestServer::start("health-report-all").await;
     server.app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
-    let kinds = "syscpu=true&sysdrivehw=true&sysnet=true&sysosinfo=true&sysmem=true&sysprocess=true&minioconfig=true&syserrors=true&sysservices=true&sysconfig=true&minioinfo=true&anonymize=strict";
+    let kinds = "syscpu=true&sysdrivehw=true&sysnet=true&sysosinfo=true&sysmem=true&sysprocess=true&s3liteconfig=true&syserrors=true&sysservices=true&sysconfig=true&s3liteinfo=true&anonymize=strict";
     let last = reports(&server, kinds, None).await.pop().expect("a report");
     assert_eq!((last.sys.cpu_info.len(), last.sys.os_info.len(), last.sys.proc_info.len(), last.sys.sys_errs.len()), (1, 1, 1, 1));
     assert!(last.srv.info.tls.is_some() && last.srv.info.metrics.is_some());

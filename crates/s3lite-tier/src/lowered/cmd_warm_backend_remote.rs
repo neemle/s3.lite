@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/warm_backend_remote` so that the crates form a DAG (services split, phase A).
 
+use crate::tier::TIER_CLIENT_PREFIX;
 use crate::cmd::{RELEASE_TAG, ReplState, WarmBackendS3};
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
@@ -34,7 +35,7 @@ pub fn new_warm_backend_srv(replication: &ReplState, conf: admin_types::TierSrv,
     let host = endpoint.host_str().unwrap_or("");
     let host = endpoint.port().map_or_else(|| host.to_string(), |port| format!("{host}:{port}"));
     let client = s3c::new(&host, opts)?;
-    client.set_app_info(&format!("minio-tier-{tier}"), RELEASE_TAG);
+    client.set_app_info(&format!("{TIER_CLIENT_PREFIX}{tier}"), RELEASE_TAG);
 
     let core = s3c::Core { client: client.clone() };
     Ok(WarmBackendRemote {

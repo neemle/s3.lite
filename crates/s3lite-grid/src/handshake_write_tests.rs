@@ -41,7 +41,7 @@ fn kind_of(error: &anyhow::Error) -> std::io::ErrorKind {
 
 #[tokio::test]
 async fn a_socket_that_breaks_while_the_upgrade_is_written_or_flushed_fails_the_dial() {
-    let target = ws_parse_url("ws://peer:9000/minio/grid/v1").unwrap();
+    let target = ws_parse_url("ws://peer:9000/s3lite/grid/v1").unwrap();
     let mut unwritable: NetConn = Box::new(Socket { fail_write: true, fail_flush: false });
     let error = ws_client_handshake(&mut unwritable, &target, &[]).await.unwrap_err();
     assert_eq!(kind_of(&error), std::io::ErrorKind::BrokenPipe);

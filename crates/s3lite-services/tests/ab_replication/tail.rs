@@ -7,7 +7,6 @@ use s3lite_ctx::Ctx;
 use s3lite_testkit::faulty_objects::FaultyObjects;
 use std::time::Duration;
 
-const REMOTE_TYPE: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_REMOTE;
 const S3: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_S3;
 
 async fn validate(env: &Env, mut definition: BatchJobReplicateV1) -> Result<BatchJobReplicateV1> {
@@ -37,29 +36,29 @@ async fn a_definition_that_cannot_be_checked_against_both_ends_is_refused() {
     env.remote.make_bucket("remote", true);
 
     // an endpoint that is no address
-    let mut pull = Plan::pull(REMOTE_TYPE, "remote", "local").definition(&env);
+    let mut pull = Plan::pull(batch_job_replicate_resource_remote(), "remote", "local").definition(&env);
     pull.source.endpoint = "http://".into();
     assert!(validate(&env, pull).await.is_err());
 
     // credentials of the source without an endpoint
-    let mut headless = Plan::pull(REMOTE_TYPE, "remote", "local").definition(&env);
+    let mut headless = Plan::pull(batch_job_replicate_resource_remote(), "remote", "local").definition(&env);
     headless.source.endpoint.clear();
     headless.source.bucket = "local".into();
     assert!(validate(&env, headless).await.is_err());
 
     // a path style of the target that is not on, off or auto, and credentials of the target that are no credentials
-    let mut push = Plan::push(REMOTE_TYPE, "local", "remote").definition(&env);
+    let mut push = Plan::push(batch_job_replicate_resource_remote(), "local", "remote").definition(&env);
     push.target.type_ = S3;
     push.target.path = "sideways".into();
     assert!(validate(&env, push).await.is_err());
-    let mut push = Plan::push(REMOTE_TYPE, "local", "remote").definition(&env);
+    let mut push = Plan::push(batch_job_replicate_resource_remote(), "local", "remote").definition(&env);
     push.target.creds.access_key = "ab".into();
     assert!(validate(&env, push).await.is_err());
 
     // a local bucket that cannot be looked at
     let faulty = FaultyObjects::install(env.server.app);
     faulty.fail("get_bucket_info");
-    assert!(validate(&env, Plan::push(REMOTE_TYPE, "local", "remote").definition(&env)).await.is_err());
+    assert!(validate(&env, Plan::push(batch_job_replicate_resource_remote(), "local", "remote").definition(&env)).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -75,7 +74,7 @@ async fn an_upload_that_cannot_be_aborted_is_tried_three_times_and_the_object_fa
     env.remote.put("src", "big", ObjectSpec::multipart(&[b"aa", b"bb"]).version(&version(1)));
     let faulty = FaultyObjects::install(env.server.app);
     faulty.fail("abort_multipart_upload");
-    run(&env, "tail-abort", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap();
+    run(&env, "tail-abort", &Plan::pull(batch_job_replicate_resource_remote(), "src", "dest")).await.unwrap();
     let outcome = report(&env, "tail-abort");
     assert_eq!((outcome.objects, outcome.objects_failed), (0, 1), "{outcome:?}");
 }
@@ -87,11 +86,11 @@ async fn a_source_that_is_gone_ends_a_push_with_the_error_and_a_listing_that_fai
     let faulty = FaultyObjects::install(env.server.app);
 
     faulty.fail_with("walk", || BucketNotFound { bucket: "local".into(), ..Default::default() }.into());
-    let ended = run(&env, "tail-push-gone", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap_err();
+    let ended = run(&env, "tail-push-gone", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await.unwrap_err();
     assert!(is_err_bucket_not_found(&ended), "{ended}");
 
     faulty.fail("walk");
-    let paused = run(&env, "tail-push-fails", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap_err();
+    let paused = run(&env, "tail-push-fails", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await.unwrap_err();
     assert!(is_batch_job_unavailable(&paused), "{paused}");
     assert!(env.remote.keys("remote").is_empty());
 }
@@ -104,7 +103,7 @@ async fn a_job_that_cannot_save_its_pause_while_the_iam_is_away_is_not_started()
     let iam = env.server.app.iam.iam_sys.as_ref();
     env.server.app.iam.iam_sys.svc_set(None);
     faulty.fail("put_object");
-    let started = run(&env, "tail-no-iam", &Plan::push(REMOTE_TYPE, "local", "remote")).await;
+    let started = run(&env, "tail-no-iam", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await;
     env.server.app.iam.iam_sys.svc_set(iam);
     assert!(started.is_err());
 }
@@ -114,7 +113,7 @@ async fn a_replication_job_is_run_by_a_worker_of_the_pool() {
     let env = pull_env("tail-pool").await;
     env.remote.put("src", "a", ObjectSpec::new(b"one").version(&version(1)));
     let pool = new_batch_job_pool(Ctx::background().child(), env.server.objects(), 1, env.server.app);
-    let definition = Plan::pull(REMOTE_TYPE, "src", "dest").definition(&env);
+    let definition = Plan::pull(batch_job_replicate_resource_remote(), "src", "dest").definition(&env);
     pool.queue_job(request_of("tail-pool", &definition, env.root_submitter())).unwrap();
     let done = tokio::time::timeout(Duration::from_secs(60), async {
         loop {
@@ -142,7 +141,7 @@ async fn a_job_whose_iam_goes_away_while_it_copies_is_paused() {
     let (app, iam) = (env.server.app, env.server.app.iam.iam_sys.as_ref());
     // the IAM is gone once the first object is written: the objects that follow cannot be authorized
     faulty.on_call("put_object", move || app.iam.iam_sys.svc_set(None));
-    let ended = run(&env, "tail-iam-away", &Plan::pull(REMOTE_TYPE, "src", "dest")).await;
+    let ended = run(&env, "tail-iam-away", &Plan::pull(batch_job_replicate_resource_remote(), "src", "dest")).await;
     env.server.app.iam.iam_sys.svc_set(iam);
     env.server.app.batch.batch_config.write().replication_workers_wait = Duration::ZERO;
     let paused = ended.unwrap_err();
@@ -158,7 +157,7 @@ async fn a_push_and_a_pull_go_through_a_cluster_without_a_pool_layer() {
     env.remote.put("src", "b", ObjectSpec::new(b"2"));
     let pools = env.server.app.infra.pools.as_ref();
     env.server.app.infra.pools.svc_set(None);
-    let pushed = run(&env, "tail-no-pools-push", &Plan::push(REMOTE_TYPE, "local", "remote")).await;
+    let pushed = run(&env, "tail-no-pools-push", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await;
     let pulled = run(&env, "tail-no-pools-pull", &Plan::pull(S3, "src", "dest")).await;
     env.server.app.infra.pools.svc_set(pools);
     pushed.unwrap();
@@ -173,7 +172,7 @@ async fn an_object_whose_recorded_lock_times_are_no_times_fails_the_push_of_it()
     let stamp = format!("{}{}", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER, s3lite_types::reloc::replication::OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP);
     let user_defined = std::collections::HashMap::from([("x-amz-object-lock-legal-hold".to_string(), "ON".to_string()), (stamp, "yesterday".to_string())]);
     env.server.put_object_with("local", "held", b"data", ObjectOptions { user_defined, ..Default::default() }).await;
-    run(&env, "tail-bad-lock", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap();
+    run(&env, "tail-bad-lock", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await.unwrap();
     let outcome = report(&env, "tail-bad-lock");
     assert_eq!((outcome.objects, outcome.objects_failed), (0, 1), "{outcome:?}");
     assert!(env.remote.keys("remote").is_empty());

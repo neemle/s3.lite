@@ -4,7 +4,7 @@ use crate::*;
 use s3lite_ctx::Ctx;
 
 async fn reader_in_a_group() -> IAMSys {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     iam.set_policy(&ctx, "read-reports", report_policy()).await.unwrap();

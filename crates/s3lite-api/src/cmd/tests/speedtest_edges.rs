@@ -66,7 +66,7 @@ async fn a_caller_who_may_read_but_not_write_is_refused_the_object_test() {
     let refused = server.send(server.call("POST", &format!("/api/v1/speedtest/object?{SMALL}")).as_user("tester", "tester-secret-12")).await;
     assert_eq!(refused.status, 403, "{}", refused.text());
     let (call, _) = admin_call(&server, "POST", "/", &[]);
-    let (read, write) = is_allowed_rw_access(server.app, &call, &auth::Credentials { access_key: "tester".to_string(), ..Default::default() }, GLOBAL_OBJECT_PERF_BUCKET).await;
+    let (read, write) = is_allowed_rw_access(server.app, &call, &auth::Credentials { access_key: "tester".to_string(), ..Default::default() }, GLOBAL_OBJECT_PERF_BUCKET.get()).await;
     assert_eq!((read, write), (true, false));
 }
 

@@ -62,7 +62,7 @@ fn scripted_target() -> ScriptedTarget {
 fn answer(request: &Req, (denied, calls): (&AtomicUsize, &AtomicUsize), versioning_denied: &AtomicBool) -> Resp {
     let segments = request.path().trim_matches('/').split('/').count();
     let xml = |body: &str| Resp { status: 200, headers: vec![("Content-Type".into(), "application/xml".into())], body: body.as_bytes().to_vec() };
-    if request.path() == "/minio/health/live" || request.method == "HEAD" {
+    if request.path() == "/s3lite/health/live" || request.method == "HEAD" {
         return Resp::empty(200);
     }
     if segments == 1 {

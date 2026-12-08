@@ -112,7 +112,7 @@ impl AdminAPIHandlers {
             return Err(call.fail_err(&anyhow::Error::new(IamError::IAMActionNotAllowed)));
         }
         // Validate that user exists.
-        let missing = iam.iam_sys.get_users_sys_type() == SRV_USERS_SYS_TYPE && !iam.iam_sys.get_user(&call.ctx, entity_name).await.1;
+        let missing = iam.iam_sys.get_users_sys_type() == SRV_USERS_SYS_TYPE.get() && !iam.iam_sys.get_user(&call.ctx, entity_name).await.1;
         if missing { Err(call.fail_err(&anyhow::Error::new(IamError::NoSuchUser))) } else { Ok(()) }
     }
 

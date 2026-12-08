@@ -23,7 +23,7 @@ async fn a_node_whose_background_heal_never_started_has_no_heal_metrics() {
         init_metrics_v2(app);
         for source in [metrics_server_handler(&app.tele), metrics_node_handler(&app.tele), metrics_bucket_handler(&app.tele)] {
             let exposition = scrape_source(source).await;
-            assert!(!exposition.has("minio_heal_time_last_activity_nano_seconds"), "installed: {installed}");
+            assert!(!exposition.has("s3lite_heal_time_last_activity_nano_seconds"), "installed: {installed}");
         }
     }
 }
@@ -34,7 +34,7 @@ async fn a_node_that_has_not_scanned_yet_reports_no_usage_in_any_group() {
     let scrape = V3Scrape::of(&server);
     for path in ["/cluster", "/cluster/usage/objects", "/cluster/usage/buckets", "/bucket", "/system", "/scanner", "/ilm", "/replication"] {
         if let Some(exposition) = scrape.scrape(path, &["alpha"]) {
-            assert!(!exposition.has("minio_cluster_usage_total_bytes"), "{path}");
+            assert!(!exposition.has("s3lite_cluster_usage_total_bytes"), "{path}");
         }
     }
 }

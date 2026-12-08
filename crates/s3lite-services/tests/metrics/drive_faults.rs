@@ -5,7 +5,7 @@ use s3lite_services::cmd::*;
 
 /// The drives of the node, as the metrics name them.
 async fn drive_paths(server: &TestServer) -> Vec<String> {
-    drives_of(&node_scrape(server).await, "minio_node_drive_total_bytes", "drive")
+    drives_of(&node_scrape(server).await, "s3lite_node_drive_total_bytes", "drive")
 }
 
 /// The drives are lost: their directories vanish while the node runs.
@@ -42,13 +42,13 @@ async fn node_with_lost_drives(tag: &str, lost: usize) -> (TestServer, Vec<Strin
 async fn a_lost_drive_is_counted_offline_by_the_cluster_and_node_endpoints() {
     let (server, _) = node_with_lost_drives("metrics-fault-v2", 1).await;
     let cluster_scrape = cluster(&server).await;
-    assert_eq!(cluster_scrape.value("minio_cluster_drive_offline_total", &[]), 1.0);
-    assert_eq!(cluster_scrape.value("minio_cluster_drive_online_total", &[]), 3.0);
-    assert_eq!(cluster_scrape.value("minio_cluster_drive_total", &[]), 4.0);
-    assert_eq!(cluster_scrape.value("minio_cluster_health_erasure_set_online_drives", &[("pool", "0"), ("set", "0")]), 3.0);
+    assert_eq!(cluster_scrape.value("s3lite_cluster_drive_offline_total", &[]), 1.0);
+    assert_eq!(cluster_scrape.value("s3lite_cluster_drive_online_total", &[]), 3.0);
+    assert_eq!(cluster_scrape.value("s3lite_cluster_drive_total", &[]), 4.0);
+    assert_eq!(cluster_scrape.value("s3lite_cluster_health_erasure_set_online_drives", &[("pool", "0"), ("set", "0")]), 3.0);
     let node_scrape = node_scrape(&server).await;
-    assert_eq!(node_scrape.value("minio_node_drive_offline_total", &[]), 1.0);
-    assert_eq!(node_scrape.value("minio_node_drive_online_total", &[]), 3.0);
+    assert_eq!(node_scrape.value("s3lite_node_drive_offline_total", &[]), 1.0);
+    assert_eq!(node_scrape.value("s3lite_node_drive_online_total", &[]), 3.0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -58,18 +58,18 @@ async fn a_lost_drive_is_unhealthy_in_the_v3_drive_and_health_groups() {
     // the group may still hold what it cached before the drive was lost: it is asked again until it says what the node knows
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     let mut drives = v3.scrape("/system/drive", &[]).expect("the drive group");
-    while drives.find("minio_system_drive_offline_count", &[]).map(|series| series.value) != Some(1.0) && std::time::Instant::now() < deadline {
+    while drives.find("s3lite_system_drive_offline_count", &[]).map(|series| series.value) != Some(1.0) && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         drives = v3.scrape("/system/drive", &[]).expect("the drive group");
     }
-    assert_eq!(drives.value("minio_system_drive_offline_count", &[]), 1.0);
-    assert_eq!(drives.value("minio_system_drive_online_count", &[]), 3.0);
-    assert_eq!(drives.value("minio_system_drive_count", &[]), 4.0);
-    assert_eq!(drives.find("minio_system_drive_health", &[("drive", lost[0].as_str())]).map(|series| series.value), None, "an offline drive reports 0, which is not exported");
-    assert_eq!(drives.of("minio_system_drive_health").len(), 3);
+    assert_eq!(drives.value("s3lite_system_drive_offline_count", &[]), 1.0);
+    assert_eq!(drives.value("s3lite_system_drive_online_count", &[]), 3.0);
+    assert_eq!(drives.value("s3lite_system_drive_count", &[]), 4.0);
+    assert_eq!(drives.find("s3lite_system_drive_health", &[("drive", lost[0].as_str())]).map(|series| series.value), None, "an offline drive reports 0, which is not exported");
+    assert_eq!(drives.of("s3lite_system_drive_health").len(), 3);
     let health = v3.scrape("/cluster/health", &[]).expect("the health group");
-    assert_eq!(health.value("minio_cluster_health_drives_offline_count", &[]), 1.0);
-    assert_eq!(health.value("minio_cluster_health_drives_online_count", &[]), 3.0);
+    assert_eq!(health.value("s3lite_cluster_health_drives_offline_count", &[]), 1.0);
+    assert_eq!(health.value("s3lite_cluster_health_drives_online_count", &[]), 3.0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -77,11 +77,11 @@ async fn a_set_that_lost_one_drive_has_no_write_tolerance_left_but_still_reads()
     let (server, _) = node_with_lost_drives("metrics-fault-tolerance", 1).await;
     let exposition = V3Scrape::of(&server).scrape("/cluster/erasure-set", &[]).expect("the erasure set group");
     let set = [("pool_id", "0"), ("set_id", "0")];
-    assert_eq!(exposition.value("minio_cluster_erasure_set_online_drives_count", &set), 3.0);
-    assert_eq!(exposition.value("minio_cluster_erasure_set_read_tolerance", &set), 1.0);
-    assert!(exposition.find("minio_cluster_erasure_set_write_tolerance", &set).is_none(), "a tolerance of zero is not exported");
-    assert_eq!(exposition.value("minio_cluster_erasure_set_write_health", &set), 1.0);
-    assert_eq!(exposition.value("minio_cluster_erasure_set_read_health", &set), 1.0);
+    assert_eq!(exposition.value("s3lite_cluster_erasure_set_online_drives_count", &set), 3.0);
+    assert_eq!(exposition.value("s3lite_cluster_erasure_set_read_tolerance", &set), 1.0);
+    assert!(exposition.find("s3lite_cluster_erasure_set_write_tolerance", &set).is_none(), "a tolerance of zero is not exported");
+    assert_eq!(exposition.value("s3lite_cluster_erasure_set_write_health", &set), 1.0);
+    assert_eq!(exposition.value("s3lite_cluster_erasure_set_read_health", &set), 1.0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -89,14 +89,14 @@ async fn a_set_that_lost_two_drives_cannot_write_any_more() {
     let (server, _) = node_with_lost_drives("metrics-fault-quorum", 2).await;
     let v3 = V3Scrape::of(&server).scrape("/cluster/erasure-set", &[]).expect("the erasure set group");
     let set = [("pool_id", "0"), ("set_id", "0")];
-    assert_eq!(v3.value("minio_cluster_erasure_set_online_drives_count", &set), 2.0);
-    assert!(v3.find("minio_cluster_erasure_set_write_health", &set).is_none(), "the set cannot write: health 0 is not exported");
-    assert!(v3.find("minio_cluster_erasure_set_write_tolerance", &set).is_none(), "a negative tolerance is not exported");
-    assert!(v3.find("minio_cluster_erasure_set_health", &set).is_none(), "the set is not healthy");
-    assert_eq!(v3.value("minio_cluster_erasure_set_read_health", &set), 1.0);
+    assert_eq!(v3.value("s3lite_cluster_erasure_set_online_drives_count", &set), 2.0);
+    assert!(v3.find("s3lite_cluster_erasure_set_write_health", &set).is_none(), "the set cannot write: health 0 is not exported");
+    assert!(v3.find("s3lite_cluster_erasure_set_write_tolerance", &set).is_none(), "a negative tolerance is not exported");
+    assert!(v3.find("s3lite_cluster_erasure_set_health", &set).is_none(), "the set is not healthy");
+    assert_eq!(v3.value("s3lite_cluster_erasure_set_read_health", &set), 1.0);
     let v2 = cluster(&server).await;
-    assert_eq!(v2.value("minio_cluster_health_erasure_set_online_drives", &[("pool", "0"), ("set", "0")]), 2.0);
-    assert_eq!(v2.value("minio_cluster_drive_offline_total", &[]), 2.0);
+    assert_eq!(v2.value("s3lite_cluster_health_erasure_set_online_drives", &[("pool", "0"), ("set", "0")]), 2.0);
+    assert_eq!(v2.value("s3lite_cluster_drive_offline_total", &[]), 2.0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

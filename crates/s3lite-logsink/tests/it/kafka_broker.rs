@@ -133,7 +133,7 @@ async fn with_a_queue_directory_entries_are_persisted_and_replayed_to_the_topic(
     target.deliver_entry(CancellationToken::new(), json!({"persisted": 1})).unwrap();
     wait_for("the replayed message", || !broker.produced().is_empty());
     assert_eq!(produced_json(&broker), vec![json!({"persisted": 1})]);
-    let store_dir = directory.join("minio-kafka-audit");
+    let store_dir = directory.join("s3lite-kafka-audit");
     wait_for("the store to be emptied", || std::fs::read_dir(&store_dir).is_ok_and(|entries| entries.count() == 0));
     stop(&target).await;
     let _ = std::fs::remove_dir_all(&directory);
@@ -147,7 +147,7 @@ async fn an_unusable_queue_directory_fails_the_initialization() {
     let mut settings = config_for(&FakeKafka::start(BrokerSettings::default()).await);
     settings.queue_dir = file.to_string_lossy().to_string();
     let error = kafka::new(settings).initialize(&ctx()).await.unwrap_err();
-    assert!(error.to_string().contains("unable to initialize the queue store of minio-kafka-audit webhook"), "{error}");
+    assert!(error.to_string().contains("unable to initialize the queue store of s3lite-kafka-audit webhook"), "{error}");
     let _ = std::fs::remove_file(&file);
 }
 
@@ -162,7 +162,7 @@ async fn a_refused_stored_entry_stays_in_the_store() {
     target.initialize(&ctx()).await.unwrap();
     target.deliver_entry(CancellationToken::new(), json!({"refused": 1})).unwrap();
     wait_for("the attempt", || target.stats().failed_messages >= 1);
-    let store_dir = directory.join("minio-kafka-audit");
+    let store_dir = directory.join("s3lite-kafka-audit");
     assert_eq!(std::fs::read_dir(&store_dir).unwrap().count(), 1, "the refused entry stays");
     stop(&target).await;
     let _ = std::fs::remove_dir_all(&directory);
@@ -234,7 +234,7 @@ async fn a_replay_that_is_refused_is_logged_through_the_callback_of_the_configur
     let target = kafka::new(settings);
     target.initialize(&ctx()).await.unwrap();
     target.deliver_entry(CancellationToken::new(), json!({"refused": 1})).unwrap();
-    wait_for("the replay to be logged", || seen.lock().iter().any(|line| line.contains("unable to send log entry to 'minio-kafka-audit'")));
+    wait_for("the replay to be logged", || seen.lock().iter().any(|line| line.contains("unable to send log entry to 's3lite-kafka-audit'")));
     stop(&target).await;
     let _ = std::fs::remove_dir_all(&directory);
 }

@@ -54,7 +54,7 @@ fn a_trace_is_kept_for_its_type_its_duration_its_path_and_its_status() {
     assert!(!should_trace(&traced(admin_types::TRACE_STORAGE, "", 0, slow), &options(|_| {})), "a type nobody asked for");
     assert!(!should_trace(&s3_call, &options(|options| options.threshold = Duration::from_secs(5))), "faster than the threshold");
     assert!(should_trace(&s3_call, &options(|options| options.threshold = Duration::from_secs(1))), "slower than the threshold");
-    let internal_call = traced(admin_types::TRACE_S3, "/minio/health/live", 200, slow);
+    let internal_call = traced(admin_types::TRACE_S3, "/s3lite/health/live", 200, slow);
     assert!(!should_trace(&internal_call, &options(|_| {})), "an internal path is traced when asked for");
     assert!(should_trace(&internal_call, &options(|options| options.internal = true)));
     assert!(!should_trace(&s3_call, &options(|options| options.only_errors = true)), "a success is no error");

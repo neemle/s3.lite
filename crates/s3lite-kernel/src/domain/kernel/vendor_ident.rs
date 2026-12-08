@@ -1,4 +1,5 @@
-//! Names derived from the vendor that are fixed per source line: an HTTP header, a metadata key or an error code.
+//! Names derived from the vendor that are fixed per source line: an HTTP header, a metadata key, an error code, a reserved URL
+//! path, a metric namespace, a JSON key or another identifier of the server.
 //!
 //! A name that used to be a `const &str` is a `static` [`Ident`] now: `static DEPLOYMENT_ID: Ident = Ident::header("deployment-id")`
 //! and the use is `DEPLOYMENT_ID.get()`. The text is built from the process-global profile ([`super::vendor::active`]) the first
@@ -22,6 +23,16 @@ enum Form {
     AmzMeta,
     /// `X{Title}{rest}`, e.g. `XS3liteBackendDown`: an error code.
     ErrorCode,
+    /// `{name}{rest}`, e.g. `s3lite_node`: a metric namespace, a JSON key or another identifier that starts with the name.
+    Name,
+    /// `/{name}{rest}`, e.g. `/s3lite/health`: a reserved URL path.
+    Path,
+    /// `{Title}{rest}`, e.g. `S3liteEnv`.
+    Title,
+    /// `{Brand}{rest}` (see [`Vendor::brand`]).
+    Brand,
+    /// `{NAME}{rest}`, e.g. `S3LITE`.
+    Upper,
 }
 
 /// A vendor-derived name, resolved once against the process-global profile.
@@ -52,6 +63,31 @@ impl Ident {
         Self::new(Form::ErrorCode, rest)
     }
 
+    /// `{name}{rest}`; `rest` is what follows the vendor name.
+    pub const fn name(rest: &'static str) -> Self {
+        Self::new(Form::Name, rest)
+    }
+
+    /// `/{name}{rest}` (reserved URL path); `rest` is what follows the vendor name.
+    pub const fn path(rest: &'static str) -> Self {
+        Self::new(Form::Path, rest)
+    }
+
+    /// `{Title}{rest}`; `rest` is what follows the vendor name.
+    pub const fn title(rest: &'static str) -> Self {
+        Self::new(Form::Title, rest)
+    }
+
+    /// `{Brand}{rest}`; `rest` is what follows the vendor name.
+    pub const fn brand(rest: &'static str) -> Self {
+        Self::new(Form::Brand, rest)
+    }
+
+    /// `{NAME}{rest}`; `rest` is what follows the vendor name.
+    pub const fn upper(rest: &'static str) -> Self {
+        Self::new(Form::Upper, rest)
+    }
+
     const fn new(form: Form, rest: &'static str) -> Self {
         Self { form, rest, resolved: OnceLock::new() }
     }
@@ -64,6 +100,11 @@ impl Ident {
             Form::HeaderCanonical => format!("{}{rest}", vendor.header_prefix_canonical()),
             Form::AmzMeta => format!("X-Amz-Meta-{}-{rest}", vendor.title()),
             Form::ErrorCode => format!("{}{rest}", vendor.error_prefix()),
+            Form::Name => format!("{}{rest}", vendor.name()),
+            Form::Path => format!("/{}{rest}", vendor.name()),
+            Form::Title => format!("{}{rest}", vendor.title()),
+            Form::Brand => format!("{}{rest}", vendor.brand()),
+            Form::Upper => format!("{}{rest}", vendor.upper()),
         }
     }
 

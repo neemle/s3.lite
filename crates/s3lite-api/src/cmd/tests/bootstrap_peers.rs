@@ -65,14 +65,14 @@ async fn the_surfaces_of_a_node_are_the_probes_sts_and_the_management_api_and_in
     let claims = |surface: &crate::internal::http::Surface, method: &str, path: &str| surface.claims(&http::Method::from_bytes(method.as_bytes()).unwrap(), &path.parse().unwrap(), &http::HeaderMap::new());
     assert!(claims(&management[0], "GET", "/api/v1/info"));
     assert!(!claims(&management[0], "GET", "/bucket/object"));
-    assert!(claims(&surfaces[0], "GET", "/minio/health/live"));
+    assert!(claims(&surfaces[0], "GET", "/s3lite/health/live"));
 
     app.cells.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let (cluster, _) = configure_surfaces(app, pools);
     let internode = cluster.iter().find(|surface| surface.name == "internode").expect("the internode surface of a cluster");
-    assert!(claims(internode, "POST", "/minio/storage/some/drive/v63/health"));
-    assert!(claims(internode, "POST", "/minio/peer/v39/health"));
-    assert!(claims(internode, "GET", "/minio/grid/v1"));
+    assert!(claims(internode, "POST", "/s3lite/storage/some/drive/v63/health"));
+    assert!(claims(internode, "POST", "/s3lite/peer/v39/health"));
+    assert!(claims(internode, "GET", "/s3lite/grid/v1"));
     assert!(app.infra.lock_server.is_some(), "the lock server is registered");
 }
 

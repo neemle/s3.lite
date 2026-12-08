@@ -34,7 +34,7 @@ async fn a_target_that_answers_200_is_online() {
     let mut receiver = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&address, "")]);
     let report = receiver.recv().await.unwrap();
     assert!(report.online && report.error.is_none());
-    assert_eq!(report.endpoint.path(), "/minio/health/live");
+    assert_eq!(report.endpoint.path(), "/s3lite/health/live");
 }
 
 #[tokio::test]

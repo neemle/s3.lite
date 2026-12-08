@@ -15,7 +15,7 @@ mod manager_setup;
 mod auth_fn;
 mod manager_incoming_conn;
 
-pub use constants::{ROUTE_LOCK_PATH, ROUTE_PATH};
+pub use constants::{ROUTE_LOCK_PATH, ROUTE_PATH, ROUTE_PREFIX};
 pub use http_request::HttpRequest;
 pub use upgrade_fn::UpgradeFn;
 pub use http_response::HttpResponse;

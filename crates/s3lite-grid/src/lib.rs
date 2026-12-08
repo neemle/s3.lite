@@ -179,3 +179,5 @@ mod wire_texts_tests;
 
 #[cfg(test)]
 mod handshake_write_tests;
+#[cfg(test)]
+mod vendor_idents_tests;

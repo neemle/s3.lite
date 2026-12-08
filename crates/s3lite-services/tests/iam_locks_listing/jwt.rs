@@ -16,7 +16,7 @@ fn request_with(headers: &[(&'static str, String)]) -> ReqHead {
     for (name, value) in headers {
         map.append(*name, HeaderValue::from_str(value).unwrap());
     }
-    ReqHead::new(&Method::GET, &"/minio/v2/metrics/cluster".parse::<Uri>().unwrap(), &map, "10.1.2.3:4567", false)
+    ReqHead::new(&Method::GET, &"/s3lite/v2/metrics/cluster".parse::<Uri>().unwrap(), &map, "10.1.2.3:4567", false)
 }
 
 fn bearer(token: &str) -> ReqHead {

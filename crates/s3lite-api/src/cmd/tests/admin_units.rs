@@ -99,7 +99,7 @@ fn should_trace_filters_by_type_threshold_internal_path_and_status() {
     info.trace_type = admin_types::TRACE_S3;
     assert!(!should_trace(&info, &slow), "faster than the threshold");
 
-    let internal = http_trace(admin_types::TRACE_S3, "/minio/storage/x", 200);
+    let internal = http_trace(admin_types::TRACE_S3, "/s3lite/storage/x", 200);
     assert!(!should_trace(&internal, &options), "an internal path is traced on request only");
     assert!(should_trace(&internal, &admin_types::ServiceTraceOpts { s3: true, internal: true, ..Default::default() }));
     let only_errors = admin_types::ServiceTraceOpts { s3: true, only_errors: true, ..Default::default() };

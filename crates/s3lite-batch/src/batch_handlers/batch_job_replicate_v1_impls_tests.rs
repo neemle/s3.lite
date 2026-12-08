@@ -31,8 +31,8 @@ fn creds(access_key: &str) -> BatchJobReplicateCredentials {
 fn push_job() -> BatchJobReplicateV1 {
     BatchJobReplicateV1 {
         api_version: BATCH_REPL_JOB_API_VERSION.to_string(),
-        source: BatchJobReplicateSource { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE.clone(), bucket: "photos".to_string(), snowball: snowball(), ..Default::default() },
-        target: BatchJobReplicateTarget { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE.clone(), bucket: "archive".to_string(), endpoint: "http://target.example.com".to_string(), creds: creds("AKIATARGETKEY"), ..Default::default() },
+        source: BatchJobReplicateSource { type_: batch_job_replicate_resource_remote(), bucket: "photos".to_string(), snowball: snowball(), ..Default::default() },
+        target: BatchJobReplicateTarget { type_: batch_job_replicate_resource_remote(), bucket: "archive".to_string(), endpoint: "http://target.example.com".to_string(), creds: creds("AKIATARGETKEY"), ..Default::default() },
         ..Default::default()
     }
 }
@@ -325,8 +325,8 @@ async fn a_job_without_a_notification_endpoint_reports_to_nobody() {
 fn pull_job() -> BatchJobReplicateV1 {
     BatchJobReplicateV1 {
         api_version: BATCH_REPL_JOB_API_VERSION.to_string(),
-        source: BatchJobReplicateSource { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE.clone(), bucket: "photos".to_string(), endpoint: "http://source.example.com".to_string(), path: "on".to_string(), creds: creds("AKSOURCEKEY"), snowball: snowball(), ..Default::default() },
-        target: BatchJobReplicateTarget { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE.clone(), bucket: "archive".to_string(), ..Default::default() },
+        source: BatchJobReplicateSource { type_: batch_job_replicate_resource_remote(), bucket: "photos".to_string(), endpoint: "http://source.example.com".to_string(), path: "on".to_string(), creds: creds("AKSOURCEKEY"), snowball: snowball(), ..Default::default() },
+        target: BatchJobReplicateTarget { type_: batch_job_replicate_resource_remote(), bucket: "archive".to_string(), ..Default::default() },
         ..Default::default()
     }
 }

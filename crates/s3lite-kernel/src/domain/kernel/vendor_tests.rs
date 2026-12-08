@@ -102,3 +102,11 @@ fn the_global_profile_is_the_default_until_installed_and_is_set_once() {
     assert!(error.to_string().contains("\"acme\"") && error.to_string().contains("\"s3lite\""));
     assert!(active().is_default());
 }
+
+#[test]
+fn the_brand_spelling_capitalises_a_trailing_initialism() {
+    assert_eq!(Vendor::default().brand(), "S3lite");
+    assert_eq!(Vendor::new("acmeio").unwrap().brand(), "AcmeIO");
+    assert_eq!(Vendor::new("io").unwrap().brand(), "Io", "a name that is nothing but the ending has its title");
+    assert_eq!(compat_fixture().0.brand(), compat_expect("brand"));
+}

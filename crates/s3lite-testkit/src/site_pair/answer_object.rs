@@ -1,3 +1,4 @@
+use s3lite_types::reloc::reserved::SYS_RESERVED_BUCKET;
 use s3lite_ports::cmd::*;
 use s3lite_services::cmd::{AppState, BucketsState, InfraState};
 use bytes::Bytes;
@@ -17,6 +18,12 @@ fn answer(status: u16, body: String) -> http::Response<Body> {
     http::Response::builder().status(status).header("content-type", "application/xml").body(Body::new(Full::new(Bytes::from(body)))).unwrap()
 }
 
+/// Whether `path` (without its slashes at the ends) is the liveness or the readiness probe below the reserved root `reserved`.
+fn is_health_probe(reserved: &str, path: &str) -> bool {
+    let probe = path.strip_prefix(reserved).and_then(|rest| rest.strip_prefix("/health/"));
+    matches!(probe, Some("live" | "ready"))
+}
+
 /// The S3 calls of site replication on a peer, answered from the object layer of the site.
 async fn s3_front(app: &'static AppState, scratch: Scratch, faults: Arc<Faults>, request: http::Request<hyper::body::Incoming>) -> http::Response<Body> {
     if faults.s3_failing.load(std::sync::atomic::Ordering::SeqCst) {
@@ -25,12 +32,13 @@ async fn s3_front(app: &'static AppState, scratch: Scratch, faults: Arc<Faults>,
     let path = request.uri().path().trim_matches('/').to_string();
     let query = request.uri().query().unwrap_or_default().to_string();
     let method = request.method().as_str().to_string();
-    if path.contains('/') && !path.starts_with("minio/") && query.is_empty() {
+    let reserved = SYS_RESERVED_BUCKET.get();
+    if path.contains('/') && !path.starts_with(&format!("{reserved}/")) && query.is_empty() {
         return scratch_object(&scratch, &method, &path, request).await;
     }
     match (method.as_str(), path.as_str(), query.as_str()) {
         ("GET", "", _) => list_buckets_answer(&app.infra).await,
-        ("GET" | "HEAD", "minio/health/live" | "minio/health/ready", _) => answer(200, String::new()),
+        ("GET" | "HEAD", probe, _) if is_health_probe(reserved, probe) => answer(200, String::new()),
         ("HEAD", bucket, "") => bucket_head_answer(&app.infra, bucket).await,
         ("GET", bucket, "versioning=" | "versioning") => versioning_answer(&app.buckets, bucket).await,
         ("GET", bucket, "object-lock=" | "object-lock") => object_lock_answer(&app.buckets, bucket).await,
@@ -117,4 +125,16 @@ pub(super) async fn accept_peers(listener: TcpListener, routes: tonic::service::
 /// Two sites that do not know each other yet.
 pub async fn two_sites(tag: &str) -> (SiteNode, SiteNode) {
     (SiteNode::start(&format!("{tag}-a")).await, SiteNode::start(&format!("{tag}-b")).await)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_the_probes_below_the_reserved_root_are_health_probes() {
+        assert!(super::is_health_probe("acme", "acme/health/live"));
+        assert!(super::is_health_probe("acme", "acme/health/ready"));
+        assert!(!super::is_health_probe("acme", "acme/health/cluster"));
+        assert!(!super::is_health_probe("acme", "acme/other"));
+        assert!(!super::is_health_probe("acme", "bucket/health/live"));
+    }
 }

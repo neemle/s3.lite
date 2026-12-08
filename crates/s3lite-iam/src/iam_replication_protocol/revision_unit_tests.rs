@@ -251,7 +251,7 @@ async fn item_builder_preserves_payloads_that_do_not_need_revision_annotation() 
             index: Arc::new(IamRevisionIndex::default()),
             obj_api: None,
             slow_load_after: std::time::Duration::ZERO,
-            users_sys_type: SRV_USERS_SYS_TYPE.to_owned(),
+            users_sys_type: SRV_USERS_SYS_TYPE.get().to_owned(),
             auth,
         }),
         write_mu: Arc::new(tokio::sync::Mutex::new(())),

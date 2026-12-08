@@ -86,7 +86,7 @@ pub(super) async fn probe(
     http: &dyn RoundTripper, ctx: &CancellationToken, server: &admin_types::ServerProperties,
 ) -> TargetHealth {
     let scheme = if server.scheme.is_empty() { "http" } else { server.scheme.as_str() };
-    let url = match ::url::Url::parse(&format!("{scheme}://{}/minio/health/live", server.endpoint)) {
+    let url = match ::url::Url::parse(&format!("{scheme}://{}{HEALTH_CHECK_PATH_PREFIX}{HEALTH_CHECK_LIVENESS_PATH}", server.endpoint)) {
         Ok(url) => url,
         Err(err) => return TargetHealth { endpoint: ::url::Url::parse("http://invalid").expect("a constant URL"), online: false, error: Some(err.into()) },
     };

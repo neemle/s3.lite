@@ -40,7 +40,7 @@ fn hkv(key: &str, description: &str, optional: bool, type_: &str, visibility: Vi
 // Help template inputs for all notification targets
 pub static HELP_WEBHOOK: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
-        hkv(target::WEBHOOK_ENDPOINT, "webhook server endpoint e.g. http://localhost:8080/minio/events", false, "url", Sensitive),
+        hkv(target::WEBHOOK_ENDPOINT, "webhook server endpoint e.g. http://localhost:8080/events", false, "url", Sensitive),
         hkv(target::WEBHOOK_AUTH_TOKEN, "opaque string or JWT authorization token", true, "string", Secret),
         hkv(target::WEBHOOK_QUEUE_DIR, QUEUE_DIR_COMMENT, true, "path", Plain),
         hkv(target::WEBHOOK_QUEUE_LIMIT, QUEUE_LIMIT_COMMENT, true, "number", Plain),
@@ -111,7 +111,7 @@ pub static HELP_MQTT: LazyLock<HelpKVS> = LazyLock::new(|| {
 
 pub static HELP_POSTGRES: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
-        hkv(target::POSTGRES_CONNECTION_STRING, r#"Postgres server connection-string e.g. "host=localhost port=5432 dbname=minio_events user=postgres password=password sslmode=disable""#, false, "string", Sensitive),
+        hkv(target::POSTGRES_CONNECTION_STRING, r#"Postgres server connection-string e.g. "host=localhost port=5432 dbname=events user=postgres password=password sslmode=disable""#, false, "string", Sensitive),
         hkv(target::POSTGRES_TABLE, "DB table name to store/update events, table is auto-created", false, "string", Plain),
         hkv(target::POSTGRES_FORMAT, FORMAT_COMMENT, false, "namespace*|access", Plain),
         hkv(target::POSTGRES_QUEUE_DIR, QUEUE_DIR_COMMENT, true, "path", Plain),

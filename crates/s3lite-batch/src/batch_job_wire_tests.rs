@@ -8,7 +8,7 @@ use crate::{
     BatchJobReplicateCredentials, BatchJobReplicateFlags, BatchJobReplicateResourceType, BatchJobReplicateSource,
     BatchJobReplicateTarget, BatchJobReplicateV1, BatchJobRequest, BatchJobRetry, BatchJobSnowball, BatchJobSubmitter,
     BatchKeyRotateFilter, BatchKeyRotationType, BatchReplicateFilter,
-    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3,
+    batch_job_replicate_resource_remote, BATCH_JOB_REPLICATE_RESOURCE_S3,
 };
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
@@ -33,7 +33,7 @@ fn replicate_job() -> BatchJobReplicateV1 {
     BatchJobReplicateV1 {
         api_version: "v1".to_string(),
         source: BatchJobReplicateSource {
-            type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE.clone(),
+            type_: batch_job_replicate_resource_remote(),
             bucket: "source-bucket".to_string(),
             prefix: BatchJobPrefix(vec!["spark/".to_string(), "logs/".to_string()]),
             endpoint: "https://play.min.io".to_string(),
@@ -138,7 +138,7 @@ fn a_replicate_job_definition_is_marshaled_and_read_back_with_every_field() {
     assert!(read.unmarshal_msg(&bytes).unwrap().is_empty(), "the whole record must be consumed");
 
     assert_eq!(read.api_version, "v1");
-    assert_eq!(read.source.type_, BATCH_JOB_REPLICATE_RESOURCE_REMOTE);
+    assert_eq!(read.source.type_, batch_job_replicate_resource_remote());
     assert_eq!(read.source.bucket, "source-bucket");
     assert_eq!(read.source.prefix.prefixes(), vec!["spark/".to_string(), "logs/".to_string()]);
     assert_eq!(read.source.endpoint, "https://play.min.io");
@@ -419,10 +419,10 @@ fn a_batch_job_prefix_reads_from_one_string_or_a_list_of_them() {
 
 #[test]
 fn a_replicate_resource_type_is_only_valid_when_it_is_known() {
-    assert!(BATCH_JOB_REPLICATE_RESOURCE_REMOTE.ensure_valid().is_ok());
+    assert!(batch_job_replicate_resource_remote().ensure_valid().is_ok());
     assert!(BATCH_JOB_REPLICATE_RESOURCE_S3.ensure_valid().is_ok());
     assert!(BatchJobReplicateResourceType(Cow::Borrowed("swift")).ensure_valid().is_err());
-    assert!(BATCH_JOB_REPLICATE_RESOURCE_REMOTE.is_srv());
+    assert!(batch_job_replicate_resource_remote().is_srv());
     assert!(!BATCH_JOB_REPLICATE_RESOURCE_S3.is_srv());
 }
 
@@ -445,7 +445,7 @@ fn every_part_of_a_replicate_job_marshaled_on_its_own_reads_back() {
     let bytes = job.source.marshal_msg(Vec::new()).expect("the source is a record of its own");
     let mut source = BatchJobReplicateSource::default();
     assert!(source.unmarshal_msg(&bytes).expect("the record of the source is read back").is_empty(), "the whole record must be consumed");
-    assert_eq!(source.type_, BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "the kind of the source is kept");
+    assert_eq!(source.type_, batch_job_replicate_resource_remote(), "the kind of the source is kept");
     assert_eq!(source.prefix.prefixes(), vec!["spark/".to_string(), "logs/".to_string()], "a source may name several prefixes");
     assert_eq!((source.snowball.batch, source.snowball.compress), (Some(100), Some(true)), "the snowball options of the source are kept with it");
 

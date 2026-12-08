@@ -47,7 +47,6 @@ const WIRE: &[(&str, &str, &str)] = &[
     ("storageRESTInclFreeVersions", STORAGE_REST_INCL_FREE_VERSIONS, "incl-fv"),
     ("storageRESTRange", STORAGE_REST_RANGE, "rng"),
     ("storageRESTVersionPrefix", STORAGE_REST_VERSION_PREFIX, "/v63"),
-    ("storageRESTPrefix", STORAGE_REST_PREFIX, "/minio/storage"),
 ];
 
 fn wire_table() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
@@ -65,7 +64,7 @@ fn every_storage_constant_has_its_wire_value() {
 fn storage_version_and_prefixes_compose() {
     assert_eq!(STORAGE_REST_VERSION, "v63");
     assert_eq!(STORAGE_REST_VERSION_PREFIX, format!("/{STORAGE_REST_VERSION}"));
-    assert_eq!(STORAGE_REST_PREFIX, "/minio/storage");
+    assert_eq!(STORAGE_REST_PREFIX.get(), "/s3lite/storage");
 }
 
 #[test]

@@ -20,7 +20,7 @@ fn config(brokers: &[&str]) -> kafka::Config {
 #[test]
 fn identity_of_the_sink() {
     let mem_sink = kafka::new(config(&["k:9092"]));
-    assert_eq!((mem_sink.name().as_str(), mem_sink.string().as_str(), mem_sink.endpoint().as_str()), ("minio-kafka-audit", "kafka", "kafka"));
+    assert_eq!((mem_sink.name().as_str(), mem_sink.string().as_str(), mem_sink.endpoint().as_str()), ("s3lite-kafka-audit", "kafka", "kafka"));
     assert_eq!(mem_sink.type_(), logger::target::loggertypes::TARGET_KAFKA);
     assert_eq!(mem_sink.stats().queue_length, 0);
 }

@@ -1,4 +1,4 @@
-//! /minio/health/* before the object layer exists (DOS-83): Go (cmd/healthcheck-handler.go, observed on the Go binary
+//! /s3lite/health/* before the object layer exists (DOS-83): Go (cmd/healthcheck-handler.go, observed on the Go binary
 //! with a start that waits for a missing peer) answers
 //!   ready, live          200 with `x-s3lite-server-status: offline` (they only flag it, they do not fail),
 //!   cluster, cluster/read 503 with `x-s3lite-server-status: offline`.
@@ -26,8 +26,8 @@ fn probe(method: &str, path: &str, peer: bool) -> (u16, String) {
 fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
     assert!(fresh().infra.object_layer().is_none());
     for method in ["GET", "HEAD"] {
-        assert_eq!(probe(method, "/minio/health/ready", false), (200, "offline".to_string()), "ready {method}");
-        assert_eq!(probe(method, "/minio/health/live", false), (200, "offline".to_string()), "live {method}");
+        assert_eq!(probe(method, "/s3lite/health/ready", false), (200, "offline".to_string()), "ready {method}");
+        assert_eq!(probe(method, "/s3lite/health/live", false), (200, "offline".to_string()), "live {method}");
     }
 }
 
@@ -35,12 +35,12 @@ fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
 fn no_object_layer_cluster_probes_answer_503_offline() {
     assert!(fresh().infra.object_layer().is_none());
     assert!(check_health(&fresh().buckets, &fresh().iam, &fresh().infra).is_err());
-    for path in ["/minio/health/cluster", "/minio/health/cluster/read"] {
+    for path in ["/s3lite/health/cluster", "/s3lite/health/cluster/read"] {
         assert_eq!(probe("GET", path, false), (503, "offline".to_string()), "{path}");
     }
 }
 
 #[test]
 fn peer_calls_are_always_ready() {
-    assert_eq!(probe("GET", "/minio/health/ready", true).0, 200);
+    assert_eq!(probe("GET", "/s3lite/health/ready", true).0, 200);
 }

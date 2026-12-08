@@ -53,31 +53,31 @@ pub fn get_local_storage_metrics(app: &'static AppState, options: MetricsGroupOp
 }
 
 pub fn get_cluster_write_quorum_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("write"), Cow::Borrowed("quorum"), "Maximum write quorum across all pools and sets".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), Cow::Borrowed("write"), Cow::Borrowed("quorum"), "Maximum write quorum across all pools and sets".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_cluster_health_status_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("status"), "Get current cluster health status".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), Cow::Borrowed("health"), Cow::Borrowed("status"), "Get current cluster health status".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_cluster_erasure_set_health_status_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_status"), "Get current health status for this erasure set".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), Cow::Borrowed("health"), Cow::Borrowed("erasure_set_status"), "Get current health status for this erasure set".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_cluster_erasure_set_read_quorum_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_read_quorum"), "Get the read quorum for this erasure set".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), Cow::Borrowed("health"), Cow::Borrowed("erasure_set_read_quorum"), "Get the read quorum for this erasure set".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_cluster_erasure_set_write_quorum_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_write_quorum"), "Get the write quorum for this erasure set".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), Cow::Borrowed("health"), Cow::Borrowed("erasure_set_write_quorum"), "Get the write quorum for this erasure set".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_cluster_erasure_set_online_drives_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_online_drives"), "Get the count of the online drives in this erasure set".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), Cow::Borrowed("health"), Cow::Borrowed("erasure_set_online_drives"), "Get the count of the online drives in this erasure set".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_cluster_erasure_set_healing_drives_md() -> MetricDescription {
-    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_healing_drives"), "Get the count of healing drives of this erasure set".to_string(), GAUGE_METRIC)
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), Cow::Borrowed("health"), Cow::Borrowed("erasure_set_healing_drives"), "Get the count of healing drives of this erasure set".to_string(), GAUGE_METRIC)
 }
 
 /// The metrics of one erasure set of the cluster health.
@@ -148,8 +148,8 @@ pub fn get_batch_jobs_metrics(app: &'static AppState, options: MetricsGroupOpts)
             let job_type = to_snake(&job.job_metric.job_type);
             let (objects, objects_failed, bucket) = batch_job_progress(&job.job_metric);
             let labels = || [("bucket", bucket.clone()), ("jobId", job.job_metric.job_id.clone())];
-            metrics.push(MetricV2::of(MetricDescription::new(BUCKET_METRIC_NAMESPACE, "batch".into(), Cow::Owned(format!("{job_type}_objects")), format!("Get successfully completed batch job {job_type}objects"), COUNTER_METRIC), objects).labelled(labels()));
-            metrics.push(MetricV2::of(MetricDescription::new(BUCKET_METRIC_NAMESPACE, "batch".into(), Cow::Owned(format!("{job_type}_objects_failed")), format!("Get failed batch job {job_type}objects"), COUNTER_METRIC), objects_failed).labelled(labels()));
+            metrics.push(MetricV2::of(MetricDescription::new(BUCKET_METRIC_NAMESPACE.get().into(), "batch".into(), Cow::Owned(format!("{job_type}_objects")), format!("Get successfully completed batch job {job_type}objects"), COUNTER_METRIC), objects).labelled(labels()));
+            metrics.push(MetricV2::of(MetricDescription::new(BUCKET_METRIC_NAMESPACE.get().into(), "batch".into(), Cow::Owned(format!("{job_type}_objects_failed")), format!("Get failed batch job {job_type}objects"), COUNTER_METRIC), objects_failed).labelled(labels()));
         }
         metrics
     });
@@ -198,7 +198,7 @@ pub fn get_kms_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -
     };
 
     mg.register_read(app, move |_ctx: Ctx| async move {
-        let desc = MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_ONLINE, "Reports whether the KMS is online (1) or offline (0)".to_string(), GAUGE_METRIC);
+        let desc = MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), KMS_SUBSYSTEM, KMS_ONLINE, "Reports whether the KMS is online (1) or offline (0)".to_string(), GAUGE_METRIC);
         let kms = host.kms.kms().unwrap();
         // The KMS answers its metrics from its own counters: a KMS that answers is online.
         let online = kms.metrics().await.is_ok();
@@ -219,10 +219,10 @@ pub fn get_webhook_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         for target in targets.iter() {
             let stats = target.stats();
             let samples = [
-                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE, WEBHOOK_SUBSYSTEM, WEBHOOK_ONLINE, "Is the webhook online?", GAUGE_METRIC), if target.is_online(&ctx) { 1.0 } else { 0.0 }),
-                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE, WEBHOOK_SUBSYSTEM, Cow::Borrowed(WEBHOOK_QUEUE_LENGTH), "Webhook queue length", GAUGE_METRIC), stats.queue_length as f64),
-                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE, WEBHOOK_SUBSYSTEM, Cow::Borrowed(WEBHOOK_TOTAL_MESSAGES), "Total number of messages sent to this target", COUNTER_METRIC), stats.total_messages as f64),
-                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE, WEBHOOK_SUBSYSTEM, Cow::Borrowed(WEBHOOK_FAILED_MESSAGES), "Number of messages that failed to send", COUNTER_METRIC), stats.failed_messages as f64),
+                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), WEBHOOK_SUBSYSTEM, WEBHOOK_ONLINE, "Is the webhook online?", GAUGE_METRIC), if target.is_online(&ctx) { 1.0 } else { 0.0 }),
+                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), WEBHOOK_SUBSYSTEM, Cow::Borrowed(WEBHOOK_QUEUE_LENGTH), "Webhook queue length", GAUGE_METRIC), stats.queue_length as f64),
+                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), WEBHOOK_SUBSYSTEM, Cow::Borrowed(WEBHOOK_TOTAL_MESSAGES), "Total number of messages sent to this target", COUNTER_METRIC), stats.total_messages as f64),
+                (MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), WEBHOOK_SUBSYSTEM, Cow::Borrowed(WEBHOOK_FAILED_MESSAGES), "Number of messages that failed to send", COUNTER_METRIC), stats.failed_messages as f64),
             ];
             metrics.extend(samples.into_iter().map(|(description, value)| MetricV2::of(description, value).labelled([("name", target.string()), ("endpoint", target.endpoint())])));
         }
@@ -243,9 +243,9 @@ pub fn get_kms_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(4);
         let kms = host.kms.kms().unwrap();
         let metric = kms.metrics().await.unwrap_or_default();
-        metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_SUCCESS, "Number of KMS requests that succeeded".to_string(), COUNTER_METRIC), metric.req_ok as f64));
-        metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_ERROR, "Number of KMS requests that failed due to some error. (HTTP 4xx status code)".to_string(), COUNTER_METRIC), metric.req_err as f64));
-        metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_FAIL, "Number of KMS requests that failed due to some internal failure. (HTTP 5xx status code)".to_string(), COUNTER_METRIC), metric.req_fail as f64));
+        metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), KMS_SUBSYSTEM, KMS_REQUESTS_SUCCESS, "Number of KMS requests that succeeded".to_string(), COUNTER_METRIC), metric.req_ok as f64));
+        metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), KMS_SUBSYSTEM, KMS_REQUESTS_ERROR, "Number of KMS requests that failed due to some error. (HTTP 4xx status code)".to_string(), COUNTER_METRIC), metric.req_err as f64));
+        metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE.get().into(), KMS_SUBSYSTEM, KMS_REQUESTS_FAIL, "Number of KMS requests that failed due to some internal failure. (HTTP 5xx status code)".to_string(), COUNTER_METRIC), metric.req_fail as f64));
         metrics
     });
     Arc::new(mg)

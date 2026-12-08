@@ -35,7 +35,7 @@ fn a_resource_with_an_average_and_a_maximum_becomes_three_gauges() {
         ]
     );
     assert!(metrics.iter().all(|metric| metric.variable_labels["drive"] == "d1" && metric.description.type_ == GAUGE_METRIC));
-    assert!(metrics.iter().all(|metric| metric.description.namespace == NODE_METRIC_NAMESPACE && metric.description.subsystem == DRIVE_SUBSYSTEM));
+    assert!(metrics.iter().all(|metric| metric.description.namespace == NODE_METRIC_NAMESPACE.get() && metric.description.subsystem == DRIVE_SUBSYSTEM));
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn a_resource_without_average_and_maximum_is_one_gauge_and_without_help_has_none
     let metrics = prepare_resource_metrics(&app.tele, &resource, DRIVE_SUBSYSTEM, false);
     assert_eq!(metrics.len(), 1);
     assert_eq!(metrics[0].description.help, "");
-    assert_eq!(get_resource_metric_description(MEM_SUBSYSTEM, TOTAL_METRIC, "Total".to_string()).namespace, NODE_METRIC_NAMESPACE);
+    assert_eq!(get_resource_metric_description(MEM_SUBSYSTEM, TOTAL_METRIC, "Total".to_string()).namespace, NODE_METRIC_NAMESPACE.get());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -68,12 +68,12 @@ async fn the_resource_collector_serves_its_groups_without_peers_while_the_notifi
     *app.cells.rt.local_node_name.write() = "node-2".to_string();
     let collector = app.tele.resource_collector.read().clone().expect("the collector the init built");
     let samples = prom::SampleSource::samples(&*collector).await;
-    let idle = samples.iter().find(|sample| sample.name == "minio_node_cpu_avg_idle").expect("the idle share");
+    let idle = samples.iter().find(|sample| sample.name == "s3lite_node_cpu_avg_idle").expect("the idle share");
     assert_eq!(idle.value, 60.0);
     assert!(idle.labels.contains(&(SERVER_NAME.to_string(), "node-2".to_string())));
 
     app.notify.notification_sys.svc_set(Some(std::sync::Arc::new(crate::NoPeers)));
     let scrape = crate::metrics_resource_handler(&app.tele).scrape().await.unwrap();
     let body = std::str::from_utf8(&scrape).unwrap();
-    assert!(body.contains("minio_node_cpu_avg_idle{server=\"node-2\"} 60"));
+    assert!(body.contains("s3lite_node_cpu_avg_idle{server=\"node-2\"} 60"));
 }

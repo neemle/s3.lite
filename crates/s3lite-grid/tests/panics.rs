@@ -175,7 +175,7 @@ async fn pair(tweak: impl Fn(usize, &mut ManagerOptions)) -> Pair {
         tweak(i, &mut options);
         let manager = new_manager(Ctx::background(), options).unwrap();
         let mux_router = MuxRouter::new();
-        mux_router.handle(ROUTE_PATH, manager.handler(Arc::new(dummy_request_validate)));
+        mux_router.handle(ROUTE_PATH.get(), manager.handler(Arc::new(dummy_request_validate)));
         servers.push(start_http_server(value, &mux_router));
         managers.push(manager);
     }

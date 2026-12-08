@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::logger::LogMask;
 
 // madmin-go api-log.go: LogMaskSrv = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7
@@ -20,7 +21,8 @@ pub const LOG_MASK_INFO: LogMask = LogMask(1 << 6);
 
 pub const LOG_MASK_ALL: LogMask = LogMask((1 << 7) - 1);
 
-pub const LOG_KIND_SRV: &str = "MINIO";
+/// The kind of the server's own log entries: the vendor name in upper case.
+pub static LOG_KIND_SRV: Ident = Ident::upper("");
 
 pub const LOG_KIND_APPLICATION: &str = "APPLICATION";
 

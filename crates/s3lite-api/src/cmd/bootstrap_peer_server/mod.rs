@@ -3,7 +3,7 @@
 #![warn(unused_must_use)]
 
 mod bootstrap_rest_server;
-mod server_system_config;
+pub(crate) mod server_system_config;
 mod binary_checksum;
 mod constants;
 mod bootstrap_rest_client;

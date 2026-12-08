@@ -154,7 +154,7 @@ pub(crate) async fn app_with_memory_iam() -> (&'static AppState, Arc<IAMSys>) {
     *auth.active_cred().write() = auth::create_credentials("unit-root", "unit-iam-signing-key").unwrap();
     *app.iam.iam_sys.write() = Some(new_iam_handle(auth));
     let iam = iam_system(&app.iam);
-    attach_store(&iam, memory_client(), SRV_USERS_SYS_TYPE);
+    attach_store(&iam, memory_client(), SRV_USERS_SYS_TYPE.get());
     iam.load(&Ctx::background(), true).await.unwrap();
     (app, iam)
 }

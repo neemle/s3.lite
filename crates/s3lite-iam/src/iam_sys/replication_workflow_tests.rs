@@ -20,7 +20,7 @@ fn group_change(group: &str, remove: bool) -> admin_types::SRIAMItem {
 
 #[tokio::test]
 async fn a_service_account_edit_replicates_the_latest_whole_record() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let options = NewServiceAccountOpts {
@@ -91,7 +91,7 @@ fn service_account_edit(access_key: &str, updated_at: Timestamp) -> admin_types:
 
 #[tokio::test]
 async fn a_service_account_with_an_unreadable_record_or_token_is_not_replicated() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let key = "report-service";
@@ -118,7 +118,7 @@ async fn a_service_account_with_an_unreadable_record_or_token_is_not_replicated(
 
 #[tokio::test]
 async fn an_expired_credential_from_a_peer_does_not_produce_a_new_service_account_snapshot() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let source_time = Timestamp::now() - Duration::from_secs(7_200);
@@ -139,7 +139,7 @@ async fn an_expired_credential_from_a_peer_does_not_produce_a_new_service_accoun
 
 #[tokio::test]
 async fn a_group_snapshot_includes_the_persisted_grants_and_current_status() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let group = "readers";
@@ -158,7 +158,7 @@ async fn a_group_snapshot_includes_the_persisted_grants_and_current_status() {
 
 #[tokio::test]
 async fn removing_one_group_member_preserves_the_delta_and_other_members() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let reviewer = admin_types::AddOrUpdateUserReq {
@@ -186,7 +186,7 @@ async fn removing_one_group_member_preserves_the_delta_and_other_members() {
 
 #[tokio::test]
 async fn a_delayed_group_deletion_replicates_the_retained_boundary_of_the_recreated_group() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     let name = "readers";
     iam.add_users_to_group(&ctx, name, Vec::new()).await.unwrap();
@@ -215,7 +215,7 @@ async fn a_delayed_group_deletion_replicates_the_retained_boundary_of_the_recrea
 
 #[tokio::test]
 async fn a_recreated_user_sends_the_old_revocation_without_resending_an_obsolete_create() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let created = iam.identity_record("report-reader").unwrap().0.updated_at;
@@ -262,7 +262,7 @@ fn iam_user_change(key: &str, delete: bool, updated_at: Timestamp) -> admin_type
 
 #[tokio::test]
 async fn a_temporary_key_revocation_preserves_its_retention_in_the_replication_message() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     let key = "expired-on-peer";
     let expires_at = Timestamp::now() + Duration::from_secs(600);
@@ -355,7 +355,7 @@ async fn an_inbound_batch_reports_an_unreadable_revision_and_applies_the_next_on
 
 #[tokio::test]
 async fn a_group_payload_under_another_item_kind_gets_no_revision_annotation() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     iam.add_users_to_group(&ctx, "readers", Vec::new()).await.unwrap();
     let item = admin_types::SRIAMItem {
@@ -376,7 +376,7 @@ async fn a_group_payload_under_another_item_kind_gets_no_revision_annotation() {
 
 #[tokio::test]
 async fn removing_a_live_group_without_members_stays_a_group_removal() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     iam.add_users_to_group(&ctx, "readers", Vec::new()).await.unwrap();
     let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &group_change("readers", true)).build().await;
@@ -389,7 +389,7 @@ async fn removing_a_live_group_without_members_stays_a_group_removal() {
 
 #[tokio::test]
 async fn deleting_a_live_user_stays_a_user_deletion() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let item = iam_user_change("report-reader", true, Timestamp::now());
@@ -403,7 +403,7 @@ async fn deleting_a_live_user_stays_a_user_deletion() {
 
 #[tokio::test]
 async fn a_service_account_that_was_never_stored_is_not_replicated() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     let item = service_account_edit("never-created", Timestamp::from_secs_nanos(1_700_000_010, 0));
     let (built, result) = ReplicationItemBuilder::new(&ctx, iam.store(), &item).build().await;
@@ -415,7 +415,7 @@ async fn a_service_account_that_was_never_stored_is_not_replicated() {
 #[tokio::test]
 async fn an_expired_service_account_that_reclamation_could_not_reach_is_not_replicated() {
     let (client, outage) = outage_client();
-    let iam = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE).await;
+    let iam = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let key = "report-service";
@@ -443,7 +443,7 @@ fn assert_outage(error: anyhow::Error) {
 #[tokio::test]
 async fn a_token_revocation_whose_record_the_directory_cannot_read_is_not_replicated() {
     let (client, outage) = outage_client();
-    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE).await;
+    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     let key = "departed-session";
     iam.store().revoke_temp_user(&ctx, key, Timestamp::now() + Duration::from_secs(600)).await.unwrap();
@@ -459,7 +459,7 @@ async fn a_token_revocation_whose_record_the_directory_cannot_read_is_not_replic
 #[tokio::test]
 async fn a_group_whose_record_the_directory_cannot_read_is_neither_snapshotted_nor_revoked() {
     let (client, outage) = outage_client();
-    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE).await;
+    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     iam.add_users_to_group(&ctx, "readers", Vec::new()).await.unwrap();
     outage.refusing_reads.store(true, Ordering::Relaxed);
@@ -479,7 +479,7 @@ async fn a_group_whose_record_the_directory_cannot_read_is_neither_snapshotted_n
 #[tokio::test]
 async fn a_user_change_whose_revision_the_directory_cannot_read_is_not_replicated() {
     let (client, outage) = outage_client();
-    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE).await;
+    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     outage.refusing_reads.store(true, Ordering::Relaxed);
@@ -492,7 +492,7 @@ async fn a_user_change_whose_revision_the_directory_cannot_read_is_not_replicate
 
 #[tokio::test]
 async fn a_service_account_whose_embedded_policy_is_no_policy_is_not_replicated() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let key = "report-service";

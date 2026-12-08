@@ -95,3 +95,5 @@ pub mod metrics_v3_logger_webhook;
 pub use metrics_v3_logger_webhook::*;
 pub mod metrics_v3_system_drive;
 pub use metrics_v3_system_drive::*;
+#[cfg(test)]
+mod vendor_idents_tests;

@@ -56,7 +56,7 @@ fn storage_health_check(
 pub fn new_storage_rest_client(endpoint: Endpoint, health_check: bool, gm: &grid::Manager, host: Arc<dyn RpcClientHost>) -> Result<StorageRESTClient> {
     let mut server_url = url::Url::parse(&format!("{}://{}", endpoint.scheme, endpoint.host))?;
     // path.Join(storageRESTPrefix, endpoint.Path, storageRESTVersion)
-    server_url.set_path(&path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str(), STORAGE_REST_VERSION]));
+    server_url.set_path(&path_join(&[STORAGE_REST_PREFIX.get(), endpoint.path.as_str(), STORAGE_REST_VERSION]));
 
     let transport: Arc<dyn rest::RoundTripper> = host.internode_transport().map(|transport| Arc::new(xhttp::RestAdapter(transport)) as Arc<dyn rest::RoundTripper>).ok_or_else(|| anyhow::anyhow!("internode transport is not initialized"))?;
     let mut rest_client = rest::new_client(&server_url, transport.clone(), Some(Arc::from(host.cached_auth_token())));

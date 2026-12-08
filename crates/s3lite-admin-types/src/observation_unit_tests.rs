@@ -134,7 +134,7 @@ fn trace_adapters_accept_nil_fields_and_report_invalid_http_data() {
 #[test]
 fn console_filtering_uses_the_requested_log_kind_node_and_timestamp() {
     for (name, expected) in [
-        (logger::LOG_KIND_SRV, logger::LOG_MASK_SRV),
+        (logger::LOG_KIND_SRV.get(), logger::LOG_MASK_SRV),
         (logger::LOG_KIND_APPLICATION, logger::LOG_MASK_APPLICATION),
         (logger::LOG_KIND_FATAL, logger::LOG_MASK_FATAL),
         (logger::LOG_KIND_WARNING, logger::LOG_MASK_WARNING),
@@ -149,7 +149,7 @@ fn console_filtering_uses_the_requested_log_kind_node_and_timestamp() {
     }
 
     let all = LogKind::from("ALL").log_mask();
-    assert_eq!(all.to_string(), "minio,application,fatal,warning,error,event,info");
+    assert_eq!(all.to_string(), "s3lite,application,fatal,warning,error,event,info");
     assert_eq!(logger::LOG_MASK_ERROR.to_string(), "error");
     assert_eq!(LogMask::default(), 0_i32);
     assert_eq!(LogMask::default(), 0_i64);

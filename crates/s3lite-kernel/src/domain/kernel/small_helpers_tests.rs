@@ -12,8 +12,8 @@ fn a_listing_skips_the_empty_the_invalid_and_the_reserved_bucket_entries_only() 
     for strict in [false, true] {
         assert!(is_reserved_or_invalid_bucket("", strict, &dirs), "an empty entry");
         assert!(is_reserved_or_invalid_bucket("ab", strict, &dirs), "a name that is too short");
-        assert!(is_reserved_or_invalid_bucket("minio", strict, &dirs), "the reserved bucket");
-        assert!(is_reserved_or_invalid_bucket("minio/", strict, &dirs), "the reserved bucket with the slash of a directory entry");
+        assert!(is_reserved_or_invalid_bucket("s3lite", strict, &dirs), "the reserved bucket");
+        assert!(is_reserved_or_invalid_bucket("s3lite/", strict, &dirs), "the reserved bucket with the slash of a directory entry");
         assert!(!is_reserved_or_invalid_bucket("photos", strict, &dirs));
         assert!(!is_reserved_or_invalid_bucket("photos/", strict, &dirs), "the slash of a directory entry is not part of the name");
     }
@@ -24,7 +24,7 @@ fn the_system_buckets_are_the_meta_bucket_of_the_deployment_and_the_reserved_one
     let dirs = SysDirs::standard();
     assert!(is_sys_meta_bucket(&dirs, dirs.meta()));
     assert!(!is_sys_meta_bucket(&dirs, "photos"));
-    assert!(is_sys_reserved_bucket("minio"));
+    assert!(is_sys_reserved_bucket("s3lite"));
     assert!(!is_sys_reserved_bucket("photos"));
 }
 

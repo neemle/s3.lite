@@ -28,7 +28,7 @@ impl Remote {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
         let endpoint = listener.local_addr().expect("the address").to_string();
         // the liveness probe of a replication target is answered where the other surfaces of a server are (not in this crate)
-        let app = axum::Router::new().route("/minio/health/live", axum::routing::get(|| async { StatusCode::OK })).fallback_service(gateway.stack.clone());
+        let app = axum::Router::new().route("/s3lite/health/live", axum::routing::get(|| async { StatusCode::OK })).fallback_service(gateway.stack.clone());
         tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
         });

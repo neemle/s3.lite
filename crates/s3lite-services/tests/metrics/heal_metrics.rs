@@ -7,7 +7,7 @@ use std::time::Duration;
 
 /// Gives the background heal of the node the activity of a heal that scanned, healed and failed some items.
 pub fn record_heal_activity(server: &TestServer) {
-    let root = s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
+    let root = s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET.get();
     let sequence = [format!("{root}/"), root.to_string(), format!("/{root}"), format!("/{root}/")]
         .iter()
         .find_map(|path| server.app.heal.background_heal_state().get_heal_sequence(path).0)
@@ -26,16 +26,16 @@ async fn the_cluster_endpoint_reports_the_background_heal_per_kind_of_item() {
     record_heal_activity(&server);
     refresh(&server);
     let exposition = cluster(&server).await;
-    assert!(exposition.value("minio_heal_time_last_activity_nano_seconds", &[]) >= 3_000_000_000.0);
-    assert_eq!(exposition.value("minio_heal_objects_total", &[("type", "object")]), 5.0);
-    assert_eq!(exposition.value("minio_heal_objects_total", &[("type", "bucket")]), 2.0);
-    assert_eq!(exposition.value("minio_heal_objects_heal_total", &[("type", "object")]), 3.0);
-    assert_eq!(exposition.value("minio_heal_objects_errors_total", &[("type", "metadata")]), 1.0);
+    assert!(exposition.value("s3lite_heal_time_last_activity_nano_seconds", &[]) >= 3_000_000_000.0);
+    assert_eq!(exposition.value("s3lite_heal_objects_total", &[("type", "object")]), 5.0);
+    assert_eq!(exposition.value("s3lite_heal_objects_total", &[("type", "bucket")]), 2.0);
+    assert_eq!(exposition.value("s3lite_heal_objects_heal_total", &[("type", "object")]), 3.0);
+    assert_eq!(exposition.value("s3lite_heal_objects_errors_total", &[("type", "metadata")]), 1.0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_heal_that_did_nothing_yet_reports_nothing() {
     let server = node("metrics-heal-idle").await;
     let exposition = cluster(&server).await;
-    assert!(!exposition.has("minio_heal_time_last_activity_nano_seconds") && !exposition.has("minio_heal_objects_total"));
+    assert!(!exposition.has("s3lite_heal_time_last_activity_nano_seconds") && !exposition.has("s3lite_heal_objects_total"));
 }

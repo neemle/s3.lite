@@ -188,7 +188,7 @@ fn health_info_sorts_setting_names_and_omits_unavailable_process_samples() {
     let wire = serde_json::to_string(&config).unwrap();
     assert!(wire.contains(r#""config":{"fs.file-max":262144,"vm.overcommit_memory":1}"#));
     let wire = serde_json::to_string(&node).unwrap();
-    assert!(wire.contains(r#""minio_env_vars":{"S3LITE_DOMAIN":"storage.example","S3LITE_REGION":"eu-west-1"}"#));
+    assert!(wire.contains(r#""s3lite_env_vars":{"S3LITE_DOMAIN":"storage.example","S3LITE_REGION":"eu-west-1"}"#));
 
     let report = ProcInfo {
         pid: 240,

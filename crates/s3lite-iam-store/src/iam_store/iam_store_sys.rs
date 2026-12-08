@@ -105,7 +105,7 @@ impl IAMStoreSys {
         // Sets default canned policies, if none are set.
         set_default_canned_policies(&mut new_cache.iam_policy_docs_map);
 
-        if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
+        if self.get_users_sys_type() == SRV_USERS_SYS_TYPE.get() {
             self.trace_first_load(first_time, "loading regular users");
             self.load_users(ctx, REG_USER, &mut new_cache.iam_users_map).await?;
             self.trace_first_load(first_time, "loading regular groups");

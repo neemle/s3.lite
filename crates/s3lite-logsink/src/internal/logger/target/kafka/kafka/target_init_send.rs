@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::pkg::net as xnet;
 use crate::internal::logger::target::loggertypes as types;
 use crate::prelude::{Error, Result};
@@ -17,6 +18,9 @@ use crate::internal::logger::target::stored::existing_only;
 use crate::internal::logger::target::kafka::kafka::constants::{KAFKA_LOGGER_EXTENSION, STATUS_OFFLINE, STATUS_ONLINE};
 use crate::internal::logger::target::kafka::kafka::Target;
 
+/// The name of the audit target, also the directory of its queue: `{vendor}-kafka-audit`.
+pub(crate) static NAME: Ident = Ident::name("-kafka-audit");
+
 impl Target {
 pub fn validate(&self) -> Result<()> {
         if self.kconfig.brokers.is_empty() {
@@ -27,7 +31,7 @@ pub fn validate(&self) -> Result<()> {
 
 // Name returns the name of the target
     pub fn name(&self) -> String {
-        "minio-kafka-audit".to_string()
+        NAME.get().to_string()
     }
 
 // Endpoint - return kafka target

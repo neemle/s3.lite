@@ -14,7 +14,7 @@ pub(crate) const HEALTHCHECK_LOCAL_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const HEALTHCHECK_CLUSTER_TIMEOUT: Duration = Duration::from_secs(15);
 
 // healthcheckChecks maps the CLI check vocabulary 1:1 onto the server's
-// /minio/health/<path> endpoints. The path literals are shared with the
+// /{vendor}/health/<path> endpoints. The path literals are shared with the
 // health router; the semantics live server-side only.
 pub(crate) static HEALTHCHECK_CHECKS: LazyLock<HashMap<String, String>> = LazyLock::new(|| HashMap::from([
     ("live".to_string(), HEALTH_CHECK_LIVENESS_PATH.to_string()),
@@ -142,7 +142,7 @@ fn net_join_host_port(host: &str, port: &str) -> String {
 pub(crate) async fn probe_health(base_url: &str, check: &str, maintenance: bool, timeout: Duration) -> HealthcheckResult {
     let mut res = HealthcheckResult { check: check.to_string(), ..Default::default() };
 
-    let mut probe_url = base_url.to_string() + HEALTH_CHECK_PATH_PREFIX + HEALTHCHECK_CHECKS.get(check).map(std::string::String::as_str).unwrap_or("");
+    let mut probe_url = base_url.to_string() + HEALTH_CHECK_PATH_PREFIX.get() + HEALTHCHECK_CHECKS.get(check).map(std::string::String::as_str).unwrap_or("");
     if maintenance {
         probe_url += "?maintenance=true";
     }

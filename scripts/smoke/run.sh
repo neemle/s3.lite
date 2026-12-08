@@ -53,7 +53,7 @@ drives_args() { # n -> "-v vol:/dataN ..." created on demand
 
 erasure_drive_report() {
   echo "-- drives $1:"
-  docker exec "$SMOKE_PREFIX-e1" sh -c 'for d in 1 2 3 4; do echo "   data$d: heal-b xl.meta $(find /data$d/heal-b -name xl.meta 2>/dev/null | wc -l), format.json $(ls /data$d/.s3lite.sys/format.json 2>/dev/null | wc -l)"; done'
+  docker exec "$SMOKE_PREFIX-e1" sh -c 'for d in 1 2 3 4; do echo "   data$d: heal-b xl.meta $(find /data$d/heal-b -name xl.meta 2>/dev/null | wc -l), format.json $(ls /data$d/.*.sys/format.json 2>/dev/null | wc -l)"; done'
 }
 
 scenario_erasure() {
@@ -67,7 +67,7 @@ scenario_erasure() {
   sm_py list_bucket_cases.py "$ep" > "$SMOKE_OUT/erasure_lists.txt" 2>&1; summary "erasure/listings+buckets" "$SMOKE_OUT/erasure_lists.txt"
   # write data, wipe drive 2, read/write, heal
   sm_py heal_cases.py "$ep" prepare > "$SMOKE_OUT/erasure_heal1.txt" 2>&1; summary "erasure/prepare" "$SMOKE_OUT/erasure_heal1.txt"
-  docker exec "$SMOKE_PREFIX-e1" sh -c 'rm -rf /data2/* /data2/.s3lite.sys 2>/dev/null; ls -A /data2 | wc -l' | sed 's#^#files left on wiped data2: #'
+  docker exec "$SMOKE_PREFIX-e1" sh -c 'rm -rf /data2/* /data2/.*.sys 2>/dev/null; ls -A /data2 | wc -l' | sed 's#^#files left on wiped data2: #'
   sm_py heal_cases.py "$ep" after-wipe > "$SMOKE_OUT/erasure_heal2.txt" 2>&1; summary "erasure/after-wipe" "$SMOKE_OUT/erasure_heal2.txt"
   erasure_drive_report "no heal yet"
   local i; for i in $(seq 1 12); do sleep 5; [ "$(docker exec "$SMOKE_PREFIX-e1" sh -c 'find /data2/heal-b -name xl.meta 2>/dev/null | wc -l')" -ge 11 ] && break; done
@@ -284,7 +284,7 @@ scenario_restart() {
   docker kill -s KILL "$c" >/dev/null; echo "   server killed with SIGKILL"
   timeout 90 docker wait "$SMOKE_PREFIX-rshammer" >/dev/null; docker logs "$SMOKE_PREFIX-rshammer" 2>&1 | tail -2
   docker start "$c" >/dev/null; sm_ready_api rs || { FAILED=1; return; }
-  docker exec "$c" sh -c 'echo "   .s3lite.sys/tmp entries after restart: $(ls -A /data/.s3lite.sys/tmp 2>/dev/null | wc -l); multipart dirs: $(ls -A /data/.s3lite.sys/multipart 2>/dev/null | wc -l)"'
+  docker exec "$c" sh -c 'echo "   system volume tmp entries after restart: $(ls -A /data/.*.sys/tmp 2>/dev/null | wc -l); multipart dirs: $(ls -A /data/.*.sys/multipart 2>/dev/null | wc -l)"'
   sm_w2 w2_restart.py "$ep" verify > "$SMOKE_OUT/restart_verify.txt" 2>&1; summary "restart/verify" "$SMOKE_OUT/restart_verify.txt"; grep '^   ' "$SMOKE_OUT/restart_verify.txt"
   docker kill -s KILL "$c" >/dev/null; docker start "$c" >/dev/null; sm_ready_api rs || { FAILED=1; return; }
   sm_w2 w2_restart.py "$ep" verify > "$SMOKE_OUT/restart_verify2.txt" 2>&1; summary "restart/verify-after-second-kill" "$SMOKE_OUT/restart_verify2.txt"

@@ -17,7 +17,7 @@ async fn a_regular_key_is_not_a_derived_account_when_read_from_cache() {
     let storage = IAMObjectStore {
         iam_cache: Arc::new(RwLock::new(cache)),
         index: Arc::new(IamRevisionIndex::default()),
-        users_sys_type: SRV_USERS_SYS_TYPE.to_owned(),
+        users_sys_type: SRV_USERS_SYS_TYPE.get().to_owned(),
         obj_api: None,
         slow_load_after: Duration::ZERO,
         auth: iam.auth,
@@ -50,7 +50,7 @@ fn iam_holding(identities: impl IntoIterator<Item = UserIdentity>) -> IAMSys {
     let storage = IAMObjectStore {
         iam_cache: Arc::new(RwLock::new(cache)),
         index: Arc::new(IamRevisionIndex::default()),
-        users_sys_type: SRV_USERS_SYS_TYPE.to_owned(),
+        users_sys_type: SRV_USERS_SYS_TYPE.get().to_owned(),
         obj_api: None,
         slow_load_after: Duration::ZERO,
         auth: iam.auth,

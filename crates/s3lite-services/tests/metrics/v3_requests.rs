@@ -23,13 +23,13 @@ async fn the_request_group_counts_the_requests_per_api_name_with_the_type_of_the
     serve_requests(&server, "GetObjectV3", "alpha");
     let exposition = V3Scrape::of(&server).scrape("/api/requests", &[]).expect("the request group");
     let api = [("name", "GetObjectV3"), ("type", "s3")];
-    assert_eq!(exposition.value("minio_api_requests_total", &api), 4.0);
-    assert_eq!(exposition.value("minio_api_requests_errors_total", &api), 2.0);
-    assert_eq!(exposition.value("minio_api_requests_4xx_errors_total", &api), 1.0);
-    assert_eq!(exposition.value("minio_api_requests_5xx_errors_total", &api), 1.0);
-    assert_eq!(exposition.value("minio_api_requests_canceled_total", &api), 1.0);
-    assert_eq!(exposition.value("minio_api_requests_inflight_total", &api), 1.0);
-    assert_eq!(exposition.kind("minio_api_requests_total"), Some("counter"));
+    assert_eq!(exposition.value("s3lite_api_requests_total", &api), 4.0);
+    assert_eq!(exposition.value("s3lite_api_requests_errors_total", &api), 2.0);
+    assert_eq!(exposition.value("s3lite_api_requests_4xx_errors_total", &api), 1.0);
+    assert_eq!(exposition.value("s3lite_api_requests_5xx_errors_total", &api), 1.0);
+    assert_eq!(exposition.value("s3lite_api_requests_canceled_total", &api), 1.0);
+    assert_eq!(exposition.value("s3lite_api_requests_inflight_total", &api), 1.0);
+    assert_eq!(exposition.kind("s3lite_api_requests_total"), Some("counter"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -47,7 +47,7 @@ async fn the_request_group_reports_the_rejections_the_queue_and_the_traffic() {
     let exposition = V3Scrape::of(&server).scrape("/api/requests", &[]).expect("the request group");
     let s3 = [("type", "s3")];
     for (name, value) in [("rejected_auth_total", 2.0), ("rejected_timestamp_total", 3.0), ("rejected_header_total", 4.0), ("rejected_invalid_total", 5.0), ("waiting_total", 6.0), ("incoming_total", 1.0), ("traffic_received_bytes", 1_000.0), ("traffic_sent_bytes", 2_000.0)] {
-        assert_eq!(exposition.value(&format!("minio_api_requests_{name}"), &s3), value, "{name}");
+        assert_eq!(exposition.value(&format!("s3lite_api_requests_{name}"), &s3), value, "{name}");
     }
 }
 
@@ -56,7 +56,7 @@ async fn the_request_group_reports_the_time_to_first_byte_as_a_distribution() {
     let server = node("metrics-v3-requests-ttfb").await;
     serve_requests(&server, "GetObjectV3Ttfb", "alpha");
     let exposition = V3Scrape::of(&server).scrape("/api/requests", &[]).expect("the request group");
-    let at = |bound: &str| exposition.value("minio_api_requests_ttfb_seconds_distribution", &[("name", "GetObjectV3Ttfb"), ("type", "s3"), ("le", bound)]);
+    let at = |bound: &str| exposition.value("s3lite_api_requests_ttfb_seconds_distribution", &[("name", "GetObjectV3Ttfb"), ("type", "s3"), ("le", bound)]);
     assert_eq!((at("0.050"), at("0.250"), at("+Inf")), (2.0, 3.0, 4.0));
 }
 
@@ -70,13 +70,13 @@ async fn the_bucket_request_group_reports_only_the_buckets_asked_for() {
     server.app.tele.bucket_conn_stats.inc_s3_input_bytes("beta", 1);
     let exposition = V3Scrape::of(&server).scrape("/bucket/api", &["alpha"]).expect("the bucket request group");
     let api = [("bucket", "alpha"), ("name", "GetObjectV3Bucket"), ("type", "s3")];
-    assert_eq!(exposition.value("minio_bucket_api_total", &api), 4.0);
-    assert_eq!(exposition.value("minio_bucket_api_4xx_errors_total", &api), 1.0);
-    assert_eq!(exposition.value("minio_bucket_api_5xx_errors_total", &api), 1.0);
-    assert_eq!(exposition.value("minio_bucket_api_canceled_total", &api), 1.0);
-    assert_eq!(exposition.value("minio_bucket_api_inflight_total", &api), 1.0);
+    assert_eq!(exposition.value("s3lite_bucket_api_total", &api), 4.0);
+    assert_eq!(exposition.value("s3lite_bucket_api_4xx_errors_total", &api), 1.0);
+    assert_eq!(exposition.value("s3lite_bucket_api_5xx_errors_total", &api), 1.0);
+    assert_eq!(exposition.value("s3lite_bucket_api_canceled_total", &api), 1.0);
+    assert_eq!(exposition.value("s3lite_bucket_api_inflight_total", &api), 1.0);
     assert!(exposition.series.iter().all(|series| series.labels["bucket"] == "alpha"), "beta was not asked for");
-    let at = |bound: &str| exposition.value("minio_bucket_api_ttfb_seconds_distribution", &[("bucket", "alpha"), ("name", "GetObjectV3Bucket"), ("le", bound)]);
+    let at = |bound: &str| exposition.value("s3lite_bucket_api_ttfb_seconds_distribution", &[("bucket", "alpha"), ("name", "GetObjectV3Bucket"), ("le", bound)]);
     assert_eq!((at("0.050"), at("+Inf")), (2.0, 4.0));
 }
 
@@ -87,9 +87,9 @@ async fn the_bucket_request_group_names_the_bytes_a_bucket_received_as_traffic_s
     server.app.tele.bucket_conn_stats.inc_s3_output_bytes("alpha", 900);
     let exposition = V3Scrape::of(&server).scrape("/bucket/api", &["alpha"]).expect("the bucket request group");
     let alpha = [("bucket", "alpha"), ("type", "s3")];
-    assert_eq!(exposition.value("minio_bucket_api_traffic_sent_bytes", &alpha), 300.0);
-    assert_eq!(exposition.value("minio_bucket_api_traffic_received_bytes", &alpha), 900.0);
-    assert_eq!(exposition.help("minio_bucket_api_traffic_sent_bytes"), Some("Total number of bytes received for a bucket"));
+    assert_eq!(exposition.value("s3lite_bucket_api_traffic_sent_bytes", &alpha), 300.0);
+    assert_eq!(exposition.value("s3lite_bucket_api_traffic_received_bytes", &alpha), 900.0);
+    assert_eq!(exposition.help("s3lite_bucket_api_traffic_sent_bytes"), Some("Total number of bytes received for a bucket"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -126,12 +126,12 @@ async fn a_path_selects_the_groups_below_it_and_only_those() {
     let server = node("metrics-v3-paths").await;
     let v3 = V3Scrape::of(&server);
     let everything = v3.scrape("/", &["alpha"]).expect("every group");
-    assert!(everything.has("minio_cluster_health_drives_count") && everything.has("minio_system_drive_count") && everything.has("minio_system_memory_total"));
+    assert!(everything.has("s3lite_cluster_health_drives_count") && everything.has("s3lite_system_drive_count") && everything.has("s3lite_system_memory_total"));
     let cluster = v3.scrape("/cluster", &[]).expect("the cluster groups");
-    assert!(cluster.has("minio_cluster_health_drives_count") && cluster.has("minio_cluster_config_standard_parity"));
-    assert!(!cluster.has("minio_system_drive_count"));
+    assert!(cluster.has("s3lite_cluster_health_drives_count") && cluster.has("s3lite_cluster_config_standard_parity"));
+    assert!(!cluster.has("s3lite_system_drive_count"));
     let one = v3.scrape("/cluster/config", &[]).expect("the config group");
-    assert!(one.has("minio_cluster_config_standard_parity") && !one.has("minio_cluster_health_drives_count"));
+    assert!(one.has("s3lite_cluster_config_standard_parity") && !one.has("s3lite_cluster_health_drives_count"));
     assert!(v3.scrape("/clust", &[]).is_none(), "a path is matched by whole components");
     assert!(v3.scrape("/nothing/here", &[]).is_none());
 }
@@ -171,7 +171,7 @@ async fn the_name_of_a_metric_of_a_group_is_its_prefix_and_its_name() {
     let server = node("metrics-v3-fqn").await;
     let collection = new_metric_groups(server.app);
     let group = &collection.mg_map[&CollectorPath("/cluster/config")];
-    assert_eq!(group.metric_fqn("standard_parity"), "minio_cluster_config_standard_parity");
+    assert_eq!(group.metric_fqn("standard_parity"), "s3lite_cluster_config_standard_parity");
     assert_eq!(group.metric_fqn("no_such_metric"), "");
     assert_eq!(metric_type_string(group.descriptors[0].type_), "gauge");
 }
@@ -182,8 +182,8 @@ async fn a_bucket_that_only_received_or_only_sent_reports_that_direction_only() 
     server.app.tele.bucket_conn_stats.inc_s3_input_bytes("received-only", 10);
     server.app.tele.bucket_conn_stats.inc_s3_output_bytes("sent-only", 20);
     let exposition = V3Scrape::of(&server).scrape("/bucket/api", &["received-only", "sent-only"]).expect("the bucket group");
-    assert_eq!(exposition.value("minio_bucket_api_traffic_sent_bytes", &[("bucket", "received-only")]), 10.0);
-    assert!(exposition.find("minio_bucket_api_traffic_received_bytes", &[("bucket", "received-only")]).is_none());
-    assert_eq!(exposition.value("minio_bucket_api_traffic_received_bytes", &[("bucket", "sent-only")]), 20.0);
-    assert!(exposition.find("minio_bucket_api_traffic_sent_bytes", &[("bucket", "sent-only")]).is_none());
+    assert_eq!(exposition.value("s3lite_bucket_api_traffic_sent_bytes", &[("bucket", "received-only")]), 10.0);
+    assert!(exposition.find("s3lite_bucket_api_traffic_received_bytes", &[("bucket", "received-only")]).is_none());
+    assert_eq!(exposition.value("s3lite_bucket_api_traffic_received_bytes", &[("bucket", "sent-only")]), 20.0);
+    assert!(exposition.find("s3lite_bucket_api_traffic_sent_bytes", &[("bucket", "sent-only")]).is_none());
 }

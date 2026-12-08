@@ -29,7 +29,7 @@ async fn a_usage_file_that_cannot_be_read_leaves_the_usage_and_the_bucket_replic
     let scrape = V3Scrape::of(&server);
     for path in ["/cluster/usage/objects", "/cluster/usage/buckets", "/bucket/replication"] {
         let exposition = scrape.scrape(path, &["alpha"]).unwrap_or_else(|| panic!("a group below {path}"));
-        assert!(!exposition.has("minio_cluster_usage_objects_count") && !exposition.has("minio_cluster_usage_buckets_objects_count") && !exposition.has("minio_bucket_replication_last_minute_failed_bytes"), "{path}: {}", exposition.text);
+        assert!(!exposition.has("s3lite_cluster_usage_objects_count") && !exposition.has("s3lite_cluster_usage_buckets_objects_count") && !exposition.has("s3lite_bucket_replication_last_minute_failed_bytes"), "{path}: {}", exposition.text);
     }
 }
 

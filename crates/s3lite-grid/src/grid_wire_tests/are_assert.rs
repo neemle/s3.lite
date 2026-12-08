@@ -41,8 +41,8 @@ fn assert_ops_are_numbered_from_one() {
 
 fn assert_flag_bits_and_routes() {
     assert_eq!((FLAG_CR_CXXH3.0, FLAG_EOF.0, FLAG_STATELESS.0, FLAG_PAYLOAD_IS_ERR.0, FLAG_PAYLOAD_IS_ZERO.0, FLAG_SUBROUTE.0), (1, 2, 4, 8, 16, 32));
-    assert_eq!(ROUTE_PATH, "/minio/grid/v1");
-    assert_eq!(ROUTE_LOCK_PATH, "/minio/grid/lock/v1");
+    assert_eq!(ROUTE_PATH.get(), "/s3lite/grid/v1");
+    assert_eq!(ROUTE_LOCK_PATH.get(), "/s3lite/grid/lock/v1");
 }
 
 fn assert_test_handler_ids() {
@@ -195,19 +195,19 @@ fn accept_key_matches_the_rfc6455_example() {
 #[test]
 fn client_request_text() {
     // grid.go ConnectWSWithRoutePath: URL = remote with http->ws + RoutePath; headers Authorization and X-S3lite-Time.
-    let test_ws_parse_url = ws_parse_url("ws://node1:9000/minio/grid/v1").unwrap();
-    assert_eq!((test_ws_parse_url.secure, test_ws_parse_url.address.as_str(), test_ws_parse_url.host_header.as_str(), test_ws_parse_url.request_uri.as_str()), (false, "node1:9000", "node1:9000", "/minio/grid/v1"));
+    let test_ws_parse_url = ws_parse_url("ws://node1:9000/s3lite/grid/v1").unwrap();
+    assert_eq!((test_ws_parse_url.secure, test_ws_parse_url.address.as_str(), test_ws_parse_url.host_header.as_str(), test_ws_parse_url.request_uri.as_str()), (false, "node1:9000", "node1:9000", "/s3lite/grid/v1"));
     let request = ws_client_request(
         &test_ws_parse_url,
         "dGhlIHNhbXBsZSBub25jZQ==",
         &[("Authorization".to_string(), "Bearer abc".to_string()), ("X-S3lite-Time".to_string(), "1700000000123456789".to_string())],
     );
-    let want = "GET /minio/grid/v1 HTTP/1.1\r\nHost: node1:9000\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer abc\r\nX-S3lite-Time: 1700000000123456789\r\n\r\n";
+    let want = "GET /s3lite/grid/v1 HTTP/1.1\r\nHost: node1:9000\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer abc\r\nX-S3lite-Time: 1700000000123456789\r\n\r\n";
     assert_eq!(String::from_utf8(request).unwrap(), want);
 
-    let test_ws_parse_url = ws_parse_url("wss://[::1]/minio/grid/lock/v1").unwrap();
+    let test_ws_parse_url = ws_parse_url("wss://[::1]/s3lite/grid/lock/v1").unwrap();
     assert_eq!((test_ws_parse_url.secure, test_ws_parse_url.address.as_str(), test_ws_parse_url.host.as_str(), test_ws_parse_url.host_header.as_str()), (true, "[::1]:443", "::1", "[::1]"));
-    let test_ws_parse_url = ws_parse_url("ws://10.0.0.1/minio/grid/v1").unwrap();
+    let test_ws_parse_url = ws_parse_url("ws://10.0.0.1/s3lite/grid/v1").unwrap();
     assert_eq!(test_ws_parse_url.address, "10.0.0.1:80");
 }
 

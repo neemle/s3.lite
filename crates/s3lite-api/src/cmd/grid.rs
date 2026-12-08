@@ -126,7 +126,7 @@ pub async fn init_global_lock_grid(app: &'static AppState, ctx: &Ctx, eps: &Endp
             Some(grid_context_dialer(app.host_ports())),
             auth_fn.clone(),
             grid_tls_config(app.host_ports()),
-            grid::ROUTE_LOCK_PATH)),
+            grid::ROUTE_LOCK_PATH.get())),
         local: local,
         hosts: hosts,
         auth_token: Some(Arc::new(move |token: &str| validate_storage_request_token(&app.iam, token))),

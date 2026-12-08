@@ -1,5 +1,5 @@
 use crate::{
-    AppState, AuthCtx, BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BatchAuthzRequest, BatchJobInfo,
+    AppState, AuthCtx, batch_job_replicate_resource_remote, BatchAuthzRequest, BatchJobInfo,
     BatchJobReplicateV1, BatchReplicationJobError, CaseInsensitiveMap, NULL_VERSION_ID,
     ObjectInfo, ObjectLayer, ReplState, RequestError,
 };
@@ -98,7 +98,7 @@ impl BatchJobReplicateV1 {
         let core = self.connect(remote, replication, &job.id)?;
         let remote_versioning = remote_bucket_versioning(ctx, &core, remote_bucket).await?;
         // if both source and target are s3.lite instances
-        let both_remote = self.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_REMOTE && self.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_REMOTE;
+        let both_remote = self.target.type_ == batch_job_replicate_resource_remote() && self.source.type_ == batch_job_replicate_resource_remote();
         // If source has versioning enabled, target must have versioning enabled
         let versioning_mismatch = if remote_to_local { !local_versioning && remote_versioning } else { local_versioning && !remote_versioning };
         if both_remote && versioning_mismatch {

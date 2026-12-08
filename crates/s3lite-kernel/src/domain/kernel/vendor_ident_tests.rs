@@ -58,3 +58,26 @@ fn error_codes_are_built_and_taken_apart_by_profile() {
     assert_eq!(compat.strip_error_prefix(&original), Some("BackendDown"));
     assert_eq!(default.strip_error_prefix(&original), None);
 }
+
+#[test]
+fn the_name_forms_put_the_vendor_name_where_the_original_has_it() {
+    let default = Vendor::default();
+    let made = [Ident::name("_node"), Ident::path("/health"), Ident::title("Env"), Ident::brand("UsersSys"), Ident::upper("_X")];
+    let expected = ["s3lite_node", "/s3lite/health", "S3liteEnv", "S3liteUsersSys", "S3LITE_X"];
+    for (ident, text) in made.iter().zip(expected) {
+        assert_eq!(ident.build(&default), text);
+    }
+}
+
+#[test]
+fn the_identifiers_of_this_crate_follow_the_vendor_profile() {
+    let (compat, _) = compat_fixture();
+    let table: [(&str, &Ident); 3] = [
+        ("SYS_RESERVED_BUCKET", &crate::domain::kernel::objnames::SYS_RESERVED_BUCKET),
+        ("SYS_RESERVED_BUCKET_PATH", &crate::domain::kernel::objnames::SYS_RESERVED_BUCKET_PATH),
+        ("JWT_KEY_ID", &crate::pkg::env::JWT_KEY_ID),
+    ];
+    for (name, ident) in table {
+        assert_eq!(ident.build(&compat), compat_expect(&format!("ident.kernel.{name}")), "{name}");
+    }
+}

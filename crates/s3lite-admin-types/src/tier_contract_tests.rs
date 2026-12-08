@@ -77,7 +77,7 @@ fn each_tier_validates_and_selects_its_backend_settings() {
         ("https://s3.example.test", "s3"),
         ("https://archive.blob.core.windows.net", "azure"),
         ("https://storage.googleapis.com", "gcs"),
-        ("https://archive.example.test:9000", "minio"),
+        ("https://archive.example.test:9000", "s3lite"),
     ]) {
         configured.ensure_valid().unwrap();
         assert_eq!(configured.endpoint(), endpoint);
@@ -112,7 +112,7 @@ fn a_tier_requires_a_supported_version_name_and_matching_backend() {
     );
     assert_eq!(tier.duplicate().type_.to_string(), "unsupported");
 
-    for (legacy_name, backend) in [("S3", S3), ("Azure", AZURE), ("GCS", GCS), ("MinIO", SRV)] {
+    for (legacy_name, backend) in [("S3", S3), ("Azure", AZURE), ("GCS", GCS), ("S3lite", SRV)] {
         tier.type_ = serde_json::from_value(json!(legacy_name)).unwrap();
         assert_eq!(tier.type_, backend);
         assert_eq!(
@@ -138,7 +138,7 @@ fn a_tier_listing_clears_credentials_and_keeps_the_backend_location() {
     for (tier, provider, credential) in [
         (&backends[0], "S3", "SecretKey"),
         (&backends[2], "GCS", "Creds"),
-        (&backends[3], "MinIO", "SecretKey"),
+        (&backends[3], "S3lite", "SecretKey"),
     ] {
         let listing = tier.duplicate();
         assert_eq!(listing.endpoint(), tier.endpoint());

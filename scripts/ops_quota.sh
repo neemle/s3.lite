@@ -11,7 +11,7 @@ E=(-e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret -e MINI
 if [ $KIND = go ]; then
   docker run -d --name $N --network $NET -v $VOL:/data -v s3lite-oracle-certs:/certs:ro -v "$SRC/.check/go_bin:/bin/gobin:ro" "${E[@]}" alpine /bin/gobin/silo-go server /data --address :9000 --certs-dir /certs >/dev/null
 else
-  docker run -d --name $N --network $NET -v $VOL:/data -v s3lite-oracle-certs:/certs:ro -v ${SILO_TARGET_VOL:-silo-target-ops}:/cargo-target:ro -e RUST_BACKTRACE=1 "${E[@]}" -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "${RUST_BIN:-/cargo-target/debug/s3lite}" server /data --address :9000 --certs-dir /certs >/dev/null
+  docker run -d --name $N --network $NET -v $VOL:/data -v s3lite-oracle-certs:/certs:ro -v ${SILO_TARGET_VOL:-silo-target-ops}:/cargo-target:ro -e RUST_BACKTRACE=1 "${E[@]}" -e VENDOR_COMPAT=minio -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "${RUST_BIN:-/cargo-target/debug/s3lite}" server /data --address :9000 --certs-dir /certs >/dev/null
 fi
 docker run --rm --network $NET -v "$SRC/scripts/ops:/py:ro" s3lite-oracle-py python -c "
 import time,requests,urllib3;urllib3.disable_warnings()

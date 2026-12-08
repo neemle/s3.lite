@@ -1,19 +1,20 @@
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::cmd::{
-    MetricName, MetricNamespace, MetricSubsystem,
+    MetricName, MetricSubsystem,
 };
 use std::borrow::Cow;
 
-pub const BUCKET_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_bucket");
+pub static BUCKET_METRIC_NAMESPACE: Ident = Ident::name("_bucket");
 
-pub const CLUSTER_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_cluster");
+pub static CLUSTER_METRIC_NAMESPACE: Ident = Ident::name("_cluster");
 
-pub const HEAL_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_heal");
+pub static HEAL_METRIC_NAMESPACE: Ident = Ident::name("_heal");
 
-pub const INTER_NODE_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_inter_node");
+pub static INTER_NODE_METRIC_NAMESPACE: Ident = Ident::name("_inter_node");
 
-pub const SRV_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio");
+pub static SRV_METRIC_NAMESPACE: Ident = Ident::name("");
 
-pub const S3_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_s3");
+pub static S3_METRIC_NAMESPACE: Ident = Ident::name("_s3");
 
 pub const CAPACITY_RAW_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("capacity_raw");
 

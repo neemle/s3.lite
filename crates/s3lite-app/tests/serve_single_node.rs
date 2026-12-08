@@ -37,7 +37,7 @@ fn start_node(directory: &TempDir) -> (String, std::thread::JoinHandle<std::io::
 
 async fn exercise_node(address: &str) {
     let client = http_client();
-    wait_until("the server answers its liveness probe", Duration::from_secs(120), || async { status_of(&client, &format!("http://{address}/minio/health/live")).await == Some(200) }).await;
+    wait_until("the server answers its liveness probe", Duration::from_secs(120), || async { status_of(&client, &format!("http://{address}/s3lite/health/live")).await == Some(200) }).await;
 
     // the root user lists the buckets once the object layer and IAM are up; the bucket of the environment is there
     let s3 = s3c::new(address, s3c::Options { creds: credentials::new_static_v4(ROOT_USER, ROOT_PASSWORD, ""), region: "us-east-1".to_string(), transport: (), ..Default::default() }).unwrap();

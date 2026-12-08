@@ -14,14 +14,14 @@ fn metric_values_keep_label_contracts_and_render_prometheus_samples() {
     let mut values = new_metric_values(HashMap::from([("drive_bytes".into(), descriptor)]));
     values.set("drive_bytes", 32.0, &["drive", "d1"]);
     values.set("drive_bytes", 0.0, &["drive", "d2"]);
-    let samples = values.to_prom_metrics("minio_disk", &HashMap::from([("node".into(), "n1".into())]));
+    let samples = values.to_prom_metrics("s3lite_disk", &HashMap::from([("node".into(), "n1".into())]));
     assert_eq!(samples.len(), 1);
     assert_eq!(samples[0].value, 32.0);
     assert!(samples[0].labels.contains(&("drive".into(), "d1".into())));
     assert!(samples[0].labels.contains(&("node".into(), "n1".into())));
     assert_eq!(
         CollectorPath("/drive-metrics/read").metric_prefix(),
-        "minio_drive_metrics_read"
+        "s3lite_drive_metrics_read"
     );
     assert!(CollectorPath("/drive-metrics/read").is_descendant_of("/drive-metrics"));
     assert!(!CollectorPath("/drives").is_descendant_of("/drive"));
@@ -403,11 +403,11 @@ fn metrics_group_describes_plain_and_bucket_scopes_without_loading() {
     let mut plain = MetricsGroup::new(CollectorPath("/buckets"), vec![descriptor.clone()], loader);
     plain.add_extra_labels(&["cluster", "local"]);
     assert!(!plain.is_bucket_metrics_group());
-    assert_eq!(plain.metric_fqn("requests"), "minio_buckets_requests");
+    assert_eq!(plain.metric_fqn("requests"), "s3lite_buckets_requests");
     assert_eq!(plain.metric_fqn("unknown"), "");
     let described = plain.describe();
     assert_eq!(described.len(), 1);
-    assert_eq!(described[0].fq_name, "minio_buckets_requests");
+    assert_eq!(described[0].fq_name, "s3lite_buckets_requests");
     assert_eq!(described[0].const_label_pairs[0].value(), "local");
 
     let bucket = Loader::Bucket(Arc::new(|_, _, _, _| Ok(())));
@@ -445,7 +445,7 @@ fn metrics_group_registers_stable_descriptors_and_releases_bucket_selection() {
     let second = group.desc();
     assert_eq!(first.len(), 1);
     assert!(std::ptr::eq(first[0], second[0]));
-    assert_eq!(first[0].fq_name, "minio_buckets_count");
+    assert_eq!(first[0].fq_name, "s3lite_buckets_count");
     assert_eq!(first[0].variable_labels, ["bucket"]);
     assert!(first[0].const_label_pairs.iter().any(|label| label.name() == "cluster" && label.value() == "local"));
 
@@ -739,11 +739,11 @@ fn sample_families_keep_names_labels_help_and_sample_kind() {
     use s3lite_promkit::Kind;
 
     let requests =
-        SampleFamily::new("minio", "s3", "requests_total", "Completed S3 requests").labelled(&["api", "bucket"]);
+        SampleFamily::new("s3lite", "s3", "requests_total", "Completed S3 requests").labelled(&["api", "bucket"]);
     let counter = requests.counter(9.0, &["GetObject", "photos"]);
     assert_eq!(
         (counter.name.as_str(), counter.help.as_str()),
-        ("minio_s3_requests_total", "Completed S3 requests")
+        ("s3lite_s3_requests_total", "Completed S3 requests")
     );
     assert_eq!((counter.kind, counter.value), (Kind::Counter, 9.0));
     assert_eq!(
@@ -754,11 +754,11 @@ fn sample_families_keep_names_labels_help_and_sample_kind() {
         ]
     );
 
-    let inflight = SampleFamily::new("minio", "", "inflight", "Current S3 requests");
+    let inflight = SampleFamily::new("s3lite", "", "inflight", "Current S3 requests");
     let gauge = inflight.gauge(2.0, &[]);
     assert_eq!(
         (gauge.name.as_str(), gauge.kind, gauge.value),
-        ("minio_inflight", Kind::Gauge, 2.0)
+        ("s3lite_inflight", Kind::Gauge, 2.0)
     );
     assert!(gauge.labels.is_empty());
 }
@@ -891,13 +891,13 @@ fn v2_samples_preserve_descriptions_and_clone_their_label_and_histogram_maps() {
     use crate::{COUNTER_METRIC, MetricDescription, MetricV2};
 
     let description = MetricDescription::new(
-        "minio_node".into(),
+        "s3lite_node".into(),
         "requests".into(),
         "retries".into(),
         "Retries per operation",
         COUNTER_METRIC,
     );
-    assert_eq!(description.namespace, "minio_node");
+    assert_eq!(description.namespace, "s3lite_node");
     assert_eq!(description.subsystem, "requests");
     assert_eq!(description.name, "retries");
     assert_eq!(description.help, "Retries per operation");
@@ -974,11 +974,11 @@ fn counters_keep_their_sample_kind_and_omit_nonpositive_observations() {
     values.set(name, 3.0, &["method", "GET"]);
     values.set(name, 0.0, &["method", "HEAD"]);
     values.set(name, -1.0, &["method", "PUT"]);
-    let samples = values.to_prom_metrics("minio_http", &HashMap::from([("cluster".into(), "edge".into())]));
+    let samples = values.to_prom_metrics("s3lite_http", &HashMap::from([("cluster".into(), "edge".into())]));
 
     assert_eq!(samples.len(), 1);
     let sample = &samples[0];
-    assert_eq!(sample.name, "minio_http_requests");
+    assert_eq!(sample.name, "s3lite_http_requests");
     assert_eq!(sample.kind, s3lite_promkit::Kind::Counter);
     assert_eq!(sample.value, 3.0);
     assert_eq!(

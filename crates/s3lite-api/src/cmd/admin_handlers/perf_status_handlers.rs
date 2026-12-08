@@ -87,11 +87,11 @@ impl AdminAPIHandlers {
         if self.host.api.snapshot().permit_root_access() {
             return Ok(());
         }
-        let (reader, wr) = is_allowed_rw_access(self.app, call, creds, GLOBAL_OBJECT_PERF_BUCKET).await;
+        let (reader, wr) = is_allowed_rw_access(self.app, call, creds, GLOBAL_OBJECT_PERF_BUCKET.get()).await;
         if reader && wr {
             return Ok(());
         }
-        let message = format!("{} does not have read and write access to '{}' bucket", creds.access_key, GLOBAL_OBJECT_PERF_BUCKET);
+        let message = format!("{} does not have read and write access to '{}' bucket", creds.access_key, GLOBAL_OBJECT_PERF_BUCKET.get());
         Err(call.fail_err(&anyhow::Error::from(AdminError { code: error_code("SpeedtestInsufficientPermissions"), message: message, status_code: STATUS_FORBIDDEN })))
     }
 

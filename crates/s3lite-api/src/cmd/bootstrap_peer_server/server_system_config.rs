@@ -1,7 +1,11 @@
+use s3lite_kernel::vendor_key;
 use crate::prelude::*;
 use crate::cmd::bootstrap_peer_server::binary_checksum::fmt_slice;
 
 //go:generate msgp -file=$GOFILE
+
+// The environment of the node, under `{Vendor}Env` on the wire.
+vendor_key!(srv_env_key, Ident::title("Env"));
 
 // ServerSystemConfig - captures information about server configuration.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -10,7 +14,7 @@ pub struct ServerSystemConfig {
     pub n_endpoints: i64,
     #[serde(rename = "CmdLines")]
     pub cmd_lines: Vec<String>,
-    #[serde(rename = "MinioEnv")]
+    #[serde(flatten, with = "srv_env_key")]
     pub srv_env: HashMap<String, String>,
     #[serde(rename = "Checksum")]
     pub checksum: String,

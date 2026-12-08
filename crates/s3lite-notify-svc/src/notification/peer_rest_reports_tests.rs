@@ -107,7 +107,7 @@ fn system_with_diagnostic_replies(replies: DiagnosticReplies) -> NotificationSys
     let peer = Arc::new(PeerRESTClient {
         host: parse_host(PEER).unwrap(),
         rest_client: Arc::new(rest::new_client(
-            &format!("http://{PEER}/minio/peer/v39").parse().unwrap(),
+            &format!("http://{PEER}/s3lite/peer/v39").parse().unwrap(),
             Arc::new(replies),
             None,
         )),

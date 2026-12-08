@@ -1,4 +1,4 @@
-use s3lite_kernel::domain::kernel::vendor_ident::error_code;
+use s3lite_kernel::domain::kernel::vendor_ident::{Ident, error_code};
 use crate::cmd::{
     DailyAllTierStats,
     LocalLockMap, MetricV2, RealtimeMetrics, SRMetricsSummary,
@@ -28,7 +28,8 @@ pub const ROLE_ARN_CLAIM: &str = "roleArn";
 // STS revoke type claim key
 pub const TOKEN_REVOKE_TYPE_CLAIM: &str = "tokenRevokeType";
 
-pub const HEALTH_CHECK_PATH_PREFIX: &str = "/minio/health";
+/// `/{vendor}/health`, the health endpoints below the reserved bucket path.
+pub static HEALTH_CHECK_PATH_PREFIX: Ident = Ident::path("/health");
 
 // sysReservedBucketPath + healthCheckPath
 

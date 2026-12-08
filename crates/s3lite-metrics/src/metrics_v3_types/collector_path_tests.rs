@@ -23,9 +23,9 @@ fn samples_of(metrics: &MetricValues, name: &str) -> Vec<(HashMap<String, String
 
 #[test]
 fn a_collector_path_becomes_a_snake_case_metric_prefix() {
-    assert_eq!(CollectorPath("/cluster/erasure-set").metric_prefix(), "minio_cluster_erasure_set");
-    assert_eq!(CollectorPath("/api/requests").metric_prefix(), "minio_api_requests");
-    assert_eq!(CollectorPath("scanner").metric_prefix(), "minio_scanner");
+    assert_eq!(CollectorPath("/cluster/erasure-set").metric_prefix(), "s3lite_cluster_erasure_set");
+    assert_eq!(CollectorPath("/api/requests").metric_prefix(), "s3lite_api_requests");
+    assert_eq!(CollectorPath("scanner").metric_prefix(), "s3lite_scanner");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn a_descriptor_remembers_the_set_of_its_labels() {
     assert_eq!(first, ["api", "bucket"]);
     assert!(descriptor.label_set.is_some(), "the set is kept for the next call");
     assert_eq!(descriptor.get_label_set().len(), 2);
-    assert_eq!(descriptor.to_prom_name("minio_api"), "minio_api_requests_total");
+    assert_eq!(descriptor.to_prom_name("s3lite_api"), "s3lite_api_requests_total");
     assert_eq!(new_gauge_md("g", "help", &[]).type_, MetricType::Gauge);
 }
 
@@ -108,10 +108,10 @@ fn every_label_of_the_descriptor_needs_a_value() {
 fn the_values_become_samples_with_the_labels_in_descriptor_order_and_the_constant_labels() {
     let mut metrics = gauge_values(&["bucket", "pool"]);
     metrics.set("level", 7.0, &["pool", "3", "bucket", "beta"]);
-    let samples = metrics.to_prom_metrics("minio_test", &HashMap::from([("server".to_string(), "node-1".to_string())]));
+    let samples = metrics.to_prom_metrics("s3lite_test", &HashMap::from([("server".to_string(), "node-1".to_string())]));
     assert_eq!(samples.len(), 1);
     let sample = &samples[0];
-    assert_eq!((sample.name.as_str(), sample.help.as_str(), sample.kind, sample.value), ("minio_test_level", "The level", prom::Kind::Gauge, 7.0));
+    assert_eq!((sample.name.as_str(), sample.help.as_str(), sample.kind, sample.value), ("s3lite_test_level", "The level", prom::Kind::Gauge, 7.0));
     assert_eq!(sample.labels, [("bucket".to_string(), "beta".to_string()), ("pool".to_string(), "3".to_string()), ("server".to_string(), "node-1".to_string())]);
 }
 
@@ -119,7 +119,7 @@ fn the_values_become_samples_with_the_labels_in_descriptor_order_and_the_constan
 fn a_label_a_sample_lacks_is_exported_empty() {
     let mut metrics = gauge_values(&["bucket"]);
     metrics.values.insert("level".into(), vec![MetricValue { labels: HashMap::new(), value: 2.0 }]);
-    let samples = metrics.to_prom_metrics("minio_test", &HashMap::new());
+    let samples = metrics.to_prom_metrics("s3lite_test", &HashMap::new());
     assert_eq!(samples[0].labels, [("bucket".to_string(), String::new())]);
 }
 

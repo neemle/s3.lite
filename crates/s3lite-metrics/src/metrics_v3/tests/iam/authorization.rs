@@ -49,7 +49,7 @@ fn claims(issuer: &str) -> MapClaims {
 fn scrape_head() -> ReqHead {
     ReqHead::new(
         &Method::GET,
-        &"/minio/metrics/v3/cluster/health".parse().unwrap(),
+        &"/s3lite/metrics/v3/cluster/health".parse().unwrap(),
         &HeaderMap::new(),
         "127.0.0.1:40000",
         false,

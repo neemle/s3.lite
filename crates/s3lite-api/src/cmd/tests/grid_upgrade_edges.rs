@@ -1,4 +1,4 @@
-//! The HTTP half of the grid handshake (`/minio/grid/`): who answers the request of a connection, the 101 of the protocol
+//! The HTTP half of the grid handshake (`/s3lite/grid/`): who answers the request of a connection, the 101 of the protocol
 //! switch or the status the grid refused it with, driven with handlers of the grid that do what a refusing, a switching and a
 //! failing one do.
 use crate::cmd::*;
@@ -7,7 +7,7 @@ use crate::internal::http as xhttp;
 use axum::body::Body;
 use tower::ServiceExt;
 
-const PATH: &str = "/minio/grid/test";
+const PATH: &str = "/s3lite/grid/test";
 
 /// The reply of the route to a request that came through the server loop (it has the facts of the connection) or not.
 async fn upgrade_reply(handler: grid::HttpHandlerFunc, with_connection: bool) -> (u16, Vec<(String, String)>) {

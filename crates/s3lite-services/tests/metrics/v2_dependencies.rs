@@ -18,18 +18,18 @@ async fn the_kms_is_reported_online_with_the_counters_of_its_requests() {
     *server.app.cells.cfg.kms.write() = Some(Arc::new(*kms));
     refresh(&server);
     let exposition = cluster(&server).await;
-    assert_eq!(exposition.value("minio_cluster_kms_online", &[]), 1.0);
-    assert_eq!(exposition.value("minio_cluster_kms_request_success", &[]), 0.0);
-    assert_eq!(exposition.value("minio_cluster_kms_request_error", &[]), 0.0);
-    assert_eq!(exposition.value("minio_cluster_kms_request_failure", &[]), 0.0);
-    assert_eq!(exposition.kind("minio_cluster_kms_request_success"), Some("counter"));
+    assert_eq!(exposition.value("s3lite_cluster_kms_online", &[]), 1.0);
+    assert_eq!(exposition.value("s3lite_cluster_kms_request_success", &[]), 0.0);
+    assert_eq!(exposition.value("s3lite_cluster_kms_request_error", &[]), 0.0);
+    assert_eq!(exposition.value("s3lite_cluster_kms_request_failure", &[]), 0.0);
+    assert_eq!(exposition.kind("s3lite_cluster_kms_request_success"), Some("counter"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn without_a_kms_nothing_is_reported_about_it() {
     let server = node("metrics-dep-nokms").await;
     let exposition = cluster(&server).await;
-    assert!(!exposition.has("minio_cluster_kms_online") && !exposition.has("minio_cluster_kms_request_success"));
+    assert!(!exposition.has("s3lite_cluster_kms_online") && !exposition.has("s3lite_cluster_kms_request_success"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -43,20 +43,20 @@ async fn a_distributed_node_reports_its_locks_and_its_internode_traffic() {
     refresh(&server);
     let exposition = node_scrape(&server).await;
     app.cells.rt.is_dist_erasure.store(false, Ordering::SeqCst);
-    assert_eq!(exposition.value("minio_locks_total", &[]), 0.0);
-    assert_eq!(exposition.value("minio_locks_write_total", &[]), 0.0);
-    assert_eq!(exposition.value("minio_locks_read_total", &[]), 0.0);
-    assert_eq!(exposition.value("minio_inter_node_traffic_received_bytes", &[]), 33.0);
-    assert_eq!(exposition.value("minio_inter_node_traffic_sent_bytes", &[]), 44.0);
+    assert_eq!(exposition.value("s3lite_locks_total", &[]), 0.0);
+    assert_eq!(exposition.value("s3lite_locks_write_total", &[]), 0.0);
+    assert_eq!(exposition.value("s3lite_locks_read_total", &[]), 0.0);
+    assert_eq!(exposition.value("s3lite_inter_node_traffic_received_bytes", &[]), 33.0);
+    assert_eq!(exposition.value("s3lite_inter_node_traffic_sent_bytes", &[]), 44.0);
     for name in ["errors_total", "dial_errors", "dial_avg_time"] {
-        assert!(exposition.has(&format!("minio_inter_node_traffic_{name}")), "{name}");
+        assert!(exposition.has(&format!("s3lite_inter_node_traffic_{name}")), "{name}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_single_node_reports_no_locks() {
     let server = node("metrics-dep-single").await;
-    assert!(!node_scrape(&server).await.has("minio_locks_total"));
+    assert!(!node_scrape(&server).await.has("s3lite_locks_total"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -64,15 +64,15 @@ async fn the_log_targets_are_reported_as_webhooks_and_as_audit_targets() {
     let (server, _alone) = fake_target::node_with_targets("metrics-dep-webhook", vec![FakeTarget::http("system-hook", 2, 20, 1, true)], vec![FakeTarget::http("audit-hook", 5, 50, 4, false)]).await;
     let exposition = cluster(&server).await;
     let audit_hook = [("name", "audit-hook"), ("endpoint", "http://audit-hook.example.com/log")];
-    assert_eq!(exposition.value("minio_cluster_webhook_online", &audit_hook), 0.0);
-    assert_eq!(exposition.value("minio_cluster_webhook_queue_length", &audit_hook), 5.0);
-    assert_eq!(exposition.value("minio_cluster_webhook_total_messages", &audit_hook), 50.0);
-    assert_eq!(exposition.value("minio_cluster_webhook_failed_messages", &audit_hook), 4.0);
-    assert_eq!(exposition.value("minio_cluster_webhook_online", &[("name", "system-hook")]), 1.0);
+    assert_eq!(exposition.value("s3lite_cluster_webhook_online", &audit_hook), 0.0);
+    assert_eq!(exposition.value("s3lite_cluster_webhook_queue_length", &audit_hook), 5.0);
+    assert_eq!(exposition.value("s3lite_cluster_webhook_total_messages", &audit_hook), 50.0);
+    assert_eq!(exposition.value("s3lite_cluster_webhook_failed_messages", &audit_hook), 4.0);
+    assert_eq!(exposition.value("s3lite_cluster_webhook_online", &[("name", "system-hook")]), 1.0);
     let node_scrape = node_scrape(&server).await;
-    assert_eq!(node_scrape.value("minio_audit_target_queue_length", &[("target_id", "audit_http_1")]), 5.0);
-    assert_eq!(node_scrape.value("minio_audit_total_messages", &[("target_id", "audit_http_1")]), 50.0);
-    assert_eq!(node_scrape.value("minio_audit_failed_messages", &[("target_id", "sys_http_0")]), 1.0);
+    assert_eq!(node_scrape.value("s3lite_audit_target_queue_length", &[("target_id", "audit_http_1")]), 5.0);
+    assert_eq!(node_scrape.value("s3lite_audit_total_messages", &[("target_id", "audit_http_1")]), 50.0);
+    assert_eq!(node_scrape.value("s3lite_audit_failed_messages", &[("target_id", "sys_http_0")]), 1.0);
 }
 
 /// Starts an authentication plugin that nobody listens for: it is reported with what its health checks found.
@@ -86,15 +86,15 @@ pub fn start_plugin(server: &TestServer) {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_iam_of_the_node_is_reported_once_an_authentication_plugin_is_configured() {
     let server = node("metrics-dep-plugin").await;
-    assert!(!cluster(&server).await.has("minio_node_iam_sync_successes"), "no plugin: no node metrics of the IAM");
+    assert!(!cluster(&server).await.has("s3lite_node_iam_sync_successes"), "no plugin: no node metrics of the IAM");
     start_plugin(&server);
     refresh(&server);
     let exposition = cluster(&server).await;
-    assert!(exposition.value("minio_node_iam_sync_successes", &[]) >= 1.0);
-    assert_eq!(exposition.value("minio_node_iam_sync_failures", &[]), 0.0);
-    assert!(exposition.has("minio_node_iam_last_sync_duration_millis") && exposition.has("minio_node_iam_since_last_sync_millis"));
+    assert!(exposition.value("s3lite_node_iam_sync_successes", &[]) >= 1.0);
+    assert_eq!(exposition.value("s3lite_node_iam_sync_failures", &[]), 0.0);
+    assert!(exposition.has("s3lite_node_iam_last_sync_duration_millis") && exposition.has("s3lite_node_iam_since_last_sync_millis"));
     for name in ["plugin_authn_service_total_requests_minute", "plugin_authn_service_failed_requests_minute", "plugin_authn_service_succ_avg_rtt_ms_minute", "plugin_authn_service_succ_max_rtt_ms_minute", "plugin_authn_service_last_succ_seconds", "plugin_authn_service_last_fail_seconds"] {
-        assert!(exposition.has(&format!("minio_node_iam_{name}")), "{name}");
+        assert!(exposition.has(&format!("s3lite_node_iam_{name}")), "{name}");
     }
 }
 
@@ -103,8 +103,8 @@ async fn the_v3_iam_group_reports_the_reachability_of_the_plugin() {
     let server = node("metrics-dep-plugin-v3").await;
     start_plugin(&server);
     let exposition = V3Scrape::of(&server).scrape("/cluster/iam", &[]).expect("the iam group");
-    assert!(exposition.value("minio_cluster_iam_plugin_authn_service_last_succ_seconds", &[]) > 0.0);
-    assert!(exposition.value("minio_cluster_iam_plugin_authn_service_last_fail_seconds", &[]) > 0.0);
+    assert!(exposition.value("s3lite_cluster_iam_plugin_authn_service_last_succ_seconds", &[]) > 0.0);
+    assert!(exposition.value("s3lite_cluster_iam_plugin_authn_service_last_fail_seconds", &[]) > 0.0);
 }
 
 /// A notification target that is configured and has nothing queued.
@@ -145,7 +145,7 @@ async fn every_notification_target_is_reported_with_its_own_counters() {
     let exposition = node_scrape(&server).await;
     let target = [("target_id", "1"), ("target_name", "webhook")];
     for name in ["target_total_events", "target_failed_events", "target_current_send_in_progress", "target_queue_length"] {
-        assert_eq!(exposition.value(&format!("minio_notify_{name}"), &target), 0.0, "{name}");
+        assert_eq!(exposition.value(&format!("s3lite_notify_{name}"), &target), 0.0, "{name}");
     }
 }
 
@@ -155,8 +155,8 @@ async fn an_iam_that_never_synced_reports_no_time_since_the_last_sync() {
     start_plugin(&server);
     iam_system(&server.app.iam).last_refresh_time_unix_nano.store(0, Ordering::SeqCst);
     refresh(&server);
-    assert_eq!(cluster(&server).await.value("minio_node_iam_since_last_sync_millis", &[]), 0.0);
-    assert!(!V3Scrape::of(&server).scrape("/cluster/iam", &[]).expect("the iam group").has("minio_cluster_iam_since_last_sync_millis"));
+    assert_eq!(cluster(&server).await.value("s3lite_node_iam_since_last_sync_millis", &[]), 0.0);
+    assert!(!V3Scrape::of(&server).scrape("/cluster/iam", &[]).expect("the iam group").has("s3lite_cluster_iam_since_last_sync_millis"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -165,8 +165,8 @@ async fn the_lifecycle_queues_are_reported_once_the_expiry_state_is_up() {
     init_background_expiry(server.app, s3lite_ctx::Ctx::background(), server.objects());
     refresh(&server);
     let exposition = cluster(&server).await;
-    assert!(exposition.has("minio_node_ilm_expiry_pending_tasks"));
-    assert!(exposition.value("minio_node_ilm_expiry_num_workers", &[]) >= 0.0);
+    assert!(exposition.has("s3lite_node_ilm_expiry_pending_tasks"));
+    assert!(exposition.value("s3lite_node_ilm_expiry_num_workers", &[]) >= 0.0);
     let v3 = V3Scrape::of(&server).scrape("/ilm", &[]).expect("the lifecycle group");
     assert!(v3.series.is_empty(), "no task is pending, and nothing that is zero is exported");
 }
@@ -179,8 +179,8 @@ async fn a_batch_job_is_reported_with_the_objects_it_completed_and_failed() {
     refresh(&server);
     let exposition = cluster(&server).await;
     let labels = [("bucket", "src"), ("jobId", "job-1")];
-    assert_eq!(exposition.value("minio_bucket_batch_replicate_objects", &labels), 5.0);
-    assert_eq!(exposition.value("minio_bucket_batch_replicate_objects_failed", &labels), 1.0);
+    assert_eq!(exposition.value("s3lite_bucket_batch_replicate_objects", &labels), 5.0);
+    assert_eq!(exposition.value("s3lite_bucket_batch_replicate_objects_failed", &labels), 1.0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -192,8 +192,8 @@ async fn a_distributed_node_reports_the_locks_of_the_process_in_the_v3_group() {
     *server.app.infra.lock_server.write() = None;
     let without_lock_server = V3Scrape::of(&server).scrape("/system/process", &[]).expect("the process group");
     server.app.cells.rt.is_dist_erasure.store(false, Ordering::SeqCst);
-    assert!(exposition.has("minio_system_process_go_routine_total") && without_lock_server.has("minio_system_process_go_routine_total"));
-    assert!(!exposition.has("minio_system_process_locks_read_total"), "no lock is held, and zero is not exported");
+    assert!(exposition.has("s3lite_system_process_go_routine_total") && without_lock_server.has("s3lite_system_process_go_routine_total"));
+    assert!(!exposition.has("s3lite_system_process_locks_read_total"), "no lock is held, and zero is not exported");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -202,6 +202,6 @@ async fn site_replication_without_peers_reports_the_site_with_zero_replication()
     *site_replication_system(&server.app.repl).enabled.write() = true;
     refresh(&server);
     let exposition = cluster(&server).await;
-    assert_eq!(exposition.value("minio_cluster_replication_received_bytes", &[]), 0.0);
-    assert_eq!(exposition.value("minio_cluster_replication_proxied_head_requests_failures", &[]), 0.0);
+    assert_eq!(exposition.value("s3lite_cluster_replication_received_bytes", &[]), 0.0);
+    assert_eq!(exposition.value("s3lite_cluster_replication_proxied_head_requests_failures", &[]), 0.0);
 }

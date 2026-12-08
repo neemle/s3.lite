@@ -1,6 +1,7 @@
 //! PORT OF go-src/cmd/storage-rest-common.go (85 lines)
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, SYS_RESERVED_BUCKET_PATH};
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 
 use const_format::concatcp;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
@@ -10,7 +11,8 @@ use serde::{Deserialize, Serialize};
 
 pub const STORAGE_REST_VERSION: &str = "v63"; // Introduce RenamePart and ReadParts API
 pub const STORAGE_REST_VERSION_PREFIX: &str = concatcp!(SLASH_SEPARATOR, STORAGE_REST_VERSION);
-pub const STORAGE_REST_PREFIX: &str = concatcp!(SYS_RESERVED_BUCKET_PATH, "/storage");
+/// `/{vendor}/storage`, below the reserved bucket path.
+pub static STORAGE_REST_PREFIX: Ident = Ident::path("/storage");
 
 pub const STORAGE_REST_METHOD_HEALTH: &str = "/health";
 

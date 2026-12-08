@@ -194,7 +194,7 @@ async fn system_config_adds_round_trip_time_when_the_peer_supplies_time_informat
 async fn the_http_peer_health_probe_detects_transport_failures_and_drains_success() {
     let pair = GridPair::connected().await;
     let peer_host = net::parse_host(PEER_HOST).unwrap();
-    let health_path = concat!("/minio/peer/v39", "/health");
+    let health_path = concat!("/s3lite/peer/v39", "/health");
     let healthy = Arc::new(TestHost { grid: pair.client.clone(), transport: Some(health_transport(health_path, 200, "healthy")) });
     let peer = new_peer_rest_client(&peer_host, PEER, healthy);
     assert!(peer.rest_client.health_check_fn().await);

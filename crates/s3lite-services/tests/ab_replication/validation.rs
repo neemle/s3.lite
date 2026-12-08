@@ -25,7 +25,7 @@ async fn pull_env(tag: &str) -> (Env, Plan) {
     let env = Env::start(tag).await;
     env.local_bucket("local", true, false).await;
     env.remote.make_bucket("remote", true);
-    let plan = Plan::pull(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "remote", "local");
+    let plan = Plan::pull(batch_job_replicate_resource_remote(), "remote", "local");
     (env, plan)
 }
 
@@ -34,7 +34,7 @@ async fn a_definition_of_a_pull_and_of_a_push_is_valid_and_keeps_its_client() {
     let (env, pull) = pull_env("repl-valid").await;
     let pulled = validate(&env, pull.definition(&env)).await.unwrap();
     assert!(pulled.clnt.is_some());
-    let push = Plan::push(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "local", "remote");
+    let push = Plan::push(batch_job_replicate_resource_remote(), "local", "remote");
     let pushed = validate(&env, push.definition(&env)).await.unwrap();
     assert!(pushed.clnt.is_some());
 }
@@ -96,7 +96,7 @@ async fn a_missing_bucket_at_either_end_is_named() {
     let refusal = job_error(validate(&env, definition).await);
     assert_eq!((refusal.code.as_str(), refusal.http_status_code), ("NoSuchTargetBucket", 404));
 
-    let mut push = Plan::push(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "local", "remote").definition(&env);
+    let mut push = Plan::push(batch_job_replicate_resource_remote(), "local", "remote").definition(&env);
     push.source.bucket = "not-there".into();
     assert_eq!(job_error(validate(&env, push).await).code, "NoSuchSourceBucket");
 }
@@ -118,18 +118,18 @@ async fn versioning_must_agree_between_two_clusters_but_not_with_an_s3_service()
     env.remote.make_bucket("remote-plain", false);
 
     // a pull: the source has versioning and the local target has none
-    let pull = Plan::pull(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "remote-versioned", "plain");
+    let pull = Plan::pull(batch_job_replicate_resource_remote(), "remote-versioned", "plain");
     let refusal = job_error(validate(&env, pull.definition(&env)).await);
     assert_eq!((refusal.code.as_str(), refusal.http_status_code), ("InvalidBucketState", 400));
     assert!(refusal.description.contains("must have versioning enabled"));
-    validate(&env, Plan::pull(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "remote-plain", "plain").definition(&env)).await.unwrap();
-    validate(&env, Plan::pull(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "remote-plain", "versioned").definition(&env)).await.unwrap();
+    validate(&env, Plan::pull(batch_job_replicate_resource_remote(), "remote-plain", "plain").definition(&env)).await.unwrap();
+    validate(&env, Plan::pull(batch_job_replicate_resource_remote(), "remote-plain", "versioned").definition(&env)).await.unwrap();
     validate(&env, Plan::pull(BATCH_JOB_REPLICATE_RESOURCE_S3, "remote-versioned", "plain").definition(&env)).await.unwrap();
 
     // a push: the local source has versioning and the remote target has none
-    let push = Plan::push(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "versioned", "remote-plain");
+    let push = Plan::push(batch_job_replicate_resource_remote(), "versioned", "remote-plain");
     assert_eq!(job_error(validate(&env, push.definition(&env)).await).code, "InvalidBucketState");
-    validate(&env, Plan::push(BATCH_JOB_REPLICATE_RESOURCE_REMOTE, "plain", "remote-versioned").definition(&env)).await.unwrap();
+    validate(&env, Plan::push(batch_job_replicate_resource_remote(), "plain", "remote-versioned").definition(&env)).await.unwrap();
     validate(&env, Plan::push(BATCH_JOB_REPLICATE_RESOURCE_S3, "versioned", "remote-plain").definition(&env)).await.unwrap();
 }
 

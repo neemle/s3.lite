@@ -103,7 +103,7 @@ async fn webhook_replay_sends_the_count_from_the_persisted_batch_key() {
     *target.store.write() = Some(backlog.clone());
 
     let store: &dyn store::Target = target.as_ref();
-    assert_eq!(store.name(), "minio-http-");
+    assert_eq!(store.name(), "s3lite-http-");
     store.send_from_store(replay_key.clone()).unwrap();
     store.send_from_store(replay_key.clone()).unwrap();
 

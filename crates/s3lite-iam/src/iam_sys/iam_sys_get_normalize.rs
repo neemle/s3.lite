@@ -271,7 +271,7 @@ impl IAMSys {
             return (zero_time(), Err(PeerError::ServerNotInitialized.into()));
         }
 
-        if *self.users_sys_type.read() != SRV_USERS_SYS_TYPE {
+        if *self.users_sys_type.read() != SRV_USERS_SYS_TYPE.get() {
             return (zero_time(), Err(IamError::IAMActionNotAllowed.into()));
         }
 
@@ -290,7 +290,7 @@ impl IAMSys {
     pub async fn set_group_status(&self, ctx: &Ctx, group: &str, enabled: bool) -> Result<Timestamp> {
         self.initialized_store()?;
 
-        if *self.users_sys_type.read() != SRV_USERS_SYS_TYPE {
+        if *self.users_sys_type.read() != SRV_USERS_SYS_TYPE.get() {
             return Err(IamError::IAMActionNotAllowed.into());
         }
 

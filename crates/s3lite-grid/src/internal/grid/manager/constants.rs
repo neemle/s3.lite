@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 //
@@ -17,9 +18,10 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // RoutePath is the remote path to connect to.
-pub const ROUTE_PATH: &str = "/minio/grid/v1";
+pub static ROUTE_PATH: Ident = Ident::path("/grid/v1");
 
-// "/minio/grid/" + apiVersion
+/// The part of the two grid paths before the version.
+pub static ROUTE_PREFIX: Ident = Ident::path("/grid/");
 
 // RouteLockPath is the remote lock path to connect to.
-pub const ROUTE_LOCK_PATH: &str = "/minio/grid/lock/v1";
+pub static ROUTE_LOCK_PATH: Ident = Ident::path("/grid/lock/v1");

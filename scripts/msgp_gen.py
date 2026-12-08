@@ -537,8 +537,17 @@ def chunk_statements(items, max_lines=CHUNK_LINES, max_branches=CHUNK_BRANCHES):
     return groups
 
 
+def wire_key(field):
+    """The expression of a field's wire key: the literal of the model, or `wire_ident`, a static ident of the Rust code."""
+    return '%s.get()' % field['wire_ident'] if 'wire_ident' in field else '"%s"' % field['wire']
+
+
 def const_name(rust):
     return snake(rust.split('::')[-1]).upper() + '_FIELDS'
+
+
+def table_ref(rust, fields):
+    return ('&%s' if any('wire_ident' in field for field in fields) else '%s') % const_name(rust)
 
 
 class StructEmitter:
@@ -554,7 +563,7 @@ class StructEmitter:
     def encode_items(self):
         items = []
         for field in self.fields:
-            key_line = [] if self.tuple_mode else ['output = msgp::append_string(output, "%s");' % field['wire']]
+            key_line = [] if self.tuple_mode else ['output = msgp::append_string(output, %s);' % wire_key(field)]
             if field['omitempty'] and not self.tuple_mode and self.gen.opt_inner(field) is not None:
                 lines = key_line + self.gen.present_value_encode(field)
                 items.append((['if let Some(value) = self.%s.as_ref() {' % field['rust']] + ['    ' + line for line in lines] + ['}'], 1))
@@ -625,7 +634,8 @@ class StructEmitter:
         out = []
         for field in self.fields:
             expr = self.gen.field_value_decode(field)
-            body = ['msgp::wrap(%s, &["%s"])' % (expr, field['go_name'])]
+            path = wire_key(field) if 'wire_ident' in field else '"%s"' % field['go_name']
+            body = ['msgp::wrap(%s, &[%s])' % (expr, path)]
             out.append(fn_text("fn %s<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>" % self.decode_field_name(field), body))
         return out
 
@@ -634,7 +644,7 @@ class StructEmitter:
         if self.tuple_mode:
             return self.unmarshal_tuple(count)
         if self.spec.get('clearomitted') and self.omitted:
-            body = ['let (rest, seen) = msgp::read_map_fields_masked(self, bytes, %s)?;' % const_name(self.rust)]
+            body = ['let (rest, seen) = msgp::read_map_fields_masked(self, bytes, %s)?;' % table_ref(self.rust, self.fields)]
             groups = chunk_statements([(['msgp::clear_unless_seen(seen, 0x%x, &mut self.%s);' % (1 << index, field['rust'])], 0)
                                        for index, field in enumerate(self.omitted)], max_lines=20)
             helpers = ''
@@ -644,7 +654,7 @@ class StructEmitter:
                 helpers += '\n' + fn_text('fn %s(&mut self, seen: u32)' % name, [line for lines in group for line in lines])
             body.append('Ok(rest)')
         else:
-            body, helpers = ['msgp::read_map_fields(self, bytes, %s)' % const_name(self.rust)], ''
+            body, helpers = ['msgp::read_map_fields(self, bytes, %s)' % table_ref(self.rust, self.fields)], ''
         text = fn_text("pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>", body, doc='UnmarshalMsg implements msgp.Unmarshaler')
         return text + helpers + ''.join('\n' + item for item in self.field_decoders())
 
@@ -667,18 +677,23 @@ class StructEmitter:
     def table(self):
         if self.tuple_mode:
             return ''
-        lines = ['const %s: &[msgp::FieldDecoder<%s>] = &[' % (const_name(self.rust), self.rust)]
+        # A wire name that follows the vendor name is known at run time only: such a table is built on first use.
+        lazy = any('wire_ident' in field for field in self.fields)
+        if lazy:
+            lines = ['static %s: std::sync::LazyLock<Vec<msgp::FieldDecoder<%s>>> = std::sync::LazyLock::new(|| vec![' % (const_name(self.rust), self.rust)]
+        else:
+            lines = ['const %s: &[msgp::FieldDecoder<%s>] = &[' % (const_name(self.rust), self.rust)]
         if not self.fields:
             return lines[0] + '];\n'
         bit = 0
         for field in self.fields:
             method = '%s::%s' % (self.rust, self.decode_field_name(field))
             if field['omitempty'] and self.spec.get('clearomitted'):
-                lines.append('    msgp::FieldDecoder { name: "%s", bit: 0x%x, decode: %s },' % (field['wire'], 1 << bit, method))
+                lines.append('    msgp::FieldDecoder { name: %s, bit: 0x%x, decode: %s },' % (wire_key(field), 1 << bit, method))
                 bit += 1
             else:
-                lines.append('    msgp::FieldDecoder { name: "%s", bit: 0, decode: %s },' % (field['wire'], method))
-        lines.append('];')
+                lines.append('    msgp::FieldDecoder { name: %s, bit: 0, decode: %s },' % (wire_key(field), method))
+        lines.append(']);' if lazy else '];')
         return '\n'.join(lines) + '\n'
 
     def emit(self):

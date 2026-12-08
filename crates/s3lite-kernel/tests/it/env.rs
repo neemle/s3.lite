@@ -134,7 +134,7 @@ fn lookup_env_fetches_remote_values_with_a_signed_bearer_token_and_caches_them()
     assert_eq!(parts.len(), 3, "compact JWT");
     use base64::Engine;
     let dec = |text: &str| String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(text).unwrap()).unwrap();
-    assert_eq!(dec(parts[0]), r#"{"alg":"HS512","kid":"minio","typ":"JWT"}"#);
+    assert_eq!(dec(parts[0]), r#"{"alg":"HS512","kid":"s3lite","typ":"JWT"}"#);
     let claims: serde_json::Value = serde_json::from_str(&dec(parts[1])).unwrap();
     assert_eq!(claims["iss"], "alice");
     assert_eq!(claims["sub"], "S3L_ENV_REMOTE");

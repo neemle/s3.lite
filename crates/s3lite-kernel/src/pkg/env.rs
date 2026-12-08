@@ -9,6 +9,7 @@ use hmac::KeyInit as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use super::envname;
+use crate::domain::kernel::vendor_ident::Ident;
 use std::ffi::{OsStr, OsString};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -19,6 +20,9 @@ static GLOBAL_ROOT_C_AS: parking_lot::RwLock<Option<Vec<Vec<u8>>>> = parking_lot
 
 const WEB_ENV_SCHEME: &str = "env";
 const WEB_ENV_SCHEME_SECURE: &str = "env+tls";
+
+/// The key id in the header of the token of a remote environment server: the vendor name.
+pub(crate) static JWT_KEY_ID: Ident = Ident::name("");
 
 /// SetEnvOn - turns on looking up environment for the Get/Lookup helpers.
 pub fn set_env_on() {
@@ -113,7 +117,7 @@ fn b64url(bytes: &[u8]) -> String {
 fn sign_env_token(username: &str, env_key: &str, password: &str) -> String {
     use hmac::{Hmac, Mac};
     let exp = (std::time::SystemTime::now() + Duration::from_secs(15 * 60)).duration_since(std::time::UNIX_EPOCH).map(|duration| duration.as_secs()).unwrap_or_default();
-    let header = serde_json::json!({"alg": "HS512", "kid": "minio", "typ": "JWT"});
+    let header = serde_json::json!({"alg": "HS512", "kid": JWT_KEY_ID.get(), "typ": "JWT"});
     let claims = serde_json::json!({"iss": username, "sub": env_key, "exp": exp});
     let signing = format!("{}.{}", b64url(header.to_string().as_bytes()), b64url(claims.to_string().as_bytes()));
     let mut mac = Hmac::<sha2::Sha512>::new_from_slice(password.as_bytes()).expect("HMAC accepts keys of any length");

@@ -25,6 +25,8 @@ mod health_collector;
 mod host_anonymizer;
 
 pub(crate) use constants::KUBERNETES_VERSION_ENDPOINT;
+#[cfg(test)]
+pub(crate) use constants::{server_command, HEALTH_DATA_TYPE_SRV_CONFIG, HEALTH_DATA_TYPE_SRV_INFO};
 pub(crate) use params_heal::{erasure_server_pools, lri_to_lock_entry};
 pub use params_heal::{
     drive_speed_test_opts, extract_heal_init_params, net_perf_duration, parse_metrics_params,

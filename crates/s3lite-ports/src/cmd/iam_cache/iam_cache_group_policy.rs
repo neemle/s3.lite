@@ -16,7 +16,7 @@ use crate::cmd::iam_cache::IamMappingLoader;
 
 impl IamCache {
 pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_policy_present: bool, groups: &[String]) -> Result<Vec<String>> {
-        let internal_idp = store.get_users_sys_type() == SRV_USERS_SYS_TYPE;
+        let internal_idp = store.get_users_sys_type() == SRV_USERS_SYS_TYPE.get();
         let policies = self.cached_group_policies(internal_idp, groups);
         if !policies.is_empty() {
             return Ok(policies);
@@ -127,7 +127,7 @@ pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_poli
         };
 
         for group in self.effective_user_groups(name) {
-            if store.get_users_sys_type() == SRV_USERS_SYS_TYPE && self.group_disabled(&group) {
+            if store.get_users_sys_type() == SRV_USERS_SYS_TYPE.get() && self.group_disabled(&group) {
                 return Ok((Vec::new(), Timestamp::default()));
             }
             let (policy, _) = self.cached_or_loaded_mapped_policy(store, &group, REG_USER, true).await?;
@@ -146,7 +146,7 @@ pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_poli
 
 // groupPolicyDBGet - policyDBGet of a group.
     pub(super) async fn group_policy_db_get(&self, store: &dyn IamMappingLoader, name: &str, policy_present: bool) -> Result<(Vec<String>, Timestamp)> {
-        if store.get_users_sys_type() == SRV_USERS_SYS_TYPE && self.group_disabled_or_load(store, name).await? {
+        if store.get_users_sys_type() == SRV_USERS_SYS_TYPE.get() && self.group_disabled_or_load(store, name).await? {
             return Ok((Vec::new(), Timestamp::default()));
         }
 

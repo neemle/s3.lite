@@ -18,7 +18,7 @@ async fn a_node_without_services_reports_no_storage_and_no_usage_in_v2() {
     init_metrics_resource(app);
     for source in [metrics_server_handler(&app.tele), metrics_node_handler(&app.tele), metrics_bucket_handler(&app.tele), metrics_resource_handler(&app.tele)] {
         let exposition = scrape_source(source).await;
-        assert!(!exposition.has("minio_cluster_usage_total_bytes") && !exposition.has("minio_cluster_kms_online"));
+        assert!(!exposition.has("s3lite_cluster_usage_total_bytes") && !exposition.has("s3lite_cluster_kms_online"));
     }
 }
 
@@ -35,7 +35,7 @@ async fn a_node_without_an_object_layer_reports_no_storage_and_no_usage_in_v3() 
     let scrape = V3Scrape::of(&server);
     for path in ["/cluster", "/system", "/bucket", "/scanner", "/ilm", "/replication"] {
         if let Some(exposition) = scrape.scrape(path, &["alpha"]) {
-            assert!(!exposition.has("minio_cluster_usage_total_bytes") && !exposition.has("minio_system_drive_total_bytes"), "{path}");
+            assert!(!exposition.has("s3lite_cluster_usage_total_bytes") && !exposition.has("s3lite_system_drive_total_bytes"), "{path}");
         }
     }
 }
@@ -51,8 +51,8 @@ async fn a_node_without_an_object_layer_has_no_drives_in_its_realtime_report() {
 async fn a_node_without_an_object_layer_reports_no_usage_in_v2() {
     let server = node_without_objects("metrics-bare-v2").await;
     refresh(&server);
-    assert!(!cluster(&server).await.has("minio_cluster_usage_total_bytes"));
-    assert!(!bucket_scrape(&server).await.has("minio_bucket_usage_total_bytes"));
+    assert!(!cluster(&server).await.has("s3lite_cluster_usage_total_bytes"));
+    assert!(!bucket_scrape(&server).await.has("s3lite_bucket_usage_total_bytes"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -63,7 +63,7 @@ async fn a_node_without_a_notifier_and_a_transition_state_reports_the_rest_in_v3
     let scrape = V3Scrape::of(&server);
     for path in ["/cluster/notification", "/ilm"] {
         if let Some(exposition) = scrape.scrape(path, &[]) {
-            assert!(!exposition.has("minio_ilm_transition_active_tasks"), "{path}");
+            assert!(!exposition.has("s3lite_ilm_transition_active_tasks"), "{path}");
         }
     }
 }

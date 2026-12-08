@@ -1,3 +1,4 @@
+use s3lite_kernel::vendor_key;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use crate::tier::constants::{AZURE, GCS, S3, SRV, TIER_CONFIG_VER};
@@ -15,6 +16,9 @@ mod regression_tests;
 // ---------------------------------------------------------------------------
 // TierConfig
 // ---------------------------------------------------------------------------
+
+// The section of a remote tier of the same product, under the vendor name in its brand spelling.
+vendor_key!(srv_section_key, Ident::brand(""));
 
 /// TierConfig represents the different remote tier backend configurations supported.
 /// The specific backend is identified by the Type field. It has a Version field to
@@ -35,7 +39,7 @@ pub struct TierConfig {
     pub azure: Option<TierAzure>,
     #[serde(rename = "GCS", skip_serializing_if = "Option::is_none")]
     pub gcs: Option<TierGCS>,
-    #[serde(rename = "MinIO", skip_serializing_if = "Option::is_none")]
+    #[serde(flatten, with = "srv_section_key", skip_serializing_if = "Option::is_none")]
     pub srv: Option<TierSrv>,
 }
 

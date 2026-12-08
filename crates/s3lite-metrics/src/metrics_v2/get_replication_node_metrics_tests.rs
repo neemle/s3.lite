@@ -25,7 +25,7 @@ fn a_target_site_reports_its_failures_in_three_windows_and_what_was_sent() {
     let metrics = site_target_metrics(&target("https://site2:9000"));
     assert_eq!(metrics.len(), 8);
     assert!(metrics.iter().all(|metric| metric.variable_labels == HashMap::from([("endpoint".to_string(), "https://site2:9000".to_string())])));
-    assert!(metrics.iter().all(|metric| metric.description.namespace == CLUSTER_METRIC_NAMESPACE));
+    assert!(metrics.iter().all(|metric| metric.description.namespace == CLUSTER_METRIC_NAMESPACE.get()));
     assert_eq!(metrics.iter().map(|metric| metric.value).collect::<Vec<_>>(), [10.0, 1.0, 20.0, 2.0, 30.0, 3.0, 9_000.0, 9.0]);
 }
 
@@ -56,7 +56,7 @@ fn the_proxied_requests_are_reported_with_their_failures_without_labels() {
     };
     let metrics = site_proxied_metrics(&proxied);
     assert_eq!(metrics.iter().map(|metric| metric.value).collect::<Vec<_>>(), [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]);
-    assert!(metrics.iter().all(|metric| metric.variable_labels.is_empty() && metric.description.namespace == CLUSTER_METRIC_NAMESPACE));
+    assert!(metrics.iter().all(|metric| metric.variable_labels.is_empty() && metric.description.namespace == CLUSTER_METRIC_NAMESPACE.get()));
 }
 
 fn queue_with(queued: f64, transfers: bool) -> ReplQNodeStats {

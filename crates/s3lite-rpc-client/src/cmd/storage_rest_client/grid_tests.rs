@@ -103,7 +103,7 @@ async fn an_offline_grid_drive_cannot_return_cached_disk_identity_or_metrics() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_storage_health_probe_uses_the_drive_route_and_detects_a_removed_drive() {
     let pair = GridPair::connected().await;
-    let path = "/minio/storage/archive-drive/v63/health";
+    let path = "/s3lite/storage/archive-drive/v63/health";
     for (status, body, expected) in [(200, "", true), (403, "drive not found", false)] {
         let host = Arc::new(TestHost { grid: pair.client.clone(), transport: Some(health_transport(path, status, body)) });
         let client = new_storage_rest_client(endpoint(), true, &pair.client, host.clone()).unwrap();

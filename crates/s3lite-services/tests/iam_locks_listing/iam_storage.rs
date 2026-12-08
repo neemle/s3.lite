@@ -167,7 +167,7 @@ async fn check_the_contract(store: Arc<dyn IAMStorageAPI>) {
     check_the_mapping_lookups(&store).await;
     check_the_raw_records(&store).await;
     check_the_raw_record_deletion(&store).await;
-    assert_eq!(store.get_users_sys_type(), SRV_USERS_SYS_TYPE);
+    assert_eq!(store.get_users_sys_type(), SRV_USERS_SYS_TYPE.get());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

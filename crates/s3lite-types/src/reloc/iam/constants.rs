@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use const_format::concatcp;
 use crate::reloc::iam::IAMUserType;
 
@@ -52,7 +53,7 @@ pub const SVC_USER: IAMUserType = 2;
 
 // Types of users configured in the server.
 // This mode uses the internal users system in s3.lite.
-pub const SRV_USERS_SYS_TYPE: &str = "MinIOUsersSys";
+pub static SRV_USERS_SYS_TYPE: Ident = Ident::brand("UsersSys");
 
 // This mode uses users and groups from a configured LDAP
 // server.

@@ -9,7 +9,7 @@ docker run -d --name $L -v s3lite-ops-notify-vol:/n -v "$SRC/scripts/ops:/py:ro"
 sleep 2
 C=(-d --name s3lite-ops-sdn-$KIND --network $NET -v s3lite-ops-notify-vol:/n -e NOTIFY_SOCKET=/n/sock -e MINIO_ROOT_USER=opsroot -e MINIO_ROOT_PASSWORD=opsrootsecret)
 if [ $KIND = go ]; then docker run "${C[@]}" -v "$SRC/.check/go_bin:/bin/gobin:ro" alpine /bin/gobin/silo-go server /data >/dev/null
-else docker run "${C[@]}" -v ${SILO_TARGET_VOL:-silo-target-ops}:/cargo-target:ro -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "${RUST_BIN:-/cargo-target/debug/s3lite}" server /data >/dev/null; fi
+else docker run "${C[@]}" -v ${SILO_TARGET_VOL:-silo-target-ops}:/cargo-target:ro -e VENDOR_COMPAT=minio -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "${RUST_BIN:-/cargo-target/debug/s3lite}" server /data >/dev/null; fi
 for i in $(seq 120); do
   docker logs s3lite-ops-sdn-$KIND 2>&1 | grep -q "^Docs:" && break; sleep 1; done
 sleep 3; docker kill -s $SIG s3lite-ops-sdn-$KIND >/dev/null; docker wait s3lite-ops-sdn-$KIND >/dev/null; sleep 1

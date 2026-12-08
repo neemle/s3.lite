@@ -43,7 +43,7 @@ fn hkv(key: &str, description: &str, type_: &str, flags: Flags) -> HelpKV {
 // Help template for logger http and audit
 pub static HELP: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
-        hkv(ENDPOINT, r#"HTTP(s) endpoint e.g. "http://localhost:8080/minio/logs/server""#, "url", REQUIRED_SENSITIVE),
+        hkv(ENDPOINT, r#"HTTP(s) endpoint e.g. "http://localhost:8080/logs/server""#, "url", REQUIRED_SENSITIVE),
         hkv(AUTH_TOKEN, "opaque string or JWT authorization token", "string", OPTIONAL_SECRET),
         hkv(CLIENT_CERT, "mTLS certificate for webhook authentication", "string", OPTIONAL_SENSITIVE),
         hkv(CLIENT_KEY, "mTLS certificate key for webhook authentication", "string", OPTIONAL_SENSITIVE),
@@ -60,7 +60,7 @@ pub static HELP: LazyLock<HelpKVS> = LazyLock::new(|| {
 
 pub static HELP_WEBHOOK: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
-        hkv(ENDPOINT, r#"HTTP(s) endpoint e.g. "http://localhost:8080/minio/logs/audit""#, "url", REQUIRED_SENSITIVE),
+        hkv(ENDPOINT, r#"HTTP(s) endpoint e.g. "http://localhost:8080/logs/audit""#, "url", REQUIRED_SENSITIVE),
         hkv(AUTH_TOKEN, "opaque string or JWT authorization token", "string", OPTIONAL_SECRET),
         hkv(CLIENT_CERT, "mTLS certificate for webhook authentication", "string", OPTIONAL_SENSITIVE),
         hkv(CLIENT_KEY, "mTLS certificate key for webhook authentication", "string", OPTIONAL_SENSITIVE),

@@ -46,3 +46,5 @@ mod prelude;
 
 pub mod cmd;
 
+#[cfg(test)]
+mod vendor_idents_tests;

@@ -16,7 +16,7 @@ pub(super) struct HealthReplies;
 impl RoundTripper for HealthReplies {
     async fn round_trip_streaming(&self, request: Request<ReqBody>) -> anyhow::Result<Response<ReqBody>> {
         assert_eq!(request.method(), Method::GET);
-        assert_eq!(request.uri().path(), "/minio/health/live");
+        assert_eq!(request.uri().path(), "/s3lite/health/live");
         assert_eq!(request.uri().port_u16(), Some(9000));
         let status = match request.uri().host().unwrap() {
             "online.example" => StatusCode::OK,

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::batch_handlers::constants::{BATCH_REPL_JOB_API_VERSION, BATCH_REPL_JOB_DEFAULT_RETRIES, BATCH_REPL_JOB_DEFAULT_RETRY_DELAY};
-use crate::{BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3, BatchJobKV, BatchJobNotification, BatchJobPrefix, BatchJobRetry};
+use crate::{batch_job_replicate_resource_remote, BATCH_JOB_REPLICATE_RESOURCE_S3, BatchJobKV, BatchJobNotification, BatchJobPrefix, BatchJobRetry};
 use crate::batch_objects_tests::BatchObjects;
 use crate::internal::auth;
 use crate::internal::bucket::replication::VersionPurgeStatusType;
@@ -341,7 +341,7 @@ impl s3lite_service_core::cmd::BucketObjectLockQueries for ObjectLock {
 fn pull_definition() -> BatchJobReplicateV1 {
     BatchJobReplicateV1 {
         api_version: BATCH_REPL_JOB_API_VERSION.to_string(),
-        source: BatchJobReplicateSource { bucket: "far-source".to_string(), endpoint: "https://source.example.com".to_string(), path: "on".to_string(), type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE.clone(), creds: BatchJobReplicateCredentials { access_key: "AKSOURCE".to_string(), secret_key: "source-secret".to_string(), ..Default::default() }, ..Default::default() },
+        source: BatchJobReplicateSource { bucket: "far-source".to_string(), endpoint: "https://source.example.com".to_string(), path: "on".to_string(), type_: batch_job_replicate_resource_remote(), creds: BatchJobReplicateCredentials { access_key: "AKSOURCE".to_string(), secret_key: "source-secret".to_string(), ..Default::default() }, ..Default::default() },
         target: BatchJobReplicateTarget { bucket: "photos".to_string(), ..Default::default() },
         ..Default::default()
     }

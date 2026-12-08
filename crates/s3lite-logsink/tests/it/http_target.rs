@@ -37,7 +37,7 @@ fn identity_of_the_sink() {
     let _e = clean();
     let srv = server(200);
     let mem_sink = http::new(config(&srv, "t1", 1)).unwrap();
-    assert_eq!((mem_sink.name().as_str(), mem_sink.string().as_str()), ("minio-http-t1", "t1"));
+    assert_eq!((mem_sink.name().as_str(), mem_sink.string().as_str()), ("s3lite-http-t1", "t1"));
     assert_eq!(mem_sink.endpoint(), srv.url);
     assert_eq!(mem_sink.type_(), logger::target::loggertypes::TARGET_HTTP);
     assert!(!mem_sink.is_online(CancellationToken::new()), "a target is offline until a request succeeded");
@@ -162,9 +162,9 @@ fn the_global_buffer_of_a_replaced_target_is_sized_for_queue_and_workers() {
     let old = http::new(config(&srv, "t8", 1)).unwrap();
     let new = http::new(config(&srv, "t8", 1)).unwrap();
     http::create_or_adjust_global_buffer(&old, &new);
-    let cap = http::LOG_CH_BUFFERS.lock().get("minio-http-t8").unwrap().1.capacity();
+    let cap = http::LOG_CH_BUFFERS.lock().get("s3lite-http-t8").unwrap().1.capacity();
     assert_eq!(cap, Some(20 + 16), "queue size plus batch size times the 16 workers");
-    http::LOG_CH_BUFFERS.lock().remove("minio-http-t8");
+    http::LOG_CH_BUFFERS.lock().remove("s3lite-http-t8");
 }
 
 fn queue_dir(tag: &str) -> PathBuf {
@@ -183,7 +183,7 @@ async fn with_a_queue_directory_entries_are_persisted_and_replayed_to_the_endpoi
     mem_sink.deliver_entry(CancellationToken::new(), json!({"persisted": 1})).unwrap();
     wait_for("the replayed request", || !srv.reqs.lock().is_empty());
     assert!(srv.reqs.lock()[0].body.contains("persisted"));
-    let store_dir = directory.join("minio-http-t9");
+    let store_dir = directory.join("s3lite-http-t9");
     wait_for("the store to be emptied", || std::fs::read_dir(&store_dir).is_ok_and(|test_wait_for| test_wait_for.count() == 0));
     stop(&mem_sink).await;
     let _ = std::fs::remove_dir_all(&directory);
@@ -199,7 +199,7 @@ async fn an_unusable_queue_directory_fails_the_initialization() {
     test_config.queue_dir = file.to_string_lossy().to_string();
     let mem_sink = http::new(test_config).unwrap();
     let error = mem_sink.initialize(&ctx()).await.unwrap_err();
-    assert!(error.to_string().contains("unable to initialize the queue store of minio-http-t10 webhook"), "{error}");
+    assert!(error.to_string().contains("unable to initialize the queue store of s3lite-http-t10 webhook"), "{error}");
     let _ = std::fs::remove_file(&file);
 }
 
@@ -213,15 +213,15 @@ fn a_batch_size_of_zero_is_raised_to_one_and_large_batches_use_fewer_workers() {
     let other = http::new(config(&srv, "t11", 1)).unwrap();
     http::create_or_adjust_global_buffer(&mem_sink, &other);
     // batch size 1 (raised from 0): queue 5 + 1 * 16 workers
-    assert_eq!(http::LOG_CH_BUFFERS.lock().get("minio-http-t11").unwrap().1.capacity(), Some(5 + 16));
-    http::LOG_CH_BUFFERS.lock().remove("minio-http-t11");
+    assert_eq!(http::LOG_CH_BUFFERS.lock().get("s3lite-http-t11").unwrap().1.capacity(), Some(5 + 16));
+    http::LOG_CH_BUFFERS.lock().remove("s3lite-http-t11");
     let mut big = config(&srv, "t12", 200);
     big.queue_size = 10;
     let big_target = http::new(big).unwrap();
     let b2 = http::new(config(&srv, "t12", 1)).unwrap();
     http::create_or_adjust_global_buffer(&big_target, &b2);
-    assert_eq!(http::LOG_CH_BUFFERS.lock().get("minio-http-t12").unwrap().1.capacity(), Some(10 + 200 * 4));
-    http::LOG_CH_BUFFERS.lock().remove("minio-http-t12");
+    assert_eq!(http::LOG_CH_BUFFERS.lock().get("s3lite-http-t12").unwrap().1.capacity(), Some(10 + 200 * 4));
+    http::LOG_CH_BUFFERS.lock().remove("s3lite-http-t12");
 }
 
 /// A send that finishes while `Cancel` runs must not turn the closed target back into an online one: it would keep

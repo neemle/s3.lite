@@ -113,7 +113,7 @@ fn filled_replicate() -> BatchJobReplicateV1 {
         flags: BatchJobReplicateFlags { filter: filled_replicate_filter(), notify: filled_notification(), retry: filled_retry() },
         target: BatchJobReplicateTarget { type_: BATCH_JOB_REPLICATE_RESOURCE_S3, bucket: "target".into(), prefix: "p/".into(), endpoint: "https://target.example".into(), path: "on".into(), creds: filled_credentials() },
         source: BatchJobReplicateSource {
-            type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE,
+            type_: batch_job_replicate_resource_remote(),
             bucket: "source".into(),
             prefix: filled_prefix(),
             endpoint: "https://source.example".into(),
@@ -244,10 +244,10 @@ fn the_progress_of_a_job_round_trips_with_every_field_filled() {
 
 #[test]
 fn the_resource_type_of_a_replication_job_is_a_valid_name_or_refused() {
-    assert!(BATCH_JOB_REPLICATE_RESOURCE_REMOTE.ensure_valid().is_ok());
+    assert!(batch_job_replicate_resource_remote().ensure_valid().is_ok());
     assert!(BATCH_JOB_REPLICATE_RESOURCE_S3.ensure_valid().is_ok());
     assert!(BatchJobReplicateResourceType(Cow::Borrowed("ftp")).ensure_valid().is_err());
-    assert!(BATCH_JOB_REPLICATE_RESOURCE_REMOTE.is_srv());
+    assert!(batch_job_replicate_resource_remote().is_srv());
     assert!(!BATCH_JOB_REPLICATE_RESOURCE_S3.is_srv());
 }
 

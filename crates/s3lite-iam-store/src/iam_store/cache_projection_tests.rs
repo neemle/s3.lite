@@ -54,7 +54,7 @@ fn local_store(cache: IamCache) -> Arc<IAMStoreSys> {
     let storage = IAMObjectStore {
         iam_cache: Arc::new(parking_lot::RwLock::new(cache)),
         index: Arc::new(IamRevisionIndex::default()),
-        users_sys_type: SRV_USERS_SYS_TYPE.to_owned(),
+        users_sys_type: SRV_USERS_SYS_TYPE.get().to_owned(),
         obj_api: None,
         slow_load_after: Duration::ZERO,
         auth,

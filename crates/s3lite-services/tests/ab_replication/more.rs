@@ -7,7 +7,6 @@ use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::time::Duration;
 
-const REMOTE_TYPE: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_REMOTE;
 const S3: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_S3;
 
 async fn plain_pull(tag: &str) -> Env {
@@ -39,7 +38,7 @@ async fn a_cluster_pulled_into_an_s3_typed_target_keeps_no_version_ids_for_its_m
     env.remote.make_bucket("src", true);
     env.remote.put("src", "gone", ObjectSpec::new(b"x").version(&version(1)).modified(1_700_000_001));
     env.remote.put("src", "gone", ObjectSpec::delete_marker().version(&version(2)).modified(1_700_000_002));
-    let mut definition = Plan::pull(REMOTE_TYPE, "src", "dest").definition(&env);
+    let mut definition = Plan::pull(batch_job_replicate_resource_remote(), "src", "dest").definition(&env);
     definition.target.type_ = S3;
     run_definition(&env, "marker-s3-target", definition, env.root_submitter()).await.unwrap();
     assert!(report(&env, "marker-s3-target").complete);
@@ -133,7 +132,7 @@ async fn a_definition_that_names_no_usable_endpoint_cannot_start() {
 async fn a_push_from_a_bucket_that_does_not_exist_cannot_run() {
     let env = Env::start("more-no-local-bucket").await;
     env.remote.make_bucket("remote", false);
-    let ended = run(&env, "no-local-bucket", &Plan::push(REMOTE_TYPE, "elsewhere", "remote")).await.unwrap_err();
+    let ended = run(&env, "no-local-bucket", &Plan::push(batch_job_replicate_resource_remote(), "elsewhere", "remote")).await.unwrap_err();
     // the walk of a missing bucket reports a cancellation, which the job takes for an outage and pauses on
     assert!(is_batch_job_unavailable(&ended), "{ended}");
     assert!(env.remote.keys("remote").is_empty());
@@ -151,7 +150,7 @@ async fn a_submitter_who_may_list_but_not_read_is_stopped_at_the_first_object() 
     .to_string();
     let lister = env.server.add_user("lister", "listersecret12345", Some(&document)).await;
     let submitter = new_batch_job_submitter_with(&AuthCtx::of(env.server.app), &lister).unwrap();
-    run_as(&env, "list-only", &Plan::push(REMOTE_TYPE, "local", "remote"), submitter).await.unwrap();
+    run_as(&env, "list-only", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote"), submitter).await.unwrap();
     let outcome = report(&env, "list-only");
     assert!(outcome.failed && !outcome.failure_reason.is_empty(), "{outcome:?}");
     assert!(env.remote.keys("remote").is_empty());
@@ -166,7 +165,7 @@ async fn a_retried_delete_goes_on_when_the_target_can_be_asked() {
     ObjectLayer::delete_object(&*env.server.objects(), &Ctx::background(), "local", "gone", ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
     env.remote.put("remote", "gone", ObjectSpec::new(b"stale").version(&version(1)));
     env.remote.fail(FailRule::new("DELETE", "remote/gone", 500, "InternalError").times(1));
-    run(&env, "retry-delete-ok", &Plan::push(REMOTE_TYPE, "local", "remote").attempts(2)).await.unwrap();
+    run(&env, "retry-delete-ok", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote").attempts(2)).await.unwrap();
     assert_eq!(env.remote.requests_of("DELETE", "remote/gone").len(), 2, "the stat answered, so the delete is sent again");
 }
 

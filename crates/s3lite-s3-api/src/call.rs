@@ -97,7 +97,7 @@ impl Call {
 
 /// The per-bucket statistics count a request of an existing bucket (the check of `collectAPIStats`).
 fn counts_for_bucket(buckets: &BucketsState, bucket: &str) -> bool {
-    if bucket.is_empty() || bucket == SYS_RESERVED_BUCKET {
+    if bucket.is_empty() || bucket == SYS_RESERVED_BUCKET.get() {
         return false;
     }
     let sys = buckets.bucket_metadata_sys.read();

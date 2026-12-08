@@ -45,7 +45,7 @@ fn stored_credential(iam: &IAMSys, access_key: &str) -> auth::Credentials {
 
 #[tokio::test]
 async fn the_root_credential_carries_no_policy_names_of_its_own() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let root = auth::create_credentials("unit-root", "unit-iam-signing-key").unwrap();
     assert_eq!(iam.policy_sets_for_explicit_deny(&root).await, [Vec::new()]);
     assert_eq!(iam.unread_tag_policy_sets(&root).await, [Vec::new()]);
@@ -88,7 +88,7 @@ async fn the_session_policy_of_a_temporary_key_is_a_set_of_its_own() {
 
 #[tokio::test]
 async fn an_account_without_policy_mappings_contributes_no_policy_set() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let credential = stored_credential(&iam, "report-reader");
@@ -98,7 +98,7 @@ async fn an_account_without_policy_mappings_contributes_no_policy_set() {
 
 #[tokio::test]
 async fn a_policy_claim_naming_an_unreadable_document_leaves_no_policy_set() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     policy_claim_provider(&iam);
     stored_client(&iam).put(&get_policy_doc_path("damaged"), b"{", None).await.unwrap();
     let session = session_credential("web-identity-subject", Map::from_iter([("policy".to_owned(), json!("damaged"))]));
@@ -108,7 +108,7 @@ async fn a_policy_claim_naming_an_unreadable_document_leaves_no_policy_set() {
 
 #[tokio::test]
 async fn a_policy_claim_naming_an_absent_policy_merges_nothing() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     policy_claim_provider(&iam);
     let session = session_credential("web-identity-subject", Map::from_iter([("policy".to_owned(), json!("retired-reports"))]));
     assert_eq!(iam.policy_sets_for_explicit_deny(&session).await, [Vec::new()]);
@@ -129,7 +129,7 @@ async fn a_policy_claim_naming_a_stored_policy_is_a_candidate_for_the_tag_lookup
 
 #[tokio::test]
 async fn a_request_is_denied_when_the_mapping_of_a_group_cannot_be_read() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     // The store must know the group: in the internal IDP mode a group it does not know grants no
@@ -149,7 +149,7 @@ async fn a_request_is_denied_when_the_mapping_of_a_group_cannot_be_read() {
 
 #[tokio::test]
 async fn a_credential_of_a_group_whose_mapping_cannot_be_read_has_no_policy_set_at_all() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let groups: &dyn GroupAdministration = &iam;

@@ -18,7 +18,7 @@ impl s3lite_kernel::domain::kernel::roundtrip::RoundTripper for LivenessTranspor
         use s3lite_kernel::domain::kernel::roundtrip::full_body;
         assert_eq!(request.method(), ::http::Method::GET);
         assert_eq!(request.uri().host(), Some("storage-west.example.test"));
-        assert_eq!(request.uri().path(), "/minio/health/live");
+        assert_eq!(request.uri().path(), "/s3lite/health/live");
         assert_eq!(xhttp::hdr::get(request.headers(), xhttp::SRV_PEER_CALL.get()), "true");
         if self.0 {
             return Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused).into());

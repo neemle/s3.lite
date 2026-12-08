@@ -161,7 +161,7 @@ fn prometheus_collect_builds_metric_families_and_surfaces_loader_failure() {
     group.set_cache(collector_cache());
     let exported = Collector::collect(&group);
     assert_eq!(exported.len(), 1);
-    assert_eq!(exported[0].name(), "minio_network_bytes");
+    assert_eq!(exported[0].name(), "s3lite_network_bytes");
 
     let loader = Loader::Plain(Arc::new(|_, _, _| Err(anyhow::anyhow!("the data-usage backend disappeared"))));
     let mut failing = MetricsGroup::new(CollectorPath("/network"), vec![descriptor], loader);

@@ -17,7 +17,7 @@ fn daily_only() -> policy::Policy {
 }
 
 pub(super) async fn reader_with_reports_policy() -> IAMSys {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     iam.set_policy(&ctx, "read-reports", report_policy()).await.unwrap();
@@ -165,7 +165,7 @@ async fn authorization_refuses_to_combine_an_unreadable_named_policy() {
 
 #[tokio::test]
 async fn a_web_identity_session_uses_its_policy_claim_when_its_mapping_is_removed() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     iam.set_policy(&ctx, "read-reports", report_policy()).await.unwrap();
     iam.open_id_config.write().arn_provider_cfgs_map.insert(
@@ -207,7 +207,7 @@ async fn a_web_identity_session_uses_its_policy_claim_when_its_mapping_is_remove
 
 #[tokio::test]
 async fn owner_service_accounts_inherit_owner_access_or_use_their_session_policy() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
     let ctx = Ctx::background();
     let inherited = NewServiceAccountOpts {
         access_key: "owner-reporting".into(),

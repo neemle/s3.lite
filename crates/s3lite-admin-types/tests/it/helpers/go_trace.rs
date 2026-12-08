@@ -185,14 +185,14 @@ fn trace_info_wire_shape_matches_go() {
 
 #[test]
 fn log_masks_and_kinds() {
-    assert_eq!(LOG_MASK_ALL.string(), format!("{},application,fatal,warning,error,event,info", LOG_KIND_SRV.to_lowercase()));
+    assert_eq!(LOG_MASK_ALL.string(), format!("{},application,fatal,warning,error,event,info", LOG_KIND_SRV.get().to_lowercase()));
     assert_eq!(LOG_MASK_ERROR.to_string(), "error");
     assert_eq!(LogMask(0).string(), "");
     assert!(LOG_MASK_ALL.includes(LOG_MASK_INFO) && !LOG_MASK_INFO.includes(LOG_MASK_ALL));
     assert_eq!(LOG_MASK_WARNING.mask(), 8);
     assert!(LogMask(0) == 0i32 && LogMask(0) == 0i64 && LogMask(2) == 2u64 && !(LogMask(2) == 3i32));
     let cases = [
-        (LOG_KIND_SRV, LOG_MASK_SRV),
+        (LOG_KIND_SRV.get(), LOG_MASK_SRV),
         (LOG_KIND_APPLICATION, LOG_MASK_APPLICATION),
         (LOG_KIND_FATAL, LOG_MASK_FATAL),
         (LOG_KIND_WARNING, LOG_MASK_WARNING),
@@ -231,14 +231,14 @@ fn console_log_entries_filter_by_node_and_level() {
 
 #[test]
 fn tier_type_names_roundtrip() {
-    for (token, n) in [(S3, "s3"), (AZURE, "azure"), (GCS, "gcs"), (SRV, "minio"), (UNSUPPORTED, "unsupported")] {
+    for (token, n) in [(S3, "s3"), (AZURE, "azure"), (GCS, "gcs"), (SRV, "s3lite"), (UNSUPPORTED, "unsupported")] {
         assert_eq!(token.string(), n);
         assert_eq!(token.to_string(), n);
         assert_eq!(json(&token), format!("\"{n}\""));
         assert_eq!(serde_json::from_str::<TierType>(&json(&token)).unwrap(), token);
     }
     assert_eq!(TierType::default(), UNSUPPORTED);
-    for alias in ["S3", "Azure", "GCS", "MinIO"] {
+    for alias in ["S3", "Azure", "GCS", "S3lite"] {
         assert_ne!(TierType::from_name(alias), UNSUPPORTED);
     }
     assert_eq!(TierType::from_name("tape"), UNSUPPORTED);

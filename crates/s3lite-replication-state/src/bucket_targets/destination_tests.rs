@@ -40,7 +40,7 @@ impl RoundTripper for RemoteDestination {
         let mut response = Response::builder();
         let (status, body) = match (request.method(), uri.path(), uri.query()) {
             (&Method::HEAD, _, _) => (self.bucket, ""),
-            (&Method::GET, "/minio/health/ready", _) => {
+            (&Method::GET, "/s3lite/health/ready", _) => {
                 self.readiness_calls.fetch_add(1, Relaxed);
                 if self.readiness_failure {
                     return Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused).into());

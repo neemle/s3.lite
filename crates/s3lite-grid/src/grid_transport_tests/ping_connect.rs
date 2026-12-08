@@ -104,17 +104,17 @@ async fn server_rejects_bad_handshakes() {
     let grid = setup_test_grid(2).await.unwrap();
     let address = grid.hosts[0].trim_start_matches("http://").to_string();
     // plain GET without Upgrade headers
-    let test_raw_http = raw_http(&address, "GET /minio/grid/v1 HTTP/1.1\r\nHost: x\r\n\r\n").await;
+    let test_raw_http = raw_http(&address, "GET /s3lite/grid/v1 HTTP/1.1\r\nHost: x\r\n\r\n").await;
     assert!(test_raw_http.starts_with("HTTP/1.1 400"), "{}", test_raw_http);
     // POST
-    let test_raw_http = raw_http(&address, "POST /minio/grid/v1 HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n").await;
+    let test_raw_http = raw_http(&address, "POST /s3lite/grid/v1 HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n").await;
     assert!(test_raw_http.starts_with("HTTP/1.1 405"), "{}", test_raw_http);
     // wrong websocket version: 426 with the version we speak
-    let test_raw_http = raw_http(&address, "GET /minio/grid/v1 HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 8\r\n\r\n").await;
+    let test_raw_http = raw_http(&address, "GET /s3lite/grid/v1 HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 8\r\n\r\n").await;
     assert!(test_raw_http.starts_with("HTTP/1.1 426"), "{}", test_raw_http);
     assert!(test_raw_http.to_ascii_lowercase().contains("sec-websocket-version: 13"), "{}", test_raw_http);
     // unknown route
-    let test_raw_http = raw_http(&address, "GET /minio/grid/v2 HTTP/1.1\r\nHost: x\r\n\r\n").await;
+    let test_raw_http = raw_http(&address, "GET /s3lite/grid/v2 HTTP/1.1\r\nHost: x\r\n\r\n").await;
     assert!(test_raw_http.starts_with("HTTP/1.1 404"), "{}", test_raw_http);
     grid.cleanup();
 }
@@ -144,7 +144,7 @@ async fn manager_pair(token_ok: bool) -> (Arc<Manager>, Arc<Manager>, Vec<HttpTe
         )
         .unwrap();
         let mux_router = MuxRouter::new();
-        mux_router.handle(ROUTE_PATH, manager.handler(Arc::new(dummy_request_validate)));
+        mux_router.handle(ROUTE_PATH.get(), manager.handler(Arc::new(dummy_request_validate)));
         servers.push(start_http_server(value, &mux_router));
         managers.push(manager);
     }
@@ -210,7 +210,7 @@ pub(super) async fn websocket_handshake(address: &str) -> (tokio::net::TcpStream
     let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
     let key = "dGhlIHNhbXBsZSBub25jZQ==";
     let request = format!(
-        "GET /minio/grid/v1 HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-S3lite-Time: 1\r\n\r\n"
+        "GET /s3lite/grid/v1 HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-S3lite-Time: 1\r\n\r\n"
     );
     tcp_stream.write_all(request.as_bytes()).await.unwrap();
     let mut head = vec![];

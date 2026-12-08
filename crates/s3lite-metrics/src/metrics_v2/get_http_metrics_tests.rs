@@ -178,5 +178,5 @@ fn the_network_traffic_is_reported_for_the_s3_api_and_for_the_internode_calls_of
     let distributed = s3lite_rt::block_on(get_network_metrics(app).get_value());
     assert_eq!(distributed.len(), 7);
     let names: Vec<String> = distributed.iter().map(|metric| format!("{}_{}", metric.description.namespace, metric.description.name)).collect();
-    assert!(names.contains(&"minio_inter_node_sent_bytes".to_string()), "{names:?}");
+    assert!(names.contains(&"s3lite_inter_node_sent_bytes".to_string()), "{names:?}");
 }

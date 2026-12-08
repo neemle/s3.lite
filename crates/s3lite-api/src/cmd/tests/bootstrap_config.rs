@@ -139,7 +139,7 @@ fn a_report_with_an_unknown_field_is_read_and_a_cut_report_is_refused() {
     let mut report = ServerSystemConfig::default();
     assert!(report.unmarshal_msg(&bytes).unwrap().is_empty());
     assert_eq!(report.checksum, "abc");
-    for cut in [&b""[..], &b"\x81\xaaNEndpoints"[..], &b"\x81\xa8CmdLines\x91"[..], &b"\x81\xa8MinioEnv\x81\xa1a"[..], &b"\x81\xa8Checksum"[..]] {
+    for cut in [&b""[..], &b"\x81\xaaNEndpoints"[..], &b"\x81\xa8CmdLines\x91"[..], &b"\x81\xa9S3liteEnv\x81\xa1a"[..], &b"\x81\xa8Checksum"[..]] {
         assert!(ServerSystemConfig::default().unmarshal_msg(cut).is_err(), "{cut:?}");
     }
 }

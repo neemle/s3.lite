@@ -148,7 +148,7 @@ async fn a_failing_batch_is_retried_until_the_limit_and_then_dropped_with_a_log_
     stop(&target).await;
     assert_eq!(transport.bodies(), ["{\"n\":1}\n", "{\"n\":1}\n", "{\"n\":2}\n"], "one retry, then the batch is given up and the next one goes out");
     let logged = logged.lock().clone();
-    assert!(logged.len() >= 1 && logged[0].contains("unable to send audit/log entry(s) to 'minio-http-limit'"), "{logged:?}");
+    assert!(logged.len() >= 1 && logged[0].contains("unable to send audit/log entry(s) to 's3lite-http-limit'"), "{logged:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -212,7 +212,7 @@ async fn queued_entries_follow_a_re_configured_target_through_the_global_buffer(
     let old = http::new(config(&transport, "moved")).unwrap();
     let replacement = http::new(config(&transport, "moved")).unwrap();
     http::create_or_adjust_global_buffer(&old, &replacement);
-    let name = "minio-http-moved";
+    let name = "s3lite-http-moved";
     old.assign_migrate_target(replacement.clone());
     for n in 0..3 {
         old.deliver_entry(CancellationToken::new(), json!({ "queued": n })).unwrap();
@@ -234,7 +234,7 @@ async fn a_global_buffer_that_is_full_keeps_what_it_has_and_drops_the_rest() {
     let old = http::new(small.clone()).unwrap();
     let replacement = http::new(small).unwrap();
     http::create_or_adjust_global_buffer(&old, &replacement);
-    let name = "minio-http-crowded";
+    let name = "s3lite-http-crowded";
     let capacity = http::LOG_CH_BUFFERS.lock().get(name).unwrap().1.capacity().unwrap();
     for n in 0..capacity {
         http::LOG_CH_BUFFERS.lock().get(name).unwrap().0.send(json!({ "old": n })).unwrap();

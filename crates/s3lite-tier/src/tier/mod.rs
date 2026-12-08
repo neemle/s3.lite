@@ -7,7 +7,7 @@ mod tests;
 
 mod constants;
 
-pub use constants::TIER_CFG_REFRESH_AT_HDR;
+pub use constants::{TIER_CFG_REFRESH_AT_HDR, TIER_CLIENT_PREFIX};
 pub use s3lite_types::reloc::usage::ERR_TIER_BACKEND_IN_USE;
 pub use s3lite_types::reloc::usage::ERR_TIER_BACKEND_NOT_EMPTY;
 pub use s3lite_types::reloc::usage::ERR_TIER_INVALID_CONFIG;

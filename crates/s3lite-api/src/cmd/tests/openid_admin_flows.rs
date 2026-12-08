@@ -85,7 +85,7 @@ async fn an_openid_user_lists_the_own_keys_and_an_administrator_those_of_every_u
     assert_eq!(users_of(&named, "_"), [("user-2".to_string(), 1, 0)], "only the named users: {named}");
 
     // the caller alone, by default or by name; the others only by who may list them
-    let parent = server.get("/api/v1/openid/access-keys?listType=all&allConfigs=true&users=user-1").await.json()[0]["users"][0]["minioAccessKey"].as_str().unwrap().to_string();
+    let parent = server.get("/api/v1/openid/access-keys?listType=all&allConfigs=true&users=user-1").await.json()[0]["users"][0]["s3liteAccessKey"].as_str().unwrap().to_string();
     for query in ["listType=all&allConfigs=true".to_string(), format!("listType=all&allConfigs=true&users={parent}")] {
         let own = send_as(&server, &first, "GET", &format!("/api/v1/openid/access-keys?{query}"), "").await;
         assert_eq!(own.status, 200, "{query}: {}", own.text());

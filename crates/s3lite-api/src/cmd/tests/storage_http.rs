@@ -31,7 +31,7 @@ impl StorageCalls {
     pub(super) fn of(server: &TestServer) -> StorageCalls {
         let drive = server.app.infra.drives.snapshot().into_iter().flatten().next().expect("the node has a drive");
         let endpoint = drive.endpoint();
-        let key = path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]);
+        let key = path_join(&[STORAGE_REST_PREFIX.get(), endpoint.path.as_str()]);
         let storage = StorageRESTServer { endpoint, drives: server.app.infra.drives.clone(), meta: server.app.cells.rt.meta_prefix(), app: server.app };
         let router = storage_http_router(StorageHttp { servers: HashMap::from([(key.clone(), Arc::new(storage))]) });
         StorageCalls { router, prefix: format!("{key}/{STORAGE_REST_VERSION}"), token: server.internode_token(), disk_id: drive.get_disk_id().unwrap_or_default() }
@@ -102,7 +102,7 @@ async fn unknown_paths_and_methods_are_not_found() {
     let (server, calls) = started("storage-routes").await;
     assert_eq!(calls.send("POST", "/nothing", &[], Vec::new()).await.status, 404);
     assert_eq!(calls.send("GET", STORAGE_REST_METHOD_HEALTH, &[], Vec::new()).await.status, 404, "health is a POST");
-    let outside = StorageCalls { prefix: "/minio/storage/elsewhere/v63".to_string(), ..StorageCalls::of(&server) };
+    let outside = StorageCalls { prefix: "/s3lite/storage/elsewhere/v63".to_string(), ..StorageCalls::of(&server) };
     assert_eq!(outside.send("POST", STORAGE_REST_METHOD_HEALTH, &[], Vec::new()).await.status, 404, "a drive of another node");
 }
 

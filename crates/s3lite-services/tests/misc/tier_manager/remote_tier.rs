@@ -164,7 +164,7 @@ async fn a_credential_change_the_remote_does_not_accept_is_not_kept() {
 async fn a_server_tier_takes_both_keys_or_none() {
     let bed = TierBed::start("tiers-edit-srv").await;
     bed.manager().add_entry(&bed.ctx(), bed.srv_tier("WARM"), false).await.unwrap();
-    assert_eq!(bed.manager().tier_type("WARM"), "minio");
+    assert_eq!(bed.manager().tier_type("WARM"), "s3lite");
     for incomplete in [s3_credentials("only-access", ""), s3_credentials("", "only-secret")] {
         let error = bed.manager().edit(&bed.ctx(), "WARM", incomplete).await.unwrap_err();
         assert_eq!(admin_code(&error), "XS3liteAdminTierMissingCredentials");

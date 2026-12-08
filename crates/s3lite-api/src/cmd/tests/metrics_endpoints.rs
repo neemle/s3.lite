@@ -29,11 +29,11 @@ fn prometheus_token(access_key: &str, secret_key: &str, issuer: &str) -> String 
 }
 
 const V2_PATHS: [&str; 5] = [
-    "/minio/prometheus/metrics",
-    "/minio/v2/metrics/cluster",
-    "/minio/v2/metrics/bucket",
-    "/minio/v2/metrics/node",
-    "/minio/v2/metrics/resource",
+    "/s3lite/prometheus/metrics",
+    "/s3lite/v2/metrics/cluster",
+    "/s3lite/v2/metrics/bucket",
+    "/s3lite/v2/metrics/node",
+    "/s3lite/v2/metrics/resource",
 ];
 
 #[tokio::test(flavor = "multi_thread")]
@@ -77,15 +77,15 @@ async fn the_v3_paths_list_and_serve_the_metric_groups() {
         let token = token.clone();
         async move { get(&router, path, Some(&token)).await }
     };
-    let root = scrape("/minio/metrics/v3").await;
+    let root = scrape("/s3lite/metrics/v3").await;
     assert_eq!(root.status, 200, "{}", root.body);
-    assert_eq!(scrape("/minio/metrics/v3/nosuchgroup").await.status, 404);
-    let listed = scrape("/minio/metrics/v3/system?list").await;
+    assert_eq!(scrape("/s3lite/metrics/v3/nosuchgroup").await.status, 404);
+    let listed = scrape("/s3lite/metrics/v3/system?list").await;
     assert_eq!(listed.status, 200, "{}", listed.body);
     assert!(listed.body.starts_with("| Name | Type | Help | Labels |"), "{}", listed.body);
-    let drives = scrape("/minio/metrics/v3/system/drive").await;
+    let drives = scrape("/s3lite/metrics/v3/system/drive").await;
     assert_eq!(drives.status, 200, "{}", drives.body);
     assert!(drives.body.contains("# TYPE "), "{}", drives.body);
-    assert_eq!(scrape("/minio/metrics/v3/bucket/api/docs").await.status, 200, "a bucket path names its bucket");
-    assert_eq!(scrape("/minio/metrics/v3/bucket/nosuchgroup/docs?list").await.status, 404);
+    assert_eq!(scrape("/s3lite/metrics/v3/bucket/api/docs").await.status, 200, "a bucket path names its bucket");
+    assert_eq!(scrape("/s3lite/metrics/v3/bucket/nosuchgroup/docs?list").await.status, 404);
 }

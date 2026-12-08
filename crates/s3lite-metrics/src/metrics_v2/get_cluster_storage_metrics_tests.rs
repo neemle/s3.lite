@@ -12,7 +12,7 @@ use crate::cmd::{
 };
 use std::collections::HashMap;
 fn description(kind: MetricTypeV2) -> MetricDescription {
-    MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, Cow::Borrowed("errors_total"), "Drive errors", kind)
+    MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed("errors_total"), "Drive errors", kind)
 }
 
 fn labels(pairs: &[(&str, &str)]) -> (Vec<String>, Vec<String>) {
@@ -32,7 +32,7 @@ fn a_counter_and_a_gauge_become_one_sample_of_their_kind() {
     collect_metric(MetricV2::of(description(COUNTER_METRIC), 3.0), names.clone(), values.clone(), &mut out);
     collect_metric(MetricV2::of(description(GAUGE_METRIC), 4.0), names, values, &mut out);
     assert_eq!(out.len(), 2);
-    assert_eq!((out[0].name.as_str(), out[0].help.as_str(), out[0].kind, out[0].value), ("minio_node_drive_errors_total", "Drive errors", prom::Kind::Counter, 3.0));
+    assert_eq!((out[0].name.as_str(), out[0].help.as_str(), out[0].kind, out[0].value), ("s3lite_node_drive_errors_total", "Drive errors", prom::Kind::Counter, 3.0));
     assert_eq!((out[1].kind, out[1].value), (prom::Kind::Gauge, 4.0));
     assert_eq!(label_pairs(&out[0]), [("drive", "/d1")]);
 }
@@ -66,7 +66,7 @@ fn a_sample_that_breaks_the_naming_rules_is_left_out() {
     collect_metric(MetricV2::of(description(GAUGE_METRIC), 1.0), names, values, &mut out);
     let (names, values) = labels(&[("drive", "/d1"), ("drive", "/d2")]);
     collect_metric(MetricV2::of(description(GAUGE_METRIC), 1.0), names, values, &mut out);
-    let no_help = MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, Cow::Borrowed("errors_total"), "", GAUGE_METRIC);
+    let no_help = MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed("errors_total"), "", GAUGE_METRIC);
     collect_metric(MetricV2::of(no_help, 1.0), Vec::new(), Vec::new(), &mut out);
     assert!(out.is_empty());
 }

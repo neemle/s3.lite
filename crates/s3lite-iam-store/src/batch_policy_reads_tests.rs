@@ -24,7 +24,7 @@ impl IAMStorageAPI for EmptyPolicyRead {
     }
 
     fn get_users_sys_type(&self) -> UsersSysType {
-        SRV_USERS_SYS_TYPE.to_owned()
+        SRV_USERS_SYS_TYPE.get().to_owned()
     }
 
     async fn load_policy_doc(&self, _: &Ctx, name: &str, _: &mut HashMap<String, PolicyDoc>) -> Result<()> {

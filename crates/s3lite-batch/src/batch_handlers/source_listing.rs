@@ -1,7 +1,7 @@
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use crate::{
-    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BatchJobAuthzError, ObjectInfo, batch_log_if,
+    batch_job_replicate_resource_remote, BatchJobAuthzError, ObjectInfo, batch_log_if,
     http_status, is_err_method_not_allowed, is_err_object_not_found, object_err_view,
 };
 use crate::s3_client as s3c;
@@ -46,7 +46,7 @@ async fn list_prefixes(self, sender: tokio::sync::mpsc::Sender<s3c::ObjectInfo>)
 // Forwards the objects under the prefix. The feed reads the listing to its end, so the receiver is there until then.
     async fn forward_prefix(&self, prefix: String, sender: &tokio::sync::mpsc::Sender<s3c::ObjectInfo>) {
         let source = &self.run.replication.source;
-        let options = s3c::ListObjectsOptions { prefix, with_versions: source.type_ == BATCH_JOB_REPLICATE_RESOURCE_REMOTE, recursive: true, with_metadata: true };
+        let options = s3c::ListObjectsOptions { prefix, with_versions: source.type_ == batch_job_replicate_resource_remote(), recursive: true, with_metadata: true };
         let mut listed = self.run.core.client.list_objects(&self.ctx, &source.bucket, options);
         while let Some(object) = listed.recv().await {
             let _ = sender.send(object).await;
@@ -83,7 +83,7 @@ pub(super) fn fail_listing(dispatch: &Dispatch, error: Error) {
         let filter = &self.run.filter;
         let client = &self.run.core.client;
         let mut object = to_object_info(&source.bucket, &listed.key, listed.clone());
-        if source.type_ == BATCH_JOB_REPLICATE_RESOURCE_REMOTE {
+        if source.type_ == batch_job_replicate_resource_remote() {
             return Some(object);
         }
         if filter.has_metadata() && !filter.only_storage_class() {

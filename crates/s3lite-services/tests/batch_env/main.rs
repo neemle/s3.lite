@@ -37,8 +37,8 @@ fn rotate_definition() -> BatchJobKeyRotateV1 {
 /// A pull from an endpoint nobody listens at: a run that gets as far as asking it would fail there.
 fn replicate_request(id: &str, submitter: BatchJobSubmitter) -> BatchJobRequest {
     let credentials = BatchJobReplicateCredentials { access_key: "remoteaccess".into(), secret_key: "remotesecret123".into(), session_token: String::new() };
-    let source = BatchJobReplicateSource { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE, bucket: "remote".into(), endpoint: "http://127.0.0.1:9".into(), path: "on".into(), creds: credentials, ..Default::default() };
-    let target = BatchJobReplicateTarget { type_: BATCH_JOB_REPLICATE_RESOURCE_REMOTE, bucket: "bucket".into(), ..Default::default() };
+    let source = BatchJobReplicateSource { type_: batch_job_replicate_resource_remote(), bucket: "remote".into(), endpoint: "http://127.0.0.1:9".into(), path: "on".into(), creds: credentials, ..Default::default() };
+    let target = BatchJobReplicateTarget { type_: batch_job_replicate_resource_remote(), bucket: "bucket".into(), ..Default::default() };
     let replicate = BatchJobReplicateV1 { api_version: "v1".into(), source, target, ..Default::default() };
     BatchJobRequest { id: id.into(), user: "tester".into(), started: s3lite_time::Timestamp::now(), replicate: Some(replicate), submitter: Some(Arc::new(submitter)), ..Default::default() }
 }

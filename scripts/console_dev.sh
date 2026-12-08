@@ -30,7 +30,7 @@ for i in 1 2 3 4; do docker volume create "$NAME-d$i" >/dev/null; done
 docker run -d --name "$NAME" -p 9000:9000 \
   -v "$TARGET_VOL:/cargo-target:ro" -v "$SRC/frontend/dist:/console:ro" \
   -v "$NAME-d1:/data1" -v "$NAME-d2:/data2" -v "$NAME-d3:/data3" -v "$NAME-d4:/data4" \
-  -e MINIO_ROOT_USER=admin -e MINIO_ROOT_PASSWORD=adminadmin1234 \
+  -e S3LITE_ROOT_USER=admin -e S3LITE_ROOT_PASSWORD=adminadmin1234 \
   "$IMAGE" /cargo-target/debug/s3lite server '/data{1...4}' --address :9000 --console-dir /console >/dev/null
 
 for _ in $(seq 1 60); do

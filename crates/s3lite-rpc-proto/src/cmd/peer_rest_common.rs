@@ -1,12 +1,15 @@
 //! PORT OF go-src/cmd/peer-rest-common.go (84 lines)
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, SYS_RESERVED_BUCKET_PATH};
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use std::time::Duration;
 
 pub const PEER_REST_VERSION: &str = "v39"; // add more flags to speedtest API
 pub const PEER_REST_VERSION_PREFIX: &str = const_format::concatcp!(SLASH_SEPARATOR, PEER_REST_VERSION);
-pub const PEER_REST_PREFIX: &str = const_format::concatcp!(SYS_RESERVED_BUCKET_PATH, "/peer");
-pub const PEER_REST_PATH: &str = const_format::concatcp!(PEER_REST_PREFIX, PEER_REST_VERSION_PREFIX);
+/// `/{vendor}/peer`, below the reserved bucket path.
+pub static PEER_REST_PREFIX: Ident = Ident::path("/peer");
+/// [`PEER_REST_PREFIX`] with the version of the calls.
+pub static PEER_REST_PATH: Ident = Ident::path(const_format::concatcp!("/peer", PEER_REST_VERSION_PREFIX));
 
 pub const PEER_REST_METHOD_HEALTH: &str = "/health";
 pub const PEER_REST_METHOD_VERIFY_BINARY: &str = "/verifybinary";

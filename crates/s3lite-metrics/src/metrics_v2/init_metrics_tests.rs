@@ -108,32 +108,32 @@ async fn init_wires_node_cluster_and_bucket_collectors_to_local_statistics() {
 
     let node = app.tele.node_collector.read().clone().unwrap().samples().await;
     assert_eq!(
-        find(&node, "minio_s3_requests_total", &[("api", "headbucket")]).value,
+        find(&node, "s3lite_s3_requests_total", &[("api", "headbucket")]).value,
         1.0
     );
-    assert_eq!(find(&node, "minio_locks_read_total", &[]).value, 1.0);
-    assert_eq!(find(&node, "minio_locks_write_total", &[]).value, 1.0);
-    assert_eq!(find(&node, "minio_locks_total", &[]).value, 2.0);
-    assert_eq!(find(&node, "minio_cluster_nodes_online_total", &[]).value, 0.0);
-    assert_eq!(find(&node, "minio_cluster_nodes_offline_total", &[]).value, 0.0);
-    find(&node, "minio_software_version_info", &[("version", VERSION)]);
-    find(&node, "minio_software_commit_info", &[("commit", COMMIT_ID)]);
+    assert_eq!(find(&node, "s3lite_locks_read_total", &[]).value, 1.0);
+    assert_eq!(find(&node, "s3lite_locks_write_total", &[]).value, 1.0);
+    assert_eq!(find(&node, "s3lite_locks_total", &[]).value, 2.0);
+    assert_eq!(find(&node, "s3lite_cluster_nodes_online_total", &[]).value, 0.0);
+    assert_eq!(find(&node, "s3lite_cluster_nodes_offline_total", &[]).value, 0.0);
+    find(&node, "s3lite_software_version_info", &[("version", VERSION)]);
+    find(&node, "s3lite_software_commit_info", &[("commit", COMMIT_ID)]);
     assert_eq!(
-        find(&node, "minio_node_tier_requests_success", &[("tier", "warm")]).value,
+        find(&node, "s3lite_node_tier_requests_success", &[("tier", "warm")]).value,
         1.0
     );
     assert_eq!(
-        find(&node, "minio_node_tier_requests_failure", &[("tier", "warm")]).value,
+        find(&node, "s3lite_node_tier_requests_failure", &[("tier", "warm")]).value,
         1.0
     );
 
     let cluster = app.tele.cluster_collector.read().clone().unwrap().samples().await;
-    assert!(find(&cluster, "minio_node_go_routine_total", &[]).value >= 1.0);
-    assert!(find(&cluster, "minio_node_process_uptime_seconds", &[]).value >= 0.0);
+    assert!(find(&cluster, "s3lite_node_go_routine_total", &[]).value >= 1.0);
+    assert!(find(&cluster, "s3lite_node_process_uptime_seconds", &[]).value >= 0.0);
     assert!(
         find(
             &cluster,
-            "minio_s3_requests_ttfb_seconds_distribution",
+            "s3lite_s3_requests_ttfb_seconds_distribution",
             &[("api", "headbucket"), ("le", "+Inf")]
         )
         .value
@@ -142,13 +142,13 @@ async fn init_wires_node_cluster_and_bucket_collectors_to_local_statistics() {
 
     let buckets = app.tele.bucket_collector.read().clone().unwrap().samples().await;
     assert_eq!(
-        find(&buckets, "minio_bucket_traffic_received_bytes", &[("bucket", "photos")]).value,
+        find(&buckets, "s3lite_bucket_traffic_received_bytes", &[("bucket", "photos")]).value,
         23.0
     );
     assert_eq!(
         find(
             &buckets,
-            "minio_bucket_requests_total",
+            "s3lite_bucket_requests_total",
             &[("bucket", "photos"), ("api", "putobjecttagging")]
         )
         .value,
@@ -157,7 +157,7 @@ async fn init_wires_node_cluster_and_bucket_collectors_to_local_statistics() {
     assert_eq!(
         find(
             &buckets,
-            "minio_bucket_requests_ttfb_seconds_distribution",
+            "s3lite_bucket_requests_ttfb_seconds_distribution",
             &[("bucket", "photos"), ("api", "putobjecttagging"), ("le", "+Inf")]
         )
         .value,

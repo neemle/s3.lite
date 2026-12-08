@@ -1,6 +1,7 @@
 //! The surfaces served next to the S3 front: admin (`/api/v1`), STS, internode, health and metrics, each an axum router
 //! mounted by path prefix before the S3 front, which answers everything else.
 #![warn(unused_must_use)]
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use super::*;
 use crate::prelude::*;
 use crate::internal::grid;
@@ -150,16 +151,21 @@ pub(crate) fn internode_surface(app: &'static AppState, endpoint_server_pools: E
     register_lock_rest_handlers(app, &lock_grid);
     let router = storage
         .merge(peer)
-        .merge(grid_route(grid::ROUTE_LOCK_PATH, lock_grid.handler(grid_auth_req(app))))
-        .merge(grid_route(grid::ROUTE_PATH, common_grid.handler(grid_auth_req(app))));
-    xhttp::Surface::new("internode", &[STORAGE_REST_PREFIX, PEER_REST_PREFIX, "/minio/grid/"], surface_layers(router, app, true))
+        .merge(grid_route(grid::ROUTE_LOCK_PATH.get(), lock_grid.handler(grid_auth_req(app))))
+        .merge(grid_route(grid::ROUTE_PATH.get(), common_grid.handler(grid_auth_req(app))));
+    xhttp::Surface::new("internode", &[STORAGE_REST_PREFIX.get(), PEER_REST_PREFIX.get(), grid::ROUTE_PREFIX.get()], surface_layers(router, app, true))
 }
+
+/// The paths the metrics surface claims.
+pub(crate) static METRICS_V2_SURFACE: Ident = Ident::path("/v2/metrics/");
+pub(crate) static METRICS_LEGACY_SURFACE: Ident = Ident::path("/prometheus/metrics");
+pub(crate) static METRICS_V3_SURFACE: Ident = Ident::path("/metrics/v3");
 
 /// The health and metrics surfaces.
 pub(crate) fn health_metrics_surfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
     vec![
-        xhttp::Surface::new("health", &[HEALTH_CHECK_PATH_PREFIX], surface_layers(health_check_router(app), app, false)),
-        xhttp::Surface::new("metrics", &["/minio/v2/metrics/", "/minio/prometheus/metrics", "/minio/metrics/v3"], surface_layers(metrics_router(app), app, false)),
+        xhttp::Surface::new("health", &[HEALTH_CHECK_PATH_PREFIX.get()], surface_layers(health_check_router(app), app, false)),
+        xhttp::Surface::new("metrics", &[METRICS_V2_SURFACE.get(), METRICS_LEGACY_SURFACE.get(), METRICS_V3_SURFACE.get()], surface_layers(metrics_router(app), app, false)),
     ]
 }
 

@@ -103,3 +103,5 @@ mod replication_metrics_unit_tests;
 mod target_and_heal_unit_tests;
 #[cfg(test)]
 mod tier_contract_tests;
+#[cfg(test)]
+mod vendor_idents_tests;

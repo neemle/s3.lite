@@ -7,7 +7,6 @@ use crate::memory_s3::{FailRule, ObjectSpec};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-const REMOTE_TYPE: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_REMOTE;
 const S3: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_S3;
 
 async fn pair(tag: &str, versioned: bool) -> Env {
@@ -57,7 +56,7 @@ async fn a_push_copies_the_objects_with_their_data_and_metadata() {
     let env = pair("push-copy", false).await;
     store(&env, "a", b"hello", defined(&[("x-amz-meta-color", "blue"), ("content-type", "text/plain")]), false).await;
     store(&env, "dir/b", b"bee", HashMap::new(), false).await;
-    run(&env, "push-copy", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap();
+    run(&env, "push-copy", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await.unwrap();
 
     let outcome = report(&env, "push-copy");
     assert_eq!((outcome.objects, outcome.objects_failed), (2, 0), "{outcome:?}");
@@ -77,7 +76,7 @@ async fn a_push_goes_through_the_prefixes_and_writes_under_the_target_prefix() {
     for key in ["dir/b", "other/c", "a"] {
         store(&env, key, key.as_bytes(), HashMap::new(), false).await;
     }
-    let plan = Plan::push(REMOTE_TYPE, "local", "remote").prefixes(&["dir/", "other/"]).target_prefix("mirror");
+    let plan = Plan::push(batch_job_replicate_resource_remote(), "local", "remote").prefixes(&["dir/", "other/"]).target_prefix("mirror");
     run(&env, "push-prefixes", &plan).await.unwrap();
     assert_eq!(env.remote.keys("remote"), vec!["mirror/dir/b".to_string(), "mirror/other/c".to_string()]);
 }
@@ -87,7 +86,7 @@ async fn a_push_to_a_cluster_sends_every_version_and_a_push_to_an_s3_service_the
     let env = pair("push-versions-cluster", true).await;
     let first = store(&env, "a", b"one", HashMap::new(), true).await;
     let second = store(&env, "a", b"two", HashMap::new(), true).await;
-    run(&env, "push-versions-cluster", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap();
+    run(&env, "push-versions-cluster", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await.unwrap();
     assert_eq!(report(&env, "push-versions-cluster").objects, 2);
     let versions = env.remote.versions("remote", "a");
     assert_eq!(versions.len(), 2, "both versions arrived");
@@ -107,7 +106,7 @@ async fn a_delete_marker_is_sent_to_a_cluster_as_a_delete_marker_and_skipped_for
     store(&env, "gone", b"was here", HashMap::new(), true).await;
     let marker = ObjectLayer::delete_object(&*env.server.objects(), &Ctx::background(), "local", "gone", ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
     store(&env, "kept", b"stays", HashMap::new(), true).await;
-    run(&env, "push-markers", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap();
+    run(&env, "push-markers", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await.unwrap();
     let outcome = report(&env, "push-markers");
     assert_eq!((outcome.objects, outcome.delete_markers), (2, 1), "{outcome:?}");
     let deletes = env.remote.requests_of("DELETE", "remote/gone");
@@ -131,16 +130,16 @@ async fn the_filters_of_a_push_are_applied_while_the_bucket_is_walked() {
     store(&env, "blue", b"1", tagged, false).await;
     store(&env, "red", b"2", defined(&[(s3lite_services::internal::http::AMZ_OBJECT_TAGGING, "team=red")]), false).await;
     store(&env, "paris", b"3", defined(&[("x-amz-meta-origin", "paris")]), false).await;
-    let by_tag = Plan::push(REMOTE_TYPE, "local", "remote").filter(filter_of(|filter| filter.tags = vec![pair_of("team", "blue")]));
+    let by_tag = Plan::push(batch_job_replicate_resource_remote(), "local", "remote").filter(filter_of(|filter| filter.tags = vec![pair_of("team", "blue")]));
     run(&env, "push-filter-tags", &by_tag).await.unwrap();
     assert_eq!(env.remote.keys("remote"), vec!["blue".to_string()]);
 
-    let by_metadata = Plan::push(REMOTE_TYPE, "local", "remote").filter(filter_of(|filter| filter.metadata = vec![pair_of("x-amz-meta-origin", "par*")]));
+    let by_metadata = Plan::push(batch_job_replicate_resource_remote(), "local", "remote").filter(filter_of(|filter| filter.metadata = vec![pair_of("x-amz-meta-origin", "par*")]));
     run(&env, "push-filter-meta", &by_metadata).await.unwrap();
     assert!(env.remote.keys("remote").contains(&"paris".to_string()));
     assert!(!env.remote.keys("remote").contains(&"red".to_string()));
 
-    let too_old = Plan::push(REMOTE_TYPE, "local", "remote").filter(filter_of(|filter| filter.older_than = s3lite_services::pkg::xtime::Duration(std::time::Duration::from_secs(3600 * 24 * 365 * 100))));
+    let too_old = Plan::push(batch_job_replicate_resource_remote(), "local", "remote").filter(filter_of(|filter| filter.older_than = s3lite_services::pkg::xtime::Duration(std::time::Duration::from_secs(3600 * 24 * 365 * 100))));
     let before = env.remote.requests_of("PUT", "remote/").len();
     run(&env, "push-filter-age", &too_old).await.unwrap();
     assert_eq!(env.remote.requests_of("PUT", "remote/").len(), before, "nothing is that old");
@@ -151,7 +150,7 @@ async fn a_multipart_object_is_pushed_as_a_multipart_upload() {
     let env = pair("push-multipart", false).await;
     let first = vec![b'x'; 5 << 20];
     store_multipart(&env, "big", &[first.clone(), b"tail".to_vec()]).await;
-    run(&env, "push-multipart", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap();
+    run(&env, "push-multipart", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await.unwrap();
     assert!(report(&env, "push-multipart").complete);
     let copied = env.remote.latest("remote", "big").unwrap();
     assert_eq!(copied.data().len(), (5 << 20) + 4);
@@ -164,7 +163,7 @@ async fn a_multipart_push_that_fails_in_a_part_aborts_the_upload() {
     let env = pair("push-multipart-fail", false).await;
     store_multipart(&env, "big", &[vec![b'x'; 5 << 20], b"tail".to_vec()]).await;
     env.remote.fail(FailRule::new("PUT", "remote/big", 500, "InternalError").with_query_value("partNumber", "2"));
-    run(&env, "push-multipart-fail", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap();
+    run(&env, "push-multipart-fail", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await.unwrap();
     let outcome = report(&env, "push-multipart-fail");
     assert_eq!((outcome.objects, outcome.objects_failed), (0, 1), "{outcome:?}");
     assert!(env.remote.latest("remote", "big").is_none());
@@ -178,7 +177,7 @@ async fn a_failed_copy_is_retried_and_what_the_target_has_is_not_copied_again() 
     store(&env, "flaky", b"second try", HashMap::new(), false).await;
     env.remote.put("remote", "done", ObjectSpec::new(b"already there").etag(&done.e_tag));
     env.remote.fail(FailRule::new("PUT", "remote/flaky", 500, "InternalError").times(1));
-    run(&env, "push-retry", &Plan::push(REMOTE_TYPE, "local", "remote").attempts(2)).await.unwrap();
+    run(&env, "push-retry", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote").attempts(2)).await.unwrap();
     let outcome = report(&env, "push-retry");
     assert!(outcome.complete && !outcome.failed, "{outcome:?}");
     assert_eq!(outcome.objects, 2);
@@ -194,7 +193,7 @@ async fn a_delete_that_the_target_may_not_stat_is_not_retried() {
     ObjectLayer::delete_object(&*env.server.objects(), &Ctx::background(), "local", "gone", ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
     env.remote.fail(FailRule::new("DELETE", "remote/gone", 500, "InternalError").times(1));
     env.remote.fail(FailRule::new("HEAD", "remote/gone", 405, "MethodNotAllowed"));
-    run(&env, "push-retry-delete", &Plan::push(REMOTE_TYPE, "local", "remote").attempts(2)).await.unwrap();
+    run(&env, "push-retry-delete", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote").attempts(2)).await.unwrap();
     let log: Vec<String> = env.remote.requests().iter().map(|request| format!("{} {} {:?}", request.method, request.path, request.query)).collect();
     assert_eq!(env.remote.requests_of("DELETE", "remote/gone").len(), 1, "the retry only stats: {log:?}");
     assert_eq!(env.remote.requests_of("HEAD", "remote/gone").len(), 2, "the retry stats the marker and the version under it");
@@ -207,7 +206,7 @@ async fn a_copy_that_the_target_refuses_is_a_failure_and_one_that_is_there_alrea
     store(&env, "present", b"2", HashMap::new(), false).await;
     env.remote.fail(FailRule::new("PUT", "remote/refused", 500, "InternalError"));
     env.remote.fail(FailRule::new("PUT", "remote/present", 412, "PreconditionFailed"));
-    run(&env, "push-errors", &Plan::push(REMOTE_TYPE, "local", "remote")).await.unwrap();
+    run(&env, "push-errors", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote")).await.unwrap();
     let outcome = report(&env, "push-errors");
     assert_eq!((outcome.objects, outcome.objects_failed), (0, 1), "{outcome:?}");
     assert!(outcome.failed);
@@ -216,7 +215,7 @@ async fn a_copy_that_the_target_refuses_is_a_failure_and_one_that_is_there_alrea
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_bucket_that_cannot_be_walked_ends_the_job_with_the_error() {
     let env = pair("push-no-bucket", false).await;
-    let ended = run(&env, "push-no-bucket", &Plan::push(REMOTE_TYPE, "elsewhere", "remote")).await;
+    let ended = run(&env, "push-no-bucket", &Plan::push(batch_job_replicate_resource_remote(), "elsewhere", "remote")).await;
     assert!(ended.is_err());
 }
 
@@ -226,7 +225,7 @@ async fn a_submitter_that_may_not_read_the_source_refuses_the_job() {
     store(&env, "a", b"1", HashMap::new(), false).await;
     let nobody = env.server.add_user("nobody", "nobodysecret12345", None).await;
     let submitter = new_batch_job_submitter_with(&AuthCtx::of(env.server.app), &nobody).unwrap();
-    run_as(&env, "push-refused", &Plan::push(REMOTE_TYPE, "local", "remote"), submitter).await.unwrap();
+    run_as(&env, "push-refused", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote"), submitter).await.unwrap();
     let outcome = report(&env, "push-refused");
     assert!(outcome.failed, "{outcome:?}");
     assert!(!outcome.failure_reason.is_empty());
@@ -243,7 +242,7 @@ async fn a_user_that_may_read_and_list_can_submit_a_push() {
     .to_string();
     let reader = env.server.add_user("reader", "readersecret12345", Some(&document)).await;
     let submitter = new_batch_job_submitter_with(&AuthCtx::of(env.server.app), &reader).unwrap();
-    run_as(&env, "push-user", &Plan::push(REMOTE_TYPE, "local", "remote"), submitter).await.unwrap();
+    run_as(&env, "push-user", &Plan::push(batch_job_replicate_resource_remote(), "local", "remote"), submitter).await.unwrap();
     assert!(report(&env, "push-user").complete);
     assert_eq!(env.remote.keys("remote"), vec!["a".to_string()]);
 }

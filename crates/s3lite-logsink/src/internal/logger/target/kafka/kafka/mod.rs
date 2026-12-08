@@ -20,6 +20,8 @@ pub use config_tls::ConfigTLS;
 pub use config_sasl::ConfigSASL;
 pub use config::Config;
 pub use target::Target;
+#[cfg(test)]
+pub(crate) use target_init_send::NAME as KAFKA_NAME;
 pub use entry_value::new;
 
 #[cfg(test)]
