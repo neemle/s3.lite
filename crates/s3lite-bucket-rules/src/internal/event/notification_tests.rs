@@ -283,3 +283,9 @@ fn notification_parser_passes_through_read_failures_and_classifies_public_errors
         assert!(error.to_string().starts_with("invalid"));
     }
 }
+
+#[test]
+fn a_notification_arn_of_another_vendor_name_names_the_setting_that_reads_it() {
+    let message = crate::internal::event::parse_arn("arn:acme:sqs::1:webhook").unwrap_err().to_string();
+    assert!(message.starts_with("invalid ARN 'arn:acme:sqs::1:webhook' (") && message.contains("VENDOR_COMPAT=acme"), "{message}");
+}

@@ -111,10 +111,11 @@ async fn handle_env_and_args(app: App, ctx: &StartArgs) -> BootResult<()> {
     .await
 }
 
-/// The command line: the server context (the disk layout among others), then the endpoints, the TLS and the node it makes.
+/// The command line: the server context (the disk layout among others), then the endpoints, the TLS and the node it makes, and
+/// the system directory of the drives the endpoints name.
 fn handle_command_line(app: App, ctx: &StartArgs) -> BootResult<()> {
     let built = build_server_ctxt(ctx, &mut app.cells.rt.server_ctxt.write());
-    built.and_then(|()| server_handle_cmd_args(app, app.cells.rt.server_ctxt.read().clone()))
+    built.and_then(|()| server_handle_cmd_args(app, app.cells.rt.server_ctxt.read().clone())).and_then(|()| init_sys_dirs(app))
 }
 
 /// S5: self-tests of the bitrot, erasure and compression implementations.

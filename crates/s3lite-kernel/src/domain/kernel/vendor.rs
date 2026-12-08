@@ -7,8 +7,9 @@
 //! identifiers byte for byte; with the default the identifiers carry the s3.lite name.
 //!
 //! The name is `[a-z0-9]+`, so the derived identifiers need no escaping in a path, a header name or a variable name.
-//! All nodes of one cluster must run with the same name, and a drive written under one name is refused under another
-//! (see [`super::sysdirs::foreign_sys_dir`]).
+//! All nodes of one cluster must run with the same name. A drive that holds the system volume of another name is refused (see
+//! [`super::sysdirs::foreign_sys_dir`]), except that another name than the default takes up a volume of the default name when
+//! the drives hold none of its own (see [`super::sysdirs::sys_dirs_of_drives`]).
 //!
 //! Two ways to use a profile:
 //! * pure code takes a `&Vendor` (or a value derived from it, like [`super::sysdirs::SysDirs`]) as an explicit argument, so
@@ -166,6 +167,19 @@ impl Vendor {
     /// The root bucket name that is reserved for the server's own paths, e.g. `s3lite` (no user bucket may take it).
     pub fn reserved_root(&self) -> &str {
         &self.name
+    }
+
+    /// What to add to the error of a refused ARN: when this is the default profile and the ARN names another vendor as its
+    /// partition, the setting that reads such ARNs (stored configuration of a server of that name meets this); else nothing.
+    /// The name comes from the ARN, so no vendor is known here.
+    pub fn arn_hint(&self, arn: &str) -> String {
+        let partition = arn.strip_prefix("arn:").and_then(|rest| rest.split_once(':')).and_then(|(partition, _)| Self::new(partition).ok());
+        match partition {
+            Some(other) if self.is_default() && !other.is_default() && other.name() != "aws" => {
+                format!(" (an ARN of the vendor name {name:?}: data stored by a server of that name is read with {ENV_VENDOR_COMPAT}={name})", name = other.name())
+            }
+            _ => String::new(),
+        }
     }
 
     /// Whether this is the default s3.lite profile.

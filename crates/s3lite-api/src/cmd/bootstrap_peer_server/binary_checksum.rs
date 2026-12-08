@@ -14,6 +14,9 @@ use crate::cmd::bootstrap_peer_server::BootstrapRESTClient;
 use crate::cmd::bootstrap_peer_server::VerificationFindings;
 use crate::cmd::bootstrap_peer_server::peer_verification::PeerVerification;
 
+/// The entry of the compared environment that carries the system directory.
+const SYSTEM_VOLUME_ENTRY: &str = "S3LITE_SYSTEM_VOLUME";
+
 // helper for the reference's %v formatting of a string slice
 pub(super) fn fmt_slice(items: &[String]) -> String {
     format!("[{}]", items.join(" "))
@@ -28,11 +31,12 @@ fn fmt_err_slice(items: &[Error]) -> String {
 /// change). The system directory travels unless it is the one a non-default vendor profile derives, and the metadata prefix
 /// travels only when it differs from the upstream value, so a node running the compatibility profile of an older server
 /// stays indistinguishable from that server's nodes and any difference between two s3.lite nodes is reported as a mismatch
-/// of the variable: `S3LITE_SYS_DIR` (the system directory is the volume name of every inter-node storage call) and
+/// of the entry: `S3LITE_SYSTEM_VOLUME` (the system directory is the volume name of every inter-node storage call; no
+/// variable sets it) and
 /// `S3LITE_INTERNAL_META_PREFIX` (the prefix of internal metadata keys on disk and in storage calls).
 fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys_dirs: &SysDirs, metadata: MetaPrefix, vendor: &Vendor) {
     if vendor.is_default() || sys_dirs.meta() != vendor.sys_volume() {
-        env_values.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR.to_string(), logger::hash_string(sys_dirs.meta()));
+        env_values.insert(SYSTEM_VOLUME_ENTRY.to_string(), logger::hash_string(sys_dirs.meta()));
     }
     if !metadata.is_upstream() {
         let name = s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX;

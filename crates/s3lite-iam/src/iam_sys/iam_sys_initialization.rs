@@ -178,8 +178,19 @@ impl IAMSys {
             if sleep_if_retriable(&error, rng).await {
                 continue;
             }
-            iam_log_if(ctx, Some(&anyhow!("Unable to initialize IAM sub-system, some users may not be available: {error}")), &[logger::WARNING_KIND]);
+            iam_log_if(ctx, Some(&load_failure(&error)), &[logger::WARNING_KIND]);
             return;
         }
     }
+}
+
+// The log entry of a failed load, with every cause: the innermost one says what to change (a vendor name, for example).
+pub(super) fn load_failure(error: &anyhow::Error) -> anyhow::Error {
+    // the text of a set holds the outermost message of each member only
+    let causes = match error.downcast_ref::<s3lite_errkit::ErrorSet>() {
+        Some(set) => set.members().iter().map(|member| format!("{member:#}")).collect::<Vec<_>>().join("
+"),
+        None => format!("{error:#}"),
+    };
+    anyhow!("Unable to initialize IAM sub-system, some users may not be available: {causes}")
 }

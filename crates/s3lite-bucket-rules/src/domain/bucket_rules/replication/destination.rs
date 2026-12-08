@@ -116,7 +116,7 @@ impl<'de> Deserialize<'de> for Destination {
 /// parseDestination - parses string to Destination.
 pub(crate) fn parse_destination(text: &str) -> Result<Destination> {
     if !text.starts_with(DESTINATION_ARN_PREFIX) && !text.starts_with(DESTINATION_ARN_SRV_PREFIX.as_str()) {
-        return Err(errorf(format!("invalid destination '{}'", text)));
+        return Err(errorf(format!("invalid destination '{}'{}", text, s3lite_kernel::domain::kernel::vendor::active().arn_hint(text))));
     }
 
     let bucket_name = text.strip_prefix(DESTINATION_ARN_PREFIX).unwrap_or(text);

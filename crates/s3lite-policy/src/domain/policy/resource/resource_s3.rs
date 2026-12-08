@@ -34,7 +34,7 @@ pub fn parse_resource(text: &str) -> Result<Resource> {
         }
     }
     if resource.type_ == UNKNOWN_ARN {
-        return Err(perr!("invalid resource '{}'", text));
+        return Err(perr!("invalid resource '{}'{}", text, s3lite_kernel::domain::kernel::vendor::active().arn_hint(text)));
     }
     if resource.pattern.starts_with('/') {
         return Err(perr!("invalid resource '{}' - starts with '/' will not match a bucket", text));

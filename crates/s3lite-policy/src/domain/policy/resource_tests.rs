@@ -203,3 +203,9 @@ fn bucket_policy_principals_match_their_accounts_and_report_invalid_documents() 
         assert!(error.contains(diagnostic), "{input}: {error}");
     }
 }
+
+#[test]
+fn a_resource_arn_of_another_vendor_name_names_the_setting_that_reads_it() {
+    let message = parse_resource("arn:acme:kms:::*").unwrap_err().to_string();
+    assert!(message.starts_with("invalid resource 'arn:acme:kms:::*' (") && message.contains("VENDOR_COMPAT=acme"), "{message}");
+}

@@ -1,11 +1,12 @@
 //! The name of the system directory of a drive (the volume that holds `format.json`, `config/`, `buckets/`,
 //! `multipart/`, `tmp/`) and every name derived from it.
 //!
-//! The name is a deployment setting, not a constant: it is derived from the vendor name ([`super::vendor::Vendor::sys_volume`],
-//! `.s3lite.sys` by default, selected by `VENDOR_COMPAT`), and the environment variable [`ENV_SYS_DIR`] overrides it for a
-//! deployment that needs a different directory. The value is read once at boot, validated by [`SysDirs::new`], and carried as an
-//! explicit value by the object layer, the drives and the format code. The name travels in inter-node storage REST calls as
-//! the volume name, so all nodes of one cluster must use the same value.
+//! The name is not a constant and not a setting of its own: it follows from the vendor name
+//! ([`super::vendor::Vendor::sys_volume`], `.s3lite.sys` by default, selected by `VENDOR_COMPAT`). The one exception is
+//! decided by [`sys_dirs_of_drives`]: under another vendor name, drives that hold the volume of the default name and no volume
+//! of their own are served from the one they hold. The value is chosen once at boot and carried as an explicit value by the
+//! object layer, the drives and the format code. The name travels in inter-node storage REST calls as the volume name, so all
+//! nodes of one cluster must end up with the same one.
 //!
 //! A drive that already holds a system volume of another vendor name is never opened or formatted: [`foreign_sys_dir`]
 //! finds it and [`foreign_sys_dir_message`] explains the refusal.
@@ -13,9 +14,6 @@
 use super::vendor::{self, ENV_VENDOR_COMPAT, Vendor};
 use std::path::Path;
 use std::sync::Arc;
-
-/// Environment variable that overrides the system directory name.
-pub const ENV_SYS_DIR: &str = "S3LITE_SYS_DIR";
 
 const MAX_LEN: usize = 64;
 
@@ -25,13 +23,13 @@ const SYS_SUFFIX: &str = ".sys";
 /// Why a system directory name was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SysDirError {
-    #[error("{ENV_SYS_DIR} is empty")]
+    #[error("the system directory name is empty")]
     Empty,
-    #[error("{ENV_SYS_DIR} {0:?} is longer than {MAX_LEN} bytes")]
+    #[error("the system directory name {0:?} is longer than {MAX_LEN} bytes")]
     TooLong(String),
-    #[error("{ENV_SYS_DIR} {0:?} must start with '.' so that it can never be a bucket name")]
+    #[error("the system directory name {0:?} must start with '.' so that it can never be a bucket name")]
     NotHidden(String),
-    #[error("{ENV_SYS_DIR} {0:?} is not a single path component of letters, digits, '.', '_' and '-'")]
+    #[error("the system directory name {0:?} is not a single path component of letters, digits, '.', '_' and '-'")]
     BadComponent(String),
 }
 
@@ -95,15 +93,6 @@ impl SysDirs {
         Self::for_vendor(vendor::active())
     }
 
-    /// Reads the override from `lookup` (the process environment at boot; a blank value means "not set"); without one the
-    /// system directory is the one of `vendor`.
-    pub fn from_lookup(vendor: &Vendor, lookup: impl Fn(&str) -> Option<String>) -> Result<Self, SysDirError> {
-        lookup(ENV_SYS_DIR)
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
-            .map_or_else(|| Ok(Self::for_vendor(vendor)), |value| Self::new(&value))
-    }
-
     /// The system directory (volume) name, e.g. `.s3lite.sys`.
     pub fn meta(&self) -> &str {
         &self.0.meta
@@ -137,6 +126,52 @@ impl SysDirs {
     /// Whether `bucket` is the system directory or a volume below it.
     pub fn is_meta_bucket(&self, bucket: &str) -> bool {
         bucket.starts_with(self.meta())
+    }
+}
+
+/// Why no system directory could be chosen: the drives hold both the volume of the default name and the one of the vendor.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "drive {default_drive} holds the system volume {default_volume:?} and drive {own_drive} holds {own_volume:?}: with \
+     {ENV_VENDOR_COMPAT}={vendor} the volume {default_volume:?} is only used when no drive holds {own_volume:?}; find out which \
+     of the two holds the data of this deployment and move the other one off every drive; nothing was changed on any drive"
+)]
+pub struct TwoSysVolumes {
+    vendor: String,
+    default_volume: String,
+    default_drive: String,
+    own_volume: String,
+    own_drive: String,
+}
+
+/// The system directory of a server of `vendor` over the local drives at `drive_roots`: the volume of `vendor`, except that a
+/// non-default vendor takes the volume of the default name when a drive holds it and no drive holds its own (a drive without
+/// either, a new one, does not count). Under the default name the drives are not looked at. The check only reads.
+pub fn sys_dirs_of_drives(vendor: &Vendor, drive_roots: &[&Path]) -> Result<SysDirs, TwoSysVolumes> {
+    let own = SysDirs::for_vendor(vendor);
+    if vendor.is_default() {
+        return Ok(own);
+    }
+    let default = SysDirs::for_vendor(&Vendor::default());
+    let (mut default_drive, mut own_drive) = (None, None);
+    for &root in drive_roots {
+        if root.join(default.meta()).is_dir() {
+            default_drive.get_or_insert(root);
+        }
+        if root.join(own.meta()).is_dir() {
+            own_drive.get_or_insert(root);
+        }
+    }
+    match (default_drive, own_drive) {
+        (None, _) => Ok(own),
+        (Some(_), None) => Ok(default),
+        (Some(default_drive), Some(own_drive)) => Err(TwoSysVolumes {
+            vendor: vendor.name().to_string(),
+            default_volume: default.meta().to_string(),
+            default_drive: default_drive.display().to_string(),
+            own_volume: own.meta().to_string(),
+            own_drive: own_drive.display().to_string(),
+        }),
     }
 }
 
@@ -244,19 +279,49 @@ mod tests {
     }
 
     #[test]
-    fn lookup_without_an_override_follows_the_vendor() {
-        let (compat, volume) = compat_fixture();
-        assert_eq!(SysDirs::from_lookup(&Vendor::default(), |_| None).unwrap().meta(), ".s3lite.sys");
-        assert_eq!(SysDirs::from_lookup(&Vendor::default(), |_| Some("  ".into())).unwrap().meta(), ".s3lite.sys");
-        assert_eq!(SysDirs::from_lookup(&compat, |_| None).unwrap().meta(), volume);
-        assert_eq!(SysDirs::from_lookup(&compat, |key| (key != ENV_SYS_DIR).then_some(".other.sys".to_string())).unwrap().meta(), volume);
+    fn the_default_name_takes_its_own_volume_whatever_the_drives_hold() {
+        let scratch = Scratch::new("choose-default");
+        let (_, volume) = compat_fixture();
+        std::fs::create_dir_all(scratch.0.join(volume)).unwrap();
+        assert_eq!(sys_dirs_of_drives(&Vendor::default(), &[scratch.0.as_path()]).unwrap().meta(), ".s3lite.sys");
     }
 
     #[test]
-    fn lookup_with_an_override_wins_over_the_vendor() {
-        let set = SysDirs::from_lookup(&Vendor::default(), |key| (key == ENV_SYS_DIR).then(|| " .custom.sys ".to_string())).unwrap();
-        assert_eq!(set.meta(), ".custom.sys");
-        assert!(SysDirs::from_lookup(&Vendor::default(), |_| Some("a/b".into())).is_err());
+    fn another_name_takes_its_own_volume_unless_the_drives_hold_the_default_one_only() {
+        let scratch = Scratch::new("choose-compat");
+        let (compat, volume) = compat_fixture();
+        let (first, second) = (scratch.0.join("d1"), scratch.0.join("d2"));
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        let chosen = || sys_dirs_of_drives(&compat, &[first.as_path(), second.as_path()]);
+        assert_eq!(chosen().unwrap().meta(), volume, "new drives");
+        std::fs::create_dir_all(second.join(&volume)).unwrap();
+        assert_eq!(chosen().unwrap().meta(), volume, "drives of its own");
+        std::fs::remove_dir_all(second.join(&volume)).unwrap();
+        std::fs::create_dir_all(second.join(".s3lite.sys")).unwrap();
+        assert_eq!(chosen().unwrap().meta(), ".s3lite.sys", "one drive holds the default volume, the other is new");
+        std::fs::create_dir_all(first.join(".s3lite.sys")).unwrap();
+        assert_eq!(chosen().unwrap().meta(), ".s3lite.sys", "both hold it");
+    }
+
+    #[test]
+    fn drives_with_both_volumes_are_refused_with_the_two_drives_named() {
+        let scratch = Scratch::new("choose-both");
+        let (compat, volume) = compat_fixture();
+        let (first, second) = (scratch.0.join("d1"), scratch.0.join("d2"));
+        std::fs::create_dir_all(first.join(".s3lite.sys")).unwrap();
+        std::fs::create_dir_all(second.join(&volume)).unwrap();
+        let roots = [first.as_path(), second.as_path()];
+        let disagreeing = sys_dirs_of_drives(&compat, &roots).unwrap_err().to_string();
+        std::fs::create_dir_all(first.join(&volume)).unwrap();
+        let on_one_drive = sys_dirs_of_drives(&compat, &[first.as_path()]).unwrap_err().to_string();
+        let name = format!("VENDOR_COMPAT={}", compat.name());
+        for (message, own_drive) in [(disagreeing, &second), (on_one_drive, &first)] {
+            for part in [first.display().to_string(), own_drive.display().to_string(), ".s3lite.sys".to_string(), volume.clone(), name.clone()] {
+                assert!(message.contains(&part), "{part} in {message}");
+            }
+            assert!(message.ends_with("nothing was changed on any drive"), "{message}");
+        }
     }
 
     #[test]

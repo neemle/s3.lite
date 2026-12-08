@@ -256,3 +256,16 @@ fn provider_readiness_waits_for_every_identity_provider_in_turn() {
     providers.authz_ready = true;
     assert!(providers.all_ready(), "every provider has answered");
 }
+
+#[test]
+fn the_report_of_a_failed_load_carries_every_cause() {
+    let failed = |name: &str| anyhow::anyhow!("cause of {name}").context(format!("unable to load the policy doc `{name}`"));
+    let report = |error: &anyhow::Error| crate::iam_sys::iam_sys_initialization::load_failure(error).to_string();
+    let one = report(&failed("p"));
+    assert!(one.ends_with("unable to load the policy doc `p`: cause of p"), "{one}");
+    // the loaders of the object store hand over a set, whose own text names no cause
+    let set = s3lite_errkit::ErrorSet::join([Some(failed("p")), None, Some(failed("q"))]).unwrap();
+    let both = report(&set);
+    assert!(both.contains("`p`: cause of p
+") && both.ends_with("`q`: cause of q"), "{both}");
+}

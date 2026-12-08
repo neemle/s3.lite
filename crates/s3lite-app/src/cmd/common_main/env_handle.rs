@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use s3lite_api::internal::{config, handlers, logger};
 use s3lite_api::pkg::env;
 use s3lite_api::domain::kernel::units;
-use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_kernel::domain::kernel::sysdirs::{sys_dirs_of_drives, SysDirs};
 use s3lite_kernel::domain::kernel::vendor::{self, Vendor};
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
@@ -204,16 +204,23 @@ fn install_vendor(lookup: impl Fn(&str) -> Option<String>) -> BootResult<&'stati
 /// installs it as the process-global profile before anything uses it; an invalid value stops the server.
 pub(crate) fn init_vendor() -> BootResult<()> {
     let active = install_vendor(|name| Some(env::get_value_before_vendor(name)))?;
-    logger::info(&format!("Vendor name: {} (set VENDOR_COMPAT to change it; all nodes of a cluster must use the same value and the drives are only opened under the name they were written with)", active.name()), &[]);
+    logger::info(&format!("Vendor name: {} (set VENDOR_COMPAT to change it; all nodes of a cluster must use the same value)", active.name()), &[]);
     Ok(())
 }
 
-/// Reads `S3LITE_SYS_DIR` once (an override of the system directory name of the drives; default: the system volume of the
-/// vendor name, `.s3lite.sys`), validates it and records it in the runtime state; an invalid value stops the server.
+/// Chooses the system directory of the drives (see `sys_dirs_of_drives`: the volume of the vendor name, or the one of the
+/// default name that the local drives already hold) and records it in the runtime state; drives that hold both stop the server.
+/// Runs once the endpoints name the local drives.
 pub(crate) fn init_sys_dirs(app: App) -> BootResult<()> {
-    let sys = SysDirs::from_lookup(vendor::active(), |name| Some(env::get_value(name, ""))).or_boot_error("Invalid S3LITE_SYS_DIR value in environment variable")?;
+    init_sys_dirs_of(app, vendor::active())
+}
+
+pub(crate) fn init_sys_dirs_of(app: App, vendor: &Vendor) -> BootResult<()> {
+    let paths = app.cells.rt.endpoints.read().local_disks_paths();
+    let sys = sys_dirs_of_drives(vendor, &paths.iter().map(std::path::Path::new).collect::<Vec<_>>()).or_boot_error("Unable to choose the system directory of the drives")?;
     app.cells.rt.set_sys_dirs(sys.clone()).map_err(|_| BootError::fatal("Unable to set the system directory", anyhow!("system directory already set to a different name")))?;
-    logger::info(&format!("System directory of the drives: {} (set S3LITE_SYS_DIR to change it; all nodes of a cluster must use the same value)", sys.meta()), &[]);
+    let origin = if sys == SysDirs::for_vendor(vendor) { "of the vendor name" } else { "found on the drives" };
+    logger::info(&format!("System directory of the drives: {} ({origin}; all nodes of a cluster must use the same one)", sys.meta()), &[]);
     Ok(())
 }
 
@@ -229,7 +236,6 @@ pub(crate) fn init_meta_prefix(app: App) -> BootResult<()> {
 
 pub(crate) fn server_handle_early_env_vars(app: App) -> BootResult<()> {
     init_vendor()?;
-    init_sys_dirs(app)?;
     init_meta_prefix(app)
 }
 

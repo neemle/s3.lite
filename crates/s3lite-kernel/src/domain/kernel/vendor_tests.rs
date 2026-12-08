@@ -110,3 +110,14 @@ fn the_brand_spelling_capitalises_a_trailing_initialism() {
     assert_eq!(Vendor::new("io").unwrap().brand(), "Io", "a name that is nothing but the ending has its title");
     assert_eq!(compat_fixture().0.brand(), compat_expect("brand"));
 }
+
+#[test]
+fn a_refused_arn_of_another_vendor_name_tells_the_default_profile_what_reads_it() {
+    let hint = Vendor::default().arn_hint("arn:acme:sqs::1:webhook");
+    assert!(hint.starts_with(" (") && hint.contains("VENDOR_COMPAT=acme"), "{hint}");
+    for arn in ["arn:s3lite:sqs::1:webhook", "arn:aws:s3:::bucket", "arn:aws-cn:s3:::bucket", "arn:acme", "urn:acme:sqs", "arn::sqs", ""] {
+        assert_eq!(Vendor::default().arn_hint(arn), "", "{arn}");
+    }
+    let other = Vendor::new("other").unwrap();
+    assert_eq!(other.arn_hint("arn:acme:sqs::1:webhook"), "", "another profile was chosen on purpose");
+}

@@ -28,8 +28,7 @@ pub trait EngineHost: Send + Sync + 'static {
     fn drive_max_timeout(&self) -> Duration {
         drive::Config::default().get_max_timeout()
     }
-    /// The system directory of this deployment (`.s3lite.sys` unless `S3LITE_SYS_DIR` says otherwise); the default is
-    /// the standard name.
+    /// The system directory of this deployment; the default is the standard name of the vendor.
     fn sys_dirs(&self) -> SysDirs {
         SysDirs::standard()
     }

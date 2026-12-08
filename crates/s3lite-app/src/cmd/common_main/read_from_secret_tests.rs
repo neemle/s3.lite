@@ -27,7 +27,7 @@ fn clean_environment() -> Environment {
         environment.remove(name);
     }
     for name in [
-        "VENDOR_COMPAT", "S3LITE_SYS_DIR", "S3LITE_INTERNAL_META_PREFIX", "S3LITE_SERVER_URL", "S3LITE_FS_OSYNC", "S3LITE_ROOTDRIVE_THRESHOLD_SIZE", "S3LITE_DOMAIN",
+        "VENDOR_COMPAT", "S3LITE_INTERNAL_META_PREFIX", "S3LITE_SERVER_URL", "S3LITE_FS_OSYNC", "S3LITE_ROOTDRIVE_THRESHOLD_SIZE", "S3LITE_DOMAIN",
         "S3LITE_PUBLIC_IPS", "S3LITE_API_TRUSTED_PROXIES", "S3LITE_API_ROOT_ACCESS",
     ] {
         environment.remove(name);
@@ -109,18 +109,17 @@ fn the_legacy_spellings_of_the_variables_are_reported_once_by_name() {
 }
 
 #[test]
-fn the_system_directory_and_the_meta_prefix_are_read_once_and_a_bad_value_stops_the_boot() {
+fn the_system_directory_is_chosen_once_and_a_bad_meta_prefix_stops_the_boot() {
     let mut environment = clean_environment();
     let app = fresh_app();
     server_handle_early_env_vars(app).unwrap();
+    init_sys_dirs(app).unwrap();
     assert_eq!(app.cells.rt.sys_dirs().meta(), ".s3lite.sys");
 
-    environment.set("S3LITE_SYS_DIR", ".other.sys");
-    let error = init_sys_dirs(app).unwrap_err().to_string();
+    let other = fresh_app();
+    other.cells.rt.set_sys_dirs(s3lite_kernel::domain::kernel::sysdirs::SysDirs::new(".other.sys").unwrap()).unwrap();
+    let error = init_sys_dirs(other).unwrap_err().to_string();
     assert!(error.contains("Unable to set the system directory"), "{error}");
-    environment.set("S3LITE_SYS_DIR", "not/a/directory/name");
-    assert!(init_sys_dirs(fresh_app()).unwrap_err().to_string().contains("Invalid S3LITE_SYS_DIR value"));
-    environment.remove("S3LITE_SYS_DIR");
 
     let older = s3lite_kernel::domain::kernel::vendor::Vendor::new("older").unwrap();
     let configured = fresh_app();
@@ -129,6 +128,30 @@ fn the_system_directory_and_the_meta_prefix_are_read_once_and_a_bad_value_stops_
     assert!(error.contains("Unable to set the internal metadata prefix"), "{error}");
     environment.set("S3LITE_INTERNAL_META_PREFIX", "not a prefix");
     assert!(init_meta_prefix(fresh_app()).unwrap_err().to_string().contains("Invalid S3LITE_INTERNAL_META_PREFIX value"));
+}
+
+/// A server whose four local drives are directories under `root`.
+fn app_with_drives(root: &TempDir) -> crate::cmd::App {
+    let app = fresh_app();
+    let layouts = vec![s3lite_types::reloc::layout::PoolDisksLayout { cmdline: String::new(), layout: vec![(1..=4).map(|index| root.join(&format!("d{index}"))).collect()] }];
+    let context = s3lite_types::cmd::EndpointCtx::default();
+    *app.cells.rt.endpoints.write() = crate::cmd::create_server_endpoints("127.0.0.1:9000", &layouts, false, &context).expect("endpoints").0;
+    app
+}
+
+#[test]
+fn another_vendor_name_takes_up_the_default_volume_of_the_drives_and_two_volumes_stop_the_boot() {
+    let _environment = clean_environment();
+    let root = TempDir::new("sys-volumes");
+    let acme = s3lite_kernel::domain::kernel::vendor::Vendor::new("acme").unwrap();
+    std::fs::create_dir_all(root.join("d1/.s3lite.sys")).unwrap();
+    let adopting = app_with_drives(&root);
+    init_sys_dirs_of(adopting, &acme).unwrap();
+    assert_eq!(adopting.cells.rt.sys_dirs().meta(), ".s3lite.sys");
+
+    std::fs::create_dir_all(root.join("d2/.acme.sys")).unwrap();
+    let error = init_sys_dirs_of(app_with_drives(&root), &acme).unwrap_err().to_string();
+    assert!(error.contains("Unable to choose the system directory of the drives"), "{error}");
 }
 
 #[test]

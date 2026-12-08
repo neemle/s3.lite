@@ -21,8 +21,7 @@ pub static SKIP_ENVS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     names.insert("S3LITE_VSPHERE_PLUGIN_VERSION");
     names.insert("S3LITE_CI_CD");
     names.insert(BOOTSTRAP_REFERENCE_CHECKSUM_ENV);
-    names.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR); // travels under its own name, see getServerSystemCfg
-    names.insert(s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX); // likewise
+    names.insert(s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX); // travels under its own name, see getServerSystemCfg
     names.insert("S3LITE_S3CLIENT_TRACE");
     names.insert("S3LITE_DEFAULT_BUCKETS");
     names.insert("S3LITE_DEFAULT_ACCESS_KEY");

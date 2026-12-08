@@ -27,3 +27,9 @@ fn destination_requires_both_a_bucket_and_a_supported_storage_class() {
         .is_ok()
     );
 }
+
+#[test]
+fn a_destination_arn_of_another_vendor_name_names_the_setting_that_reads_it() {
+    let message = parse_destination("arn:acme:replication::id:bucket").unwrap_err().to_string();
+    assert!(message.starts_with("invalid destination 'arn:acme:replication::id:bucket' (") && message.contains("VENDOR_COMPAT=acme"), "{message}");
+}

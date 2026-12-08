@@ -137,7 +137,7 @@ s3lite_state::state_struct! {
         /// Endpoint.String() (Endpoint is a map key in the reference). Was `static
         /// printEndpointErrorState`.
         pub print_endpoint_error_state: LazyLock<parking_lot::Mutex<HashMap<String, HashMap<String, i64>>>> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
-        /// The system directory name of this deployment, set once at boot from `S3LITE_SYS_DIR` (see `SysDirs`).
+        /// The system directory name of this deployment, chosen once at boot (see `sys_dirs_of_drives`).
         pub sys_dirs_cell: std::sync::OnceLock<SysDirs> = std::sync::OnceLock::new();
         /// The prefix of internal metadata keys in `xl.meta` and between nodes, set once at boot from `S3LITE_INTERNAL_META_PREFIX`.
         pub meta_prefix_cell: std::sync::OnceLock<MetaPrefix> = std::sync::OnceLock::new();

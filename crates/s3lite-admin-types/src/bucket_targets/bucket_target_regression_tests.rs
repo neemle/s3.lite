@@ -27,3 +27,9 @@ fn a_listed_replication_target_omits_its_secret_and_session_token() {
     assert_eq!(stored["credentials"]["secretKey"], "test-secret");
     assert_eq!(stored["credentials"]["sessionToken"], "test-session-token");
 }
+
+#[test]
+fn a_target_arn_of_another_vendor_name_names_the_setting_that_reads_it() {
+    let message = crate::bucket_targets::parse_arn("arn:acme:replication::id:bucket").unwrap_err().to_string();
+    assert!(message.starts_with("Invalid ARN arn:acme:replication::id:bucket (") && message.contains("VENDOR_COMPAT=acme"), "{message}");
+}

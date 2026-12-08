@@ -58,25 +58,25 @@ fn the_report_of_a_node_carries_its_endpoints_and_its_environment() {
     assert!(report.cmd_lines.is_empty());
     assert!(report.srv_env.contains_key(&envname::wire_name("S3LITE_KE_BOOT_PROBE")), "{:?}", report.srv_env.keys());
     assert!(!report.srv_env.values().any(|value| value == "probe"), "values travel hashed");
-    assert!(!report.srv_env.contains_key("S3LITE_SYS_DIR") && !report.srv_env.contains_key("S3LITE_INTERNAL_META_PREFIX"), "the upstream settings are not reported");
+    assert!(!report.srv_env.contains_key("S3LITE_SYSTEM_VOLUME") && !report.srv_env.contains_key("S3LITE_INTERNAL_META_PREFIX"), "the upstream settings are not reported");
 }
 
 #[test]
 fn settings_that_differ_from_upstream_travel_with_the_report() {
     let default = Vendor::default();
     let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::for_vendor(&default), MetaPrefix::S3lite, &default);
-    assert!(report.srv_env.contains_key("S3LITE_SYS_DIR"));
+    assert!(report.srv_env.contains_key("S3LITE_SYSTEM_VOLUME"));
     assert!(report.srv_env.contains_key("S3LITE_INTERNAL_META_PREFIX"));
 }
 
 #[test]
 fn a_system_directory_other_than_the_one_the_vendor_derives_travels_under_any_profile() {
     let compat = Vendor::new("acme").unwrap();
-    let overridden = SysDirs::new(".custom.sys").unwrap();
-    let report = get_server_system_cfg(&EndpointServerPools::default(), &overridden, MetaPrefix::upstream_of(&compat), &compat);
-    assert!(report.srv_env.contains_key("S3LITE_SYS_DIR"), "an override of the compat profile differs from what its peers have");
+    let adopted = SysDirs::new(".custom.sys").unwrap();
+    let report = get_server_system_cfg(&EndpointServerPools::default(), &adopted, MetaPrefix::upstream_of(&compat), &compat);
+    assert!(report.srv_env.contains_key("S3LITE_SYSTEM_VOLUME"), "a directory taken from the drives differs from what its peers have");
     let derived = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::for_vendor(&compat), MetaPrefix::upstream_of(&compat), &compat);
-    assert!(!derived.srv_env.contains_key("S3LITE_SYS_DIR"), "the derived directory of a non-default profile is not reported");
+    assert!(!derived.srv_env.contains_key("S3LITE_SYSTEM_VOLUME"), "the derived directory of a non-default profile is not reported");
     assert!(report.diff(&derived).is_err(), "the two nodes do not join");
 }
 

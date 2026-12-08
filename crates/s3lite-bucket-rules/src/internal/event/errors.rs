@@ -186,7 +186,7 @@ pub struct ErrInvalidARN {
 
 impl ErrInvalidARN {
     pub fn error(&self) -> String {
-        format!("invalid ARN '{}'", self.arn)
+        format!("invalid ARN '{}'{}", self.arn, s3lite_kernel::domain::kernel::vendor::active().arn_hint(&self.arn))
     }
 }
 impl std::fmt::Display for ErrInvalidARN {
