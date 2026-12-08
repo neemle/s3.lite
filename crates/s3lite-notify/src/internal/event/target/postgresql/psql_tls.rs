@@ -59,6 +59,15 @@ fn root_store(root_cert: Option<&str>) -> Result<RootCertStore> {
     Ok(roots)
 }
 
+fn is_name_mismatch(error: &rustls::Error) -> bool {
+    matches!(
+        error,
+        rustls::Error::InvalidCertificate(
+            CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. }
+        )
+    )
+}
+
 #[derive(Debug)]
 struct PgVerifier {
     issuer: Option<Arc<WebPkiServerVerifier>>,
@@ -77,9 +86,7 @@ impl ServerCertVerifier for PgVerifier {
     ) -> std::result::Result<ServerCertVerified, rustls::Error> {
         let Some(issuer) = &self.issuer else { return Ok(ServerCertVerified::assertion()) };
         match issuer.verify_server_cert(end_entity, intermediates, server_name, ocsp, now) {
-            Err(rustls::Error::InvalidCertificate(
-                CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. },
-            )) if !self.check_name => Ok(ServerCertVerified::assertion()),
+            Err(error) if !self.check_name && is_name_mismatch(&error) => Ok(ServerCertVerified::assertion()),
             verdict => verdict,
         }
     }

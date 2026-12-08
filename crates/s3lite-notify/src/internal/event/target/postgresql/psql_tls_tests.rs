@@ -12,6 +12,7 @@ const OTHER_CA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../s3lite-testkit/f
 const LEAF: &[u8] = include_bytes!("../../../../../../s3lite-testkit/fixtures/tls/leaf.crt");
 const LEAF_KEY: &[u8] = include_bytes!("../../../../../../s3lite-testkit/fixtures/tls/leaf.p8");
 const SSL_REQUEST_CODE: u32 = 80_877_103;
+const ASK_FOR_SCRAM: &[u8] = b"R\0\0\0\x17\0\0\0\x0aSCRAM-SHA-256\0\0";
 const WELCOME: [u8; 15] = [b'R', 0, 0, 0, 8, 0, 0, 0, 0, b'Z', 0, 0, 0, 5, b'I'];
 
 async fn server(offers_tls: bool) -> u16 {
@@ -47,11 +48,15 @@ async fn serve_encrypted(socket: TcpStream) {
 }
 
 fn acceptor() -> TlsAcceptor {
+    acceptor_of(rustls::ALL_VERSIONS)
+}
+
+fn acceptor_of(versions: &[&'static rustls::SupportedProtocolVersion]) -> TlsAcceptor {
     let chain = CertificateDer::pem_slice_iter(LEAF).collect::<Result<Vec<_>, _>>().unwrap();
     let key = PrivateKeyDer::from_pem_slice(LEAF_KEY).unwrap();
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(versions)
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(chain, key)
@@ -127,6 +132,31 @@ async fn a_root_certificate_file_that_gives_no_authority_is_refused() {
 
         assert!(refusal.contains(complaint), "{refusal}");
     }
+}
+
+async fn tls12_server_asking_for_scram() -> (u16, tokio::task::JoinHandle<Vec<u8>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let answer = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        message(&mut socket).await;
+        socket.write_all(b"S").await.unwrap();
+        let mut session = acceptor_of(&[&rustls::version::TLS12]).accept(socket).await.unwrap();
+        message(&mut session).await;
+        session.write_all(ASK_FOR_SCRAM).await.unwrap();
+        session.read_u8().await.unwrap();
+        message(&mut session).await
+    });
+    (port, answer)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tls_1_2_session_authenticates_with_scram_without_channel_binding() {
+    let (port, answer) = tls12_server_asking_for_scram().await;
+
+    assert!(outcome(port, "host=127.0.0.1 password=secret").is_err(), "the server hangs up mid-authentication");
+
+    assert!(answer.await.unwrap().starts_with(b"SCRAM-SHA-256\0"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

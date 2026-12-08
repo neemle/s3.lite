@@ -40,6 +40,13 @@ fn the_other_parameters_reach_the_driver_as_they_were_written() {
 }
 
 #[test]
+fn a_quote_inside_a_bare_value_is_part_of_it() {
+    let plan = dial_plan("host=pg.example password=o'brien").unwrap();
+
+    assert_eq!(plan.config.get_password(), Some(&b"o'brien"[..]));
+}
+
+#[test]
 fn the_settings_of_a_url_are_read_from_its_query() {
     let plan = dial_plan(
         "postgres://archive:why?@pg.example/events?sslmode=verify-full&application_name=s3&sslrootcert=%2Fca.pem",
