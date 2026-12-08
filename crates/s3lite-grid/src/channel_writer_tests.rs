@@ -1,8 +1,12 @@
 //! The writer that turns writes into messages on a channel, and the deadline limits of a call.
 use s3lite_ctx::Ctx;
 use crate::internal::grid::*;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
 
 #[tokio::test]
@@ -69,4 +73,60 @@ async fn the_deadline_a_call_carries_is_cut_to_what_the_wire_can_hold() {
     let short = connection.new_mux_client(Ctx::background().with_timeout(Duration::from_secs(60))).unwrap();
     assert!(*short.deadline.lock() > Duration::from_secs(50) && *short.deadline.lock() <= Duration::from_secs(60));
     grid.cleanup();
+}
+
+#[tokio::test]
+async fn an_awaited_write_is_not_held_up_by_a_write_that_was_left_waiting() {
+    let (tx, mut rx) = mpsc::channel(1);
+    let mut writer = writer_to_channel(Ctx::background(), tx);
+    writer.write_all(b"fills").await.unwrap();
+    let waker = Waker::from(Arc::new(Wakes::default()));
+    assert!(Pin::new(&mut writer).poll_write(&mut Context::from_waker(&waker), b"left").is_pending());
+
+    rx.recv().await.unwrap();
+    let written = tokio::time::timeout(Duration::from_secs(30), writer.write_from(b"awaited"));
+    assert_eq!(written.await.expect("the write ends").unwrap(), 7);
+    assert_eq!(rx.recv().await.unwrap(), b"awaited");
+}
+
+#[derive(Default)]
+struct Wakes(AtomicUsize);
+
+impl Wake for Wakes {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[tokio::test]
+async fn a_writer_on_a_full_channel_is_woken_only_by_room_or_the_end_of_its_context() {
+    for room_comes in [true, false] {
+        let (tx, mut rx) = mpsc::channel(1);
+        let ctx = Ctx::background().child();
+        let mut writer = writer_to_channel(ctx.clone(), tx);
+        writer.write_all(b"fills").await.unwrap();
+        let wakes = Arc::new(Wakes::default());
+        let waker = Waker::from(wakes.clone());
+        let mut task = Context::from_waker(&waker);
+
+        assert!(Pin::new(&mut writer).poll_write(&mut task, b"waits").is_pending());
+        tokio::task::yield_now().await;
+        assert_eq!(wakes.0.load(Ordering::SeqCst), 0, "nothing wakes the writer while the channel stays full");
+
+        if room_comes {
+            rx.recv().await.unwrap();
+        } else {
+            ctx.cancel();
+        }
+        assert!(wakes.0.load(Ordering::SeqCst) > 0, "room {room_comes}: the writer is woken");
+        let written = Pin::new(&mut writer).poll_write(&mut task, b"waits");
+        match written {
+            Poll::Ready(Ok(count)) => assert!(room_comes && count == 5),
+            Poll::Ready(Err(error)) => assert!(!room_comes && error.to_string() == "context canceled"),
+            Poll::Pending => panic!("a woken writer finishes"),
+        }
+        if room_comes {
+            assert_eq!(rx.recv().await.unwrap(), b"waits");
+        }
+    }
 }
