@@ -71,7 +71,7 @@ async fn a_job_whose_progress_cannot_be_read_waits_for_the_volume_instead_of_fai
     let mut info = running_info();
     store.bad_reads.lock().unwrap().insert(job.get_job_report_path().expect("an expire job has a report path"));
 
-    let error = batch_load_and_authorize(BatchJobInfoRef(&mut info), &Ctx::background(), &*store, &job, app).await.unwrap_err();
+    let error = batch_load_and_authorize(&mut info, &Ctx::background(), &*store, &job, app).await.unwrap_err();
     assert!(is_batch_job_unavailable(&error), "the run is tried again later, the job is not ended: {error}");
     assert!(error.to_string().contains("loading job progress"), "the outage says what could not be read: {error}");
 }
@@ -84,7 +84,7 @@ async fn a_finished_job_is_never_run_again_nor_its_submitter_checked() {
     let store = Arc::new(BatchObjects::default());
     let mut info = BatchJobInfo { complete: true, ..running_info() };
 
-    assert_eq!(batch_load_and_authorize(BatchJobInfoRef(&mut info), &Ctx::background(), &*store, &job, app).await.unwrap(), false, "a job that is complete has nothing left to run");
+    assert_eq!(batch_load_and_authorize(&mut info, &Ctx::background(), &*store, &job, app).await.unwrap(), false, "a job that is complete has nothing left to run");
     assert!(policies.asked.read().is_empty(), "a credential that expired since the job finished cannot turn it into a failed job");
 }
 
@@ -95,7 +95,7 @@ async fn a_job_that_is_refused_at_its_start_has_nothing_to_run() {
     let store = Arc::new(BatchObjects::default());
     let mut info = running_info();
 
-    assert_eq!(batch_load_and_authorize(BatchJobInfoRef(&mut info), &Ctx::background(), &*store, &job, app).await.unwrap(), false, "the refusal of the submitter ends the job before its first listing");
+    assert_eq!(batch_load_and_authorize(&mut info, &Ctx::background(), &*store, &job, app).await.unwrap(), false, "the refusal of the submitter ends the job before its first listing");
     assert!(info.failed && info.refused(), "the job was written as failed, not left running");
 }
 
@@ -106,6 +106,6 @@ async fn a_job_whose_submitter_is_allowed_is_handed_to_the_run() {
     let store = Arc::new(BatchObjects::default());
     let mut info = running_info();
 
-    assert!(batch_load_and_authorize(BatchJobInfoRef(&mut info), &Ctx::background(), &*store, &job, app).await.expect("the submitter may walk this bucket"), "the run goes on with the job");
+    assert!(batch_load_and_authorize(&mut info, &Ctx::background(), &*store, &job, app).await.expect("the submitter may walk this bucket"), "the run goes on with the job");
     assert!(!info.refused() && !info.complete);
 }

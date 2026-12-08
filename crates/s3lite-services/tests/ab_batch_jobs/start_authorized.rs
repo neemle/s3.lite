@@ -123,15 +123,15 @@ async fn a_saved_pause_returns_the_cause_and_an_unsaveable_pause_is_an_outage_of
     let server = TestServer::start("startauth-save-paused").await;
     let job = expire_job("job-paused", "bucket", Some(submitter_of(&server, &root_credentials())));
     let ctx = Ctx::background();
-    let mut info = info_of(&job);
-    let error = info.save_paused(server.app, BatchRun { ctx: &ctx, api: &*server.objects(), job: &job }, anyhow!("disk gone")).await.failure();
+    let progress = BatchJobInfoRef::new(info_of(&job));
+    let error = progress.save_paused(server.app, BatchRun { ctx: &ctx, api: &*server.objects(), job: &job }, anyhow!("disk gone")).await.failure();
     assert_eq!(error.to_string(), "disk gone");
     assert!(stored_report(&server, &job).await.paused_reason.contains("disk gone"));
 
     // a job that is none of the three kinds cannot be saved
     let kindless = BatchJobRequest { id: "kindless".into(), ..Default::default() };
-    let mut info = BatchJobInfo { job_id: "kindless".into(), ..Default::default() };
-    let error = info.save_paused(server.app, BatchRun { ctx: &ctx, api: &*server.objects(), job: &kindless }, anyhow!("disk gone")).await.failure();
+    let progress = BatchJobInfoRef::new(BatchJobInfo { job_id: "kindless".into(), ..Default::default() });
+    let error = progress.save_paused(server.app, BatchRun { ctx: &ctx, api: &*server.objects(), job: &kindless }, anyhow!("disk gone")).await.failure();
     assert!(is_batch_job_unavailable(&error));
     assert!(error.to_string().contains("saving paused job"));
 }
@@ -145,13 +145,13 @@ async fn loading_the_progress_of_a_job_decides_whether_it_runs() {
 
     // a job without a report yet runs
     let mut info = info_of(&job);
-    assert!(batch_load_and_authorize(BatchJobInfoRef(&mut info), &ctx, &*server.objects(), &job, server.app).await.unwrap());
+    assert!(batch_load_and_authorize(&mut info, &ctx, &*server.objects(), &job, server.app).await.unwrap());
 
     // a report that cannot be read is an outage
     let path = info.get_job_report_path().unwrap();
     save_config(&ctx, &server.objects(), &path, b"broken report").await.unwrap();
     let mut unreadable = info_of(&job);
-    let error = batch_load_and_authorize(BatchJobInfoRef(&mut unreadable), &ctx, &*server.objects(), &job, server.app).await.failure();
+    let error = batch_load_and_authorize(&mut unreadable, &ctx, &*server.objects(), &job, server.app).await.failure();
     assert!(is_batch_job_unavailable(&error) && error.to_string().contains("loading job progress"), "{error}");
 
     // a complete job is not run again
@@ -159,20 +159,20 @@ async fn loading_the_progress_of_a_job_decides_whether_it_runs() {
     complete.complete = true;
     complete.update_after(&ctx, &*server.objects(), std::time::Duration::ZERO, &job).await.unwrap();
     let mut loaded = info_of(&job);
-    assert!(!batch_load_and_authorize(BatchJobInfoRef(&mut loaded), &ctx, &*server.objects(), &job, server.app).await.unwrap());
+    assert!(!batch_load_and_authorize(&mut loaded, &ctx, &*server.objects(), &job, server.app).await.unwrap());
     assert!(loaded.complete);
 
     // a refused job is not run, and neither is one whose submitter is refused now
     let nobody = server.add_user("nobody", "nobody-secret-key", None).await;
     let refused_job = expire_job("job-refused", "bucket", Some(submitter_of(&server, &nobody)));
     let mut refused = info_of(&refused_job);
-    assert!(!batch_load_and_authorize(BatchJobInfoRef(&mut refused), &ctx, &*server.objects(), &refused_job, server.app).await.unwrap());
+    assert!(!batch_load_and_authorize(&mut refused, &ctx, &*server.objects(), &refused_job, server.app).await.unwrap());
     assert!(refused.refused());
 
     // an outage while the submitter is checked is returned
     let mut paused = info_of(&job_without_report("job-outage-load", &server));
     let outage_job = job_without_report("job-outage-load", &server);
-    let error = batch_load_and_authorize(BatchJobInfoRef(&mut paused), &ctx, &*server.objects(), &outage_job, bare_state()).await.failure();
+    let error = batch_load_and_authorize(&mut paused, &ctx, &*server.objects(), &outage_job, bare_state()).await.failure();
     assert!(is_batch_job_unavailable(&error));
 }
 

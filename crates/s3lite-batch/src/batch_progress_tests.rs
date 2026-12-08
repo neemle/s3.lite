@@ -5,73 +5,69 @@ use crate::admin_types;
 
 #[test]
 fn the_cursor_counts_a_key_only_when_every_item_of_it_is_done() {
-    let mut job = Box::<BatchJobInfo>::default();
-    let ri: *mut BatchJobInfo = &mut *job;
-    let progress = new_batch_progress(ri, "photos".to_string());
+    let job = BatchJobInfoRef::new(BatchJobInfo::default());
+    let progress = new_batch_progress(job.clone(), "photos".to_string());
 
     assert_eq!(progress.begin(), 0, "items are numbered in walk order");
     assert_eq!(progress.begin(), 1);
 
     progress.done(1, "a/1.jpg".to_string(), BatchCounts { objects: 1, ..Default::default() });
-    assert_eq!(job.objects, 0, "an item that arrives before the one before it is done waits");
+    assert_eq!(job.read().objects, 0, "an item that arrives before the one before it is done waits");
     assert_eq!(progress.mu.lock().pending.len(), 1);
 
     progress.done(0, "a/1.jpg".to_string(), BatchCounts { objects: 1, versions_skipped: 1, ..Default::default() });
-    assert_eq!(job.objects, 0, "the counts join the record at the end of the key, not at the end of an item");
+    assert_eq!(job.read().objects, 0, "the counts join the record at the end of the key, not at the end of an item");
 
     progress.finish();
-    assert_eq!(job.bucket, "photos");
-    assert_eq!(job.object, "a/1.jpg");
-    assert_eq!(job.objects, 2);
-    assert_eq!(job.versions_skipped_locked, 1);
+    assert_eq!(job.read().bucket, "photos");
+    assert_eq!(job.read().object, "a/1.jpg");
+    assert_eq!(job.read().objects, 2);
+    assert_eq!(job.read().versions_skipped_locked, 1);
     assert!(progress.mu.lock().pending.is_empty(), "every item of the walk was committed");
 }
 
 #[test]
 fn a_new_key_commits_the_counts_of_the_one_before_it() {
-    let mut job = Box::<BatchJobInfo>::default();
-    let ri: *mut BatchJobInfo = &mut *job;
-    let progress = new_batch_progress(ri, "photos".to_string());
+    let job = BatchJobInfoRef::new(BatchJobInfo::default());
+    let progress = new_batch_progress(job.clone(), "photos".to_string());
     progress.begin();
     progress.begin();
 
     progress.done(0, "a.jpg".to_string(), BatchCounts { objects: 1, keys_refused: 1, ..Default::default() });
     progress.done(1, "b.jpg".to_string(), BatchCounts { objects_failed: 2, ..Default::default() });
-    assert_eq!(job.object, "a.jpg", "the cursor moved past the first key");
-    assert_eq!(job.objects, 1);
-    assert_eq!(job.keys_refused, 1);
-    assert_eq!(job.objects_failed, 0, "the second key is not committed yet");
+    assert_eq!(job.read().object, "a.jpg", "the cursor moved past the first key");
+    assert_eq!(job.read().objects, 1);
+    assert_eq!(job.read().keys_refused, 1);
+    assert_eq!(job.read().objects_failed, 0, "the second key is not committed yet");
 
     progress.finish();
-    assert_eq!(job.object, "b.jpg");
-    assert_eq!(job.objects_failed, 2);
+    assert_eq!(job.read().object, "b.jpg");
+    assert_eq!(job.read().objects_failed, 2);
 }
 
 #[test]
 fn the_last_key_is_committed_only_when_no_item_is_still_in_progress() {
-    let mut job = Box::<BatchJobInfo>::default();
-    let ri: *mut BatchJobInfo = &mut *job;
-    let progress = new_batch_progress(ri, "photos".to_string());
+    let job = BatchJobInfoRef::new(BatchJobInfo::default());
+    let progress = new_batch_progress(job.clone(), "photos".to_string());
     progress.begin();
     progress.begin();
 
     progress.done(0, "a.jpg".to_string(), BatchCounts { objects: 1, ..Default::default() });
     progress.finish();
-    assert_eq!(job.objects, 0, "an item still out there keeps the cursor where it is");
+    assert_eq!(job.read().objects, 0, "an item still out there keeps the cursor where it is");
 
     progress.done(1, "a.jpg".to_string(), BatchCounts { objects: 1, ..Default::default() });
     progress.finish();
-    assert_eq!(job.objects, 2);
+    assert_eq!(job.read().objects, 2);
 }
 
 #[test]
 fn a_walk_that_never_began_an_item_commits_nothing() {
-    let mut job = Box::<BatchJobInfo>::default();
-    let ri: *mut BatchJobInfo = &mut *job;
-    let progress = new_batch_progress(ri, "photos".to_string());
+    let job = BatchJobInfoRef::new(BatchJobInfo::default());
+    let progress = new_batch_progress(job.clone(), "photos".to_string());
 
     progress.finish();
-    assert!(job.bucket.is_empty() && job.object.is_empty(), "there is no key to write into the record");
+    assert!(job.read().bucket.is_empty() && job.read().object.is_empty(), "there is no key to write into the record");
 }
 
 #[test]

@@ -60,8 +60,7 @@ fn version(name: &str, latest: bool, marker: bool) -> ObjectInfo {
 struct Run {
     run: Arc<ExpireRun>,
     store: Arc<BatchObjects>,
-    /// The workers of the run hold a raw pointer to it, so it never moves.
-    info: &'static mut BatchJobInfo,
+    info: BatchJobInfoRef,
 }
 
 /// A run over the given listing, with the cursor an earlier run may have left.
@@ -75,8 +74,8 @@ async fn run_under(parent: &Ctx, rules: Vec<BatchJobExpireFilter>, prefixes: &[&
     let job = expire_job(definition(rules, prefixes));
     let store = Arc::new(BatchObjects::default());
     *store.listed.lock().unwrap() = listed;
-    let info: &'static mut BatchJobInfo = Box::leak(Box::new(BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), object: cursor.to_string(), ..Default::default() }));
-    let run = Arc::new(ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: parent, api: store.clone(), job: &job, app: app(), info: BatchJobInfoRef(&mut *info) }).await.expect("a run of an expire job"));
+    let info = BatchJobInfoRef::new(BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), object: cursor.to_string(), ..Default::default() });
+    let run = Arc::new(ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: parent, api: store.clone(), job: &job, app: app(), info: info.clone() }).await.expect("a run of an expire job"));
     Run { run, store, info }
 }
 
@@ -84,9 +83,9 @@ async fn run_under(parent: &Ctx, rules: Vec<BatchJobExpireFilter>, prefixes: &[&
 async fn a_run_takes_the_retry_of_its_definition_and_the_cursor_of_the_job() {
     let job = expire_job(BatchJobExpire { bucket: "photos".to_string(), rules: vec![rule(BATCH_JOB_EXPIRE_OBJECT, 1)], ..Default::default() });
     let store = Arc::new(BatchObjects::default());
-    let mut info = BatchJobInfo { job_id: "job-1".to_string(), object: "b.jpg".to_string(), ..Default::default() };
+    let info = BatchJobInfoRef::new(BatchJobInfo { job_id: "job-1".to_string(), object: "b.jpg".to_string(), ..Default::default() });
     let ctx = Ctx::background();
-    let run = ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store, job: &job, app: app(), info: BatchJobInfoRef(&mut info) }).await.expect("a run of an expire job");
+    let run = ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store, job: &job, app: app(), info: info.clone() }).await.expect("a run of an expire job");
 
     assert_eq!(run.retry_attempts, BATCH_EXPIRE_JOB_DEFAULT_RETRIES, "a definition that asks for no retries takes the default of the server");
     assert_eq!(run.delay, BATCH_EXPIRE_JOB_DEFAULT_RETRY_DELAY);
@@ -103,9 +102,9 @@ async fn a_run_keeps_the_retry_its_definition_asks_for() {
     expire.retry = BatchJobRetry { attempts: 3, delay: 2_000_000_000, ..Default::default() };
     let job = expire_job(expire);
     let store = Arc::new(BatchObjects::default());
-    let mut info = BatchJobInfo::default();
+    let info = BatchJobInfoRef::new(BatchJobInfo::default());
     let ctx = Ctx::background();
-    let run = ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store, job: &job, app: app(), info: BatchJobInfoRef(&mut info) }).await.expect("a run of an expire job");
+    let run = ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store, job: &job, app: app(), info: info.clone() }).await.expect("a run of an expire job");
 
     assert_eq!(run.retry_attempts, 3);
     assert_eq!(run.delay, Duration::from_secs(2));
@@ -124,12 +123,12 @@ async fn a_job_that_does_not_record_who_submitted_it_is_refused_by_its_first_wor
     let Run { run, store, info, .. } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[], vec![version("a.jpg", true, false)], "").await;
     run.clone().execute().await.expect("the run ends and settles what it learned");
 
-    assert!(info.refused(), "the run refused the job: it cannot act as a submitter it does not know");
-    assert!(info.failed && !info.complete, "a refused job did not finish");
-    assert!(info.paused_reason.is_empty(), "a refusal is not an outage");
+    assert!(info.read().refused(), "the run refused the job: it cannot act as a submitter it does not know");
+    assert!(info.read().failed && !info.read().complete, "a refused job did not finish");
+    assert!(info.read().paused_reason.is_empty(), "a refusal is not an outage");
     assert_eq!(*store.deleted.lock().unwrap(), Vec::new(), "nothing was deleted");
-    assert_eq!(info.object, "", "the cursor did not move past a version that was not expired");
-    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    assert_eq!(info.read().object, "", "the cursor did not move past a version that was not expired");
+    let path = info.read().get_job_report_path().expect("an expire job writes an expire report");
     assert!(store.documents.lock().unwrap().contains_key(&path), "the state of the run was saved in the meta volume");
 }
 
@@ -140,9 +139,9 @@ async fn a_walk_that_cannot_list_pauses_the_job_and_keeps_the_cursor() {
 
     let error = run.clone().execute().await.expect_err("a listing that failed stops the run");
     assert!(is_batch_job_unavailable(&error), "a listing failure is an outage, not a decision: {error}");
-    assert_eq!(info.paused_reason, "object listing unavailable: the walk of the meta volume failed");
-    assert!(!info.failed && !info.complete, "a paused job is neither done nor failed");
-    assert_eq!(info.object, "", "the cursor cannot move past what was not listed");
+    assert_eq!(info.read().paused_reason, "object listing unavailable: the walk of the meta volume failed");
+    assert!(!info.read().failed && !info.read().complete, "a paused job is neither done nor failed");
+    assert_eq!(info.read().object, "", "the cursor cannot move past what was not listed");
 }
 
 #[tokio::test]
@@ -152,8 +151,8 @@ async fn a_bucket_that_is_gone_fails_the_job() {
 
     let error = run.clone().execute().await.expect_err("the bucket of the job is not there");
     assert!(is_err_bucket_not_found(&error), "the run hands back the reason the walk failed: {error}");
-    assert!(info.failed && !info.complete, "a job whose bucket is gone failed");
-    assert!(info.paused_reason.is_empty(), "a missing bucket is not an outage");
+    assert!(info.read().failed && !info.read().complete, "a job whose bucket is gone failed");
+    assert!(info.read().paused_reason.is_empty(), "a missing bucket is not an outage");
 }
 /// The batches the batcher makes of `listed`, and how its walk ended.
 async fn batches_of(run: &ExpireRun, listed: Vec<ObjectInfo>) -> (Vec<Vec<ExpireObjInfo>>, WalkEnd) {
@@ -259,7 +258,7 @@ async fn a_listing_that_fails_midway_ends_the_walk_with_the_reason_it_failed() {
 #[tokio::test]
 async fn the_state_of_a_run_is_saved_under_a_context_of_its_own() {
     let Run { run, store, info } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[], vec![version("a.jpg", true, false)], "").await;
-    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    let path = info.read().get_job_report_path().expect("an expire job writes an expire report");
 
     run.persist(Duration::ZERO).await;
     assert!(store.documents.lock().unwrap().contains_key(&path), "the run saved its state even though its own context is not the one that saves");
@@ -293,11 +292,12 @@ async fn a_run_that_refuses_gives_up_on_its_context_and_marks_its_outcome() {
     assert!(run.ensure_running().is_ok());
 
     run.refuse(anyhow!("the credential that submitted the batch job has changed since submission; submit it again"));
-    assert!(info.refused(), "the reason of the refusal is recorded before the run stops");
+    assert!(info.read().refused(), "the reason of the refusal is recorded before the run stops");
     assert!(run.ensure_running().is_err(), "the workers of a refused run stop at once");
 
-    run.mark_outcome(info.refused());
-    assert!(info.failed && !info.complete, "a refused run did not finish");
+    let refused = info.read().refused();
+    run.mark_outcome(refused);
+    assert!(info.read().failed && !info.read().complete, "a refused run did not finish");
 }
 
 #[tokio::test]
@@ -305,14 +305,14 @@ async fn an_outage_pauses_the_job_and_saves_it_without_calling_it_a_failure() {
     let Run { run, store, info, .. } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[], vec![version("a.jpg", true, false)], "").await;
 
     run.refuse(batch_unavailable("IAM is not initialized", Some(anyhow!("the store is not ready"))).expect("an unavailable dependency"));
-    assert!(!info.refused(), "an outage is not a decision about the job");
-    assert_eq!(info.paused_reason, "IAM is not initialized: the store is not ready");
+    assert!(!info.read().refused(), "an outage is not a decision about the job");
+    assert_eq!(info.read().paused_reason, "IAM is not initialized: the store is not ready");
     assert!(run.ensure_running().is_err(), "the workers of a run that stopped for an outage stop at once");
 
     let error = run.settle(WalkEnd::default()).await.expect_err("a run that stopped for an outage hands the outage back");
     assert!(is_batch_job_unavailable(&error), "the outage keeps its kind for whoever starts the job again: {error}");
-    assert!(!info.failed && !info.complete, "a paused job is neither done nor failed");
-    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    assert!(!info.read().failed && !info.read().complete, "a paused job is neither done nor failed");
+    let path = info.read().get_job_report_path().expect("an expire job writes an expire report");
     assert!(store.documents.lock().unwrap().contains_key(&path), "the paused state of the job was saved in the meta volume");
 }
 
@@ -342,9 +342,9 @@ async fn authorized_over(rules: Vec<BatchJobExpireFilter>, prefixes: &[&str], li
     job.submitter = Some(Arc::new(new_batch_job_submitter_with(&AuthCtx::of(app), &account()).expect("a submitted job records the credential that submitted it")));
     let store = Arc::new(BatchObjects::default());
     *store.listed.lock().unwrap() = listed;
-    let info: &'static mut BatchJobInfo = Box::leak(Box::new(BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), object: cursor.to_string(), ..Default::default() }));
+    let info = BatchJobInfoRef::new(BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), object: cursor.to_string(), ..Default::default() });
     let ctx = Ctx::background();
-    let run = Arc::new(ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store.clone(), job: &job, app, info: BatchJobInfoRef(&mut *info) }).await.expect("a run of an expire job"));
+    let run = Arc::new(ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store.clone(), job: &job, app, info: info.clone() }).await.expect("a run of an expire job"));
     Run { run, store, info }
 }
 
@@ -373,8 +373,8 @@ async fn a_version_a_rule_matches_is_deleted_by_its_version_id() {
 
     assert_eq!(*store.version_deletes.lock().unwrap(), vec![("photos".to_string(), "a.jpg".to_string(), "v-1".to_string(), false)], "the run deletes the version the walk matched, not the key");
     assert_eq!((counts.objects, counts.objects_failed, counts.delete_markers_failed, counts.versions_skipped, counts.keys_refused), (0, 0, 0, 0, 0), "an expired version is neither a failure nor a skip");
-    assert_eq!(info.objects, 1, "a removed version is counted at once, not at the cursor of the walk");
-    assert_eq!(info.delete_markers, 0, "a version is not a delete marker");
+    assert_eq!(info.read().objects, 1, "a removed version is counted at once, not at the cursor of the walk");
+    assert_eq!(info.read().delete_markers, 0, "a version is not a delete marker");
 }
 
 #[tokio::test]
@@ -387,7 +387,7 @@ async fn a_version_object_lock_protects_is_left_in_place_and_not_retried() {
     assert_eq!(store.version_deletes.lock().unwrap().len(), 1, "a version Object Lock protects is asked for once");
     assert_eq!(counts.versions_skipped, 1, "a protected version is a skip, not a failure");
     assert_eq!((counts.objects_failed, counts.delete_markers_failed, counts.keys_refused), (0, 0, 0), "a skip is not counted anywhere else");
-    assert_eq!((info.objects, info.objects_failed, info.versions_skipped_locked), (0, 0, 0), "the skip is counted at the cursor, so a resumed run does not count it twice");
+    assert_eq!((info.read().objects, info.read().objects_failed, info.read().versions_skipped_locked), (0, 0, 0), "the skip is counted at the cursor, so a resumed run does not count it twice");
 }
 
 #[tokio::test]
@@ -399,7 +399,7 @@ async fn a_version_another_request_removed_is_not_counted_twice() {
 
     assert_eq!(store.version_deletes.lock().unwrap().len(), 1, "a version that is gone is not asked for again");
     assert_eq!((counts.objects_failed, counts.versions_skipped, counts.keys_refused), (0, 0, 0), "a version removed concurrently is not a failure");
-    assert_eq!((info.objects, info.delete_markers), (0, 0), "the run did not remove it, so it counts nothing");
+    assert_eq!((info.read().objects, info.read().delete_markers), (0, 0), "the run did not remove it, so it counts nothing");
 }
 
 #[tokio::test]
@@ -411,7 +411,7 @@ async fn a_version_of_a_key_that_was_deleted_is_expired_as_well() {
 
     assert_eq!(store.version_deletes.lock().unwrap().len(), 1, "the run does not try the key again");
     assert_eq!((counts.objects_failed, counts.versions_skipped, counts.keys_refused), (0, 0, 0), "a key that is gone is not a failure");
-    assert_eq!((info.objects, info.objects_failed), (0, 0));
+    assert_eq!((info.read().objects, info.read().objects_failed), (0, 0));
 }
 
 #[tokio::test]
@@ -424,7 +424,7 @@ async fn a_store_that_refuses_a_delete_is_tried_again_and_the_version_counted_as
 
     assert_eq!(store.version_deletes.lock().unwrap().len(), 2, "the run tries the delete as many times as the job asks");
     assert_eq!((counts.objects_failed, counts.delete_markers_failed), (1, 0), "the version left in place is one failed object");
-    assert_eq!((info.objects, info.objects_failed), (0, 0), "a failure is counted at the cursor, so a resumed run does not count it twice");
+    assert_eq!((info.read().objects, info.read().objects_failed), (0, 0), "a failure is counted at the cursor, so a resumed run does not count it twice");
 }
 
 #[tokio::test]
@@ -451,7 +451,7 @@ async fn an_outage_behind_a_delete_ends_the_job_instead_of_counting_a_failure() 
     assert!(is_batch_job_stopped(&error), "the run hands the outage back to whoever started the job: {error}");
     assert_eq!(store.version_deletes.lock().unwrap().len(), 1, "an outage is not retried version by version");
     assert_eq!((counts.objects_failed, counts.versions_skipped, counts.keys_refused), (0, 0, 0), "an outage counts nothing: a later run sees the version again");
-    assert!(info.paused_reason.is_empty(), "the worker that found the outage does not pause the job; its batch does");
+    assert!(info.read().paused_reason.is_empty(), "the worker that found the outage does not pause the job; its batch does");
 }
 
 #[tokio::test]
@@ -470,7 +470,7 @@ async fn a_run_that_stopped_expires_no_more_versions() {
 #[tokio::test]
 async fn a_done_batch_moves_the_cursor_to_its_last_key() {
     let Run { run, store, info } = run_answering(&[]).await;
-    let progress = Arc::new(new_batch_progress(run.info.0, "photos".to_string()));
+    let progress = Arc::new(new_batch_progress(run.info.clone(), "photos".to_string()));
     let sequence = progress.begin();
     run.workers.take().await;
 
@@ -478,15 +478,15 @@ async fn a_done_batch_moves_the_cursor_to_its_last_key() {
     progress.finish();
 
     assert_eq!(store.version_deletes.lock().unwrap().len(), 2, "both versions of the batch were expired");
-    assert_eq!(info.object, "b.jpg", "the cursor moves to the last key of the batch");
-    assert_eq!((info.objects, info.objects_failed, info.versions_skipped_locked), (2, 0, 0), "the versions the batch removed are counted once");
+    assert_eq!(info.read().object, "b.jpg", "the cursor moves to the last key of the batch");
+    assert_eq!((info.read().objects, info.read().objects_failed, info.read().versions_skipped_locked), (2, 0, 0), "the versions the batch removed are counted once");
 }
 
 #[tokio::test]
 async fn a_batch_of_a_run_that_stopped_for_another_reason_is_left_to_a_later_run() {
     let Run { run, store, info } = run_answering(&[]).await;
     run.ctx.cancel_with_cause(Some(anyhow!("a drive went down")));
-    let progress = Arc::new(new_batch_progress(run.info.0, "photos".to_string()));
+    let progress = Arc::new(new_batch_progress(run.info.clone(), "photos".to_string()));
     let sequence = progress.begin();
     run.workers.take().await;
 
@@ -494,9 +494,9 @@ async fn a_batch_of_a_run_that_stopped_for_another_reason_is_left_to_a_later_run
     progress.finish();
 
     assert!(store.version_deletes.lock().unwrap().is_empty(), "a batch of a run that stopped expires nothing");
-    assert_eq!(info.object, "", "the cursor does not move past a batch that was not done");
-    assert!(!info.refused() && !info.failed, "a run that stopped for its own reason is not refused by its batch");
-    assert!(info.paused_reason.is_empty(), "nor is it paused: only an outage pauses a job");
+    assert_eq!(info.read().object, "", "the cursor does not move past a batch that was not done");
+    assert!(!info.read().refused() && !info.read().failed, "a run that stopped for its own reason is not refused by its batch");
+    assert!(info.read().paused_reason.is_empty(), "nor is it paused: only an outage pauses a job");
 }
 
 #[tokio::test]
@@ -509,7 +509,7 @@ async fn the_workers_of_a_run_stop_at_a_cancelled_context() {
     run.clone().expire_batches(batches_rx).await;
 
     assert!(store.version_deletes.lock().unwrap().is_empty(), "a cancelled run does not even start the batch it was handed");
-    assert_eq!(info.object, "", "the cursor of a run that stopped did not move");
+    assert_eq!(info.read().object, "", "the cursor of a run that stopped did not move");
 }
 
 #[tokio::test]
@@ -521,7 +521,7 @@ async fn a_rule_that_retains_nothing_purges_the_whole_key_once() {
     run.expire_all_versions(&entry("a.jpg", "v-1", true), &mut counts).await.expect("the key is purged");
 
     assert_eq!(*store.version_deletes.lock().unwrap(), vec![("photos".to_string(), "a.jpg".to_string(), String::new(), true)], "the purge names the key, not one version of it");
-    assert_eq!((info.objects, info.delete_markers), (3, 2), "what the purge removed is counted at once, markers apart");
+    assert_eq!((info.read().objects, info.read().delete_markers), (3, 2), "what the purge removed is counted at once, markers apart");
     assert_eq!((counts.keys_refused, counts.objects_failed, counts.delete_markers_failed), (0, 0, 0), "a purge that removed everything is not a failure");
 }
 
@@ -535,7 +535,7 @@ async fn a_key_with_a_transitioned_version_is_refused_and_not_retried() {
     assert_eq!(store.version_deletes.lock().unwrap().len(), 1, "a key the purge refuses is asked for once");
     assert_eq!(counts.keys_refused, 1, "the refused key is counted as refused");
     assert_eq!((counts.objects_failed, counts.delete_markers_failed, counts.versions_skipped), (0, 0, 0), "a refusal is not a failure and not a skip");
-    assert_eq!((info.objects, info.keys_refused), (0, 0), "the refusal is counted at the cursor of the walk");
+    assert_eq!((info.read().objects, info.read().keys_refused), (0, 0), "the refusal is counted at the cursor of the walk");
 }
 
 #[tokio::test]
@@ -559,7 +559,7 @@ async fn a_purge_that_stopped_at_its_budget_continues_without_spending_an_attemp
     run.expire_all_versions(&entry("a.jpg", "v-1", true), &mut counts).await.expect("the next purge removes the rest of the key");
 
     assert_eq!(store.version_deletes.lock().unwrap().len(), 2, "the purge went on after its budget without spending a retry attempt");
-    assert_eq!((info.objects, info.delete_markers), (5, 0), "both purges counted what they removed");
+    assert_eq!((info.read().objects, info.read().delete_markers), (5, 0), "both purges counted what they removed");
     assert_eq!((counts.objects_failed, counts.keys_refused), (0, 0), "a key purged over two attempts is not a failure");
 }
 
@@ -573,7 +573,7 @@ async fn a_purge_that_keeps_failing_counts_the_versions_it_left_in_place() {
     run.expire_all_versions(&entry("a.jpg", "v-1", true), &mut counts).await.expect("a purge that cannot finish counts what it left");
 
     assert_eq!(store.version_deletes.lock().unwrap().len(), 2, "the purge is tried as many times as the job asks");
-    assert_eq!(info.objects, 2, "each attempt counted the version it removed");
+    assert_eq!(info.read().objects, 2, "each attempt counted the version it removed");
     assert_eq!((counts.objects_failed, counts.delete_markers_failed), (1, 0), "the version the walk saw and no purge removed is one failed object");
 }
 
@@ -587,7 +587,7 @@ async fn an_outage_behind_a_purge_ends_the_job_with_what_it_removed_counted() {
 
     assert!(is_batch_job_stopped(&error), "the outage keeps its kind for whoever starts the job again: {error}");
     assert_eq!(store.version_deletes.lock().unwrap().len(), 1, "an outage is not retried key by key");
-    assert_eq!((info.objects, info.delete_markers), (1, 1), "what the purge removed before the outage is still counted");
+    assert_eq!((info.read().objects, info.read().delete_markers), (1, 1), "what the purge removed before the outage is still counted");
     assert_eq!((counts.objects_failed, counts.keys_refused), (0, 0), "the versions it left are left to a later run");
 }
 
@@ -650,9 +650,9 @@ async fn a_run_whose_server_context_went_away_stops_without_a_walk() {
 
     assert_eq!(error.to_string(), "context canceled", "the run hands back the end of its context: {error}");
     assert!(store.walks.lock().unwrap().is_empty(), "the walk of a run whose server went away never starts");
-    assert!(!info.failed && !info.complete, "a run cut short by the shutdown of its server neither finished nor failed: a later run resumes it from the cursor");
-    assert!(info.paused_reason.is_empty(), "a shutdown is neither an outage nor a missing bucket: the job is not put back in the queue");
-    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    assert!(!info.read().failed && !info.read().complete, "a run cut short by the shutdown of its server neither finished nor failed: a later run resumes it from the cursor");
+    assert!(info.read().paused_reason.is_empty(), "a shutdown is neither an outage nor a missing bucket: the job is not put back in the queue");
+    let path = info.read().get_job_report_path().expect("an expire job writes an expire report");
     assert!(store.documents.lock().unwrap().contains_key(&path), "the state of a run cut short was still saved");
 }
 
@@ -672,7 +672,7 @@ async fn a_listing_that_fails_after_the_run_stopped_adds_no_second_cause() {
 #[tokio::test(start_paused = true)]
 async fn the_saver_of_a_running_run_writes_when_its_timer_fires() {
     let Run { run, store, info } = run_over(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[], Vec::new(), "").await;
-    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    let path = info.read().get_job_report_path().expect("an expire job writes an expire report");
     let quit = CancellationToken::new();
 
     let saver = tokio::spawn(run.clone().save_periodically(quit.clone()));
@@ -690,11 +690,11 @@ async fn a_state_save_that_overruns_its_limit_is_dropped() {
     let job = expire_job(definition(vec![rule(BATCH_JOB_EXPIRE_OBJECT, 0)], &[]));
     let store = Arc::new(BatchObjects::default());
     *store.save_delay.lock().unwrap() = Duration::from_millis(200);
-    let mut info = BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() };
+    let info = BatchJobInfoRef::new(BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() });
     let ctx = Ctx::background();
-    let mut run = ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store.clone(), job: &job, app: app(), info: BatchJobInfoRef(&mut info) }).await.expect("a run of an expire job");
+    let mut run = ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store.clone(), job: &job, app: app(), info: info.clone() }).await.expect("a run of an expire job");
     run.persist_limit = Duration::from_millis(20);
-    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    let path = info.read().get_job_report_path().expect("an expire job writes an expire report");
 
     run.persist(Duration::ZERO).await;
 
@@ -708,20 +708,20 @@ async fn run_reporting_to(endpoint: &str) -> Run {
     expire.notification_cfg = BatchJobNotification { endpoint: endpoint.to_string(), ..Default::default() };
     let job = expire_job(expire);
     let store = Arc::new(BatchObjects::default());
-    let info: &'static mut BatchJobInfo = Box::leak(Box::new(BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() }));
+    let info = BatchJobInfoRef::new(BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() });
     let ctx = Ctx::background();
-    let run = Arc::new(ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store.clone(), job: &job, app: app(), info: BatchJobInfoRef(&mut *info) }).await.expect("a run of an expire job"));
+    let run = Arc::new(ExpireRun::new(job.expire.as_ref().expect("an expire job"), ExpireLaunch { ctx: &ctx, api: store.clone(), job: &job, app: app(), info: info.clone() }).await.expect("a run of an expire job"));
     Run { run, store, info }
 }
 
 #[tokio::test]
 async fn a_run_that_cannot_reach_its_notification_endpoint_still_ends() {
     let Run { run, store, info } = run_reporting_to("https://hooks.example.com/expire").await;
-    let path = info.get_job_report_path().expect("an expire job writes an expire report");
+    let path = info.read().get_job_report_path().expect("an expire job writes an expire report");
 
     run.clone().settle(WalkEnd::default()).await.expect("a job that finished ends even when its endpoint cannot be reached");
 
-    assert!(info.complete && !info.failed, "the walk reached its end, so the job is done");
+    assert!(info.read().complete && !info.read().failed, "the walk reached its end, so the job is done");
     assert!(store.documents.lock().unwrap().contains_key(&path), "the state of the finished job was saved before the report was attempted");
 }
 

@@ -60,7 +60,6 @@ fn a_clone_carries_the_counters_and_the_reasons_of_the_record() {
     assert_eq!((copy.keys_refused, copy.versions_skipped_locked), (6, 8));
     assert_eq!(copy.failure_reason, "the submitter is not allowed");
     assert_eq!(copy.paused_reason, "the pool is stopped");
-    assert!(!Arc::ptr_eq(&copy.mu, &source.mu), "the clone is read on its own lock, not the one of the running job");
 }
 
 #[test]

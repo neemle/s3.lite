@@ -48,18 +48,19 @@ pub(super) fn new(rotate: &BatchJobKeyRotateV1, launch: RotateLaunch<'_>) -> Res
         let worker_count: i64 = env::get_value("_S3LITE_BATCH_KEYROTATION_WORKERS", &host_default_worker_count().to_string()).parse::<i64>()?;
         // invalid worker size.
         let workers = workers::new(worker_count)?;
+        let resume_after = info.read().object.clone();
         Ok(RotateRun {
             rotate: Arc::new(rotate.clone()),
             ctx: ctx.child(),
             api,
             job: Arc::new(job),
+            progress: new_batch_progress(info.clone(), rotate.bucket.clone()),
             info,
             app,
             workers,
-            progress: new_batch_progress(info.0, rotate.bucket.clone()),
             retry_attempts,
             delay_ns,
-            resume_after: info.get().object.clone(),
+            resume_after,
         })
     }
 
@@ -90,7 +91,7 @@ async fn listing_failed(&self, error: Error) -> Result<()> {
     }
 
 async fn save_paused(&self, cause: Error) -> Result<()> {
-        self.info.get().save_paused(self.app, BatchRun { ctx: &self.ctx, api: &*self.api, job: &self.job }, cause).await
+        self.info.save_paused(self.app, BatchRun { ctx: &self.ctx, api: &*self.api, job: &self.job }, cause).await
     }
 
 /// Rotates the objects of the walk; a listing that fails ends the run with the error as its cause.
@@ -181,9 +182,9 @@ fn after_failure(&self, error: Error) -> RotateAttempt {
 /// Ends the job for its submitter: records why before stopping.
     fn refuse(&self, error: Error) {
         if is_batch_job_unavailable(&error) {
-            self.info.get().pause(&error);
+            self.info.write().pause(&error);
         } else {
-            self.info.get().refuse(&error);
+            self.info.write().refuse(&error);
         }
         self.ctx.cancel_with_cause(Some(error));
     }
@@ -209,9 +210,9 @@ fn audit_failure(&self, object: &ObjectInfo, error: &Error) {
 /// Records the object as done, saves the progress and waits as long as the configuration asks for.
     async fn record_done(&self, object: &ObjectInfo, sequence: u64, counts: BatchCounts) {
         self.progress.done(sequence, object.name.clone(), counts);
-        self.app.batch.job_metrics().save(&self.job.id, self.info.get());
+        self.app.batch.job_metrics().save(&self.job.id, &self.info.read());
         // persist in-memory state to disk after every 10secs.
-        if let Err(error) = self.info.get().update_after(&self.ctx, &*self.api, Duration::from_secs(10), &self.job).await {
+        if let Err(error) = self.info.update_after(&self.ctx, &*self.api, Duration::from_secs(10), &self.job).await {
             batch_log_if(&self.ctx, Some(&error), &[]);
         }
         let wait = self.app.batch.batch_config.read().key_rotation_wait();
@@ -222,7 +223,7 @@ fn audit_failure(&self, object: &ObjectInfo, error: &Error) {
 
 /// Records how the run ended: stopped before the end of the walk, or complete.
     async fn settle(&self, cause: Option<Error>) -> Result<()> {
-        let refused = self.info.get().refused();
+        let refused = self.info.read().refused();
         if let Some(cause) = cause
             && !refused
         {
@@ -231,10 +232,10 @@ fn audit_failure(&self, object: &ObjectInfo, error: &Error) {
         if !refused {
             self.mark_outcome();
         }
-        self.app.batch.job_metrics().save(&self.job.id, self.info.get());
+        self.app.batch.job_metrics().save(&self.job.id, &self.info.read());
         // persist in-memory state to disk.
         self.persist().await;
-        if let Err(error) = self.rotate.notify(&self.app.repl, &GLOBAL_CONTEXT, self.info.get()).await {
+        if let Err(error) = self.rotate.notify(&self.app.repl, &GLOBAL_CONTEXT, &self.info.snapshot()).await {
             batch_log_if(&self.ctx, Some(&anyhow!("unable to notify {error}")), &[]);
         }
         Ok(())
@@ -246,21 +247,19 @@ fn audit_failure(&self, object: &ObjectInfo, error: &Error) {
             return self.save_paused(cause).await;
         }
         // Stopped before the end: keep the work after the cursor pending.
-        self.app.batch.job_metrics().save(&self.job.id, self.info.get());
+        self.app.batch.job_metrics().save(&self.job.id, &self.info.read());
         self.persist().await;
         Err(cause)
     }
 
 fn mark_outcome(&self) {
-        let info = self.info.get();
-        let guard = info.mu.write();
+        let mut info = self.info.write();
         info.complete = info.objects_failed == 0;
         info.failed = info.objects_failed > 0;
-        drop(guard);
     }
 
 async fn persist(&self) {
-        if let Err(error) = self.info.get().update_after(&GLOBAL_CONTEXT, &*self.api, Duration::from_secs(0), &self.job).await {
+        if let Err(error) = self.info.update_after(&GLOBAL_CONTEXT, &*self.api, Duration::from_secs(0), &self.job).await {
             batch_log_if(&self.ctx, Some(&error), &[]);
         }
     }

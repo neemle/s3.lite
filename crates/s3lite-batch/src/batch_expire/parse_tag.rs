@@ -1,6 +1,6 @@
 use crate::prelude::{Error, Result};
 use crate::{
-    AppState, BatchJobInfoRef, BatchJobKV, BatchJobRequest, ObjectLayer, ObjectLocked,
+    AppState, BatchJobInfo, BatchJobKV, BatchJobRequest, ObjectLayer, ObjectLocked,
     batch_unavailable,
 };
 use std::collections::HashMap;
@@ -33,17 +33,17 @@ pub(crate) fn errors_is(err: &Error, target: &dyn std::fmt::Display) -> bool {
 
 /// Loads the progress of a batch job and checks its submitter. `Ok(false)` when there is nothing to run: the job is
 /// complete or refused.
-pub async fn batch_load_and_authorize(info: BatchJobInfoRef, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest, app: &'static AppState) -> Result<bool> {
-    if let Err(err) = info.get().load_or_init(ctx, api, job).await {
+pub async fn batch_load_and_authorize(info: &mut BatchJobInfo, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest, app: &'static AppState) -> Result<bool> {
+    if let Err(err) = info.load_or_init(ctx, api, job).await {
         return Err(batch_unavailable("loading job progress", Some(err)).unwrap());
     }
     // A completed job is not run again, as replication and key rotation
     // jobs are not: its submitter is not checked again either, so a
     // credential that expired since cannot turn it into a failed job.
-    if info.get().complete {
+    if info.complete {
         return Ok(false);
     }
-    let (done, err) = info.get().start_authorized(app, ctx, api, job).await;
+    let (done, err) = info.start_authorized(app, ctx, api, job).await;
     if done {
         return err.map_or(Ok(false), Err);
     }

@@ -287,17 +287,18 @@ async fn a_paused_job_whose_state_cannot_be_saved_is_still_an_outage() {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let store = Arc::new(BatchObjects::default());
     let job = Arc::new(BatchJobRequest { id: "job-1".to_string(), expire: Some(crate::BatchJobExpire { bucket: "photos".to_string(), ..Default::default() }), ..Default::default() });
-    let mut info = BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() };
+    let info = BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() };
     let path = info.get_job_report_path().expect("an expire job writes an expire report");
     store.bad_writes.lock().unwrap().insert(path);
 
     let outage = batch_unavailable("IAM is not initialized", Some(anyhow!("the store is not ready"))).expect("an outage");
-    let error = info.save_paused(app, BatchRun { ctx: &Ctx::background(), api: &*store, job: &job }, outage).await.expect_err("the outage is handed back to the scheduler");
+    let progress = crate::BatchJobInfoRef::new(info);
+    let error = progress.save_paused(app, BatchRun { ctx: &Ctx::background(), api: &*store, job: &job }, outage).await.expect_err("the outage is handed back to the scheduler");
 
     assert!(is_batch_job_unavailable(&error), "a job that could not be saved stays an outage, not a failure: {error}");
     assert!(error.to_string().starts_with("saving paused job: IAM is not initialized: the store is not ready"), "the outage is kept and the failed save is joined onto it: {error}");
     assert!(error.to_string().contains("metadata write failed"), "the reason the state could not be written is part of the answer: {error}");
-    assert_eq!(info.paused_reason, "IAM is not initialized: the store is not ready", "the in-memory state is paused even though it was not written");
+    assert_eq!(progress.read().paused_reason, "IAM is not initialized: the store is not ready", "the in-memory state is paused even though it was not written");
 }
 // --- the fence of a record that no longer holds a request ---
 

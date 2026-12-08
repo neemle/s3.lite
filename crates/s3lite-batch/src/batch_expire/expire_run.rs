@@ -56,6 +56,7 @@ pub async fn new(expire: &BatchJobExpire, launch: ExpireLaunch<'_>) -> Result<Ex
         let retry_attempts = if retry.attempts <= 0 { BATCH_EXPIRE_JOB_DEFAULT_RETRIES } else { retry.attempts };
         let delay = if retry.delay <= 0 { BATCH_EXPIRE_JOB_DEFAULT_RETRY_DELAY } else { Duration::from_nanos(retry.delay as u64) };
         let versioning = app.buckets.bucket_versioning_sys.get_value(&expire.bucket).await.unwrap_or_default();
+        let resume_after = info.read().object.clone();
         Ok(ExpireRun {
             expire: Arc::new(expire.clone()),
             ctx: ctx.child(),
@@ -65,7 +66,7 @@ pub async fn new(expire: &BatchJobExpire, launch: ExpireLaunch<'_>) -> Result<Ex
             app,
             workers,
             worker_count,
-            resume_after: info.get().object.clone(),
+            resume_after,
             walk_done: AtomicBool::new(false),
             versioning,
             retry_attempts,
@@ -77,9 +78,9 @@ pub async fn new(expire: &BatchJobExpire, launch: ExpireLaunch<'_>) -> Result<Ex
 /// Ends the job for its submitter: records why before stopping.
     pub fn refuse(&self, error: Error) {
         if is_batch_job_unavailable(&error) {
-            self.info.get().pause(&error);
+            self.info.write().pause(&error);
         } else {
-            self.info.get().refuse(&error);
+            self.info.write().refuse(&error);
         }
         self.ctx.cancel_with_cause(Some(error));
     }
@@ -92,7 +93,7 @@ pub(super) fn ensure_running(&self) -> Result<()> {
     }
 
 pub(super) fn trace_attempt(&self, attempt: i64) -> Box<dyn Fn(&dyn ObjTraceInfoer, Option<&Error>) + Send + Sync> {
-        self.app.batch.job_metrics().trace(self.app, BATCH_JOB_METRIC_EXPIRE, &self.info.get().job_id, attempt)
+        self.app.batch.job_metrics().trace(self.app, BATCH_JOB_METRIC_EXPIRE, &self.job.id, attempt)
     }
 
 pub(super) async fn principal(&self) -> Result<BatchJobPrincipal> {
@@ -102,7 +103,7 @@ pub(super) async fn principal(&self) -> Result<BatchJobPrincipal> {
 // batchObjsForDelete expires the batches of the walk. Once the batches end, walk_done
     // reports whether the walk reached its end: only then is its last key known to be complete.
     pub(crate) async fn expire_batches(self: Arc<Self>, mut batches: mpsc::Receiver<Vec<ExpireObjInfo>>) {
-        let progress = Arc::new(new_batch_progress(self.info.0, self.expire.bucket.clone()));
+        let progress = Arc::new(new_batch_progress(self.info.clone(), self.expire.bucket.clone()));
         while let Some(batch) = batches.recv().await {
             if self.ctx.is_cancelled() {
                 break;
@@ -137,7 +138,7 @@ pub(super) async fn wait_between_batches(&self, sequence: u64) {
             Err(error) if is_batch_job_stopped(&error) => self.refuse(error),
             Err(_) => {}
         }
-        self.app.batch.job_metrics().save(&self.info.get().job_id, self.info.get());
+        self.app.batch.job_metrics().save(&self.job.id, &self.info.read());
         self.workers.give();
     }
 
@@ -193,7 +194,7 @@ pub(super) async fn expire_entries(&self, batch: &[ExpireObjInfo], counts: &mut 
         trace_done(entry, result.as_ref().err());
         let Err(error) = result else {
             let marker = i64::from(entry.delete_marker);
-            self.info.get().count_removed(&self.expire.bucket, 1 - marker, marker);
+            self.info.write().count_removed(&self.expire.bucket, 1 - marker, marker);
             return Ok(true);
         };
         if is_batch_job_stopped(&error) {
@@ -251,7 +252,7 @@ pub(super) async fn expire_entries(&self, batch: &[ExpireObjInfo], counts: &mut 
         // Removed versions are gone for any later run: count them now.
         if outcome.removed > 0 {
             let (objects, markers) = ((outcome.removed - outcome.markers) as i64, outcome.markers as i64);
-            self.info.get().count_removed(&self.expire.bucket, objects, markers);
+            self.info.write().count_removed(&self.expire.bucket, objects, markers);
             purged.objects += objects;
             purged.markers += markers;
         }

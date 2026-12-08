@@ -2,6 +2,7 @@
 #![warn(unused_must_use)]
 
 use super::*;
+use crate::batch_handlers::replication_run::owned_progress::new_progress;
 use crate::batch_handlers::constants::{BATCH_REPL_JOB_API_VERSION, BATCH_REPL_JOB_DEFAULT_RETRIES, BATCH_REPL_JOB_DEFAULT_RETRY_DELAY};
 use crate::{batch_job_replicate_resource_remote, BATCH_JOB_REPLICATE_RESOURCE_S3, BatchJobKV, BatchJobNotification, BatchJobPrefix, BatchJobRetry};
 use crate::batch_objects_tests::BatchObjects;
@@ -98,7 +99,7 @@ fn push_run_def_store(listed: Vec<ObjectInfo>, documents: &[(&str, &str)], polic
     let replication = job.replicate.clone().expect("a replicate job");
     let core = Arc::new(replication.connect(RemoteEndpoint::of_target(&replication.target), &app.repl, &job.id).expect("a client for the target of the job"));
 
-    let progress = OwnedProgress::new(&job);
+    let progress = BatchJobInfoRef::new(new_progress(&job));
     let filter = Arc::new(ObjectFilter::new(&replication.flags.filter));
     Harness {
         far,
@@ -152,7 +153,7 @@ async fn one_version_of_the_source_is_read_here_and_put_there() {
     assert_eq!(asked[1].body, b"hello", "the bytes of the version are what is sent");
     assert!(asked[1].authorization.contains("x-s3lite-source-replication-request"), "the target is told this is a replica, not a user write: {}", asked[1].authorization);
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (1, 0), "the copied version is counted done");
     assert_eq!((info.bucket.as_str(), info.object.as_str()), ("photos", "a.txt"), "a push tracks the bucket it reads");
     assert_eq!(info.bytes_transferred, 5, "the bytes of the copy are counted");
@@ -167,7 +168,7 @@ async fn a_denied_read_refuses_the_job_and_stops_the_attempt() {
     h.run.replicate_object(&ctx, &version("a.txt", "v1", 5), 1, &stop).await;
 
     assert!(h.far.requests().is_empty(), "a version that cannot be read here never reaches the target");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(info.refused(), "a denial of the submitter is a refusal of the job: {}", info.failure_reason);
     assert!(info.failure_reason.contains("s3:GetObject"), "the refusal says which action was refused: {}", info.failure_reason);
     assert!(ctx.cause_err().is_some(), "the refusal ends the attempt of this run");
@@ -182,7 +183,7 @@ async fn a_version_the_store_cannot_read_fails_its_key() {
 
     h.run.replicate_object(&ctx, &version("a.txt", "v1", 5), 1, &stop).await;
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "a version that cannot be read is a failure of the job");
     assert_eq!(info.bytes_failed, 5, "the bytes it did not copy are counted as failed");
     assert!(info.object.is_empty(), "a failed version is not the last one the job replicated: {}", info.object);
@@ -196,7 +197,7 @@ async fn a_version_deleted_while_the_job_runs_is_not_counted() {
 
     h.run.replicate_object(&ctx, &version("gone.txt", "v1", 5), 1, &stop).await;
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 0), "a version that is gone was deleted concurrently: the job is neither done nor failed");
 }
 
@@ -209,7 +210,7 @@ async fn a_precondition_failure_at_the_target_is_a_copy_already_done() {
 
     h.run.replicate_object(&ctx, &version("a.txt", "v1", 5), 1, &stop).await;
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 0), "the target refused because it already holds the version: the job did not fail");
 }
 
@@ -223,7 +224,7 @@ async fn an_attempt_that_has_ended_counts_nothing() {
 
     h.run.replicate_object(&ctx, &version("a.txt", "v1", 5), 1, &stop).await;
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 0), "an attempt that is over blames nobody for what it could not finish");
 }
 
@@ -236,7 +237,7 @@ async fn a_run_copies_what_the_walk_lists_and_calls_the_job_done() {
 
     let puts: Vec<String> = h.far.requests().iter().filter(|asked| asked.method == "PUT").map(|asked| asked.uri.clone()).collect();
     assert_eq!(puts.len(), 2, "both versions the walk listed are put: {puts:?}");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.complete, info.failed), (true, false), "an attempt without a failed version completes the job");
     assert_eq!((info.retry_attempts, info.objects), (1, 2), "the attempt is counted, and both versions are done");
     assert_eq!(h.store.walks.lock().unwrap().len(), 1, "one attempt walks the source once");
@@ -256,11 +257,11 @@ async fn a_run_that_fails_every_attempt_stops_after_its_retries() {
     assert_eq!(asked[1].method, "HEAD", "a retry checks the target before it copies again: {}", asked[1].uri);
     assert!(asked[1].authorization.contains("if-match"), "the check names the ETag the target would need to hold: {}", asked[1].authorization);
     assert_eq!(h.store.walks.lock().unwrap().len(), 2, "each attempt walks the source again");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!(info.retry_attempts, 2, "the job says how many attempts it made");
     assert_eq!((info.complete, info.failed), (false, false), "the record of the last attempt is cleared for whoever runs the job again");
 
-    let report = h.run.progress.0.get().get_job_report_path().expect("a replicate job keeps a replicate report");
+    let report = h.run.progress.read().get_job_report_path().expect("a replicate job keeps a replicate report");
     let mut saved = BatchJobInfo::default();
     saved.load_by_path(&ctx, &*h.store, &report).await.expect("the outcome of the run is saved under the report of the job");
     assert!((saved.failed, saved.complete) == (true, false), "the job is left as a failure of its last attempt");
@@ -274,7 +275,7 @@ async fn a_refused_attempt_ends_the_run_without_another_attempt() {
 
     h.run.clone().run(&ctx).await.expect("a refused job ends cleanly: the refusal is its outcome");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(info.refused(), "the job is refused: {}", info.failure_reason);
     assert_eq!(h.store.walks.lock().unwrap().len(), 1, "a refused attempt is not tried again");
     assert!(h.store.write_paths.lock().unwrap().iter().any(|path| path.contains("job-7")), "the refusal of the job is saved with its report: {:?}", h.store.write_paths.lock().unwrap());
@@ -289,7 +290,7 @@ async fn an_outage_of_the_store_pauses_the_job_instead_of_failing_it() {
     let error = h.run.clone().run(&ctx).await.expect_err("an outage is handed back to the pool that runs the job");
     assert!(is_batch_job_unavailable(&error), "the run says the store was unavailable rather than calling it a decision: {error}");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(!info.failed && !info.complete, "a paused job is neither a failure nor a completion");
     assert!(!info.paused_reason.is_empty(), "the job says why it stopped: {}", info.paused_reason);
     assert!(info.paused_reason.contains("object listing unavailable"), "the job is paused by the outage of the listing, not by a decision: {}", info.paused_reason);
@@ -374,7 +375,7 @@ fn pull_run_with(replication: BatchJobReplicateV1, policies: Arc<TestBatchPolici
     let replication = job.replicate.clone().expect("a replicate job");
     let filter = Arc::new(ObjectFilter::new(&replication.flags.filter));
     let core = Arc::new(replication.connect(RemoteEndpoint::of_source(&replication.source), &app.repl, &job.id).expect("a client for the source of the job"));
-    let progress = OwnedProgress::new(&job);
+    let progress = BatchJobInfoRef::new(new_progress(&job));
     Harness {
         far,
         store: store.clone(),
@@ -474,7 +475,7 @@ async fn a_pulled_version_is_listed_read_and_written_here() {
     let written = h.store.write_paths.lock().unwrap().clone();
     assert_eq!(&written[..], ["a.txt", "batch-jobs/reports/job-9/batch-replicate.bin", "batch-jobs/reports/job-9/batch-replicate.bin"], "the copy writes the version, and the run saves the report of the job twice: {written:?}");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (1, 0), "the copied version is counted done");
     assert_eq!((info.bucket.as_str(), info.object.as_str()), ("photos", "a.txt"), "a pull tracks the bucket it writes into");
     assert_eq!(info.bytes_transferred, 5, "the bytes of the copy are counted");
@@ -502,7 +503,7 @@ async fn a_pulled_delete_marker_is_written_as_a_marker_and_not_as_a_removal() {
     assert!(h.store.version_deletes.lock().unwrap().is_empty(), "a replicated marker is not the expire delete of a version");
     assert!(puts_of(&h.store, "a.txt").is_empty(), "a marker writes no version");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.delete_markers, info.delete_markers_failed), (1, 0), "the marker is counted as a marker, not as an object");
     assert_eq!(info.objects, 0, "no bytes were copied");
 }
@@ -531,7 +532,7 @@ async fn a_pulled_multipart_version_is_copied_part_by_part() {
     let read = h.far.requests().into_iter().filter(|asked| asked.uri.contains("partNumber=")).collect::<Vec<_>>();
     assert_eq!(read.len(), 2, "each part is read on its own from the source: {read:?}");
     assert!(read.iter().all(|asked| asked.uri.contains("versionId=v3")), "every part is read under the version ID of the source: {read:?}");
-    assert_eq!(h.run.progress.0.get().objects, 1, "the multipart version is counted once, not per part");
+    assert_eq!(h.run.progress.read().objects, 1, "the multipart version is counted once, not per part");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -546,7 +547,7 @@ async fn a_part_that_cannot_be_read_aborts_the_upload_the_copy_started() {
 
     assert_eq!(*h.store.aborted.lock().unwrap(), vec!["upload-of-big.bin".to_string()], "the upload left behind by the failed copy is aborted");
     assert!(h.store.completed.lock().unwrap().is_empty(), "a copy that lost a part never completes its upload");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "the failed version is counted as a failure");
 }
 
@@ -562,7 +563,7 @@ async fn an_upload_that_cannot_be_aborted_is_tried_three_times() {
     h.run.replicate_object(&ctx, &pulled("big.bin", "v3", "0123456789abcdef0123456789abcdef-2", 9), 1, &stop).await;
 
     assert_eq!(h.store.aborted.lock().unwrap().len(), 3, "the cleanup of a failed multipart copy is tried three times: {:?}", h.store.aborted.lock().unwrap());
-    assert_eq!((h.run.progress.0.get().objects, h.run.progress.0.get().objects_failed), (0, 1), "the failed version is still counted once");
+    assert_eq!((h.run.progress.read().objects, h.run.progress.read().objects_failed), (0, 1), "the failed version is still counted once");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -573,7 +574,7 @@ async fn a_denied_listing_of_the_source_refuses_the_job() {
 
     h.run.clone().run(&ctx).await.expect("a refusal is the outcome of the run, not an error");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(info.refused(), "the source refusing the listing refuses the job: {}", info.failure_reason);
     assert!(info.failure_reason.contains("source listing denied"), "the refusal says what was denied: {}", info.failure_reason);
     assert!(puts_of(&h.store, "a.txt").is_empty(), "a denied listing copies no version");
@@ -589,7 +590,7 @@ async fn an_outage_of_the_source_listing_pauses_the_pull() {
     let error = h.run.clone().run(&ctx).await.expect_err("an outage is handed back to the pool that runs the job");
     assert!(is_batch_job_unavailable(&error), "the run says the listing was unavailable rather than calling it a decision: {error}");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(!info.failed && !info.complete, "a paused pull is neither a failure nor a completion");
     assert!(info.paused_reason.contains("object listing unavailable"), "the job says why it stopped: {}", info.paused_reason);
 }
@@ -613,7 +614,7 @@ async fn a_source_of_the_s3_type_is_statted_before_it_is_copied() {
     let puts = puts_of(&h.store, "a.txt");
     assert_eq!(puts.len(), 1, "the metadata matched the filter, so the object is copied");
     assert_eq!(puts[0].version_id, "", "an S3 service has no version IDs to keep, so the write names none");
-    assert_eq!(h.run.progress.0.get().objects, 1, "the copied object is counted");
+    assert_eq!(h.run.progress.read().objects, 1, "the copied object is counted");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -649,7 +650,7 @@ async fn a_stat_that_reports_the_object_gone_leaves_it_out_without_a_word() {
 
     assert!(reads_of(&h.far, "a.txt").is_empty(), "an object the source no longer has is never read: {:?}", h.far.requests());
     assert!(puts_of(&h.store, "a.txt").is_empty(), "an object the source no longer has is never written");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 0), "a vanished object is counted neither way");
     assert!(info.complete, "the job still finishes: {}", info.failure_reason);
 }
@@ -668,7 +669,7 @@ async fn a_stat_the_source_refuses_with_the_wrong_method_leaves_the_object_out()
     h.run.clone().run(&ctx).await.expect("a source that cannot be statted is not a failure of the job");
 
     assert!(puts_of(&h.store, "a.txt").is_empty(), "an object whose metadata cannot be read is left out of the copy");
-    assert_eq!(h.run.progress.0.get().objects, 0, "the object the filter cannot judge is not copied");
+    assert_eq!(h.run.progress.read().objects, 0, "the object the filter cannot judge is not copied");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -685,7 +686,7 @@ async fn a_stat_that_fails_is_a_reason_to_leave_the_object_out() {
     h.run.clone().run(&ctx).await.expect("an unreadable object is left to the next run of the job");
 
     assert!(reads_of(&h.far, "a.txt").is_empty(), "the object is not copied on the strength of a listing alone");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 0), "an object the job could not judge is counted neither way");
 }
 
@@ -702,7 +703,7 @@ async fn an_object_the_tag_filter_excludes_is_never_read() {
 
     assert!(reads_of(&h.far, "a.txt").is_empty(), "an object the filter leaves out is never read from the source: {:?}", h.far.requests());
     assert!(puts_of(&h.store, "a.txt").is_empty(), "an excluded object is never written here");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 0), "a left out object is not counted at all");
     assert!(info.complete, "the job completes: {}", info.failure_reason);
 }
@@ -717,7 +718,7 @@ async fn a_write_this_cluster_keeps_under_object_lock_is_skipped_and_counted() {
 
     h.run.replicate_object(&ctx, &pulled("a.txt", "v1", "0123456789abcdef0123456789abcdef", 5), 1, &stop).await;
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!(info.versions_skipped_locked, 1, "a version this cluster keeps under lock is skipped, and counted as skipped");
     assert_eq!((info.objects, info.objects_failed), (0, 0), "a locked version is neither copied nor failed");
     assert!(!ctx.cause_err().is_some(), "a locked version does not end the attempt");
@@ -733,7 +734,7 @@ async fn a_write_this_cluster_refuses_fails_the_version() {
 
     h.run.replicate_object(&ctx, &pulled("a.txt", "v1", "0123456789abcdef0123456789abcdef", 5), 1, &stop).await;
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "a write the cluster refuses is a failure of this version");
     assert_eq!((info.bucket.as_str(), info.object.as_str()), ("", ""), "a failed version does not move the progress marker of the job");
 }
@@ -779,7 +780,7 @@ async fn tags_the_source_will_not_answer_leave_the_object_out() {
     assert_eq!(asked.len(), 1, "the job asked one question about the object and left it there: {asked:?}");
     assert!(asked[0].uri.contains("tagging="), "the only question about the object is the tag question; its body is never read: {}", asked[0].uri);
     assert!(puts_of(&h.store, "a.txt").is_empty(), "an object whose tags are unreadable is never written here");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 0), "an object the job could not judge is counted neither way");
     assert!(info.complete, "the run still ends: {}", info.failure_reason);
 }
@@ -800,7 +801,7 @@ async fn a_source_that_does_not_answer_the_tag_question_leaves_the_object_out() 
     h.run.clone().run(&ctx).await.expect("a source that cannot answer for its tags is not a failure of the job");
 
     assert!(puts_of(&h.store, "a.txt").is_empty(), "an object the tag filter cannot be run against is left out");
-    assert_eq!(h.run.progress.0.get().objects, 0, "the left out object is not counted as copied");
+    assert_eq!(h.run.progress.read().objects, 0, "the left out object is not counted as copied");
 }
 
 // The endpoint of the far end is turned into a client when the run begins: an endpoint with no scheme
@@ -871,7 +872,7 @@ async fn a_run_of_a_server_configured_without_replication_workers_never_starts_a
         let error = h.run.clone().run(&Ctx::background()).await.expect_err("the server cannot build a pool of no workers");
         assert_eq!(error.to_string(), "n must be > 0", "the server says what it refused about the configured count: {error}");
         assert!(h.far.requests().is_empty(), "an attempt that could not start copied nothing");
-        assert!(!h.run.progress.0.get().complete, "a run that never started an attempt did not complete");
+        assert!(!h.run.progress.read().complete, "a run that never started an attempt did not complete");
         return;
     }
 
@@ -982,7 +983,7 @@ async fn a_pool_layer_that_cannot_merge_the_version_stops_the_copy_before_a_byte
     assert_eq!(*pools.asked.lock().unwrap(), vec!["photos/a.txt".to_string()], "the copy merges the version it opened with every copy the key has");
     let asked = h.far.requests();
     assert!(asked.iter().all(|asked| asked.method != "PUT"), "a version the pool layer cannot merge never reaches the target: {asked:?}");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "the version the job could not describe is a failure, not a copy");
 }
 
@@ -998,7 +999,7 @@ async fn a_version_whose_retention_date_the_server_cannot_read_is_not_copied() {
 
     let asked = h.far.requests();
     assert!(asked.iter().all(|asked| asked.method != "PUT"), "a version whose retention date cannot be read is never written at the target: {asked:?}");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "a retention date the server cannot parse is a failure of the job, not a copy without retention: {info:?}");
 }
 
@@ -1062,7 +1063,7 @@ async fn a_delete_marker_of_the_source_is_removed_at_the_target_under_its_versio
     assert_eq!(header_of(&removed[0], "X-S3lite-Source-Replication-Request"), "true", "the target is told this is replication");
     assert!(!header_of(&removed[0], "X-S3lite-Source-Mtime").is_empty(), "the target learns when the source removed the version");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.delete_markers, info.delete_markers_failed), (1, 0), "the removed marker is counted once");
     assert_eq!((info.objects, info.objects_failed), (0, 0), "a marker is not counted as a copied object");
 }
@@ -1082,7 +1083,7 @@ async fn a_purged_key_of_the_source_is_removed_at_the_target_without_a_version()
     assert_eq!(header_of(&removed[0], "X-S3lite-Source-DeleteMarker"), "", "a purged key is really deleted at the target, no marker is left");
     assert_eq!(header_of(&removed[0], "X-Amz-Replication-Status"), "REPLICA", "the removal is still a replica write");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (1, 0), "a purged key counts as a done item, not as a marker");
     assert_eq!((info.delete_markers, info.delete_markers_failed), (0, 0), "the source held no marker for it");
 }
@@ -1101,7 +1102,7 @@ async fn a_retry_of_a_delete_marker_leaves_it_alone_when_the_target_refuses_the_
     assert_eq!(asked[1].uri, "https://target.example.com/archive/a.txt?versionId=v9", "the question names the version of the marker: {}", asked[1].uri);
     assert!(asked_of(&h.far, "DELETE").is_empty(), "a target that cannot answer the question is not written to");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.delete_markers, info.delete_markers_failed), (1, 0), "the marker is left as done: the target may already hold it");
 }
 
@@ -1120,7 +1121,7 @@ async fn a_retry_of_a_delete_marker_the_target_answers_is_removed_as_usual() {
     assert_eq!(removed.len(), 1, "the target answered that it holds nothing, so the marker is removed: {removed:?}");
     assert_eq!(removed[0].uri, "https://target.example.com/archive/a.txt?versionId=v9", "the removal names the version: {}", removed[0].uri);
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.delete_markers, info.delete_markers_failed), (1, 0), "the marker is removed on the retry");
 }
 
@@ -1155,7 +1156,7 @@ async fn a_push_to_an_s3_service_sends_no_internal_replication_headers() {
         assert_eq!(header_of(&puts[0], name), "", "{name} is an s3.lite header: an S3 service would not understand it");
     }
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (1, 0), "the copy to the S3 service is counted done");
     assert!(info.complete, "the job is done after one clean attempt");
 }
@@ -1180,7 +1181,7 @@ async fn a_multipart_version_of_the_source_is_uploaded_to_the_target_part_by_par
     assert_eq!(parts[0].body, b"abc", "the first part carries its own bytes");
     assert_eq!(parts[1].body, b"defghi", "the second part carries the rest of the version");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (1, 0), "the multipart version is counted once, not per part");
     assert!(info.complete, "the job is done after one clean attempt");
 }
@@ -1197,7 +1198,7 @@ async fn a_delete_marker_pushed_to_an_s3_service_skips_the_versions_under_it() {
     h.run.clone().run(&ctx).await.expect("an attempt that asked nothing of the target still ends cleanly");
 
     assert!(h.far.requests().is_empty(), "an S3 service is not asked to remove a marker of this cluster, nor to take the versions under it");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed, info.delete_markers, info.delete_markers_failed), (0, 0, 0, 0), "nothing was copied, so nothing is counted");
     assert!(info.complete, "an attempt without a failed item completes the job");
 }
@@ -1294,7 +1295,7 @@ async fn an_outage_of_the_policy_store_pauses_the_run_and_says_so() {
     assert!(is_batch_job_unavailable(&error), "the run says the policy store was unavailable, which is not a decision about the job: {error}");
     assert!(h.far.requests().is_empty(), "a version that cannot be authorized never reaches the target");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(!info.refused(), "an outage is not a refusal of the job: {}", info.failure_reason);
     assert!(info.paused_reason.contains("IAM policy lookup"), "the job says which lookup failed: {}", info.paused_reason);
 }
@@ -1310,7 +1311,7 @@ async fn a_source_bucket_that_is_not_there_ends_the_run_with_that_error() {
     assert!(error.to_string().contains("photos"), "the error names the bucket that is missing: {error}");
     assert_eq!(h.store.walks.lock().unwrap().len(), 1, "the run gives up after the first walk of a bucket that is not there");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(!info.complete && !info.failed, "the job is left for whoever starts it again");
 }
 
@@ -1328,7 +1329,7 @@ async fn a_notify_endpoint_that_does_not_answer_does_not_lose_the_run() {
     assert_eq!(told.len(), 1, "the run tells its listener once, at the end of the attempt: {told:?}");
     assert_eq!(told[0].uri, "https://target.example.com/notify", "the notification goes to the endpoint the job names");
     assert_eq!(told[0].authorization, "job-token", "the listener is given the token of the job");
-    assert!(h.run.progress.0.get().complete, "the job is complete even though its listener is down");
+    assert!(h.run.progress.read().complete, "the job is complete even though its listener is down");
 }
 
 // ---------------------------------------------------------------------------
@@ -1350,7 +1351,7 @@ async fn a_retry_of_a_version_the_target_already_holds_is_not_copied_again() {
     assert!(stats[0].uri.contains("/archive/a.txt"), "the question is about the key of the copy: {}", stats[0].uri);
     assert_eq!(header_of(&stats[0], "If-Match"), "\"0123456789abcdef0123456789abcdef\"", "the question names the ETag of the source version, so only an identical copy answers");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (1, 0), "the version the target already holds is counted done, not copied and not failed");
     assert_eq!((info.bucket.as_str(), info.object.as_str()), ("photos", "a.txt"), "the skipped version is the one the progress of the job names");
 }
@@ -1372,7 +1373,7 @@ async fn a_pulled_version_lands_under_the_prefix_the_target_names() {
     assert_eq!(puts[0].version_id, "v1", "the copy keeps the version ID of the source under its new name");
     assert_eq!(puts[0].preserve_e_tag, "0123456789abcdef0123456789abcdef", "and the ETag the source reported");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (1, 0), "the prefixed copy is counted done");
     assert!(info.complete, "the job is complete after one clean attempt");
 }
@@ -1456,7 +1457,7 @@ async fn a_source_that_answers_the_listing_with_401_refuses_the_job() {
 
     h.run.clone().run(&ctx).await.expect("a refusal is the outcome of the run, not an error");
 
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(info.refused(), "a source that rejects the credential of the job refuses it: {}", info.failure_reason);
     assert!(info.failure_reason.contains("source listing denied"), "the refusal says what was denied: {}", info.failure_reason);
     assert!(puts_of(&h.store, "a.txt").is_empty(), "a refused listing copies nothing: {:?}", h.store.write_paths.lock().unwrap());
@@ -1480,7 +1481,7 @@ async fn a_filter_on_the_storage_class_alone_copies_straight_from_the_listing() 
     assert!(asked_of(&h.far, "HEAD").is_empty(), "a listing of an S3 service reports the storage class, so the object is never statted for it: {:?}", h.far.requests());
     let puts = puts_of(&h.store, "a.txt");
     assert_eq!(puts.len(), 1, "the object of the listing matches the storage class the job filters on, so it is copied");
-    assert_eq!(h.run.progress.0.get().objects, 1, "the copied object is counted done");
+    assert_eq!(h.run.progress.read().objects, 1, "the copied object is counted done");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1497,7 +1498,7 @@ async fn a_source_version_sealed_for_sse_s3_is_written_encrypted_here() {
     let puts = puts_of(&h.store, "a.txt");
     assert_eq!(puts.len(), 1, "a version the source keeps encrypted is still copied: {:?}", h.store.write_paths.lock().unwrap());
     assert!(puts[0].server_side_encryption.is_some(), "the copy is written encrypted, as the source version was");
-    assert_eq!(h.run.progress.0.get().objects, 1, "the encrypted copy is counted done");
+    assert_eq!(h.run.progress.read().objects, 1, "the encrypted copy is counted done");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1514,7 +1515,7 @@ async fn a_pulled_marker_of_a_job_that_involves_s3_is_left_out_entirely() {
     assert!(h.store.delete_options.lock().unwrap().is_empty(), "a marker of a job that involves S3 is never written here: {:?}", h.store.write_paths.lock().unwrap());
     assert!(reads_of(&h.far, "a.txt").is_empty(), "the skipped marker is not read from the source either: {:?}", h.far.requests());
     assert!(policies.asked.read().is_empty(), "a marker the job leaves out is not even authorized: {:?}", policies.asked_versions.read().clone());
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.delete_markers, info.delete_markers_failed), (0, 0, 0), "the skipped marker is counted neither copied nor failed");
     assert!(info.complete, "with the marker left out the job had nothing left to do");
 }
@@ -1557,7 +1558,7 @@ async fn the_walk_of_the_source_hands_over_only_the_versions_its_filter_takes() 
     let put = asked_of(&h.far, "PUT");
     assert_eq!(put.len(), 1, "only the version matching the filter of the job reaches the target: {:?}", h.far.requests());
     assert!(put[0].uri.contains("/archive/kept.txt"), "the version the filter took is the one copied: {}", put[0].uri);
-    assert_eq!(h.run.progress.0.get().objects, 1, "the version the filter left out is neither copied nor counted");
+    assert_eq!(h.run.progress.read().objects, 1, "the version the filter left out is neither copied nor counted");
 }
 
 // --- what one failed step of a pull costs: a denied write, a refusing target, an unreadable source ---
@@ -1571,7 +1572,7 @@ async fn a_marker_the_submitter_may_not_replicate_refuses_the_pull() {
     h.run.clone().run(&ctx).await.expect("a refusal is the outcome of the run, not an error");
 
     assert!(h.store.delete_options.lock().unwrap().is_empty(), "a marker the submitter may not write is never written here");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(info.refused(), "a submitter without the write is a decision, not a failure: {}", info.failure_reason);
     assert!(info.failure_reason.contains("not allowed s3:DeleteObject"), "the refusal names the action that was denied: {}", info.failure_reason);
 }
@@ -1591,7 +1592,7 @@ async fn a_target_that_refuses_the_replicated_marker_fails_that_marker() {
     assert_eq!(asked.len(), 1, "the marker write was asked of the target once: {:?}", h.store.write_paths.lock().unwrap());
     assert_eq!((asked[0].0.as_str(), asked[0].1.as_str()), ("photos", "a.txt"), "the marker is removed in the target bucket of the job");
     assert_eq!(asked[0].2.version_id, "v2", "the target is asked to remove the marker under its own version ID");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.delete_markers, info.delete_markers_failed), (0, 1), "the marker that could not be written is a failure: {:?}", info);
     assert!(ctx.cause_err().is_none(), "a target that refuses one marker does not stop the whole run");
 }
@@ -1608,7 +1609,7 @@ async fn a_target_whose_lock_configuration_cannot_be_read_fails_the_copy_before_
 
     assert!(reads_of(&h.far, "a.txt").is_empty(), "the bytes of a version whose lock rules are unknown are never fetched: {:?}", h.far.requests());
     assert!(puts_of(&h.store, "a.txt").is_empty(), "nothing is written under an unknown lock configuration");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "the version is counted failed: {:?}", info);
 }
 
@@ -1623,7 +1624,7 @@ async fn a_version_the_submitter_may_not_write_here_is_never_read_from_the_sourc
 
     assert!(reads_of(&h.far, "a.txt").is_empty(), "the bytes of a version that is not allowed here are not fetched: {:?}", h.far.requests());
     assert!(puts_of(&h.store, "a.txt").is_empty(), "a denied write writes nothing");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert!(info.refused(), "the submitter without the write refuses the job: {}", info.failure_reason);
     assert!(info.failure_reason.contains("not allowed s3:PutObject"), "the write that was denied is named: {}", info.failure_reason);
 }
@@ -1638,7 +1639,7 @@ async fn an_e_tag_that_is_not_a_part_count_fails_the_version_without_reading_it(
 
     assert!(h.store.uploads.lock().unwrap().is_empty(), "a version whose ETag names no part count starts no upload");
     assert!(reads_of(&h.far, "big.bin").is_empty(), "the source is not read for a version whose ETag cannot be understood: {:?}", h.far.requests());
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "the version with the unreadable ETag failed: {:?}", info);
 }
 
@@ -1652,7 +1653,7 @@ async fn a_source_that_cannot_answer_the_read_of_a_version_fails_that_version() 
     h.run.replicate_object(&ctx, &pulled("a.txt", "v1", "0123456789abcdef0123456789abcdef", 5), 1, &stop).await;
 
     assert!(puts_of(&h.store, "a.txt").is_empty(), "a version that could not be read is not written");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "the unreadable version is counted failed: {:?}", info);
     assert!(ctx.cause_err().is_none(), "a version that could not be read fails only itself: the run is not stopped");
 }
@@ -1671,7 +1672,7 @@ async fn a_target_that_will_not_start_an_upload_writes_no_part() {
     assert_eq!(h.store.uploads.lock().unwrap().len(), 1, "the copy asked the target for one upload");
     assert!(h.store.parts.lock().unwrap().is_empty(), "no part is written for an upload the target refused");
     assert!(h.store.aborted.lock().unwrap().is_empty(), "an upload that never started is not aborted");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "the version whose upload was refused failed: {:?}", info);
 }
 
@@ -1688,7 +1689,7 @@ async fn a_target_that_will_not_close_the_upload_leaves_it_aborted() {
 
     assert_eq!(h.store.completed.lock().unwrap().len(), 1, "the copy asked the target to close the upload once");
     assert_eq!(*h.store.aborted.lock().unwrap(), vec!["upload-of-big.bin".to_string()], "the upload that could not be closed is cleaned up");
-    let info = h.run.progress.0.get();
+    let info = h.run.progress.snapshot();
     assert_eq!((info.objects, info.objects_failed), (0, 1), "the version whose completion failed is a failure: {:?}", info);
 }
 
@@ -1707,5 +1708,5 @@ async fn a_marker_the_source_did_not_number_is_authorized_as_the_null_version() 
     let asked = policies.asked_versions.read().clone();
     assert!(!asked.is_empty(), "the marker write is authorized before it happens: {:?}", asked);
     assert!(asked.iter().all(|(_, version)| version.as_deref() == Some(&[NULL_VERSION_ID.to_string()][..])), "a marker with no version ID of its own is authorized as the null version of the key: {asked:?}");
-    assert_eq!(h.run.progress.0.get().delete_markers, 1, "the marker is counted as a marker");
+    assert_eq!(h.run.progress.read().delete_markers, 1, "the marker is counted as a marker");
 }
