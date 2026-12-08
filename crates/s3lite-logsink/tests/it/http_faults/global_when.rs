@@ -120,6 +120,8 @@ async fn a_batch_that_is_still_being_collected_is_given_to_the_global_buffer_whe
     queued.batch_size = 5;
     let (target, other) = (http::new(queued.clone()).unwrap(), http::new(queued).unwrap());
     http::create_or_adjust_global_buffer(&target, &other);
+    // a re-configuration names the replacement too: without one the worker sends what it holds instead of handing it over
+    target.assign_migrate_target(other.clone());
     target.initialize(&ctx()).await.unwrap();
     for n in 0..3 {
         target.deliver_entry(CancellationToken::new(), json!({ "n": n })).unwrap();
@@ -140,6 +142,7 @@ async fn the_queue_behind_a_hanging_request_is_given_to_the_global_buffer_when_t
     slow.queue_size = 8;
     let (target, other) = (http::new(slow.clone()).unwrap(), http::new(slow).unwrap());
     http::create_or_adjust_global_buffer(&target, &other);
+    target.assign_migrate_target(other.clone());
     target.initialize(&ctx()).await.unwrap();
     target.deliver_entry(CancellationToken::new(), json!({"n": 0})).unwrap();
     wait_for("the first request to hang", || !transport.requests.lock().is_empty());
