@@ -342,7 +342,7 @@ async fn an_unreadable_legacy_config_does_not_hide_the_backend_config() {
         let filename = directory.0.join(config_key());
         std::fs::create_dir_all(filename.parent().unwrap()).unwrap();
         std::fs::write(&filename, br#"{"version":"33"}"#).unwrap();
-        std::fs::set_permissions(&filename, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&filename, std::fs::Permissions::from_mode(0o000)).unwrap();
 
         let test = "config_migration_tests::an_unreadable_legacy_config_does_not_hide_the_backend_config";
         assert_child_passed(isolated_test(test, "unreadable-config").current_dir(&directory.0));

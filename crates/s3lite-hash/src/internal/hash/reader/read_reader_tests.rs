@@ -124,7 +124,7 @@ fn a_reference_the_new_caller_leaves_out_stays_as_the_inherited_reader_had_it() 
 fn a_merge_that_contradicts_the_reader_it_inherits_is_refused() {
     let mut inner = create(source(b"abc"), options(-1)).expect("a reader of unknown size");
     let mut buffer = [0u8; 4];
-    inner.read(&mut buffer).expect("a first read");
+    let _consumed = inner.read(&mut buffer).expect("a first read");
     let error = create(inner, options(-1)).err().expect("the reader is refused");
     assert_eq!(error.to_string(), "hash: already read from hash reader", "the bytes are already counted by the inherited reader");
 
