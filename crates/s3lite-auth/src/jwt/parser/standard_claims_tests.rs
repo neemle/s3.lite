@@ -5,9 +5,9 @@ use std::time::{Duration, SystemTime};
 fn the_known_members_of_a_payload_fill_their_fields_and_the_rest_are_ignored() {
     let mut claims = StandardClaims::default();
     claims
-        .unmarshal_json(br#"{"accessKey":"minioadmin","aud":"audience","exp":1700000000,"iat":1600000000,"iss":"issuer","nbf":1500000000,"sub":"subject","whatever":{"is":"ignored"}}"#)
+        .unmarshal_json(br#"{"accessKey":"s3literoot","aud":"audience","exp":1700000000,"iat":1600000000,"iss":"issuer","nbf":1500000000,"sub":"subject","whatever":{"is":"ignored"}}"#)
         .unwrap();
-    assert_eq!(claims.access_key, "minioadmin");
+    assert_eq!(claims.access_key, "s3literoot");
     assert_eq!(claims.standard_claims.audience, "audience");
     assert_eq!(claims.standard_claims.expires_at, 1_700_000_000);
     assert_eq!(claims.standard_claims.issued_at, 1_600_000_000);
@@ -30,7 +30,7 @@ fn a_member_of_the_wrong_kind_is_refused_with_the_name_of_its_field() {
     for (payload, expected) in cases {
         let mut claims = StandardClaims::default();
         let error = claims.unmarshal_json(payload).unwrap_err();
-        assert_eq!(error.to_string(), expected, "as in Go, a bad iat is reported as exp: {payload:?}");
+        assert_eq!(error.to_string(), expected, "as in the reference, a bad iat is reported as exp: {payload:?}");
     }
 }
 
@@ -55,18 +55,18 @@ fn an_expiry_is_written_as_the_whole_seconds_since_the_epoch() {
 #[test]
 fn the_access_key_is_also_written_as_the_subject() {
     let mut claims = StandardClaims::default();
-    claims.set_access_key("minioadmin");
-    assert_eq!(claims.access_key, "minioadmin");
-    assert_eq!(claims.standard_claims.subject, "minioadmin");
+    claims.set_access_key("s3literoot");
+    assert_eq!(claims.access_key, "s3literoot");
+    assert_eq!(claims.standard_claims.subject, "s3literoot");
 }
 
 #[test]
 fn a_standard_claims_set_is_valid_with_either_of_the_two_names_for_the_account() {
     let mut claims = StandardClaims::default();
-    claims.set_access_key("minioadmin");
+    claims.set_access_key("s3literoot");
     assert!(claims.valid().is_ok());
 
-    let subject_only = StandardClaims { standard_claims: base_claims::StandardClaims { subject: "minioadmin".to_string(), ..Default::default() }, ..Default::default() };
+    let subject_only = StandardClaims { standard_claims: base_claims::StandardClaims { subject: "s3literoot".to_string(), ..Default::default() }, ..Default::default() };
     assert!(subject_only.valid().is_ok(), "a token that carries only sub names the account just as well");
 
     let nobody = StandardClaims { standard_claims: base_claims::StandardClaims { issuer: "issuer".to_string(), ..Default::default() }, ..Default::default() };
@@ -75,6 +75,6 @@ fn a_standard_claims_set_is_valid_with_either_of_the_two_names_for_the_account()
     assert_eq!(validation.text, "accessKey/sub missing");
     assert_ne!(validation.errors & base_claims::VALIDATION_ERROR_CLAIMS_INVALID, 0);
 
-    let expired = StandardClaims { access_key: "minioadmin".to_string(), standard_claims: base_claims::StandardClaims { expires_at: 1, ..Default::default() }, ..Default::default() };
+    let expired = StandardClaims { access_key: "s3literoot".to_string(), standard_claims: base_claims::StandardClaims { expires_at: 1, ..Default::default() }, ..Default::default() };
     assert_eq!(expired.valid().unwrap_err().downcast_ref::<base_claims::ValidationError>().unwrap().text, "Token is expired", "the time claims are checked first");
 }

@@ -54,7 +54,7 @@ async fn delete_all_without_an_object_layer_leaves_the_index_alone() {
     list_path_options.create = true;
     bucket_metacache.find_cache(list_path_options);
     bucket_metacache.delete_all().await;
-    assert_eq!(bucket_metacache.mu.read().caches.len(), 1, "without an object layer nothing is deleted (Go returns early)");
+    assert_eq!(bucket_metacache.mu.read().caches.len(), 1, "without an object layer nothing is deleted (the reference returns early)");
 }
 
 #[tokio::test]

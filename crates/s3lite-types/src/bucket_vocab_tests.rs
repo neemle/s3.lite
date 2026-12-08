@@ -18,7 +18,7 @@ fn a_data_usage_info_leaves_out_the_capacity_it_does_not_know() {
     for key in ["capacity", "usedCapacity", "freeCapacity"] {
         assert!(empty.get(key).is_none(), "{key} is left out while it is zero");
     }
-    assert!(empty["objectsReplicationInfo"].is_null(), "Go writes the empty map as null");
+    assert!(empty["objectsReplicationInfo"].is_null(), "the reference writes the empty map as null");
     assert!(empty["bucketsUsageInfo"].is_object());
 
     let known = DataUsageInfo { total_capacity: 10, total_used_capacity: 4, total_free_capacity: 6, ..Default::default() };

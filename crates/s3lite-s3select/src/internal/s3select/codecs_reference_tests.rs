@@ -1,7 +1,7 @@
 //! The decompressors of S3 Select against the reference ones (DOS-83): every compressed object of the end to end fixture (gzip
 //! with flate errors of every kind, bzip2 blocks, lz4 frames with checksums, zstd frames cut or with a bad checksum) and damaged
 //! copies of some of them (fuzz.json) is read to its end with 4 KiB reads, here and by the reference libraries
-//! (tests/fixtures/reference_s3select_codecs/gen/main.go): the number of bytes, their crc32, the number of bytes taken from the
+//! (tests/fixtures/reference_s3select_codecs/gen/): the number of bytes, their crc32, the number of bytes taken from the
 //! source and the text of the error must be the same.
 use base64::Engine;
 use serde_json::Value;
@@ -90,5 +90,5 @@ fn codecs_match_the_reference() {
         }
     }
     assert!(checked > 500, "{checked} objects");
-    assert!(bad.is_empty(), "{} of {} objects differ from Go ({} zstd texts aside):\n{}", bad.len(), checked, gaps, bad.join("\n"));
+    assert!(bad.is_empty(), "{} of {} objects differ from the reference ({} zstd texts aside):\n{}", bad.len(), checked, gaps, bad.join("\n"));
 }

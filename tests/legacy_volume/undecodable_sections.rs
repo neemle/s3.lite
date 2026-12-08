@@ -24,7 +24,7 @@ fn assert_compression_section(config: &ServerConfigV33) {
 }
 
 /// The pre-KV server config (.<vendor>.sys/config/config.json of releases before 2020) as the reference struct serverConfigV33
-/// marshals it (scripts/reference_oracle/programs/zz_oracle_legacysys_test.go): readConfigWithoutMigrate must be able to decode
+/// marshals it (the oracle program in scripts/reference_oracle/programs/): readConfigWithoutMigrate must be able to decode
 /// it, or the whole persisted configuration is silently re-initialised.
 #[test]
 fn legacy_config_json_v33_written_by_reference_decodes() {
@@ -34,7 +34,7 @@ fn legacy_config_json_v33_written_by_reference_decodes() {
     strip_json_nulls(&mut parsed);
     // find the sections that do not decode (the whole document fails with one message)
     let bad = undecodable_sections(&parsed);
-    assert!(bad.is_empty(), "sections of the Go-written config.json that serverConfigV33 cannot decode: {bad:?}");
+    assert!(bad.is_empty(), "sections of the reference-written config.json that serverConfigV33 cannot decode: {bad:?}");
     let config: ServerConfigV33 = serde_json::from_value(parsed).unwrap_or_else(|error| panic!("serverConfigV33: {error}"));
     assert_eq!(config.version, "33");
     assert_eq!(config.region, "eu-west-1");

@@ -90,7 +90,7 @@ fn assert_data_shards_reconstructed(lossy: &[Vec<u8>], all: &[Vec<u8>]) {
 
 fn assert_parity_matches_reference(reenc: &[Vec<u8>], all: &[Vec<u8>]) {
     for i in 0..5 {
-        assert_eq!(reenc[i], all[i], "shard {} (RS encode of the decoded object) differs from Go's shard", i);
+        assert_eq!(reenc[i], all[i], "shard {} (RS encode of the decoded object) differs from the reference's shard", i);
     }
 }
 
@@ -98,7 +98,7 @@ fn assert_object_md5_matches_etag(object: &[u8], file_info: &FileInfo) {
     use md5::{Digest, Md5};
     let md5 = hex::encode(Md5::digest(object));
     let etag = file_info.metadata.get("etag").cloned().unwrap_or_default();
-    assert_eq!(md5, etag, "object md5 must equal the ETag stored by Go");
+    assert_eq!(md5, etag, "object md5 must equal the ETag stored by the reference");
     eprintln!("ok corpus object read through erasure+bitrot: {} bytes, etag {}", object.len(), etag);
 }
 

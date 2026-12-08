@@ -41,7 +41,7 @@ fn a_public_key_is_built_from_the_affine_point_of_its_curve() {
 
 #[test]
 fn a_point_that_is_not_on_a_supported_curve_is_an_invalid_key() {
-    assert!(matches!(EcdsaPublicKey::from_xy("P-224", &[1u8; 28], &[2u8; 28]), EcdsaPublicKey::Invalid), "P-224 is not a curve golang-jwt can verify");
+    assert!(matches!(EcdsaPublicKey::from_xy("P-224", &[1u8; 28], &[2u8; 28]), EcdsaPublicKey::Invalid), "P-224 is not a curve the reference JWT library can verify");
     assert!(matches!(EcdsaPublicKey::from_xy("", &[1u8; 32], &[2u8; 32]), EcdsaPublicKey::Invalid), "an unknown curve name");
     assert!(matches!(EcdsaPublicKey::from_xy("P-256", &[9u8; 33], &[2u8; 32]), EcdsaPublicKey::Invalid), "an x that does not fit the field");
     assert!(matches!(EcdsaPublicKey::from_xy("P-256", &[9u8; 32], &[2u8; 33]), EcdsaPublicKey::Invalid), "a y that does not fit the field");

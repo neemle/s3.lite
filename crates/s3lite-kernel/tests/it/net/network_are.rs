@@ -34,7 +34,7 @@ fn parse_query_semantics() {
     assert_eq!(query["b"], vec![""]);
     assert_eq!(query["c"], vec![" x"]);
     assert!(!query.contains_key("d"), "undecodable pairs are skipped");
-    assert!(!query.contains_key("e") && !query.contains_key("f"), "semicolons are rejected like Go does");
+    assert!(!query.contains_key("e") && !query.contains_key("f"), "semicolons are rejected like the reference does");
     assert_eq!(query["g h"], vec!["i j"]);
     assert!(parse_query("").is_empty());
     let bad_key = parse_query("%zz=1&ok=2");

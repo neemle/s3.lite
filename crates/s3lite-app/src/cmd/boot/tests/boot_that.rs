@@ -198,7 +198,7 @@ fn default_credentials_and_a_standard_parity_of_zero_are_warned_about() {
 #[test]
 fn the_first_start_spec_freezes_the_services_only_when_the_environment_asks_for_a_bootstrap() {
     let mut environment = Environment::lock();
-    for name in ["S3LITE_DEFAULT_BUCKETS", "S3LITE_DEFAULT_ACCESS_KEY", "S3LITE_DEFAULT_SECRET_KEY", "MINIO_DEFAULT_BUCKETS"] {
+    for name in ["S3LITE_DEFAULT_BUCKETS", "S3LITE_DEFAULT_ACCESS_KEY", "S3LITE_DEFAULT_SECRET_KEY"] {
         environment.remove(name);
     }
     let app = fresh_app();
@@ -257,7 +257,6 @@ pub(super) fn unconfigured(environment: &mut Environment) {
     for name in [
         "S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD", "S3LITE_ARGS", "S3LITE_VOLUMES", "S3LITE_KMS_SECRET_KEY", "S3LITE_KES_ENDPOINT", "S3LITE_DEFAULT_BUCKETS",
         "VENDOR_COMPAT", "S3LITE_SYS_DIR", "S3LITE_INTERNAL_META_PREFIX", "S3LITE_SERVER_URL", "S3LITE_DOMAIN", "S3LITE_PUBLIC_IPS", "S3LITE_API_TRUSTED_PROXIES", "S3LITE_API_ROOT_ACCESS",
-        "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "MINIO_ARGS", "MINIO_VOLUMES",
     ] {
         environment.remove(name);
     }

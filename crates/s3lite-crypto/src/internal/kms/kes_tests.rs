@@ -184,5 +184,5 @@ async fn a_mac_is_the_answer_of_the_server_or_nothing_at_all() {
     }
 
     let unexpected = fake_kes(vec![("POST /v1/key/hmac/two", json_answer(500, json!({ "message": "disk on fire" })))]).await;
-    assert_eq!(conn(unexpected.endpoint.clone()).mac(&MACRequest { name: "two".into(), ..Default::default() }).await.expect("an answer Go ignores"), Vec::<u8>::new());
+    assert_eq!(conn(unexpected.endpoint.clone()).mac(&MACRequest { name: "two".into(), ..Default::default() }).await.expect("an answer the reference ignores"), Vec::<u8>::new());
 }

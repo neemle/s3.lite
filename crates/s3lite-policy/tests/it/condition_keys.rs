@@ -81,7 +81,7 @@ fn values_serialise_by_type() {
     assert_eq!(serde_json::to_string(&Value::Int(5)).unwrap(), "5");
     assert_eq!(serde_json::to_string(&Value::Bool(false)).unwrap(), "false");
     assert_eq!(serde_json::from_str::<Value>("true").unwrap(), Value::Bool(true));
-    assert_eq!(serde_json::from_str::<Value>("null").unwrap(), Value::Bool(false), "null is the zero bool, like Go");
+    assert_eq!(serde_json::from_str::<Value>("null").unwrap(), Value::Bool(false), "null is the zero bool, like the reference");
     assert_eq!(serde_json::from_str::<Value>("12").unwrap(), Value::Int(12));
     assert_eq!(serde_json::from_str::<Value>(r#""x""#).unwrap(), Value::Str("x".into()));
     let error = serde_json::from_str::<Value>("1.5").unwrap_err().to_string();

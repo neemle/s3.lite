@@ -20,6 +20,8 @@
 #[path = "../golden_common/mod.rs"]
 mod golden_common;
 
+#[path = "../vendor_fixture/mod.rs"]
+mod vendor_fixture;
 mod read_format;
 mod assert_config;
 mod legacy_files;

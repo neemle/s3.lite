@@ -4,7 +4,7 @@ use crate::internal::config::identity::openid::providercfg::ProviderCfg;
 use serde_json::{Map, Value, json};
 use std::time::Duration;
 
-const DURATION_NAMES: [&str; 3] = ["S3LITE_STS_DURATION", "MINIO_STS_DURATION", "SILO_STS_DURATION"];
+const DURATION_NAMES: [&str; 2] = ["S3LITE_STS_DURATION", "SILO_STS_DURATION"];
 
 pub(super) struct DurationEnvironment {
     _lock: parking_lot::MutexGuard<'static, ()>,

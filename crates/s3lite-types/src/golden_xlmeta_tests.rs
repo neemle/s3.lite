@@ -50,7 +50,7 @@ fn assert_version_reencodes(label: &str, i: usize, original: &[u8], version: &Xl
         // Versions written before the `v` (WrittenByVersion) key existed lack it; the current the reference
         // encoder always writes `v`, so the only legitimate difference is the trailing `"v": 0` and one more
         // map entry.
-        assert!(is_pre_v_key(original, &again), "{} v{}: re-encoded version body differs from the Go bytes", label, i);
+        assert!(is_pre_v_key(original, &again), "{} v{}: re-encoded version body differs from the reference bytes", label, i);
         state.pre_v += 1;
     }
 }
@@ -109,7 +109,7 @@ fn check_container(label: &str, buffer: &[u8], x: &XlMetaV2, state: &mut Stats) 
     if is_v13(buffer) && buffer.len() > 20 && buffer[13] == 3 && buffer[14] == 3 {
         let out = x.append_to(Vec::new()).unwrap_or_else(|error| panic!("{}: AppendTo: {:#}", label, error));
         assert_eq!(out.len(), buffer.len(), "{}: container length", label);
-        assert!(out == buffer, "{}: re-encoded container differs from the Go bytes", label);
+        assert!(out == buffer, "{}: re-encoded container differs from the reference bytes", label);
         state.exact_containers += 1;
     } else {
         assert_upgrade_roundtrip(label, x);

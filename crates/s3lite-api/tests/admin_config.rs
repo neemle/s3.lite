@@ -58,7 +58,7 @@ async fn routes_with_query_patterns_need_their_query() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_old_routes_are_gone() {
     let state = fresh();
-    for (method, path) in [("GET", "/minio/admin/v3/get-config-kv?key=api"), ("PUT", "/minio/admin/v3/set-config-kv"), ("GET", "/minio/admin/v3/config")] {
+    for (method, path) in [("GET", "/s3lite/admin/v3/get-config-kv?key=api"), ("PUT", "/s3lite/admin/v3/set-config-kv"), ("GET", "/s3lite/admin/v3/config")] {
         assert_eq!(status(state, method, path).await, 404, "{method} {path}");
     }
 }

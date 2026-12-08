@@ -12,7 +12,7 @@ fn fixture(text: &str) -> Value {
 }
 
 fn report(what: &str, bad: Vec<String>) {
-    assert!(bad.is_empty(), "{}: {} mismatches vs Go, first ones:
+    assert!(bad.is_empty(), "{}: {} mismatches vs the reference, first ones:
 {}", what, bad.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("
 "));
 }
@@ -35,7 +35,7 @@ fn wildcard_matches_the_reference() {
 
 #[test]
 fn wildcard_reference_table_cases() {
-    // From match_test.go of pkg (a selection that exercises '?' and the trailing '*?' forms).
+    // From the match tests of pkg (a selection that exercises '?' and the trailing '*?' forms).
     let check_match = |pattern: &str, subject: &str, want: bool| assert_eq!(wildcard::match_(pattern, subject), want, "Match({:?},{:?})", pattern, subject);
     check_match("a?", "a", false);
     check_match("my-bucket/mnop*?", "my-bucket/mnop", false);
@@ -84,8 +84,8 @@ fn net_parse_host_and_url_match_the_reference() {
         let mut want_http = row["http"].clone();
         if let Some(difference) = differences.remove(input) {
             let reference = Value::String(difference.reference);
-            assert_eq!(want_url[9], reference, "Go ParseURL changed for {input}: {}", difference.reason);
-            assert_eq!(want_http[1], reference, "Go ParseHTTPURL changed for {input}: {}", difference.reason);
+            assert_eq!(want_url[9], reference, "the reference ParseURL changed for {input}: {}", difference.reason);
+            assert_eq!(want_http[1], reference, "the reference ParseHTTPURL changed for {input}: {}", difference.reason);
             want_url[9] = Value::String(difference.rust.clone());
             want_http[1] = Value::String(difference.rust);
         }
@@ -109,7 +109,7 @@ fn net_parse_host_and_url_match_the_reference() {
             }
         }
     }
-    assert!(differences.is_empty(), "Missing Go fixture inputs: {:?}", differences.keys().collect::<Vec<_>>());
+    assert!(differences.is_empty(), "Missing reference fixture inputs: {:?}", differences.keys().collect::<Vec<_>>());
     report("net.ParseHost", bad_host);
     report("net.ParseURL", bad_url);
     report("net.ParseHTTPURL", bad_http);

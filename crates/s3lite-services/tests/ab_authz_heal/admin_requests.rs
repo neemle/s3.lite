@@ -20,7 +20,7 @@ async fn the_root_user_is_recognized_and_recorded_in_the_request_info() {
     let server = TestServer::start("admin-root").await;
     let auth = AuthCtx::of(server.app);
     let ctx = logger::set_req_info(&Ctx::background(), logger::ReqInfo::default());
-    let (cred, owner, code) = validate_admin_signature_with(&auth, &ctx, &root_head("/minio/admin/v3/info"), "").await;
+    let (cred, owner, code) = validate_admin_signature_with(&auth, &ctx, &root_head("/s3lite/admin/v3/info"), "").await;
     assert_eq!(code, ERR_NONE);
     assert!(owner);
     assert_eq!(cred.access_key, ROOT_ACCESS_KEY);
@@ -29,7 +29,7 @@ async fn the_root_user_is_recognized_and_recorded_in_the_request_info() {
     assert!(info.owner.get());
 
     // a request without request info is verified all the same
-    let (_, _, code) = validate_admin_signature_with(&auth, &Ctx::background(), &root_head("/minio/admin/v3/info"), "").await;
+    let (_, _, code) = validate_admin_signature_with(&auth, &Ctx::background(), &root_head("/s3lite/admin/v3/info"), "").await;
     assert_eq!(code, ERR_NONE);
 }
 
@@ -38,11 +38,11 @@ async fn a_wrong_secret_an_unknown_key_and_an_unsigned_request_are_refused() {
     let server = TestServer::start("admin-refused").await;
     let auth = AuthCtx::of(server.app);
     let ctx = Ctx::background();
-    let wrong_secret = signed_head("GET", "/minio/admin/v3/info", b"", (ROOT_ACCESS_KEY, "not-the-secret-at-all", ""), "s3");
+    let wrong_secret = signed_head("GET", "/s3lite/admin/v3/info", b"", (ROOT_ACCESS_KEY, "not-the-secret-at-all", ""), "s3");
     assert_eq!(validate_admin_signature_with(&auth, &ctx, &wrong_secret, "").await.2, ERR_SIGNATURE_DOES_NOT_MATCH);
-    let unknown = signed_head("GET", "/minio/admin/v3/info", b"", ("nobodyhere", "nobodyhere-secret-key", ""), "s3");
+    let unknown = signed_head("GET", "/s3lite/admin/v3/info", b"", ("nobodyhere", "nobodyhere-secret-key", ""), "s3");
     assert_eq!(validate_admin_signature_with(&auth, &ctx, &unknown, "").await.2, ERR_INVALID_ACCESS_KEY_ID);
-    let unsigned = request_head("GET", "/minio/admin/v3/info");
+    let unsigned = request_head("GET", "/s3lite/admin/v3/info");
     assert_ne!(validate_admin_signature_with(&auth, &ctx, &unsigned, "").await.2, ERR_NONE);
     let (_, code) = check_admin_request_auth_with(&auth, &ctx, &unsigned, policy::SERVER_INFO_ADMIN_ACTION, "").await;
     assert_ne!(code, ERR_NONE);
@@ -53,12 +53,12 @@ async fn an_admin_action_needs_the_right_in_the_policy_of_the_caller() {
     let server = TestServer::start("admin-actions").await;
     let auth = AuthCtx::of(server.app);
     let ctx = logger::set_req_info(&Ctx::background(), logger::ReqInfo::default());
-    let (cred, code) = check_admin_request_auth_with(&auth, &ctx, &root_head("/minio/admin/v3/info"), policy::SERVER_INFO_ADMIN_ACTION, "").await;
+    let (cred, code) = check_admin_request_auth_with(&auth, &ctx, &root_head("/s3lite/admin/v3/info"), policy::SERVER_INFO_ADMIN_ACTION, "").await;
     assert_eq!((cred.access_key.as_str(), code), (ROOT_ACCESS_KEY, ERR_NONE));
 
     let operator = server.add_user("operator", "operatorsecret12345", Some(&admin_policy(&["admin:ServerInfo"]))).await;
     let plain = server.add_user("plainuser", "plainusersecret1234", None).await;
-    let signed = |user: &auth::Credentials, secret: &str| signed_head("GET", "/minio/admin/v3/info", b"", (user.access_key.as_str(), secret, ""), "s3");
+    let signed = |user: &auth::Credentials, secret: &str| signed_head("GET", "/s3lite/admin/v3/info", b"", (user.access_key.as_str(), secret, ""), "s3");
 
     let ctx = logger::set_req_info(&Ctx::background(), logger::ReqInfo::default());
     let (_, code) = check_admin_request_auth_with(&auth, &ctx, &signed(&operator, "operatorsecret12345"), policy::SERVER_INFO_ADMIN_ACTION, "").await;

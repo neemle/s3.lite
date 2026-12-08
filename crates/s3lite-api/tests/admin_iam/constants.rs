@@ -57,12 +57,12 @@ pub(super) const NEEDS_QUERY: &[(&str, &str)] = &[
 
 /// Paths of the admin_types protocol that this API does not serve any more.
 pub(super) const OLD_PATHS: &[(&str, &str)] = &[
-    ("GET", "/minio/admin/v3/list-users"),
-    ("PUT", "/minio/admin/v3/add-user?accessKey=alice"),
-    ("GET", "/minio/admin/v3/accountinfo"),
-    ("PUT", "/minio/admin/v3/import-iam"),
-    ("PUT", "/minio/admin/v3/import-iam-v2"),
-    ("GET", "/minio/admin/v3/idp-config/openid"),
-    ("GET", "/minio/admin/v3/idp/ldap/list-access-keys-bulk?listType=all"),
-    ("POST", "/minio/admin/v3/revoke-tokens/ldap"),
+    ("GET", "/s3lite/admin/v3/list-users"),
+    ("PUT", "/s3lite/admin/v3/add-user?accessKey=alice"),
+    ("GET", "/s3lite/admin/v3/accountinfo"),
+    ("PUT", "/s3lite/admin/v3/import-iam"),
+    ("PUT", "/s3lite/admin/v3/import-iam-v2"),
+    ("GET", "/s3lite/admin/v3/idp-config/openid"),
+    ("GET", "/s3lite/admin/v3/idp/ldap/list-access-keys-bulk?listType=all"),
+    ("POST", "/s3lite/admin/v3/revoke-tokens/ldap"),
 ];

@@ -23,7 +23,7 @@ async fn admin_routes_answer_by_method_and_query() {
         assert!(status != 404 && status != 405, "{method} {uri}: {status}");
     }
     assert_eq!(send(router(), "DELETE", "/api/v1/info").await, 405, "known path, other method");
-    assert_eq!(send(router(), "GET", "/minio/admin/v3/nothing-here").await, 404, "unknown path");
+    assert_eq!(send(router(), "GET", "/s3lite/admin/v3/nothing-here").await, 404, "unknown path");
     // the route needs its query: without it the path does not serve the request
     assert_eq!(send(router(), "GET", "/api/v1/config/help").await, 404, "query pattern missing");
 }

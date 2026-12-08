@@ -62,7 +62,7 @@ async fn a_request_is_proxied_to_the_node_a_token_or_an_index_names() {
     server.app.cells.rt.proxy_endpoints.write().push(ProxyEndpoint { endpoint: new_endpoint(&format!("http://{address}/drive")).unwrap(), transport: None });
     let ctx = Ctx::background();
     let pc = ProxyCtx { rt: server.app.host_ports(), ctx: &ctx };
-    let head = request_head("GET", "/minio/admin/v3/heal");
+    let head = request_head("GET", "/s3lite/admin/v3/heal");
     let body = Bytes::new();
 
     let by_index = proxy_head_by_node_index(&pc, &head, 0, false).await.expect("the node answers");

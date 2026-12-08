@@ -119,7 +119,7 @@ fn the_healing_tracker_is_a_29_key_map16_and_round_trips() {
     healing_tracker.healed_buckets = vec!["done".to_string()];
     healing_tracker.finished = true;
     let encoded = healing_tracker.marshal_msg(Vec::new()).unwrap();
-    assert_eq!(&encoded[..3], &[0xde, 0x00, 29], "map16 with the 29 keys of the Go struct");
+    assert_eq!(&encoded[..3], &[0xde, 0x00, 29], "map16 with the 29 keys of the reference struct");
     assert_eq!(&encoded[3..6], &[0xa2, b'I', b'D'], "the first key is ID");
 
     let mut back = new_healing_tracker();

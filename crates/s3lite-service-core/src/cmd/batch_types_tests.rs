@@ -94,7 +94,7 @@ fn the_wire_shape_names_the_hosts_in_order_and_leaves_out_the_fields_that_are_em
     let wire = serde_json::to_string(&metrics).unwrap();
     assert!(wire.contains("\"final\":true"));
     assert!(!wire.contains("by_disk"), "no disk reported anything");
-    assert!(wire.find("\"alpha\"").unwrap() < wire.find("\"zeta\"").unwrap(), "the hosts are written in order, as the Go encoder does");
+    assert!(wire.find("\"alpha\"").unwrap() < wire.find("\"zeta\"").unwrap(), "the hosts are written in order, as the reference encoder does");
 
     let back: RealtimeMetrics = serde_json::from_str(r#"{"errors":null,"hosts":null,"by_disk":null,"final":true,"aggregated":null,"by_host":null}"#).unwrap();
     assert!(back.realtime_metrics.final_, "a null member is read as an empty one");

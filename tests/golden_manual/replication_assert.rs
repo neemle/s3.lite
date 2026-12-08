@@ -165,7 +165,7 @@ fn assert_replication_stat_layout(state: &BucketReplicationStat) {
     assert_eq!(&encoded[..1 + 15], &cat(&[&[0x8e], &msgp_str("ReplicatedSize")])[..]);
     let hist = state.latency.upload_histogram.marshal_msg(Vec::new()).unwrap();
     let needle = cat(&[&msgp_str("Latency"), &[0x81], &msgp_str("UploadHistogram"), &hist]);
-    assert!(bytes_contain(&encoded, &needle), "Latency map not inlined as in the Go body");
+    assert!(bytes_contain(&encoded, &needle), "Latency map not inlined as in the reference body");
     let mut back = BucketReplicationStat::default();
     assert!(back.unmarshal_msg(&encoded).unwrap().is_empty());
     assert_eq!((back.replicated_size, back.replica_size, back.replicated_count, back.pending_count), (10, 20, 3, 7));

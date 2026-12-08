@@ -38,7 +38,7 @@ fn set_kvs_fills_the_defaults_a_stored_target_lacks() {
 
 #[test]
 fn a_kvs_is_a_list_or_null_in_json() {
-    assert!(serde_json::from_str::<KVS>("null").unwrap().is_empty(), "Go writes a nil list as null");
+    assert!(serde_json::from_str::<KVS>("null").unwrap().is_empty(), "the reference writes a nil list as null");
     assert_eq!(serde_json::from_str::<KVS>(r#"[{"key":"a","value":"1"}]"#).unwrap().get_value("a"), "1");
     assert!(serde_json::from_str::<KVS>("5").is_err());
 }

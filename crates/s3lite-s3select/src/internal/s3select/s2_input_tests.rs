@@ -59,7 +59,7 @@ fn s2_type_reads_reference_s2_streams() {
         assert_eq!(processed, plain.len() as i64, "{name}: processed counts decompressed bytes");
         n += 1;
     }
-    assert!(n >= 20, "expected the Go S2 stream vectors, got {n}");
+    assert!(n >= 20, "expected the reference S2 stream vectors, got {n}");
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn snappy_type_reads_reference_snappy_streams() {
         assert_eq!(sha(&plain), case["sha256"].as_str().unwrap(), "{name}");
         n += 1;
     }
-    assert!(n >= 3, "expected the Go snappy stream vectors, got {n}");
+    assert!(n >= 3, "expected the reference snappy stream vectors, got {n}");
 }
 
 #[test]

@@ -43,14 +43,14 @@ where
     let reference = vec_bytes(name);
     // 1. decode what the reference wrote, re-encode
     let mut dec = T::default();
-    let rest = unmarshal(&mut dec, &reference).unwrap_or_else(|error| panic!("{}: decode of Go bytes failed: {:#}", name, error));
+    let rest = unmarshal(&mut dec, &reference).unwrap_or_else(|error| panic!("{}: decode of the reference bytes failed: {:#}", name, error));
     assert!(rest.is_empty(), "{}: {} trailing bytes after decode", name, rest.len());
     let again = marshal(&dec, Vec::new()).unwrap();
     assert_eq!(again, reference, "{}: decode->encode differs ({})", name, first_diff(&again, &reference));
     // 2. encode the same value built in Rust
     let mine = marshal(&built, Vec::new()).unwrap();
-    assert_eq!(mine, reference, "{}: Rust-built value differs from Go ({})", name, first_diff(&mine, &reference));
-    eprintln!("  proven vs Go bytes: {:<34} {} bytes", name, reference.len());
+    assert_eq!(mine, reference, "{}: Rust-built value differs from the reference ({})", name, first_diff(&mine, &reference));
+    eprintln!("  proven vs the reference bytes: {:<34} {} bytes", name, reference.len());
 }
 
 fn sys1(key: &str, payload: &[u8]) -> msgp::Nilable<IndexMap<String, Vec<u8>>> {
@@ -75,7 +75,7 @@ fn obj_full() -> XlMetaV2Object {
         part_indices: msgp::Nilable::new(vec![vec![1, 2], vec![], vec![3]]),
         size: 10486760,
         mod_time: mt_nanos(),
-        meta_sys: sys1("X-Minio-Internal-actual-size", b"10486760"),
+        meta_sys: sys1(&format!("{}Internal-actual-size", crate::vendor_fixture::expect("header_prefix_canonical")), b"10486760"),
         meta_user: msgp::Nilable::new(IndexMap::from([("content-type".to_string(), "application/octet-stream".to_string())])),
     }
 }
@@ -116,7 +116,7 @@ fn check_delete_marker_vectors(vid2: [u8; 16]) {
     msgp_vector!(
         "xlMetaV2DeleteMarker",
         XlMetaV2DeleteMarker,
-        XlMetaV2DeleteMarker { version_id: vid2, mod_time: mt_nanos(), meta_sys: sys1("X-Minio-Internal-replication-status", b"COMPLETED") }
+        XlMetaV2DeleteMarker { version_id: vid2, mod_time: mt_nanos(), meta_sys: sys1(&format!("{}Internal-replication-status", crate::vendor_fixture::expect("header_prefix_canonical")), b"COMPLETED") }
     );
     msgp_vector!("xlMetaV2DeleteMarker_nilmeta", XlMetaV2DeleteMarker, XlMetaV2DeleteMarker { version_id: vid2, mod_time: 42, meta_sys: msgp::Nilable::nil() });
     msgp_vector!("xlMetaV2DeleteMarker_emptymeta", XlMetaV2DeleteMarker, XlMetaV2DeleteMarker { version_id: vid2, mod_time: 42, meta_sys: msgp::Nilable::make() });

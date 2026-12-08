@@ -70,7 +70,7 @@ fn a_simple_moving_average_of_an_unfilled_window_divides_by_one_more_than_the_sa
     let mut partial = new_sma(4);
     partial.add_sample(10.0);
     partial.add_sample(20.0);
-    assert_eq!(partial.simple_moving_avg(), 10.0, "an unfilled window divides by one more than the samples taken, as Go does");
+    assert_eq!(partial.simple_moving_avg(), 10.0, "an unfilled window divides by one more than the samples taken, as the reference does");
     assert_eq!(partial.c_avg, 15.0, "the cumulative average is the mean of the samples");
 }
 
@@ -131,7 +131,7 @@ fn a_transfer_is_added_to_the_rate_the_average_and_the_peak() {
 
     let mut running = measured(80.0);
     running.add_size(1, Duration::ZERO);
-    assert_eq!((running.curr, running.avg, running.peak, running.n), (80.0, 40.0, 80.0, 1), "the average of the first sample is halved, as Go does");
+    assert_eq!((running.curr, running.avg, running.peak, running.n), (80.0, 40.0, 80.0, 1), "the average of the first sample is halved, as the reference does");
     running.measure.as_ref().unwrap().lock.lock().exp_moving_avg = 40.0;
     running.add_size(1, Duration::ZERO);
     assert_eq!((running.curr, running.avg, running.peak, running.n), (40.0, 60.0, 80.0, 2), "the peak stays");

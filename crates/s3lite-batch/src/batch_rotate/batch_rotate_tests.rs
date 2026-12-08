@@ -4,7 +4,7 @@ use crate::is_batch_job_unavailable;
 #[test]
 fn a_time_is_unset_at_the_epoch_and_in_the_year_one_and_set_otherwise() {
     assert!(is_unset(&Timestamp::from_unix(0, 0).unwrap()));
-    assert!(is_unset(&Timestamp::from_unix(-62_135_596_800, 0).unwrap()), "the year one is the zero time of a Go program");
+    assert!(is_unset(&Timestamp::from_unix(-62_135_596_800, 0).unwrap()), "the year one is the zero time of the reference");
     assert!(!is_unset(&Timestamp::now()));
 }
 

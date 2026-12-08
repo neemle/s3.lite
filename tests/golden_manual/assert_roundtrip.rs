@@ -30,9 +30,9 @@ fn site_replication_types() {
 }
 
 fn assert_metric_description_roundtrip() -> MetricDescription {
-    let metric_description = MetricDescription { namespace: "minio".into(), subsystem: "s3".into(), name: "requests".into(), help: "h".into(), type_: "counterMetric".into() };
+    let metric_description = MetricDescription { namespace: crate::vendor_fixture::compat_vendor_name().into(), subsystem: "s3".into(), name: "requests".into(), help: "h".into(), type_: "counterMetric".into() };
     let description_encoded = metric_description.marshal_msg(Vec::new()).unwrap();
-    assert_eq!(description_encoded, cat(&[&[0x85], &msgp_str("Namespace"), &msgp_str("minio"), &msgp_str("Subsystem"), &msgp_str("s3"), &msgp_str("Name"), &msgp_str("requests"), &msgp_str("Help"), &msgp_str("h"), &msgp_str("Type"), &msgp_str("counterMetric")]));
+    assert_eq!(description_encoded, cat(&[&[0x85], &msgp_str("Namespace"), &msgp_str(&crate::vendor_fixture::compat_vendor_name()), &msgp_str("Subsystem"), &msgp_str("s3"), &msgp_str("Name"), &msgp_str("requests"), &msgp_str("Help"), &msgp_str("h"), &msgp_str("Type"), &msgp_str("counterMetric")]));
     let mut back = MetricDescription::default();
     assert!(back.unmarshal_msg(&description_encoded).unwrap().is_empty());
     assert_eq!(back, metric_description);
@@ -112,7 +112,7 @@ fn assert_wire_spelled_tier_config_decodes() {
         &[0x81], &msgp_str("Tiers"), &[0x81], &msgp_str("COLD"),
         &[0x87], &msgp_str("Version"), &msgp_str("v1"), &msgp_str("Type"), &[0x02], &msgp_str("Name"), &msgp_str("COLD"),
         &msgp_str("S3"), &[0xc0], &msgp_str("Azure"), &[0x82], &msgp_str("Name"), &msgp_str("COLD"), &msgp_str("Bucket"), &msgp_str("c"),
-        &msgp_str("GCS"), &[0xc0], &msgp_str("MinIO"), &[0xc0],
+        &msgp_str("GCS"), &[0xc0], &msgp_str(&crate::vendor_fixture::compat_vendor().brand()), &[0xc0],
     ]);
     let tier_config_mgr = tier_manager_over(own_state());
     assert!(tier_config_mgr.unmarshal_msg(&full).unwrap().is_empty());

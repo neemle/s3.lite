@@ -73,7 +73,7 @@ fn a_fresh_claims_object_carries_nothing() {
 
 #[test]
 fn a_standard_claims_token_needs_a_key_to_be_verified() {
-    let token = signed(r#"{"accessKey":"minioadmin"}"#);
+    let token = signed(r#"{"accessKey":"s3literoot"}"#);
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&token, &mut claims, None).unwrap_err();
     assert_eq!(validation(&error).text, "no key was provided.");
@@ -83,12 +83,12 @@ fn a_standard_claims_token_needs_a_key_to_be_verified() {
 #[test]
 fn a_standard_claims_token_is_read_and_verified_with_the_key_that_signed_it() {
     let expiry = now() + 3_600;
-    let payload = format!(r#"{{"accessKey":"minioadmin","exp":{expiry},"iat":{},"iss":"issuer","aud":"audience","sub":"minioadmin","nbf":{}}}"#, now() - 10, now() - 10);
+    let payload = format!(r#"{{"accessKey":"s3literoot","exp":{expiry},"iat":{},"iss":"issuer","aud":"audience","sub":"s3literoot","nbf":{}}}"#, now() - 10, now() - 10);
     let token = signed(&payload);
 
     let mut claims = StandardClaims::default();
     parse_with_standard_claims(&token, &mut claims, Some(SECRET)).unwrap();
-    assert_eq!(claims.access_key, "minioadmin");
+    assert_eq!(claims.access_key, "s3literoot");
     assert_eq!(claims.standard_claims.expires_at, expiry);
     assert_eq!(claims.standard_claims.issuer, "issuer");
     assert_eq!(claims.standard_claims.audience, "audience");
@@ -96,7 +96,7 @@ fn a_standard_claims_token_is_read_and_verified_with_the_key_that_signed_it() {
 
 #[test]
 fn a_standard_claims_token_signed_with_another_key_is_refused() {
-    let token = signed(r#"{"accessKey":"minioadmin"}"#);
+    let token = signed(r#"{"accessKey":"s3literoot"}"#);
     let mut claims = StandardClaims::default();
     assert_eq!(parse_with_standard_claims(&token, &mut claims, Some(b"another-secret")).unwrap_err().to_string(), "signature is invalid");
 }
@@ -109,25 +109,25 @@ fn a_standard_claims_token_without_an_account_name_is_refused() {
     assert_eq!(validation(&error).text, "accessKey/sub missing");
     assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_CLAIMS_INVALID, 0);
 
-    let subject_only = signed(r#"{"sub":"minioadmin"}"#);
+    let subject_only = signed(r#"{"sub":"s3literoot"}"#);
     let mut claims = StandardClaims::default();
     parse_with_standard_claims(&subject_only, &mut claims, Some(SECRET)).unwrap();
-    assert_eq!(claims.standard_claims.subject, "minioadmin", "sub alone names the account");
+    assert_eq!(claims.standard_claims.subject, "s3literoot", "sub alone names the account");
 }
 
 #[test]
 fn an_expired_standard_claims_token_is_refused_after_its_signature_passes() {
-    let token = signed(&format!(r#"{{"accessKey":"minioadmin","exp":{}}}"#, now() - 60));
+    let token = signed(&format!(r#"{{"accessKey":"s3literoot","exp":{}}}"#, now() - 60));
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&token, &mut claims, Some(SECRET)).unwrap_err();
     assert_eq!(validation(&error).text, "Token is expired");
-    assert_eq!(claims.access_key, "minioadmin", "the claims were read before the token was rejected");
+    assert_eq!(claims.access_key, "s3literoot", "the claims were read before the token was rejected");
 }
 
 #[test]
 fn a_token_whose_algorithm_is_not_hmac_cannot_be_verified() {
     for header in [r#"{"alg":"RS256","typ":"JWT"}"#, r#"{"alg":"none","typ":"JWT"}"#] {
-        let token = signed_with(CryptoHash::SHA256, header, r#"{"accessKey":"minioadmin"}"#, SECRET);
+        let token = signed_with(CryptoHash::SHA256, header, r#"{"accessKey":"s3literoot"}"#, SECRET);
         let mut claims = StandardClaims::default();
         let error = parse_with_standard_claims(&token, &mut claims, Some(SECRET)).unwrap_err();
         let algorithm = header.split('"').nth(3).unwrap();
@@ -140,10 +140,10 @@ fn a_token_whose_algorithm_is_not_hmac_cannot_be_verified() {
 fn the_three_hmac_algorithms_each_verify_their_own_tokens() {
     for (signer, name) in HMAC_SIGNERS.iter().zip(["HS256", "HS384", "HS512"]) {
         let header = format!(r#"{{"alg":"{name}","typ":"JWT"}}"#);
-        let token = signed_with(signer.hash, &header, r#"{"accessKey":"minioadmin"}"#, SECRET);
+        let token = signed_with(signer.hash, &header, r#"{"accessKey":"s3literoot"}"#, SECRET);
         let mut claims = StandardClaims::default();
         parse_with_standard_claims(&token, &mut claims, Some(SECRET)).unwrap();
-        assert_eq!(claims.access_key, "minioadmin", "{name} is verified with its own hash");
+        assert_eq!(claims.access_key, "s3literoot", "{name} is verified with its own hash");
     }
 }
 
@@ -172,20 +172,20 @@ fn a_payload_that_is_not_json_is_reported_as_a_malformed_token() {
 
 #[test]
 fn a_header_that_carries_no_algorithm_or_no_valid_base64_is_malformed() {
-    let no_alg = format!("{}.{}.{}", b64(br#"{"typ":"JWT"}"#), b64(br#"{"accessKey":"minioadmin"}"#), b64(b"junk"));
+    let no_alg = format!("{}.{}.{}", b64(br#"{"typ":"JWT"}"#), b64(br#"{"accessKey":"s3literoot"}"#), b64(b"junk"));
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&no_alg, &mut claims, Some(SECRET)).unwrap_err();
     assert_eq!(error.to_string(), "Key path not found");
     assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_MALFORMED, 0);
 
-    let broken = format!("!!!!!!.{}.{}", b64(br#"{"accessKey":"minioadmin"}"#), b64(b"junk"));
+    let broken = format!("!!!!!!.{}.{}", b64(br#"{"accessKey":"s3literoot"}"#), b64(b"junk"));
     let mut claims = StandardClaims::default();
     assert!(parse_with_standard_claims(&broken, &mut claims, Some(SECRET)).is_err(), "a header that is not base64url cannot be read");
 }
 
 #[test]
 fn a_signature_that_is_not_base64url_is_refused_by_both_parsers() {
-    let body = format!("{}.{}.!!!!", b64(HS256_HEADER.as_bytes()), b64(br#"{"accessKey":"minioadmin"}"#));
+    let body = format!("{}.{}.!!!!", b64(HS256_HEADER.as_bytes()), b64(br#"{"accessKey":"s3literoot"}"#));
 
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&body, &mut claims, Some(SECRET)).unwrap_err();
@@ -213,7 +213,7 @@ fn a_payload_that_is_not_base64url_is_a_malformed_token_for_both_parsers() {
 
 #[test]
 fn a_map_claims_token_needs_a_key_function() {
-    let token = signed(r#"{"accessKey":"minioadmin"}"#);
+    let token = signed(r#"{"accessKey":"s3literoot"}"#);
     let mut claims = new_map_claims();
     let error = parse_with_claims(&token, &mut claims, None).unwrap_err();
     assert_eq!(validation(&error).text, "no Keyfunc was provided.");
@@ -222,7 +222,7 @@ fn a_map_claims_token_needs_a_key_function() {
 
 #[test]
 fn the_key_function_is_asked_with_the_access_key_the_token_carries() {
-    let token = signed(&format!(r#"{{"accessKey":"minioadmin","exp":{}}}"#, now() + 3_600));
+    let token = signed(&format!(r#"{{"accessKey":"s3literoot","exp":{}}}"#, now() + 3_600));
     let asked = RefCell::new(String::new());
     let key_fn = |claims: &MapClaims| -> Result<Vec<u8>> {
         asked.borrow_mut().push_str(&claims.access_key);
@@ -230,13 +230,13 @@ fn the_key_function_is_asked_with_the_access_key_the_token_carries() {
     };
     let mut claims = new_map_claims();
     parse_with_claims(&token, &mut claims, Some(&key_fn)).unwrap();
-    assert_eq!(asked.into_inner(), "minioadmin", "the key lookup sees the claims it has to find a key for");
+    assert_eq!(asked.into_inner(), "s3literoot", "the key lookup sees the claims it has to find a key for");
     assert_eq!(claims.lookup("exp"), (String::new(), false));
 }
 
 #[test]
 fn a_key_function_that_fails_stops_the_verification() {
-    let token = signed(r#"{"accessKey":"minioadmin"}"#);
+    let token = signed(r#"{"accessKey":"s3literoot"}"#);
     let key_fn = |_claims: &MapClaims| -> Result<Vec<u8>> { Err(anyhow!("no key for this account")) };
     let mut claims = new_map_claims();
     assert_eq!(parse_with_claims(&token, &mut claims, Some(&key_fn)).unwrap_err().to_string(), "no key for this account");
@@ -245,12 +245,12 @@ fn a_key_function_that_fails_stops_the_verification() {
 #[test]
 fn the_access_key_of_a_map_token_falls_back_to_its_subject() {
     let mut claims = new_map_claims();
-    parse_with_claims(&signed(r#"{"sub":"minioadmin"}"#), &mut claims, Some(&|_c: &MapClaims| -> Result<Vec<u8>> { Ok(SECRET.to_vec()) })).unwrap();
-    assert_eq!(claims.access_key, "minioadmin", "sub is the older spelling of the account name");
+    parse_with_claims(&signed(r#"{"sub":"s3literoot"}"#), &mut claims, Some(&|_c: &MapClaims| -> Result<Vec<u8>> { Ok(SECRET.to_vec()) })).unwrap();
+    assert_eq!(claims.access_key, "s3literoot", "sub is the older spelling of the account name");
 
     let mut mixed = new_map_claims();
-    parse_with_claims(&signed(r#"{"accessKey":42,"sub":"minioadmin"}"#), &mut mixed, Some(&|_c: &MapClaims| -> Result<Vec<u8>> { Ok(SECRET.to_vec()) })).unwrap();
-    assert_eq!(mixed.access_key, "minioadmin", "an accessKey that is not text is no account name, so sub is used");
+    parse_with_claims(&signed(r#"{"accessKey":42,"sub":"s3literoot"}"#), &mut mixed, Some(&|_c: &MapClaims| -> Result<Vec<u8>> { Ok(SECRET.to_vec()) })).unwrap();
+    assert_eq!(mixed.access_key, "s3literoot", "an accessKey that is not text is no account name, so sub is used");
 
     let mut nobody = new_map_claims();
     let error = parse_with_claims(&signed(r#"{"accessKey":42}"#), &mut nobody, Some(&|_c: &MapClaims| -> Result<Vec<u8>> { Ok(SECRET.to_vec()) })).unwrap_err();
@@ -260,7 +260,7 @@ fn the_access_key_of_a_map_token_falls_back_to_its_subject() {
 
 #[test]
 fn an_expired_map_claims_token_is_refused_after_its_signature_passes() {
-    let token = signed(&format!(r#"{{"accessKey":"minioadmin","exp":{}}}"#, now() - 60));
+    let token = signed(&format!(r#"{{"accessKey":"s3literoot","exp":{}}}"#, now() - 60));
     let mut claims = new_map_claims();
     let error = parse_with_claims(&token, &mut claims, Some(&|_c: &MapClaims| -> Result<Vec<u8>> { Ok(SECRET.to_vec()) })).unwrap_err();
     assert_eq!(validation(&error).text, "Token is expired");
@@ -268,7 +268,7 @@ fn an_expired_map_claims_token_is_refused_after_its_signature_passes() {
 
 #[test]
 fn a_map_token_signed_with_another_key_is_refused() {
-    let token = signed(r#"{"accessKey":"minioadmin"}"#);
+    let token = signed(r#"{"accessKey":"s3literoot"}"#);
     let mut claims = new_map_claims();
     let error = parse_with_claims(&token, &mut claims, Some(&|_c: &MapClaims| -> Result<Vec<u8>> { Ok(b"another-secret".to_vec()) })).unwrap_err();
     assert_eq!(error.to_string(), "signature is invalid");
@@ -306,7 +306,7 @@ fn a_token_longer_than_the_pool_buffer_is_cut_to_its_size() {
     assert_eq!(truncated_token("abc", &mut token_buf), b"abc");
 
     let padding = "x".repeat(BASE64_BUFFER_SIZE);
-    let huge = signed(&format!(r#"{{"accessKey":"minioadmin","pad":"{padding}"}}"#));
+    let huge = signed(&format!(r#"{{"accessKey":"s3literoot","pad":"{padding}"}}"#));
     let mut claims = StandardClaims::default();
     assert!(parse_with_standard_claims(&huge, &mut claims, Some(SECRET)).is_err(), "a token that does not fit the pooled buffer is cut and then fails to verify");
 }
@@ -334,11 +334,11 @@ fn only_the_three_hmac_algorithms_are_available() {
 
 #[test]
 fn the_header_and_payload_of_a_token_can_be_read_without_verifying_anything() {
-    let token = signed(r#"{"accessKey":"minioadmin"}"#);
+    let token = signed(r#"{"accessKey":"s3literoot"}"#);
     let mut buffer = vec![0u8; 4_096];
     let (algorithm, payload) = decode_unverified_parts(token.as_bytes(), &mut buffer).unwrap();
     assert_eq!(algorithm, b"HS256");
-    assert_eq!(std::str::from_utf8(payload).unwrap(), r#"{"accessKey":"minioadmin"}"#);
+    assert_eq!(std::str::from_utf8(payload).unwrap(), r#"{"accessKey":"s3literoot"}"#);
 
     let mut buffer = vec![0u8; 4_096];
     let error = decode_unverified_parts(b"!!!.!!!.!!!", &mut buffer).unwrap_err();

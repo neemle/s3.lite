@@ -10,7 +10,7 @@ use std::collections::HashSet;
 #[test]
 fn a_running_context_has_no_error_and_a_cancelled_one_answers_with_the_cancellation() {
     let running = Ctx::default();
-    assert!(context_error(&running).is_none(), "a context that is running is Go's nil ctx.Err()");
+    assert!(context_error(&running).is_none(), "a context that is running is the reference's nil context error");
 
     let ended = Ctx::default();
     ended.cancel();

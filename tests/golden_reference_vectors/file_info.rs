@@ -185,13 +185,13 @@ fn check_container(name: &str, file_infos: Vec<FileInfo>) {
         x.add_version(version).unwrap_or_else(|error| panic!("{name}: AddVersion: {error:#}"));
     }
     let mine = x.append_to(Vec::new()).unwrap();
-    assert_eq!(mine, reference, "{}: Rust container differs from Go ({})", name, first_diff(&mine, &reference));
+    assert_eq!(mine, reference, "{}: Rust container differs from the reference ({})", name, first_diff(&mine, &reference));
     // and Rust must load the reference's file and write it back unchanged
     let mut y = stamped();
-    y.load(&reference).unwrap_or_else(|error| panic!("{name}: Load of Go file: {error:#}"));
+    y.load(&reference).unwrap_or_else(|error| panic!("{name}: Load of the reference file: {error:#}"));
     let back = y.append_to(Vec::new()).unwrap();
     assert_eq!(back, reference, "{}: load->append differs ({})", name, first_diff(&back, &reference));
-    eprintln!("  proven vs Go bytes: {:<34} {} bytes (full xl.meta)", name, reference.len());
+    eprintln!("  proven vs the reference bytes: {:<34} {} bytes (full xl.meta)", name, reference.len());
 }
 
 fn legacy_v1_object() -> XlMetaV1Object {
@@ -225,7 +225,7 @@ fn check_legacy_container() {
     let mut y = stamped();
     y.load(&reference).unwrap();
     assert_eq!(y.append_to(Vec::new()).unwrap(), reference, "xlmeta_legacy_single load->append");
-    eprintln!("  proven vs Go bytes: {:<34} {} bytes (full xl.meta)", "xlmeta_legacy_single", reference.len());
+    eprintln!("  proven vs the reference bytes: {:<34} {} bytes (full xl.meta)", "xlmeta_legacy_single", reference.len());
 }
 
 /// DeleteVersion of an object under a delete marker
@@ -237,7 +237,7 @@ fn check_after_delete_version_container() {
     x.delete_version(FileInfo { volume: "bucket".into(), name: "obj".into(), version_id: CONTAINER_VID1.into(), ..Default::default() }).unwrap();
     let mine = x.append_to(Vec::new()).unwrap();
     assert_eq!(mine, reference, "xlmeta_after_delete_version: {}", first_diff(&mine, &reference));
-    eprintln!("  proven vs Go bytes: {:<34} {} bytes (full xl.meta)", "xlmeta_after_delete_version", reference.len());
+    eprintln!("  proven vs the reference bytes: {:<34} {} bytes (full xl.meta)", "xlmeta_after_delete_version", reference.len());
 }
 
 /// Whole xl.meta files (header + versions + inline data + CRC) built through AddVersion/AppendTo.

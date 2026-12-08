@@ -63,7 +63,7 @@ fn first_diff(reference_value: &Value, other_value: &Value, path: &str) -> Optio
 /// it back ("duplicate field `aggregated`") when a Rust node merged the answer of a Rust peer.
 #[test]
 fn realtime_metrics_round_trip_a_reference_payload() {
-    let metrics: RealtimeMetrics = serde_json::from_str(METRICS).expect("Go payload decodes");
+    let metrics: RealtimeMetrics = serde_json::from_str(METRICS).expect("the reference payload decodes");
     let out = serde_json::to_string(&metrics).unwrap();
     assert_eq!(out.matches("\"aggregated\":").count(), 1, "{}", &out[..200.min(out.len())]);
     let pos = |k: &str| out.find(&format!("\"{k}\":")).unwrap_or_else(|| panic!("no {k}"));

@@ -60,7 +60,7 @@ fn something_that_is_not_an_object_has_no_members_to_walk() {
 
 #[test]
 fn a_string_claim_is_read_as_text_and_a_number_claim_as_an_integer() {
-    assert_eq!(parse_string(b"minioadmin").unwrap(), "minioadmin");
+    assert_eq!(parse_string(b"s3literoot").unwrap(), "s3literoot");
     assert!(parse_string(&[0xff, 0xfe]).is_err(), "text that is not UTF-8 is not a claim");
     assert_eq!(parse_int(b"1700000000").unwrap(), 1_700_000_000);
     assert_eq!(parse_int(b"-5").unwrap(), -5);

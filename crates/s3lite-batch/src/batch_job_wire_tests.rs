@@ -39,8 +39,8 @@ fn replicate_job() -> BatchJobReplicateV1 {
             endpoint: "https://play.min.io".to_string(),
             path: "on".to_string(),
             creds: BatchJobReplicateCredentials {
-                access_key: "minioadmin".to_string(),
-                secret_key: "minioadmin".to_string(),
+                access_key: "s3literoot".to_string(),
+                secret_key: "s3literoot".to_string(),
                 session_token: "session-token".to_string(),
             },
             snowball: BatchJobSnowball {
@@ -143,8 +143,8 @@ fn a_replicate_job_definition_is_marshaled_and_read_back_with_every_field() {
     assert_eq!(read.source.prefix.prefixes(), vec!["spark/".to_string(), "logs/".to_string()]);
     assert_eq!(read.source.endpoint, "https://play.min.io");
     assert_eq!(read.source.path, "on");
-    assert_eq!(read.source.creds.access_key, "minioadmin");
-    assert_eq!(read.source.creds.secret_key, "minioadmin");
+    assert_eq!(read.source.creds.access_key, "s3literoot");
+    assert_eq!(read.source.creds.secret_key, "s3literoot");
     assert_eq!(read.source.creds.session_token, "session-token");
     assert_eq!(read.source.snowball.batch, Some(100));
     assert_eq!(read.source.snowball.smaller_than.as_deref(), Some("5MiB"));
@@ -433,7 +433,7 @@ fn every_part_of_a_replicate_job_marshaled_on_its_own_reads_back() {
     let bytes = job.source.creds.marshal_msg(Vec::new()).expect("the credentials are a record of their own");
     let mut creds = BatchJobReplicateCredentials::default();
     assert!(creds.unmarshal_msg(&bytes).expect("the record of the credentials is read back").is_empty(), "the whole record must be consumed");
-    assert_eq!((creds.access_key.as_str(), creds.secret_key.as_str(), creds.session_token.as_str()), ("minioadmin", "minioadmin", "session-token"), "a credential record keeps all three parts");
+    assert_eq!((creds.access_key.as_str(), creds.secret_key.as_str(), creds.session_token.as_str()), ("s3literoot", "s3literoot", "session-token"), "a credential record keeps all three parts");
 
     let bytes = job.target.marshal_msg(Vec::new()).expect("the target is a record of its own");
     let mut target = BatchJobReplicateTarget::default();

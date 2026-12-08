@@ -21,7 +21,7 @@ fn a_group_lists_the_grants_of_its_members_sorted_and_reads_them_back() {
     let without = serde_json::to_string(&new_group_info(Vec::new())).unwrap();
     assert!(!without.contains("memberGrants"), "no grants, no key");
     let nulls: GroupInfo = serde_json::from_str(r#"{"memberGrants":null,"members":null}"#).unwrap();
-    assert!(nulls.member_grants.is_empty() && nulls.members.is_empty(), "Go writes nil maps and slices as null");
+    assert!(nulls.member_grants.is_empty() && nulls.members.is_empty(), "the reference writes nil maps and slices as null");
 }
 
 #[test]

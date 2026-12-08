@@ -58,7 +58,7 @@ fn the_version_text_names_the_version_and_the_license() {
 #[test]
 fn a_server_without_drives_prints_its_usage_and_exits_with_status_one() {
     let mut environment = Environment::lock();
-    for name in ["S3LITE_ARGS", "S3LITE_VOLUMES", "MINIO_ARGS", "MINIO_VOLUMES", "SILO_ARGS", "SILO_VOLUMES"] {
+    for name in ["S3LITE_ARGS", "S3LITE_VOLUMES", "SILO_ARGS", "SILO_VOLUMES"] {
         environment.remove(name);
     }
     let _exits = RecordedExits::install(&environment);

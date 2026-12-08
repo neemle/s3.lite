@@ -43,7 +43,7 @@ fn a_path_is_hashed_to_its_clean_form_without_the_outer_slashes() {
     assert_eq!(hash_path("/").key(), "/");
     assert_eq!(hash_path("bucket/a/").key(), "bucket/a");
     assert_eq!(hash_path("/bucket//a/./b/").key(), "bucket/a/b");
-    assert_eq!(hash_path("").key(), ".", "an empty path is the current directory, as the Go path package has it");
+    assert_eq!(hash_path("").key(), ".", "an empty path is the current directory, as the reference path package has it");
     assert_eq!(hash_path("bucket/a").string(), "bucket/a");
 }
 

@@ -173,7 +173,7 @@ fn after_the_context_is_cancelled_an_async_send_is_skipped_and_counts_the_queued
     token.cancel();
     target_list.deliver_entry(ev("b", "late"), new_target_id_set(&[tid("a", "fake")]), false);
     let stats = target_list.stats();
-    assert_eq!(stats.events_skipped, 2, "the ported behaviour adds the length of the queue, as the Go code does");
+    assert_eq!(stats.events_skipped, 2, "the ported behaviour adds the length of the queue, as the reference code does");
     assert_eq!(stats.current_queued_calls, 2, "the late event was not queued");
     assert!(fake_target.saved.lock().is_empty());
 }

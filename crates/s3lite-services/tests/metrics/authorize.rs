@@ -52,7 +52,7 @@ async fn a_request_without_a_token_is_denied() {
 async fn a_token_that_does_not_come_from_prometheus_is_denied() {
     let server = node("metrics-auth-issuer").await;
     let expiry = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 3_600;
-    for claims in [json!({"sub": ROOT_ACCESS_KEY, "accessKey": ROOT_ACCESS_KEY, "iss": "minio", "exp": expiry}), json!({"sub": ROOT_ACCESS_KEY, "accessKey": ROOT_ACCESS_KEY, "exp": expiry})] {
+    for claims in [json!({"sub": ROOT_ACCESS_KEY, "accessKey": ROOT_ACCESS_KEY, "iss": "s3lite", "exp": expiry}), json!({"sub": ROOT_ACCESS_KEY, "accessKey": ROOT_ACCESS_KEY, "exp": expiry})] {
         assert_denied(authorize(&server, Some(&token(ROOT_SECRET_KEY, claims.clone()))).await, &claims.to_string());
     }
 }

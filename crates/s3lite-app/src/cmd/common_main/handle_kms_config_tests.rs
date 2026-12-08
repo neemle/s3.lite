@@ -74,7 +74,7 @@ async fn any_other_failure_of_the_kms_stops_the_boot() {
 }
 
 fn without_kms(environment: &mut Environment) {
-    for name in [kms::ENV_KMS_SECRET_KEY, "MINIO_KMS_SECRET_KEY", "S3LITE_KMS_SECRET_KEY_FILE", "S3LITE_KMS_KES_ENDPOINT", "S3LITE_API_ROOT_ACCESS", "S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD", "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD"] {
+    for name in [kms::ENV_KMS_SECRET_KEY, "S3LITE_KMS_SECRET_KEY_FILE", "S3LITE_KMS_KES_ENDPOINT", "S3LITE_API_ROOT_ACCESS", "S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD"] {
         environment.remove(name);
     }
 }

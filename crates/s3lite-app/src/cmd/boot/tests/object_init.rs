@@ -132,7 +132,7 @@ fn bootstrap_app() -> App {
 }
 
 fn photos_bootstrap() -> BootstrapSpec {
-    spec_from_env(&|name| (name == "S3LITE_DEFAULT_BUCKETS").then(|| "photos".into()), "minioadmin").unwrap().unwrap()
+    spec_from_env(&|name| (name == "S3LITE_DEFAULT_BUCKETS").then(|| "photos".into()), "s3literoot").unwrap().unwrap()
 }
 
 #[tokio::test]

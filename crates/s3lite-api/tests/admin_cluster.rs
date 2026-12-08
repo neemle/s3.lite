@@ -79,13 +79,13 @@ async fn pools_and_rebalance_exist_only_on_erasure_setups() {
 async fn the_old_routes_are_gone() {
     let state = fresh(true);
     for (method, path) in [
-        ("GET", "/minio/admin/v3/pools/list"),
-        ("POST", "/minio/admin/v3/pools/decommission?pool=p"),
-        ("POST", "/minio/admin/v3/rebalance/start"),
-        ("GET", "/minio/admin/v3/tier"),
-        ("GET", "/minio/admin/v3/tier-stats"),
-        ("GET", "/minio/admin/v3/list-jobs"),
-        ("POST", "/minio/admin/v3/start-job"),
+        ("GET", "/s3lite/admin/v3/pools/list"),
+        ("POST", "/s3lite/admin/v3/pools/decommission?pool=p"),
+        ("POST", "/s3lite/admin/v3/rebalance/start"),
+        ("GET", "/s3lite/admin/v3/tier"),
+        ("GET", "/s3lite/admin/v3/tier-stats"),
+        ("GET", "/s3lite/admin/v3/list-jobs"),
+        ("POST", "/s3lite/admin/v3/start-job"),
     ] {
         assert_eq!(status(state, method, path).await, 404, "{method} {path}");
     }

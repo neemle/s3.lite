@@ -97,7 +97,7 @@ fn assert_data1_contents(bm: &BucketMetadata) {
 fn assert_kms_bucket_targets(bm: &BucketMetadata) {
     assert!(!bm.bucket_targets_config_meta_json.is_empty(), "BucketTargetsConfigMetaJSON present with KMS");
     let metadata: std::collections::HashMap<String, String> = serde_json::from_slice(&bm.bucket_targets_config_meta_json).unwrap();
-    assert!(metadata.contains_key("X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key"));
+    assert!(metadata.contains_key(&format!("{}Internal-Server-Side-Encryption-S3-Sealed-Key", crate::vendor_fixture::expect("header_prefix_canonical"))));
     // and Rust can decrypt them with the same static key (DARE v2.0 payload, sealed key bound to the bucket)
     let k = s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
     let state = own_state();
@@ -193,7 +193,7 @@ fn check_tier_config_volume(name: &str) {
     assert!(rest.is_empty());
     assert_warm_tier(&mgr);
     let again = mgr.marshal_msg(Vec::new()).unwrap();
-    assert_eq!(again, &data[4..], "{name}: tier-config.bin msgp must be byte identical to Go's");
+    assert_eq!(again, &data[4..], "{name}: tier-config.bin msgp must be byte identical to the reference's");
 }
 
 /// with a KMS the tier config is an SSE-S3 encrypted object: sealed object key in the object

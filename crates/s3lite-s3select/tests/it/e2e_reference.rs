@@ -231,5 +231,5 @@ async fn select_requests_match_the_reference() {
         std::fs::write(test_var, bad.join("\n")).expect("diff file");
     }
     let names: Vec<&str> = bad.iter().map(|item| item.lines().next().unwrap_or("")).collect();
-    assert!(bad.is_empty(), "{} of {} requests differ from Go ({}):\n{}", bad.len(), cases.len(), names.join(" "), bad.iter().take(25).map(|item| item.chars().take(700).collect::<String>()).collect::<Vec<_>>().join("\n"));
+    assert!(bad.is_empty(), "{} of {} requests differ from the reference ({}):\n{}", bad.len(), cases.len(), names.join(" "), bad.iter().take(25).map(|item| item.chars().take(700).collect::<String>()).collect::<Vec<_>>().join("\n"));
 }

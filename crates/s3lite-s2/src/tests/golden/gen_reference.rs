@@ -124,7 +124,7 @@ pub(super) fn offsets(total: usize) -> Vec<i64> {
 #[test]
 fn plain_generators_match_the_reference() {
     for case in manifest().cases {
-        assert_eq!(sha(&case.plain.bytes()), case.sha256, "plain data for {} drifted from the Go generator", case.name);
+        assert_eq!(sha(&case.plain.bytes()), case.sha256, "plain data for {} drifted from the reference generator", case.name);
     }
 }
 

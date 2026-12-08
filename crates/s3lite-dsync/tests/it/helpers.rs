@@ -99,7 +99,7 @@ async fn with_timeout_follows_the_parent_and_the_cancel_func() {
     assert!(c2.is_cancelled(), "CancelFunc::call cancels");
     let (c3, f3) = with_timeout(&token(), Duration::from_secs(100));
     drop(f3);
-    assert!(c3.is_cancelled(), "dropping the CancelFunc cancels (Go: defer cancel())");
+    assert!(c3.is_cancelled(), "dropping the CancelFunc cancels (like a deferred cancel)");
     advance(1).await; // the sleeping helper tasks end through their cancelled arm
 }
 

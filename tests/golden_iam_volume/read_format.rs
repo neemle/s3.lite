@@ -154,8 +154,8 @@ pub(super) fn same_json(what: &str, reference: &[u8], rust: &[u8]) {
     let rust_sorted: Value = sort_string_arrays(drop_empty_token(serde_json::from_slice(rust).unwrap_or_else(|error| panic!("{what}: rust json: {error}"))));
     assert_eq!(test_sort_string_arrays, rust_sorted, "{}", show_diff(what, reference, rust));
     if reference != rust {
-        eprintln!("note: {} is not byte identical to Go's output:
-  go:   {}
+        eprintln!("note: {} is not byte identical to the reference's output:
+  ref:  {}
   rust: {}", what, String::from_utf8_lossy(reference), String::from_utf8_lossy(rust));
     }
 }

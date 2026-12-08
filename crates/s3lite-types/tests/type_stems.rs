@@ -81,7 +81,7 @@ fn the_divisible_size_is_the_greatest_common_divisor_of_the_pattern_sizes() {
 #[test]
 fn bucket_usage_replication_maps_serialize_as_null_when_empty() {
     let json = serde_json::to_value(BucketUsageInfo::default()).unwrap();
-    assert_eq!(json["objectsReplicationInfo"], serde_json::Value::Null, "an empty map is null, never {{}}, like Go");
+    assert_eq!(json["objectsReplicationInfo"], serde_json::Value::Null, "an empty map is null, never {{}}, like the reference");
     let back: BucketUsageInfo = serde_json::from_value(serde_json::json!({ "objectsReplicationInfo": null })).unwrap();
     assert!(back.replication_info.is_empty());
 }

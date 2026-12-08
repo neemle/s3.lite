@@ -202,7 +202,7 @@ fn the_value_of_a_field_is_its_json_value_and_what_has_none_is_null() {
     assert_eq!(convert(&Field::Byte(-3), Meaning::Plain), json!(-3));
     assert_eq!(convert(&Field::UByte(250), Meaning::Plain), json!(250));
     assert_eq!(convert(&Field::UShort(65_000), Meaning::Plain), json!(65_000));
-    assert_eq!(convert(&Field::ULong(u64::MAX), Meaning::Plain), json!(-1), "an unsigned 64 bit value wraps like the Go reader's");
+    assert_eq!(convert(&Field::ULong(u64::MAX), Meaning::Plain), json!(-1), "an unsigned 64 bit value wraps like the reference reader's");
     assert_eq!(convert(&Field::Float(0.5), Meaning::Plain), json!(0.5));
     assert_eq!(convert(&Field::Double(f64::INFINITY), Meaning::Plain), Value::Null);
     assert_eq!(convert(&Field::Str("text".to_string()), Meaning::Plain), json!("text"));

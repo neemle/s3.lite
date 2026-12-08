@@ -236,7 +236,7 @@ fn reference_captured_grid_payloads_roundtrip() {
     for entry in &all {
         tally.check_handler(entry);
     }
-    println!("checked {} Go payloads; handlers without a Rust mapping here: {:?}", tally.checked, tally.unmapped);
+    println!("checked {} reference payloads; handlers without a Rust mapping here: {:?}", tally.checked, tally.unmapped);
     assert!(tally.checked > 40, "fixture too small: {}", tally.checked);
     assert!(tally.failures.is_empty(), "{} payloads do not round-trip:\n{}", tally.failures.len(), tally.failures.join("\n"));
 }

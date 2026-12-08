@@ -46,7 +46,7 @@ fn a_panic_in_an_earlier_target_skips_the_later_ones_for_that_entry_only() {
     system(&[&bad, &later]);
     bad.set_mode(Mode::Panic);
     assert!(catch_panic(|| logger::event(&ctx(), "s", "first", &[])).is_err());
-    assert!(later.logs.lock().is_empty(), "delivery stops at the panicking target (as in Go)");
+    assert!(later.logs.lock().is_empty(), "delivery stops at the panicking target (as in the reference)");
     bad.set_mode(Mode::Ok);
     logger::event(&ctx(), "s", "second", &[]);
     assert_eq!(later.logs.lock().len(), 1);

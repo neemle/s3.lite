@@ -7,7 +7,7 @@ use super::*;
 
 fn without_argument_variables() -> Environment {
     let mut environment = Environment::lock();
-    for name in ["S3LITE_ARGS", "S3LITE_VOLUMES", "MINIO_ARGS", "MINIO_VOLUMES", "SILO_ARGS", "SILO_VOLUMES"] {
+    for name in ["S3LITE_ARGS", "S3LITE_VOLUMES", "SILO_ARGS", "SILO_VOLUMES"] {
         environment.remove(name);
     }
     environment

@@ -131,7 +131,7 @@ fn golden_bucket_metadata_bin() {
             let found = ours.iter().find(|(k2, _)| k2 == k).unwrap_or_else(|| panic!("key {:?} lost on re-encode", k));
             assert_eq!(&found.1, orig_value, "value of {:?} changed on re-encode", k);
         }
-        eprintln!("BucketMetadata: Go fixture has {} keys, re-encode has {} (older Go build)", orig.len(), ours.len());
+        eprintln!("BucketMetadata: reference fixture has {} keys, re-encode has {} (older reference build)", orig.len(), ours.len());
     }
 }
 

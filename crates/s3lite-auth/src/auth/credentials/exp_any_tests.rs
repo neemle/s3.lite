@@ -4,7 +4,7 @@ use super::*;
 fn the_json_of_a_token_says_which_kind_of_expiry_it_holds() {
     assert!(matches!(ExpAny::from(&serde_json::Value::Null), ExpAny::Nil));
     assert!(matches!(ExpAny::from(&serde_json::Value::from("42")), ExpAny::String(_)));
-    assert!(matches!(ExpAny::from(&serde_json::Value::from(42)), ExpAny::Float64(_)), "a JSON number is read as a float, as in Go");
+    assert!(matches!(ExpAny::from(&serde_json::Value::from(42)), ExpAny::Float64(_)), "a JSON number is read as a float, as in the reference");
     assert!(matches!(ExpAny::from(&serde_json::Value::from(true)), ExpAny::Other));
     assert!(matches!(ExpAny::from(&serde_json::json!([])), ExpAny::Other));
     assert!(matches!(ExpAny::from(&serde_json::json!({})), ExpAny::Other));

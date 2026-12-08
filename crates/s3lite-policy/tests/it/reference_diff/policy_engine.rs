@@ -28,5 +28,5 @@ fn policy_engine_matches_the_reference() {
     for f in fails.iter().take(show) {
         eprintln!("{}", f);
     }
-    assert!(fails.is_empty(), "{} of {} cases differ from the Go engine", fails.len(), total);
+    assert!(fails.is_empty(), "{} of {} cases differ from the reference engine", fails.len(), total);
 }

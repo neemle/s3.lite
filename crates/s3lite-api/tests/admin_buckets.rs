@@ -30,15 +30,15 @@ const ROUTES: &[(&str, &str)] = &[
 
 /// Paths of the admin_types protocol that this API does not serve any more.
 const OLD_PATHS: &[(&str, &str)] = &[
-    ("GET", "/minio/admin/v3/get-bucket-quota?bucket=photos"),
-    ("PUT", "/minio/admin/v3/set-bucket-quota?bucket=photos"),
-    ("GET", "/minio/admin/v3/list-remote-targets?bucket=photos&type=replication"),
-    ("PUT", "/minio/admin/v3/set-remote-target?bucket=photos"),
-    ("DELETE", "/minio/admin/v3/remove-remote-target?bucket=photos&arn=a"),
-    ("POST", "/minio/admin/v3/replication/diff?bucket=photos"),
-    ("GET", "/minio/admin/v3/replication/mrf?bucket=photos"),
-    ("GET", "/minio/admin/v3/export-bucket-metadata"),
-    ("PUT", "/minio/admin/v3/import-bucket-metadata"),
+    ("GET", "/s3lite/admin/v3/get-bucket-quota?bucket=photos"),
+    ("PUT", "/s3lite/admin/v3/set-bucket-quota?bucket=photos"),
+    ("GET", "/s3lite/admin/v3/list-remote-targets?bucket=photos&type=replication"),
+    ("PUT", "/s3lite/admin/v3/set-remote-target?bucket=photos"),
+    ("DELETE", "/s3lite/admin/v3/remove-remote-target?bucket=photos&arn=a"),
+    ("POST", "/s3lite/admin/v3/replication/diff?bucket=photos"),
+    ("GET", "/s3lite/admin/v3/replication/mrf?bucket=photos"),
+    ("GET", "/s3lite/admin/v3/export-bucket-metadata"),
+    ("PUT", "/s3lite/admin/v3/import-bucket-metadata"),
 ];
 
 fn fresh() -> &'static AppState {

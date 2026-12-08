@@ -103,7 +103,7 @@ fn the_memory_limit_is_the_flag_capped_by_the_available_memory() {
 
 fn without_argument_variables() -> Environment {
     let mut environment = Environment::lock();
-    for name in ["S3LITE_ARGS", "S3LITE_VOLUMES", "S3LITE_ERASURE_SET_DRIVE_COUNT", "MINIO_ARGS", "MINIO_VOLUMES", "SILO_ARGS", "SILO_VOLUMES"] {
+    for name in ["S3LITE_ARGS", "S3LITE_VOLUMES", "S3LITE_ERASURE_SET_DRIVE_COUNT", "SILO_ARGS", "SILO_VOLUMES"] {
         environment.remove(name);
     }
     environment

@@ -11,18 +11,18 @@ fn token(header: &str, payload: &str) -> String {
 
 #[test]
 fn a_token_can_be_read_without_checking_its_signature() {
-    let signed = token(r#"{"alg":"HS512","typ":"JWT"}"#, r#"{"accessKey":"minioadmin","exp":1700000000}"#);
+    let signed = token(r#"{"alg":"HS512","typ":"JWT"}"#, r#"{"accessKey":"s3literoot","exp":1700000000}"#);
     let mut claims = MapClaims::default();
     let mut buffer = vec![0u8; 4_096];
     let signer = parse_unverified_map_claims(signed.as_bytes(), &mut claims, &mut buffer).unwrap();
     assert_eq!(signer.name, "HS512", "the parser still names the algorithm the token asks for");
-    assert_eq!(claims.map_claims["accessKey"], serde_json::Value::from("minioadmin"));
+    assert_eq!(claims.map_claims["accessKey"], serde_json::Value::from("s3literoot"));
     assert_eq!(claims.access_key, "", "nothing is resolved here, the signature is not even looked at");
 }
 
 #[test]
 fn a_token_that_asks_for_an_algorithm_this_parser_does_not_run_is_refused() {
-    let signed = token(r#"{"alg":"ES256","typ":"JWT"}"#, r#"{"accessKey":"minioadmin"}"#);
+    let signed = token(r#"{"alg":"ES256","typ":"JWT"}"#, r#"{"accessKey":"s3literoot"}"#);
     let mut claims = MapClaims::default();
     let mut buffer = vec![0u8; 4_096];
     let error = parse_unverified_map_claims(signed.as_bytes(), &mut claims, &mut buffer).err().unwrap();

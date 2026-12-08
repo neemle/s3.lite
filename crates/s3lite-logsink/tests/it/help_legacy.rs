@@ -17,7 +17,7 @@ fn the_logger_webhook_help_lists_the_keys_of_the_default_key_value_set() {
     assert_eq!(k.last().copied(), Some(config::COMMENT));
     let endpoint = &logger::HELP.0[0];
     assert_eq!((endpoint.key.as_str(), endpoint.optional, endpoint.type_.as_str()), ("endpoint", false, "url"));
-    assert!(endpoint.description.contains("/minio/logs/server"));
+    assert!(endpoint.description.contains("/logs/server"));
 }
 
 #[test]

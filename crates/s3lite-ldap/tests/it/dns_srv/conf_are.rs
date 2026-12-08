@@ -66,7 +66,7 @@ fn resolv_conf_defaults_and_limits() {
     assert!(dns_conf.search.is_empty());
 
     let dns_conf = DnsConf::parse("options ndots:99 timeout:99 attempts:0\n", "h");
-    assert_eq!((dns_conf.ndots, dns_conf.timeout, dns_conf.attempts), (15, Duration::from_secs(30), 1), "clamped like Go");
+    assert_eq!((dns_conf.ndots, dns_conf.timeout, dns_conf.attempts), (15, Duration::from_secs(30), 1), "clamped like the reference");
     let dns_conf = DnsConf::parse("options ndots:x timeout:x attempts:x debug rotate\noptions timeout:0\n", "h");
     assert_eq!((dns_conf.ndots, dns_conf.timeout, dns_conf.attempts), (1, Duration::from_secs(1), 2), "garbage keeps the defaults, 0 becomes 1");
 }

@@ -1,6 +1,6 @@
 //! encoding/gob wire compatibility with the reference peer REST handlers (DOS-83): the speed tests: object / drive
 //! / net / site speedtests, the replication MRF stream and the profiling data of a mixed reference / Rust cluster.
-//! tests/fixtures/reference_oracle/gob_vectors.json was written by encoding/gob (generator: gob_gen/main.go).
+//! tests/fixtures/reference_oracle/gob_vectors.json was written by encoding/gob (generator: gob_gen).
 use serde_json::Value;
 use s3lite_api::cmd::SpeedTestResult;
 use s3lite_admin_types::{DriveSpeedTestResult, NetperfNodeResult, ReplicationMRF, SiteNetPerfNodeResult};
@@ -38,7 +38,7 @@ fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
 fn check<T: serde::Serialize + serde::de::DeserializeOwned>(name: &str) -> T {
     let (bytes, reference) = vector(name);
     let decoded: T = decode(&bytes);
-    assert_eq!(canon(&serde_json::to_value(&decoded).unwrap()), canon(&reference), "{name} decoded from Go bytes");
+    assert_eq!(canon(&serde_json::to_value(&decoded).unwrap()), canon(&reference), "{name} decoded from the reference bytes");
     decoded
 }
 

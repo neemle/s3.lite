@@ -32,7 +32,7 @@ async fn the_default_host_answers_safe_defaults_and_the_cache_survives_it() {
     list_path_options.create = true;
     second.find_cache(list_path_options);
     second.delete_all().await;
-    assert_eq!(second.mu.read().caches.len(), 1, "without an object layer deleteAll leaves the index alone (Go returns early)");
+    assert_eq!(second.mu.read().caches.len(), 1, "without an object layer deleteAll leaves the index alone (the reference returns early)");
     let mut lp = options("b");
     lp.lifecycle = Some(std::sync::Arc::new(Default::default()));
     lp.set_bucket_meta(&ctx()).await;

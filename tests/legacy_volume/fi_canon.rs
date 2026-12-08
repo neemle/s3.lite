@@ -131,11 +131,11 @@ fn legacy_xl_json_variants_and_invalid_documents_behave_like_the_reference() {
         let test_file_info = get_file_info(buffer, "bkt", "obj", "", FileInfoOpts::default());
         match document.get("error").and_then(|entry| entry.as_str()) {
             Some(error) => {
-                let got = test_file_info.expect_err(&format!("{name}: Go rejects this document, Rust accepted it"));
+                let got = test_file_info.expect_err(&format!("{name}: the reference rejects this document, Rust accepted it"));
                 assert_eq!(got.to_string(), error, "{name}: error text");
             }
             None => {
-                let file_info = test_file_info.unwrap_or_else(|entry| panic!("{name}: Go accepts this document, Rust says {entry}"));
+                let file_info = test_file_info.unwrap_or_else(|entry| panic!("{name}: the reference accepts this document, Rust says {entry}"));
                 check_fi(name, &file_info, &document["fileInfo"]);
                 let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&crate::compat::compat_vendor())); // the bytes the reference writes carry the upstream prefix
                 xl.load_or_convert(buffer).unwrap();
@@ -225,7 +225,7 @@ fn format_json_migration_matches_the_reference() {
         let test_format_erasure_migrate = format_erasure_migrate(&directory, &LegacyHost);
         match f.get("error").and_then(|entry| entry.as_str()) {
             Some(error) => {
-                let got = test_format_erasure_migrate.expect_err(&format!("{name}: Go refuses this format.json"));
+                let got = test_format_erasure_migrate.expect_err(&format!("{name}: the reference refuses this format.json"));
                 let got = got.to_string().replace(&directory, "<drive>").replace('\\', "/");
                 // the reference vector still carries the documentation URL of the reference build
                 let want = error.replace('\\', "/").replace(concat!("https://si", "lo.pgsty.com/"), "https://s3.lite/docs/");
@@ -235,7 +235,7 @@ fn format_json_migration_matches_the_reference() {
                 assert_eq!(disk, string_field(f, "input"), "{name}: refused format.json must not be rewritten");
             }
             None => {
-                let (data, _) = test_format_erasure_migrate.unwrap_or_else(|entry| panic!("{name}: Go migrates this format.json, Rust says {entry}"));
+                let (data, _) = test_format_erasure_migrate.unwrap_or_else(|entry| panic!("{name}: the reference migrates this format.json, Rust says {entry}"));
                 assert_eq!(String::from_utf8(data).unwrap(), string_field(f, "output"), "{name}: migrated format.json");
                 let disk = std::fs::read_to_string(drive.0.join(compat_sys_volume()).join("format.json")).unwrap();
                 assert_eq!(disk, string_field(f, "output"), "{name}: format.json on disk");

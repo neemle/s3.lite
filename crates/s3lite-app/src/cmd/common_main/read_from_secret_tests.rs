@@ -10,17 +10,12 @@ use s3lite_api::pkg::net as xnet;
 use super::*;
 use crate::testkit::{fresh_app, Environment, TempDir};
 
-const LEGACY_AND_PRIMARY_NAMES: [&str; 12] = [
+const LEGACY_AND_PRIMARY_NAMES: [&str; 7] = [
     "S3LITE_ROOT_USER",
     "S3LITE_ROOT_PASSWORD",
     "S3LITE_ROOT_USER_FILE",
     "S3LITE_ROOT_PASSWORD_FILE",
     "S3LITE_CONFIG_ENV_FILE",
-    "MINIO_ROOT_USER",
-    "MINIO_ROOT_PASSWORD",
-    "MINIO_ROOT_USER_FILE",
-    "MINIO_ROOT_PASSWORD_FILE",
-    "MINIO_CONFIG_ENV_FILE",
     "SILO_ROOT_USER",
     "SILO_ROOT_PASSWORD",
 ];
@@ -33,7 +28,7 @@ fn clean_environment() -> Environment {
     }
     for name in [
         "VENDOR_COMPAT", "S3LITE_SYS_DIR", "S3LITE_INTERNAL_META_PREFIX", "S3LITE_SERVER_URL", "S3LITE_FS_OSYNC", "S3LITE_ROOTDRIVE_THRESHOLD_SIZE", "S3LITE_DOMAIN",
-        "S3LITE_PUBLIC_IPS", "S3LITE_API_TRUSTED_PROXIES", "S3LITE_API_ROOT_ACCESS", "MINIO_SERVER_URL", "MINIO_DOMAIN", "MINIO_PUBLIC_IPS",
+        "S3LITE_PUBLIC_IPS", "S3LITE_API_TRUSTED_PROXIES", "S3LITE_API_ROOT_ACCESS",
     ] {
         environment.remove(name);
     }

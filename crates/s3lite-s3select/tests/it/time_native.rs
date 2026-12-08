@@ -126,7 +126,7 @@ fn native_operations_match_the_reference() {
     for case in fx["cases"].as_array().unwrap() {
         CaseCheck::new(case, reference, &mut bad).run();
     }
-    assert!(bad.is_empty(), "{} differences from Go:\n{}", bad.len(), bad.join("\n"));
+    assert!(bad.is_empty(), "{} differences from the reference:\n{}", bad.len(), bad.join("\n"));
 }
 
 #[test]
@@ -172,5 +172,5 @@ fn wire_forms_match_the_reference() {
         let (back, rest) = s3lite_msgp::read_time_bytes(&raw).unwrap();
         chk("msgp_back", format!("{:?}{}", pair(back), rest.len()), format!("{:?}0", pair(timestamp)));
     }
-    assert!(bad.is_empty(), "{} differences from Go:\n{}", bad.len(), bad.join("\n"));
+    assert!(bad.is_empty(), "{} differences from the reference:\n{}", bad.len(), bad.join("\n"));
 }

@@ -49,7 +49,7 @@ async fn the_front_answers_what_no_surface_claims_with_the_facts_of_the_connecti
     assert!(text.starts_with("front GET /bucket/key peer=127.0.0.1:"), "{text}");
     assert!(text.ends_with("tls=false"), "a plain connection carries no TLS state: {text}");
     // every shape goes to the front, including the ones an S3 router would call unknown
-    for path in ["/", "/minio/anything", "//", "/b?bogus"] {
+    for path in ["/", "/s3lite/anything", "//", "/b?bogus"] {
         assert!(get(address, path).await.text().starts_with("front "), "{path}");
     }
 }

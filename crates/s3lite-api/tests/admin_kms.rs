@@ -64,12 +64,12 @@ async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
 async fn the_old_kms_routes_are_gone() {
     let state = fresh();
     for (method, path) in [
-        ("GET", "/minio/kms/v1/status"),
-        ("GET", "/minio/kms/v1/version"),
-        ("POST", "/minio/kms/v1/key/create?key-id=k"),
-        ("POST", "/minio/admin/v3/kms/status"),
-        ("POST", "/minio/admin/v3/kms/key/create?key-id=k"),
-        ("GET", "/minio/admin/v3/kms/key/status"),
+        ("GET", "/s3lite/kms/v1/status"),
+        ("GET", "/s3lite/kms/v1/version"),
+        ("POST", "/s3lite/kms/v1/key/create?key-id=k"),
+        ("POST", "/s3lite/admin/v3/kms/status"),
+        ("POST", "/s3lite/admin/v3/kms/key/create?key-id=k"),
+        ("GET", "/s3lite/admin/v3/kms/key/status"),
     ] {
         assert_eq!(status(state, method, path).await, 404, "{method} {path}");
     }

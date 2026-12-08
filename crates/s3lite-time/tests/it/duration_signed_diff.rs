@@ -1,5 +1,5 @@
 //! The signed `time.Duration` of the port (s3lite_time::SignedDuration) against the real `time` package (DOS-83).
-//! crates/s3lite-time/tests/fixtures/reference_duration/cases.json is produced by the generator (tests/fixtures/reference_duration/gen/main.go):
+//! crates/s3lite-time/tests/fixtures/reference_duration/cases.json is produced by the generator (tests/fixtures/reference_duration/gen/):
 //! what time.ParseDuration makes of ~470 strings (negative values, signs, fractions, every unit, the int64 overflow edges and the
 //! error texts) and what String / Seconds / Minutes / Hours / Milliseconds / Microseconds / Abs / Truncate / Round give for a
 //! table of int64 nanosecond counts. Every line must be identical.
@@ -42,7 +42,7 @@ fn parse_duration_matches_reference_including_negative_values() {
         }
     }
     assert!(negatives > 50, "the table holds negative durations");
-    assert!(bad.is_empty(), "{} of {} differ from Go:\n{}", bad.len(), cases.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(bad.is_empty(), "{} of {} differ from the reference:\n{}", bad.len(), cases.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn duration_methods_match_the_reference() {
             }
         }
     }
-    assert!(bad.is_empty(), "{} differ from Go:\n{}", bad.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(bad.is_empty(), "{} differ from the reference:\n{}", bad.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
 }
 
 #[test]

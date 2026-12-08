@@ -1,6 +1,6 @@
 //! Byte vectors captured from the reference implementation (DOS-83 oracle). The vectors in
 //! tests/fixtures/reference_oracle/reference_vectors.json are produced by a scratch test of the reference
-//! (scripts/reference_oracle/programs/zz_oracle_vectors_test.go) that msgp-encodes fixed populated values. Every
+//! (the oracle program in scripts/reference_oracle/programs/) that msgp-encodes fixed populated values. Every
 //! vector is checked twice:
 //!   * decode(the reference bytes) -> encode must give the same bytes (the decoder accepts what the reference writes and the
 //!     encoder is canonical);
@@ -15,6 +15,8 @@ macro_rules! msgp_vector {
 
 #[path = "../golden_common/compat.rs"]
 mod compat;
+#[path = "../vendor_fixture/mod.rs"]
+mod vendor_fixture;
 mod constants;
 mod vectors_info;
 mod file_info;

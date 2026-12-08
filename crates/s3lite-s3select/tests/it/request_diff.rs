@@ -1,5 +1,5 @@
 //! S3 Select request decoding against the real `NewS3Select` (DOS-83). tests/fixtures/reference_s3select_req/cases.json is
-//! produced by the generator (tests/fixtures/reference_s3select_req/gen/main.go): the error code and message (or plain decoder error) the
+//! produced by the generator (tests/fixtures/reference_s3select_req/gen/): the error code and message (or plain decoder error) the
 //! reference gives for 280 request bodies: repeated elements, number and entity errors, comments / CDATA / directives,
 //! declarations, name spaces, attributes, bytes the decoder refuses. The Rust decoder (the encoding/xml token stream of
 //! internal::s3select::xmldecode) must give the same code and text for every one of them.
@@ -34,5 +34,5 @@ fn new_s3_select_matches_the_reference() {
         bad.push(format!("{xml:?}\n   go   : {want:?}\n   rust : {got:?}"));
     }
     let shown: Vec<_> = bad.iter().take(20).cloned().collect();
-    assert!(bad.is_empty(), "{} of {} bodies differ from Go:\n{}", bad.len(), cases.len(), shown.join("\n"));
+    assert!(bad.is_empty(), "{} of {} bodies differ from the reference:\n{}", bad.len(), cases.len(), shown.join("\n"));
 }

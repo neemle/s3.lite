@@ -6,6 +6,8 @@
 //! LatencyStat, TierConfig) come from the madmin module, which is not in the reference tree: their wire names are
 //! UNVERIFIED.
 
+#[path = "../vendor_fixture/mod.rs"]
+mod vendor_fixture;
 mod replication_assert;
 mod assert_roundtrip;
 mod xor_shift;

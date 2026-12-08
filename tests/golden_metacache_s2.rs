@@ -25,9 +25,9 @@ fn read_all(bytes: Vec<u8>) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn metacache_reference_stream_reads_and_rust_rewrite_is_s2() {
     let reference = read(&testdata("metacache.s2"));
-    assert_eq!(&reference[..10], b"\xff\x06\x00\x00S2sTwO", "Go writes the S2 stream identifier");
+    assert_eq!(&reference[..10], b"\xff\x06\x00\x00S2sTwO", "the reference writes the S2 stream identifier");
     let entries = read_all(reference);
-    assert!(entries.len() > 10, "only {} entries decoded from the Go stream", entries.len());
+    assert!(entries.len() > 10, "only {} entries decoded from the reference stream", entries.len());
     assert!(entries.windows(2).all(|w| w[0].0 <= w[1].0), "stream is sorted");
 
     // rewrite with the Rust writer (block size as the walker uses: 128KiB)

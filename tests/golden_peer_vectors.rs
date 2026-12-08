@@ -1,6 +1,6 @@
 //! Peer REST payloads captured from the reference implementation (DOS-83 oracle): tests/fixtures/reference_oracle/peer_vectors.json
-//! is written by scripts/reference_oracle/programs/zz_oracle_peer_test.go (compiled into package cmd of the reference tree with `go
-//! test -overlay`):
+//! is written by the oracle program in scripts/reference_oracle/programs/ (compiled into package cmd of the reference tree with a test
+//! overlay):
 //!   * getBandwidthRPC   *bandwidth.BucketBandwidthReport - the generated msgp code writes an EMPTY map (0x80), whatever the report
 //!                       holds, and skips every key it reads;
 //!   * getResourceMetricsRPC / getPeerMetricsRPC  *grid.Array[*MetricV2] - msgp, nil array is msgp nil;
@@ -11,6 +11,9 @@ use s3lite_api::internal::bucket::bandwidth::{BucketBandwidthReport, BucketOptio
 use s3lite_api::internal::grid::{new_array_of, RoundTripper};
 use std::borrow::Cow;
 use std::collections::HashMap;
+
+#[path = "vendor_fixture/mod.rs"]
+mod vendor_fixture;
 
 const VECTORS: &str = include_str!("fixtures/reference_oracle/peer_vectors.json");
 
@@ -23,7 +26,7 @@ fn metric() -> MetricV2 {
     let pair = |k: &str, pair_value: &str| (k.to_string(), pair_value.to_string());
     MetricV2 {
         description: MetricDescription {
-            namespace: Cow::Borrowed("minio"),
+            namespace: Cow::Owned(vendor_fixture::compat_vendor_name()),
             subsystem: Cow::Borrowed("system_process"),
             name: Cow::Borrowed("cpu_total_seconds"),
             help: "Total user and system CPU time spent in seconds.".to_string(),
@@ -42,7 +45,7 @@ fn metric() -> MetricV2 {
 fn bucket_bandwidth_report_is_the_empty_msgp_map_of_reference() {
     let mut rpt = BucketReport::default();
     rpt.bucket_stats.insert(
-        BucketOptions { name: "bkt".into(), replication_arn: "arn:minio:replication::id:bkt".into() },
+        BucketOptions { name: "bkt".into(), replication_arn: format!("{}replication::id:bkt", vendor_fixture::expect("arn_prefix")) },
         Details { limit_in_bytes_per_second: 1_048_576, current_bandwidth_in_bytes_per_second: 12345.5 },
     );
     for (name, report) in [("BucketBandwidthReport", &rpt), ("BucketBandwidthReport_empty", &BucketReport::default())] {
@@ -73,7 +76,7 @@ fn array_of_metric_v2_matches_the_reference() {
     let reference = vec_bytes("ArrayMetricV2");
     let second = MetricV2 {
         description: MetricDescription {
-            namespace: Cow::Borrowed("minio"),
+            namespace: Cow::Owned(vendor_fixture::compat_vendor_name()),
             name: Cow::Borrowed("x"),
             type_: GAUGE_METRIC,
             ..Default::default()

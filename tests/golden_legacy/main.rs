@@ -6,6 +6,8 @@
 //! `xlMetaV2VersionHeader`, `xlMetaV2DeleteMarker`, `AppendTo` ), and the expected signatures come from the
 //! xxh64 crate, not from the code under test.
 
+#[path = "../vendor_fixture/mod.rs"]
+mod vendor_fixture;
 mod cache_legacy;
 mod header_assert;
 mod constants;

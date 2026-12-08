@@ -195,7 +195,7 @@ fn xl_meta_damage_never_panics() {
 #[test]
 fn legacy_xl_json_converts_to_a_legacy_version() {
     // the pre-xl.meta (xl.json, "format":"xl") object: JSON of xlMetaV1Object
-    let json = br#"{"version":"1.0.1","format":"xl","stat":{"size":3,"modTime":"2020-05-01T10:00:00.5Z"},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":10485760,"index":1,"distribution":[1,2,3,4],"checksum":[{"name":"part.1","algorithm":"highwayhash256S","hash":"00ff"}]},"minio":{"release":"DEVELOPMENT.GOGET"},"meta":{"etag":"abc","content-type":"text/plain"},"parts":[{"number":1,"name":"part.1","etag":"","size":3,"actualSize":3}]}"#;
+    let json = &String::from(r#"{"version":"1.0.1","format":"xl","stat":{"size":3,"modTime":"2020-05-01T10:00:00.5Z"},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":10485760,"index":1,"distribution":[1,2,3,4],"checksum":[{"name":"part.1","algorithm":"highwayhash256S","hash":"00ff"}]},"@vendor":{"release":"DEVELOPMENT.GOGET"},"meta":{"etag":"abc","content-type":"text/plain"},"parts":[{"number":1,"name":"part.1","etag":"","size":3,"actualSize":3}]}"#).replace("@vendor", &crate::vendor_fixture::compat_vendor_name()).into_bytes();
     let mut x = XlMetaV2::default();
     x.load_or_convert(json).unwrap_or_else(|error| panic!("LoadOrConvert: {error:#}"));
     assert_eq!(x.versions.len(), 1);
@@ -204,7 +204,7 @@ fn legacy_xl_json_converts_to_a_legacy_version() {
     assert_legacy_round_trip(&x);
     // the same object with every key the reference writes (stat.name/dir/mode, parts[].modTime, no `meta`): older
     // files lack some keys, newer ones carry all of them, both load
-    let json_full = br#"{"version":"1.0.1","format":"xl","stat":{"size":3,"modTime":"2020-05-01T10:00:00.5Z","name":"","dir":false,"mode":0},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":10485760,"index":1,"distribution":[1,2,3,4]},"minio":{"release":"DEVELOPMENT.GOGET"},"parts":[{"number":1,"size":3,"actualSize":3,"modTime":"0001-01-01T00:00:00Z"}]}"#;
+    let json_full = &String::from(r#"{"version":"1.0.1","format":"xl","stat":{"size":3,"modTime":"2020-05-01T10:00:00.5Z","name":"","dir":false,"mode":0},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":10485760,"index":1,"distribution":[1,2,3,4]},"@vendor":{"release":"DEVELOPMENT.GOGET"},"parts":[{"number":1,"size":3,"actualSize":3,"modTime":"0001-01-01T00:00:00Z"}]}"#).replace("@vendor", &crate::vendor_fixture::compat_vendor_name()).into_bytes();
     assert_full_key_json_loads(json_full);
     assert_garbage_json_is_corrupt();
 }

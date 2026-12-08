@@ -75,7 +75,7 @@ fn check_legacy_iam_files(vol: &Vol) {
     let mut doc = PolicyDoc::default();
     doc.parse_json(&raw).expect("old policy format");
     assert_eq!(doc.policy.statements.len(), 1);
-    assert_eq!(doc.version, 0, "Version 0 marks the old format (Go then takes the mod time as create/update date)");
+    assert_eq!(doc.version, 0, "Version 0 marks the old format (the reference then takes the mod time as create/update date)");
     let raw = must_read(vol, "config/iam/users/olduser/identity.json");
     let mut user_identity = UserIdentity::default();
     unmarshal_iam_any(&raw, &mut user_identity).unwrap();

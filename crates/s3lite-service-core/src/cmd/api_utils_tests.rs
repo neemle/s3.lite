@@ -52,12 +52,12 @@ fn the_location_of_an_object_without_a_host_is_the_path_of_the_request() {
 
 #[test]
 fn the_location_of_an_object_follows_the_scheme_of_the_proxy_or_of_the_connection() {
-    let request_head = head("/photos/a.txt?versionId=null", "minio.example.com", &[]);
-    assert_eq!(get_object_location(&request_head, false, &[], "photos", "a.txt"), "http://minio.example.com/photos/a.txt", "a plain connection answers an http url");
-    assert_eq!(get_object_location(&request_head, true, &[], "photos", "a.txt"), "https://minio.example.com/photos/a.txt", "a tls connection answers an https url");
+    let request_head = head("/photos/a.txt?versionId=null", "s3.example.com", &[]);
+    assert_eq!(get_object_location(&request_head, false, &[], "photos", "a.txt"), "http://s3.example.com/photos/a.txt", "a plain connection answers an http url");
+    assert_eq!(get_object_location(&request_head, true, &[], "photos", "a.txt"), "https://s3.example.com/photos/a.txt", "a tls connection answers an https url");
 
-    let proxied = head("/photos/a.txt", "minio.example.com", &[("x-forwarded-proto", "HTTPS")]);
-    assert_eq!(get_object_location(&proxied, false, &[], "photos", "a.txt"), "https://minio.example.com/photos/a.txt", "the proxy names the scheme the client spoke, and it wins over the connection");
+    let proxied = head("/photos/a.txt", "s3.example.com", &[("x-forwarded-proto", "HTTPS")]);
+    assert_eq!(get_object_location(&proxied, false, &[], "photos", "a.txt"), "https://s3.example.com/photos/a.txt", "the proxy names the scheme the client spoke, and it wins over the connection");
 }
 
 #[test]

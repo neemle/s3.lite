@@ -36,7 +36,7 @@ fn every_sse_error_carries_the_message_of_the_reference_server() {
         (SseError::InvalidInternalSealAlgorithm, "The internal seal algorithm is invalid and not supported"),
         (SseError::OutOfEntropy, "Unable to read enough randomness from the system"),
     ];
-    assert_eq!(cases.len(), 15, "every error of the Go package is listed");
+    assert_eq!(cases.len(), 15, "every error of the reference package is listed");
     for (error, message) in cases {
         assert_eq!(error.to_string(), message, "{error:?}");
     }

@@ -134,7 +134,7 @@ async fn the_old_routes_are_gone() {
         ("POST", "/kms/status"), ("POST", "/kms/key/create?key-id=k"), ("GET", "/kms/key/status"),
     ];
     for (message, path) in old {
-        assert_eq!(status(state, message, &format!("/minio/admin/v3{path}")).await, 404, "{message} {path}");
+        assert_eq!(status(state, message, &format!("/s3lite/admin/v3{path}")).await, 404, "{message} {path}");
     }
 }
 

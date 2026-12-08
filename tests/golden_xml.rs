@@ -1,6 +1,6 @@
 //! XML / JSON fidelity against the reference (DOS-83, spec node "XML fidelity with encoding/xml").
 //!
-//! tests/fixtures/reference_xml/reference_xml.json is produced by scripts/reference_oracle/programs/zz_oracle_xml_test.go (compiled
+//! tests/fixtures/reference_xml/reference_xml.json is produced by the oracle program in scripts/reference_oracle/programs/ (compiled
 //! into package cmd of the reference tree): for every bucket-config type stored in `.<vendor>.sys` it holds
 //! the client document ("in") and the bytes `xml.Marshal` writes after parsing it ("out"); for the S3 response types it holds the
 //! bytes of `encodeResponse` / `encodeResponseList` for a fixed value. Each test parses the same input (or builds the same value)
@@ -40,7 +40,7 @@ fn same(name: &str, rust: &[u8], reference: &str) {
     if rust != reference.as_bytes() {
         let n = rust.iter().zip(reference.as_bytes()).position(|(rust_byte, wire_byte)| rust_byte != wire_byte).unwrap_or(rust.len().min(reference.len()));
         panic!(
-            "{}: Rust differs from Go at byte {}\n  rust: {}\n  go:   {}",
+            "{}: Rust differs from the reference at byte {}\n  rust: {}\n  go:   {}",
             name,
             n,
             show(rust),

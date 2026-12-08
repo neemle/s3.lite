@@ -27,7 +27,6 @@ fn clear_deployment_settings() -> impl Drop {
         .flat_map(|name| {
             [
                 name.to_string(),
-                name.replacen("S3LITE_", "MINIO_", 1),
                 name.replacen("S3LITE_", "SILO_", 1),
             ]
         })

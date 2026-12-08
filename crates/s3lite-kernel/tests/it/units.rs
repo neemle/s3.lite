@@ -35,5 +35,5 @@ fn accepted_sizes_give_the_reference_byte_count() {
             bad.push(format!("{text:?}: rust {got:?} go {want:?}"));
         }
     }
-    assert!(bad.is_empty(), "{} size texts differ from Go:\n{}", bad.len(), bad.join("\n"));
+    assert!(bad.is_empty(), "{} size texts differ from the reference:\n{}", bad.len(), bad.join("\n"));
 }

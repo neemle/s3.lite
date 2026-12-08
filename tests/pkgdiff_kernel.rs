@@ -10,7 +10,7 @@ fn fixture(text: &str) -> Value {
 }
 
 fn report(what: &str, bad: Vec<String>) {
-    assert!(bad.is_empty(), "{}: {} mismatches vs Go, first ones:\n{}", what, bad.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(bad.is_empty(), "{}: {} mismatches vs the reference, first ones:\n{}", what, bad.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
 }
 
 fn pseudo_random_data(seed: u32, len: usize) -> Vec<u8> {

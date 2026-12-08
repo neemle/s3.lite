@@ -353,7 +353,7 @@ fn refused<T>(answer: std::result::Result<T, APIError>, why: &str) -> APIError {
 
 // The head of the admin request that asked for the job, as the handler saw it.
 fn start_head() -> ReqHead {
-    ReqHead::new(&Method::POST, &"/minio/admin/v3/batch/start".parse::<Uri>().unwrap(), &HeaderMap::new(), "127.0.0.1:1", false)
+    ReqHead::new(&Method::POST, &"/s3lite/admin/v3/batch/start".parse::<Uri>().unwrap(), &HeaderMap::new(), "127.0.0.1:1", false)
 }
 
 fn account(access_key: &str, secret: &str) -> auth::Credentials {
@@ -445,7 +445,7 @@ use ::http::HeaderValue;
 use sha2::Digest as _;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
 
-const BATCH_START_PATH: &str = "/minio/admin/v3/batch/start";
+const BATCH_START_PATH: &str = "/s3lite/admin/v3/batch/start";
 
 // The head of a StartBatchJob request signed by `access_key` for the admin surface, as the HTTP layer hands it to the handler.
 fn signed_start_head(access_key: &str, secret: &str) -> ReqHead {
