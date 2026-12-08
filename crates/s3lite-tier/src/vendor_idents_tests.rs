@@ -6,7 +6,7 @@ use crate::tier::TIER_CFG_REFRESH_AT_HDR;
 
 #[test]
 fn the_identifiers_follow_the_vendor_profile() {
-    vendor_fixture::assert_parity("tier", &[
+    vendor_fixture::assert_header_parity("tier", &[
         ("TIER_CFG_REFRESH_AT_HDR", &TIER_CFG_REFRESH_AT_HDR),
     ]);
 }

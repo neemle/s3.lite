@@ -113,6 +113,11 @@ pub(crate) fn read_secret_file(secrets_dir: &str, sp: &str) -> Result<String> {
 /// Loads the credentials from secret files and the config environment file into the process environment. Returns the keys of the
 /// config environment file (the caller reports the legacy spellings among them, see `warnLegacyEnvNames`).
 pub(crate) fn load_env_vars_from_files() -> BootResult<Vec<String>> {
+    // The variables below may be spelled with the vendor's prefix, so a vendor name the process environment sets applies
+    // first. Without one nothing is installed here: the config environment file may still set it (see `init_vendor`).
+    if !env::get_value(vendor::ENV_VENDOR_COMPAT, "").trim().is_empty() {
+        install_vendor()?;
+    }
     // Each secret file variable names the file that holds the value of the environment variable beside it.
     let secret_files = [
         (config::ENV_ROOT_USER_FILE, config::ENV_ROOT_USER),
@@ -167,11 +172,16 @@ pub(crate) fn warn_legacy_env_names(from_files: &[String]) {
     }
 }
 
+/// Installs the profile the environment names as the process-global one (the same name again is accepted).
+fn install_vendor() -> BootResult<&'static Vendor> {
+    let vendor = Vendor::from_lookup(|name| Some(env::get_value(name, ""))).or_boot_error("Invalid VENDOR_COMPAT value in environment variable")?;
+    vendor::install(vendor).map_err(|error| BootError::fatal("Unable to set the vendor name", anyhow!(error)))
+}
+
 /// Reads `VENDOR_COMPAT` once (the vendor name every vendor identifier is derived from; default `s3lite`), validates it and
 /// installs it as the process-global profile before anything uses it; an invalid value stops the server.
 pub(crate) fn init_vendor() -> BootResult<()> {
-    let vendor = Vendor::from_lookup(|name| Some(env::get_value(name, ""))).or_boot_error("Invalid VENDOR_COMPAT value in environment variable")?;
-    let active = vendor::install(vendor).map_err(|error| BootError::fatal("Unable to set the vendor name", anyhow!(error)))?;
+    let active = install_vendor()?;
     logger::info(&format!("Vendor name: {} (set VENDOR_COMPAT to change it; all nodes of a cluster must use the same value and the drives are only opened under the name they were written with)", active.name()), &[]);
     Ok(())
 }

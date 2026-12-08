@@ -18,6 +18,16 @@ fn every_form_puts_the_vendor_name_where_the_original_has_it() {
 }
 
 #[test]
+fn an_ident_made_at_run_time_is_the_same_as_one_made_for_a_static() {
+    let default = Vendor::default();
+    let made = [Ident::header("a"), Ident::header_canonical("A"), Ident::amz_meta("A"), Ident::error_code("A")];
+    let expected = ["x-s3lite-a", "X-S3lite-A", "X-Amz-Meta-S3lite-A", "XS3liteA"];
+    for (ident, text) in made.iter().zip(expected) {
+        assert_eq!(ident.build(&default), text);
+    }
+}
+
+#[test]
 fn the_compat_profile_builds_the_original_names() {
     let (compat, _) = compat_fixture();
     assert_eq!(LOWER.build(&compat), format!("{}deployment-id", compat_expect("header_prefix")));

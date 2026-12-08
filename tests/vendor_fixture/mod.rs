@@ -52,13 +52,28 @@ pub fn translate(original: &str, from: &Vendor, to: &Vendor) -> String {
 /// The parity check of one crate: every identifier of `table` (`name`, static) is the original under the compatibility profile
 /// and the translated original under the default profile; the table is as long as the fixture's section `ident.<tag>.`.
 pub fn assert_parity(tag: &str, table: &[(&str, &Ident)]) {
+    check_parity(tag, table, false);
+}
+
+/// The same for headers, whose names are the same names in any letter case (the wire spells them in lower case).
+pub fn assert_header_parity(tag: &str, table: &[(&str, &Ident)]) {
+    check_parity(tag, table, true);
+}
+
+fn check_parity(tag: &str, table: &[(&str, &Ident)], fold: bool) {
+    let same = |left: &str, right: &str| if fold { left.eq_ignore_ascii_case(right) } else { left == right };
     let prefix = format!("ident.{tag}.");
     assert_eq!(table.len(), count(&prefix), "the table and the fixture list the same identifiers of {tag}");
     let (compat, default) = (compat_vendor(), Vendor::default());
     for (name, ident) in table {
         let original = expect(&format!("{prefix}{name}"));
-        assert_eq!(ident.build(&compat), original, "{name} under the compatibility profile");
-        assert_eq!(ident.build(&default), translate(original, &compat, &default), "{name} under the default profile");
+        let (built, translated) = (ident.build(&compat), ident.build(&default));
+        assert!(same(&built, original), "{name} under the compatibility profile: {built} is not {original}");
+        // `translate` knows three spellings of the vendor name; a header may use a fourth (a capital inside the name), so the
+        // folded comparison translates the folded original.
+        let source = if fold { original.to_ascii_lowercase() } else { original.to_string() };
+        let wanted = translate(&source, &compat, &default);
+        assert!(same(&translated, &wanted), "{name} under the default profile: {translated} is not {wanted}");
         assert_eq!(ident.text(), ident.build(vendor::active()), "{name} under the active profile");
     }
 }

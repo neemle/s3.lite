@@ -107,7 +107,10 @@ fn a_config_environment_file_with_a_broken_line_stops_the_boot() {
 fn the_legacy_spellings_of_the_variables_are_reported_once_by_name() {
     let _environment = clean_environment();
     warn_legacy_env_names(&[]);
-    warn_legacy_env_names(&["MINIO_ROOT_USER".to_string()]);
+    // the older product's prefix is a legacy spelling under every vendor name
+    let from_files = ["SILO_ROOT_USER".to_string()];
+    assert!(s3lite_kernel::pkg::envname::legacy_warning(&from_files).is_some(), "there is a notice to log");
+    warn_legacy_env_names(&from_files);
 }
 
 #[test]
@@ -142,11 +145,29 @@ fn the_vendor_name_is_read_once_before_anything_uses_it_and_a_bad_or_late_value_
     environment.set("VENDOR_COMPAT", "Not A Name");
     let error = init_vendor().unwrap_err().to_string();
     assert!(error.contains("Invalid VENDOR_COMPAT value in environment variable"), "{error}");
+    let app = fresh_app();
+    let error = server_handle_early_env_vars(app).unwrap_err().to_string();
+    assert!(error.contains("Invalid VENDOR_COMPAT value"), "the early settings stop at the vendor name: {error}");
     // the profile of this process is the default one: a different name cannot be applied after it was set
     environment.set("VENDOR_COMPAT", "acme");
     let error = init_vendor().unwrap_err().to_string();
     assert!(error.contains("Unable to set the vendor name"), "{error}");
     assert!(s3lite_kernel::domain::kernel::vendor::active().is_default(), "a refused name changes nothing");
+}
+
+#[test]
+fn the_vendor_name_of_the_process_applies_before_the_files_are_loaded() {
+    let mut environment = clean_environment();
+    init_vendor().unwrap();
+    environment.set("VENDOR_COMPAT", "s3lite");
+    assert!(load_env_vars_from_files().unwrap().is_empty());
+    // the files are named by variables that carry the vendor's prefix: a name that cannot be applied stops the boot here
+    environment.set("VENDOR_COMPAT", "acme");
+    let error = load_env_vars_from_files().unwrap_err().to_string();
+    assert!(error.contains("Unable to set the vendor name"), "{error}");
+    environment.set("VENDOR_COMPAT", "Not A Name");
+    let error = load_env_vars_from_files().unwrap_err().to_string();
+    assert!(error.contains("Invalid VENDOR_COMPAT value"), "{error}");
 }
 
 #[tokio::test]

@@ -11,6 +11,8 @@ fn a_kms_resource_carries_the_partition_of_the_original_vendor() {
     let text = format!("{}kms:::key-*", expect("arn_prefix"));
     let resource = parse_resource(&text).unwrap();
     assert_eq!(resource.string(), text);
-    assert!(resource.match_resource(&format!("{}kms:::key-1", expect("arn_prefix"))));
+    assert!(resource.match_resource("key-1"));
+    assert!(!resource.match_resource("other-1"), "the pattern is the key name of the text, not a catch-all");
+    assert!(!resource.match_resource(&text.replace('*', "1")), "a key is matched by its name, without the ARN prefix");
     assert!(parse_resource(&text.replacen(expect("arn_prefix"), "arn:other:", 1)).is_err(), "a partition of another name is refused");
 }
