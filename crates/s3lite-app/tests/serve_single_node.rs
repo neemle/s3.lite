@@ -24,6 +24,8 @@ fn set_node_environment(home: &str) {
         std::env::set_var("S3LITE_PUBLIC_IPS", "127.0.0.1");
         std::env::set_var("S3LITE_FS_OSYNC", "off");
         std::env::set_var("S3LITE_SERVER_URL", "http://127.0.0.1");
+        // the temporary drives may be on the root device of the host, which the server refuses outside a CI run
+        std::env::set_var("S3LITE_CI_CD", "on");
     }
 }
 
